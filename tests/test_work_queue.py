@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -183,3 +184,43 @@ def test_queue_bounds_attempts_and_timestamps(tmp_path):
         )
     with pytest.raises(ValueError):
         queue.claim_next("worker-a", lease_seconds=3601, now=instant())
+
+
+
+def test_work_items_survive_queue_reinitialization(tmp_path):
+    database = str(tmp_path / "queue.sqlite3")
+    first_queue = WorkQueue(database)
+    created = first_queue.enqueue(
+        "prepare_report",
+        {"period": "week-48"},
+        idempotency_key="report:persistent",
+    )
+
+    restarted_queue = WorkQueue(database)
+    restored = restarted_queue.get(created.id)
+    assert restored is not None
+    assert restored.status == "pending"
+    assert restored.payload == {"period": "week-48"}
+
+
+def test_concurrent_workers_cannot_claim_the_same_item(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    created = queue.enqueue(
+        "market_scan",
+        {"query": "settlement reconciliation"},
+        idempotency_key="scan:concurrent-claim",
+    )
+
+    worker_ids = [f"worker-{index}" for index in range(8)]
+    with ThreadPoolExecutor(max_workers=len(worker_ids)) as executor:
+        claims = list(
+            executor.map(
+                lambda worker_id: queue.claim_next(worker_id, now=instant()),
+                worker_ids,
+            )
+        )
+
+    successful_claims = [item for item in claims if item is not None]
+    assert len(successful_claims) == 1
+    assert successful_claims[0].id == created.id
+    assert successful_claims[0].attempts == 1
