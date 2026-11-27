@@ -116,10 +116,10 @@ class BusinessOrchestrator:
 
             if secondary_enabled:
                 secondary_outcome = outcomes[2]
-                if isinstance(secondary_outcome, BaseException):
-                    # Cancellation and process-level exceptions must never be downgraded.
+                if isinstance(secondary_outcome, asyncio.CancelledError):
                     raise secondary_outcome
                 if isinstance(secondary_outcome, Exception):
+                    # A provider's ordinary request failure is optional and can be isolated.
                     secondary_status = "provider_call_failed"
                     self.store.audit(
                         task_id,
@@ -130,6 +130,9 @@ class BusinessOrchestrator:
                             "error_type": type(secondary_outcome).__name__,
                         },
                     )
+                elif isinstance(secondary_outcome, BaseException):
+                    # Process-level exceptions such as KeyboardInterrupt must propagate.
+                    raise secondary_outcome
                 elif isinstance(secondary_outcome, ModelResult):
                     secondary_result = secondary_outcome
                     secondary_status = "completed"
