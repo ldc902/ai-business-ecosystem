@@ -1,0 +1,289 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from ai_company.approvals import (
+    ApprovalError,
+    ApprovalExhausted,
+    ApprovalExpired,
+    ApprovalScopeMismatch,
+    BudgetExceeded,
+    BudgetLimitMissing,
+    ApprovalLedger,
+    ReservationConflict,
+    request_fingerprint,
+)
+
+
+NOW = datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
+
+
+def make_grant(
+    ledger,
+    *,
+    action="publish_post",
+    target="https://example.com/channel/123",
+    payload=None,
+    max_amount_minor=None,
+    currency=None,
+    max_uses=1,
+    expiry=NOW + timedelta(hours=1),
+):
+    payload = payload or {"body": "Approved exact message"}
+    return ledger.grant_approval(
+        action=action,
+        target=target,
+        request_hash=request_fingerprint(payload),
+        expires_at=expiry,
+        approved_by="owner",
+        approval_reference="manual-owner-approval-001",
+        max_uses=max_uses,
+        max_amount_minor=max_amount_minor,
+        currency=currency,
+        now=NOW,
+    )
+
+
+def reserve(ledger, grant, *, key="action:001", action="publish_post",
+            target="https://example.com/channel/123", payload=None,
+            amount_minor=0, currency=None, scope="global"):
+    payload = payload or {"body": "Approved exact message"}
+    return ledger.reserve(
+        approval_id=grant.approval_id,
+        idempotency_key=key,
+        action=action,
+        target=target,
+        request_hash=request_fingerprint(payload),
+        amount_minor=amount_minor,
+        currency=currency,
+        scope=scope,
+        actor="worker",
+        now=NOW,
+    )
+
+
+def test_request_fingerprint_is_canonical_and_rejects_non_json():
+    assert request_fingerprint({"b": 2, "a": 1}) == request_fingerprint({"a": 1, "b": 2})
+    assert request_fingerprint({"text": "approved"}) != request_fingerprint({"text": "edited"})
+    with pytest.raises(ValueError):
+        request_fingerprint({"amount": float("nan")})
+
+
+def test_approval_requires_exact_action_destination_and_payload(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    grant = make_grant(ledger)
+
+    with pytest.raises(ApprovalScopeMismatch):
+        reserve(ledger, grant, target="https://example.com/channel/other")
+    with pytest.raises(ApprovalScopeMismatch):
+        reserve(ledger, grant, payload={"body": "Different message"})
+
+    saved = ledger.get_approval(grant.approval_id)
+    assert saved is not None
+    assert saved.use_count == 0
+
+    authorized = reserve(ledger, grant)
+    assert authorized.status == "reserved"
+    assert authorized.action == "publish_post"
+    assert authorized.target == "https://example.com/channel/123"
+
+
+def test_expired_and_revoked_approvals_are_rejected(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    expired = make_grant(ledger, expiry=NOW)
+    with pytest.raises(ApprovalExpired):
+        reserve(ledger, expired, key="expired:1")
+
+    active = make_grant(ledger, payload={"body": "Revoke me"})
+    assert ledger.revoke_approval(active.approval_id, revoked_by="owner", now=NOW)
+    with pytest.raises(ApprovalExpired):
+        reserve(
+            ledger,
+            active,
+            key="revoked:1",
+            payload={"body": "Revoke me"},
+        )
+
+
+def test_approval_use_count_is_bounded(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    grant = make_grant(ledger, max_uses=1)
+
+    reserve(ledger, grant, key="once:1")
+    with pytest.raises(ApprovalExhausted):
+        reserve(ledger, grant, key="once:2")
+
+
+def test_idempotency_returns_existing_reservation_without_consuming_again(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    grant = make_grant(ledger, max_uses=1)
+
+    first = reserve(ledger, grant, key="idempotent:1")
+    repeated = reserve(ledger, grant, key="idempotent:1")
+    assert repeated.reservation_id == first.reservation_id
+    assert repeated.status == "reserved"
+    assert ledger.get_approval(grant.approval_id).use_count == 1
+
+    with pytest.raises(ReservationConflict):
+        reserve(ledger, grant, key="idempotent:1", target="https://different.example/")
+
+
+def test_spending_fails_closed_without_both_budget_limits(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    grant = make_grant(
+        ledger,
+        action="purchase_service",
+        target="vendor:service-plan",
+        payload={"plan": "basic"},
+        max_amount_minor=10_000,
+        currency="VND",
+    )
+
+    with pytest.raises(BudgetLimitMissing):
+        reserve(
+            ledger,
+            grant,
+            key="spend:no-limit",
+            action="purchase_service",
+            target="vendor:service-plan",
+            payload={"plan": "basic"},
+            amount_minor=5_000,
+            currency="VND",
+        )
+    assert ledger.get_approval(grant.approval_id).use_count == 0
+
+
+def test_daily_budget_cap_blocks_additional_reservation(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    ledger.set_budget_limit(
+        scope="global", period="daily", currency="VND",
+        limit_minor=10_000, configured_by="owner", now=NOW,
+    )
+    ledger.set_budget_limit(
+        scope="global", period="monthly", currency="VND",
+        limit_minor=30_000, configured_by="owner", now=NOW,
+    )
+
+    one = make_grant(
+        ledger, action="purchase_service", target="vendor:a",
+        payload={"sku": "a"}, max_amount_minor=10_000, currency="VND",
+    )
+    two = make_grant(
+        ledger, action="purchase_service", target="vendor:b",
+        payload={"sku": "b"}, max_amount_minor=10_000, currency="VND",
+    )
+    reserve(
+        ledger, one, key="daily:1", action="purchase_service", target="vendor:a",
+        payload={"sku": "a"}, amount_minor=7_000, currency="VND",
+    )
+    with pytest.raises(BudgetExceeded):
+        reserve(
+            ledger, two, key="daily:2", action="purchase_service", target="vendor:b",
+            payload={"sku": "b"}, amount_minor=4_000, currency="VND",
+        )
+
+
+def test_monthly_budget_cap_is_enforced_independently(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    ledger.set_budget_limit(
+        scope="global", period="daily", currency="VND",
+        limit_minor=30_000, configured_by="owner", now=NOW,
+    )
+    ledger.set_budget_limit(
+        scope="global", period="monthly", currency="VND",
+        limit_minor=10_000, configured_by="owner", now=NOW,
+    )
+
+    one = make_grant(
+        ledger, action="purchase_service", target="vendor:a",
+        payload={"sku": "a"}, max_amount_minor=10_000, currency="VND",
+    )
+    two = make_grant(
+        ledger, action="purchase_service", target="vendor:b",
+        payload={"sku": "b"}, max_amount_minor=10_000, currency="VND",
+    )
+    reserve(
+        ledger, one, key="monthly:1", action="purchase_service", target="vendor:a",
+        payload={"sku": "a"}, amount_minor=7_000, currency="VND",
+    )
+    with pytest.raises(BudgetExceeded):
+        reserve(
+            ledger, two, key="monthly:2", action="purchase_service", target="vendor:b",
+            payload={"sku": "b"}, amount_minor=4_000, currency="VND",
+        )
+
+
+def test_budget_reservation_is_settled_only_at_or_below_reserved_amount(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    ledger.set_budget_limit(
+        scope="global", period="daily", currency="VND",
+        limit_minor=20_000, configured_by="owner", now=NOW,
+    )
+    ledger.set_budget_limit(
+        scope="global", period="monthly", currency="VND",
+        limit_minor=30_000, configured_by="owner", now=NOW,
+    )
+    grant = make_grant(
+        ledger,
+        action="purchase_service",
+        target="vendor:basic-plan",
+        payload={"plan": "basic"},
+        max_amount_minor=10_000,
+        currency="VND",
+    )
+    held = reserve(
+        ledger, grant, key="settle:1",
+        action="purchase_service", target="vendor:basic-plan",
+        payload={"plan": "basic"}, amount_minor=8_000, currency="VND",
+    )
+
+    with pytest.raises(BudgetExceeded):
+        ledger.settle(held.reservation_id, actual_amount_minor=8_001, actor="worker", now=NOW)
+
+    settled = ledger.settle(
+        held.reservation_id,
+        actual_amount_minor=6_500,
+        actor="worker",
+        now=NOW + timedelta(seconds=1),
+    )
+    assert settled.status == "committed"
+    assert settled.amount_minor == 6_500
+    repeated = ledger.settle(
+        held.reservation_id,
+        actual_amount_minor=6_500,
+        actor="worker",
+        now=NOW + timedelta(seconds=2),
+    )
+    assert repeated.status == "committed"
+    with pytest.raises(ReservationConflict):
+        ledger.settle(
+            held.reservation_id,
+            actual_amount_minor=6_000,
+            actor="worker",
+            now=NOW + timedelta(seconds=3),
+        )
+
+
+def test_release_is_explicit_and_does_not_refund_approval_use(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    grant = make_grant(ledger, max_uses=2)
+    held = reserve(ledger, grant, key="release:1")
+
+    released = ledger.release(
+        held.reservation_id,
+        reason_code="action_not_sent",
+        actor="operator",
+        now=NOW + timedelta(seconds=1),
+    )
+    assert released.status == "released"
+    with pytest.raises(ReservationConflict):
+        reserve(ledger, grant, key="release:1")
+    assert ledger.get_approval(grant.approval_id).use_count == 1
+
+
+def test_approval_creation_requires_future_expiry_and_bounded_uses(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    with pytest.raises(ValueError):
+        make_grant(ledger, expiry=NOW - timedelta(seconds=1))
+    with pytest.raises(ValueError):
+        make_grant(ledger, max_uses=11)
