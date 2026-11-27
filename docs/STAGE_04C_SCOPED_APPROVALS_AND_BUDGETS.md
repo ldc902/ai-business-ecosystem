@@ -33,7 +33,7 @@ For `financial` grants:
 - both daily and monthly limits must be configured for the matching budget scope and currency,
 - missing limits deny spending,
 - outstanding reservations and committed spending both count toward the ceilings,
-- all amounts are integers in the currency's minor unit (VND is whole dong; USD uses cents),
+- amounts are whole VND dong in this bootstrap version; other currency exponents are not guessed or accepted,
 - a reservation cannot exceed its per-action grant cap or the remaining daily/monthly allowance.
 
 There is no default budget. The possible 10,000,000 VND bootstrap ceiling is not loaded as a spending limit or an approval.
@@ -70,7 +70,7 @@ Tests cover:
 - exact action, target, and payload matching,
 - expired and revoked grants,
 - maximum grant use count,
-- idempotent reservations,
+- idempotency-key conflict detection and reservation reconciliation without replaying external side effects,
 - missing daily/monthly limits,
 - daily and monthly spend ceilings,
 - settlement not exceeding reserved amount,
