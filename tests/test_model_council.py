@@ -65,6 +65,7 @@ def _live_settings(tmp_path, **overrides):
     values = {
         "database_path": str(tmp_path / "council.sqlite3"),
         "demo_mode": False,
+        "allow_live_model_data_sharing": True,
         "max_agent_calls_per_review": 5,
         "max_output_tokens_per_agent": 900,
         "role_provider": {
