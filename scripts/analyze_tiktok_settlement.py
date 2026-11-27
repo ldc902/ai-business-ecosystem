@@ -9,24 +9,41 @@ import sys
 from pathlib import Path
 
 from ai_company.marketplace.tiktok_settlement import SettlementFileError, analyze_tiktok_settlement
-from ai_company.marketplace.settlement_report import SettlementReportError, render_settlement_markdown
+from ai_company.marketplace.settlement_report import (
+    SettlementReportError,
+    render_settlement_markdown,
+ )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input_file", type=Path, help="TikTok Shop Seller Center settlement export (.xlsx or .csv)")
-    parser.add_argument("--currency", help="Currency code if the exported file does not contain one, e.g. VND")
+    parser.add_argument(
+        "input_file",
+        type=Path,
+        help="TikTok Shop Seller Center settlement export (.xlsx or .csv)",
+    )
+    parser.add_argument(
+        "--currency",
+        help="Currency code if the exported file does not contain one, e.g. VND",
+    )
     parser.add_argument(
         "--format",
         choices=("json", "markdown"),
         default="json",
         help="Output format (default: json; markdown is an operator-review draft).",
     )
-    parser.add_argument("--output", type=Path, help="Optional output path; parent directories are not created")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help="Optional output path; parent directories are not created",
+    )
     args = parser.parse_args()
 
     try:
-        report = analyze_tiktok_settlement(args.input_file, currency_override=args.currency).to_dict()
+        report = analyze_tiktok_settlement(
+            args.input_file,
+            currency_override=args.currency,
+        ).to_dict()
         rendered = (
             render_settlement_markdown(report)
             if args.format == "markdown"
