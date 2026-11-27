@@ -75,6 +75,8 @@ def test_request_fingerprint_is_canonical_and_rejects_non_json():
     assert request_fingerprint({"text": "approved"}) != request_fingerprint({"text": "edited"})
     with pytest.raises(ValueError):
         request_fingerprint({"amount": float("nan")})
+    with pytest.raises(ValueError):
+        request_fingerprint({1: "non-string object key"})
 
 
 def test_approval_requires_exact_action_destination_and_payload(tmp_path):
@@ -127,16 +129,18 @@ def test_approval_use_count_is_bounded(tmp_path):
         reserve(executor, grant, key="once:2")
 
 
-def test_idempotency_returns_existing_reservation_without_consuming_again(tmp_path):
+def test_idempotency_blocks_replay_of_an_outstanding_side_effect(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
     admin = ApprovalAdmin(ledger)
     executor = ApprovalExecutor(ledger)
     grant = make_grant(admin, max_uses=1)
 
     first = reserve(executor, grant, key="idempotent:1")
-    repeated = reserve(executor, grant, key="idempotent:1")
-    assert repeated.reservation_id == first.reservation_id
-    assert repeated.status == "reserved"
+    with pytest.raises(ReservationConflict, match="outstanding reservation"):
+        reserve(executor, grant, key="idempotent:1")
+    restored = ledger.get_reservation(first.reservation_id)
+    assert restored is not None
+    assert restored.status == "reserved"
     assert ledger.get_approval(grant.approval_id).use_count == 1
 
     with pytest.raises(ReservationConflict):
