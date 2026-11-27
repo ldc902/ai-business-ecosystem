@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .config import ensure_database_directory
-from .governance import ActionClass
+from .governance import ActionClass, classify_action
 
 
 _ACTION = re.compile(r"^[a-z][a-z0-9_.:-]{0,127}$")
@@ -254,8 +254,17 @@ class ApprovalLedger:
             raise ValueError("target must be an exact, non-empty, printable identifier of at most 512 characters.")
         if "://" in target:
             parsed = urlsplit(target)
-            if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-                raise ValueError("URL targets must use HTTPS and must not embed credentials.")
+            if (
+                parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username
+                or parsed.password
+                or parsed.query
+                or parsed.fragment
+            ):
+                raise ValueError(
+                    "URL targets must use HTTPS and cannot contain credentials, query strings, or fragments."
+                )
 
     @staticmethod
     def _validate_hash(request_hash: str) -> None:
@@ -271,6 +280,8 @@ class ApprovalLedger:
     def _validate_currency(currency: str) -> None:
         if not isinstance(currency, str) or not _CURRENCY.fullmatch(currency):
             raise ValueError("currency must be a three-letter uppercase code.")
+        if currency != "VND":
+            raise ValueError("Only VND is enabled until currency-specific minor-unit rules are configured.")
 
     @staticmethod
     def _append_event(
@@ -320,6 +331,11 @@ class ApprovalLedger:
             action_class = ActionClass(action_class)
         except ValueError as exc:
             raise ValueError("action_class must be a supported ActionClass value.") from exc
+        detected_class = classify_action(action)
+        if detected_class != action_class:
+            raise ApprovalScopeMismatch(
+                "The approval class must exactly match the application's conservative action classification."
+            )
         approvable_classes = {
             ActionClass.EXTERNAL_READ,
             ActionClass.EXTERNAL_WRITE,
