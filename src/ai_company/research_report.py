@@ -107,7 +107,7 @@ def render_research_report(
         raise TypeError("ledger must be a ClaimLedger.")
     if not isinstance(title, str):
         raise ValueError("title must be a string.")
-    clean_title = title.strip()
+    clean_title = re.sub(r"\\s+", " ", title).strip()
     if (
         not clean_title
         or len(clean_title) > 120
