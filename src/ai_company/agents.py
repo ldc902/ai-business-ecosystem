@@ -213,8 +213,10 @@ class BusinessOrchestrator:
                 secondary_outcome = outcomes[2]
                 if isinstance(secondary_outcome, asyncio.CancelledError):
                     raise secondary_outcome
-                if isinstance(secondary_outcome, (StructuredOutputError, EvidenceContextError)):
-                    secondary_status = "provider_output_invalid_schema_or_citation"
+                if isinstance(secondary_outcome, StructuredOutputError):
+                    secondary_status = "provider_output_invalid_schema"
+                elif isinstance(secondary_outcome, EvidenceContextError):
+                    secondary_status = "provider_output_invalid_citation"
                     self.store.audit(
                         task_id,
                         "agent_output_rejected",
@@ -253,8 +255,10 @@ class BusinessOrchestrator:
                     else:
                         try:
                             self._validate_output(task_id, "research_secondary", secondary_outcome, evidence_context)
-                        except (StructuredOutputError, EvidenceContextError):
-                            secondary_status = "provider_output_invalid_schema_or_citation"
+                        except StructuredOutputError:
+                            secondary_status = "provider_output_invalid_schema"
+                        except EvidenceContextError:
+                            secondary_status = "provider_output_invalid_citation"
                         else:
                             secondary_result = secondary_outcome
                             secondary_status = "completed"
