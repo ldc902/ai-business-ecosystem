@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Phase 0 — Foundation (starter 0.3.1)
 
-**Status: starter 0.3.1 and Stages 04A–04G are merged. Stage 04H integrates a fixed catalogued public-research worker on the current branch; Python 3.11/3.12 CI is the acceptance gate. The worker/scheduler process is not deployed or running.**
+**Status: starter 0.3.1 and Stages 04A–04H are merged. Stage 04I adds a deterministic evidence-backed claim ledger on the current branch; Python 3.11/3.12 CI is the acceptance gate. The worker/scheduler process is not deployed or running.**
 
 Deliverables:
 - Four roles: Research, Strategy, Critic, Executive.
@@ -54,7 +54,7 @@ Stage 04E adds `src/ai_company/scheduler.py` and integrates it into `ai-ecosyste
 
 Stage 04G is merged into `main` via PR #21, commit `230976efcec8fe988c8d82513d03d92e26035355`; PR and post-merge CI passed on Python 3.11 and 3.12. It adds `src/ai_company/source_evidence.py`: exact-host HTTPS allowlisting, DNS validation that rejects any non-public answer, IP-pinned TLS requests, same-host redirects only, response/time/size/content-type bounds, conservative HTML text extraction, SHA-256 provenance, and a durable evidence store that marks external content as `untrusted_external_data`. See `docs/STAGE_04G_PUBLIC_SOURCE_EVIDENCE_VI.md`.
 
-Stage 04H adds `src/ai_company/research_catalog.py` and connects `fetch_public_source` to the allowlisted worker. Six exact URLs already cited in the Stage 01 research memo are scheduled at weekly/fortnightly intervals with staggered first fetches. Queue payloads contain only fixed source IDs; a persisted SQLite host slot enforces at least 30 seconds between requests to the same host across workers. Queue results contain evidence metadata only; page text remains in the evidence store and is not passed to an LLM. Tests cover catalog immutability, exact query URL validation, URL-override rejection, per-host throttling, evidence persistence, and safe error codes. See `docs/STAGE_04H_ALLOWLISTED_RESEARCH_WORKER_VI.md`.
+Stage 04H is merged into `main` via PR #23, commit `35cb713965274167b52590dc484bfcb843a8e2bc`; PR and post-merge CI passed on Python 3.11 and 3.12. It adds `src/ai_company/research_catalog.py` and connects `fetch_public_source` to the allowlisted worker. Six exact URLs already cited in the Stage 01 research memo are scheduled at weekly/fortnightly intervals with staggered first fetches. Queue payloads contain only fixed source IDs; a persisted SQLite host slot enforces at least 30 seconds between requests to the same host across workers. Queue results contain evidence metadata only; page text remains in the evidence store and is not passed to an LLM. The process is not running, so no source fetch has yet been performed. See `docs/STAGE_04H_ALLOWLISTED_RESEARCH_WORKER_VI.md`.
 
 Next runtime milestones: build an evidence-grounded synthesis and claim ledger (every claim tied to evidence IDs, freshness, confidence, and contradictions); test factual extraction on the stored source snapshots; then produce an operator-reviewed process-supervisor and backup plan. The worker remains local-only and is not running. Owner-authenticated grant/budget management is implemented but unconfigured. External writes and financial handlers remain disconnected until destination idempotency and reconciliation are reviewed. Migrate to PostgreSQL and a durable worker platform before multi-replica operation.
 
