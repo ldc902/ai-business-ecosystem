@@ -60,7 +60,10 @@ Stage 04J is merged into `main` via PR #25, commit `dcecc5e14903d70b7d684f1cc4a2
 
 Stage 04K is merged into `main` via PR #27, commit `c3458e2d1f8cae6a6c627a21a5a9909995a5fdbf`; PR and post-merge CI passed on Python 3.11 and 3.12. It adds a five-call multi-provider council: primary and optional secondary research run through separately configured provider IDs, strategy is developed in parallel, then a critic cross-examines both analyses and an executive preserves disagreements. It records provider/model IDs and safe failure status, skips same-provider or unconfigured secondary routes, and never treats agreement as evidence. `GET /v1/providers` exposes configuration status without secrets or network calls. Demo mode remains a hard no-network switch; no live provider credentials are configured. See `docs/STAGE_04K_MULTIMODEL_COUNCIL_VI.md`.
 
-Next runtime milestones: add structured JSON outputs and independent quality evaluation for the council; verify provider data-use/retention terms and add a formal consent/retention lifecycle before any personal data is considered; test provider routing only after API credentials and provider-side spend limits are configured; then deploy the worker under an approved supervisor with durable PostgreSQL storage, backups and alerting. The worker remains local-only and is not running. Owner-authenticated grant/budget management remains unconfigured. External writes and financial handlers remain disconnected until destination idempotency and reconciliation are reviewed.
+
+Stage 04M introduces `src/ai_company/structured_outputs.py`: strict Pydantic contracts for primary/secondary research, strategy, critic and executive roles; one-object JSON parsing with duplicate-key, extra-field and size checks; safe schema-error codes; and a six-check structural evaluator. Required role outputs fail closed when invalid, while a malformed optional secondary output is isolated. The output validator reports structure only and never upgrades generated content to verified evidence. No evidence-ledger records are passed to the agents yet, and no provider-specific response mode or live provider output has been tested. See `docs/STAGE_04M_STRUCTURED_AGENT_OUTPUTS.md`.
+
+Next runtime milestones: connect the source-evidence and claim ledger to model prompts through an explicit evidence-ID allowlist and verifiable citation contract; add provider data-use/retention review and a formal consent/retention lifecycle before any personal data is considered; test provider routing only after API credentials and provider-side spend limits are configured; then migrate persistence to PostgreSQL and deploy the worker under an approved supervisor with backups and alerting. The worker remains local-only and is not running. Owner-authenticated grant/budget management remains unconfigured. External writes and financial handlers remain disconnected until destination idempotency and reconciliation are reviewed.
 
 ## Phase 3 — Reliable agent runtime
 
@@ -70,7 +73,7 @@ Implemented in starter 0.2.1: deterministic demo mode is a hard no-network switc
 
 Deliverables:
 - The API adapters and multi-provider council protocol are implemented for OpenAI, DeepSeek and Groq. Real provider credentials and provider-side spending limits are not configured; test live routing only after the owner completes that setup.
-- Add structured outputs with JSON schema validation and retry limits.
+- Stage 04M implements bounded role-specific JSON schemas, local strict validation, safe failure codes and structural council checks. Invalid required outputs fail closed without automatic retries; no provider JSON-mode feature is assumed.
 - Add per-task correlation IDs, provider latency, token accounting, and error traces.
 - Add PostgreSQL persistence and a durable task queue.
 - Add task timeout, retry policy, idempotency keys, and cancellation.
