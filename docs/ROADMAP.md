@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Phase 0 — Foundation (starter 0.3.1)
 
-**Status: starter 0.3.1 and Stages 04A–04L are merged. Stage 04M adds provider data-screening hardening and a read-only policy-status endpoint on the current branch; Python 3.11/3.12 CI is the acceptance gate. Demo mode remains on, provider credentials are absent, and the worker/scheduler process is not deployed or running.**
+**Status: starter 0.3.1 and Stages 04A–04M are merged. Stage 04M added provider data-screening hardening and a read-only policy-status endpoint; PR CI passed on Python 3.11/3.12 and post-merge CI is the acceptance gate. Demo mode remains on, provider credentials are absent, and the worker/scheduler process is not deployed or running.**
 
 Deliverables:
 - Five council roles: Primary Research, Secondary Research, Strategy, Red-Team Critic, and Executive.

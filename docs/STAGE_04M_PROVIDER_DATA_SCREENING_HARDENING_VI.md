@@ -1,7 +1,7 @@
 # Stage 04M — Provider data-screening hardening
 
 **Date:** 28 November 2026  
-**Status:** screening hardening and policy-status route implemented on branch `stage-04m-provider-data-screening-hardening`; PR CI is the acceptance gate. The Stage 04L request-level consent policy remains authoritative.
+**Status:** merged into `main` via PR #31, commit `c592885294d21e2a00c87ee4e75a8b5b7daf5d1f`; PR CI passed on Python 3.11 and 3.12. The Stage 04L request-level consent policy remains authoritative.
 
 ## Purpose
 
