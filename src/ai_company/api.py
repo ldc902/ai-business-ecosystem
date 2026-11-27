@@ -62,7 +62,7 @@ async def require_api_key(
 
 app = FastAPI(
     title="AI Business Ecosystem API",
-    version="0.3.0",
+    version="0.3.1",
     description="A governed multi-agent starter. Demo mode is enabled by default.",
     lifespan=lifespan,
 )

@@ -2,33 +2,49 @@
 
 The project advances through evidence gates. A later phase must not be started merely because the earlier software was built; it starts when the earlier phase passes its acceptance criteria.
 
-## Phase 0 — Foundation (starter 0.3.0)
+## Phase 0 — Foundation (starter 0.3.1)
 
-Status: implemented locally; compile check and 28 automated tests passed. GitHub Actions status has not yet been verified.
+**Status: starter 0.3.1 implemented locally; compile check and 38 automated tests passed. GitHub Actions status has not yet been verified.**
 
-Deliverables: four agent roles; provider adapter; parallel specialist analysis followed by critique and synthesis; SQLite task and audit history; default-deny governance; strict demo mode; bearer-key protection; Docker and CI configuration.
+Deliverables:
+- Four roles: Research, Strategy, Critic, Executive.
+- Provider adapter for OpenAI-compatible endpoints.
+- Parallel specialist analysis followed by critique and synthesis.
+- SQLite task and audit history.
+- Default-deny policy for consequential external operations.
+- Demo mode and API skeleton.
 
-Acceptance:
-- Python compile check succeeds.
-- Pytest passes.
-- Demo workflow persists a completed task.
-- The production API fails closed when the API key is missing.
+Acceptance criteria:
+- `python -m compileall -q src tests` succeeds.
+- `pytest` passes.
+- Demo workflow produces a task record and an executive result.
+
+Remaining verification: verify the 0.3.1 pull-request CI run and confirm the first real, sanitized TikTok Shop export matches the documented layout.
 
 ## Phase 1 — First vertical workflow: marketplace settlement reconciliation
 
-Prototype implemented in 0.3.0: offline XLSX/CSV analyzer, synthetic example file, strict column recognition, buyer-PII header rejection, decimal money totals, duplicate/missing-row checks, and an explicitly inferred settlement formula.
+Prototype implemented in 0.3.1: offline XLSX/CSV analyzer, synthetic example file, strict column recognition, multi-sheet PII/sensitive-header screening, finite Decimal money totals, duplicate/missing-row checks, mixed-currency rejection, and a limited inferred settlement comparison. It has not yet been tested against an actual seller export. Direct competitor research shows broader integrated products at low public prices; see `docs/OPPORTUNITY_001.md`. Do not create a public upload endpoint until interviews, sanitized real-file validation, paid-pilot demand, and privacy/legal design pass their gates.
 
-It has not yet been tested against an actual seller export. Follow docs/OPPORTUNITY_001.md for interviews, real-file validation, and kill criteria. Do not create a public upload endpoint until privacy and legal design have been reviewed.
+## Phase 2 — Customer validation before more agent infrastructure
 
-Acceptance:
-- Validate the parser against at least three appropriately sanitized real exports.
-- Reconcile the file totals against Seller Center and the Fees Explanation tab.
-- Document unsupported layouts and avoid false-positive payout claims.
-- Obtain two paid pilot customers before building a hosted dashboard.
+Interview materials: `docs/SELLER_INTERVIEW_GUIDE_VI.md` contains the neutral Vietnamese interview script, privacy rules, evidence worksheet, and pilot decision gates.
 
-## Phase 2 — Reliable agent runtime
+This phase now takes priority over adding more autonomous agent features. The orchestration platform is a cost center until it supports a validated product.
 
-Implemented in 0.2.2: strict fail-safe demo-mode parsing, bounded input sizes, a per-process concurrency limit on reviews, bounded provider timeouts, disabled automatic provider retries, and sanitized task failure metadata.
+- Interview at least 10 target sellers.
+- Validate three real, sanitized Seller Center finance exports from separate seller accounts/periods.
+- Compare the offline CLI against the official Fees Explanation tab line by line.
+- Demonstrate the output to qualified prospects and secure at least two paid-pilot commitments.
+- Measure processing time, exceptions, false-positive variance flags, support burden, and actual willingness to pay.
+- If sellers already get sufficient value from integrated competitors or spreadsheets, stop or pivot the product.
+
+Acceptance criteria: repeated buyer pain, stable file mapping, a credible differentiation, and paid demand. Do not start hosted development or recurring infrastructure before these gates pass.
+
+## Phase 3 — Reliable agent runtime
+
+Implemented in starter 0.2.2: strict fail-safe demo-mode parsing, bounded input sizes, a per-process concurrency limit on reviews, bounded provider timeouts, disabled automatic provider retries, and sanitized task failure metadata.
+
+Implemented in starter 0.2.1: deterministic demo mode is a hard no-network switch, provider request timeouts are bounded, automatic SDK retries are disabled, and provider exception text is not persisted in task records.
 
 Deliverables:
 - Connect at least two real providers and test provider/model routing.
@@ -38,13 +54,13 @@ Deliverables:
 - Add task timeout, retry policy, idempotency keys, and cancellation.
 - Add source-backed research tools; every factual market claim must retain its source URL and retrieval date.
 
-Acceptance:
+Acceptance criteria:
 - A failed agent can be retried without duplicating an external side effect.
 - Every model call is traceable to one task and one provider.
 - The runtime stops when its configured task-call or budget cap is reached.
 - Research claims can be audited back to sources.
 
-## Phase 3 — Governed tool execution
+## Phase 4 — Governed tool execution
 
 Deliverables:
 - A tool registry with typed schemas and narrow permissions.
@@ -53,13 +69,13 @@ Deliverables:
 - Secret storage outside source code and ordinary agent memory.
 - Audit records for every tool invocation, approval, rejection, and result.
 
-Acceptance:
+Acceptance criteria:
 - Agents cannot obtain unrestricted shell, browser, account, or financial access.
 - Tool permissions are checked by code, not by prompt instructions alone.
 - Duplicate payment/publishing requests are protected by idempotency controls.
 - Approval is explicit, scoped, and recorded.
 
-## Phase 4 — Opportunity discovery and validation
+## Phase 5 — Further opportunity discovery and portfolio selection
 
 Deliverables:
 - Research several customer segments and recurring problems.
@@ -84,9 +100,17 @@ Score each criterion from 1 (weak) to 5 (strong), with evidence and confidence l
 
 Do not accept a high score when the underlying evidence is weak. A weighted score helps rank hypotheses; it does not prove demand.
 
-## Phase 5 — First revenue experiment
+Suggested validation gate before a substantial build:
+- Identify one specific customer segment and one recurring, expensive problem.
+- Gather independent evidence from multiple potential buyers.
+- Obtain at least one concrete buying signal, preferably a paid pilot or a signed purchase commitment.
+- Demonstrate a credible acquisition path and positive unit economics at realistic prices.
+
+## Phase 6 — First revenue experiment
 
 Default strategy: start with a narrow productized service or workflow automation that can be delivered with substantial AI assistance, then productize the repeatable parts.
+
+Why: a small service pilot can test whether someone will pay before the organization spends months building a broad SaaS platform.
 
 Possible revenue models to compare, not pre-approve:
 - Fixed-price setup or implementation.
@@ -96,21 +120,49 @@ Possible revenue models to compare, not pre-approve:
 - Digital templates, datasets, or specialized tools.
 - Carefully selected affiliate or licensing revenue.
 
-Acceptance:
+Acceptance criteria:
 - A real customer completes a paid transaction.
 - Delivery cost, acquisition cost, support burden, refunds and gross margin are measured.
-- There is a credible reason to believe that the transaction can be repeated profitably.
+- There is a credible reason to believe customers will repeat, renew, or refer.
 
-## Phase 6 — Controlled scaling
+## Phase 7 — Controlled scaling
 
-Scale only after repeatable unit economics exist. Keep a cash reserve, reinvest from realized profit, and avoid buying additional AI subscriptions or infrastructure merely to increase the number of agents.
+Only after real revenue and repeatable unit economics:
+- Expand acquisition channels.
+- Automate customer onboarding and support within approved policies.
+- Improve reliability and monitoring.
+- Add new products only when the first business has a measurable operating baseline.
+- Reinvest a defined share of realized profit, not uncollected revenue.
 
 ## Budget policy
 
-The 10,000,000 VND figure is a potential maximum capital ceiling, not authorization to spend. Start with local development, demo mode, free tiers and customer research. Paid infrastructure, subscriptions, advertising, purchases, refunds and money movement require explicit authorization. Keep a ledger of all costs.
+The stated 10,000,000 VND is treated as a maximum potential initial capital ceiling, not a command to spend it.
 
-## Core metrics
+Default allocation policy:
+1. Begin with local development, demo mode, free tiers, and customer research.
+2. Buy a domain or paid infrastructure only when required by a validated experiment.
+3. Keep a written ledger for API, hosting, domain, payment, advertising, and refund costs.
+4. Preserve a cash reserve; do not purchase premium subscriptions merely to make the agent network appear more sophisticated.
+5. Require explicit human authorization for external spending, paid subscriptions, money movement, and other consequential financial actions.
 
-Business: qualified leads, lead-to-paid conversion, collected revenue, refunds/chargebacks, retention, gross and contribution margin, customer acquisition cost and payback period.
+## Core success metrics
 
-Operations: cost per task, task success/retry rate, approval rate, tool errors, evaluation score and budget variance.
+Business:
+- Qualified leads
+- Lead-to-paid conversion
+- Revenue actually collected
+- Refund and chargeback rate
+- Customer retention / repeat purchase
+- Gross margin and contribution margin
+- Customer acquisition cost and payback period
+
+Operations:
+- Cost per completed task
+- Cost per verified research report
+- Task success and retry rate
+- Human approval rate
+- Tool error rate
+- Agent evaluation score
+- Budget variance
+
+The organization should optimize for verified customer value and sustainable contribution margin, not agent count, messages exchanged, or code volume.
