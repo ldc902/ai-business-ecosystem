@@ -12,7 +12,7 @@ from ai_company.marketplace.tiktok_settlement import SettlementFileError, analyz
 from ai_company.marketplace.settlement_report import (
     SettlementReportError,
     render_settlement_markdown,
- )
+)
 
 
 def main() -> int:
