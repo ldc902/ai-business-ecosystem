@@ -226,7 +226,7 @@ async def create_owner_approval(request: OwnerApprovalGrantRequest) -> dict[str,
     return {
         "approval_id": grant.approval_id,
         "action": grant.action,
-        "action_class": grant.action_class.value,
+        "action_class": grant.action_class,
         "target": grant.target,
         "expires_at": grant.expires_at,
         "max_uses": grant.max_uses,
@@ -248,7 +248,7 @@ async def get_owner_approval(approval_id: str) -> dict[str, Any]:
     return {
         "approval_id": grant.approval_id,
         "action": grant.action,
-        "action_class": grant.action_class.value,
+        "action_class": grant.action_class,
         "target": grant.target,
         "expires_at": grant.expires_at,
         "max_uses": grant.max_uses,
