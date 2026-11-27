@@ -33,7 +33,7 @@ def test_worker_completes_a_registered_internal_task(tmp_path):
     assert completed.result == {"count": 2, "summary": "alpha and beta"}
 
 
-def test_worker_rejects_unregistered_task_type(tmp_path):
+def test_worker_leaves_unregistered_task_type_pending(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
     created = queue.enqueue(
         "unknown_task",
@@ -43,11 +43,12 @@ def test_worker_rejects_unregistered_task_type(tmp_path):
     )
     worker = QueueWorker(queue, HandlerRegistry(), "worker-a", lease_seconds=3, heartbeat_interval=0.2)
 
-    failed = asyncio.run(worker.run_once())
-    assert failed is not None
-    assert failed.id == created.id
-    assert failed.status == "failed"
-    assert failed.error_code == "handler_not_registered"
+    result = asyncio.run(worker.run_once())
+    assert result is None
+    saved = queue.get(created.id)
+    assert saved is not None
+    assert saved.status == "pending"
+    assert saved.attempts == 0
 
 
 def test_worker_retries_handler_errors_without_persisting_exception_text(tmp_path):
