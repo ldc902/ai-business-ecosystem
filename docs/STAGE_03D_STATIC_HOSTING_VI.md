@@ -91,7 +91,7 @@ Sau khi chủ tài khoản đã tự deploy và cung cấp URL HTTPS, chạy:
 python scripts/verify_screening_deployment.py --url https://YOUR-PROJECT.pages.dev
 ```
 
-Script chỉ thực hiện GET tới trang chính và robots.txt. Nó kiểm tra HTTPS, không redirect sang host khác, HTTP 200, Content-Type, CSP, các security headers, không có wildcard CORS và robots.txt is accessible and the noindex response header is present. Script không gửi dữ liệu form và không submit câu trả lời. Test tự động dùng HTTP response giả, không gọi mạng.
+Script chỉ thực hiện GET tới trang chính và robots.txt. Nó kiểm tra HTTPS, không redirect sang host khác, HTTP 200, Content-Type, CSP, các security headers, không có wildcard CORS và robots.txt có thể được crawler truy cập và response header noindex đang có mặt. Script không gửi dữ liệu form và không submit câu trả lời. Test tự động dùng HTTP response giả, không gọi mạng.
 
 Nếu một header bị thiếu hoặc khác giá trị, không chia sẻ public URL; sửa cấu hình host rồi chạy lại. `X-Robots-Tag: noindex, nofollow` là lựa chọn có chủ đích cho pilot giới hạn. `robots.txt` phải cho phép crawler đọc header noindex; đây không phải biện pháp kiểm soát truy cập. Bất kỳ ai có URL vẫn có thể mở trang. Nếu cần hạn chế truy cập thật sự, cần thêm lớp access control được thiết kế riêng và đánh giá privacy trước khi mời seller.
 
