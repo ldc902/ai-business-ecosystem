@@ -190,7 +190,7 @@ class ClaimLedger:
             or any(ord(char) < 32 and char not in "\n\t" for char in normalized_text)
         ):
             raise ValueError("claim_text must contain 1-1000 printable characters.")
-        if claim_kind not in _CLAIM_KINDS:
+        if not isinstance(claim_kind, str) or claim_kind not in _CLAIM_KINDS:
             raise ValueError("claim_kind must be source_observation or hypothesis.")
         if isinstance(freshness_days, bool) or not isinstance(freshness_days, int):
             raise ValueError("freshness_days must be an integer.")
@@ -221,7 +221,7 @@ class ClaimLedger:
                 raise ValueError("relationship must be supports, contradicts, or context.")
             if not isinstance(citation.excerpt, str):
                 raise ValueError("excerpt must be a string.")
-            excerpt = unicodedata.normalize("NFKC", citation.excerpt)
+            excerpt = citation.excerpt
             if (
                 excerpt != excerpt.strip()
                 or not _MIN_EXCERPT_CHARS <= len(excerpt) <= _MAX_EXCERPT_CHARS
@@ -293,6 +293,17 @@ class ClaimLedger:
                         "The stable claim key already belongs to a different claim definition."
                     )
 
+            if created:
+                conn.execute(
+                    """
+                    INSERT INTO research_claim_events (
+                        event_id, claim_id, event_type, actor, evidence_id, created_at
+                    ) VALUES (?, ?, 'claim_created', ?, NULL, ?)
+                    """,
+                    (str(uuid.uuid4()), claim_id, _ACTOR, current),
+                )
+
+            any_new_citations = False
             for citation in references:
                 evidence = conn.execute(
                     """
@@ -329,6 +340,7 @@ class ClaimLedger:
                     ),
                 )
                 if cursor.rowcount == 1:
+                    any_new_citations = True
                     conn.execute(
                         """
                         INSERT INTO research_claim_events (
@@ -344,20 +356,11 @@ class ClaimLedger:
                         ),
                     )
 
-            if created:
+            if created or any_new_citations:
                 conn.execute(
-                    """
-                    INSERT INTO research_claim_events (
-                        event_id, claim_id, event_type, actor, evidence_id, created_at
-                    ) VALUES (?, ?, 'claim_created', ?, NULL, ?)
-                    """,
-                    (str(uuid.uuid4()), claim_id, _ACTOR, current),
+                    "UPDATE research_claims SET updated_at=? WHERE claim_id=?",
+                    (current, claim_id),
                 )
-
-            conn.execute(
-                "UPDATE research_claims SET updated_at=? WHERE claim_id=?",
-                (current, claim_id),
-            )
             conn.commit()
         except Exception:
             conn.rollback()
@@ -601,7 +604,7 @@ class ClaimLedger:
                 """
                 SELECT event_id, claim_id, event_type, actor, evidence_id, created_at
                 FROM research_claim_events
-                ORDER BY created_at DESC, event_id
+                ORDER BY created_at DESC, rowid DESC
                 LIMIT ?
                 """,
                 (limit,),
