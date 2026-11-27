@@ -24,6 +24,7 @@ MAX_SOURCE_URL_LENGTH = 2048
 MAX_SOURCE_BYTES = 256_000
 MAX_EXTRACTED_CHARS = 120_000
 MAX_REDIRECTS = 2
+MAX_CONNECTION_ADDRESSES = 2
 DEFAULT_TIMEOUT_SECONDS = 8.0
 UNTRUSTED_SOURCE_LABEL = "untrusted_external_data"
 _ALLOWED_CONTENT_TYPES = frozenset(
@@ -410,7 +411,7 @@ class PublicSourceFetcher:
             connection = None
             last_error: OSError | None = None
 
-            for address in addresses[:4]:
+            for address in addresses[:MAX_CONNECTION_ADDRESSES]:
                 try:
                     connection = _PinnedHTTPSConnection(
                         hostname,
