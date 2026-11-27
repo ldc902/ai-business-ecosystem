@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -13,7 +13,7 @@ load_dotenv()
 class ProviderConfig:
     name: str
     base_url: str
-    api_key: str
+    api_key: str = field(repr=False)
     model: str
 
     @property
@@ -24,8 +24,8 @@ class ProviderConfig:
 @dataclass(frozen=True)
 class Settings:
     app_env: str
-    app_api_key: str
-    owner_admin_api_key: str
+    app_api_key: str = field(repr=False)
+    owner_admin_api_key: str = field(repr=False)
     owner_approver_id: str
     host: str
     port: int
