@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Phase 0 — Foundation (starter 0.3.1)
 
-**Status: starter 0.3.1 and Stages 04A–04H are merged. Stage 04I adds a deterministic evidence-backed claim ledger on the current branch; Python 3.11/3.12 CI is the acceptance gate. The worker/scheduler process is not deployed or running.**
+**Status: starter 0.3.1 and Stages 04A–04I are merged. Stage 04J adds a deterministic evidence-grounded report renderer on the current branch; Python 3.11/3.12 CI is the acceptance gate. The worker/scheduler process is not deployed or running.**
 
 Deliverables:
 - Four roles: Research, Strategy, Critic, Executive.
