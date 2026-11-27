@@ -217,7 +217,7 @@ class ClaimLedger:
                 or len(citation.evidence_id) > 64
             ):
                 raise ValueError("evidence_id is invalid.")
-            if citation.relationship not in _RELATIONSHIPS:
+            if not isinstance(citation.relationship, str) or citation.relationship not in _RELATIONSHIPS:
                 raise ValueError("relationship must be supports, contradicts, or context.")
             if not isinstance(citation.excerpt, str):
                 raise ValueError("excerpt must be a string.")
