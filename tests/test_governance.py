@@ -33,3 +33,8 @@ def test_paid_service_is_classified_as_financial():
 
 def test_outbound_message_is_classified_as_external_write():
     assert classify_action("send_dm") == ActionClass.EXTERNAL_WRITE
+
+
+
+def test_public_source_fetch_is_classified_as_external_read():
+    assert classify_action("fetch_public_source") == ActionClass.EXTERNAL_READ
