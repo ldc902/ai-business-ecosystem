@@ -13,7 +13,7 @@ The first promise is modest: turn the seller's own Seller Center finance export 
 
 This is not yet a profit calculator, bookkeeping system, tax tool, or claim that a marketplace underpaid the seller. Cost of goods, advertising spend, off-platform expenses, tax treatment, settlement holds, reserves and business-specific accounting may be absent from the export.
 
-## Evidence collected — 27 November 2026
+## Evidence collected — updated 28 November 2026
 
 ### 1. Sellers report pressure around costs and operational visibility
 
@@ -50,20 +50,22 @@ The 100-order threshold is a testable segment hypothesis informed by the 300-sel
 
 ## Initial offer hypothesis
 
-**Monthly Settlement Review**
+**One-off offline settlement-export second opinion (not an audit)**
 
-1. Seller downloads the Finance / Settled export from their own Seller Center account.
-2. Seller removes any buyer/customer/contact/delivery columns before sharing any file with a service operator. The prototype rejects common PII headers and processes files locally.
-3. The analyzer produces totals for actual settlement amounts, reported revenue and reported fees; identifies duplicate or incomplete transaction references; and compares the payout sum with revenue and fees only when the fee sign convention is internally consistent.
-4. A human reviewer checks the result against the Seller Center Fees Explanation tab and the settlement date range before explaining exceptions.
-5. The seller receives an operational report; any bookkeeping or tax treatment is referred to a qualified accountant.
+1. The seller downloads one Finance / Settled export from their own Seller Center account and creates a finance-only copy.
+2. The seller removes buyer/customer/contact/delivery columns, bank details, tax/identity identifiers, and unrelated sheets before sharing. The prototype rejects common PII headers and processes locally, but the operator must inspect the workbook first.
+3. The analyzer reports aggregate actual settlement, reported revenue/fees where present, missing data, duplicate-reference counts, and an arithmetic difference only when the file's fee-sign convention is consistent.
+4. A human reviewer checks the aggregate results and relevant fee explanations/invoice supporting details. The tool does not recalculate individual fee rates, savings eligibility, or prove underpayment.
+5. The seller receives one clearly scoped operational report and explanation. Accounting, tax, audit and legal conclusions are out of scope.
+
+Do not market this as a fee audit or a promise to recover money. The current parser's machine-readable `analysis_scope` explicitly labels fee-rate validation, transaction-level fee recalculation, discount eligibility validation, and underpayment determination as `not_performed`.
 
 ### MVP currently implemented
 
 - Local command-line analyzer for .xlsx and .csv settlement exports.
 - Header matching for documented English labels and selected Vietnamese equivalents.
 - Exact decimal arithmetic for monetary totals.
-- Formula inference only when fee signs are consistent and all required amounts are numeric.
+- Formula inference only when fee signs are consistent and all required amounts are numeric; machine-readable scope now states that transaction-level fee-rate validation is not performed.
 - Duplicate ID count, missing amount/ID checks, mixed-currency warnings, and a 25 MB / 200,000-row safety cap.
 - No raw order/adjustment IDs in the report; no source workbook or database persistence by the analyzer.
 - Files with common buyer contact/address columns are rejected. This is header-based screening, not a complete PII detector; the operator must inspect the export before processing.
@@ -81,7 +83,7 @@ The Milieu study suggests that sellers already encounter platform AI features, w
 
 ## Commercial model to test
 
-Start as a productized service, not recurring SaaS. Offer a one-off paid settlement review first, then test a monthly recurring review only when sellers demonstrate repeat usage. Do not set a public price before interviews; obtain actual willingness-to-pay signals and compare the service fee with the time and reconciliation effort saved. No revenue estimate is made at this stage.
+Start as a one-off productized service, not recurring SaaS. Do not publish a price before buyer discovery. The internal pilot brief tests VND 99,000 for one supported export, with VND 149,000/199,000 only as later scope-dependent hypotheses; none is validated willingness to pay. The competitor Fiona advertises a broader integrated product from VND 79,000/month annual billing or VND 99,000/month monthly billing, so a manual second opinion must demonstrate a specific reason to pay rather than compete on feature count. See `PAID_PILOT_BRIEF_VI.md`.
 
 ## Customer validation plan
 
