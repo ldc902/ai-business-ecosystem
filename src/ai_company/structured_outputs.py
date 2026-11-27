@@ -117,7 +117,7 @@ def _expected_fields(role: str) -> set[str]:
 
 def output_contract_instructions(role: str) -> str:
     """Return a provider-neutral prompt contract; no provider JSON-mode feature is assumed."""
-    if role not in _ROLE_NAMES:
+    if not isinstance(role, str) or role not in _ROLE_NAMES:
         raise ValueError("Unknown agent role.")
 
     schema = {
@@ -156,7 +156,7 @@ def output_contract_instructions(role: str) -> str:
 
 def validate_agent_output(role: str, raw_text: str) -> ValidatedAgentOutput:
     """Parse and strictly validate one role result, then report structural quality only."""
-    if role not in _ROLE_NAMES:
+    if not isinstance(role, str) or role not in _ROLE_NAMES:
         raise StructuredOutputError("unknown", "unknown_role")
     if not isinstance(raw_text, str) or not raw_text.strip():
         raise StructuredOutputError(role, "empty_output")
@@ -169,7 +169,7 @@ def validate_agent_output(role: str, raw_text: str) -> ValidatedAgentOutput:
             object_pairs_hook=_reject_duplicate_keys,
             parse_constant=_reject_non_finite,
         )
-    except (json.JSONDecodeError, ValueError, TypeError):
+    except (json.JSONDecodeError, ValueError, TypeError, RecursionError):
         raise StructuredOutputError(role, "invalid_json") from None
 
     if not isinstance(payload, dict):
