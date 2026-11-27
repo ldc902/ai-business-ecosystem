@@ -132,3 +132,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** The scheduler must be able to initiate recurring read-only work without allowing task data to widen network permissions. Staggered schedules and a durable host gate prevent a restart or concurrent worker fleet from creating a request burst.
 
 **Guardrail:** The worker is implemented but not deployed or running; no scheduled fetch has yet occurred. External page text remains `untrusted_external_data`, stays in the evidence store, and is not passed to an LLM in this stage. No source search API, social scraping, private-account access, outreach, external write, purchase, financial action, or paid provider is enabled. A later stage must add claim-to-evidence traceability and evaluation before model synthesis. SQLite remains single-node.
+
+
+## ADR-021 — Research claims require verbatim evidence citations and derived freshness status
+
+**Decision:** Add an append-only claim ledger tied to the public evidence store. Each claim must cite at least one existing evidence ID and provide an exact excerpt that occurs verbatim in the stored source snapshot. Each citation is marked `supports`, `contradicts`, or `context`. Claim status is derived from fresh supporting/contradictory citations and the claim's explicit freshness window; the status values are `source_supported`, `disputed`, `stale`, and `unsubstantiated`.
+
+**Reason:** A research corpus alone does not make a factual report auditable. Exact snippets, immutable evidence references, freshness and contradiction tracking are prerequisites for later synthesis and prevent the system from turning ungrounded generated text into an apparent fact.
+
+**Guardrail:** There is deliberately no `verified` status or numeric confidence score. `source_supported` means only that a fresh public-source excerpt supports the wording as recorded; it is not independent confirmation, legal authority, account-specific truth, underpayment evidence, or proof of demand. Public excerpts remain `untrusted_external_data` and are not passed to an LLM by this stage. No report is generated, published, or used for a consequential action.
