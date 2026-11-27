@@ -111,7 +111,7 @@ def test_report_groups_source_supported_disputed_stale_and_unsubstantiated_claim
     assert supported_source.content_sha256 in report.markdown
     assert UNTRUSTED_SOURCE_LABEL in report.markdown
     assert "independent verification" in report.markdown
-    assert "not been sent, published, or uploaded" in report.markdown
+    assert "was not sent, published, or uploaded" in report.markdown
 
 
 def test_report_escapes_markdown_in_title_claim_and_untrusted_excerpt(tmp_path):
