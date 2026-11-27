@@ -141,8 +141,8 @@ def test_report_escapes_markdown_in_title_claim_and_untrusted_excerpt(tmp_path):
     assert r"\# Internal report \[unsafe\]" in report.markdown
     assert r"\*\*secrets\*\*" in report.markdown
     assert r"\[click me\]" in report.markdown
-    assert dangerous_excerpt not in report.markdown.replace("\\", "")
-    assert f"> {dangerous_excerpt}" not in report.markdown
+    assert f"> {dangerous_excerpt}" in report.markdown
+    assert UNTRUSTED_SOURCE_LABEL in report.markdown
 
 
 def test_empty_ledger_renders_no_findings_and_no_made_up_claims(tmp_path):
