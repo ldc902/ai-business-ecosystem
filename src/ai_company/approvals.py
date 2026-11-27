@@ -113,6 +113,22 @@ def request_fingerprint(payload: dict[str, Any]) -> str:
     """Hash a canonical JSON request so an approval cannot be reused for edited content."""
     if not isinstance(payload, dict):
         raise ValueError("payload must be a JSON object.")
+
+    def validate_tree(value: Any) -> None:
+        if isinstance(value, dict):
+            if any(not isinstance(key, str) for key in value):
+                raise ValueError("All JSON object keys must be strings.")
+            for nested in value.values():
+                validate_tree(nested)
+        elif isinstance(value, list):
+            for nested in value:
+                validate_tree(nested)
+        elif value is None or isinstance(value, (str, bool, int, float)):
+            return
+        else:
+            raise ValueError("payload must contain only JSON-compatible values.")
+
+    validate_tree(payload)
     try:
         encoded = json.dumps(
             payload,
@@ -576,27 +592,22 @@ class ApprovalLedger:
                     and existing["amount_minor"] == amount_minor
                     and existing["currency"] == currency
                 )
-                if not same_request or existing["status"] == "released":
+                if not same_request:
                     raise ReservationConflict(
-                        "The idempotency key belongs to a different or released reservation."
+                        "The idempotency key belongs to a different action or payload."
                     )
                 if existing["status"] == "reserved":
-                    current_grant = conn.execute(
-                        "SELECT status, expires_at FROM approval_grants WHERE approval_id=?",
-                        (existing["approval_id"],),
-                    ).fetchone()
-                    if (
-                        current_grant is None
-                        or current_grant["status"] != "active"
-                        or current_grant["expires_at"] <= current
-                    ):
-                        raise ApprovalExpired(
-                            "The approval expired or was revoked before this reservation was completed."
-                        )
-                conn.commit()
-                result = _reservation_from_row(existing)
-                assert result is not None
-                return result
+                    raise ReservationConflict(
+                        "This action already has an outstanding reservation. Reconcile its status "
+                        "before attempting any external side effect."
+                    )
+                if existing["status"] == "committed":
+                    raise ReservationConflict(
+                        "This action is already committed and must not be executed again."
+                    )
+                raise ReservationConflict(
+                    "This idempotency key belongs to a released reservation and cannot be reused."
+                )
 
             grant = conn.execute(
                 "SELECT * FROM approval_grants WHERE approval_id=?",
