@@ -123,7 +123,7 @@ def render_settlement_markdown(report: Mapping[str, Any]) -> str:
     if status not in _STATUS_LABELS:
         raise SettlementReportError("The report reconciliation status is unsupported.")
 
-    source_sheet = _inline_code(report.get("source_sheet", "Không xác định"))
+    source_sheet = _escape_markdown(report.get("source_sheet", "Không xác định"), max_length=120)
     settlement = _amount(totals.get("actual_settlement_amount"), currency)
     revenue = _amount(totals.get("reported_revenue"), currency)
     fees = _amount(totals.get("reported_fees_signed"), currency)
