@@ -316,7 +316,7 @@ class BusinessOrchestrator:
 
             results = {
                 "task_id": task_id,
-                "decision": executive_result.text,
+                "decision": (\n                    f\"Decision: {structured_outputs['executive']['decision']}. \"\n                    f\"{structured_outputs['executive']['rationale']}\"\n                ),
                 "executive_decision": structured_outputs["executive"]["decision"],
                 "structured_output_evaluation": output_evaluation,
                 "output_contract": {
