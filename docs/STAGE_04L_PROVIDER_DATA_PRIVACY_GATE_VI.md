@@ -1,7 +1,7 @@
 # Stage 04L — Provider data classification, screening and consent gate
 
 **Date:** 28 November 2026  
-**Status:** implementation and regression tests on branch `stage-04l-provider-data-privacy-gate`; CI is the acceptance gate. The default remains `DEMO_MODE=true`; no provider credentials or live sharing are enabled.
+**Status:** merged into `main` via PR #30, commit `fa5021a1dd0b044a041cfea475e57982d1e62512`; CI passed on Python 3.11 and 3.12. The default remains `DEMO_MODE=true`; no provider credentials or live sharing are enabled.
 
 ## Purpose
 
