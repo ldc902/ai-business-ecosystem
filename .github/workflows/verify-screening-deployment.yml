@@ -1,0 +1,26 @@
+name: Verify seller screening production deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-production:
+    name: Verify Cloudflare Pages production response
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify live deployment
+        run: >-
+          python scripts/verify_screening_deployment.py
+          --url https://seller-screening-research.pages.dev
