@@ -1,8 +1,10 @@
 import asyncio
 import json
+from datetime import datetime
 
 import pytest
 
+from ai_company.scheduler import ScheduleConflict
 from ai_company.worker_service import WorkerService
 
 
@@ -42,6 +44,8 @@ def test_health_snapshot_contains_aggregate_metadata_only(tmp_path):
     assert snapshot["worker_count"] == 1
     assert snapshot["registered_task_types"] == ["system_health_report"]
     assert snapshot["queue"]["pending"] == 1
+    assert snapshot["scheduler_error_count"] == 0
+    assert snapshot["scheduled_occurrences_enqueued"] == 0
     serialized = json.dumps(snapshot)
     assert "payload" not in serialized
     assert report.id not in serialized
@@ -56,6 +60,7 @@ def test_worker_service_starts_and_stops_gracefully(tmp_path):
         poll_interval=0.05,
         task_timeout_seconds=2,
         health_interval=1,
+        scheduler_interval=0.1,
     )
     queued = service.enqueue_health_report("service:health:shutdown")
 
@@ -78,6 +83,7 @@ def test_worker_service_starts_and_stops_gracefully(tmp_path):
     assert service.health.state == "stopped"
     assert service.health.started_at is not None
     assert service.health.last_heartbeat_at is not None
+    assert service.health.last_scheduler_tick_at is not None
 
 
 def test_worker_service_does_not_claim_tasks_outside_its_allowlist(tmp_path):
@@ -96,6 +102,46 @@ def test_worker_service_does_not_claim_tasks_outside_its_allowlist(tmp_path):
     assert saved.attempts == 0
 
 
+def test_worker_service_registers_one_persistent_internal_schedule(tmp_path):
+    database = str(tmp_path / "queue.sqlite3")
+    first = WorkerService(database)
+    first_job = first.scheduler.get_schedule("service_health_report")
+
+    second = WorkerService(database)
+    second_job = second.scheduler.get_schedule("service_health_report")
+
+    assert first_job is not None
+    assert first_job.task_type == "system_health_report"
+    assert first_job.payload == {}
+    assert first_job.interval_seconds == 900
+    assert first_job.max_attempts == 1
+    assert second_job == first_job
+    assert len(second.scheduler.list_schedules()) == 1
+    with pytest.raises(ValueError, match="allowlist"):
+        second.scheduler.create_schedule(
+            "public-outreach",
+            "publish_post",
+            {"body": "not allowed"},
+            interval_seconds=900,
+        )
+
+
+def test_worker_service_processes_a_due_scheduled_occurrence(tmp_path):
+    service = WorkerService(str(tmp_path / "queue.sqlite3"))
+    schedule = service.scheduler.get_schedule("service_health_report")
+    assert schedule is not None
+    due_at = datetime.fromisoformat(schedule.next_run_at)
+    occurrences = service.scheduler.enqueue_due(now=due_at)
+
+    assert len(occurrences) == 1
+    result = asyncio.run(service.run_once())
+    assert result[0] is not None
+    assert result[0].id == occurrences[0].work_id
+    assert result[0].status == "succeeded"
+    assert result[0].result["registered_task_types"] == ["system_health_report"]
+    assert service.health.scheduled_occurrences_enqueued == 0
+
+
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
@@ -103,12 +149,13 @@ def test_worker_service_does_not_claim_tasks_outside_its_allowlist(tmp_path):
         ({"worker_count": 5}, "worker_count"),
         ({"health_interval": 0.5}, "health_interval"),
         ({"health_interval": 3601}, "health_interval"),
+        ({"scheduler_interval": 0.05}, "scheduler_interval"),
+        ({"scheduler_interval": 61}, "scheduler_interval"),
     ],
 )
 def test_worker_service_validates_configuration(tmp_path, kwargs, message):
     with pytest.raises(ValueError, match=message):
         WorkerService(str(tmp_path / "queue.sqlite3"), **kwargs)
-
 
 
 def test_worker_service_cli_once_mode_is_read_only_and_exits(tmp_path, capsys):
