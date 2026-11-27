@@ -36,12 +36,14 @@ This phase remains the commercial evidence gate. The orchestration platform is a
 
 - Interview at least 10 target sellers.
 - Validate three real, sanitized Seller Center finance exports from separate seller accounts/periods.
-- Compare the offline CLI against the official Fees Explanation tab line by line.
+- Validate the three supported aggregate totals (actual settlement, reported revenue, signed reported fees) for each sanitized real export against independently derived Seller Center / seller-record references. Inspect exceptions manually, but do not describe this aggregate workflow as transaction-level fee auditing or per-order recalculation.
 - Demonstrate the output to qualified prospects and secure at least two paid-pilot commitments.
 - Measure processing time, exceptions, false-positive variance flags, support burden, and actual willingness to pay.
 - If sellers already get sufficient value from integrated competitors or spreadsheets, stop or pivot the product.
 
 Acceptance criteria: repeated buyer pain, stable file mapping, a credible differentiation, and paid demand. Do not start hosted development or recurring infrastructure before these gates pass.
+
+**Stage 04W — controlled seller-pilot operations:** `docs/STAGE_04W_CONTROLLED_SELLER_PILOT_OPERATIONS_VI.md` defines consent, privacy-safe file preflight, local aggregate-reference validation, human review, seller handoff, retention and commercial evidence capture. `docs/SELLER_PILOT_EXECUTION_RECORD_TEMPLATE.csv` is a blank status-only template; completed records and exact financial artifacts stay local and must not be committed. This stage changes no validation threshold and records no seller activity. The current status remains zero interviews, zero real exports validated, zero paid-pilot commitments and zero revenue.
 
 ## Stage 04 — Durable work queue and autonomy bootstrap
 
