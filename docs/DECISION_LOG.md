@@ -141,3 +141,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** A research corpus alone does not make a factual report auditable. Exact snippets, immutable evidence references, freshness and contradiction tracking are prerequisites for later synthesis and prevent the system from turning ungrounded generated text into an apparent fact.
 
 **Guardrail:** There is deliberately no `verified` status or numeric confidence score. `source_supported` means only that a fresh public-source excerpt supports the wording as recorded; it is not independent confirmation, legal authority, account-specific truth, underpayment evidence, or proof of demand. Public excerpts remain `untrusted_external_data` and are not passed to an LLM by this stage. No report is generated, published, or used for a consequential action.
+
+
+## ADR-022 — Reports are rendered only from the claim ledger and never published automatically
+
+**Decision:** Add a deterministic Markdown renderer that reads only `ClaimLedger.list_recent()` assessments. It places claims into separate status groups, preserves source observations versus hypotheses, embeds evidence IDs, exact excerpts, source URLs, retrieval timestamps, raw-content hashes, trust labels and per-reference freshness, and escapes untrusted text before placing it in Markdown.
+
+**Reason:** A report should not bypass the claim ledger or silently convert disputed, stale, contextual, or unsupported material into findings. A deterministic renderer makes the provenance boundary testable before any model-generated synthesis is considered.
+
+**Guardrail:** The renderer does not fetch sources, call an LLM, invent claims, save or publish a report, or trigger an action. `source_supported` remains source-level support only, not factual verification or proof of market demand. External excerpts remain untrusted data. Publication and consequential use require a separate human review and approval stage.
