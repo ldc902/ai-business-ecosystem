@@ -149,8 +149,7 @@ def output_contract_instructions(role: str) -> str:
         "explicitly; do not invent customer interviews, market statistics, citations, source access, "
         "or verified facts. Keep model-generated conclusions as hypotheses unless supplied evidence "
         "directly supports them. Any estimated VND test budget is a planning estimate only and does "
-        "not authorize spending. Required schema:
-"
+        "not authorize spending. Required schema:\\n"
         + json.dumps(schema, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     )
 
