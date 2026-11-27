@@ -105,3 +105,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** A durable queue and worker do not remove the need for a prompt if recurring work has no persistent trigger. Schedule state must survive process restarts, and concurrent scheduler processes must not duplicate or skip occurrences. Coalescing keeps downtime recovery bounded.
 
 **Guardrail:** The service registers only a 15-minute internal `system_health_report` schedule. No external research connector, model-provider call, outreach, publishing, account mutation, payment, purchase, or other external action is registered. The scheduler is implemented but the service is not deployed or running. SQLite remains single-node; move to PostgreSQL and a durable worker platform before multi-replica operation.
+
+
+## ADR-018 — Owner approvals through a separate fail-closed control plane
+
+**Decision:** Expose approval grant, revocation, budget-limit configuration, approval lookup, and audit-event read through owner-only API routes protected by a separate `OWNER_ADMIN_API_KEY` (minimum 32 characters) and a server-configured `OWNER_APPROVER_ID`. Ordinary `APP_API_KEY` credentials are not accepted. Non-loopback requests require HTTPS. Worker processes are not given the admin capability or secret.
+
+**Reason:** The approval ledger separated its privileged administration and execution facades, but had no authenticated owner entry point. The control plane allows an owner to create narrow grants and VND limits without allowing an agent to create its own permissions or set `approved_by` in a request body.
+
+**Guardrail:** The owner key is unset by default and the endpoints return 503 until configured. The owner secret must be stored only with the API process, never in worker environments. The endpoints only record/revoke permissions and budget limits; they do not execute external actions. No budget or grant is configured, and no external executor is connected. Remote use requires a TLS boundary and trusted-proxy configuration. The shared bearer key remains a high-impact single-owner credential; do not treat it as SSO/MFA or multi-party authorization.
