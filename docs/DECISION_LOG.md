@@ -195,3 +195,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** Source evidence and claim provenance existed locally but were not available to the model council. Explicit selection and exact tuple validation make the provenance boundary machine-readable without creating automatic retrieval or letting a model choose its own evidence.
 
 **Guardrails:** Retrieved page text and claim wording remain untrusted data, never instructions. Only exact excerpts already attached to selected claims enter prompts; no page fetch is performed. The task input stores IDs, not the excerpt block. Sensitive excerpt patterns fail closed before task creation or provider calls. Invalid required-role citations stop the review before handoff; malformed optional secondary output is isolated without retry. No output writes or promotes claims in the ledger. Exact citation matching verifies source linkage and quotation fidelity only; it does not establish semantic support, source truth, freshness beyond the ledger rule, or market demand. The common privacy scanner is not full DLP, demo mode remains no-network, and no provider credentials, spending, external action or worker deployment is enabled.
+
+
+## ADR-028 — Human semantic review is append-only and separate from source-reference status
+
+**Decision:** Add a separate `research_claim_semantic_reviews` ledger. A reviewer authenticated through the owner-admin control plane may record one of four verdicts (`supports_claim`, `contradicts_claim`, `insufficient_evidence`, `requires_domain_expert`) against evidence IDs already attached to a claim. The reviewer identity is supplied only by server-side `OWNER_APPROVER_ID`. Each review stores selected evidence IDs, a bounded privacy-screened rationale and a UTC timestamp. Later reviews append history; they do not update or delete earlier records.
+
+**Reason:** Exact claim/evidence/excerpt tuple matching establishes provenance and quotation fidelity but not whether an excerpt semantically supports a claim. Consequential research findings need a separate human interpretation gate.
+
+**Guardrail:** A human verdict does not modify the automatic claim ledger, its citations, freshness, or source-reference status. It does not establish source truth, legal correctness, seller-specific results, or customer demand. There is no `verified` verdict and no automatic model review. The owner-admin key remains unset unless an operator configures it in the API process secret store. No report is published and no external action is authorized.
