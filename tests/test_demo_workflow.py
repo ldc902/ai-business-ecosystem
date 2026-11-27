@@ -32,6 +32,10 @@ def test_demo_workflow_persists_a_completed_task(tmp_path):
     assert result["collaboration"]["distinct_provider_researcher_used"] is False
     assert result["collaboration"]["secondary_research_status"] == "completed"
     assert result["collaboration"]["agreement_is_evidence"] is False
+    assert result["structured_output_evaluation"]["status"] == "structurally_complete"
+    assert result["executive_decision"] == "validate"
+    assert result["agents"]["executive"]["structured_output"]["decision"] == "validate"
+    assert result["structured_output_evaluation"]["external_actions_authorized"] is False
 
 
 def test_demo_mode_does_not_require_provider_credentials(tmp_path):

@@ -1,4 +1,5 @@
 import asyncio
+import json
 from dataclasses import replace
 
 import pytest
@@ -36,14 +37,69 @@ class FakeCouncilGateway:
         if role in self.fail_roles:
             raise RuntimeError("private provider response body and credential metadata")
         samples = {
-            "research": "Primary view: customer demand is unproven; interview sellers.",
-            "research_secondary": "Independent view: existing alternatives may already solve this pain.",
-            "strategy": "Test one narrow paid pilot before building a platform.",
-            "critic": "The evidence gap and acquisition cost could invalidate the proposal.",
-            "executive": "Decision: run a capped validation experiment; do not scale yet.",
+            "research": {
+                "assessment": "Primary view: customer demand is unproven; interview sellers.",
+                "customer_segment_hypotheses": ["Online sellers with recurring settlement work."],
+                "pain_hypotheses": ["Manual reconciliation may be time-consuming."],
+                "alternative_hypotheses": ["Existing spreadsheets may solve the problem."],
+                "buying_trigger_hypotheses": ["Repeated discrepancies may trigger a search."],
+                "willingness_to_pay_hypotheses": ["Willingness to pay is unknown."],
+                "contrary_explanations": ["The workflow may be infrequent."],
+                "validation_tests": ["Interview sellers about recent reconciliation tasks."],
+                "assumptions": ["The problem occurs regularly."],
+                "evidence_gaps": ["No interviews or purchasing behavior were supplied."],
+                "claims_to_verify": ["Frequency of discrepancies."]
+            },
+            "research_secondary": {
+                "assessment": "Independent view: existing alternatives may already solve this pain.",
+                "customer_segment_hypotheses": ["Smaller online sellers."],
+                "pain_hypotheses": ["The issue may not justify a new product."],
+                "alternative_hypotheses": ["An accountant may already handle this workflow."],
+                "buying_trigger_hypotheses": ["A material settlement mismatch may trigger evaluation."],
+                "willingness_to_pay_hypotheses": ["No willingness-to-pay evidence exists."],
+                "contrary_explanations": ["Seller time may be too cheap to replace."],
+                "validation_tests": ["Compare current alternatives with a proposed workflow."],
+                "assumptions": ["Some sellers have repeated needs."],
+                "evidence_gaps": ["No independent market evidence was supplied."],
+                "claims_to_verify": ["Current alternative costs."]
+            },
+            "strategy": {
+                "target_customer": "A narrow online seller segment.",
+                "customer_job": "Reconcile marketplace settlement records.",
+                "proposed_offer": "An offline reconciliation pilot.",
+                "value_proposition": "Reduce manual checking effort.",
+                "pricing_hypothesis": "Test a paid pilot before setting a price.",
+                "acquisition_channel": "Permission-based seller communities.",
+                "validation_experiment": "Interview sellers and test a manual prototype.",
+                "success_metrics": ["Repeat usage", "Willingness to pay"],
+                "kill_criteria": ["No recurring pain"],
+                "assumptions": ["The workflow can be served safely."],
+                "evidence_gaps": ["No paid pilot commitments exist."]
+            },
+            "critic": {
+                "agreements": ["A narrow validation test is appropriate."],
+                "disagreements": ["The severity of the problem is unproven."],
+                "challenged_assumptions": ["Sellers will pay for another tool."],
+                "failure_modes": ["Existing tools are adequate."],
+                "risk_controls": ["Keep testing offline and use sanitized inputs."],
+                "falsifiable_tests": ["Compare the time spent using current alternatives."],
+                "kill_criteria": ["No repeated pain or willingness to pay."],
+                "evidence_gaps": ["No customer evidence is available."]
+            },
+            "executive": {
+                "decision": "validate",
+                "rationale": "Run discovery before spending or building.",
+                "agreements": ["A reversible low-cost test is preferable."],
+                "disagreements": ["The segment is not yet proven."],
+                "assumptions": ["A recurring workflow may exist."],
+                "evidence_gaps": ["No interviews or paid commitments exist."],
+                "next_actions": ["Conduct customer discovery."],
+                "success_metrics": ["Qualified interviews", "Paid-pilot interest"],
+                "kill_criteria": ["No recurring pain."]
+            },
         }
         return ModelResult(
-            text=self.response_overrides.get(role, samples[role]),
+            text=self.response_overrides.get(role, json.dumps(samples[role], ensure_ascii=False)),
             provider=provider_name,
             model=f"{provider_name}-test-model",
             prompt_tokens=100,
@@ -110,6 +166,12 @@ def test_two_distinct_research_providers_run_and_are_cross_examined(tmp_path):
     assert "Primary view" in executive["user_prompt"]
     assert "Independent view" in executive["user_prompt"]
     assert "preserve disagreements" in critic["user_prompt"].lower()
+    assert all("JSON Schema" in call["system_prompt"] for call in gateway.calls)
+    assert result["agents"]["research"]["structured_output"]["evidence_gaps"]
+    assert result["executive_decision"] == "validate"
+    assert result["structured_output_evaluation"]["status"] == "structurally_complete"
+    assert result["structured_output_evaluation"]["evidence_verified_by_evaluator"] is False
+    assert result["structured_output_evaluation"]["external_actions_authorized"] is False
 
     collaboration = result["collaboration"]
     assert collaboration["protocol"] == "independent_research_then_cross_critique"
@@ -160,6 +222,81 @@ def test_secondary_provider_failure_is_isolated_and_audited(tmp_path):
     assert failed[0]["actor"] == "research_secondary"
     assert "RuntimeError" in failed[0]["details_json"]
     assert "private provider response body" not in failed[0]["details_json"]
+
+
+
+def test_invalid_secondary_schema_is_dropped_and_audited_without_retry(tmp_path):
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway(
+        response_overrides={"research_secondary": '{"unexpected":"not in schema"}'}
+    )
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    result = asyncio.run(
+        orchestrator.review_opportunity(
+            "Validate a narrow seller accounting workflow.",
+            [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
+        )
+    )
+
+    assert result["collaboration"]["secondary_research_status"] == "provider_output_invalid_schema"
+    assert "research_secondary" not in result["agents"]
+    assert len(gateway.calls) == 5
+    critic = next(call for call in gateway.calls if call["role"] == "critic")
+    assert "No independent secondary research result was available" in critic["user_prompt"]
+    saved = store.get_task(result["task_id"])
+    assert saved is not None and saved["status"] == "completed"
+    assert "not in schema" not in str(saved)
+    with store._connect() as conn:
+        events = conn.execute(
+            "SELECT event_type, details_json FROM audit_events WHERE task_id=?",
+            (result["task_id"],),
+        ).fetchall()
+    rejected = [row for row in events if row["event_type"] == "agent_output_rejected"]
+    assert len(rejected) == 1
+    assert "schema_validation_failed" in rejected[0]["details_json"]
+    assert "not in schema" not in rejected[0]["details_json"]
+
+
+def test_invalid_required_schema_fails_closed_without_retry_or_cross_handoff(tmp_path):
+    from ai_company.structured_outputs import StructuredOutputError
+
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway(
+        response_overrides={"research": '{"unexpected":"private invalid output"}'}
+    )
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    with pytest.raises(StructuredOutputError, match="schema_validation_failed"):
+        asyncio.run(
+            orchestrator.review_opportunity(
+                "Validate a narrow accounting workflow.",
+                [],
+                data_scope="public_business_information",
+                provider_sharing_consent=True,
+            )
+        )
+
+    roles = {call["role"] for call in gateway.calls}
+    assert roles == {"research", "strategy", "research_secondary"}
+    assert len(gateway.calls) == 3
+    with store._connect() as conn:
+        row = conn.execute(
+            "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+        events = conn.execute(
+            "SELECT event_type, details_json FROM audit_events ORDER BY id"
+        ).fetchall()
+    assert row["status"] == "failed"
+    assert row["error_text"] == "StructuredOutputError"
+    rejected = [event for event in events if event["event_type"] == "agent_output_rejected"]
+    assert len(rejected) == 1
+    assert "private invalid output" not in str(events)
+
 
 
 def test_secondary_research_is_skipped_when_same_provider_would_be_reused(tmp_path):
