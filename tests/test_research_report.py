@@ -388,3 +388,43 @@ def test_latest_reviews_batch_returns_only_latest_review_per_claim(tmp_path):
         claim_b.claim_id: latest_b,
     }
     assert reviews.latest_reviews([]) == {}
+
+
+
+def test_multiline_human_rationale_cannot_inject_report_sections(tmp_path):
+    db = str(tmp_path / "multiline-rationale.sqlite3")
+    store = EvidenceStore(db)
+    ledger = ClaimLedger(db)
+    reviews = ClaimReviewLedger(db)
+    quote = "The source lists a downloadable report in the finance area."
+    evidence = _save(store, f"Excerpt: {quote}")
+    claim = ledger.create_claim(
+        "The finance area lists a downloadable report.",
+        claim_kind="source_observation",
+        citations=[_cite(evidence, "context", quote)],
+        now=NOW,
+    )
+    rationale = (
+        "The quote is too narrow to establish all required details.\n\n"
+        "## Injected heading\n- Fake approval: yes"
+    )
+    reviews.record_review(
+        claim.claim_id,
+        reviewer_id="configured-owner",
+        verdict="insufficient_evidence",
+        evidence_ids=[evidence.evidence_id],
+        rationale=rationale,
+        now=NOW,
+    )
+
+    report = render_research_report(
+        ledger,
+        title="Multiline rationale safety",
+        now=NOW,
+        review_ledger=reviews,
+    )
+
+    assert "## Injected heading" not in report.markdown
+    assert "- Fake approval: yes" not in report.markdown
+    assert "The quote is too narrow to establish all required details." in report.markdown
+    assert r"\#\# Injected heading" in report.markdown
