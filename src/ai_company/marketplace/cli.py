@@ -29,7 +29,11 @@ def main() -> int:
         help="Output format (default: json; markdown is an operator-review draft).",
     )
     parser.add_argument("--output", type=Path, help="Optional path for the report output")
-    parser.add_argument("--force", action="store_true", help="Allow replacing an existing report file")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Allow replacing an existing report file",
+    )
     args = parser.parse_args()
 
     try:
@@ -58,12 +62,18 @@ def main() -> int:
             print("Could not resolve the requested output path.", file=sys.stderr)
             return 2
         if args.output.exists() and not args.force:
-            print("Output file already exists. Choose another path or pass --force to replace it.", file=sys.stderr)
+            print(
+                "Output file already exists. Choose another path or pass --force to replace it.",
+                file=sys.stderr,
+            )
             return 2
         try:
             args.output.write_text(rendered + "\n", encoding="utf-8")
         except OSError:
-            print("Could not write the report. Check the output path and permissions.", file=sys.stderr)
+            print(
+                "Could not write the report. Check the output path and permissions.",
+                file=sys.stderr,
+            )
             return 2
         print(f"Report written to {args.output}")
     else:
