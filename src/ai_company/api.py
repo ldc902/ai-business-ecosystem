@@ -154,14 +154,80 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "environment": settings.app_env}
 
 
+def _provider_route_status(provider_name: str) -> str:
+    if settings.demo_mode:
+        return "demo_only"
+    provider = settings.providers[provider_name]
+    return "ready_to_connect" if provider.configured else "missing_credentials_or_model"
+
+
 @app.get("/v1/agents", dependencies=[Depends(require_api_key)])
 async def list_agents() -> list[dict[str, str]]:
+    secondary = settings.secondary_research_provider
+    secondary_status = _provider_route_status(secondary) if secondary else "disabled"
+    if secondary and secondary == settings.role_provider["research"]:
+        secondary_status = "same_provider_not_independent"
     return [
-        {"id": "research", "role": "Market Research", "provider": settings.role_provider["research"]},
-        {"id": "strategy", "role": "Business Strategy", "provider": settings.role_provider["strategy"]},
-        {"id": "critic", "role": "Independent Critic", "provider": settings.role_provider["critic"]},
-        {"id": "executive", "role": "Executive Director", "provider": settings.role_provider["executive"]},
+        {
+            "id": "research",
+            "role": "Primary Market Research",
+            "provider": settings.role_provider["research"],
+            "status": _provider_route_status(settings.role_provider["research"]),
+        },
+        {
+            "id": "research_secondary",
+            "role": "Secondary Market Research",
+            "provider": secondary or "disabled",
+            "status": secondary_status,
+        },
+        {
+            "id": "strategy",
+            "role": "Business Strategy",
+            "provider": settings.role_provider["strategy"],
+            "status": _provider_route_status(settings.role_provider["strategy"]),
+        },
+        {
+            "id": "critic",
+            "role": "Red-Team Critic",
+            "provider": settings.role_provider["critic"],
+            "status": _provider_route_status(settings.role_provider["critic"]),
+        },
+        {
+            "id": "executive",
+            "role": "Executive Director",
+            "provider": settings.role_provider["executive"],
+            "status": _provider_route_status(settings.role_provider["executive"]),
+        },
     ]
+
+
+@app.get("/v1/providers", dependencies=[Depends(require_api_key)])
+async def list_provider_configuration() -> dict[str, Any]:
+    """Show provider configuration status without revealing keys or making network calls."""
+    return {
+        "demo_mode": settings.demo_mode,
+        "connection_tested": False,
+        "providers": [
+            {
+                "id": name,
+                "base_url": config.base_url,
+                "model": config.model or None,
+                "credentials_configured": config.configured,
+                "mode": "demo_only" if settings.demo_mode else (
+                    "ready_to_connect" if config.configured else "missing_credentials_or_model"
+                ),
+            }
+            for name, config in sorted(settings.providers.items())
+        ],
+        "role_routes": {
+            **settings.role_provider,
+            "research_secondary": settings.secondary_research_provider or None,
+        },
+        "note": (
+            "Configuration presence is not a connectivity test. No provider is contacted by this endpoint. "
+            "DEMO_MODE prevents all provider calls even when credentials are configured."
+        ),
+    }
 
 
 @app.post("/v1/strategy/review", dependencies=[Depends(require_api_key)])

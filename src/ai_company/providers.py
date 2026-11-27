@@ -94,6 +94,11 @@ class LLMGateway:
                 "Validate demand using customer interviews, competitor pricing, search trends, "
                 "and evidence of existing spending. Do not treat this demonstration as evidence."
             ),
+            "research_secondary": (
+                "DEMO SECOND OPINION — NOT LIVE RESEARCH.\n"
+                "This independent-review slot is simulated in demo mode. Challenge the primary analysis, "
+                "identify contrary explanations, and require customer behavior before making demand claims."
+            ),
             "strategy": (
                 "DEMO STRATEGY — HYPOTHESIS ONLY.\n"
                 "Start with one narrow customer segment and one painful recurring workflow. "

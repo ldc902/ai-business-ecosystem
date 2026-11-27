@@ -150,3 +150,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** A report should not bypass the claim ledger or silently convert disputed, stale, contextual, or unsupported material into findings. A deterministic renderer makes the provenance boundary testable before any model-generated synthesis is considered.
 
 **Guardrail:** The renderer does not fetch sources, call an LLM, invent claims, save or publish a report, or trigger an action. `source_supported` remains source-level support only, not factual verification or proof of market demand. External excerpts remain untrusted data. Publication and consequential use require a separate human review and approval stage.
+
+
+## ADR-023 — Multi-provider council with explicit disagreement and bounded calls
+
+**Decision:** Extend the four-role orchestrator with an optional secondary research role routed through a distinct provider ID. Primary research, secondary research (when eligible), and strategy run concurrently; the red-team critic compares the returned analyses; the executive synthesizes while preserving material disagreements. Cap the review at five calls and record provider/model IDs, token usage, demo/live status, skipped routes, and optional-provider failure classes. Expose read-only provider configuration status without returning keys or contacting provider endpoints.
+
+**Reason:** The ecosystem needs a repeatable way for different AI API providers to challenge and compare analysis without manual prompting. Parallel specialist calls and an explicit cross-critique create an auditable collaboration sequence; preserving each result prevents the executive from hiding disagreement.
+
+**Guardrail:** `DEMO_MODE=true` remains the default and makes zero network calls. No provider credentials or provider-side billing ceilings are provisioned by this stage. Distinct provider IDs do not prove distinct model lineage or independent truth; agreement is not evidence. Live mode transmits objectives, constraints and prior role outputs to the configured provider APIs, so personal/confidential seller data is prohibited until classification, minimization, consent and redaction controls are implemented. No account creation, external write, subscription purchase, publishing or money movement is enabled.

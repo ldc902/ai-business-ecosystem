@@ -1,7 +1,7 @@
 # Stage 04J — Deterministic evidence-grounded report renderer
 
 **Date:** 28 November 2026  
-**Status:** renderer and tests implemented on branch `stage-04j-evidence-grounded-report-renderer`; PR CI is the acceptance gate. No report is automatically generated, published, or sent.
+**Status:** merged into `main` via PR #25, commit `dcecc5e14903d70b7d684f1cc4a2bf80eda87ee9`; corrected PR CI passed on Python 3.11 and 3.12, and post-merge CI passed. No report is automatically generated, published, or sent.
 
 ## Purpose
 

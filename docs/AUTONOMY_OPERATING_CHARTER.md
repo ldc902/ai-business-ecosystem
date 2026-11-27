@@ -62,7 +62,7 @@ A broad instruction to “operate autonomously” is not an approval for every f
 ## 7. Current bootstrap reality (28 November 2026)
 
 The system is not yet an unattended business. The current repository contains:
-- A 4-role orchestrator and API starter with deterministic demo mode.
+- A five-role council and API starter with deterministic demo mode. Stage 04K adds primary and secondary research routed to separate provider IDs when configured, plus strategy, critic, and executive roles; it logs provider/model IDs, preserves disagreements, and marks provider lineage as unverified. No real API credentials are configured and demo mode remains on.
 - A local-only TikTok Shop settlement analyzer, still unvalidated against real seller exports.
 - A public static screening page at https://seller-screening-research.pages.dev. It does not send or persist form answers; a respondent must voluntarily copy and send their screening code.
 - A production verifier that passed against the live site.
@@ -70,12 +70,13 @@ The system is not yet an unattended business. The current repository contains:
 - A scoped approval and VND-only budget ledger with separate owner-admin and worker-executor capabilities. Stage 04F adds a separate owner-authenticated REST control plane using `OWNER_ADMIN_API_KEY` and a server-configured approver identity. The key is unset and must not be shared with workers; no approval or budget limit is configured and no external action executor is connected.
 - Stage 04G adds a tested exact-host, HTTPS-only public-source fetcher and durable evidence store with source URL, UTC retrieval time, raw-content SHA-256, and an explicit untrusted-data label. Stage 04H connects it to a fixed six-source code-reviewed catalog and an allowlisted recurring queue handler; queued work carries only a source ID and task results carry only provenance metadata. The worker process is not deployed or running, so no scheduled source fetch has occurred.
 - Stage 04I adds a deterministic claim/evidence ledger: claims require exact source excerpts, preserve support/contradiction/context relationships, and derive freshness-aware statuses. There is no `verified` status or numeric confidence score.
-- Stage 04J adds a deterministic Markdown renderer on the current branch. It renders only ledger-backed claims, keeps disputed/stale/unsubstantiated items separate, and prints source IDs, URLs, timestamps, hashes and exact excerpts. It does not call an LLM or publish reports.
+- Stage 04J adds a deterministic Markdown renderer merged into `main`. It renders only ledger-backed claims, keeps disputed/stale/unsubstantiated items separate, and prints source IDs, URLs, timestamps, hashes and exact excerpts. It does not call an LLM or publish reports.
+- Stage 04K adds a configurable cross-provider council on the current branch. OpenAI, DeepSeek and Groq API adapters are present; the optional second researcher is skipped if credentials are missing or it would reuse the primary provider. The default demo mode makes no network calls. Provider agreement is not evidence and model lineage cannot be assumed from provider names.
 
 Outstanding prerequisites:
 - Ten actual seller interviews, three consented and sanitized real-export validations, and two concrete paid-pilot commitments.
 - An approved always-on worker/scheduler deployment with durable storage, an external supervisor, recovery monitoring, and alert delivery. The scheduler is implemented, but its process is not running.
-- Real provider credentials and provider-side spending limits, configured by the account owner in a secret manager.
+- Real provider credentials and provider-side spending limits, configured by the account owner in a secret manager. Before enabling live mode, add data minimization/PII controls; in live mode task objectives, constraints, and earlier role outputs are sent to configured provider APIs.
 - Configure and securely expose the owner control plane only after secret-store/TLS review; its key must stay separate from worker processes.
 - Evaluate a constrained evidence-grounded synthesis layer separately; every factual statement must link to stored evidence IDs and verbatim excerpts, retain contradictions and freshness, and never treat retrieved text as instructions. Source support is not proof of customer demand.
 - Approved write tools remain disabled until scoped grants, destination idempotency, and reconciliation are independently reviewed.

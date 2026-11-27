@@ -37,6 +37,7 @@ class Settings:
     max_concurrent_reviews: int
     providers: dict[str, ProviderConfig]
     role_provider: dict[str, str]
+    secondary_research_provider: str
 
 
 def _int_env(name: str, default: int) -> int:
@@ -82,11 +83,24 @@ def get_settings() -> Settings:
     unknown = set(role_provider.values()) - set(providers)
     if unknown:
         raise ValueError(f"Unknown provider(s) in role routing: {', '.join(sorted(unknown))}")
+    secondary_research_provider = os.getenv(
+        "SECONDARY_RESEARCH_PROVIDER",
+        "groq",
+    ).strip().lower()
+    if secondary_research_provider and secondary_research_provider not in providers:
+        raise ValueError(
+            "SECONDARY_RESEARCH_PROVIDER must be empty or one of: "
+            + ", ".join(sorted(providers))
+        )
 
     demo_mode_raw = os.getenv("DEMO_MODE", "true").strip().lower()
     if demo_mode_raw not in {"true", "false", "1", "0", "yes", "no"}:
         raise ValueError("DEMO_MODE must be one of true/false, 1/0, or yes/no")
     demo_mode = demo_mode_raw in {"true", "1", "yes"}
+
+    max_agent_calls = _int_env("MAX_AGENT_CALLS_PER_REVIEW", 5)
+    if not 4 <= max_agent_calls <= 5:
+        raise ValueError("MAX_AGENT_CALLS_PER_REVIEW must be between 4 and 5")
 
     max_output_tokens = _int_env("MAX_OUTPUT_TOKENS_PER_AGENT", 1200)
     if max_output_tokens > 4096:
@@ -120,12 +134,13 @@ def get_settings() -> Settings:
         port=_int_env("PORT", 8000),
         database_path=os.getenv("DATABASE_PATH", "./data/ai_company.sqlite3"),
         demo_mode=demo_mode,
-        max_agent_calls_per_review=_int_env("MAX_AGENT_CALLS_PER_REVIEW", 4),
+        max_agent_calls_per_review=max_agent_calls,
         max_output_tokens_per_agent=max_output_tokens,
         llm_timeout_seconds=llm_timeout_seconds,
         max_concurrent_reviews=max_concurrent_reviews,
         providers=providers,
         role_provider=role_provider,
+        secondary_research_provider=secondary_research_provider,
     )
 
 

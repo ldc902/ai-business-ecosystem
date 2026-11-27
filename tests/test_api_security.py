@@ -17,7 +17,7 @@ def test_protected_route_accepts_valid_bearer_key(monkeypatch):
     with TestClient(api.app) as client:
         response = client.get("/v1/agents", headers={"Authorization": "Bearer test-secret"})
     assert response.status_code == 200
-    assert len(response.json()) == 4
+    assert len(response.json()) == 5
 
 
 def test_protected_route_fails_closed_in_production_without_key(monkeypatch):
@@ -273,3 +273,57 @@ def test_owner_admin_blocks_remote_plain_http_even_with_correct_key(monkeypatch,
             headers={"Authorization": f"Bearer {owner_key}"},
         )
     assert response.status_code == 403
+
+
+
+def test_provider_status_endpoint_never_exposes_credentials_or_calls_network(monkeypatch):
+    secret = "provider-secret-that-must-never-appear"
+    providers = dict(api.settings.providers)
+    from dataclasses import replace as dataclass_replace
+
+    providers["deepseek"] = dataclass_replace(
+        providers["deepseek"],
+        api_key=secret,
+        model="configured-test-model",
+    )
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(api.settings, providers=providers, demo_mode=True),
+    )
+    with TestClient(api.app) as client:
+        response = client.get("/v1/providers")
+        agents = client.get("/v1/agents")
+
+    assert response.status_code == 200
+    assert agents.status_code == 200
+    assert response.json()["demo_mode"] is True
+    assert response.json()["connection_tested"] is False
+    assert response.json()["providers"]
+    assert "research_secondary" in response.json()["role_routes"]
+    assert secret not in response.text
+    assert secret not in agents.text
+    assert len(agents.json()) == 5
+
+
+def test_provider_status_endpoint_reports_missing_credentials_without_revealing_keys(monkeypatch):
+    providers = dict(api.settings.providers)
+    from dataclasses import replace as dataclass_replace
+
+    providers["groq"] = dataclass_replace(
+        providers["groq"],
+        api_key="",
+        model="",
+    )
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(api.settings, providers=providers, demo_mode=False),
+    )
+    with TestClient(api.app) as client:
+        response = client.get("/v1/providers")
+
+    groq = next(item for item in response.json()["providers"] if item["id"] == "groq")
+    assert response.status_code == 200
+    assert groq["credentials_configured"] is False
+    assert groq["mode"] == "missing_credentials_or_model"

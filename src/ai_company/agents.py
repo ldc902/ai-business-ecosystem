@@ -15,10 +15,20 @@ UNTRUSTED_CONTEXT_RULE = (
 
 ROLE_PROMPTS = {
     "research": (
-        "You are the Market Research Agent. Separate verified facts from hypotheses. "
-        "Do not fabricate market sizes, customer quotes, competitor data, or citations. "
-        "When evidence is unavailable, state exactly what must be researched. Assess customer pain, "
-        "existing alternatives, buying triggers, reachable channels, and willingness-to-pay signals."
+        "You are the Primary Market Research Agent. Independently investigate the stated opportunity "
+        "using only information in the task. Separate verified facts, user assertions, and hypotheses. "
+        "Do not fabricate market sizes, customer quotes, competitor data, citations, or source access. "
+        "Identify customer pain, existing alternatives, buying triggers, reachable channels, willingness "
+        "to pay, key uncertainties, and the cheapest falsifiable next test."
+        + UNTRUSTED_CONTEXT_RULE
+    ),
+    "research_secondary": (
+        "You are an independent second Market Research Agent operating for a separate AI provider. "
+        "Analyze the objective independently. Do not imitate or assume the primary researcher's answer. "
+        "Look for alternative explanations, missing customer segments, distribution constraints, contrary "
+        "signals, and ways the opportunity could fail. Separate facts from assumptions and hypotheses. "
+        "Do not invent market sizes, customer quotes, citations, interviews, or web research. End with "
+        "the three most important points that should be cross-examined by the council."
         + UNTRUSTED_CONTEXT_RULE
     ),
     "strategy": (
@@ -28,22 +38,28 @@ ROLE_PROMPTS = {
         + UNTRUSTED_CONTEXT_RULE
     ),
     "critic": (
-        "You are the Independent Red-Team Agent. Assume the proposal may be wrong. Identify "
-        "unsupported assumptions, hidden costs, competition, distribution problems, legal/security "
-        "risks, and reasons customers may not pay. Give falsifiable tests and explicit kill criteria."
+        "You are the Independent Red-Team Agent. Assume the proposal may be wrong. Compare the "
+        "primary and secondary research analyses, identify where they agree and disagree, and do not "
+        "resolve disagreement by majority vote. Identify unsupported assumptions, hidden costs, "
+        "competition, distribution problems, legal/security risks, and reasons customers may not pay. "
+        "Give falsifiable tests and explicit kill criteria. Agent agreement is not external evidence."
         + UNTRUSTED_CONTEXT_RULE
     ),
     "executive": (
-        "You are the AI Executive Director. Synthesize the research, strategy, and critique. "
-        "Do not count agent agreement as evidence. Prioritize evidence quality, customer value, "
-        "economic viability, low burn rate, and reversibility. Return: decision, rationale, "
-        "assumptions, evidence gaps, next actions, budget ceiling, success metrics, and kill criteria."
+        "You are the AI Executive Director. Synthesize the independent research analyses, strategy, "
+        "and red-team critique. Explicitly preserve material disagreements; do not count agent agreement "
+        "as evidence or choose a conclusion by majority vote. Prioritize evidence quality, customer "
+        "value, economic viability, low burn rate, and reversibility. Return: decision, rationale, "
+        "agreements, disagreements, assumptions, evidence gaps, next actions, budget ceiling, success "
+        "metrics, and kill criteria. Mark unsupported conclusions as hypotheses."
         + UNTRUSTED_CONTEXT_RULE
     ),
 }
 
 
 class BusinessOrchestrator:
+    """Coordinate independent model roles without confusing agreement with evidence."""
+
     def __init__(self, settings: Settings, gateway: LLMGateway, store: Store) -> None:
         self.settings = settings
         self.gateway = gateway
@@ -56,60 +72,221 @@ class BusinessOrchestrator:
             if self.settings.max_agent_calls_per_review < 4:
                 raise RuntimeError("A review requires a configured call limit of at least four.")
 
-            research_prompt = self._format_prompt(objective, constraints, "Research the opportunity.")
-            strategy_prompt = self._format_prompt(objective, constraints, "Design a focused business test.")
-
-            # Independent specialist work is parallelized; the critic receives their outputs.
-            research_result, strategy_result = await asyncio.gather(
-                self._call(task_id, "research", research_prompt),
-                self._call(task_id, "strategy", strategy_prompt),
+            research_prompt = self._format_prompt(
+                objective,
+                constraints,
+                "Independently assess the market opportunity and identify evidence gaps.",
             )
+            strategy_prompt = self._format_prompt(
+                objective,
+                constraints,
+                "Design a focused, low-cost business test.",
+            )
+            secondary_provider = self.settings.secondary_research_provider
+            secondary_status = self._secondary_research_status(secondary_provider)
+            secondary_enabled = secondary_status == "scheduled"
+
+            # All independent work starts concurrently. The secondary researcher is optional:
+            # an unavailable secondary provider must not discard the primary review.
+            calls = [
+                asyncio.create_task(self._call(task_id, "research", research_prompt)),
+                asyncio.create_task(self._call(task_id, "strategy", strategy_prompt)),
+            ]
+            if secondary_enabled:
+                secondary_prompt = self._format_prompt(
+                    objective,
+                    constraints,
+                    "Provide an independent second opinion. Do not rely on another agent's answer.",
+                )
+                calls.append(
+                    asyncio.create_task(
+                        self._call(
+                            task_id,
+                            "research_secondary",
+                            secondary_prompt,
+                            provider_override=secondary_provider,
+                        )
+                    )
+                )
+
+            outcomes = await asyncio.gather(*calls, return_exceptions=True)
+            research_result = self._require_result(outcomes[0])
+            strategy_result = self._require_result(outcomes[1])
+            secondary_result: ModelResult | None = None
+
+            if secondary_enabled:
+                secondary_outcome = outcomes[2]
+                if isinstance(secondary_outcome, asyncio.CancelledError):
+                    raise secondary_outcome
+                if isinstance(secondary_outcome, Exception):
+                    # A provider's ordinary request failure is optional and can be isolated.
+                    secondary_status = "provider_call_failed"
+                    self.store.audit(
+                        task_id,
+                        "agent_call_failed",
+                        "research_secondary",
+                        {
+                            "provider": secondary_provider,
+                            "error_type": type(secondary_outcome).__name__,
+                        },
+                    )
+                elif isinstance(secondary_outcome, BaseException):
+                    # Process-level exceptions such as KeyboardInterrupt must propagate.
+                    raise secondary_outcome
+                elif isinstance(secondary_outcome, ModelResult):
+                    secondary_result = secondary_outcome
+                    secondary_status = "completed"
+                else:
+                    secondary_status = "invalid_provider_result"
+                    self.store.audit(
+                        task_id,
+                        "agent_call_failed",
+                        "research_secondary",
+                        {
+                            "provider": secondary_provider,
+                            "error_type": "InvalidModelResult",
+                        },
+                    )
+
             critic_prompt = (
                 f"Objective: {objective}\n\n"
-                f"Research analysis:\n{research_result.text}\n\n"
-                f"Strategy proposal:\n{strategy_result.text}\n\n"
-                "Red-team this proposal. Distinguish factual weaknesses from uncertainty."
+                f"Primary research ({research_result.provider}/{research_result.model}):\n"
+                f"{research_result.text}\n\n"
+                f"Strategy ({strategy_result.provider}/{strategy_result.model}):\n"
+                f"{strategy_result.text}\n\n"
+            )
+            if secondary_result is not None:
+                critic_prompt += (
+                    f"Independent secondary research "
+                    f"({secondary_result.provider}/{secondary_result.model}):\n"
+                    f"{secondary_result.text}\n\n"
+                )
+            else:
+                critic_prompt += (
+                    "No independent secondary research result was available. "
+                    f"Status: {secondary_status}.\n\n"
+                )
+            critic_prompt += (
+                "Compare the research and strategy. Preserve disagreements and red-team the proposal. "
+                "Do not infer that model agreement proves a factual claim."
             )
             critic_result = await self._call(task_id, "critic", critic_prompt)
 
             executive_prompt = (
                 f"Objective: {objective}\n"
                 f"Constraints: {constraints}\n\n"
-                f"Research Agent ({research_result.provider}/{research_result.model}):\n"
+                f"Primary Research Agent ({research_result.provider}/{research_result.model}):\n"
                 f"{research_result.text}\n\n"
-                f"Strategy Agent ({strategy_result.provider}/{strategy_result.model}):\n"
+            )
+            if secondary_result is not None:
+                executive_prompt += (
+                    f"Independent Secondary Research Agent "
+                    f"({secondary_result.provider}/{secondary_result.model}):\n"
+                    f"{secondary_result.text}\n\n"
+                )
+            executive_prompt += (
+                f"Business Strategy Agent ({strategy_result.provider}/{strategy_result.model}):\n"
                 f"{strategy_result.text}\n\n"
                 f"Independent Critic ({critic_result.provider}/{critic_result.model}):\n"
                 f"{critic_result.text}\n\n"
-                "Make a decision. Do not invent external evidence or imply that a real-world action "
-                "has been completed."
+                "Make a bounded decision. Explicitly state material agreements and disagreements. "
+                "Do not invent external evidence or imply that a real-world action has been completed."
             )
             executive_result = await self._call(task_id, "executive", executive_prompt)
+
+            agent_results: dict[str, ModelResult] = {
+                "research": research_result,
+                "strategy": strategy_result,
+                "critic": critic_result,
+                "executive": executive_result,
+            }
+            if secondary_result is not None:
+                agent_results["research_secondary"] = secondary_result
+
+            live_results = [result for result in agent_results.values() if not result.demo]
+            live_providers = sorted({result.provider for result in live_results})
+            all_providers = sorted({result.provider for result in agent_results.values()})
+            distinct_provider_research = bool(
+                secondary_result is not None
+                and not secondary_result.demo
+                and not research_result.demo
+                and secondary_result.provider != research_result.provider
+            )
+            research_model_ids_differ = bool(
+                secondary_result is not None
+                and secondary_result.model != research_result.model
+            )
 
             results = {
                 "task_id": task_id,
                 "decision": executive_result.text,
                 "agents": {
-                    "research": self._serialize(research_result),
-                    "strategy": self._serialize(strategy_result),
-                    "critic": self._serialize(critic_result),
-                    "executive": self._serialize(executive_result),
+                    role: self._serialize(result)
+                    for role, result in agent_results.items()
+                },
+                "collaboration": {
+                    "protocol": "independent_research_then_cross_critique",
+                    "secondary_research_status": secondary_status,
+                    "distinct_provider_researcher_used": distinct_provider_research,
+                    "research_model_ids_differ": research_model_ids_differ,
+                    "provider_model_lineage_independently_verified": False,
+                    "demo_mode": self.settings.demo_mode,
+                    "live_model_calls": len(live_results),
+                    "distinct_live_providers": live_providers,
+                    "distinct_live_provider_count": len(live_providers),
+                    "providers_in_results": all_providers,
+                    "agreement_is_evidence": False,
+                    "disagreements_must_be_preserved": True,
                 },
                 "limitations": [
-                    "This starter has no autonomous web-browsing tool, so model outputs are not live market research.",
-                    "Demo mode outputs are illustrative and must not be treated as evidence.",
+                    "Provider agreement or disagreement is not independent market evidence.",
+                    "Public-source evidence and observed customer behavior remain separate from model opinions.",
+                    "Demo mode outputs are illustrative; no external provider was contacted in demo mode.",
+                    "A skipped or failed secondary provider reduces model diversity and is recorded in collaboration status.",
                     "No external publishing, purchases, account creation, payments, or bank transfers are enabled.",
                 ],
             }
             self.store.finish_task(task_id, results)
             return results
         except Exception as exc:
-            # Persist only the exception class; provider messages can contain sensitive metadata.
+            # Persist only the exception class; provider messages may contain sensitive metadata.
             self.store.fail_task(task_id, type(exc).__name__)
             raise
 
-    async def _call(self, task_id: str, role: str, prompt: str) -> ModelResult:
-        provider = self.settings.role_provider[role]
+    def _secondary_research_status(self, provider: str) -> str:
+        if not provider:
+            return "disabled"
+        if provider == self.settings.role_provider["research"]:
+            return "same_provider_not_independent"
+        if self.settings.max_agent_calls_per_review < 5:
+            return "skipped_call_cap"
+        if self.settings.demo_mode:
+            return "scheduled"
+        provider_config = self.settings.providers[provider]
+        if not provider_config.configured:
+            return "provider_not_configured"
+        return "scheduled"
+
+    @staticmethod
+    def _require_result(value: BaseException | ModelResult) -> ModelResult:
+        if isinstance(value, BaseException):
+            raise value
+        if not isinstance(value, ModelResult):
+            raise RuntimeError("A required council role returned an invalid result.")
+        return value
+
+    async def _call(
+        self,
+        task_id: str,
+        role: str,
+        prompt: str,
+        *,
+        provider_override: str | None = None,
+    ) -> ModelResult:
+        if role == "research_secondary":
+            provider = provider_override or self.settings.secondary_research_provider
+        else:
+            provider = provider_override or self.settings.role_provider[role]
         self.store.audit(
             task_id,
             "agent_call_started",

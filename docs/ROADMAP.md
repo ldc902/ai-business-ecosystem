@@ -4,10 +4,10 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Phase 0 — Foundation (starter 0.3.1)
 
-**Status: starter 0.3.1 and Stages 04A–04I are merged. Stage 04J adds a deterministic evidence-grounded report renderer on the current branch; Python 3.11/3.12 CI is the acceptance gate. The worker/scheduler process is not deployed or running.**
+**Status: starter 0.3.1 and Stages 04A–04J are merged. Stage 04K adds a configurable multi-provider AI council on the current branch; Python 3.11/3.12 CI is the acceptance gate. Demo mode remains on, provider credentials are absent, and the worker/scheduler process is not deployed or running.**
 
 Deliverables:
-- Four roles: Research, Strategy, Critic, Executive.
+- Five council roles: Primary Research, Secondary Research, Strategy, Red-Team Critic, and Executive.
 - Provider adapter for OpenAI-compatible endpoints.
 - Parallel specialist analysis followed by critique and synthesis.
 - SQLite task and audit history.
@@ -56,7 +56,11 @@ Stage 04G is merged into `main` via PR #21, commit `230976efcec8fe988c8d82513d03
 
 Stage 04H is merged into `main` via PR #23, commit `35cb713965274167b52590dc484bfcb843a8e2bc`; PR and post-merge CI passed on Python 3.11 and 3.12. It adds `src/ai_company/research_catalog.py` and connects `fetch_public_source` to the allowlisted worker. Six exact URLs already cited in the Stage 01 research memo are scheduled at weekly/fortnightly intervals with staggered first fetches. Queue payloads contain only fixed source IDs; a persisted SQLite host slot enforces at least 30 seconds between requests to the same host across workers. Queue results contain evidence metadata only; page text remains in the evidence store and is not passed to an LLM. The process is not running, so no source fetch has yet been performed. See `docs/STAGE_04H_ALLOWLISTED_RESEARCH_WORKER_VI.md`.
 
-Next runtime milestones: build an evidence-grounded synthesis and claim ledger (every claim tied to evidence IDs, freshness, confidence, and contradictions); test factual extraction on the stored source snapshots; then produce an operator-reviewed process-supervisor and backup plan. The worker remains local-only and is not running. Owner-authenticated grant/budget management is implemented but unconfigured. External writes and financial handlers remain disconnected until destination idempotency and reconciliation are reviewed. Migrate to PostgreSQL and a durable worker platform before multi-replica operation.
+Stage 04J is merged into `main` via PR #25, commit `dcecc5e14903d70b7d684f1cc4a2bf80eda87ee9`; PR CI passed on Python 3.11 and 3.12. It adds `src/ai_company/research_report.py`, a deterministic renderer that reads only claim-ledger assessments, keeps four status groups separate, escapes untrusted text, and prints exact excerpts and full source provenance. It neither calls an LLM nor publishes a report. See `docs/STAGE_04J_DETERMINISTIC_RESEARCH_REPORT_VI.md`.
+
+Stage 04K adds a five-call multi-provider council on the current branch: primary and optional secondary research run through separately configured provider IDs, strategy is developed in parallel, then a critic cross-examines both analyses and an executive preserves disagreements. It records provider/model IDs and safe failure status, skips same-provider or unconfigured secondary routes, and never treats agreement as evidence. `GET /v1/providers` exposes configuration status without secrets or network calls. Demo mode remains a hard no-network switch; no live provider credentials are configured. See `docs/STAGE_04K_MULTIMODEL_COUNCIL_VI.md`.
+
+Next runtime milestones: add data classification, minimization, PII redaction and consent before sending sensitive information to multiple providers; evaluate live provider routing only after API credentials and provider-side spend limits are configured; add structured outputs and model-quality evaluation; then deploy the worker under an approved supervisor with durable PostgreSQL storage, backups and alerting. The worker remains local-only and is not running. Owner-authenticated grant/budget management remains unconfigured. External writes and financial handlers remain disconnected until destination idempotency and reconciliation are reviewed.
 
 ## Phase 3 — Reliable agent runtime
 
@@ -65,7 +69,7 @@ Implemented in starter 0.2.2: strict fail-safe demo-mode parsing, bounded input 
 Implemented in starter 0.2.1: deterministic demo mode is a hard no-network switch, provider request timeouts are bounded, automatic SDK retries are disabled, and provider exception text is not persisted in task records.
 
 Deliverables:
-- Connect at least two real providers and test provider/model routing.
+- The API adapters and multi-provider council protocol are implemented for OpenAI, DeepSeek and Groq. Real provider credentials and provider-side spending limits are not configured; test live routing only after the owner completes that setup.
 - Add structured outputs with JSON schema validation and retry limits.
 - Add per-task correlation IDs, provider latency, token accounting, and error traces.
 - Add PostgreSQL persistence and a durable task queue.
