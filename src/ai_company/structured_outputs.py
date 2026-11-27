@@ -19,6 +19,9 @@ class StrictOutput(BaseModel):
 
 
 class EvidenceCitation(StrictOutput):
+    # Preserve exact quote bytes; whitespace normalization would weaken exact-match checks.
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=False)
+
     claim_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
     evidence_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
     relationship: Literal["supports", "contradicts", "context"]
