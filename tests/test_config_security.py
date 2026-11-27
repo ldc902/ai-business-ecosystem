@@ -44,3 +44,27 @@ def test_credentials_are_not_in_settings_repr(monkeypatch):
     assert provider_key not in rendered
     assert provider_key not in repr(settings.providers["openai"])
     assert settings.owner_approver_id in rendered
+
+
+
+def test_live_model_data_sharing_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("ALLOW_LIVE_MODEL_DATA_SHARING", raising=False)
+    assert get_settings().allow_live_model_data_sharing is False
+
+
+@pytest.mark.parametrize("value", ["true", "1", "yes"])
+def test_live_model_data_sharing_can_be_enabled_explicitly(value, monkeypatch):
+    monkeypatch.setenv("ALLOW_LIVE_MODEL_DATA_SHARING", value)
+    assert get_settings().allow_live_model_data_sharing is True
+
+
+@pytest.mark.parametrize("value", ["false", "0", "no"])
+def test_live_model_data_sharing_can_be_explicitly_disabled(value, monkeypatch):
+    monkeypatch.setenv("ALLOW_LIVE_MODEL_DATA_SHARING", value)
+    assert get_settings().allow_live_model_data_sharing is False
+
+
+def test_invalid_live_model_data_sharing_flag_fails_closed(monkeypatch):
+    monkeypatch.setenv("ALLOW_LIVE_MODEL_DATA_SHARING", "tru")
+    with pytest.raises(ValueError, match="ALLOW_LIVE_MODEL_DATA_SHARING"):
+        get_settings()
