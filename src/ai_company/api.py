@@ -19,7 +19,11 @@ from .evidence_context import EvidenceContextError
 from .approvals import ApprovalAdmin, ApprovalError, ApprovalLedger, request_fingerprint
 from .config import get_settings
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
-from .privacy import ProviderDataPolicyError, validate_review_data_policy
+from .privacy import (
+    ProviderDataPolicyError,
+    require_provider_safe_texts,
+    validate_review_data_policy,
+)
 from .providers import LLMGateway
 from .storage import Store
 
@@ -302,6 +306,28 @@ async def list_research_claims(
     claims: list[dict[str, Any]] = []
     for assessment in assessments:
         references = list(assessment.evidence[:5])
+        safe_references: list[dict[str, Any]] = []
+        for reference in references:
+            item = {
+                "evidence_id": reference.evidence_id,
+                "relationship": reference.relationship,
+                "source_url": reference.source_url,
+                "source_host": reference.source_host,
+                "retrieved_at": reference.retrieved_at,
+                "content_sha256": reference.content_sha256,
+                "trust_label": reference.trust_label,
+                "is_fresh": reference.is_fresh,
+            }
+            try:
+                require_provider_safe_texts([reference.excerpt])
+            except ProviderDataPolicyError as exc:
+                item["excerpt"] = None
+                item["excerpt_omitted_for_privacy"] = True
+                item["finding_categories"] = list(exc.categories)
+            else:
+                item["excerpt"] = reference.excerpt
+                item["excerpt_omitted_for_privacy"] = False
+            safe_references.append(item)
         claims.append(
             {
                 "claim_id": assessment.claim_id,
@@ -313,20 +339,7 @@ async def list_research_claims(
                 "fresh_contradiction_count": assessment.fresh_contradiction_count,
                 "stale_reference_count": assessment.stale_reference_count,
                 "evidence_reference_count": len(assessment.evidence),
-                "evidence": [
-                    {
-                        "evidence_id": reference.evidence_id,
-                        "relationship": reference.relationship,
-                        "excerpt": reference.excerpt,
-                        "source_url": reference.source_url,
-                        "source_host": reference.source_host,
-                        "retrieved_at": reference.retrieved_at,
-                        "content_sha256": reference.content_sha256,
-                        "trust_label": reference.trust_label,
-                        "is_fresh": reference.is_fresh,
-                    }
-                    for reference in references
-                ],
+                "evidence": safe_references,
                 "verification_note": assessment.verification_note,
             }
         )
