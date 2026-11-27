@@ -10,9 +10,10 @@ from ai_company.storage import Store
 
 
 class FakeCouncilGateway:
-    def __init__(self, *, fail_roles=()):
+    def __init__(self, *, fail_roles=(), response_overrides=None):
         self.calls = []
         self.fail_roles = set(fail_roles)
+        self.response_overrides = dict(response_overrides or {})
 
     async def complete(
         self,
@@ -42,7 +43,7 @@ class FakeCouncilGateway:
             "executive": "Decision: run a capped validation experiment; do not scale yet.",
         }
         return ModelResult(
-            text=samples[role],
+            text=self.response_overrides.get(role, samples[role]),
             provider=provider_name,
             model=f"{provider_name}-test-model",
             prompt_tokens=100,
@@ -322,3 +323,121 @@ def test_default_council_has_a_second_provider_and_five_call_ceiling(monkeypatch
     settings = get_settings()
     assert settings.secondary_research_provider == "groq"
     assert settings.max_agent_calls_per_review == 5
+
+
+
+def test_orchestrator_rejects_live_review_without_attestation_before_creating_task(tmp_path):
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway()
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    from ai_company.privacy import ProviderDataPolicyError
+
+    with pytest.raises(ProviderDataPolicyError, match="public_data_attestation_required"):
+        asyncio.run(
+            orchestrator.review_opportunity(
+                "Research public pricing for seller accounting products.",
+            )
+        )
+
+    assert gateway.calls == []
+    with store._connect() as conn:
+        count = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+    assert count == 0
+
+
+def test_orchestrator_blocks_detected_input_pii_before_task_persistence(tmp_path):
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway()
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    from ai_company.privacy import ProviderDataPolicyError
+
+    with pytest.raises(ProviderDataPolicyError, match="email_address"):
+        asyncio.run(
+            orchestrator.review_opportunity(
+                "Research workflow demand for seller@example.com.",
+                [],
+                data_scope="public_business_information",
+                provider_sharing_consent=True,
+            )
+        )
+
+    assert gateway.calls == []
+    with store._connect() as conn:
+        count = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+    assert count == 0
+
+
+def test_secondary_provider_output_with_detected_pii_is_not_forwarded(tmp_path):
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway(
+        response_overrides={
+            "research_secondary": "An alleged customer email is seller@example.com; do not forward it."
+        }
+    )
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    result = asyncio.run(
+        orchestrator.review_opportunity(
+            "Research public pricing for seller accounting products.",
+            [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
+        )
+    )
+
+    assert result["collaboration"]["secondary_research_status"] == "provider_output_blocked_sensitive_data"
+    assert "research_secondary" not in result["agents"]
+    critic = next(call for call in gateway.calls if call["role"] == "critic")
+    executive = next(call for call in gateway.calls if call["role"] == "executive")
+    assert "seller@example.com" not in critic["user_prompt"]
+    assert "seller@example.com" not in executive["user_prompt"]
+    saved = store.get_task(result["task_id"])
+    assert saved is not None
+    assert "seller@example.com" not in str(saved["result"])
+    with store._connect() as conn:
+        events = conn.execute(
+            "SELECT event_type, details_json FROM audit_events WHERE task_id=?",
+            (result["task_id"],),
+        ).fetchall()
+    blocked = [row for row in events if row["event_type"] == "agent_call_output_blocked"]
+    assert len(blocked) == 1
+    assert "email_address" in blocked[0]["details_json"]
+    assert "seller@example.com" not in blocked[0]["details_json"]
+
+
+def test_required_research_output_with_detected_pii_stops_cross_provider_flow(tmp_path):
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway(
+        response_overrides={
+            "research": "The customer contact address is person@example.com."
+        }
+    )
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    from ai_company.privacy import ProviderDataPolicyError
+
+    with pytest.raises(ProviderDataPolicyError, match="email_address"):
+        asyncio.run(
+            orchestrator.review_opportunity(
+                "Research public pricing for seller accounting products.",
+                [],
+                data_scope="public_business_information",
+                provider_sharing_consent=True,
+            )
+        )
+
+    roles = {call["role"] for call in gateway.calls}
+    assert "critic" not in roles
+    assert "executive" not in roles
+    with store._connect() as conn:
+        row = conn.execute(
+            "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+    assert row["status"] == "failed"
+    assert row["error_text"] == "ProviderDataPolicyError"
