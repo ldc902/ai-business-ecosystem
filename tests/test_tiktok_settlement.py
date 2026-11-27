@@ -42,6 +42,15 @@ def test_analyzes_vietnamese_tiktok_settlement_xlsx(tmp_path):
     assert report["totals"]["expected_settlement_under_inferred_formula"] == "135000"
     assert report["totals"]["reconciliation_status"] == "matches_under_inferred_formula"
     assert report["privacy"]["raw_order_ids_in_report"] is False
+    assert report["analysis_scope"] == {
+        "settlement_summary": "aggregate_export_totals",
+        "fee_rate_validation": "not_performed",
+        "individual_transaction_fee_recalculation": "not_performed",
+        "fee_discount_eligibility_validation": "not_performed",
+        "underpayment_determination": "not_performed",
+    }
+    assert any("does not recalculate individual fee rates" in item for item in report["limitations"])
+    assert any("not proof of underpayment" in item for item in report["limitations"])
     assert "SYNTHETIC-ORDER-001" not in str(report)
 
 
