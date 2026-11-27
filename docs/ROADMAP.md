@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Phase 0 — Foundation (starter 0.3.1)
 
-**Status: starter 0.3.1 and Stages 04A–04Q are merged. Stage 04Q merged via PR #41, commit `b9a34d080d98a47d125bb40470dcaba3960101d5`; pre-merge Python 3.11/3.12 CI passed and post-merge run `46069712747` is the final repository check. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
+**Status: starter 0.3.1 and Stages 04A–04R are merged. Stage 04R merged via PR #43, commit `81afb1aed168d051bc0f28222d91d8514bf20657`; PR CI run `46073397452` and post-merge main CI run `46073479688` passed on Python 3.11 and 3.12. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
 
 Deliverables:
 - Five council roles: Primary Research, Secondary Research, Strategy, Red-Team Critic, and Executive.
@@ -70,7 +70,7 @@ Stage 04O was merged into `main` via PR #37, commit `1cd2bf905910b3530aa247f40f1
 
 Stage 04P adds `src/ai_company/claim_review.py` and owner-only `POST/GET /v1/owner/research/claims/{claim_id}/reviews`. The reviewer identity comes from server-side `OWNER_APPROVER_ID`, never the request body. A human verdict (`supports_claim`, `contradicts_claim`, `insufficient_evidence`, or `requires_domain_expert`) must cite evidence IDs already attached to the claim and include a bounded, privacy-screened rationale. Reviews are append-only and kept separate from deterministic claim status; no review creates a `verified` state or changes source citations. The owner-admin key remains unset until the operator configures it. See `docs/STAGE_04P_HUMAN_SEMANTIC_CLAIM_REVIEW_VI.md`.
 
-Stage 04Q is merged via PR #41 and adds the latest append-only human semantic review to deterministic reports without changing automatic source status. Stage 04R is implemented on branch `stage-04r-owner-report-preview`: an owner-only `GET /v1/owner/research/reports/latest` returns a read-only, non-cacheable preview from the configured ledgers. It requires the separate owner-admin key, fails closed while that key is unset, and does not save, publish, or deliver the report. See `docs/STAGE_04Q_REVIEWED_RESEARCH_REPORTS_VI.md` and `docs/STAGE_04R_OWNER_REPORT_PREVIEW_VI.md`.
+Stage 04Q is merged via PR #41 and adds the latest append-only human semantic review to deterministic reports without changing automatic source status. Stage 04R is merged via PR #43 (commit `81afb1aed168d051bc0f28222d91d8514bf20657`): owner-only `GET /v1/owner/research/reports/latest` returns a read-only, non-cacheable preview from the configured ledgers. It requires the separate owner-admin key, fails closed while that key is unset, and does not save, publish, or deliver the report. PR and post-merge CI passed on Python 3.11 and 3.12. See `docs/STAGE_04Q_REVIEWED_RESEARCH_REPORTS_VI.md` and `docs/STAGE_04R_OWNER_REPORT_PREVIEW_VI.md`.
 
 **Commercial priority:** after Stage 04R's CI gate, pause further infrastructure expansion and return to validation of the narrow settlement-reconciliation product. The acceptance gate is still at least 10 target-seller interviews, three sanitized real Seller Center exports validated line-by-line, demonstrations to qualified prospects, and at least two paid-pilot commitments. These are goals, not completed work. Synthetic fixtures and a local report endpoint do not establish demand or revenue.
 
