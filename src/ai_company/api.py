@@ -4,7 +4,7 @@ import asyncio
 import ipaddress
 import logging
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from hmac import compare_digest
 from uuid import UUID
 from typing import Annotated, Any, Literal
