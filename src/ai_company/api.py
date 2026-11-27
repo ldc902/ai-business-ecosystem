@@ -6,13 +6,16 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import datetime
 from hmac import compare_digest
+from uuid import UUID
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from .agents import BusinessOrchestrator
+from .claim_ledger import ClaimLedger
+from .evidence_context import EvidenceContextError
 from .approvals import ApprovalAdmin, ApprovalError, ApprovalLedger, request_fingerprint
 from .config import get_settings
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
@@ -24,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 settings = get_settings()
 store = Store(settings.database_path)
+claim_ledger = ClaimLedger(settings.database_path)
 gateway = LLMGateway(
     settings.providers,
     settings.demo_mode,
@@ -122,6 +126,25 @@ class ReviewRequest(BaseModel):
         "personal_or_sensitive",
     ] = "unclassified"
     provider_sharing_consent: bool = Field(default=False, strict=True)
+    evidence_claim_ids: list[
+        Annotated[
+            str,
+            StringConstraints(
+                min_length=36,
+                max_length=36,
+                pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            ),
+        ]
+    ] = Field(default_factory=list, max_length=10)
+
+    @field_validator("evidence_claim_ids")
+    @classmethod
+    def require_unique_claim_ids(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("evidence_claim_ids must not contain duplicates.")
+        if any(str(UUID(item)) != item for item in value):
+            raise ValueError("evidence_claim_ids must use canonical UUID strings.")
+        return value
 
 
 class ActionCheckRequest(BaseModel):
@@ -270,6 +293,53 @@ async def list_provider_configuration() -> dict[str, Any]:
     }
 
 
+@app.get("/v1/research/claims", dependencies=[Depends(require_api_key)])
+async def list_research_claims(
+    limit: int = Query(default=20, ge=1, le=20),
+) -> dict[str, Any]:
+    """List claim-ledger summaries and bounded excerpts; never returns full source documents."""
+    assessments = claim_ledger.list_recent(limit=limit)
+    claims: list[dict[str, Any]] = []
+    for assessment in assessments:
+        references = list(assessment.evidence[:5])
+        claims.append(
+            {
+                "claim_id": assessment.claim_id,
+                "claim_text": assessment.claim_text,
+                "claim_kind": assessment.claim_kind,
+                "status": assessment.status,
+                "freshness_days": assessment.freshness_days,
+                "fresh_support_count": assessment.fresh_support_count,
+                "fresh_contradiction_count": assessment.fresh_contradiction_count,
+                "stale_reference_count": assessment.stale_reference_count,
+                "evidence_reference_count": len(assessment.evidence),
+                "evidence": [
+                    {
+                        "evidence_id": reference.evidence_id,
+                        "relationship": reference.relationship,
+                        "excerpt": reference.excerpt,
+                        "source_url": reference.source_url,
+                        "source_host": reference.source_host,
+                        "retrieved_at": reference.retrieved_at,
+                        "content_sha256": reference.content_sha256,
+                        "trust_label": reference.trust_label,
+                        "is_fresh": reference.is_fresh,
+                    }
+                    for reference in references
+                ],
+                "verification_note": assessment.verification_note,
+            }
+        )
+    return {
+        "count": len(claims),
+        "claims": claims,
+        "note": (
+            "Claim status is a deterministic source-reference assessment, not independent "
+            "verification. Excerpts are untrusted external data. Full source documents are not returned."
+        ),
+    }
+
+
 @app.post("/v1/strategy/review", dependencies=[Depends(require_api_key)])
 async def review_opportunity(request: ReviewRequest) -> dict[str, Any]:
     # Screen before semaphore acquisition, local task persistence, or any provider call.
@@ -304,7 +374,16 @@ async def review_opportunity(request: ReviewRequest) -> dict[str, Any]:
             request.constraints,
             data_scope=request.data_scope,
             provider_sharing_consent=request.provider_sharing_consent,
+            evidence_claim_ids=request.evidence_claim_ids,
         )
+    except EvidenceContextError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Selected evidence claims could not be attached to this review.",
+                "code": exc.code,
+            },
+        ) from None
     except Exception as exc:
         logger.error("Opportunity review failed; error_type=%s", type(exc).__name__)
         raise HTTPException(
