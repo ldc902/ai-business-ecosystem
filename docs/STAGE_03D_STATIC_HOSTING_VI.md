@@ -83,6 +83,18 @@ Mã sàng lọc chỉ được người tham gia sao chép và gửi thủ công
 
 CI chạy trên Python 3.11 và 3.12; test đóng gói thực sự chạy packager vào thư mục tạm và kiểm tra ZIP chỉ gồm ba file deploy. Workflow **Static seller screening package** chỉ tạo và lưu ZIP artifact riêng tư trong GitHub Actions 14 ngày. Workflow không deploy và không tạo URL public; không có gì được publish khi commit lên main.
 
-## 7. Ranh giới phê duyệt
+## 7. Smoke test sau khi xuất bản
+
+Sau khi chủ tài khoản đã tự deploy và cung cấp URL HTTPS, chạy:
+
+\`\`\`bash
+python scripts/verify_screening_deployment.py --url https://YOUR-PROJECT.pages.dev
+\`\`\`
+
+Script chỉ thực hiện GET tới trang chính và robots.txt. Nó kiểm tra HTTPS, không redirect sang host khác, HTTP 200, Content-Type, CSP, các security headers, không có wildcard CORS và robots disallow indexing. Script không gửi dữ liệu form và không submit câu trả lời. Test tự động dùng HTTP response giả, không gọi mạng.
+
+Nếu một header bị thiếu hoặc khác giá trị, không chia sẻ public URL; sửa cấu hình host rồi chạy lại. `robots.txt`/`X-Robots-Tag` noindex là lựa chọn có chủ đích cho pilot giới hạn, không phải biện pháp kiểm soát truy cập. Bất kỳ ai có URL vẫn có thể mở trang. Nếu cần hạn chế truy cập thật sự, cần thêm lớp access control được thiết kế riêng và đánh giá privacy trước khi mời seller.
+
+## 8. Ranh giới phê duyệt
 
 Việc chuẩn bị static bundle không đồng nghĩa với sự cho phép công khai. Tạo Cloudflare project và deploy sẽ làm nội dung truy cập được qua internet. Chỉ thực hiện khi chủ tài khoản xác nhận muốn công khai trang và đã chọn tài khoản hosting của mình. Không thay đổi visibility repository để phục vụ mục đích này.
