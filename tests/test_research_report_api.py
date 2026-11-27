@@ -10,7 +10,7 @@ from ai_company.claim_review import ClaimReviewLedger
 from ai_company.source_evidence import EvidenceStore, SourceDocument
 
 
-NOW = datetime(2026, 11, 28, 4, 30, tzinfo=timezone.utc)
+NOW = datetime.now(timezone.utc)
 OWNER_KEY = "owner-report-preview-key-" + "x" * 32
 
 
