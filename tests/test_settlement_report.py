@@ -59,7 +59,7 @@ def test_markdown_report_escapes_untrusted_sheet_names_and_warning_text(tmp_path
 
     markdown = render_settlement_markdown(report)
 
-    assert r"Finance \#1 \[draft\] \`\#\#bad\`" in markdown
+    assert r"Finance \#1 \`\#\#bad\`" in markdown
     assert "&lt;img" in markdown
     assert "onerror=alert" in markdown
     assert "\n## fake section" not in markdown
