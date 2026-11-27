@@ -29,7 +29,7 @@ Prototype implemented in 0.3.1: offline XLSX/CSV analyzer, synthetic example fil
 
 Interview materials: `docs/SELLER_INTERVIEW_GUIDE_VI.md` contains the neutral Vietnamese interview script, privacy rules, evidence worksheet, and pilot decision gates.
 
-**Stage 02 execution kit:** `docs/STAGE_02_CUSTOMER_DISCOVERY_KIT_VI.md` adds recruitment messages, screening criteria, a 25-minute interview protocol, consent/privacy wording, evidence grading, follow-up procedure and decision thresholds. The blank tracker schema is `docs/SELLER_DISCOVERY_TRACKER_TEMPLATE.csv`. No interviews have been completed by creating these templates; findings must only be entered after real conversations.
+**Stage 02 execution kit:** `docs/STAGE_02_CUSTOMER_DISCOVERY_KIT_VI.md` adds recruitment messages, screening criteria, a 25-minute interview protocol, consent/privacy wording, evidence grading, follow-up procedure and decision thresholds. The blank tracker schema is `docs/SELLER_DISCOVERY_TRACKER_TEMPLATE.csv`. No interviews have been completed by creating these templates; findings must only be entered after real conversations. **Stage 03 recruitment plan:** docs/STAGE_03_RECRUITMENT_CHANNEL_PLAN_VI.md documents official TikTokHood access requirements, permission-first community and partner routes, an initial eight-invitation batch, and recruitment-funnel metrics. docs/SELLER_OUTREACH_BATCH_TEMPLATE.csv is a blank, non-identifying channel-level tracker. Researching channels does not mean invitations have been sent.
 
 This phase now takes priority over adding more autonomous agent features. The orchestration platform is a cost center until it supports a validated product.
 
