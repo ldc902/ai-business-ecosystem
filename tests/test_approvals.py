@@ -11,6 +11,8 @@ from ai_company.approvals import (
     BudgetLimitMissing,
     ApprovalLedger,
     ReservationConflict,
+)
+from ai_company.governance import ActionClass
     request_fingerprint,
 )
 
@@ -26,12 +28,16 @@ def make_grant(
     payload=None,
     max_amount_minor=None,
     currency=None,
+    action_class=None,
     max_uses=1,
     expiry=NOW + timedelta(hours=1),
 ):
     payload = payload or {"body": "Approved exact message"}
+    if action_class is None:
+        action_class = ActionClass.FINANCIAL if max_amount_minor is not None else ActionClass.EXTERNAL_WRITE
     return ledger.grant_approval(
         action=action,
+        action_class=action_class,
         target=target,
         request_hash=request_fingerprint(payload),
         expires_at=expiry,
@@ -287,3 +293,58 @@ def test_approval_creation_requires_future_expiry_and_bounded_uses(tmp_path):
         make_grant(ledger, expiry=NOW - timedelta(seconds=1))
     with pytest.raises(ValueError):
         make_grant(ledger, max_uses=11)
+
+
+
+def test_financial_approval_requires_positive_amount_and_matching_currency(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    ledger.set_budget_limit(
+        scope="global", period="daily", currency="VND",
+        limit_minor=10_000, configured_by="owner", now=NOW,
+    )
+    ledger.set_budget_limit(
+        scope="global", period="monthly", currency="VND",
+        limit_minor=20_000, configured_by="owner", now=NOW,
+    )
+    grant = make_grant(
+        ledger,
+        action="purchase_service",
+        action_class=ActionClass.FINANCIAL,
+        target="vendor:plan",
+        payload={"plan": "basic"},
+        max_amount_minor=10_000,
+        currency="VND",
+    )
+    with pytest.raises(BudgetExceeded):
+        reserve(
+            ledger, grant, key="financial:zero",
+            action="purchase_service", target="vendor:plan",
+            payload={"plan": "basic"}, amount_minor=0,
+        )
+    with pytest.raises(BudgetExceeded):
+        reserve(
+            ledger, grant, key="financial:wrong-currency",
+            action="purchase_service", target="vendor:plan",
+            payload={"plan": "basic"}, amount_minor=1, currency="USD",
+        )
+
+
+def test_nonfinancial_approval_cannot_reserve_spend(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    grant = make_grant(
+        ledger,
+        action="publish_post",
+        action_class=ActionClass.EXTERNAL_WRITE,
+        max_amount_minor=None,
+        currency=None,
+    )
+    with pytest.raises(BudgetExceeded):
+        reserve(ledger, grant, key="nonfinancial:spend", amount_minor=1, currency="VND")
+
+
+def test_identity_and_security_actions_cannot_be_granted_to_worker(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    with pytest.raises(ApprovalError):
+        make_grant(ledger, action_class=ActionClass.IDENTITY_OR_LEGAL)
+    with pytest.raises(ApprovalError):
+        make_grant(ledger, action_class=ActionClass.SECURITY_SENSITIVE)
