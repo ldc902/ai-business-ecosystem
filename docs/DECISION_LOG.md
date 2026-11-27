@@ -52,3 +52,11 @@ The TikTok settlement tool remains an unvalidated local prototype. Ten structure
 
 ## ADR-011 — Reject ambiguous numeric text and cap workbook cell count
 Financial values are parsed only when text resolves to a numeric form with at most a recognized currency marker. Arbitrary words are no longer stripped to extract digits. CSV/XLSX row and column limits are supplemented by a total processing-cell ceiling to bound memory use.
+
+## ADR-012 — Durable queue before unattended execution
+
+**Decision:** Add a bounded SQLite work queue with unique idempotency keys, atomic claims, expiring leases, fenced worker ownership, bounded retries, and safe cancellation of unclaimed work. Do not start a worker or scheduler in this stage.
+
+**Reason:** The current request/response orchestrator cannot reliably survive process restarts or coordinate background tasks. A durable queue is a prerequisite for unattended execution. SQLite is acceptable for a single local process during bootstrap but is not a multi-replica queue; PostgreSQL and dedicated workers are required before horizontal scaling.
+
+**Guardrail:** Queueing work does not authorize its external side effects. External writes, spending, legal/identity operations, and access to private account data remain separately governed.
