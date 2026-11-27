@@ -88,3 +88,27 @@ def test_provider_timeout_configuration_is_bounded(monkeypatch):
         assert "between 5 and 120" in str(exc)
     else:
         raise AssertionError("Out-of-range provider timeout should be rejected")
+
+
+def test_invalid_demo_mode_fails_closed(monkeypatch):
+    from ai_company.config import get_settings
+
+    monkeypatch.setenv("DEMO_MODE", "treu")
+    try:
+        get_settings()
+    except ValueError as exc:
+        assert "DEMO_MODE" in str(exc)
+    else:
+        raise AssertionError("Invalid demo mode must not silently enable live provider calls")
+
+
+def test_concurrent_review_limit_is_bounded(monkeypatch):
+    from ai_company.config import get_settings
+
+    monkeypatch.setenv("MAX_CONCURRENT_REVIEWS", "5")
+    try:
+        get_settings()
+    except ValueError as exc:
+        assert "must not exceed 4" in str(exc)
+    else:
+        raise AssertionError("Concurrent model usage must have a hard maximum")

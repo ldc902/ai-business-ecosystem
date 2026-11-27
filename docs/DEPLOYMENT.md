@@ -12,7 +12,7 @@
 - Deploy from the repository root. The root `Dockerfile` provides the container build and start command.
 - Apply `.railway/railway.ts` using the current Railway Infrastructure as Code workflow. This project deliberately avoids the legacy `railway.json` / `railway.toml` config-as-code mechanism.
 - Set `APP_ENV=production` and `DEMO_MODE=true`. Demo mode is a hard no-network/no-billing switch even when valid provider credentials are present.
-- `LLM_TIMEOUT_SECONDS` is bounded to 5–120 seconds; `MAX_OUTPUT_TOKENS_PER_AGENT` is capped at 4096. Automatic SDK retries are disabled to avoid unplanned duplicate requests.
+- `LLM_TIMEOUT_SECONDS` is bounded to 5–120 seconds; `MAX_OUTPUT_TOKENS_PER_AGENT` is capped at 4096; `MAX_CONCURRENT_REVIEWS` is capped at four per process (default: one). Automatic SDK retries are disabled to avoid unplanned duplicate requests. Invalid `DEMO_MODE` values fail startup rather than silently enabling live calls.
 - Generate a strong bearer key locally and set `APP_API_KEY` as a Railway secret variable. Protected API routes fail closed in production when this is missing. `/health` is intentionally public for platform checks.
 - Initially keep the generated domain private or do not distribute it until authentication and usage controls are checked.
 

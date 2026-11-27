@@ -32,6 +32,7 @@ class Settings:
     max_agent_calls_per_review: int
     max_output_tokens_per_agent: int
     llm_timeout_seconds: int
+    max_concurrent_reviews: int
     providers: dict[str, ProviderConfig]
     role_provider: dict[str, str]
 
@@ -80,6 +81,11 @@ def get_settings() -> Settings:
     if unknown:
         raise ValueError(f"Unknown provider(s) in role routing: {', '.join(sorted(unknown))}")
 
+    demo_mode_raw = os.getenv("DEMO_MODE", "true").strip().lower()
+    if demo_mode_raw not in {"true", "false", "1", "0", "yes", "no"}:
+        raise ValueError("DEMO_MODE must be one of true/false, 1/0, or yes/no")
+    demo_mode = demo_mode_raw in {"true", "1", "yes"}
+
     max_output_tokens = _int_env("MAX_OUTPUT_TOKENS_PER_AGENT", 1200)
     if max_output_tokens > 4096:
         raise ValueError("MAX_OUTPUT_TOKENS_PER_AGENT must not exceed 4096")
@@ -87,16 +93,21 @@ def get_settings() -> Settings:
     if not 5 <= llm_timeout_seconds <= 120:
         raise ValueError("LLM_TIMEOUT_SECONDS must be between 5 and 120")
 
+    max_concurrent_reviews = _int_env("MAX_CONCURRENT_REVIEWS", 1)
+    if max_concurrent_reviews > 4:
+        raise ValueError("MAX_CONCURRENT_REVIEWS must not exceed 4")
+
     return Settings(
         app_env=os.getenv("APP_ENV", "development"),
         app_api_key=os.getenv("APP_API_KEY", ""),
         host=os.getenv("HOST", "127.0.0.1"),
         port=_int_env("PORT", 8000),
         database_path=os.getenv("DATABASE_PATH", "./data/ai_company.sqlite3"),
-        demo_mode=os.getenv("DEMO_MODE", "true").lower() in {"1", "true", "yes"},
+        demo_mode=demo_mode,
         max_agent_calls_per_review=_int_env("MAX_AGENT_CALLS_PER_REVIEW", 4),
         max_output_tokens_per_agent=max_output_tokens,
         llm_timeout_seconds=llm_timeout_seconds,
+        max_concurrent_reviews=max_concurrent_reviews,
         providers=providers,
         role_provider=role_provider,
     )

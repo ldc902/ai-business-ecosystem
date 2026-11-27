@@ -1,4 +1,4 @@
-# AI Business Ecosystem — Starter 0.2.1
+# AI Business Ecosystem — Starter 0.2.2
 
 A governed multi-provider AI business orchestration prototype. It is not an autonomous company and is not production-ready.
 
@@ -8,7 +8,7 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 - Parallel research and strategy, followed by critique and executive synthesis.
 - SQLite task history and audit events.
 - Default-deny governance and bearer-key API protection.
-- Demo mode that never contacts providers, bounded provider timeouts, disabled automatic retries, Dockerfile, GitHub Actions CI, and Railway Infrastructure as Code.
+- Demo mode that never contacts providers, strict fail-safe mode parsing, bounded provider timeouts, disabled automatic retries, constrained request sizes and concurrency, Dockerfile, GitHub Actions CI, and Railway Infrastructure as Code.
 
 ## Limitations
 No autonomous account creation, publishing, email sending, purchases, money movement, banking access, or live web research is enabled. Demo results are illustrative, not market evidence. Revenue is not guaranteed. Spending must follow customer validation.

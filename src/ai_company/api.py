@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 from hmac import compare_digest
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from .agents import BusinessOrchestrator
 from .config import get_settings
@@ -25,6 +26,7 @@ gateway = LLMGateway(
     timeout_seconds=settings.llm_timeout_seconds,
 )
 orchestrator = BusinessOrchestrator(settings, gateway, store)
+review_semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
 
 
 @asynccontextmanager
@@ -60,15 +62,17 @@ async def require_api_key(
 
 app = FastAPI(
     title="AI Business Ecosystem API",
-    version="0.2.1",
+    version="0.2.2",
     description="A governed multi-agent starter. Demo mode is enabled by default.",
     lifespan=lifespan,
 )
 
 
 class ReviewRequest(BaseModel):
-    objective: str = Field(min_length=10, max_length=5000)
-    constraints: list[str] = Field(default_factory=list, max_length=20)
+    objective: Annotated[str, StringConstraints(min_length=10, max_length=5000, strip_whitespace=True)]
+    constraints: list[Annotated[str, StringConstraints(min_length=1, max_length=500, strip_whitespace=True)]] = Field(
+        default_factory=list, max_length=20
+    )
 
 
 class ActionCheckRequest(BaseModel):
@@ -92,6 +96,14 @@ async def list_agents() -> list[dict[str, str]]:
 
 @app.post("/v1/strategy/review", dependencies=[Depends(require_api_key)])
 async def review_opportunity(request: ReviewRequest) -> dict[str, Any]:
+    # Reject excess work instead of allowing an unbounded queue of potentially billable tasks.
+    if review_semaphore.locked():
+        raise HTTPException(
+            status_code=429,
+            detail="The review capacity is currently full. Retry later.",
+            headers={"Retry-After": "30"},
+        )
+    await review_semaphore.acquire()
     try:
         return await orchestrator.review_opportunity(request.objective, request.constraints)
     except Exception as exc:
@@ -100,6 +112,8 @@ async def review_opportunity(request: ReviewRequest) -> dict[str, Any]:
             status_code=502,
             detail="Opportunity review failed. Check the server logs for the internal error.",
         ) from exc
+    finally:
+        review_semaphore.release()
 
 
 @app.get("/v1/tasks/{task_id}", dependencies=[Depends(require_api_key)])

@@ -54,3 +54,28 @@ def test_review_route_does_not_expose_internal_exception_details(monkeypatch):
 
     assert response.status_code == 502
     assert "private provider endpoint" not in response.text
+
+
+def test_review_endpoint_rejects_work_when_capacity_is_full(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(0))
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/strategy/review",
+            json={"objective": "Validate a small business opportunity with real customer demand."},
+        )
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "30"
+
+
+def test_review_endpoint_rejects_overlong_constraints():
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/strategy/review",
+            json={
+                "objective": "Validate a small business opportunity with real customer demand.",
+                "constraints": ["x" * 501],
+            },
+        )
+    assert response.status_code == 422

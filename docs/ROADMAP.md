@@ -8,6 +8,8 @@ Status: implemented; local compile check and 12 automated tests passed.
 Deliverables: four agent roles; provider adapter; parallel specialist analysis followed by critique and synthesis; SQLite task and audit history; default-deny governance; demo mode; bearer-key API protection; container and CI configuration.
 
 ## Phase 1 — Reliable agent runtime
+
+Implemented in starter 0.2.2: strict fail-safe demo-mode parsing, bounded input sizes, a per-process concurrency limit on reviews, bounded provider timeouts, disabled automatic provider retries, and sanitized task failure metadata.
 - Connect at least two real providers and verify role routing.
 - Add structured outputs, schema validation, bounded retries, deadlines, and cancellation.
 - Add provider latency, token accounting, correlation IDs, and traceable errors.
