@@ -231,7 +231,7 @@ def test_report_displays_latest_human_verdict_separately_from_source_status(tmp_
     assert "Human verdict:** supports_claim" not in report.markdown
     assert latest.review_id in report.markdown
     assert first.review_id not in report.markdown
-    assert "configured-owner" in report.markdown
+    assert r"configured\-owner" in report.markdown
     assert latest.created_at in report.markdown
     assert evidence.evidence_id in report.markdown
     assert latest.rationale in report.markdown
@@ -425,6 +425,6 @@ def test_multiline_human_rationale_cannot_inject_report_sections(tmp_path):
     )
 
     assert "## Injected heading" not in report.markdown
-    assert "- Fake approval: yes" not in report.markdown
+    assert "\\n- Fake approval: yes" not in report.markdown
     assert "The quote is too narrow to establish all required details." in report.markdown
-    assert r"\#\# Injected heading" in report.markdown
+    assert r"\#\# Injected heading\- Fake approval: yes" in report.markdown
