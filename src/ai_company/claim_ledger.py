@@ -285,7 +285,7 @@ class ClaimLedger:
             else:
                 claim_id = claim["claim_id"]
                 if (
-                    claim["claim_text"] != text
+                    _canonical_claim_key(claim["claim_text"], claim["claim_kind"]) != claim_key
                     or claim["claim_kind"] != claim_kind
                     or int(claim["freshness_days"]) != freshness_days
                 ):
