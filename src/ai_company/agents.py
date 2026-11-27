@@ -398,7 +398,7 @@ class BusinessOrchestrator:
         )
         system_prompt = (
             ROLE_PROMPTS[role]
-            + "\\n\\n"
+            + "\n\n"
             + output_contract_instructions(role)
         )
         result = await self.gateway.complete(
