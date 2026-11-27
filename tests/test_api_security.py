@@ -384,8 +384,7 @@ def test_provider_status_says_live_sharing_disabled_even_when_credentials_exist(
     deepseek = next(item for item in response.json()["providers"] if item["id"] == "deepseek")
     assert deepseek["credentials_configured"] is True
     assert deepseek["mode"] == "live_data_sharing_disabled"
-    assert secret_not_in := ("test-provider-key" not in response.text)
-    assert secret_not_in
+    assert "test-provider-key" not in response.text
     assert "live_data_sharing_disabled" in agents.text
 
 
