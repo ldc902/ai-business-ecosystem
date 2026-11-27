@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime
 from hmac import compare_digest
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from .agents import BusinessOrchestrator
+from .approvals import ApprovalAdmin, ApprovalError, ApprovalLedger, request_fingerprint
 from .config import get_settings
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
 from .providers import LLMGateway
@@ -28,6 +31,10 @@ gateway = LLMGateway(
 orchestrator = BusinessOrchestrator(settings, gateway, store)
 review_semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
 
+# Privileged owner capability stays in this API module; worker handlers never receive it.
+approval_ledger = ApprovalLedger(settings.database_path)
+approval_admin = ApprovalAdmin(approval_ledger)
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -36,6 +43,7 @@ async def lifespan(_: FastAPI):
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
+owner_admin_bearer_scheme = HTTPBearer(auto_error=False, scheme_name="OwnerAdminBearer")
 
 
 async def require_api_key(
