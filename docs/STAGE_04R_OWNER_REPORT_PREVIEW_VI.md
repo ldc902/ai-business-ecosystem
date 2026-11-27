@@ -1,7 +1,7 @@
 # Stage 04R — Owner-authenticated local research report preview
 
 **Date:** 28 November 2026  
-**Status:** implementation is on branch `stage-04r-owner-report-preview`; pull-request CI is the acceptance gate. No production deployment or owner secret is configured.
+**Status:** merged via PR #43, commit `81afb1aed168d051bc0f28222d91d8514bf20657`. PR CI run [46073397452](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46073397452) and post-merge main CI run [46073479688](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46073479688) passed on Python 3.11 and 3.12. No production deployment or owner secret is configured.
 
 ## Purpose
 
