@@ -79,3 +79,197 @@ def test_review_endpoint_rejects_overlong_constraints():
             },
         )
     assert response.status_code == 422
+
+
+def _owner_setup(monkeypatch, tmp_path, *, key="owner-control-plane-secret-" + "x" * 32):
+    from ai_company.approvals import ApprovalAdmin, ApprovalLedger
+
+    ledger = ApprovalLedger(str(tmp_path / "owner-governance.sqlite3"))
+    monkeypatch.setattr(api, "approval_ledger", ledger)
+    monkeypatch.setattr(api, "approval_admin", ApprovalAdmin(ledger))
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            app_env="development",
+            app_api_key="ordinary-app-secret",
+            owner_admin_api_key=key,
+            owner_approver_id="configured-human-owner",
+        ),
+    )
+    return ledger, key
+
+
+def _owner_grant_payload():
+    from datetime import datetime, timedelta, timezone
+
+    return {
+        "action": "publish_post",
+        "action_class": "external_write",
+        "target": "https://example.com/channel/123",
+        "request_payload": {"body": "exact approved content"},
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "approval_reference": "owner-review-2026-001",
+        "max_uses": 1,
+    }
+
+
+def test_owner_admin_fails_closed_when_separate_key_is_not_configured(monkeypatch):
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(api.settings, app_env="development", app_api_key="ordinary-app-secret",
+                owner_admin_api_key="", owner_approver_id=""),
+    )
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/approvals",
+            json=_owner_grant_payload(),
+            headers={"Authorization": "Bearer ordinary-app-secret"},
+        )
+    assert response.status_code == 503
+    assert "not configured" in response.json()["detail"]
+
+
+def test_owner_admin_key_is_distinct_from_regular_api_key(monkeypatch, tmp_path):
+    _ledger, owner_key = _owner_setup(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        regular_key = client.post(
+            "/v1/owner/approvals",
+            json=_owner_grant_payload(),
+            headers={"Authorization": "Bearer ordinary-app-secret"},
+        )
+        missing_key = client.post(
+            "/v1/owner/approvals",
+            json=_owner_grant_payload(),
+        )
+    assert regular_key.status_code == 401
+    assert missing_key.status_code == 401
+    assert owner_key != "ordinary-app-secret"
+
+
+def test_owner_admin_grants_exact_payload_and_uses_server_configured_actor(monkeypatch, tmp_path):
+    from ai_company.approvals import request_fingerprint
+
+    ledger, owner_key = _owner_setup(monkeypatch, tmp_path)
+    payload = _owner_grant_payload()
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/approvals",
+            json=payload,
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+
+    assert response.status_code == 201
+    body = response.json()
+    saved = ledger.get_approval(body["approval_id"])
+    assert saved is not None
+    assert saved.approved_by == "configured-human-owner"
+    assert saved.request_hash == request_fingerprint(payload["request_payload"])
+    assert saved.action == "publish_post"
+    assert saved.target == payload["target"]
+    assert saved.status == "active"
+    assert body["max_uses"] == 1
+
+
+def test_owner_admin_rejects_client_supplied_approver_and_extra_fields(monkeypatch, tmp_path):
+    ledger, owner_key = _owner_setup(monkeypatch, tmp_path)
+    payload = {**_owner_grant_payload(), "approved_by": "attacker"}
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/approvals",
+            json=payload,
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+    assert response.status_code == 422
+    assert ledger.list_events() == []
+
+
+def test_owner_admin_requires_timezone_aware_expiry_and_exact_https_target(monkeypatch, tmp_path):
+    _ledger, owner_key = _owner_setup(monkeypatch, tmp_path)
+    payload = _owner_grant_payload()
+    payload["expires_at"] = "2030-01-01T00:00:00"
+    with TestClient(api.app) as client:
+        naive_expiry = client.post(
+            "/v1/owner/approvals",
+            json=payload,
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        payload = _owner_grant_payload()
+        payload["target"] = "https://example.com/channel/123?token=secret"
+        query_target = client.post(
+            "/v1/owner/approvals",
+            json=payload,
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+    assert naive_expiry.status_code == 422
+    assert query_target.status_code == 422
+
+
+def test_owner_admin_can_revoke_and_read_audit_events(monkeypatch, tmp_path):
+    ledger, owner_key = _owner_setup(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        created = client.post(
+            "/v1/owner/approvals",
+            json=_owner_grant_payload(),
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        approval_id = created.json()["approval_id"]
+        revoked = client.post(
+            f"/v1/owner/approvals/{approval_id}/revoke",
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        events = client.get(
+            "/v1/owner/governance/events",
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+
+    assert created.status_code == 201
+    assert revoked.status_code == 200
+    assert revoked.json()["revoked"] is True
+    assert ledger.get_approval(approval_id).status == "revoked"
+    assert events.status_code == 200
+    assert [event["event_type"] for event in events.json()] == [
+        "approval_revoked",
+        "approval_granted",
+    ]
+
+
+def test_owner_admin_sets_only_vnd_budget_limits(monkeypatch, tmp_path):
+    ledger, owner_key = _owner_setup(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        response = client.put(
+            "/v1/owner/budget-limits/global",
+            json={"period": "daily", "currency": "VND", "limit_minor": 1000000},
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        invalid_currency = client.put(
+            "/v1/owner/budget-limits/global",
+            json={"period": "daily", "currency": "USD", "limit_minor": 1000000},
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["limit_minor"] == 1000000
+    assert invalid_currency.status_code == 422
+    assert any(event["event_type"] == "budget_limit_set" for event in ledger.list_events())
+
+
+def test_owner_admin_blocks_remote_plain_http_even_with_correct_key(monkeypatch, tmp_path):
+    from starlette.testclient import TestClient
+
+    _ledger, owner_key = _owner_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(api.settings, app_env="production"),
+    )
+    # Override the test client's synthetic peer address with a non-loopback IP.
+    with TestClient(api.app, base_url="http://192.0.2.10") as client:
+        response = client.post(
+            "/v1/owner/approvals",
+            json=_owner_grant_payload(),
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+    assert response.status_code == 403

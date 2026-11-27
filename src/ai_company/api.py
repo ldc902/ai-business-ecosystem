@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
 from contextlib import asynccontextmanager
+from datetime import datetime
 from hmac import compare_digest
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from .agents import BusinessOrchestrator
+from .approvals import ApprovalAdmin, ApprovalError, ApprovalLedger, request_fingerprint
 from .config import get_settings
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
 from .providers import LLMGateway
@@ -28,6 +31,10 @@ gateway = LLMGateway(
 orchestrator = BusinessOrchestrator(settings, gateway, store)
 review_semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
 
+# Privileged owner capability stays in this API module; worker handlers never receive it.
+approval_ledger = ApprovalLedger(settings.database_path)
+approval_admin = ApprovalAdmin(approval_ledger)
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -36,6 +43,7 @@ async def lifespan(_: FastAPI):
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
+owner_admin_bearer_scheme = HTTPBearer(auto_error=False, scheme_name="OwnerAdminBearer")
 
 
 async def require_api_key(
@@ -60,6 +68,39 @@ async def require_api_key(
         )
 
 
+async def require_owner_admin(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(owner_admin_bearer_scheme),
+) -> None:
+    """Authenticate the separate owner-control-plane key; fail closed when unset."""
+    expected_key = settings.owner_admin_api_key
+    if not expected_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Owner approval control plane is not configured by the operator.",
+        )
+
+    supplied_key = credentials.credentials if credentials is not None else ""
+    if not supplied_key or not compare_digest(supplied_key, expected_key):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid owner-admin key.",
+            headers={"WWW-Authenticate": "Bearer realm=owner-admin"},
+        )
+
+    peer_host = request.client.host if request.client is not None else ""
+    try:
+        loopback = bool(peer_host) and ipaddress.ip_address(peer_host).is_loopback
+    except ValueError:
+        # TestClient uses a synthetic host; permit it only outside production.
+        loopback = settings.app_env.lower() != "production" and peer_host == "testclient"
+    if request.url.scheme.lower() != "https" and not loopback:
+        raise HTTPException(
+            status_code=403,
+            detail="Owner-admin requests require HTTPS or a loopback connection.",
+        )
+
+
 app = FastAPI(
     title="AI Business Ecosystem API",
     version="0.3.1",
@@ -77,6 +118,35 @@ class ReviewRequest(BaseModel):
 
 class ActionCheckRequest(BaseModel):
     action: str = Field(min_length=1, max_length=100)
+
+
+class OwnerApprovalGrantRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: str = Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_]{0,63}$")
+    action_class: Literal["external_read", "external_write", "financial"]
+    target: str = Field(min_length=1, max_length=512)
+    request_payload: dict[str, Any] = Field(default_factory=dict)
+    expires_at: datetime
+    approval_reference: str = Field(min_length=1, max_length=256)
+    max_uses: int = Field(default=1, ge=1, le=10, strict=True)
+    max_amount_minor: int | None = Field(default=None, gt=0, strict=True)
+    currency: Literal["VND"] | None = None
+
+    @field_validator("expires_at")
+    @classmethod
+    def require_timezone_aware_expiry(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("expires_at must include a timezone offset.")
+        return value
+
+
+class OwnerBudgetLimitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    period: Literal["daily", "monthly"]
+    currency: Literal["VND"] = "VND"
+    limit_minor: int = Field(ge=0, strict=True)
 
 
 @app.get("/health")
@@ -122,6 +192,125 @@ async def get_task(task_id: str) -> dict[str, Any]:
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
+
+
+@app.post(
+    "/v1/owner/approvals",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_approval(request: OwnerApprovalGrantRequest) -> dict[str, Any]:
+    """Record an exact-scope owner approval; this endpoint never executes the action."""
+    try:
+        grant = approval_admin.grant(
+            action=request.action,
+            action_class=request.action_class,
+            target=request.target,
+            request_hash=request_fingerprint(request.request_payload),
+            expires_at=request.expires_at,
+            approved_by=settings.owner_approver_id,
+            approval_reference=request.approval_reference,
+            max_uses=request.max_uses,
+            max_amount_minor=request.max_amount_minor,
+            currency=request.currency,
+        )
+    except (ApprovalError, ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Approval grant failed validation or does not match the governance policy.",
+        ) from exc
+    except Exception as exc:
+        logger.error("Owner approval grant failed; error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Unable to persist owner approval.") from exc
+
+    return {
+        "approval_id": grant.approval_id,
+        "action": grant.action,
+        "action_class": grant.action_class,
+        "target": grant.target,
+        "expires_at": grant.expires_at,
+        "max_uses": grant.max_uses,
+        "max_amount_minor": grant.max_amount_minor,
+        "currency": grant.currency,
+        "status": grant.status,
+        "approved_by": grant.approved_by,
+    }
+
+
+@app.get(
+    "/v1/owner/approvals/{approval_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_approval(approval_id: str) -> dict[str, Any]:
+    grant = approval_ledger.get_approval(approval_id)
+    if grant is None:
+        raise HTTPException(status_code=404, detail="Approval not found.")
+    return {
+        "approval_id": grant.approval_id,
+        "action": grant.action,
+        "action_class": grant.action_class,
+        "target": grant.target,
+        "expires_at": grant.expires_at,
+        "max_uses": grant.max_uses,
+        "use_count": grant.use_count,
+        "max_amount_minor": grant.max_amount_minor,
+        "currency": grant.currency,
+        "status": grant.status,
+        "approved_by": grant.approved_by,
+        "approval_reference": grant.approval_reference,
+    }
+
+
+@app.post(
+    "/v1/owner/approvals/{approval_id}/revoke",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def revoke_owner_approval(approval_id: str) -> dict[str, Any]:
+    try:
+        revoked = approval_admin.revoke(
+            approval_id,
+            revoked_by=settings.owner_approver_id,
+        )
+    except (ApprovalError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail="Approval revocation request is invalid.") from exc
+    return {"approval_id": approval_id, "revoked": revoked}
+
+
+@app.put(
+    "/v1/owner/budget-limits/{scope}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def set_owner_budget_limit(
+    scope: str,
+    request: OwnerBudgetLimitRequest,
+) -> dict[str, Any]:
+    try:
+        approval_admin.set_budget_limit(
+            scope=scope,
+            period=request.period,
+            currency=request.currency,
+            limit_minor=request.limit_minor,
+            configured_by=settings.owner_approver_id,
+        )
+    except (ApprovalError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail="Budget limit failed validation.") from exc
+    return {
+        "scope": scope,
+        "period": request.period,
+        "currency": request.currency,
+        "limit_minor": request.limit_minor,
+        "configured_by": settings.owner_approver_id,
+    }
+
+
+@app.get(
+    "/v1/owner/governance/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_governance_events(limit: int = 100) -> list[dict[str, Any]]:
+    if not 1 <= limit <= 500:
+        raise HTTPException(status_code=422, detail="limit must be between 1 and 500.")
+    return approval_ledger.list_events(limit=limit)
 
 
 @app.post("/v1/governance/check", dependencies=[Depends(require_api_key)])
