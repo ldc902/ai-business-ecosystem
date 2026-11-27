@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
 
-from ai_business import api
+from ai_company import api
 from ai_business.claim_ledger import ClaimCitationInput, ClaimLedger
 from ai_business.claim_review import ClaimReviewLedger
 from ai_business.source_evidence import EvidenceStore, SourceDocument
