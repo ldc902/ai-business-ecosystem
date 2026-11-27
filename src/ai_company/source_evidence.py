@@ -12,7 +12,7 @@ import ssl
 import uuid
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from typing import Any, Sequence
 from urllib.parse import parse_qsl, urljoin, urlsplit
@@ -607,7 +607,7 @@ class EvidenceStore:
         current_text = current.isoformat(timespec="microseconds")
         next_text = (
             current
-            + __import__("datetime").timedelta(seconds=minimum_interval_seconds)
+            + timedelta(seconds=minimum_interval_seconds)
         ).isoformat(timespec="microseconds")
 
         conn = self._connect()
