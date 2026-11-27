@@ -347,7 +347,7 @@ def _iter_xlsx(path: Path) -> tuple[str, list[Any], list[list[Any]]]:
                 )
                 if pii_headers and (mapping is not None or looks_sensitive_table_like):
                     raise SettlementFileError(
-                        "This workbook appears to contain personal or sensitive account fields "
+                        "This workbook appears to contain buyer contact or delivery data or other personal or sensitive account fields "
                         f"in sheet '{worksheet.title}' ({', '.join(pii_headers)}). "
                         "Create a finance-only copy without those columns or sheets."
                     )
