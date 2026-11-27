@@ -4,6 +4,11 @@ import asyncio
 from typing import Any
 
 from .config import Settings
+from .privacy import (
+    ProviderDataPolicyError,
+    require_provider_safe_texts,
+    validate_review_data_policy,
+)
 from .providers import LLMGateway, ModelResult
 from .storage import Store
 
@@ -65,9 +70,52 @@ class BusinessOrchestrator:
         self.gateway = gateway
         self.store = store
 
-    async def review_opportunity(self, objective: str, constraints: list[str]) -> dict[str, Any]:
-        task_input = {"objective": objective, "constraints": constraints}
+    async def review_opportunity(
+        self,
+        objective: str,
+        constraints: list[str],
+        *,
+        data_scope: str = "unclassified",
+        provider_sharing_consent: bool = False,
+    ) -> dict[str, Any]:
+        # Validate before task persistence so detected secrets/PII are not written locally
+        # or forwarded to any provider. Live calls additionally require explicit consent.
+        data_inspection = validate_review_data_policy(
+            objective,
+            constraints,
+            demo_mode=self.settings.demo_mode,
+            data_scope=data_scope,
+            provider_sharing_consent=provider_sharing_consent,
+        )
+        task_input = {
+            "objective": objective,
+            "constraints": constraints,
+            "data_scope": data_scope,
+            "provider_sharing_consent": provider_sharing_consent,
+        }
         task_id = self.store.create_task("business_opportunity_review", task_input)
+        if not self.settings.demo_mode:
+            self.store.audit(
+                task_id,
+                "provider_data_sharing_consent_recorded",
+                "request_owner",
+                {
+                    "consent_granted": provider_sharing_consent,
+                    "data_scope": data_scope,
+                    "provider_ids": sorted({
+                        self.settings.role_provider["research"],
+                        self.settings.role_provider["strategy"],
+                        self.settings.role_provider["critic"],
+                        self.settings.role_provider["executive"],
+                        *(
+                            [self.settings.secondary_research_provider]
+                            if self.settings.secondary_research_provider
+                            else []
+                        ),
+                    }),
+                    "pattern_screening": "passed",
+                },
+            )
         try:
             if self.settings.max_agent_calls_per_review < 4:
                 raise RuntimeError("A review requires a configured call limit of at least four.")
@@ -114,6 +162,9 @@ class BusinessOrchestrator:
             strategy_result = self._require_result(outcomes[1])
             secondary_result: ModelResult | None = None
 
+            # Required role outputs are screened before any content crosses provider boundaries.
+            require_provider_safe_texts([research_result.text, strategy_result.text])
+
             if secondary_enabled:
                 secondary_outcome = outcomes[2]
                 if isinstance(secondary_outcome, asyncio.CancelledError):
@@ -134,8 +185,22 @@ class BusinessOrchestrator:
                     # Process-level exceptions such as KeyboardInterrupt must propagate.
                     raise secondary_outcome
                 elif isinstance(secondary_outcome, ModelResult):
-                    secondary_result = secondary_outcome
-                    secondary_status = "completed"
+                    try:
+                        require_provider_safe_texts([secondary_outcome.text])
+                    except ProviderDataPolicyError as exc:
+                        secondary_status = "provider_output_blocked_sensitive_data"
+                        self.store.audit(
+                            task_id,
+                            "agent_call_output_blocked",
+                            "research_secondary",
+                            {
+                                "provider": secondary_provider,
+                                "finding_categories": list(exc.categories),
+                            },
+                        )
+                    else:
+                        secondary_result = secondary_outcome
+                        secondary_status = "completed"
                 else:
                     secondary_status = "invalid_provider_result"
                     self.store.audit(
@@ -171,6 +236,7 @@ class BusinessOrchestrator:
                 "Do not infer that model agreement proves a factual claim."
             )
             critic_result = await self._call(task_id, "critic", critic_prompt)
+            require_provider_safe_texts([critic_result.text])
 
             executive_prompt = (
                 f"Objective: {objective}\n"
@@ -193,6 +259,7 @@ class BusinessOrchestrator:
                 "Do not invent external evidence or imply that a real-world action has been completed."
             )
             executive_result = await self._call(task_id, "executive", executive_prompt)
+            require_provider_safe_texts([executive_result.text])
 
             agent_results: dict[str, ModelResult] = {
                 "research": research_result,
@@ -223,6 +290,13 @@ class BusinessOrchestrator:
                 "agents": {
                     role: self._serialize(result)
                     for role, result in agent_results.items()
+                },
+                "data_policy": {
+                    "data_scope": data_scope,
+                    "provider_sharing_consent": provider_sharing_consent,
+                    "pattern_screening": "passed",
+                    "screening_scope": "common_patterns_only_not_a_complete_pii_classifier",
+                    "demo_mode": self.settings.demo_mode,
                 },
                 "collaboration": {
                     "protocol": "independent_research_then_cross_critique",
