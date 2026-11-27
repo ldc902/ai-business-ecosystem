@@ -296,6 +296,7 @@ class BusinessOrchestrator:
                     "provider_sharing_consent": provider_sharing_consent,
                     "pattern_screening": "passed",
                     "screening_scope": "common_patterns_only_not_a_complete_pii_classifier",
+                    "finding_counts": dict(data_inspection.finding_counts),
                     "demo_mode": self.settings.demo_mode,
                 },
                 "collaboration": {
