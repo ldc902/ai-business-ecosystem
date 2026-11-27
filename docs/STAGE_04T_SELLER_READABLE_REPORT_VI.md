@@ -1,7 +1,7 @@
 # Stage 04T — Seller-readable settlement report output
 
 **Date:** 28 November 2026  
-**Status:** implementation and tests on branch `stage-04t-seller-ready-markdown-report`; Python 3.11/3.12 CI is the acceptance gate. No real seller export has been used for validation.
+**Status:** merged via PR #45, commit `8966b481f0171d158b3f4ada966369c04be6167e`. PR CI run `46080097754` passed on Python 3.11 and 3.12, including the Cloudflare Pages check. Post-merge main CI run `46080204135` is the final repository check. No real seller export has been used for validation.
 
 ## Purpose
 
