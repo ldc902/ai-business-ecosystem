@@ -385,7 +385,7 @@ class PublicResearchFetcher:
         return parser.extract(max_text_chars)
 
     def _fetch_sync(self, url: str) -> PublicSourceSnapshot:
-        source_url, current_host, path = self._validate_url(url)
+        source_url, _host, _path = self._validate_url(url)
         final_url = source_url
 
         for redirect_index in range(self.max_redirects + 1):
