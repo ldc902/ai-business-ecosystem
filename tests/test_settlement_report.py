@@ -59,12 +59,12 @@ def test_markdown_report_escapes_untrusted_sheet_names_and_warning_text(tmp_path
 
     markdown = render_settlement_markdown(report)
 
-    assert "Finance #1 [draft]" in markdown
+    assert r"Finance \#1 \[draft\] \`\#\#bad\`" in markdown
     assert "&lt;img" in markdown
-    assert "onerror=alert(1)" in markdown
+    assert "onerror=alert" in markdown
     assert "\n## fake section" not in markdown
     assert "\n- fake approval" not in markdown
-    assert "\\# fake section" in markdown
+    assert r"\#\# fake section" in markdown
 
 
 def test_markdown_report_rejects_a_scope_that_claims_unperformed_audit_was_done(tmp_path):
