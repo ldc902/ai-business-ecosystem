@@ -1,7 +1,7 @@
 # Stage 04P — Human semantic review gate for research claims
 
 **Date:** 28 November 2026  
-**Status:** implementation and regression tests on branch `stage-04p-human-claim-review-gate`; PR CI is the acceptance gate. The owner review API remains unavailable until an operator configures the separate owner-admin secret and approver identity.
+**Status:** merged via PR #39, commit `24073380b33c76cab2584ff71522720c4339ffc7`; PR and post-merge CI passed on Python 3.11/3.12. The owner review API remains unavailable until an operator configures the separate owner-admin secret and approver identity.
 
 ## Purpose
 
@@ -70,4 +70,4 @@ Tests cover allowed verdicts, evidence-to-claim binding, append-only history, se
 
 ## Next gate
 
-A future report renderer may display the latest human review beside the deterministic source-reference status. It must preserve both states, display the reviewer and rationale, and keep unsupported, disputed, stale, and expert-review-required items distinct. The system must still require human approval before public publishing or consequential action.
+Stage 04Q implements the report integration described above. The renderer displays the latest human review beside—but separate from—the deterministic source-reference status. A human verdict remains an interpretation, not source verification. The system must still require human approval before public publishing or consequential action.
