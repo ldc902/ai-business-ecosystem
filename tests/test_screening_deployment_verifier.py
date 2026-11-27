@@ -53,7 +53,7 @@ def _headers(content_type="text/html; charset=utf-8"):
 
 def test_live_verifier_accepts_secure_static_site(monkeypatch):
     landing = "Trao đổi về quy trình quyết toán TikTok Shop connect-src 'none' form-action 'none'".encode("utf-8")
-    robots = b"User-agent: *\\nAllow: /\\n"
+    robots = b"User-agent: *\nAllow: /\n"
     calls = []
 
     def fake_urlopen(request, timeout):
@@ -75,7 +75,7 @@ def test_live_verifier_rejects_missing_headers_and_wildcard_cors(monkeypatch):
 
     def fake_urlopen(request, timeout):
         if request.full_url.endswith("/robots.txt"):
-            return FakeResponse(request.full_url, 200, b"User-agent: *\\nAllow: /", _headers("text/plain"))
+            return FakeResponse(request.full_url, 200, b"User-agent: *\nAllow: /", _headers("text/plain"))
         return FakeResponse(request.full_url, 200, landing, headers)
 
     monkeypatch.setattr(VERIFIER, "urlopen", fake_urlopen)
