@@ -13,6 +13,16 @@ _TASK_TYPE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 QueueHandler = Callable[[WorkItem], Awaitable[dict[str, Any]]]
 
 
+class SafeTaskError(RuntimeError):
+    """A handler failure with a validated machine-readable code safe for the queue."""
+
+    def __init__(self, code: str) -> None:
+        if not isinstance(code, str) or not _TASK_TYPE.fullmatch(code):
+            raise ValueError("SafeTaskError requires a valid lowercase machine code.")
+        self.code = code
+        super().__init__(code)
+
+
 class HandlerRegistry:
     """Explicit allowlist of async internal task handlers.
 
@@ -158,6 +168,8 @@ class QueueWorker:
         except LeaseOwnershipError:
             # Lease was lost while the handler was running. It must not commit.
             return self.queue.get(item.id)
+        except SafeTaskError as exc:
+            return self._fail_if_current(item, exc.code)
         except Exception:
             # Persist a safe machine code, never arbitrary exception text or secrets.
             return self._fail_if_current(item, "handler_error")
