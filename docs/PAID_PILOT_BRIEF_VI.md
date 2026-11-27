@@ -61,9 +61,10 @@ If a file cannot be safely parsed within the agreed scope, stop and do not charg
 5. If the seller requests a pilot, agree in writing on one export, one period, one currency, the deliverable, the one-off price, privacy handling, and what happens if the file is unsupported.
 6. The seller creates a finance-only copy and shares it through a mutually agreed private channel. Never request Seller Center credentials, passwords, OTPs, or buyer data.
 7. Inspect the workbook's sheets and headers before analysis. Reject it if sensitive columns/sheets remain.
-8. Run the CLI locally. Manually cross-check all interpreted figures against the relevant Finance / Fees Explanation and invoice supporting details available to that seller. Do not infer a fee-rate breach from aggregate arithmetic.
-9. Deliver the report with caveats, measure actual operator time and issues, and ask whether the seller would pay again or refer another seller.
-10. Record the invoice/payment only after cleared payment is actually confirmed; do not record a promise as revenue.
+8. Run the CLI locally. Keep JSON for the audit trail and use `--format markdown --output review-draft.md` for the Vietnamese seller-readable draft. Manually cross-check all interpreted figures against the relevant Finance / Fees Explanation and invoice supporting details available to that seller. Do not infer a fee-rate breach from aggregate arithmetic.
+9. The Markdown draft must still say `CHỜ NGƯỜI VẬN HÀNH RÀ SOÁT` and `Kết luận của con người: CHƯA ĐƯỢC GHI NHẬN`. Complete the manual checklist, record reviewer/date/findings separately, and only then prepare a clearly identified reviewed copy for the agreed recipient. Never delete the pending-review language without completing the review.
+10. Deliver the reviewed report with caveats, measure actual operator time and issues, and ask whether the seller would pay again or refer another seller.
+11. Record the invoice/payment only after cleared payment is actually confirmed; do not record a promise as revenue.
 
 ## Pilot acceptance and stop rules
 

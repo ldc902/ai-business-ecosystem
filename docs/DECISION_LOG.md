@@ -230,3 +230,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** TikTok Shop Vietnam's official transaction-fee guidance updated 13 October 2026 states a 6% standard transaction fee for relevant orders and, from 21 October 2026, savings tiers based on shop-level L30D Ads take rate. Platform commission also varies by seller type and product subcategory. The current parser lacks the order-level fee components, historical eligibility state and tax context needed to audit these calculations. A paid offer must match what the software actually does.
 
 **Guardrail:** Do not market the tool as a fee audit, bookkeeping/tax product, profit calculator, underpayment detector or money-recovery service. The VND 99,000 pilot price is an internal hypothesis only, not a public tariff or evidence of willingness to pay. Do not process customer PII or seller credentials. If the file cannot be safely parsed, stop and do not charge for an undeliverable result. No real export, seller interview, paid-pilot commitment or revenue is recorded by this stage.
+
+
+## ADR-032 — Seller report output remains an unsigned local Markdown draft until human review
+
+**Decision:** Add an optional Markdown output format to the installed settlement CLI while preserving JSON as the default. The Vietnamese draft shows aggregate totals, quality counters, formula assumptions, explicit fee-audit exclusions, warnings, and a human review checklist. It always marks human review as pending and states that no human conclusion has been recorded. The renderer validates the analyzer's aggregate-only and local-privacy contracts and escapes untrusted worksheet/warning text.
+
+**Reason:** The JSON report is useful for automation but not an adequate seller handoff. A consistent, readable Markdown draft makes a small paid pilot easier to operate without introducing hosted infrastructure or external delivery.
+
+**Guardrail:** The Markdown is not a signed or approved report. It must not be sent to a seller as reviewed until an operator checks the original export, fee explanations and exceptions and records reviewer/date/findings separately. The renderer emits no raw order IDs and performs no network, provider, or database action. No upload portal, automatic report delivery, payment collection, or revenue is enabled by this decision.

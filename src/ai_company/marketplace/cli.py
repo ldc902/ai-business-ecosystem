@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+from .settlement_report import SettlementReportError, render_settlement_markdown
 from .tiktok_settlement import SettlementFileError, analyze_tiktok_settlement
 
 
@@ -21,8 +22,18 @@ def main() -> int:
         "--currency",
         help="Currency code if the exported file does not contain one, e.g. VND",
     )
-    parser.add_argument("--output", type=Path, help="Optional path for the JSON report")
-    parser.add_argument("--force", action="store_true", help="Allow replacing an existing report file")
+    parser.add_argument(
+        "--format",
+        choices=("json", "markdown"),
+        default="json",
+        help="Output format (default: json; markdown is an operator-review draft).",
+    )
+    parser.add_argument("--output", type=Path, help="Optional path for the report output")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Allow replacing an existing report file",
+    )
     args = parser.parse_args()
 
     try:
@@ -33,7 +44,15 @@ def main() -> int:
         print(f"Input rejected: {exc}", file=sys.stderr)
         return 2
 
-    rendered = json.dumps(report, ensure_ascii=False, indent=2)
+    try:
+        rendered = (
+            render_settlement_markdown(report)
+            if args.format == "markdown"
+            else json.dumps(report, ensure_ascii=False, indent=2)
+        )
+    except SettlementReportError as exc:
+        print(f"Report rejected: {exc}", file=sys.stderr)
+        return 2
     if args.output:
         try:
             if args.output.resolve() == args.input_file.resolve():
@@ -43,12 +62,18 @@ def main() -> int:
             print("Could not resolve the requested output path.", file=sys.stderr)
             return 2
         if args.output.exists() and not args.force:
-            print("Output file already exists. Choose another path or pass --force to replace it.", file=sys.stderr)
+            print(
+                "Output file already exists. Choose another path or pass --force to replace it.",
+                file=sys.stderr,
+            )
             return 2
         try:
             args.output.write_text(rendered + "\n", encoding="utf-8")
         except OSError:
-            print("Could not write the report. Check the output path and permissions.", file=sys.stderr)
+            print(
+                "Could not write the report. Check the output path and permissions.",
+                file=sys.stderr,
+            )
             return 2
         print(f"Report written to {args.output}")
     else:
