@@ -31,6 +31,7 @@ class Settings:
     port: int
     database_path: str
     demo_mode: bool
+    allow_live_model_data_sharing: bool
     max_agent_calls_per_review: int
     max_output_tokens_per_agent: int
     llm_timeout_seconds: int
@@ -51,6 +52,16 @@ def _int_env(name: str, default: int) -> int:
     if value <= 0:
         raise ValueError(f"{name} must be greater than zero")
     return value
+
+
+def _bool_env(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    value = raw.strip().lower()
+    if value not in {"true", "false", "1", "0", "yes", "no"}:
+        raise ValueError(f"{name} must be one of true/false, 1/0, or yes/no")
+    return value in {"true", "1", "yes"}
 
 
 def get_settings() -> Settings:
@@ -97,6 +108,10 @@ def get_settings() -> Settings:
     if demo_mode_raw not in {"true", "false", "1", "0", "yes", "no"}:
         raise ValueError("DEMO_MODE must be one of true/false, 1/0, or yes/no")
     demo_mode = demo_mode_raw in {"true", "1", "yes"}
+    allow_live_model_data_sharing = _bool_env(
+        "ALLOW_LIVE_MODEL_DATA_SHARING",
+        False,
+    )
 
     max_agent_calls = _int_env("MAX_AGENT_CALLS_PER_REVIEW", 5)
     if not 4 <= max_agent_calls <= 5:
@@ -134,6 +149,7 @@ def get_settings() -> Settings:
         port=_int_env("PORT", 8000),
         database_path=os.getenv("DATABASE_PATH", "./data/ai_company.sqlite3"),
         demo_mode=demo_mode,
+        allow_live_model_data_sharing=allow_live_model_data_sharing,
         max_agent_calls_per_review=max_agent_calls,
         max_output_tokens_per_agent=max_output_tokens,
         llm_timeout_seconds=llm_timeout_seconds,
