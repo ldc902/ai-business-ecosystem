@@ -56,6 +56,7 @@ class SourcePolicy:
     """Explicit exact-host allowlist and strict network/resource limits."""
 
     allowed_hosts: tuple[str, ...]
+    allowed_urls: tuple[str, ...] = ()
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     max_bytes: int = MAX_SOURCE_BYTES
     max_redirects: int = MAX_REDIRECTS
@@ -79,6 +80,49 @@ class SourcePolicy:
             normalized.append(item)
         if len(set(normalized)) != len(normalized):
             raise ValueError("allowed_hosts must not contain duplicates.")
+
+        if isinstance(self.allowed_urls, (str, bytes)):
+            raise ValueError("allowed_urls must be a sequence of exact HTTPS URLs.")
+        exact_urls: list[str] = []
+        sensitive_query_names = {
+            "token", "access_token", "refresh_token", "api_key", "apikey",
+            "secret", "password", "passwd", "auth", "authorization",
+            "session", "sessionid", "signature", "sig", "code",
+        }
+        for exact_url in self.allowed_urls:
+            if not isinstance(exact_url, str) or not exact_url or len(exact_url) > MAX_SOURCE_URL_LENGTH:
+                raise ValueError("allowed_urls contains an invalid URL.")
+            try:
+                parsed_url = urlsplit(exact_url)
+                exact_host = _normalize_hostname(parsed_url.hostname or "")
+                exact_port = parsed_url.port
+            except (ValueError, UnicodeError):
+                raise ValueError("allowed_urls contains an invalid URL.") from None
+            if (
+                parsed_url.scheme.lower() != "https"
+                or exact_host not in normalized
+                or parsed_url.username is not None
+                or parsed_url.password is not None
+                or parsed_url.fragment
+                or exact_port not in (None, 443)
+                or not parsed_url.path.startswith("/")
+            ):
+                raise ValueError("allowed_urls must be absolute HTTPS URLs on an allowed exact host.")
+            query_names = {
+                key.lower()
+                for key in re.findall(r"(?:^|&) ([^=&]+)=", parsed_url.query)
+            }
+            # Query parameters may only be used for fixed public document identifiers.
+            if query_names.intersection(sensitive_query_names):
+                raise ValueError("allowed_urls cannot include credential-like query parameters.")
+            canonical = f"https://{exact_host}{parsed_url.path}"
+            if parsed_url.query:
+                canonical += f"?{parsed_url.query}"
+            exact_urls.append(canonical)
+        if len(set(exact_urls)) != len(exact_urls):
+            raise ValueError("allowed_urls must not contain duplicates.")
+        object.__setattr__(self, "allowed_urls", tuple(sorted(exact_urls)))
+
         if isinstance(self.timeout_seconds, bool) or not isinstance(self.timeout_seconds, (int, float)):
             raise ValueError("timeout_seconds must be a number.")
         if not 1.0 <= float(self.timeout_seconds) <= 30.0:
@@ -142,6 +186,7 @@ def _validate_source_url(
     *,
     allowed_hosts: Sequence[str],
     required_host: str | None = None,
+    allowed_urls: Sequence[str] = (),
 ) -> tuple[str, str, str]:
     if (
         not isinstance(url, str)
@@ -183,11 +228,13 @@ def _validate_source_url(
     path = parsed.path or "/"
     if not path.startswith("/"):
         raise SourceIngestionError("invalid_source_path")
-    # Query strings are denied to prevent tokenized URLs and reduce request ambiguity.
-    if parsed.query:
-        raise SourceIngestionError("source_query_string_not_permitted")
     canonical_url = f"https://{hostname}{path}"
-    return canonical_url, hostname, path
+    if parsed.query:
+        canonical_url += f"?{parsed.query}"
+        if canonical_url not in set(allowed_urls):
+            raise SourceIngestionError("source_query_string_not_permitted")
+    request_target = path + (f"?{parsed.query}" if parsed.query else "")
+    return canonical_url, hostname, request_target
 
 
 def _resolve_public_addresses(hostname: str) -> tuple[str, ...]:
@@ -347,6 +394,7 @@ class PublicSourceFetcher:
         requested_url, initial_host, _ = _validate_source_url(
             url,
             allowed_hosts=self.policy.allowed_hosts,
+            allowed_urls=self.policy.allowed_urls,
         )
         current_url = requested_url
 
@@ -355,6 +403,7 @@ class PublicSourceFetcher:
                 current_url,
                 allowed_hosts=self.policy.allowed_hosts,
                 required_host=initial_host,
+                allowed_urls=self.policy.allowed_urls,
             )
             addresses = _resolve_public_addresses(hostname)
             response = None
@@ -401,6 +450,7 @@ class PublicSourceFetcher:
                         redirected,
                         allowed_hosts=self.policy.allowed_hosts,
                         required_host=initial_host,
+                        allowed_urls=self.policy.allowed_urls,
                     )
                     if redirect_host != initial_host:
                         raise SourceIngestionError("cross_host_redirect_blocked")
