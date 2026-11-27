@@ -29,6 +29,8 @@ Prototype implemented in 0.3.1: offline XLSX/CSV analyzer, synthetic example fil
 
 Interview materials: `docs/SELLER_INTERVIEW_GUIDE_VI.md` contains the neutral Vietnamese interview script, privacy rules, evidence worksheet, and pilot decision gates.
 
+**Stage 02 execution kit:** `docs/STAGE_02_CUSTOMER_DISCOVERY_KIT_VI.md` adds recruitment messages, screening criteria, a 25-minute interview protocol, consent/privacy wording, evidence grading, follow-up procedure and decision thresholds. The blank tracker schema is `docs/SELLER_DISCOVERY_TRACKER_TEMPLATE.csv`. No interviews have been completed by creating these templates; findings must only be entered after real conversations.
+
 This phase now takes priority over adding more autonomous agent features. The orchestration platform is a cost center until it supports a validated product.
 
 - Interview at least 10 target sellers.
