@@ -96,3 +96,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** A process lifecycle is required before a supervisor can operate workers without chat prompts. Queue allowlists must be enforced before a task is claimed so unsupported tasks are neither consumed nor terminalized by unrelated workers.
 
 **Guardrail:** The CLI is not deployed or started. No scheduler, public health endpoint, process supervisor, Railway worker, external research connector, or external-action handler is activated. SQLite remains single-node; external actions still require an authenticated owner approval path and reviewed executor.
+
+
+## ADR-017 — Allowlisted public-source fetcher with SSRF and prompt-injection boundaries
+
+**Decision:** Add a read-only HTTPS fetcher for explicit public URLs, enabled only when an operator supplies a non-empty exact domain allowlist. Resolve and reject non-global DNS addresses, pin TLS connections to checked IPs, revalidate redirects, limit response size/rate/concurrency, and extract text without executing page scripts.
+
+**Reason:** Autonomous research requires source-backed evidence, but unrestricted URL fetching creates SSRF risk and public pages may contain malicious prompt-injection content. A constrained fetcher provides provenance without granting browser automation, authentication, arbitrary methods, or external write capabilities.
+
+**Guardrail:** The connector is disabled by default and does not discover URLs, summarize claims, or act on page instructions. Retrieved content is untrusted data only. No live domains are enabled or fetched in this stage. Keep private seller dashboards, Seller Center, personal data, and authenticated sources out of this connector.
