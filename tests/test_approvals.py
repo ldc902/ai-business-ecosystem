@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -471,3 +472,67 @@ def test_concurrent_reservations_cannot_exceed_approval_use_count(tmp_path):
         results = list(executor.map(try_reserve, ("concurrent:one", "concurrent:two")))
     assert sum(results) == 1
     assert ledger.get_approval(grant.approval_id).use_count == 1
+
+
+
+def test_concurrent_reservations_cannot_overspend_daily_budget(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    ledger.set_budget_limit(
+        scope="global", period="daily", currency="VND",
+        limit_minor=10_000, configured_by="owner", now=NOW,
+    )
+    ledger.set_budget_limit(
+        scope="global", period="monthly", currency="VND",
+        limit_minor=30_000, configured_by="owner", now=NOW,
+    )
+    grants = [
+        make_grant(
+            ledger,
+            action="purchase_service",
+            target=f"vendor:concurrent-{index}",
+            payload={"sku": str(index)},
+            max_amount_minor=10_000,
+            currency="VND",
+        )
+        for index in range(2)
+    ]
+
+    def try_reserve(index):
+        try:
+            reserve(
+                ledger,
+                grants[index],
+                key=f"concurrent:budget:{index}",
+                action="purchase_service",
+                target=f"vendor:concurrent-{index}",
+                payload={"sku": str(index)},
+                amount_minor=7_000,
+                currency="VND",
+            )
+            return True
+        except BudgetExceeded:
+            return False
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(try_reserve, range(2)))
+    assert sum(results) == 1
+
+
+def test_concurrent_reservations_cannot_exceed_approval_use_count(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    payload = {"body": "One allowed publication"}
+    grant = make_grant(ledger, payload=payload, max_uses=1)
+
+    def try_reserve(key):
+        try:
+            reserve(ledger, grant, key=key, payload=payload)
+            return True
+        except ApprovalExhausted:
+            return False
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(try_reserve, ("concurrent:one", "concurrent:two")))
+    assert sum(results) == 1
+    saved = ledger.get_approval(grant.approval_id)
+    assert saved is not None
+    assert saved.use_count == 1
