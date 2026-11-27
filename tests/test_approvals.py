@@ -101,6 +101,8 @@ def test_approval_requires_exact_action_destination_and_payload(tmp_path):
 
 def test_expired_and_revoked_approvals_are_rejected(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     expired = make_grant(admin, expiry=NOW)
     with pytest.raises(ApprovalExpired):
         reserve(executor, expired, key="expired:1")
@@ -108,8 +110,7 @@ def test_expired_and_revoked_approvals_are_rejected(tmp_path):
     active = make_grant(admin, payload={"body": "Revoke me"})
     assert admin.revoke(active.approval_id, revoked_by="owner", now=NOW)
     with pytest.raises(ApprovalExpired):
-        reserve(
-            ledger,
+        reserve(executor,
             active,
             key="revoked:1",
             payload={"body": "Revoke me"},
@@ -118,6 +119,8 @@ def test_expired_and_revoked_approvals_are_rejected(tmp_path):
 
 def test_approval_use_count_is_bounded(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     grant = make_grant(admin, max_uses=1)
 
     reserve(executor, grant, key="once:1")
@@ -127,6 +130,8 @@ def test_approval_use_count_is_bounded(tmp_path):
 
 def test_idempotency_returns_existing_reservation_without_consuming_again(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     grant = make_grant(admin, max_uses=1)
 
     first = reserve(executor, grant, key="idempotent:1")
@@ -141,6 +146,8 @@ def test_idempotency_returns_existing_reservation_without_consuming_again(tmp_pa
 
 def test_spending_fails_closed_without_both_budget_limits(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     grant = make_grant(
         admin,
         action="purchase_service",
@@ -151,8 +158,7 @@ def test_spending_fails_closed_without_both_budget_limits(tmp_path):
     )
 
     with pytest.raises(BudgetLimitMissing):
-        reserve(
-            ledger,
+        reserve(executor,
             grant,
             key="spend:no-limit",
             action="purchase_service",
@@ -166,6 +172,8 @@ def test_spending_fails_closed_without_both_budget_limits(tmp_path):
 
 def test_daily_budget_cap_blocks_additional_reservation(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     admin.set_budget_limit(
         scope="global", period="daily", currency="VND",
         limit_minor=10_000, configured_by="owner", now=NOW,
@@ -183,19 +191,19 @@ def test_daily_budget_cap_blocks_additional_reservation(tmp_path):
         admin, action="purchase_service", target="vendor:b",
         payload={"sku": "b"}, max_amount_minor=10_000, currency="VND",
     )
-    reserve(
-        ledger, one, key="daily:1", action="purchase_service", target="vendor:a",
+    reserve(executor, one, key="daily:1", action="purchase_service", target="vendor:a",
         payload={"sku": "a"}, amount_minor=7_000, currency="VND",
     )
     with pytest.raises(BudgetExceeded):
-        reserve(
-            ledger, two, key="daily:2", action="purchase_service", target="vendor:b",
+        reserve(executor, two, key="daily:2", action="purchase_service", target="vendor:b",
             payload={"sku": "b"}, amount_minor=4_000, currency="VND",
         )
 
 
 def test_monthly_budget_cap_is_enforced_independently(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     admin.set_budget_limit(
         scope="global", period="daily", currency="VND",
         limit_minor=30_000, configured_by="owner", now=NOW,
@@ -213,19 +221,19 @@ def test_monthly_budget_cap_is_enforced_independently(tmp_path):
         admin, action="purchase_service", target="vendor:b",
         payload={"sku": "b"}, max_amount_minor=10_000, currency="VND",
     )
-    reserve(
-        ledger, one, key="monthly:1", action="purchase_service", target="vendor:a",
+    reserve(executor, one, key="monthly:1", action="purchase_service", target="vendor:a",
         payload={"sku": "a"}, amount_minor=7_000, currency="VND",
     )
     with pytest.raises(BudgetExceeded):
-        reserve(
-            ledger, two, key="monthly:2", action="purchase_service", target="vendor:b",
+        reserve(executor, two, key="monthly:2", action="purchase_service", target="vendor:b",
             payload={"sku": "b"}, amount_minor=4_000, currency="VND",
         )
 
 
 def test_budget_reservation_is_settled_only_at_or_below_reserved_amount(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     admin.set_budget_limit(
         scope="global", period="daily", currency="VND",
         limit_minor=20_000, configured_by="owner", now=NOW,
@@ -242,8 +250,7 @@ def test_budget_reservation_is_settled_only_at_or_below_reserved_amount(tmp_path
         max_amount_minor=10_000,
         currency="VND",
     )
-    held = reserve(
-        ledger, grant, key="settle:1",
+    held = reserve(executor, grant, key="settle:1",
         action="purchase_service", target="vendor:basic-plan",
         payload={"plan": "basic"}, amount_minor=8_000, currency="VND",
     )
@@ -277,6 +284,8 @@ def test_budget_reservation_is_settled_only_at_or_below_reserved_amount(tmp_path
 
 def test_release_is_explicit_and_does_not_refund_approval_use(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     grant = make_grant(admin, max_uses=2)
     held = reserve(executor, grant, key="release:1")
 
@@ -294,6 +303,8 @@ def test_release_is_explicit_and_does_not_refund_approval_use(tmp_path):
 
 def test_approval_creation_requires_future_expiry_and_bounded_uses(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     with pytest.raises(ValueError):
         make_grant(admin, expiry=NOW - timedelta(seconds=1))
     with pytest.raises(ValueError):
@@ -303,6 +314,8 @@ def test_approval_creation_requires_future_expiry_and_bounded_uses(tmp_path):
 
 def test_financial_approval_requires_positive_amount_and_matching_currency(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     admin.set_budget_limit(
         scope="global", period="daily", currency="VND",
         limit_minor=10_000, configured_by="owner", now=NOW,
@@ -321,14 +334,12 @@ def test_financial_approval_requires_positive_amount_and_matching_currency(tmp_p
         currency="VND",
     )
     with pytest.raises(BudgetExceeded):
-        reserve(
-            ledger, grant, key="financial:zero",
+        reserve(executor, grant, key="financial:zero",
             action="purchase_service", target="vendor:plan",
             payload={"plan": "basic"}, amount_minor=0,
         )
     with pytest.raises(BudgetExceeded):
-        reserve(
-            ledger, grant, key="financial:wrong-currency",
+        reserve(executor, grant, key="financial:wrong-currency",
             action="purchase_service", target="vendor:plan",
             payload={"plan": "basic"}, amount_minor=1, currency="USD",
         )
@@ -336,6 +347,8 @@ def test_financial_approval_requires_positive_amount_and_matching_currency(tmp_p
 
 def test_nonfinancial_approval_cannot_reserve_spend(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     grant = make_grant(
         admin,
         action="publish_post",
@@ -349,6 +362,8 @@ def test_nonfinancial_approval_cannot_reserve_spend(tmp_path):
 
 def test_identity_and_security_actions_cannot_be_granted_to_worker(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     with pytest.raises(ApprovalError):
         make_grant(admin, action_class=ActionClass.IDENTITY_OR_LEGAL)
     with pytest.raises(ApprovalError):
@@ -358,13 +373,14 @@ def test_identity_and_security_actions_cannot_be_granted_to_worker(tmp_path):
 
 def test_existing_unfinished_reservation_cannot_resume_after_revoke(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     grant = make_grant(
         admin,
         payload={"body": "Revoke before execution"},
         max_uses=2,
     )
-    held = reserve(
-        ledger,
+    held = reserve(executor,
         grant,
         key="resume:after-revoke",
         payload={"body": "Revoke before execution"},
@@ -373,8 +389,7 @@ def test_existing_unfinished_reservation_cannot_resume_after_revoke(tmp_path):
     assert admin.revoke(grant.approval_id, revoked_by="owner", now=NOW)
 
     with pytest.raises(ApprovalExpired):
-        reserve(
-            ledger,
+        reserve(executor,
             grant,
             key="resume:after-revoke",
             payload={"body": "Revoke before execution"},
@@ -383,13 +398,14 @@ def test_existing_unfinished_reservation_cannot_resume_after_revoke(tmp_path):
 
 def test_existing_unfinished_reservation_cannot_resume_after_expiry(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     grant = make_grant(
         admin,
         payload={"body": "Expires before execution"},
         expiry=NOW + timedelta(seconds=5),
     )
-    held = reserve(
-        ledger,
+    held = reserve(executor,
         grant,
         key="resume:after-expiry",
         payload={"body": "Expires before execution"},
@@ -410,6 +426,8 @@ def test_existing_unfinished_reservation_cannot_resume_after_expiry(tmp_path):
 
 def test_approval_target_rejects_embedded_credentials_and_http(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     with pytest.raises(ValueError):
         make_grant(admin, target="https://user:pass@example.com/private")
     with pytest.raises(ValueError):
@@ -419,6 +437,8 @@ def test_approval_target_rejects_embedded_credentials_and_http(tmp_path):
 
 def test_concurrent_reservations_cannot_overspend_daily_budget(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     admin.set_budget_limit(
         scope="global", period="daily", currency="VND",
         limit_minor=10_000, configured_by="owner", now=NOW,
@@ -441,8 +461,7 @@ def test_concurrent_reservations_cannot_overspend_daily_budget(tmp_path):
 
     def try_reserve(index):
         try:
-            reserve(
-                ledger,
+            reserve(executor,
                 grants[index],
                 key=f"concurrent:budget:{index}",
                 action="purchase_service",
@@ -462,6 +481,8 @@ def test_concurrent_reservations_cannot_overspend_daily_budget(tmp_path):
 
 def test_concurrent_reservations_cannot_exceed_approval_use_count(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     payload = {"body": "One allowed publication"}
     grant = make_grant(admin, payload=payload, max_uses=1)
 
@@ -481,6 +502,8 @@ def test_concurrent_reservations_cannot_exceed_approval_use_count(tmp_path):
 
 def test_concurrent_reservations_cannot_overspend_daily_budget(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     admin.set_budget_limit(
         scope="global", period="daily", currency="VND",
         limit_minor=10_000, configured_by="owner", now=NOW,
@@ -503,8 +526,7 @@ def test_concurrent_reservations_cannot_overspend_daily_budget(tmp_path):
 
     def try_reserve(index):
         try:
-            reserve(
-                ledger,
+            reserve(executor,
                 grants[index],
                 key=f"concurrent:budget:{index}",
                 action="purchase_service",
@@ -524,6 +546,8 @@ def test_concurrent_reservations_cannot_overspend_daily_budget(tmp_path):
 
 def test_concurrent_reservations_cannot_exceed_approval_use_count(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     payload = {"body": "One allowed publication"}
     grant = make_grant(admin, payload=payload, max_uses=1)
 
@@ -545,6 +569,8 @@ def test_concurrent_reservations_cannot_exceed_approval_use_count(tmp_path):
 
 def test_action_class_must_match_conservative_action_classifier(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     payload = {"plan": "basic"}
     with pytest.raises(ApprovalScopeMismatch):
         admin.grant(
@@ -572,6 +598,8 @@ def test_action_class_must_match_conservative_action_classifier(tmp_path):
 
 def test_only_vnd_budget_units_are_enabled(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     with pytest.raises(ValueError):
         admin.set_budget_limit(
             scope="global", period="daily", currency="USD",
@@ -581,6 +609,8 @@ def test_only_vnd_budget_units_are_enabled(tmp_path):
 
 def test_target_rejects_query_strings_and_fragments(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
     with pytest.raises(ValueError):
         make_grant(admin, target="https://example.com/publish?token=secret")
     with pytest.raises(ValueError):
