@@ -89,7 +89,9 @@ def render_settlement_markdown(report: Mapping[str, Any]) -> str:
     if not isinstance(scope, Mapping) or any(
         scope.get(key) != expected for key, expected in required_scope.items()
     ):
-        raise SettlementReportError("The report does not satisfy the aggregate-only analysis scope.")
+        raise SettlementReportError(
+            "The report does not satisfy the aggregate-only analysis scope."
+        )
 
     privacy = report.get("privacy")
     if (
@@ -169,7 +171,10 @@ def render_settlement_markdown(report: Mapping[str, Any]) -> str:
     lines = [
         "# Báo cáo kiểm tra tổng hợp quyết toán",
         "",
-        "> **Trạng thái: CHỜ NGƯỜI VẬN HÀNH RÀ SOÁT.** Báo cáo này được tạo tự động từ tệp do người bán cung cấp; chưa phải kết luận đã được con người xác minh.",
+        (
+            "> **Trạng thái: CHỜ NGƯỜI VẬN HÀNH RÀ SOÁT.** Báo cáo này được tạo tự động "
+            "từ tệp do người bán cung cấp; chưa phải kết luận đã được con người xác minh."
+        ),
         "",
         "## 1. Phạm vi tệp",
         "",
@@ -196,7 +201,10 @@ def render_settlement_markdown(report: Mapping[str, Any]) -> str:
         "",
         f"**Quy ước công thức được suy luận:** {_escape_markdown(formula_label)}",
         "",
-        "Đối chiếu này chỉ là phép tính tổng hợp dựa trên dấu của cột Fees trong tệp. Nó không xác minh công thức hoặc mức phí của từng đơn.",
+        (
+            "Đối chiếu này chỉ là phép tính tổng hợp dựa trên dấu của cột Fees trong tệp. "
+            "Nó không xác minh công thức hoặc mức phí của từng đơn."
+        ),
         "",
         "## 3. Kiểm tra chất lượng dữ liệu",
         "",
@@ -206,22 +214,36 @@ def render_settlement_markdown(report: Mapping[str, Any]) -> str:
         f"| Dòng thiếu mã đơn/điều chỉnh | **{missing_id:,}** |",
         f"| Mã đơn/điều chỉnh xuất hiện nhiều lần | **{duplicates:,}** |",
         "",
-        "Mã trùng không tự động bị loại bỏ; một đơn có thể có nhiều điều chỉnh hợp lệ. Cần kiểm tra ngữ cảnh trước khi loại trừ dòng.",
+        (
+            "Mã trùng không tự động bị loại bỏ; một đơn có thể có nhiều điều chỉnh hợp lệ. "
+            "Cần kiểm tra ngữ cảnh trước khi loại trừ dòng."
+        ),
         "",
         "## 4. Các nội dung không được thực hiện",
         "",
     ]
-    lines.extend(f"- **Chưa thực hiện:** {_escape_markdown(label)}." for _key, label in _SCOPE_EXCLUSIONS)
+    lines.extend(
+        f"- **Chưa thực hiện:** {_escape_markdown(label)}."
+        for _key, label in _SCOPE_EXCLUSIONS
+    )
     lines.extend(
         [
             "",
-            "Báo cáo này không phải kiểm toán phí, xác nhận nền tảng trả thiếu tiền, báo cáo lợi nhuận, dịch vụ kế toán/thuế hoặc tư vấn pháp lý.",
+            (
+                "Báo cáo này không phải kiểm toán phí, xác nhận nền tảng trả thiếu tiền, "
+                "báo cáo lợi nhuận, dịch vụ kế toán/thuế hoặc tư vấn pháp lý."
+            ),
             "",
             "## 5. Cảnh báo từ bộ phân tích",
             "",
         ]
     )
-    lines.extend([f"- {item}" for item in safe_warnings] if safe_warnings else ["- Không có cảnh báo tự động. Điều này không đồng nghĩa dữ liệu đã được xác minh."])
+    if safe_warnings:
+        lines.extend(f"- {item}" for item in safe_warnings)
+    else:
+        lines.append(
+            "- Không có cảnh báo tự động. Điều này không đồng nghĩa dữ liệu đã được xác minh."
+        )
     lines.extend(
         [
             "",
@@ -237,16 +259,35 @@ def render_settlement_markdown(report: Mapping[str, Any]) -> str:
             "",
             "- [ ] Xác nhận đúng kỳ quyết toán, tài khoản người bán và loại tiền tệ với người bán.",
             "- [ ] Đối chiếu tổng tiền với tệp Seller Center gốc.",
-            "- [ ] Kiểm tra các khoản điều chỉnh, hoàn tiền, dự trữ và các dòng xuất hiện nhiều lần.",
-            "- [ ] Đối chiếu các thành phần phí với Fees Explanation và chứng từ cấp đơn nếu người bán cung cấp.",
+            (
+                "- [ ] Kiểm tra các khoản điều chỉnh, hoàn tiền, dự trữ và các dòng xuất hiện "
+                "nhiều lần."
+            ),
+            (
+                "- [ ] Đối chiếu các thành phần phí với Fees Explanation và chứng từ cấp đơn "
+                "nếu người bán cung cấp."
+            ),
             "- [ ] Giải thích từng cảnh báo hoặc ghi rõ mục chưa thể kết luận.",
-            "- [ ] Xác nhận không còn dữ liệu người mua/khách hàng hoặc thông tin ngân hàng trong tài liệu bàn giao.",
-            "- [ ] Ghi tên/mã người rà soát, ngày rà soát và nội dung đã kiểm tra trong biên bản riêng.",
+            (
+                "- [ ] Xác nhận không còn dữ liệu người mua/khách hàng hoặc thông tin ngân hàng "
+                "trong tài liệu bàn giao."
+            ),
+            (
+                "- [ ] Ghi tên/mã người rà soát, ngày rà soát và nội dung đã kiểm tra "
+                "trong biên bản riêng."
+            ),
             "",
-            "> **Kết luận của con người: CHƯA ĐƯỢC GHI NHẬN.** Không gửi báo cáo này cho người bán như một báo cáo đã rà soát cho tới khi các mục phù hợp được một người có trách nhiệm kiểm tra và ký xác nhận.",
+            (
+                "> **Kết luận của con người: CHƯA ĐƯỢC GHI NHẬN.** Không gửi báo cáo này "
+                "cho người bán như một báo cáo đã rà soát cho tới khi các mục phù hợp được "
+                "một người có trách nhiệm kiểm tra và ký xác nhận."
+            ),
             "",
             "---",
-            "*Xử lý tệp cục bộ. Báo cáo không chứa mã đơn thô và không phải bằng chứng về sai phạm hoặc khoản tiền có thể thu hồi.*",
+            (
+                "*Xử lý tệp cục bộ. Báo cáo không chứa mã đơn thô và không phải bằng chứng "
+                "về sai phạm hoặc khoản tiền có thể thu hồi.*"
+            ),
             "",
         ]
     )
