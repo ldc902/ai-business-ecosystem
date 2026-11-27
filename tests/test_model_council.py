@@ -1,4 +1,5 @@
 import asyncio
+import json
 from dataclasses import replace
 
 import pytest
@@ -36,14 +37,69 @@ class FakeCouncilGateway:
         if role in self.fail_roles:
             raise RuntimeError("private provider response body and credential metadata")
         samples = {
-            "research": "Primary view: customer demand is unproven; interview sellers.",
-            "research_secondary": "Independent view: existing alternatives may already solve this pain.",
-            "strategy": "Test one narrow paid pilot before building a platform.",
-            "critic": "The evidence gap and acquisition cost could invalidate the proposal.",
-            "executive": "Decision: run a capped validation experiment; do not scale yet.",
+            "research": {
+                "assessment": "Primary view: customer demand is unproven; interview sellers.",
+                "customer_segment_hypotheses": ["Online sellers with recurring settlement work."],
+                "pain_hypotheses": ["Manual reconciliation may be time-consuming."],
+                "alternative_hypotheses": ["Existing spreadsheets may solve the problem."],
+                "buying_trigger_hypotheses": ["Repeated discrepancies may trigger a search."],
+                "willingness_to_pay_hypotheses": ["Willingness to pay is unknown."],
+                "contrary_explanations": ["The workflow may be infrequent."],
+                "validation_tests": ["Interview sellers about recent reconciliation tasks."],
+                "assumptions": ["The problem occurs regularly."],
+                "evidence_gaps": ["No interviews or purchasing behavior were supplied."],
+                "claims_to_verify": ["Frequency of discrepancies."]
+            },
+            "research_secondary": {
+                "assessment": "Independent view: existing alternatives may already solve this pain.",
+                "customer_segment_hypotheses": ["Smaller online sellers."],
+                "pain_hypotheses": ["The issue may not justify a new product."],
+                "alternative_hypotheses": ["An accountant may already handle this workflow."],
+                "buying_trigger_hypotheses": ["A material settlement mismatch may trigger evaluation."],
+                "willingness_to_pay_hypotheses": ["No willingness-to-pay evidence exists."],
+                "contrary_explanations": ["Seller time may be too cheap to replace."],
+                "validation_tests": ["Compare current alternatives with a proposed workflow."],
+                "assumptions": ["Some sellers have repeated needs."],
+                "evidence_gaps": ["No independent market evidence was supplied."],
+                "claims_to_verify": ["Current alternative costs."]
+            },
+            "strategy": {
+                "target_customer": "A narrow online seller segment.",
+                "customer_job": "Reconcile marketplace settlement records.",
+                "proposed_offer": "An offline reconciliation pilot.",
+                "value_proposition": "Reduce manual checking effort.",
+                "pricing_hypothesis": "Test a paid pilot before setting a price.",
+                "acquisition_channel": "Permission-based seller communities.",
+                "validation_experiment": "Interview sellers and test a manual prototype.",
+                "success_metrics": ["Repeat usage", "Willingness to pay"],
+                "kill_criteria": ["No recurring pain"],
+                "assumptions": ["The workflow can be served safely."],
+                "evidence_gaps": ["No paid pilot commitments exist."]
+            },
+            "critic": {
+                "agreements": ["A narrow validation test is appropriate."],
+                "disagreements": ["The severity of the problem is unproven."],
+                "challenged_assumptions": ["Sellers will pay for another tool."],
+                "failure_modes": ["Existing tools are adequate."],
+                "risk_controls": ["Keep testing offline and use sanitized inputs."],
+                "falsifiable_tests": ["Compare the time spent using current alternatives."],
+                "kill_criteria": ["No repeated pain or willingness to pay."],
+                "evidence_gaps": ["No customer evidence is available."]
+            },
+            "executive": {
+                "decision": "validate",
+                "rationale": "Run discovery before spending or building.",
+                "agreements": ["A reversible low-cost test is preferable."],
+                "disagreements": ["The segment is not yet proven."],
+                "assumptions": ["A recurring workflow may exist."],
+                "evidence_gaps": ["No interviews or paid commitments exist."],
+                "next_actions": ["Conduct customer discovery."],
+                "success_metrics": ["Qualified interviews", "Paid-pilot interest"],
+                "kill_criteria": ["No recurring pain."]
+            },
         }
         return ModelResult(
-            text=self.response_overrides.get(role, samples[role]),
+            text=self.response_overrides.get(role, json.dumps(samples[role], ensure_ascii=False)),
             provider=provider_name,
             model=f"{provider_name}-test-model",
             prompt_tokens=100,
