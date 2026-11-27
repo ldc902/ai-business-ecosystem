@@ -38,6 +38,6 @@ ai-ecosystem-reconcile examples/tiktok_settlement_synthetic.csv --currency VND
 
 The example is synthetic. `--output report.json` writes a report; use `--force` only when intentionally replacing an existing report. For XLSX exports, use Seller Center Finance / Settled, not buyer order/shipping exports. Check the report's warnings and verify fee arithmetic against Seller Center's Fees Explanation tab. A real Seller Center workbook has not yet been validated against the parser.
 
-The initial opportunity research, direct-competitor comparison, evidence limitations, validation gates, and Vietnam privacy/e-commerce review items are in `docs/OPPORTUNITY_001.md`. The Vietnamese seller-interview script and non-identifying research worksheet are in `docs/SELLER_INTERVIEW_GUIDE_VI.md`. Current decision: do not build or deploy a hosted SaaS until interviews, real sanitized export tests, and paid-pilot evidence justify it.
+The initial opportunity research, direct-competitor comparison, and privacy/legal review items are in `docs/OPPORTUNITY_001.md`. The **Stage 01 market-check memo** is in `docs/STAGE_01_MARKET_CHECK_2026-11-27.md`. The Vietnamese seller-interview script is in `docs/SELLER_INTERVIEW_GUIDE_VI.md`. The current decision is to keep this local and validate customer demand before building hosted SaaS.
 
-See docs/ROADMAP.md, docs/DECISION_LOG.md, and docs/DEPLOYMENT.md for phase gates and operational policies.
+See `docs/ROADMAP.md`, `docs/DECISION_LOG.md`, and `docs/DEPLOYMENT.md` for phase gates and operating policies.
