@@ -104,9 +104,9 @@ def test_expired_and_revoked_approvals_are_rejected(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
     admin = ApprovalAdmin(ledger)
     executor = ApprovalExecutor(ledger)
-    expired = make_grant(admin, expiry=NOW)
+    expired = make_grant(admin, expiry=NOW + timedelta(seconds=5))
     with pytest.raises(ApprovalExpired):
-        reserve(executor, expired, key="expired:1")
+        reserve(executor, expired, key="expired:1", now=NOW + timedelta(seconds=6))
 
     active = make_grant(admin, payload={"body": "Revoke me"})
     assert admin.revoke(active.approval_id, revoked_by="owner", now=NOW)
@@ -269,7 +269,8 @@ def test_budget_reservation_is_settled_only_at_or_below_reserved_amount(tmp_path
         now=NOW + timedelta(seconds=1),
     )
     assert settled.status == "committed"
-    assert settled.amount_minor == 6_500
+    assert settled.amount_minor == 8_000
+    assert settled.actual_amount_minor == 6_500
     repeated = executor.settle(
         held.reservation_id,
         actual_amount_minor=6_500,
