@@ -6,7 +6,8 @@ import pytest
 from ai_company.worker_service import WorkerService
 
 
-def test_worker_service_executes_only_internal_health_reports(tmp_path):
+def test_worker_service_executes_only_internal_health_reports(tmp_path, monkeypatch):
+    monkeypatch.delenv("PUBLIC_RESEARCH_ALLOWED_DOMAINS", raising=False)
     service = WorkerService(
         str(tmp_path / "queue.sqlite3"),
         worker_count=1,
@@ -33,7 +34,8 @@ def test_worker_service_executes_only_internal_health_reports(tmp_path):
     assert service.queue.get(unrelated.id).attempts == 0
 
 
-def test_health_snapshot_contains_aggregate_metadata_only(tmp_path):
+def test_health_snapshot_contains_aggregate_metadata_only(tmp_path, monkeypatch):
+    monkeypatch.delenv("PUBLIC_RESEARCH_ALLOWED_DOMAINS", raising=False)
     service = WorkerService(str(tmp_path / "queue.sqlite3"))
     report = service.enqueue_health_report("service:health:metadata")
     snapshot = service.health_snapshot()
@@ -47,7 +49,8 @@ def test_health_snapshot_contains_aggregate_metadata_only(tmp_path):
     assert report.id not in serialized
 
 
-def test_worker_service_starts_and_stops_gracefully(tmp_path):
+def test_worker_service_starts_and_stops_gracefully(tmp_path, monkeypatch):
+    monkeypatch.delenv("PUBLIC_RESEARCH_ALLOWED_DOMAINS", raising=False)
     service = WorkerService(
         str(tmp_path / "queue.sqlite3"),
         worker_count=2,
@@ -80,7 +83,8 @@ def test_worker_service_starts_and_stops_gracefully(tmp_path):
     assert service.health.last_heartbeat_at is not None
 
 
-def test_worker_service_does_not_claim_tasks_outside_its_allowlist(tmp_path):
+def test_worker_service_does_not_claim_tasks_outside_its_allowlist(tmp_path, monkeypatch):
+    monkeypatch.delenv("PUBLIC_RESEARCH_ALLOWED_DOMAINS", raising=False)
     service = WorkerService(str(tmp_path / "queue.sqlite3"))
     unsupported = service.queue.enqueue(
         "future_market_research",
@@ -105,13 +109,15 @@ def test_worker_service_does_not_claim_tasks_outside_its_allowlist(tmp_path):
         ({"health_interval": 3601}, "health_interval"),
     ],
 )
-def test_worker_service_validates_configuration(tmp_path, kwargs, message):
+def test_worker_service_validates_configuration(tmp_path, kwargs, message, monkeypatch):
+    monkeypatch.delenv("PUBLIC_RESEARCH_ALLOWED_DOMAINS", raising=False)
     with pytest.raises(ValueError, match=message):
         WorkerService(str(tmp_path / "queue.sqlite3"), **kwargs)
 
 
 
-def test_worker_service_cli_once_mode_is_read_only_and_exits(tmp_path, capsys):
+def test_worker_service_cli_once_mode_is_read_only_and_exits(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("PUBLIC_RESEARCH_ALLOWED_DOMAINS", raising=False)
     from ai_company.worker_service import main
 
     database = tmp_path / "cli.sqlite3"
