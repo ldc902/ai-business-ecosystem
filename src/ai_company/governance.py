@@ -42,11 +42,19 @@ def classify_action(action_name: str) -> ActionClass:
         return ActionClass.INTERNAL_ANALYSIS
     if normalized in {"write_report", "generate_code", "create_draft", "create_local_file"}:
         return ActionClass.INTERNAL_ARTIFACT
-    if normalized in {"search_web", "read_repository", "read_public_data"}:
+    if normalized in {
+        "search_web", "read_repository", "read_public_data", "fetch_public_url",
+    }:
         return ActionClass.EXTERNAL_READ
-    if normalized in {"publish", "send_email", "create_account", "push_code", "modify_repository"}:
+    if normalized in {
+        "publish", "publish_post", "send_email", "send_message", "send_dm",
+        "create_account", "push_code", "modify_repository", "deploy",
+    }:
         return ActionClass.EXTERNAL_WRITE
-    if normalized in {"purchase", "pay", "refund", "transfer", "withdraw"}:
+    if normalized in {
+        "purchase", "purchase_service", "purchase_subscription", "buy_ads",
+        "buy_api_credits", "pay", "pay_invoice", "refund", "transfer", "withdraw",
+    }:
         return ActionClass.FINANCIAL
     if normalized in {"accept_terms", "sign_contract", "identity_verification", "register_company"}:
         return ActionClass.IDENTITY_OR_LEGAL
