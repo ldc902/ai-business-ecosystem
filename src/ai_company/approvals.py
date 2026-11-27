@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .config import ensure_database_directory
+from .governance import ActionClass
 
 
 _ACTION = re.compile(r"^[a-z][a-z0-9_.:-]{0,127}$")
@@ -60,6 +61,7 @@ class ReservationConflict(ApprovalError):
 class ApprovalGrant:
     approval_id: str
     action: str
+    action_class: str
     target: str
     request_hash: str
     max_amount_minor: int | None
@@ -79,6 +81,7 @@ class BudgetReservation:
     idempotency_key: str
     approval_id: str
     action: str
+    action_class: str
     target: str
     request_hash: str
     scope: str
@@ -168,6 +171,9 @@ class ApprovalLedger:
                 CREATE TABLE IF NOT EXISTS approval_grants (
                     approval_id TEXT PRIMARY KEY,
                     action TEXT NOT NULL,
+                    action_class TEXT NOT NULL CHECK (
+                        action_class IN ('external_read', 'external_write', 'financial')
+                    ),
                     target TEXT NOT NULL,
                     request_hash TEXT NOT NULL,
                     max_amount_minor INTEGER,
@@ -198,6 +204,9 @@ class ApprovalLedger:
                     idempotency_key TEXT NOT NULL UNIQUE,
                     approval_id TEXT NOT NULL REFERENCES approval_grants(approval_id),
                     action TEXT NOT NULL,
+                    action_class TEXT NOT NULL CHECK (
+                        action_class IN ('external_read', 'external_write', 'financial')
+                    ),
                     target TEXT NOT NULL,
                     request_hash TEXT NOT NULL,
                     scope TEXT NOT NULL,
@@ -289,6 +298,7 @@ class ApprovalLedger:
         self,
         *,
         action: str,
+        action_class: ActionClass | str,
         target: str,
         request_hash: str,
         expires_at: datetime,
@@ -301,6 +311,20 @@ class ApprovalLedger:
     ) -> ApprovalGrant:
         """Create a narrowly scoped grant. This method is for a trusted owner-only path."""
         self._validate_action(action)
+        try:
+            action_class = ActionClass(action_class)
+        except ValueError as exc:
+            raise ValueError("action_class must be a supported ActionClass value.") from exc
+        approvable_classes = {
+            ActionClass.EXTERNAL_READ,
+            ActionClass.EXTERNAL_WRITE,
+            ActionClass.FINANCIAL,
+        }
+        if action_class not in approvable_classes:
+            raise ApprovalError(
+                "Internal actions do not need grants; identity/legal/security-sensitive actions "
+                "must remain human-only and cannot be delegated to a worker."
+            )
         self._validate_target(target)
         self._validate_hash(request_hash)
         self._validate_actor(approved_by, "approved_by")
@@ -308,14 +332,15 @@ class ApprovalLedger:
             raise ValueError("approval_reference must contain 1-256 characters.")
         if isinstance(max_uses, bool) or not isinstance(max_uses, int) or not 1 <= max_uses <= _MAX_USES:
             raise ValueError(f"max_uses must be between 1 and {_MAX_USES}.")
-        if max_amount_minor is None:
-            if currency is not None:
-                raise ValueError("currency must be omitted when the approval has no spending cap.")
-        else:
+        if action_class == ActionClass.FINANCIAL:
+            if max_amount_minor is None:
+                raise ValueError("Financial approvals require a positive spending cap.")
             _positive_or_zero_integer(max_amount_minor, "max_amount_minor")
             if max_amount_minor <= 0:
                 raise ValueError("max_amount_minor must be greater than zero.")
             self._validate_currency(currency)  # type: ignore[arg-type]
+        elif max_amount_minor is not None or currency is not None:
+            raise ValueError("Only financial approvals may contain a spending cap and currency.")
 
         current_dt = now or datetime.now(timezone.utc)
         current = _timestamp(current_dt)
@@ -330,14 +355,15 @@ class ApprovalLedger:
             conn.execute(
                 """
                 INSERT INTO approval_grants (
-                    approval_id, action, target, request_hash, max_amount_minor,
+                    approval_id, action, action_class, target, request_hash, max_amount_minor,
                     currency, expires_at, max_uses, use_count, status, approved_by,
                     approval_reference, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'active', ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'active', ?, ?, ?)
                 """,
                 (
                     approval_id,
                     action,
+                    action_class.value,
                     target,
                     request_hash,
                     max_amount_minor,
@@ -359,6 +385,7 @@ class ApprovalLedger:
                 approved_by.strip(),
                 {
                     "action": action,
+                    "action_class": action_class.value,
                     "target": target,
                     "request_hash": request_hash,
                     "max_amount_minor": max_amount_minor,
@@ -569,6 +596,16 @@ class ApprovalLedger:
                     "Action, destination, and request fingerprint must exactly match the approval."
                 )
 
+            if grant["action_class"] == ActionClass.FINANCIAL.value:
+                if amount_minor <= 0 or currency != grant["currency"]:
+                    raise BudgetExceeded(
+                        "Financial approvals require a positive amount in the approved currency."
+                    )
+            elif amount_minor != 0 or currency is not None:
+                raise BudgetExceeded(
+                    "Non-financial approvals cannot authorize any spending."
+                )
+
             if amount_minor > 0:
                 if grant["max_amount_minor"] is None or grant["currency"] != currency:
                     raise BudgetExceeded("This approval does not authorize this currency or spending.")
@@ -615,16 +652,17 @@ class ApprovalLedger:
             conn.execute(
                 """
                 INSERT INTO budget_reservations (
-                    reservation_id, idempotency_key, approval_id, action, target,
+                    reservation_id, idempotency_key, approval_id, action, action_class, target,
                     request_hash, scope, amount_minor, currency, status,
                     period_day, period_month, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'reserved', ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reserved', ?, ?, ?, ?)
                 """,
                 (
                     reservation_id,
                     idempotency_key,
                     approval_id,
                     action,
+                    grant["action_class"],
                     target,
                     request_hash,
                     scope,
@@ -650,6 +688,7 @@ class ApprovalLedger:
                 actor.strip(),
                 {
                     "action": action,
+                    "action_class": grant["action_class"],
                     "target": target,
                     "request_hash": request_hash,
                     "scope": scope,
