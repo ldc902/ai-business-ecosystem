@@ -99,7 +99,7 @@ class FakeCouncilGateway:
             },
         }
         return ModelResult(
-            text=self.response_overrides.get(role, json.dumps(samples[role], ensure_ascii=False)),
+            text=self.response_overrides.get(role, json.dumps({**samples[role], "evidence_citations": []}, ensure_ascii=False)),
             provider=provider_name,
             model=f"{provider_name}-test-model",
             prompt_tokens=100,
