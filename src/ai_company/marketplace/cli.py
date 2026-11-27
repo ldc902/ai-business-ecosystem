@@ -7,6 +7,10 @@ import sys
 from pathlib import Path
 
 from .settlement_report import SettlementReportError, render_settlement_markdown
+from .settlement_validation_report import (
+    SettlementValidationReportError,
+    render_settlement_validation_markdown,
+)
 from .settlement_validation import (
     SettlementValidationError,
     build_validation_record,
@@ -50,7 +54,7 @@ def main() -> int:
         type=Path,
         help=(
             "Optional operator-entered, independently checked aggregate reference JSON. "
-            "When supplied, output is a validation record (JSON only)."
+            "When supplied, output is a validation record; --format markdown renders an unsigned Vietnamese review draft."
         ),
     )
     parser.add_argument("--output", type=Path, help="Optional path for the report output")
@@ -60,9 +64,6 @@ def main() -> int:
         help="Allow replacing an existing report file",
     )
     args = parser.parse_args()
-
-    if args.reference_summary and args.format != "json":
-        parser.error("--reference-summary produces a JSON validation record; omit --format markdown.")
 
     try:
         report = analyze_tiktok_settlement(
@@ -80,12 +81,16 @@ def main() -> int:
                 reference,
                 _sha256_file(args.input_file),
             )
-            rendered = json.dumps(record, ensure_ascii=False, indent=2)
+            rendered = (
+                render_settlement_validation_markdown(record)
+                if args.format == "markdown"
+                else json.dumps(record, ensure_ascii=False, indent=2)
+            )
         elif args.format == "markdown":
             rendered = render_settlement_markdown(report)
         else:
             rendered = json.dumps(report, ensure_ascii=False, indent=2)
-    except (SettlementReportError, SettlementValidationError) as exc:
+    except (SettlementReportError, SettlementValidationError, SettlementValidationReportError) as exc:
         print(f"Report rejected: {exc}", file=sys.stderr)
         return 2
 
@@ -115,7 +120,7 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 2
-        output_label = "Validation record" if args.reference_summary else "Report"
+        output_label = "Validation report" if args.reference_summary and args.format == "markdown" else "Validation record" if args.reference_summary else "Report"
         print(f"{output_label} written to {args.output}")
     else:
         print(rendered)
