@@ -40,7 +40,7 @@ pytest -q tests/test_screening_form_privacy.py tests/test_static_site_package.py
 python scripts/package_screening_site.py
 ```
 
-File ZIP được tạo tại `dist/tiktok-shop-screening-static-site.zip`. Giải nén ZIP và upload **chỉ ba file bên trong** (hoặc nội dung thư mục `site/`) khi tới bước Direct Upload. Không upload toàn bộ repository.
+File ZIP được tạo tại `dist/tiktok-shop-screening-static-site.zip`. Giải nén ZIP và upload **chỉ ba file bên trong** (hoặc nội dung thư mục `site/`) khi tới bước Direct Upload. Không upload toàn bộ repository. Sau mỗi thay đổi phù hợp trên `main`, workflow **Static seller screening package** cũng tự tạo artifact riêng tư trong GitHub Actions; artifact có thời hạn 14 ngày. Có thể tải ZIP từ trang workflow run, không cần clone toàn bộ repository.
 
 ## 3. Các header đã chuẩn bị
 
@@ -81,7 +81,7 @@ Mã sàng lọc chỉ được người tham gia sao chép và gửi thủ công
 - Host headers và noindex phải được giữ.
 - Scripts đóng gói chỉ dùng standard library.
 
-CI chạy trên Python 3.11 và 3.12. Không có deployment workflow tự động; không có gì được publish khi một commit mới lên main.
+CI chạy trên Python 3.11 và 3.12; test đóng gói thực sự chạy packager vào thư mục tạm và kiểm tra ZIP chỉ gồm ba file deploy. Workflow **Static seller screening package** chỉ tạo và lưu ZIP artifact riêng tư trong GitHub Actions 14 ngày. Workflow không deploy và không tạo URL public; không có gì được publish khi commit lên main.
 
 ## 7. Ranh giới phê duyệt
 

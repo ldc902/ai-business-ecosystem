@@ -1,0 +1,35 @@
+name: Static seller screening package
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/seller_screening_form_vi.html"
+      - "site/**"
+      - "scripts/build_screening_site.py"
+      - "scripts/package_screening_site.py"
+      - ".github/workflows/static-site-package.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build static screening ZIP
+        run: python scripts/package_screening_site.py
+      - name: Upload private workflow artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tiktok-shop-screening-static-site
+          path: dist/tiktok-shop-screening-static-site.zip
+          if-no-files-found: error
+          retention-days: 14
