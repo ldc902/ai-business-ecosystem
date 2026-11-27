@@ -276,6 +276,17 @@ def test_budget_reservation_is_settled_only_at_or_below_reserved_amount(tmp_path
         now=NOW + timedelta(seconds=2),
     )
     assert repeated.status == "committed"
+    with pytest.raises(ReservationConflict, match="already committed"):
+        reserve(
+            executor,
+            grant,
+            key="settle:1",
+            action="purchase_service",
+            target="vendor:basic-plan",
+            payload={"plan": "basic"},
+            amount_minor=8_000,
+            currency="VND",
+        )
     with pytest.raises(ReservationConflict):
         executor.settle(
             held.reservation_id,
