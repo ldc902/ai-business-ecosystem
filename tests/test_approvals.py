@@ -536,3 +536,48 @@ def test_concurrent_reservations_cannot_exceed_approval_use_count(tmp_path):
     saved = ledger.get_approval(grant.approval_id)
     assert saved is not None
     assert saved.use_count == 1
+
+
+
+def test_action_class_must_match_conservative_action_classifier(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    payload = {"plan": "basic"}
+    with pytest.raises(ApprovalScopeMismatch):
+        ledger.grant_approval(
+            action="purchase_service",
+            action_class=ActionClass.EXTERNAL_WRITE,
+            target="vendor:basic-plan",
+            request_hash=request_fingerprint(payload),
+            expires_at=NOW + timedelta(hours=1),
+            approved_by="owner",
+            approval_reference="mismatch",
+            now=NOW,
+        )
+    with pytest.raises(ApprovalScopeMismatch):
+        ledger.grant_approval(
+            action="unknown_action",
+            action_class=ActionClass.EXTERNAL_WRITE,
+            target="vendor:basic-plan",
+            request_hash=request_fingerprint(payload),
+            expires_at=NOW + timedelta(hours=1),
+            approved_by="owner",
+            approval_reference="unknown",
+            now=NOW,
+        )
+
+
+def test_only_vnd_budget_units_are_enabled(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    with pytest.raises(ValueError):
+        ledger.set_budget_limit(
+            scope="global", period="daily", currency="USD",
+            limit_minor=1000, configured_by="owner", now=NOW,
+        )
+
+
+def test_target_rejects_query_strings_and_fragments(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    with pytest.raises(ValueError):
+        make_grant(ledger, target="https://example.com/publish?token=secret")
+    with pytest.raises(ValueError):
+        make_grant(ledger, target="https://example.com/publish#fragment")
