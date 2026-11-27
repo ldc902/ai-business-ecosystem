@@ -159,3 +159,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** The ecosystem needs a repeatable way for different AI API providers to challenge and compare analysis without manual prompting. Parallel specialist calls and an explicit cross-critique create an auditable collaboration sequence; preserving each result prevents the executive from hiding disagreement.
 
 **Guardrail:** `DEMO_MODE=true` remains the default and makes zero network calls. No provider credentials or provider-side billing ceilings are provisioned by this stage. Distinct provider IDs do not prove distinct model lineage or independent truth; agreement is not evidence. Live mode transmits objectives, constraints and prior role outputs to the configured provider APIs, so personal/confidential seller data is prohibited until classification, minimization, consent and redaction controls are implemented. No account creation, external write, subscription purchase, publishing or money movement is enabled.
+
+
+## ADR-024 — Live multi-provider reviews require public-data attestation and explicit sharing consent
+
+**Decision:** Add a data-policy gate before local task persistence or provider calls. A live review must declare `data_scope=public_business_information` and set a strict boolean `provider_sharing_consent=true`. Common email, Vietnamese phone, credential/bearer, labeled identity-document and bank-account patterns are blocked before persistence. The same pattern checks run on model outputs before those outputs cross to later provider roles; a sensitive optional secondary output is omitted and audited by category only.
+
+**Reason:** A multi-provider council intentionally sends task objectives and prior model outputs to more than one third-party API. The data owner must be made aware of that flow, and easily detectable secrets/personal identifiers should not be forwarded accidentally.
+
+**Guardrail:** The scanner is a limited pattern screen, not a complete PII classifier; absence of a match is not proof that data is safe. The public-business-information classification is a caller attestation, not independent validation. Do not send raw seller exports, buyer records, banking details, credentials, OTPs or confidential material. Demo mode remains no-network and also screens common patterns before local SQLite persistence. No provider credentials or billing limits are configured by this stage. Formal privacy/legal, provider-retention and data-subject-rights review remains required before any personal data processing.
