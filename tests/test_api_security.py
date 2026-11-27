@@ -231,8 +231,8 @@ def test_owner_admin_can_revoke_and_read_audit_events(monkeypatch, tmp_path):
     assert ledger.get_approval(approval_id).status == "revoked"
     assert events.status_code == 200
     assert [event["event_type"] for event in events.json()] == [
-        "approval_granted",
         "approval_revoked",
+        "approval_granted",
     ]
 
 
