@@ -9,6 +9,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 from .config import ensure_database_directory
 from .governance import ActionClass
@@ -248,9 +249,13 @@ class ApprovalLedger:
             or not target
             or len(target) > 512
             or target != target.strip()
-            or any(ord(char) < 32 for char in target)
+            or any(ord(char) < 32 or ord(char) == 127 for char in target)
         ):
             raise ValueError("target must be an exact, non-empty, printable identifier of at most 512 characters.")
+        if "://" in target:
+            parsed = urlsplit(target)
+            if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+                raise ValueError("URL targets must use HTTPS and must not embed credentials.")
 
     @staticmethod
     def _validate_hash(request_hash: str) -> None:
