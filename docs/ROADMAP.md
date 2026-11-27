@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Phase 0 — Foundation (starter 0.3.1)
 
-**Status: starter 0.3.1 and Stages 04A–04R are merged. Stage 04R merged via PR #43, commit `81afb1aed168d051bc0f28222d91d8514bf20657`; PR CI run `46073397452` and post-merge main CI run `46073479688` passed on Python 3.11 and 3.12. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
+**Status: starter 0.3.1 and Stages 04A–04R are merged. Stage 04S adds explicit fee-policy limitations and a bounded paid-pilot offer on the current branch; Python 3.11/3.12 CI is the acceptance gate. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
 
 Deliverables:
 - Five council roles: Primary Research, Secondary Research, Strategy, Red-Team Critic, and Executive.
@@ -24,6 +24,7 @@ Remaining verification: verify the 0.3.1 pull-request CI run and confirm the fir
 ## Phase 1 — First vertical workflow: marketplace settlement reconciliation
 
 Prototype implemented in 0.3.1: offline XLSX/CSV analyzer, synthetic example file, strict column recognition, multi-sheet PII/sensitive-header screening, finite Decimal money totals, duplicate/missing-row checks, mixed-currency rejection, and a limited inferred settlement comparison. It has not yet been tested against an actual seller export. Direct competitor research shows broader integrated products at low public prices; see `docs/OPPORTUNITY_001.md`. Do not create a public upload endpoint until interviews, sanitized real-file validation, paid-pilot demand, and privacy/legal design pass their gates.
+Stage 04S adds machine-readable `analysis_scope` fields that explicitly mark transaction-level fee-rate validation, individual fee recalculation, savings eligibility, and underpayment determination as `not_performed`. It adds an internal one-off paid-pilot brief and permission-first outreach copy; these are offer hypotheses, not completed sales or market-validated pricing. The updated 13 October 2026 TikTok Shop transaction-fee guidance contains a 6% standard rate and tiered savings from 21 October 2026 based on L30D ads take rate; the CLI does not model those rules. Fiona AI advertises a broader integrated product from VND 79,000/month annually or VND 99,000 monthly. Do not sell a fee audit or claim recoverable underpayment. See `docs/STAGE_04S_PILOT_SCOPE_AND_FEE_POLICY_BOUNDARY_VI.md`, `docs/PAID_PILOT_BRIEF_VI.md`, and `docs/SELLER_FIRST_OUTREACH_SCRIPTS_VI.md`.
 
 ## Phase 2 — Customer validation before more agent infrastructure
 
@@ -72,7 +73,7 @@ Stage 04P adds `src/ai_company/claim_review.py` and owner-only `POST/GET /v1/own
 
 Stage 04Q is merged via PR #41 and adds the latest append-only human semantic review to deterministic reports without changing automatic source status. Stage 04R is merged via PR #43 (commit `81afb1aed168d051bc0f28222d91d8514bf20657`): owner-only `GET /v1/owner/research/reports/latest` returns a read-only, non-cacheable preview from the configured ledgers. It requires the separate owner-admin key, fails closed while that key is unset, and does not save, publish, or deliver the report. PR and post-merge CI passed on Python 3.11 and 3.12. See `docs/STAGE_04Q_REVIEWED_RESEARCH_REPORTS_VI.md` and `docs/STAGE_04R_OWNER_REPORT_PREVIEW_VI.md`.
 
-**Commercial priority:** after Stage 04R's CI gate, pause further infrastructure expansion and return to validation of the narrow settlement-reconciliation product. The acceptance gate is still at least 10 target-seller interviews, three sanitized real Seller Center exports validated line-by-line, demonstrations to qualified prospects, and at least two paid-pilot commitments. These are goals, not completed work. Synthetic fixtures and a local report endpoint do not establish demand or revenue.
+**Commercial priority:** pause infrastructure expansion and validate the narrow settlement-reconciliation product. The acceptance gate is still at least 10 target-seller interviews, three sanitized real Seller Center exports validated line-by-line, demonstrations to qualified prospects, and at least two paid-pilot commitments. These are goals, not completed work. Synthetic fixtures and a local report endpoint do not establish demand or revenue.
 
 The worker/scheduler remains local-only and is not running. Demo mode remains enabled; no live provider credentials, owner-admin secret, hosting runtime, external action executor, or financial handler is active. PostgreSQL migration, worker deployment, reviewer escalation, provider-retention review, public publishing, and payment integration remain gated.
 
