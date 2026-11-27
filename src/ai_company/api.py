@@ -68,6 +68,39 @@ async def require_api_key(
         )
 
 
+async def require_owner_admin(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(owner_admin_bearer_scheme),
+) -> None:
+    """Authenticate the separate owner-control-plane key; fail closed when unset."""
+    expected_key = settings.owner_admin_api_key
+    if not expected_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Owner approval control plane is not configured by the operator.",
+        )
+
+    supplied_key = credentials.credentials if credentials is not None else ""
+    if not supplied_key or not compare_digest(supplied_key, expected_key):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid owner-admin key.",
+            headers={"WWW-Authenticate": "Bearer realm=owner-admin"},
+        )
+
+    peer_host = request.client.host if request.client is not None else ""
+    try:
+        loopback = bool(peer_host) and ipaddress.ip_address(peer_host).is_loopback
+    except ValueError:
+        # TestClient uses a synthetic host; permit it only outside production.
+        loopback = settings.app_env.lower() != "production" and peer_host == "testclient"
+    if request.url.scheme.lower() != "https" and not loopback:
+        raise HTTPException(
+            status_code=403,
+            detail="Owner-admin requests require HTTPS or a loopback connection.",
+        )
+
+
 app = FastAPI(
     title="AI Business Ecosystem API",
     version="0.3.1",
