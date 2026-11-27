@@ -46,9 +46,10 @@ class WorkerService:
     """Supervise bounded allowlisted workers and a durable recurring-job scheduler.
 
     The service is intentionally single-node and local-first. It emits structured health
-    events to stdout for a future process supervisor. The only automatic schedule is an
-    internal aggregate health report; no provider, browser, public-write, or financial
-    handler is registered.
+    events to stdout for a future process supervisor. Automatic tasks are limited to one
+    internal aggregate health report and a fixed catalog of read-only public-source fetches.
+    No model provider, browser session, private account, public-write, or financial handler
+    is registered. Research content is stored as untrusted evidence and is not sent to an LLM.
     """
 
     def __init__(
