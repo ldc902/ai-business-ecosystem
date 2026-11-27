@@ -87,6 +87,7 @@ class BudgetReservation:
     request_hash: str
     scope: str
     amount_minor: int
+    actual_amount_minor: int | None
     currency: str | None
     status: str
     period_day: str
@@ -228,6 +229,9 @@ class ApprovalLedger:
                     request_hash TEXT NOT NULL,
                     scope TEXT NOT NULL,
                     amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+                    actual_amount_minor INTEGER CHECK (
+                        actual_amount_minor IS NULL OR actual_amount_minor >= 0
+                    ),
                     currency TEXT,
                     status TEXT NOT NULL CHECK (status IN ('reserved', 'committed', 'released')),
                     period_day TEXT NOT NULL,
@@ -597,6 +601,18 @@ class ApprovalLedger:
                         "The idempotency key belongs to a different action or payload."
                     )
                 if existing["status"] == "reserved":
+                    current_grant = conn.execute(
+                        "SELECT status, expires_at FROM approval_grants WHERE approval_id=?",
+                        (existing["approval_id"],),
+                    ).fetchone()
+                    if (
+                        current_grant is None
+                        or current_grant["status"] != "active"
+                        or current_grant["expires_at"] <= current
+                    ):
+                        raise ApprovalExpired(
+                            "The approval expired or was revoked before this reservation was completed."
+                        )
                     raise ReservationConflict(
                         "This action already has an outstanding reservation. Reconcile its status "
                         "before attempting any external side effect."
@@ -659,7 +675,9 @@ class ApprovalLedger:
 
                 daily_used = conn.execute(
                     """
-                    SELECT COALESCE(SUM(amount_minor), 0) AS total
+                    SELECT COALESCE(SUM(
+                        CASE WHEN status='committed' THEN actual_amount_minor ELSE amount_minor END
+                    ), 0) AS total
                     FROM budget_reservations
                     WHERE scope=? AND currency=? AND period_day=?
                       AND status IN ('reserved', 'committed')
@@ -668,7 +686,9 @@ class ApprovalLedger:
                 ).fetchone()["total"]
                 monthly_used = conn.execute(
                     """
-                    SELECT COALESCE(SUM(amount_minor), 0) AS total
+                    SELECT COALESCE(SUM(
+                        CASE WHEN status='committed' THEN actual_amount_minor ELSE amount_minor END
+                    ), 0) AS total
                     FROM budget_reservations
                     WHERE scope=? AND currency=? AND period_month=?
                       AND status IN ('reserved', 'committed')
@@ -765,7 +785,7 @@ class ApprovalLedger:
             if row is None:
                 raise ReservationConflict("The budget reservation does not exist.")
             if row["status"] == "committed":
-                if row["amount_minor"] != actual_amount_minor:
+                if row["actual_amount_minor"] != actual_amount_minor:
                     raise ReservationConflict("A committed reservation cannot be settled differently.")
                 conn.commit()
                 result = _reservation_from_row(row)
@@ -779,7 +799,7 @@ class ApprovalLedger:
             conn.execute(
                 """
                 UPDATE budget_reservations
-                SET amount_minor=?, status='committed', updated_at=?
+                SET actual_amount_minor=?, status='committed', updated_at=?
                 WHERE reservation_id=? AND status='reserved'
                 """,
                 (actual_amount_minor, current, reservation_id),
