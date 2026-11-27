@@ -1,29 +1,54 @@
 # Architecture Decision Log
 
-## ADR-001 — Bounded orchestration, not an uncontrolled swarm
+## ADR-001 — Begin with an orchestrated network, not an uncontrolled swarm
 
-A central orchestrator assigns bounded work to specialist agents. Independent work can run in parallel; a critic challenges proposals before an executive synthesizes a decision. This improves observability and limits coordination loops and token costs.
+**Decision:** A central orchestrator assigns bounded work to specialist agents. Independent tasks can run in parallel; a critic reviews proposals before an executive synthesizes a decision.
 
-## ADR-002 — Provider adapter
+**Reason:** Unbounded agent-to-agent conversation increases token spend, creates coordination loops, and can amplify shared mistakes. Explicit task contracts make work observable and testable.
 
-Agent roles use a common provider interface with configurable base URLs and model IDs. OpenAI-compatible APIs reduce integration friction but do not guarantee identical feature semantics; each provider/model pairing must be tested.
+## ADR-002 — Use a provider adapter
 
-## ADR-003 — SQLite and demo mode first
+**Decision:** Route agent roles through a common provider interface with configurable base URLs and model IDs.
 
-SQLite and deterministic demo responses permit workflow testing without API credits or cloud infrastructure. PostgreSQL and durable workers are prerequisites for multi-user production operations.
+**Reason:** This reduces vendor lock-in and enables comparative evaluation. OpenAI-compatible APIs lower integration friction, but do not guarantee identical feature semantics; each provider/model combination must be tested.
+
+## ADR-003 — Start with local SQLite and demo mode
+
+**Decision:** Use SQLite and deterministic demo responses in the starter.
+
+**Reason:** It permits workflow and governance testing without spending money or setting up cloud infrastructure. PostgreSQL and durable workers are required before multi-user production operations.
 
 ## ADR-004 — Default-deny consequential actions
 
-The starter permits internal analysis and local artifacts. Publishing, repository writes, account creation, purchases, legal commitments, and financial transactions are not enabled. Prompt instructions alone are not a security boundary.
+**Decision:** The starter permits internal analysis and local artifact generation. Public publishing, repository writes, account creation, purchases, legal commitments, and financial transactions are blocked unless separately authorized.
 
-## ADR-005 — Revenue evidence before expansion
+**Reason:** Prompt instructions alone are not a security boundary. Permission checks must be enforced by the application and tool layer.
 
-The first commercial objective is one validated, narrow offer, not a broad all-purpose AI platform. Product scope and spending must follow evidence of customer demand.
+## ADR-005 — Revenue evidence precedes platform expansion
+
+**Decision:** The first commercial objective is one validated, narrow offer, not a large all-purpose AI platform.
+
+**Reason:** A technically impressive system without paying customers is not a sustainable business. Product scope and spending should follow validated demand.
 
 ## ADR-006 — Deterministic money arithmetic before LLM explanations
-
 The first commercial vertical begins as a local settlement reconciliation tool. Monetary parsing uses Decimal; the fee convention is inferred only when all required rows are complete and the sign convention is consistent. Variances are review flags, not proof of an error. LLMs are not used to calculate, infer, or modify financial totals.
 
 ## ADR-007 — Local-only processing until data and legal review
-
 The first prototype reads seller-export files locally, refuses common buyer contact/delivery headers, does not persist source files or raw order IDs, and does not call provider APIs. Header checks are not a full privacy classifier. A hosted upload service or cross-border personal-data processing requires a separate security, privacy, contractual, and Vietnam legal review.
+
+## ADR-008 — Keep the marketplace analyzer offline and conditional
+**Decision:** Keep the TikTok settlement analyzer local-only until customer interviews, real sanitized export validation, and paid-pilot gates pass.
+
+**Reason:** Public market evidence suggests seller concern about costs and fee transparency, but it does not establish demand for this specific tool. Direct alternatives already offer integrated marketplace reconciliation at low public prices. An offline second-opinion workflow is only a hypothesis, not a proven differentiation.
+
+## ADR-009 — Reject mixed-currency reconciliation
+**Decision:** Refuse mixed-currency files and mismatched currency overrides rather than summing amounts or relabeling totals. Screen every XLSX sheet for common personal and sensitive account headers.
+
+**Reason:** Totals across currencies are meaningless without exchange-rate and settlement-date rules; screening only the selected sheet could miss sensitive data elsewhere in a workbook.
+
+
+## ADR-010 — Customer interviews before hosting
+The TikTok settlement tool remains an unvalidated local prototype. Ten structured seller interviews, three sanitized real-export validations, and two paid-pilot commitments are required before hosted product work. The Vietnamese interview guide avoids leading questions and prohibits collection of passwords, OTPs, buyer personal data, and bank credentials.
+
+## ADR-011 — Reject ambiguous numeric text and cap workbook cell count
+Financial values are parsed only when text resolves to a numeric form with at most a recognized currency marker. Arbitrary words are no longer stripped to extract digits. CSV/XLSX row and column limits are supplemented by a total processing-cell ceiling to bound memory use.

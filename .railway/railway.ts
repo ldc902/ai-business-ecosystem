@@ -1,12 +1,19 @@
 import { defineRailway, github, project, service } from "railway/iac";
 
-// Railway must be authorized to access this private GitHub repository.
+// This definition owns one API service sourced from the dedicated private repo.
+// Railway must be authorized to access the GitHub repository in the target workspace.
 export default defineRailway(() => {
   const api = service("ai-business-ecosystem-api", {
     source: github("ldc902/ai-business-ecosystem", { branch: "main" }),
     healthcheck: "/health",
     healthcheckTimeout: 60,
-    env: { APP_ENV: "production", DEMO_MODE: "true" },
+    env: {
+      APP_ENV: "production",
+      DEMO_MODE: "true",
+    },
   });
-  return project("ai-business-ecosystem", { resources: [api] });
+
+  return project("ai-business-ecosystem", {
+    resources: [api],
+  });
 });

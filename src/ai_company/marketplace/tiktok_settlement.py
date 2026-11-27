@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import re
 import unicodedata
+import zipfile
 from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -11,7 +12,10 @@ from typing import Any, Iterable
 
 
 MAX_ROWS = 200_000
+MAX_COLUMNS = 200
+MAX_DATA_CELLS = 1_000_000
 MAX_HEADER_SCAN_ROWS = 30
+MAX_UNCOMPRESSED_XLSX_BYTES = 250 * 1024 * 1024
 
 
 class SettlementFileError(ValueError):
@@ -107,6 +111,18 @@ PII_HEADER_TERMS = {
     "so dien thoai",
     "dia chi",
     "dia chi giao hang",
+    "bank account",
+    "bank account number",
+    "account number",
+    "account no",
+    "so tai khoan",
+    "tax code",
+    "tax identification number",
+    "citizen id",
+    "national id",
+    "identity card",
+    "identity number",
+    "personal identification",
 }
 
 
@@ -118,17 +134,33 @@ def normalize_header(value: Any) -> str:
 
 
 def _column_map(headers: list[Any]) -> ColumnMap | None:
-    normalized = [normalize_header(item) for item in headers]
-    positions: dict[str, int | None] = {}
-    for field, aliases in ALIASES.items():
-        alias_norms = {normalize_header(alias) for alias in aliases}
-        positions[field] = next(
-            (index for index, header in enumerate(normalized) if header in alias_norms),
-            None,
+    if len(headers) > MAX_COLUMNS:
+        raise SettlementFileError(
+            f"The settlement table has more than {MAX_COLUMNS} columns; export only the finance fields."
         )
 
-    if positions["order_id"] is None or positions["settlement_amount"] is None:
+    normalized = [normalize_header(item) for item in headers]
+    matches_by_field: dict[str, list[int]] = {}
+    for field, aliases in ALIASES.items():
+        alias_norms = {normalize_header(alias) for alias in aliases}
+        matches_by_field[field] = [
+            index for index, header in enumerate(normalized) if header in alias_norms
+        ]
+
+    # Many non-table workbook rows contain ordinary prose. Only enforce duplicate
+    # column rejection after both required identifiers establish a table-like header.
+    if not matches_by_field["order_id"] or not matches_by_field["settlement_amount"]:
         return None
+    for field, matches in matches_by_field.items():
+        if len(matches) > 1:
+            raise SettlementFileError(
+                f"The header contains multiple columns matching '{field}'. "
+                "Remove ambiguous duplicate columns and re-export the finance data."
+            )
+    positions = {
+        field: (matches[0] if matches else None)
+        for field, matches in matches_by_field.items()
+    }
     return ColumnMap(
         order_id=int(positions["order_id"]),
         settlement_amount=int(positions["settlement_amount"]),
@@ -147,7 +179,9 @@ def _looks_like_pii(headers: list[Any]) -> list[str]:
             term in normalized
             for term in (
                 "phone", "mobile", "email", "address", "recipient", "consignee",
-                "receiver", "ship to",
+                "receiver", "ship to", "bank account", "account number", "account no",
+                "so tai khoan", "tax code", "identification", "identity", "citizen id",
+                "national id",
             )
         ):
             detected.append(str(header))
@@ -167,19 +201,30 @@ def _decimal_value(value: Any) -> Decimal | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, Decimal):
-        return value
+        return value if value.is_finite() else None
     if isinstance(value, (int, float)):
-        return Decimal(str(value))
+        number = Decimal(str(value))
+        return number if number.is_finite() else None
 
     raw = str(value).strip()
     if not raw:
         return None
     negative = raw.startswith("(") and raw.endswith(")")
     if negative:
-        raw = raw[1:-1]
-    raw = raw.replace("−", "-")
-    raw = re.sub(r"[^0-9,\.\-+]", "", raw)
-    if raw in {"", "-", "+"}:
+        raw = raw[1:-1].strip()
+
+    # Permit one known currency marker at the start or end, but never strip arbitrary
+    # letters: "invoice 123" must not silently become a financial amount of 123.
+    raw = raw.replace("−", "-").replace("\u00a0", " ")
+    currency_marker = r"(?:VND|USD|EUR|GBP|JPY|CNY|THB|SGD|IDR|[$€£¥₫])"
+    raw = re.sub(rf"^{currency_marker}\s*", "", raw, count=1, flags=re.IGNORECASE)
+    raw = re.sub(rf"\s*{currency_marker}$", "", raw, count=1, flags=re.IGNORECASE)
+    raw = re.sub(r"\s+", "", raw)
+    if negative and raw.startswith(("-", "+")):
+        return None
+    if not re.fullmatch(r"[+-]?(?:\d[\d,.]*|[,.]\d+)", raw):
+        return None
+    if raw in {"", "-", "+", ".", ","}:
         return None
 
     # CSV exports may localize separators. XLSX numeric cells avoid this ambiguity.
@@ -189,11 +234,15 @@ def _decimal_value(value: Any) -> Decimal | None:
         else:
             raw = raw.replace(",", "")
     elif "," in raw:
-        left, right = raw.rsplit(",", 1)
-        if len(right) == 3 and left.replace("-", "").replace("+", "").isdigit():
-            raw = left + right
+        chunks = raw.split(",")
+        if len(chunks) > 2 and all(len(chunk) == 3 for chunk in chunks[1:]):
+            raw = "".join(chunks)
         else:
-            raw = left + "." + right
+            left, right = raw.rsplit(",", 1)
+            if len(right) == 3 and left.replace("-", "").replace("+", "").isdigit():
+                raw = left + right
+            else:
+                raw = left + "." + right
     elif raw.count(".") > 1:
         chunks = raw.split(".")
         if all(len(chunk) == 3 for chunk in chunks[1:]):
@@ -206,6 +255,8 @@ def _decimal_value(value: Any) -> Decimal | None:
     try:
         number = Decimal(raw)
     except InvalidOperation:
+        return None
+    if not number.is_finite():
         return None
     return -number if negative else number
 
@@ -225,53 +276,110 @@ def _date_label(value: Any) -> str | None:
     return str(value).strip() or None
 
 
+def _validate_xlsx_archive(path: Path) -> None:
+    """Reject corrupt or excessively expanded XLSX ZIP containers before parsing."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            members = archive.infolist()
+            total_uncompressed = sum(member.file_size for member in members)
+            if total_uncompressed > MAX_UNCOMPRESSED_XLSX_BYTES:
+                raise SettlementFileError(
+                    "The XLSX expands beyond the 250 MB safety limit. Export a smaller date range."
+                )
+            for member in members:
+                if member.flag_bits & 0x1:
+                    raise SettlementFileError("Encrypted XLSX files are not supported.")
+                if member.file_size > 0 and member.compress_size == 0:
+                    raise SettlementFileError("The XLSX archive contains an invalid compressed member.")
+                if member.compress_size and member.file_size / member.compress_size > 250:
+                    raise SettlementFileError(
+                        "The XLSX archive has an excessive compression ratio and was rejected for safety."
+                    )
+    except zipfile.BadZipFile as exc:
+        raise SettlementFileError("The XLSX archive is invalid or corrupted.") from exc
+    except OSError as exc:
+        raise SettlementFileError("Could not inspect the XLSX file.") from exc
+
+
 def _iter_xlsx(path: Path) -> tuple[str, list[Any], list[list[Any]]]:
     try:
         from openpyxl import load_workbook
     except ImportError as exc:  # pragma: no cover - package dependency is declared
-        raise SettlementFileError(
-            "XLSX support requires openpyxl. Reinstall the project dependencies."
-        ) from exc
+        raise SettlementFileError("XLSX support requires openpyxl. Reinstall the project dependencies.") from exc
 
+    _validate_xlsx_archive(path)
     try:
-        workbook = load_workbook(path, read_only=True, data_only=True)
+        workbook = load_workbook(path, read_only=True, data_only=True, keep_links=False)
     except Exception as exc:
-        raise SettlementFileError(
-            "Could not read this XLSX file. Re-export it from Seller Center."
-        ) from exc
+        raise SettlementFileError("Could not read this XLSX file. Re-export it from Seller Center.") from exc
 
     try:
+        selected: tuple[Any, int, list[Any]] | None = None
+        # Screen every sheet (including hidden sheets) before selecting the table to analyze.
+        # A clean-looking Order details tab must not hide buyer PII elsewhere in the workbook.
         for worksheet in workbook.worksheets:
+            if worksheet.max_column and worksheet.max_column > MAX_COLUMNS:
+                raise SettlementFileError(
+                    f"Sheet '{worksheet.title}' has more than {MAX_COLUMNS} columns. "
+                    "Create a finance-only workbook before processing."
+                )
             for row_number, values in enumerate(
                 worksheet.iter_rows(
-                    min_row=1, max_row=MAX_HEADER_SCAN_ROWS, values_only=True
+                    min_row=1,
+                    max_row=MAX_HEADER_SCAN_ROWS,
+                    max_col=worksheet.max_column or 1,
+                    values_only=True,
                 ),
                 start=1,
             ):
                 headers = list(values)
                 mapping = _column_map(headers)
-                if mapping is None:
-                    continue
                 pii_headers = _looks_like_pii(headers)
-                if pii_headers:
+                normalized_headers = [normalize_header(item) for item in headers]
+                has_order_reference = any(
+                    header in {normalize_header(alias) for alias in ALIASES["order_id"]}
+                    for header in normalized_headers
+                )
+                # Ignore incidental words in explanatory prose, but reject plausible
+                # data headers with multiple sensitive fields or a transaction key + PII.
+                looks_sensitive_table_like = (
+                    len(pii_headers) >= 2 or (has_order_reference and bool(pii_headers))
+                )
+                if pii_headers and (mapping is not None or looks_sensitive_table_like):
                     raise SettlementFileError(
-                        "This sheet appears to contain buyer contact or delivery data "
-                        f"({', '.join(pii_headers)}). Use the finance settlement export, not an order/shipping export."
+                        "This workbook appears to contain buyer contact or delivery data or other personal or sensitive account fields "
+                        f"in sheet '{worksheet.title}' ({', '.join(pii_headers)}). "
+                        "Create a finance-only copy without those columns or sheets."
                     )
-                body: list[list[Any]] = []
-                for data in worksheet.iter_rows(
-                    min_row=row_number + 1, values_only=True
-                ):
-                    body.append(list(data))
-                    if len(body) > MAX_ROWS:
-                        raise SettlementFileError(
-                            f"The file exceeds the {MAX_ROWS:,}-row safety limit."
-                        )
-                return worksheet.title, headers, body
-        raise SettlementFileError(
-            "No supported settlement table was found. Expected columns include "
-            "Order/adjustment ID and Settlement amount."
-        )
+                if mapping is not None and selected is None:
+                    selected = (worksheet, row_number, headers)
+                    break
+
+        if selected is None:
+            raise SettlementFileError(
+                "No supported settlement table was found. Expected columns include "
+                "Order/adjustment ID and Settlement amount."
+            )
+
+        worksheet, header_row_number, headers = selected
+        body: list[list[Any]] = []
+        total_cells = 0
+        for data in worksheet.iter_rows(
+            min_row=header_row_number + 1,
+            max_col=worksheet.max_column or len(headers),
+            values_only=True,
+        ):
+            values = list(data)
+            body.append(values)
+            total_cells += len(values)
+            if len(body) > MAX_ROWS:
+                raise SettlementFileError(f"The file exceeds the {MAX_ROWS:,}-row safety limit.")
+            if total_cells > MAX_DATA_CELLS:
+                raise SettlementFileError(
+                    f"The workbook exceeds the {MAX_DATA_CELLS:,}-cell processing safety limit. "
+                    "Export fewer columns or a shorter date range."
+                )
+        return worksheet.title, headers, body
     finally:
         workbook.close()
 
@@ -287,6 +395,10 @@ def _iter_csv(path: Path) -> tuple[str, list[Any], list[list[Any]]]:
                 except StopIteration:
                     break
             for offset, headers in enumerate(scanned):
+                if len(headers) > MAX_COLUMNS:
+                    raise SettlementFileError(
+                        f"The CSV has more than {MAX_COLUMNS} columns; export only the finance fields."
+                    )
                 if _column_map(headers) is None:
                     continue
                 pii_headers = _looks_like_pii(headers)
@@ -296,16 +408,31 @@ def _iter_csv(path: Path) -> tuple[str, list[Any], list[list[Any]]]:
                         "Use the finance settlement export, not an order/shipping export."
                     )
                 body = scanned[offset + 1 :]
-                body.extend(list(row) for row in rows)
-                if len(body) > MAX_ROWS:
+                total_cells = sum(len(row) for row in body)
+                if total_cells > MAX_DATA_CELLS:
                     raise SettlementFileError(
-                        f"The file exceeds the {MAX_ROWS:,}-row safety limit."
+                        f"The CSV exceeds the {MAX_DATA_CELLS:,}-cell processing safety limit. "
+                        "Export fewer columns or a shorter date range."
                     )
+                for row in rows:
+                    if len(row) > MAX_COLUMNS:
+                        raise SettlementFileError(
+                            f"The CSV has more than {MAX_COLUMNS} columns; export only the finance fields."
+                        )
+                    body.append(list(row))
+                    total_cells += len(row)
+                    if len(body) > MAX_ROWS:
+                        raise SettlementFileError(f"The file exceeds the {MAX_ROWS:,}-row safety limit.")
+                    if total_cells > MAX_DATA_CELLS:
+                        raise SettlementFileError(
+                            f"The CSV exceeds the {MAX_DATA_CELLS:,}-cell processing safety limit. "
+                            "Export fewer columns or a shorter date range."
+                        )
+                if len(body) > MAX_ROWS:
+                    raise SettlementFileError(f"The file exceeds the {MAX_ROWS:,}-row safety limit.")
                 return "CSV input", headers, body
     except UnicodeDecodeError as exc:
-        raise SettlementFileError(
-            "CSV must be UTF-8 encoded. Re-export it as UTF-8 CSV or XLSX."
-        ) from exc
+        raise SettlementFileError("CSV must be UTF-8 encoded. Re-export it as UTF-8 CSV or XLSX.") from exc
     except OSError as exc:
         raise SettlementFileError("Could not open the input file.") from exc
     raise SettlementFileError(
@@ -314,9 +441,7 @@ def _iter_csv(path: Path) -> tuple[str, list[Any], list[list[Any]]]:
     )
 
 
-def analyze_tiktok_settlement(
-    file_path: str | Path, currency_override: str | None = None
-) -> SettlementAnalysis:
+def analyze_tiktok_settlement(file_path: str | Path, currency_override: str | None = None) -> SettlementAnalysis:
     """Analyze a TikTok Shop Vietnam settlement export without persisting raw IDs.
 
     This is an operational reconciliation aid, not accounting, tax, or legal advice.
@@ -397,23 +522,31 @@ def analyze_tiktok_settlement(
     if not actual_values:
         raise SettlementFileError("No numeric Settlement amount values were found.")
 
+    if len(currencies) > 1:
+        raise SettlementFileError(
+            "The file contains multiple currencies. Split the export by currency before calculating totals."
+        )
+
     if currency_override:
         currency = currency_override.strip().upper()
+        if not re.fullmatch(r"[A-Z]{3}", currency):
+            raise SettlementFileError("Currency override must be a three-letter ISO-style code, e.g. VND.")
+        if currencies and currencies != {currency}:
+            raise SettlementFileError(
+                "The currency override does not match the currency value in the source file. "
+                "Check the export instead of relabeling the totals."
+            )
         currency_status = "provided_by_operator"
     elif len(currencies) == 1:
         currency = next(iter(currencies))
         currency_status = "reported_in_file"
     else:
         currency = None
-        currency_status = "mixed_in_file" if len(currencies) > 1 else "not_detected"
+        currency_status = "not_detected"
 
     duplicate_counts = Counter(ids)
-    duplicate_ids = sorted(
-        item for item, count in duplicate_counts.items() if count > 1
-    )
-    fee_signs = {
-        1 if value > 0 else -1 if value < 0 else 0 for value in fee_values
-    }
+    duplicate_ids = sorted(item for item, count in duplicate_counts.items() if count > 1)
+    fee_signs = {1 if value > 0 else -1 if value < 0 else 0 for value in fee_values}
     expected_settlement: Decimal | None = None
     variance: Decimal | None = None
     formula: str | None = None
@@ -421,19 +554,13 @@ def analyze_tiktok_settlement(
     warnings: list[str] = []
 
     if mapping.revenue is None or mapping.fees is None:
-        warnings.append(
-            "Revenue and/or Fees columns were not present; only actual settlements were totaled."
-        )
+        warnings.append("Revenue and/or Fees columns were not present; only actual settlements were totaled.")
     elif missing_amount_rows or missing_revenue_rows or missing_fee_rows:
         reconciliation_status = "incomplete_data"
-        warnings.append(
-            "One or more rows lack a numeric amount required for reconciliation; no expected payout formula was calculated."
-        )
+        warnings.append("One or more rows lack a numeric amount required for reconciliation; no expected payout formula was calculated.")
     elif not fee_values:
-        warnings.append(
-            "The Fees column was present but no numeric Fees values were found; no expected payout formula was calculated."
-        )
-    elif fee_signs <= {0, 1} or fee_signs <= {0, -1}:
+        warnings.append("The Fees column was present but no numeric Fees values were found; no expected payout formula was calculated.")
+    elif fee_values and (fee_signs <= {0, 1} or fee_signs <= {0, -1}):
         if fee_signs <= {0, 1}:
             expected_settlement = revenue_total - fees_total
             formula = "reported_revenue_minus_nonnegative_reported_fees"
@@ -458,41 +585,19 @@ def analyze_tiktok_settlement(
         )
 
     if missing_amount_rows:
-        warnings.append(
-            f"{missing_amount_rows} row(s) had blank or non-numeric settlement amounts and were excluded from the total."
-        )
+        warnings.append(f"{missing_amount_rows} row(s) had blank or non-numeric settlement amounts and were excluded from the total.")
     if missing_id_rows:
-        warnings.append(
-            f"{missing_id_rows} row(s) had no order/adjustment ID; duplicate checks are incomplete."
-        )
+        warnings.append(f"{missing_id_rows} row(s) had no order/adjustment ID; duplicate checks are incomplete.")
     if missing_revenue_rows:
-        warnings.append(
-            f"{missing_revenue_rows} row(s) had blank or non-numeric Revenue values."
-        )
+        warnings.append(f"{missing_revenue_rows} row(s) had blank or non-numeric Revenue values.")
     if missing_fee_rows:
-        warnings.append(
-            f"{missing_fee_rows} row(s) had blank or non-numeric Fees values."
-        )
+        warnings.append(f"{missing_fee_rows} row(s) had blank or non-numeric Fees values.")
     if duplicate_ids:
         warnings.append(
             f"{len(duplicate_ids)} order/adjustment ID(s) appeared more than once. This can be legitimate for adjustments; inspect before deduplicating."
         )
-    if len(currencies) > 1 and not currency_override:
-        warnings.append(
-            "Multiple currencies were detected. Run the report separately for each currency or specify the intended currency after checking the source file."
-        )
-    elif (
-        currency_override
-        and currencies
-        and currencies != {currency_override.strip().upper()}
-    ):
-        warnings.append(
-            "The supplied currency override differs from the currency value(s) in the file. Verify the source export before using these amounts."
-        )
     if currency is None:
-        warnings.append(
-            "Currency was not detected. Confirm the Seller Center report currency before using these amounts."
-        )
+        warnings.append("Currency was not detected. Confirm the Seller Center report currency before using these amounts.")
 
     report = {
         "product": "Marketplace Reconciliation MVP",
@@ -505,15 +610,9 @@ def analyze_tiktok_settlement(
         "currency_source": currency_status,
         "totals": {
             "actual_settlement_amount": _money(settlement_total),
-            "reported_revenue": _money(revenue_total)
-            if mapping.revenue is not None
-            else None,
-            "reported_fees_signed": _money(fees_total)
-            if mapping.fees is not None
-            else None,
-            "expected_settlement_under_inferred_formula": _money(
-                expected_settlement
-            ),
+            "reported_revenue": _money(revenue_total) if mapping.revenue is not None else None,
+            "reported_fees_signed": _money(fees_total) if mapping.fees is not None else None,
+            "expected_settlement_under_inferred_formula": _money(expected_settlement),
             "actual_minus_expected_variance": _money(variance),
             "reconciliation_status": reconciliation_status,
             "formula": formula,

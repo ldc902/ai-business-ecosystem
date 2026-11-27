@@ -35,13 +35,21 @@ def main() -> int:
 
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     if args.output:
-        if args.output.exists() and not args.force:
-            print(
-                "Output file already exists. Choose another path or pass --force to replace it.",
-                file=sys.stderr,
-            )
+        try:
+            if args.output.resolve() == args.input_file.resolve():
+                print("Output path must not be the input file path.", file=sys.stderr)
+                return 2
+        except OSError:
+            print("Could not resolve the requested output path.", file=sys.stderr)
             return 2
-        args.output.write_text(rendered + "\n", encoding="utf-8")
+        if args.output.exists() and not args.force:
+            print("Output file already exists. Choose another path or pass --force to replace it.", file=sys.stderr)
+            return 2
+        try:
+            args.output.write_text(rendered + "\n", encoding="utf-8")
+        except OSError:
+            print("Could not write the report. Check the output path and permissions.", file=sys.stderr)
+            return 2
         print(f"Report written to {args.output}")
     else:
         print(rendered)
