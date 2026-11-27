@@ -23,6 +23,7 @@ dev = ["pytest>=8.0,<9.0", "httpx>=0.27,<1.0", "ruff>=0.6,<1.0"]
 
 [project.scripts]
 ai-ecosystem-reconcile = "ai_company.marketplace.cli:main"
+ai-ecosystem-worker = "ai_company.worker_service:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
