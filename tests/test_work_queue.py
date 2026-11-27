@@ -1,0 +1,185 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from ai_company.work_queue import IdempotencyConflict, LeaseOwnershipError, WorkQueue
+
+
+def instant():
+    return datetime(2026, 11, 28, 0, 0, tzinfo=timezone.utc)
+
+
+def test_enqueue_is_idempotent_and_conflicts_on_payload_change(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    first = queue.enqueue(
+        "market_scan",
+        {"segment": "Vietnam sellers"},
+        idempotency_key="scan:2026-11-28",
+    )
+    repeated = queue.enqueue(
+        "market_scan",
+        {"segment": "Vietnam sellers"},
+        idempotency_key="scan:2026-11-28",
+    )
+
+    assert repeated.id == first.id
+    assert repeated.status == "pending"
+    with pytest.raises(IdempotencyConflict):
+        queue.enqueue(
+            "market_scan",
+            {"segment": "different segment"},
+            idempotency_key="scan:2026-11-28",
+        )
+
+
+def test_claim_complete_and_terminal_state(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    created = queue.enqueue(
+        "prepare_report",
+        {"report": "weekly summary"},
+        idempotency_key="report:week-48",
+    )
+
+    claimed = queue.claim_next("worker-a", now=instant())
+    assert claimed is not None
+    assert claimed.id == created.id
+    assert claimed.status == "running"
+    assert claimed.attempts == 1
+    assert queue.claim_next("worker-b", now=instant()) is None
+
+    completed = queue.complete(
+        created.id,
+        "worker-a",
+        {"summary": "completed"},
+        now=instant() + timedelta(seconds=2),
+    )
+    assert completed.status == "succeeded"
+    assert completed.result == {"summary": "completed"}
+    assert queue.claim_next("worker-b", now=instant() + timedelta(minutes=2)) is None
+
+
+def test_expired_lease_can_be_reclaimed_and_old_worker_is_fenced(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    created = queue.enqueue(
+        "market_scan",
+        {"query": "seller reconciliation"},
+        idempotency_key="scan:lease-fence",
+    )
+    first = queue.claim_next("worker-a", lease_seconds=10, now=instant())
+    assert first is not None and first.id == created.id
+
+    second = queue.claim_next(
+        "worker-b",
+        lease_seconds=10,
+        now=instant() + timedelta(seconds=11),
+    )
+    assert second is not None
+    assert second.id == created.id
+    assert second.attempts == 2
+
+    with pytest.raises(LeaseOwnershipError):
+        queue.complete(
+            created.id,
+            "worker-a",
+            {"summary": "stale worker must not write"},
+            now=instant() + timedelta(seconds=12),
+        )
+
+    completed = queue.complete(
+        created.id,
+        "worker-b",
+        {"summary": "fresh worker result"},
+        now=instant() + timedelta(seconds=12),
+    )
+    assert completed.status == "succeeded"
+
+
+def test_failure_retries_after_delay_then_becomes_terminal(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    created = queue.enqueue(
+        "fetch_public_data",
+        {"source": "example"},
+        idempotency_key="fetch:retry",
+        max_attempts=2,
+    )
+
+    first = queue.claim_next("worker-a", now=instant())
+    assert first is not None
+    retry = queue.fail(
+        created.id,
+        "worker-a",
+        "upstream_timeout",
+        retry_delay_seconds=30,
+        now=instant(),
+    )
+    assert retry.status == "pending"
+    assert retry.attempts == 1
+    assert queue.claim_next("worker-b", now=instant() + timedelta(seconds=29)) is None
+
+    second = queue.claim_next("worker-b", now=instant() + timedelta(seconds=30))
+    assert second is not None and second.attempts == 2
+    final = queue.fail(
+        created.id,
+        "worker-b",
+        "upstream_timeout",
+        retry_delay_seconds=0,
+        now=instant() + timedelta(seconds=31),
+    )
+    assert final.status == "failed"
+    assert final.error_code == "upstream_timeout"
+    assert queue.claim_next("worker-c", now=instant() + timedelta(hours=1)) is None
+
+
+def test_expired_final_lease_is_marked_failed(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    created = queue.enqueue(
+        "process_local_artifact",
+        {"artifact": "report.json"},
+        idempotency_key="artifact:lease-expire",
+        max_attempts=1,
+    )
+    claimed = queue.claim_next("worker-a", lease_seconds=5, now=instant())
+    assert claimed is not None
+    assert queue.claim_next(
+        "worker-b",
+        now=instant() + timedelta(seconds=6),
+    ) is None
+    saved = queue.get(created.id)
+    assert saved is not None
+    assert saved.status == "failed"
+    assert saved.error_code == "lease_expired_max_attempts"
+
+
+def test_only_unclaimed_work_can_be_cancelled(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    pending = queue.enqueue("prepare_report", {}, idempotency_key="report:cancel")
+    assert queue.cancel(pending.id) is True
+    assert queue.get(pending.id).status == "cancelled"
+    assert queue.cancel(pending.id) is False
+
+    running = queue.enqueue("prepare_report", {}, idempotency_key="report:running")
+    claimed = queue.claim_next("worker-a", now=instant())
+    assert claimed is not None and claimed.id == running.id
+    assert queue.cancel(running.id) is False
+
+
+@pytest.mark.parametrize("payload", [{"x": float("nan")}, {"x": object()}])
+def test_queue_rejects_non_json_values(tmp_path, payload):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    with pytest.raises(ValueError):
+        queue.enqueue("market_scan", payload, idempotency_key="bad:payload")
+
+
+def test_queue_bounds_attempts_and_timestamps(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    with pytest.raises(ValueError):
+        queue.enqueue("market_scan", {}, idempotency_key="bad:attempts", max_attempts=6)
+    with pytest.raises(ValueError):
+        queue.enqueue(
+            "market_scan",
+            {},
+            idempotency_key="bad:naive-time",
+            available_at=datetime(2026, 11, 28),
+        )
+    with pytest.raises(ValueError):
+        queue.claim_next("worker-a", lease_seconds=3601, now=instant())
