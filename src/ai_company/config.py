@@ -25,6 +25,8 @@ class ProviderConfig:
 class Settings:
     app_env: str
     app_api_key: str
+    owner_admin_api_key: str
+    owner_approver_id: str
     host: str
     port: int
     database_path: str
@@ -97,9 +99,23 @@ def get_settings() -> Settings:
     if max_concurrent_reviews > 4:
         raise ValueError("MAX_CONCURRENT_REVIEWS must not exceed 4")
 
+    owner_admin_api_key = os.getenv("OWNER_ADMIN_API_KEY", "").strip()
+    owner_approver_id = os.getenv("OWNER_APPROVER_ID", "").strip()
+    if owner_admin_api_key:
+        if len(owner_admin_api_key) < 32:
+            raise ValueError("OWNER_ADMIN_API_KEY must contain at least 32 characters.")
+        if not owner_approver_id or len(owner_approver_id) > 128:
+            raise ValueError(
+                "OWNER_APPROVER_ID must contain 1-128 characters when owner admin is configured."
+            )
+        if any(ord(char) < 32 or ord(char) == 127 for char in owner_approver_id):
+            raise ValueError("OWNER_APPROVER_ID cannot contain control characters.")
+
     return Settings(
         app_env=os.getenv("APP_ENV", "development"),
         app_api_key=os.getenv("APP_API_KEY", ""),
+        owner_admin_api_key=owner_admin_api_key,
+        owner_approver_id=owner_approver_id,
         host=os.getenv("HOST", "127.0.0.1"),
         port=_int_env("PORT", 8000),
         database_path=os.getenv("DATABASE_PATH", "./data/ai_company.sqlite3"),
