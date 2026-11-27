@@ -327,3 +327,100 @@ def test_provider_status_endpoint_reports_missing_credentials_without_revealing_
     assert response.status_code == 200
     assert groq["credentials_configured"] is False
     assert groq["mode"] == "missing_credentials_or_model"
+
+
+
+def test_data_policy_endpoint_reports_fail_closed_egress_configuration(monkeypatch):
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            demo_mode=True,
+            allow_live_model_data_sharing=False,
+        ),
+    )
+    with TestClient(api.app) as client:
+        response = client.get("/v1/data-policy")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["demo_mode"] is True
+    assert body["live_model_data_sharing_enabled"] is False
+    assert set(body["sensitive_categories_blocked_in_live_mode"]) == {
+        "personal_data",
+        "credentials",
+        "financial_identifiers",
+    }
+    assert body["redaction_is_best_effort"] is True
+    assert body["full_dlp_protection"] is False
+
+
+def test_provider_status_says_live_sharing_disabled_even_when_credentials_exist(monkeypatch):
+    from dataclasses import replace as dataclass_replace
+
+    providers = dict(api.settings.providers)
+    providers["deepseek"] = dataclass_replace(
+        providers["deepseek"],
+        api_key="test-provider-key",
+        model="test-model",
+    )
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            demo_mode=False,
+            allow_live_model_data_sharing=False,
+            providers=providers,
+        ),
+    )
+    with TestClient(api.app) as client:
+        response = client.get("/v1/providers")
+        agents = client.get("/v1/agents")
+
+    assert response.status_code == 200
+    assert response.json()["live_model_data_sharing_enabled"] is False
+    deepseek = next(item for item in response.json()["providers"] if item["id"] == "deepseek")
+    assert deepseek["credentials_configured"] is True
+    assert deepseek["mode"] == "live_data_sharing_disabled"
+    assert secret_not_in := ("test-provider-key" not in response.text)
+    assert secret_not_in
+    assert "live_data_sharing_disabled" in agents.text
+
+
+def test_review_api_maps_live_sharing_policy_refusal_without_exposing_input(monkeypatch):
+    from ai_company.data_safety import LiveModelDataSharingDisabled
+
+    async def refuse(*_args, **_kwargs):
+        raise LiveModelDataSharingDisabled()
+
+    monkeypatch.setattr(api.orchestrator, "review_opportunity", refuse)
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/strategy/review",
+            json={"objective": "Validate an opportunity without sending information to live models."},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "live_model_data_sharing_disabled"
+    assert "disabled by operator policy" in response.text
+
+
+def test_review_api_returns_only_categories_when_sensitive_data_is_blocked(monkeypatch):
+    from ai_company.data_safety import SensitiveDataDetected
+
+    async def refuse(*_args, **_kwargs):
+        raise SensitiveDataDetected(("personal_data", "credentials"))
+
+    monkeypatch.setattr(api.orchestrator, "review_opportunity", refuse)
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/strategy/review",
+            json={"objective": "Validate an opportunity using contact private-seller@example.com."},
+        )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "sensitive_input_blocked"
+    assert response.json()["detail"]["categories"] == ["credentials", "personal_data"]
+    assert "private-seller@example.com" not in response.text
