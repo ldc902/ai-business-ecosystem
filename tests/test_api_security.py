@@ -318,7 +318,12 @@ def test_provider_status_endpoint_reports_missing_credentials_without_revealing_
     monkeypatch.setattr(
         api,
         "settings",
-        replace(api.settings, providers=providers, demo_mode=False),
+        replace(
+            api.settings,
+            providers=providers,
+            demo_mode=False,
+            allow_live_model_data_sharing=True,
+        ),
     )
     with TestClient(api.app) as client:
         response = client.get("/v1/providers")
