@@ -177,3 +177,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** Provider integrations commonly use environment-prefixed names (for example, provider API keys), and the first pattern scanner did not cover common Vietnamese bank labels or payment-card numbers. Operators also need a clear way to inspect the current policy without sending a test request to a model provider.
 
 **Guardrail:** Stage 04M does not add an alternate global live-sharing switch. Live review remains gated by both `data_scope=public_business_information` and strict boolean `provider_sharing_consent=true`. Screening is best-effort and cannot prove text is non-sensitive. The status route makes no provider request. Demo mode remains the no-network default; no provider credentials or billing limits are provisioned.
+
+
+## ADR-026 — Strict structured outputs with structural-only evaluation
+
+**Decision:** Require each research, strategy, critic and executive role to return one bounded JSON object matching a strict Pydantic schema. Reject duplicate keys, malformed JSON, Markdown wrappers, extra properties, missing or invalid fields, invalid enums and oversized content. Screen role outputs under the existing privacy policy before parsing or forwarding them. Do not automatically retry malformed output; fail required roles closed and isolate an invalid optional secondary result. Add a deterministic evaluator that checks role presence, schema validity, evidence-gap fields, critic challenges, bounded executive decisions and disagreement fields.
+
+**Reason:** Downstream software should not infer decisions or workflow state from free-form paragraphs. A strict schema makes required information machine-readable and lets malformed responses fail predictably without leaking raw model text into audit records.
+
+**Guardrail:** Structural completeness is not factual accuracy, reasoning quality, provider independence, customer demand or business validation. The evaluator does not inspect the evidence ledger, and Stage 04N does not pass source evidence IDs to model roles. All model-generated content remains unverified; no schema field can create a `source_supported` claim. The executive decision enum is not authorization. No provider-specific structured response mode is assumed, no extra billable retry is added, demo mode remains a hard no-network switch, and no external action or spending permission is enabled.
