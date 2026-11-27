@@ -66,12 +66,12 @@ The system is not yet an unattended business. The current repository contains:
 - A local-only TikTok Shop settlement analyzer, still unvalidated against real seller exports.
 - A public static screening page at https://seller-screening-research.pages.dev. It does not send or persist form answers; a respondent must voluntarily copy and send their screening code.
 - A production verifier that passed against the live site.
-- A bounded SQLite queue, allowlisted async worker library, and supervised local service CLI. Stage 04D is merged and CI-verified; the CLI supports bounded worker loops, aggregate queue health, one-shot mode, and graceful SIGINT/SIGTERM shutdown. It is not deployed or running as a service and has no scheduler or external supervisor.
+- A bounded SQLite queue, allowlisted async worker library, supervised local service CLI, and durable interval scheduler. Stage 04E integrates a 15-minute internal health-report schedule with atomic queue insertion, idempotency, missed-run coalescing, and concurrent-poller protection. The CLI is not deployed or running as a service; no external supervisor or source-backed business task is active.
 - A scoped approval and VND-only budget ledger with separate owner-admin and worker-executor capabilities. It does not authenticate the human approver, no owner interface or budget limits are configured, and no external action executor is connected.
 
 Outstanding prerequisites:
 - Ten actual seller interviews, three consented and sanitized real-export validations, and two concrete paid-pilot commitments.
-- An approved always-on worker/scheduler deployment with durable storage, an external supervisor, recovery monitoring, and alert delivery.
+- An approved always-on worker/scheduler deployment with durable storage, an external supervisor, recovery monitoring, and alert delivery. The scheduler is implemented, but its process is not running.
 - Real provider credentials and provider-side spending limits, configured by the account owner in a secret manager.
 - Registered read-only research connectors, then approved write tools with scoped grants.
 - Independent privacy, security, and legal review before processing personal data or launching hosted seller-data services.
