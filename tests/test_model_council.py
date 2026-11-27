@@ -1,6 +1,8 @@
 import asyncio
 from dataclasses import replace
 
+import pytest
+
 from ai_company.agents import BusinessOrchestrator
 from ai_company.config import ProviderConfig, get_settings
 from ai_company.providers import ModelResult
@@ -268,3 +270,39 @@ def test_required_provider_failure_fails_the_review_without_leaking_error_text(t
         ).fetchone()
     assert rows["status"] == "failed"
     assert rows["error_text"] == "RuntimeError"
+
+
+
+def test_secondary_research_provider_can_be_disabled(monkeypatch):
+    from ai_company.config import get_settings
+
+    monkeypatch.setenv("SECONDARY_RESEARCH_PROVIDER", "")
+    settings = get_settings()
+    assert settings.secondary_research_provider == ""
+
+
+def test_unknown_secondary_provider_is_rejected(monkeypatch):
+    from ai_company.config import get_settings
+
+    monkeypatch.setenv("SECONDARY_RESEARCH_PROVIDER", "untrusted-provider")
+    with pytest.raises(ValueError, match="SECONDARY_RESEARCH_PROVIDER"):
+        get_settings()
+
+
+@pytest.mark.parametrize("call_limit", ["3", "6"])
+def test_council_call_limit_is_hard_bounded(monkeypatch, call_limit):
+    from ai_company.config import get_settings
+
+    monkeypatch.setenv("MAX_AGENT_CALLS_PER_REVIEW", call_limit)
+    with pytest.raises(ValueError, match="between 4 and 5"):
+        get_settings()
+
+
+def test_default_council_has_a_second_provider_and_five_call_ceiling(monkeypatch):
+    from ai_company.config import get_settings
+
+    monkeypatch.delenv("SECONDARY_RESEARCH_PROVIDER", raising=False)
+    monkeypatch.delenv("MAX_AGENT_CALLS_PER_REVIEW", raising=False)
+    settings = get_settings()
+    assert settings.secondary_research_provider == "groq"
+    assert settings.max_agent_calls_per_review == 5
