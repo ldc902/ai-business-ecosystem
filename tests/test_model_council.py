@@ -338,6 +338,7 @@ def test_orchestrator_rejects_live_review_without_attestation_before_creating_ta
         asyncio.run(
             orchestrator.review_opportunity(
                 "Research public pricing for seller accounting products.",
+                [],
             )
         )
 
