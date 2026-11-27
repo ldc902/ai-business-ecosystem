@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 from .agents import BusinessOrchestrator
 from .approvals import ApprovalAdmin, ApprovalError, ApprovalLedger, request_fingerprint
 from .config import get_settings
+from .data_safety import LiveModelDataSharingDisabled, SensitiveDataDetected
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
 from .providers import LLMGateway
 from .storage import Store
@@ -206,6 +207,7 @@ async def list_provider_configuration() -> dict[str, Any]:
     """Show provider configuration status without revealing keys or making network calls."""
     return {
         "demo_mode": settings.demo_mode,
+        "live_model_data_sharing_enabled": settings.allow_live_model_data_sharing,
         "connection_tested": False,
         "providers": [
             {
@@ -225,7 +227,38 @@ async def list_provider_configuration() -> dict[str, Any]:
         },
         "note": (
             "Configuration presence is not a connectivity test. No provider is contacted by this endpoint. "
-            "DEMO_MODE prevents all provider calls even when credentials are configured."
+            "DEMO_MODE prevents all provider calls even when credentials are configured. "
+            "Live provider data sharing also requires ALLOW_LIVE_MODEL_DATA_SHARING=true."
+        ),
+    }
+
+
+@app.get("/v1/data-policy", dependencies=[Depends(require_api_key)])
+async def get_data_policy() -> dict[str, Any]:
+    """Report the local data egress policy; this endpoint inspects no user content."""
+    return {
+        "demo_mode": settings.demo_mode,
+        "live_model_data_sharing_enabled": settings.allow_live_model_data_sharing,
+        "sensitive_categories_blocked_in_live_mode": [
+            "personal_data",
+            "credentials",
+            "financial_identifiers",
+        ],
+        "redaction_categories_in_demo_mode": [
+            "email",
+            "Vietnamese_phone",
+            "identity_number",
+            "bank_account",
+            "payment_card",
+            "bearer_or_api_credential",
+        ],
+        "redaction_is_best_effort": True,
+        "full_dlp_protection": False,
+        "note": (
+            "This pattern-based detector is not a complete data-loss-prevention system. "
+            "Do not submit names, customer records, raw seller exports, banking data, secrets, "
+            "or other confidential information. Live provider calls remain blocked until the "
+            "operator explicitly enables ALLOW_LIVE_MODEL_DATA_SHARING."
         ),
     }
 
@@ -242,6 +275,26 @@ async def review_opportunity(request: ReviewRequest) -> dict[str, Any]:
     await review_semaphore.acquire()
     try:
         return await orchestrator.review_opportunity(request.objective, request.constraints)
+    except LiveModelDataSharingDisabled as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": exc.code,
+                "message": "Live model data sharing is disabled by operator policy.",
+            },
+        ) from exc
+    except SensitiveDataDetected as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": exc.code,
+                "categories": list(exc.categories),
+                "message": (
+                    "Detected personal, credential, or financial identifiers must be removed "
+                    "before a live model review can proceed."
+                ),
+            },
+        ) from exc
     except Exception as exc:
         logger.error("Opportunity review failed; error_type=%s", type(exc).__name__)
         raise HTTPException(
