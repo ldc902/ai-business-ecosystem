@@ -347,3 +347,64 @@ def test_identity_and_security_actions_cannot_be_granted_to_worker(tmp_path):
         make_grant(ledger, action_class=ActionClass.IDENTITY_OR_LEGAL)
     with pytest.raises(ApprovalError):
         make_grant(ledger, action_class=ActionClass.SECURITY_SENSITIVE)
+
+
+
+def test_existing_unfinished_reservation_cannot_resume_after_revoke(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    grant = make_grant(
+        ledger,
+        payload={"body": "Revoke before execution"},
+        max_uses=2,
+    )
+    held = reserve(
+        ledger,
+        grant,
+        key="resume:after-revoke",
+        payload={"body": "Revoke before execution"},
+    )
+    assert held.status == "reserved"
+    assert ledger.revoke_approval(grant.approval_id, revoked_by="owner", now=NOW)
+
+    with pytest.raises(ApprovalExpired):
+        reserve(
+            ledger,
+            grant,
+            key="resume:after-revoke",
+            payload={"body": "Revoke before execution"},
+        )
+
+
+def test_existing_unfinished_reservation_cannot_resume_after_expiry(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    grant = make_grant(
+        ledger,
+        payload={"body": "Expires before execution"},
+        expiry=NOW + timedelta(seconds=5),
+    )
+    held = reserve(
+        ledger,
+        grant,
+        key="resume:after-expiry",
+        payload={"body": "Expires before execution"},
+    )
+    assert held.status == "reserved"
+
+    with pytest.raises(ApprovalExpired):
+        ledger.reserve(
+            approval_id=grant.approval_id,
+            idempotency_key="resume:after-expiry",
+            action="publish_post",
+            target="https://example.com/channel/123",
+            request_hash=request_fingerprint({"body": "Expires before execution"}),
+            actor="worker",
+            now=NOW + timedelta(seconds=6),
+        )
+
+
+def test_approval_target_rejects_embedded_credentials_and_http(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    with pytest.raises(ValueError):
+        make_grant(ledger, target="https://user:pass@example.com/private")
+    with pytest.raises(ValueError):
+        make_grant(ledger, target="http://example.com/unsafe")
