@@ -224,3 +224,51 @@ def test_concurrent_workers_cannot_claim_the_same_item(tmp_path):
     assert len(successful_claims) == 1
     assert successful_claims[0].id == created.id
     assert successful_claims[0].attempts == 1
+
+
+
+def test_renew_lease_extends_only_current_unexpired_lease(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    created = queue.enqueue(
+        "market_scan",
+        {},
+        idempotency_key="queue:renew-lease",
+    )
+    claimed = queue.claim_next("worker-a", lease_seconds=10, now=instant())
+    assert claimed is not None and claimed.id == created.id
+    original_expiry = claimed.lease_expires_at
+
+    renewed = queue.renew_lease(
+        created.id,
+        "worker-a",
+        lease_seconds=10,
+        now=instant() + timedelta(seconds=2),
+    )
+    assert renewed.lease_expires_at > original_expiry
+
+    with pytest.raises(LeaseOwnershipError):
+        queue.renew_lease(
+            created.id,
+            "worker-b",
+            lease_seconds=10,
+            now=instant() + timedelta(seconds=3),
+        )
+
+
+def test_expired_worker_cannot_renew_lease(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    created = queue.enqueue(
+        "market_scan",
+        {},
+        idempotency_key="queue:expired-renew",
+    )
+    claimed = queue.claim_next("worker-a", lease_seconds=5, now=instant())
+    assert claimed is not None
+
+    with pytest.raises(LeaseOwnershipError):
+        queue.renew_lease(
+            created.id,
+            "worker-a",
+            lease_seconds=5,
+            now=instant() + timedelta(seconds=6),
+        )
