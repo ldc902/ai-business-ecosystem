@@ -237,7 +237,7 @@ def test_demo_mode_simulates_council_without_network_and_marks_it_as_demo(tmp_pa
 
     result = asyncio.run(
         orchestrator.review_opportunity(
-            "Explore one low-cost software business idea.",
+            "Explore one low-cost software business idea for seller@example.com.",
             [],
         )
     )
@@ -247,6 +247,113 @@ def test_demo_mode_simulates_council_without_network_and_marks_it_as_demo(tmp_pa
     assert result["collaboration"]["distinct_provider_researcher_used"] is False
     assert all(item["demo"] is True for item in result["agents"].values())
     assert result["agents"]["research_secondary"]["provider"] == "groq"
+    assert result["data_safety"]["demo_mode"] is True
+    assert "personal_data" in result["data_safety"]["categories"]
+    assert "seller@example.com" not in str(result)
+    saved = store.get_task(result["task_id"])
+    assert saved is not None
+    assert "seller@example.com" not in str(saved["input"])
+    assert "[REDACTED_EMAIL]" in saved["input"]["objective"]
+
+
+def test_live_model_sharing_disabled_refuses_before_creating_a_task(tmp_path):
+    from ai_company.data_safety import LiveModelDataSharingDisabled
+
+    settings = _live_settings(
+        tmp_path,
+        allow_live_model_data_sharing=False,
+    )
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway()
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    with pytest.raises(LiveModelDataSharingDisabled):
+        asyncio.run(
+            orchestrator.review_opportunity(
+                "Validate a narrow software product without sharing task data externally.",
+                [],
+            )
+        )
+
+    with store._connect() as conn:
+        task_count = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+    assert task_count == 0
+    assert gateway.calls == []
+
+
+def test_live_sensitive_input_is_blocked_before_task_persistence_or_provider_calls(tmp_path):
+    from ai_company.data_safety import SensitiveDataDetected
+
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway()
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    email = "private-seller@example.com"
+
+    with pytest.raises(SensitiveDataDetected) as caught:
+        asyncio.run(
+            orchestrator.review_opportunity(
+                f"Validate a seller workflow. Contact: {email}",
+                [],
+            )
+        )
+
+    assert "personal_data" in caught.value.categories
+    assert email not in str(caught.value)
+    with store._connect() as conn:
+        task_count = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+    assert task_count == 0
+    assert gateway.calls == []
+
+
+def test_sensitive_secondary_model_output_is_not_forwarded_or_persisted(tmp_path):
+    from ai_company.data_safety import SensitiveDataDetected
+
+    class SensitiveOutputGateway(FakeCouncilGateway):
+        async def complete(self, provider_name, role, system_prompt, user_prompt, max_output_tokens):
+            if role == "research":
+                self.calls.append({"provider": provider_name, "role": role, "user_prompt": user_prompt})
+                return ModelResult(
+                    text="The seller contact is generated-contact@example.com.",
+                    provider=provider_name,
+                    model=f"{provider_name}-test-model",
+                    demo=False,
+                )
+            return await super().complete(
+                provider_name,
+                role,
+                system_prompt,
+                user_prompt,
+                max_output_tokens,
+            )
+
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = SensitiveOutputGateway()
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    with pytest.raises(SensitiveDataDetected) as caught:
+        asyncio.run(
+            orchestrator.review_opportunity(
+                "Validate a narrow accounting workflow for online merchants.",
+                [],
+            )
+        )
+
+    assert "personal_data" in caught.value.categories
+    assert "research_secondary" not in {
+        call["role"] for call in gateway.calls
+        if call["role"] in {"critic", "executive"}
+    }
+    assert not any(call["role"] == "critic" for call in gateway.calls)
+    with store._connect() as conn:
+        row = conn.execute(
+            "SELECT status, input_json, result_json, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+    assert row["status"] == "failed"
+    assert row["error_text"] == "SensitiveDataDetected"
+    assert "generated-contact@example.com" not in str(dict(row))
+    assert row["result_json"] is None
 
 
 def test_required_provider_failure_fails_the_review_without_leaking_error_text(tmp_path):
