@@ -211,6 +211,7 @@ class WorkQueue:
         worker_id: str,
         *,
         lease_seconds: int = 60,
+        task_types: tuple[str, ...] | list[str] | None = None,
         now: datetime | None = None,
     ) -> WorkItem | None:
         if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
@@ -219,6 +220,17 @@ class WorkQueue:
             raise ValueError("lease_seconds must be an integer.")
         if not 1 <= lease_seconds <= 3600:
             raise ValueError("lease_seconds must be between 1 and 3600.")
+        allowed_types: tuple[str, ...] | None = None
+        if task_types is not None:
+            if isinstance(task_types, (str, bytes)):
+                raise ValueError("task_types must be a sequence of task type identifiers.")
+            allowed_types = tuple(dict.fromkeys(task_types))
+            if len(allowed_types) > 500:
+                raise ValueError("At most 500 task types may be selected per claim.")
+            if any(not isinstance(name, str) or not _TASK_TYPE.fullmatch(name) for name in allowed_types):
+                raise ValueError("task_types contains an invalid task type.")
+            if not allowed_types:
+                return None
         instant = now or datetime.now(timezone.utc)
         current = _timestamp(instant)
         expires = _timestamp(instant + timedelta(seconds=lease_seconds))
@@ -235,19 +247,21 @@ class WorkQueue:
                 """,
                 (current, current),
             )
-            row = conn.execute(
-                """
+            query = """
                 SELECT * FROM work_items
                 WHERE attempts < max_attempts
                   AND (
                     (status='pending' AND available_at<=?)
                     OR (status='running' AND lease_expires_at<=?)
                   )
-                ORDER BY available_at, created_at, id
-                LIMIT 1
-                """,
-                (current, current),
-            ).fetchone()
+            """
+            params: tuple[Any, ...] = (current, current)
+            if allowed_types is not None:
+                placeholders = ",".join("?" for _ in allowed_types)
+                query += f" AND task_type IN ({placeholders})"
+                params += allowed_types
+            query += " ORDER BY available_at, created_at, id LIMIT 1"
+            row = conn.execute(query, params).fetchone()
             if row is None:
                 conn.commit()
                 return None
@@ -421,6 +435,38 @@ class WorkQueue:
                 (current, work_id),
             )
             return cursor.rowcount == 1
+
+    def status_counts(self) -> dict[str, int]:
+        """Return an aggregate count for each queue state without loading task payloads."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT status, COUNT(*) AS total FROM work_items GROUP BY status"
+            ).fetchall()
+        counts = {
+            "pending": 0,
+            "running": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+        }
+        for row in rows:
+            counts[row["status"]] = int(row["total"])
+        return counts
+
+    def last_updated_at(self, status: str | None = None) -> str | None:
+        """Return the latest task state-change timestamp, without exposing payloads."""
+        valid = {"pending", "running", "succeeded", "failed", "cancelled"}
+        if status is not None and status not in valid:
+            raise ValueError("status is not a recognized queue state.")
+        with closing(self._connect()) as conn:
+            if status is None:
+                row = conn.execute("SELECT MAX(updated_at) AS timestamp FROM work_items").fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT MAX(updated_at) AS timestamp FROM work_items WHERE status=?",
+                    (status,),
+                ).fetchone()
+        return row["timestamp"] if row is not None else None
 
     def get(self, work_id: str) -> WorkItem | None:
         with closing(self._connect()) as conn:
