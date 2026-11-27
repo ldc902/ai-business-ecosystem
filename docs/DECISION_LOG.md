@@ -168,3 +168,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** A multi-provider council intentionally sends task objectives and prior model outputs to more than one third-party API. The data owner must be made aware of that flow, and easily detectable secrets/personal identifiers should not be forwarded accidentally.
 
 **Guardrail:** The scanner is a limited pattern screen, not a complete PII classifier; absence of a match is not proof that data is safe. The public-business-information classification is a caller attestation, not independent validation. Do not send raw seller exports, buyer records, banking details, credentials, OTPs or confidential material. Demo mode remains no-network and also screens common patterns before local SQLite persistence. No provider credentials or billing limits are configured by this stage. Formal privacy/legal, provider-retention and data-subject-rights review remains required before any personal data processing.
+
+
+## ADR-025 — Harden common provider-data patterns without weakening request-level consent
+
+**Decision:** Extend the existing Stage 04L privacy scanner to recognize provider-prefixed credential assignments, Vietnamese bank-account labels and Luhn-valid payment-card candidates. Expose a protected `GET /v1/data-policy` route that reports the live-review classification/consent requirements and scanner limitations without inspecting request content or contacting provider APIs.
+
+**Reason:** Provider integrations commonly use environment-prefixed names (for example, provider API keys), and the first pattern scanner did not cover common Vietnamese bank labels or payment-card numbers. Operators also need a clear way to inspect the current policy without sending a test request to a model provider.
+
+**Guardrail:** Stage 04M does not add an alternate global live-sharing switch. Live review remains gated by both `data_scope=public_business_information` and strict boolean `provider_sharing_consent=true`. Screening is best-effort and cannot prove text is non-sensitive. The status route makes no provider request. Demo mode remains the no-network default; no provider credentials or billing limits are provisioned.
