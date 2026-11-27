@@ -68,13 +68,15 @@ The system is not yet an unattended business. The current repository contains:
 - A production verifier that passed against the live site.
 - A bounded SQLite queue, allowlisted async worker library, supervised local service CLI, and durable interval scheduler. Stage 04E integrates a 15-minute internal health-report schedule with atomic queue insertion, idempotency, missed-run coalescing, and concurrent-poller protection. The CLI is not deployed or running as a service; no external supervisor or source-backed business task is active.
 - A scoped approval and VND-only budget ledger with separate owner-admin and worker-executor capabilities. Stage 04F adds a separate owner-authenticated REST control plane using `OWNER_ADMIN_API_KEY` and a server-configured approver identity. The key is unset and must not be shared with workers; no approval or budget limit is configured and no external action executor is connected.
+- Stage 04G adds a tested exact-host, HTTPS-only public-source fetcher and durable evidence store with source URL, UTC retrieval time, raw-content SHA-256, and an explicit untrusted-data label. It is a library only: no worker task, source catalog, LLM evidence context, or recurring research schedule is enabled.
 
 Outstanding prerequisites:
 - Ten actual seller interviews, three consented and sanitized real-export validations, and two concrete paid-pilot commitments.
 - An approved always-on worker/scheduler deployment with durable storage, an external supervisor, recovery monitoring, and alert delivery. The scheduler is implemented, but its process is not running.
 - Real provider credentials and provider-side spending limits, configured by the account owner in a secret manager.
 - Configure and securely expose the owner control plane only after secret-store/TLS review; its key must stay separate from worker processes.
-- Registered read-only research connectors, then approved write tools with scoped grants.
+- Integrate the Stage 04G evidence library into an allowlisted read-only research handler and claim-provenance ledger; review source catalog and per-host rate limits before enabling it.
+- Approved write tools remain disabled until scoped grants, destination idempotency, and reconciliation are independently reviewed.
 - Independent privacy, security, and legal review before processing personal data or launching hosted seller-data services.
 
 Until those prerequisites pass, the system may autonomously prepare local artifacts and run deterministic tests, but must not claim it can operate continuously after this chat ends.

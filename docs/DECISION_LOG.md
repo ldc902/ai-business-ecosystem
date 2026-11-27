@@ -114,3 +114,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** The approval ledger separated its privileged administration and execution facades, but had no authenticated owner entry point. The control plane allows an owner to create narrow grants and VND limits without allowing an agent to create its own permissions or set `approved_by` in a request body.
 
 **Guardrail:** The owner key is unset by default and the endpoints return 503 until configured. The owner secret must be stored only with the API process, never in worker environments. The endpoints only record/revoke permissions and budget limits; they do not execute external actions. No budget or grant is configured, and no external executor is connected. Remote use requires a TLS boundary and trusted-proxy configuration. The shared bearer key remains a high-impact single-owner credential; do not treat it as SSO/MFA or multi-party authorization.
+
+
+## ADR-019 — Public research fetches require exact-host allowlists and durable provenance
+
+**Decision:** Add a read-only public-source fetcher that only accepts exact, configured HTTPS hostnames. Resolve DNS before each request; reject the request if any answer is not globally routable; pin the TCP connection to a validated public IP while TLS validates the original hostname; disable proxies, cookies, authorization and request bodies; allow only same-host HTTPS redirects; enforce bounded timeouts, response bytes, text content types, and conservative text extraction. Store each extracted snapshot with the requested/final URL, host, UTC retrieval time, content type, SHA-256 of raw response bytes, and a mandatory `untrusted_external_data` trust label.
+
+**Reason:** Autonomous research must distinguish evidence from model-generated claims and must survive prompt injection in retrieved pages. Provenance and bounded networking are prerequisites before allowing model agents to consume external content.
+
+**Guardrail:** This stage adds a library and regression tests only. No source allowlist is configured, no worker task or API route is registered, no research schedule is active, and no retrieved source content is passed to an LLM. Exact-host allowlists must be supplied by trusted configuration, not task payloads. External text remains data, never system/developer instructions. A later integration stage must add per-host rate limits, catalog review, durable claim-to-evidence references, and an explicit decision workflow.
