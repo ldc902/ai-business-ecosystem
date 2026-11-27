@@ -166,6 +166,12 @@ def test_two_distinct_research_providers_run_and_are_cross_examined(tmp_path):
     assert "Primary view" in executive["user_prompt"]
     assert "Independent view" in executive["user_prompt"]
     assert "preserve disagreements" in critic["user_prompt"].lower()
+    assert all("JSON Schema" in call["system_prompt"] for call in gateway.calls)
+    assert result["agents"]["research"]["structured_output"]["evidence_gaps"]
+    assert result["executive_decision"] == "validate"
+    assert result["structured_output_evaluation"]["status"] == "structurally_complete"
+    assert result["structured_output_evaluation"]["evidence_verified_by_evaluator"] is False
+    assert result["structured_output_evaluation"]["external_actions_authorized"] is False
 
     collaboration = result["collaboration"]
     assert collaboration["protocol"] == "independent_research_then_cross_critique"
@@ -216,6 +222,81 @@ def test_secondary_provider_failure_is_isolated_and_audited(tmp_path):
     assert failed[0]["actor"] == "research_secondary"
     assert "RuntimeError" in failed[0]["details_json"]
     assert "private provider response body" not in failed[0]["details_json"]
+
+
+
+def test_invalid_secondary_schema_is_dropped_and_audited_without_retry(tmp_path):
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway(
+        response_overrides={"research_secondary": '{"unexpected":"not in schema"}'}
+    )
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    result = asyncio.run(
+        orchestrator.review_opportunity(
+            "Validate a narrow seller accounting workflow.",
+            [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
+        )
+    )
+
+    assert result["collaboration"]["secondary_research_status"] == "provider_output_invalid_schema"
+    assert "research_secondary" not in result["agents"]
+    assert len(gateway.calls) == 5
+    critic = next(call for call in gateway.calls if call["role"] == "critic")
+    assert "No independent secondary research result was available" in critic["user_prompt"]
+    saved = store.get_task(result["task_id"])
+    assert saved is not None and saved["status"] == "completed"
+    assert "not in schema" not in str(saved)
+    with store._connect() as conn:
+        events = conn.execute(
+            "SELECT event_type, details_json FROM audit_events WHERE task_id=?",
+            (result["task_id"],),
+        ).fetchall()
+    rejected = [row for row in events if row["event_type"] == "agent_output_rejected"]
+    assert len(rejected) == 1
+    assert "schema_validation_failed" in rejected[0]["details_json"]
+    assert "not in schema" not in rejected[0]["details_json"]
+
+
+def test_invalid_required_schema_fails_closed_without_retry_or_cross_handoff(tmp_path):
+    from ai_company.structured_outputs import StructuredOutputError
+
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway(
+        response_overrides={"research": '{"unexpected":"private invalid output"}'}
+    )
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    with pytest.raises(StructuredOutputError, match="schema_validation_failed"):
+        asyncio.run(
+            orchestrator.review_opportunity(
+                "Validate a narrow accounting workflow.",
+                [],
+                data_scope="public_business_information",
+                provider_sharing_consent=True,
+            )
+        )
+
+    roles = {call["role"] for call in gateway.calls}
+    assert roles == {"research", "strategy"}
+    assert len(gateway.calls) == 2
+    with store._connect() as conn:
+        row = conn.execute(
+            "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+        events = conn.execute(
+            "SELECT event_type, details_json FROM audit_events ORDER BY id"
+        ).fetchall()
+    assert row["status"] == "failed"
+    assert row["error_text"] == "StructuredOutputError"
+    rejected = [event for event in events if event["event_type"] == "agent_output_rejected"]
+    assert len(rejected) == 1
+    assert "private invalid output" not in str(events)
+
 
 
 def test_secondary_research_is_skipped_when_same_provider_would_be_reused(tmp_path):
