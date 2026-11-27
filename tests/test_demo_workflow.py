@@ -24,8 +24,14 @@ def test_demo_workflow_persists_a_completed_task(tmp_path):
     assert saved is not None
     assert saved["status"] == "completed"
     assert saved["result"]["task_id"] == result["task_id"]
-    assert set(result["agents"]) == {"research", "strategy", "critic", "executive"}
+    assert set(result["agents"]) == {
+        "research", "research_secondary", "strategy", "critic", "executive"
+    }
     assert all(agent["demo"] is True for agent in result["agents"].values())
+    assert result["collaboration"]["demo_mode"] is True
+    assert result["collaboration"]["independent_live_researcher_used"] is False
+    assert result["collaboration"]["secondary_research_status"] == "completed"
+    assert result["collaboration"]["agreement_is_evidence"] is False
 
 
 def test_demo_mode_does_not_require_provider_credentials(tmp_path):
