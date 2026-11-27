@@ -40,6 +40,12 @@ def test_allowlist_accepts_https_subdomain_and_rejects_other_domains():
     assert host == "docs.python.org"
     assert path == "/3/library/index.html"
 
+    encoded, _host, encoded_path = service._validate_url(
+        "https://docs.python.org/café"
+    )
+    assert encoded == "https://docs.python.org/caf%C3%A9"
+    assert encoded_path == "/caf%C3%A9"
+
     with pytest.raises(ResearchFetchError) as error:
         service._validate_url("https://example.org/article")
     assert error.value.error_code == "domain_not_allowlisted"
