@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "period_start": "2026-10-01",
+  "period_end": "2026-10-31",
+  "currency": "VND",
+  "reference_method": "spreadsheet_independent_sum",
+  "reference_checked_at": "2026-11-28T10:00:00+07:00",
+  "reviewer_code": "QA-LOCAL",
+  "reference_totals": {
+    "actual_settlement_amount": "135000",
+    "reported_revenue": "150000",
+    "reported_fees_signed": "15000"
+  }
+}

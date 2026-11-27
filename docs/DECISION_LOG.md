@@ -239,3 +239,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** The JSON report is useful for automation but not an adequate seller handoff. A consistent, readable Markdown draft makes a small paid pilot easier to operate without introducing hosted infrastructure or external delivery.
 
 **Guardrail:** The Markdown is not a signed or approved report. It must not be sent to a seller as reviewed until an operator checks the original export, fee explanations and exceptions and records reviewer/date/findings separately. The renderer emits no raw order IDs and performs no network, provider, or database action. No upload portal, automatic report delivery, payment collection, or revenue is enabled by this decision.
+
+
+## ADR-033 — Independent aggregate references are explicit and unsigned
+
+**Decision:** Add an offline validation record that compares the analyzer's three aggregate totals (actual settlement, reported revenue, and signed reported fees) with manually entered values obtained independently from a Seller Center summary, an independent spreadsheet sum, or a second operator. Require a bounded schema containing a currency, a stated date period, an offset-aware check timestamp, a non-identifying reviewer code, and decimal strings. Fingerprint the exact source export with SHA-256 and produce a structured comparison with exact Decimal deltas.
+
+**Reason:** The analyzer's synthetic tests demonstrate internal arithmetic behavior, but they do not establish that the parser agrees with a real Seller Center file. Comparing against a separately derived reference is a repeatable, local quality gate that can identify aggregation defects before a report is handed to a seller.
+
+**Guardrail:** The reference values are operator-entered and are not fetched or independently authenticated by the software. A match means only that the three entered aggregate values equal the analyzer's aggregates; it does not verify row-by-row coverage, column mapping, fee policy, seller entitlement, or platform correctness. A mismatch is only a review flag. The record is never signed automatically: report review remains pending and the human conclusion remains not_recorded. Only aggregate values, a reviewer code, period metadata and the source-file digest enter the record; raw order IDs and buyer or bank details remain prohibited. The workflow is local-only and adds no provider call, upload endpoint, outreach, payment, external write, or financial executor. No real seller export is validated by implementing this feature.

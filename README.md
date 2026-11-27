@@ -38,7 +38,10 @@ Install and run:
 python -m pip install -e ".[dev]"
 ai-ecosystem-reconcile examples/tiktok_settlement_synthetic.csv --currency VND
 ai-ecosystem-reconcile examples/tiktok_settlement_synthetic.csv --currency VND --format markdown --output review-draft.md
+ai-ecosystem-reconcile finance-settled.csv --reference-summary seller-center-reference.json --output validation-record.json
 ```
+
+To independently compare the three aggregate totals, complete the synthetic schema example in `docs/templates/settlement_reference_summary.example.json` with reference values checked separately from the CLI result, then use `--reference-summary`. The resulting JSON record fingerprints the exact source export with SHA-256 and always leaves human report approval pending. It checks aggregate arithmetic only; it does not validate transaction-level fees, prove row completeness, or determine underpayment. See `docs/STAGE_04U_AGGREGATE_VALIDATION_VI.md`.
 
 The example is synthetic. JSON remains the default. Use `--format markdown --output review-draft.md` to create a Vietnamese operator-review draft; it always states that human review is pending and must not be delivered as reviewed before a person checks it. Use `--force` only when intentionally replacing an existing report. For XLSX exports, use Seller Center Finance / Settled, not buyer order/shipping exports. Check the report's warnings and verify fee arithmetic against Seller Center's Fees Explanation tab. A real Seller Center workbook has not yet been validated against the parser. Do not market this as a fee audit or claim that it finds missing payouts. The internal one-off paid-pilot hypothesis and exact exclusions are in `docs/PAID_PILOT_BRIEF_VI.md`; permission-first seller messages are in `docs/SELLER_FIRST_OUTREACH_SCRIPTS_VI.md`.
 
