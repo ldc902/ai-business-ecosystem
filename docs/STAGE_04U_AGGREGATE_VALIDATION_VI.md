@@ -34,7 +34,7 @@ Các trường đầu vào được giới hạn chính xác theo schema phiên 
 | currency | Mã ba chữ cái viết hoa, ví dụ VND |
 | reference_method | seller_center_displayed_summary, spreadsheet_independent_sum hoặc second_operator_independent_sum |
 | reference_checked_at | Thời điểm ISO 8601 bắt buộc có múi giờ |
-| reviewer_code | Mã nội bộ không định danh, 2–32 ký tự chữ/số/_/- |
+| reviewer_code | Mã bí danh không tiết lộ danh tính, 2–32 ký tự chữ/số/_/-; không nhập tên, email, số điện thoại, tên tài khoản hoặc mã định danh thật |
 | reference_totals | Ba số tiền dạng chuỗi thập phân: quyết toán thực tế, doanh thu báo cáo và phí báo cáo giữ nguyên dấu |
 
 Xem tệp mẫu đi kèm để biết định dạng hoàn chỉnh. Các số liệu trong tệp mẫu chỉ là dữ liệu giả lập.
@@ -44,7 +44,7 @@ Xem tệp mẫu đi kèm để biết định dạng hoàn chỉnh. Các số li
 Với từng chỉ tiêu:
 
 $$
-\\Delta = \\text{tổng do CLI tính} - \\text{tổng tham chiếu độc lập}
+\Delta = \text{tổng do CLI tính} - \text{tổng tham chiếu độc lập}
 $$
 
 - match: hai tổng số bằng nhau chính xác theo số thập phân.
