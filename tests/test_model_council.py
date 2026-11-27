@@ -90,6 +90,8 @@ def test_two_distinct_research_providers_run_and_are_cross_examined(tmp_path):
         orchestrator.review_opportunity(
             "Validate whether Vietnam online sellers will pay for settlement reconciliation.",
             ["Do not access seller accounts", "Do not spend money"],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
         )
     )
 
@@ -136,6 +138,8 @@ def test_secondary_provider_failure_is_isolated_and_audited(tmp_path):
         orchestrator.review_opportunity(
             "Test demand for a small accounting automation service.",
             [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
         )
     )
 
@@ -169,6 +173,8 @@ def test_secondary_research_is_skipped_when_same_provider_would_be_reused(tmp_pa
         orchestrator.review_opportunity(
             "Validate a narrow seller accounting workflow.",
             [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
         )
     )
 
@@ -195,6 +201,8 @@ def test_secondary_research_is_skipped_when_provider_credentials_are_missing(tmp
         orchestrator.review_opportunity(
             "Validate a customer-support software idea.",
             [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
         )
     )
 
@@ -212,6 +220,8 @@ def test_secondary_research_respects_four_call_budget_cap(tmp_path):
         orchestrator.review_opportunity(
             "Validate a narrow online seller reconciliation product.",
             [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
         )
     )
 
@@ -238,6 +248,8 @@ def test_demo_mode_simulates_council_without_network_and_marks_it_as_demo(tmp_pa
         orchestrator.review_opportunity(
             "Explore one low-cost software business idea.",
             [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
         )
     )
 
@@ -259,6 +271,8 @@ def test_required_provider_failure_fails_the_review_without_leaking_error_text(t
             orchestrator.review_opportunity(
                 "Validate demand for a bookkeeping automation service.",
                 [],
+                data_scope="public_business_information",
+                provider_sharing_consent=True,
             )
         )
     except RuntimeError as exc:
