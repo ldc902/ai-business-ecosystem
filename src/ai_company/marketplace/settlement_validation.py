@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 from collections.abc import Mapping
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -118,7 +117,8 @@ def _aware_timestamp(value: Any) -> str:
 def _validate_reference(reference: Mapping[str, Any]) -> dict[str, Any]:
     if set(reference) != _REFERENCE_KEYS:
         raise SettlementValidationError("Reference summary fields do not match schema version 1.")
-    if reference.get("schema_version") != 1 or isinstance(reference.get("schema_version"), bool):
+    version = reference.get("schema_version")
+    if isinstance(version, bool) or not isinstance(version, int) or version != 1:
         raise SettlementValidationError("Unsupported reference summary schema version.")
 
     start = _iso_date(reference.get("period_start"), "period_start")
@@ -131,7 +131,7 @@ def _validate_reference(reference: Mapping[str, Any]) -> dict[str, Any]:
         raise SettlementValidationError("currency must be a three-letter uppercase code.")
 
     method = reference.get("reference_method")
-    if method not in _REFERENCE_METHODS:
+    if not isinstance(method, str) or method not in _REFERENCE_METHODS:
         raise SettlementValidationError("reference_method is not supported.")
 
     reviewer_code = reference.get("reviewer_code")
