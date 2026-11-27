@@ -129,8 +129,8 @@ class OwnerApprovalGrantRequest(BaseModel):
     request_payload: dict[str, Any] = Field(default_factory=dict)
     expires_at: datetime
     approval_reference: str = Field(min_length=1, max_length=256)
-    max_uses: int = Field(default=1, ge=1, le=10)
-    max_amount_minor: int | None = Field(default=None, gt=0)
+    max_uses: int = Field(default=1, ge=1, le=10, strict=True)
+    max_amount_minor: int | None = Field(default=None, gt=0, strict=True)
     currency: Literal["VND"] | None = None
 
     @field_validator("expires_at")
@@ -146,7 +146,7 @@ class OwnerBudgetLimitRequest(BaseModel):
 
     period: Literal["daily", "monthly"]
     currency: Literal["VND"] = "VND"
-    limit_minor: int = Field(ge=0)
+    limit_minor: int = Field(ge=0, strict=True)
 
 
 @app.get("/health")
