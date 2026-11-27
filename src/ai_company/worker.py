@@ -133,7 +133,11 @@ class QueueWorker:
 
     async def run_once(self) -> WorkItem | None:
         """Claim and process one task; return None when no task is ready."""
-        item = self.queue.claim_next(self.worker_id, lease_seconds=self.lease_seconds)
+        item = self.queue.claim_next(
+            self.worker_id,
+            lease_seconds=self.lease_seconds,
+            task_types=self.registry.task_types,
+        )
         if item is None:
             return None
 

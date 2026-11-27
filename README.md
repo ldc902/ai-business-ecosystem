@@ -7,14 +7,14 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 - Configurable OpenAI, DeepSeek, and Groq API routing.
 - Parallel research and strategy, followed by critique and executive synthesis.
 - SQLite task history and audit events.
-- A bounded SQLite work queue with idempotency, atomic claims, lease expiry/renewal, retry limits, and stale-worker fencing.
-- An allowlisted async worker library with bounded task timeouts and sanitized failures (not deployed or running as a service).
+- A bounded SQLite work queue with idempotency, atomic claims, allowlist-filtered claims, lease expiry/renewal, retry limits, and stale-worker fencing.
+- An allowlisted async worker library and a supervised local service CLI with bounded task timeouts, graceful signal shutdown, and structured aggregate health output (not deployed or running as a service).
 - Scoped-approval and VND-only budget-reservation primitives with separate owner-admin and worker-executor interfaces (not authenticated or connected to external actions).
 - Default-deny governance and bearer-key API protection.
 - Demo mode that never contacts providers, bounded provider timeouts, disabled automatic retries, Dockerfile, GitHub Actions CI, and Railway Infrastructure as Code.
 
 ## Limitations
-The system is not yet an unattended business: the queue, worker, and approval ledger are libraries only; no worker process, scheduler, supervisor, source-backed research connector, or recurring job is deployed or running. The approval ledger does not authenticate a human, no budget is configured, and no external action executor is connected. No autonomous account creation, publishing, email sending, purchases, money movement, or banking access is enabled. Demo results are illustrative, not market evidence. Revenue is not guaranteed. Spending must follow customer validation.
+The system is not yet an unattended business: the queue, worker, and supervised service CLI are implemented, but no worker process, scheduler, external process supervisor, source-backed research connector, or recurring job is deployed or running. The approval ledger does not authenticate a human, no budget is configured, and no external action executor is connected. No autonomous account creation, publishing, email sending, purchases, money movement, or banking access is enabled. Demo results are illustrative, not market evidence. Revenue is not guaranteed. Spending must follow customer validation.
 
 ## Run locally
 Use Python 3.11 or 3.12. Create a virtual environment, install development dependencies with `python -m pip install -e ".[dev]"`, copy `.env.example` to `.env`, keep DEMO_MODE=true, and run `uvicorn ai_company.api:app --reload` from the project root. Open http://127.0.0.1:8000/docs.
