@@ -141,6 +141,7 @@ def test_idempotency_blocks_replay_of_an_outstanding_side_effect(tmp_path):
     restored = ledger.get_reservation(first.reservation_id)
     assert restored is not None
     assert restored.status == "reserved"
+    assert executor.get_reservation_by_key("idempotent:1").reservation_id == first.reservation_id
     assert ledger.get_approval(grant.approval_id).use_count == 1
 
     with pytest.raises(ReservationConflict):
@@ -276,6 +277,9 @@ def test_budget_reservation_is_settled_only_at_or_below_reserved_amount(tmp_path
         now=NOW + timedelta(seconds=2),
     )
     assert repeated.status == "committed"
+    committed_by_key = executor.get_reservation_by_key("settle:1")
+    assert committed_by_key is not None
+    assert committed_by_key.status == "committed"
     with pytest.raises(ReservationConflict, match="already committed"):
         reserve(
             executor,
