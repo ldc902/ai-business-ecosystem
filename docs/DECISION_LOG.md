@@ -78,3 +78,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** Prompt text and booleans are not authorization. An agent must not be able to alter an approved message, destination, or purchase plan, nor submit work after expiry/revocation, or exceed a configured spending ceiling. Reservation retries must never be interpreted as permission to repeat an external side effect.
 
 **Guardrail:** The ledger does not authenticate a human or execute actions. No owner-authenticated grant interface, external tool executor, budget configuration, or live approvals are enabled. Do not connect write-capable tools until the owner-authentication path, capability separation, destination idempotency, and reconciliation are implemented and reviewed.
+
+
+## ADR-015 — Supervised local worker process without automatic deployment
+
+**Decision:** Add a bounded local worker-service CLI with structured aggregate health output, one-shot mode, and graceful SIGINT/SIGTERM shutdown. Restrict claims to registered task types, including expired-lease terminalization. The service's only built-in handler produces an internal aggregate health report.
+
+**Reason:** The queue and async worker libraries need a concrete process lifecycle and operational signals before an external supervisor can run them reliably. Task allowlists must be enforced at the claim boundary, not only inside the handler, so an unrelated worker cannot consume unsupported tasks.
+
+**Guardrail:** The CLI is not deployed or started. No scheduler, process supervisor, database migration, network health port, external research connector, or external-action handler is added. SQLite remains single-node. External actions still require an authenticated owner approval interface and separately governed executor.
