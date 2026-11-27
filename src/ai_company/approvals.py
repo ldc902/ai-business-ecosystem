@@ -160,11 +160,11 @@ class ApprovalLedger:
     """SQLite ledger for exact-scope approvals and bounded spending reservations.
 
     SECURITY BOUNDARY:
-    - grant_approval(), revoke_approval(), and set_budget_limit() are privileged owner-side
-      operations. Do not expose them to agent tools, worker handlers, or ordinary API routes.
-    - Workers/executors should receive only the narrow reserve/settle capability they need.
-    - This module records an approval assertion; it does not authenticate the human who made it.
-      A separate owner-authenticated interface must call the privileged methods.
+    - This object is the persistence repository, not an execution capability. Never pass it
+      directly to an agent or worker.
+    - Owner-side code receives ApprovalAdmin; worker-side code receives ApprovalExecutor only.
+    - The repository records an approval assertion; it does not authenticate the human who
+      made it. A separate owner-authenticated interface must call ApprovalAdmin.
     - A reservation must be created immediately before an external side effect. Uncertain
       outcomes must not be released or repeated automatically.
     """
