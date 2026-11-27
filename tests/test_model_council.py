@@ -1,4 +1,5 @@
 import asyncio
+import json
 from dataclasses import replace
 
 import pytest
@@ -36,14 +37,61 @@ class FakeCouncilGateway:
         if role in self.fail_roles:
             raise RuntimeError("private provider response body and credential metadata")
         samples = {
-            "research": "Primary view: customer demand is unproven; interview sellers.",
-            "research_secondary": "Independent view: existing alternatives may already solve this pain.",
-            "strategy": "Test one narrow paid pilot before building a platform.",
-            "critic": "The evidence gap and acquisition cost could invalidate the proposal.",
-            "executive": "Decision: run a capped validation experiment; do not scale yet.",
+            "research": {
+                "customer_pain_hypotheses": ["Primary view: customer demand is unproven; interview sellers."],
+                "alternative_solutions": ["Existing spreadsheets", "Current accounting software"],
+                "buying_trigger_hypotheses": ["A reconciliation backlog may trigger evaluation."],
+                "pricing_hypotheses": ["Test a small fixed monthly price; willingness to pay is unknown."],
+                "risks": ["The pain may be infrequent."],
+                "evidence_gaps": ["No customer interviews or paid-pilot evidence."],
+                "falsification_tests": ["Interview sellers about their current reconciliation workflow."],
+            },
+            "research_secondary": {
+                "counterhypotheses": ["Independent view: existing alternatives may already solve this pain."],
+                "missing_segments": ["Seller size and order volume may change the workflow."],
+                "distribution_risks": ["Acquiring merchants may be expensive."],
+                "failure_modes": ["Data integrations may be fragile."],
+                "evidence_gaps": ["No independent customer behavior evidence."],
+                "falsification_tests": ["Ask sellers what existing tool they would replace."],
+            },
+            "strategy": {
+                "target_customer_hypothesis": "Small online sellers using manual settlement workflows.",
+                "job_to_be_done": "Explain how payouts relate to orders, fees and refunds.",
+                "value_proposition": "Reduce reconciliation time.",
+                "initial_offer": "A supervised review of one sanitized example.",
+                "pricing_hypothesis": "Test willingness to pay after measuring time saved.",
+                "acquisition_channel": "Seller communities and referrals.",
+                "validation_experiment": "Run interviews before a paid pilot.",
+                "estimated_test_budget_vnd": 0,
+                "success_metrics": ["Paid-pilot conversion", "Measured time saved"],
+                "kill_criteria": ["Stop if sellers do not show repeated pain."],
+            },
+            "critic": {
+                "agreements": ["A narrow validation experiment is reversible."],
+                "disagreements": ["Demand and pricing remain unproven."],
+                "unsupported_assumptions": ["Sellers will share usable exports."],
+                "risks": ["Privacy and format drift may increase costs."],
+                "falsifiable_tests": ["Observe the current workflow and time it."],
+                "kill_criteria": ["Stop if current tools already solve the problem."],
+            },
+            "executive": {
+                "decision": "validate",
+                "rationale": "Only a low-cost validation experiment is justified.",
+                "agreements": ["Start with one narrow customer segment."],
+                "disagreements": ["Urgency and willingness to pay are unresolved."],
+                "assumptions": ["Some sellers may have recurring reconciliation friction."],
+                "evidence_gaps": ["No interview or paid-pilot evidence."],
+                "next_actions": ["Interview sellers", "Test a paid pilot"],
+                "success_metrics": ["Paid-pilot conversion", "Gross margin"],
+                "kill_criteria": ["Stop if the problem is not frequent or costly."],
+                "estimated_test_budget_vnd": 0,
+            },
         }
         return ModelResult(
-            text=self.response_overrides.get(role, samples[role]),
+            text=self.response_overrides.get(
+                role,
+                json.dumps(samples[role], ensure_ascii=False, sort_keys=True),
+            ),
             provider=provider_name,
             model=f"{provider_name}-test-model",
             prompt_tokens=100,
