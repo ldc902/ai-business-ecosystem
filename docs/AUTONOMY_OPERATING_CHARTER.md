@@ -66,12 +66,12 @@ The system is not yet an unattended business. The current repository contains:
 - A local-only TikTok Shop settlement analyzer, still unvalidated against real seller exports.
 - A public static screening page at https://seller-screening-research.pages.dev. It does not send or persist form answers; a respondent must voluntarily copy and send their screening code.
 - A production verifier that passed against the live site.
-- A bounded SQLite queue and allowlisted async worker library. The worker can renew leases and process registered handlers with timeouts, but it is not deployed or running as a service and has no scheduler/supervisor.
+- A bounded SQLite queue, allowlisted async worker library, and supervised local service CLI. The CLI supports bounded worker loops, aggregate queue health, one-shot mode, and graceful SIGINT/SIGTERM shutdown. It is not deployed or running as a service and has no scheduler or external supervisor.
 - A scoped approval and VND-only budget ledger with separate owner-admin and worker-executor capabilities. It does not authenticate the human approver, no owner interface or budget limits are configured, and no external action executor is connected.
 
 Outstanding prerequisites:
 - Ten actual seller interviews, three consented and sanitized real-export validations, and two concrete paid-pilot commitments.
-- An always-on worker/scheduler deployment with durable storage and recovery monitoring.
+- An approved always-on worker/scheduler deployment with durable storage, an external supervisor, recovery monitoring, and alert delivery.
 - Real provider credentials and provider-side spending limits, configured by the account owner in a secret manager.
 - Registered read-only research connectors, then approved write tools with scoped grants.
 - Independent privacy, security, and legal review before processing personal data or launching hosted seller-data services.
