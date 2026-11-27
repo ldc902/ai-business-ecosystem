@@ -113,7 +113,7 @@ def validate_review_data_policy(
         raise TypeError("constraints must be a sequence of strings.")
     if not isinstance(demo_mode, bool):
         raise TypeError("demo_mode must be a boolean.")
-    if data_scope not in {
+    if not isinstance(data_scope, str) or data_scope not in {
         "unclassified",
         "public_business_information",
         "confidential",
