@@ -60,3 +60,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** The current request/response orchestrator cannot reliably survive process restarts or coordinate background tasks. A durable queue is a prerequisite for unattended execution. SQLite is acceptable for a single local process during bootstrap but is not a multi-replica queue; PostgreSQL and dedicated workers are required before horizontal scaling.
 
 **Guardrail:** Queueing work does not authorize its external side effects. External writes, spending, legal/identity operations, and access to private account data remain separately governed.
+
+
+## ADR-013 — Explicit allowlist for background task handlers
+
+**Decision:** Queue workers execute only async task handlers registered by application code under a validated task type. The worker enforces a maximum task duration, periodically renews the task lease, cancels work when lease ownership is lost, and stores only safe machine-readable error codes.
+
+**Reason:** A generic queue must never become an arbitrary code execution surface. Explicit registration and lease fencing make the executable surface reviewable and prevent stale workers from committing queue results.
+
+**Guardrail:** The initial worker library is not deployed or started. Only internal, reversible, idempotent handlers may be registered. Publishing, outreach, account changes, paid services, financial actions, legal/identity operations, and personal-data ingestion remain excluded pending a separate policy-enforced tool registry and scoped approval ledger.

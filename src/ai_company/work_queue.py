@@ -271,6 +271,51 @@ class WorkQueue:
         finally:
             conn.close()
 
+    def renew_lease(
+        self,
+        work_id: str,
+        worker_id: str,
+        *,
+        lease_seconds: int = 60,
+        now: datetime | None = None,
+    ) -> WorkItem:
+        """Extend a current worker's lease; expired or superseded workers are fenced out."""
+        if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
+            raise ValueError("worker_id must contain 1-128 characters.")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int):
+            raise ValueError("lease_seconds must be an integer.")
+        if not 1 <= lease_seconds <= 3600:
+            raise ValueError("lease_seconds must be between 1 and 3600.")
+        instant = now or datetime.now(timezone.utc)
+        current = _timestamp(instant)
+        expires = _timestamp(instant + timedelta(seconds=lease_seconds))
+
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            cursor = conn.execute(
+                """
+                UPDATE work_items
+                SET lease_expires_at=?, updated_at=?
+                WHERE id=? AND status='running' AND lease_owner=? AND lease_expires_at>?
+                """,
+                (expires, current, work_id, worker_id.strip(), current),
+            )
+            if cursor.rowcount != 1:
+                raise LeaseOwnershipError(
+                    "Only the current worker may renew an unexpired lease."
+                )
+            row = conn.execute("SELECT * FROM work_items WHERE id=?", (work_id,)).fetchone()
+            conn.commit()
+            item = self._from_row(row)
+            assert item is not None
+            return item
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def complete(
         self,
         work_id: str,
