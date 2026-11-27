@@ -51,7 +51,7 @@ def test_markdown_report_is_operator_review_draft_and_explains_scope(tmp_path):
 
 def test_markdown_report_escapes_untrusted_sheet_names_and_warning_text(tmp_path):
     source = tmp_path / "untrusted_sheet.xlsx"
-    _workbook(source, sheet_title="Finance #1 [draft]")
+    _workbook(source, sheet_title="Finance #1 [draft] `##bad`")
     report = analyze_tiktok_settlement(source).to_dict()
     report["warnings"] = [
         "Injected HTML <img src=x onerror=alert(1)>\n## fake section\n- fake approval"
@@ -105,15 +105,15 @@ def test_cli_keeps_json_as_default_and_supports_markdown_output(tmp_path):
         writer.writerow(["SYNTHETIC-001", "90000", "100000", "10000", "VND"])
         writer.writerow(["SYNTHETIC-002", "45000", "50000", "5000", "VND"])
 
-    script = Path(__file__).resolve().parents[1] / "scripts" / "analyze_tiktok_settlement.py"
+    command = [sys.executable, "-m", "ai_company.marketplace.cli"]
     json_result = subprocess.run(
-        [sys.executable, str(script), str(source)],
+        [*command, str(source)],
         check=False,
         capture_output=True,
         text=True,
     )
     markdown_result = subprocess.run(
-        [sys.executable, str(script), str(source), "--format", "markdown"],
+        [*command, str(source), "--format", "markdown"],
         check=False,
         capture_output=True,
         text=True,
@@ -135,12 +135,11 @@ def test_cli_writes_markdown_to_explicit_output_path(tmp_path):
         encoding="utf-8",
     )
     output = tmp_path / "seller-report.md"
-    script = Path(__file__).resolve().parents[1] / "scripts" / "analyze_tiktok_settlement.py"
+    command = [sys.executable, "-m", "ai_company.marketplace.cli"]
 
     result = subprocess.run(
         [
-            sys.executable,
-            str(script),
+            *command,
             str(source),
             "--format",
             "markdown",
