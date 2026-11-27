@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from .agents import BusinessOrchestrator
 from .claim_ledger import ClaimLedger
+from .claim_review import ClaimReviewError, ClaimReviewLedger
 from .evidence_context import EvidenceContextError
 from .approvals import ApprovalAdmin, ApprovalError, ApprovalLedger, request_fingerprint
 from .config import get_settings
@@ -32,6 +33,7 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 store = Store(settings.database_path)
 claim_ledger = ClaimLedger(settings.database_path)
+claim_review_ledger = ClaimReviewLedger(settings.database_path)
 gateway = LLMGateway(
     settings.providers,
     settings.demo_mode,
@@ -153,6 +155,37 @@ class ReviewRequest(BaseModel):
 
 class ActionCheckRequest(BaseModel):
     action: str = Field(min_length=1, max_length=100)
+
+
+class ClaimSemanticReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    verdict: Literal[
+        "supports_claim",
+        "contradicts_claim",
+        "insufficient_evidence",
+        "requires_domain_expert",
+    ]
+    evidence_ids: list[
+        Annotated[
+            str,
+            StringConstraints(
+                min_length=36,
+                max_length=36,
+                pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            ),
+        ]
+    ] = Field(min_length=1, max_length=20)
+    rationale: Annotated[str, StringConstraints(min_length=20, max_length=1500, strip_whitespace=True)]
+
+    @field_validator("evidence_ids")
+    @classmethod
+    def require_unique_evidence_ids(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("evidence_ids must not contain duplicates.")
+        if any(str(UUID(item)) != item for item in value):
+            raise ValueError("evidence_ids must use canonical UUID strings.")
+        return value
 
 
 class OwnerApprovalGrantRequest(BaseModel):
@@ -424,6 +457,78 @@ async def get_task(task_id: str) -> dict[str, Any]:
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
+
+
+@app.post(
+    "/v1/owner/research/claims/{claim_id}/reviews",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def record_owner_claim_review(
+    claim_id: str,
+    request: ClaimSemanticReviewRequest,
+) -> dict[str, Any]:
+    """Record an owner-authenticated human semantic review without changing claim status."""
+    try:
+        review = claim_review_ledger.record_review(
+            claim_id,
+            reviewer_id=settings.owner_approver_id,
+            verdict=request.verdict,
+            evidence_ids=request.evidence_ids,
+            rationale=request.rationale,
+        )
+    except ClaimReviewError as exc:
+        if exc.code == "unknown_claim_id":
+            raise HTTPException(status_code=404, detail={"code": exc.code}) from None
+        detail: dict[str, Any] = {"code": exc.code}
+        if exc.categories:
+            detail["finding_categories"] = list(exc.categories)
+        raise HTTPException(status_code=422, detail=detail) from None
+    return {
+        "review_id": review.review_id,
+        "claim_id": review.claim_id,
+        "reviewer_id": review.reviewer_id,
+        "verdict": review.verdict,
+        "evidence_ids": list(review.evidence_ids),
+        "rationale": review.rationale,
+        "created_at": review.created_at,
+        "note": (
+            "This is a human interpretation record, not proof of source truth, "
+            "customer demand, legal correctness, or authorization for an external action."
+        ),
+    }
+
+
+@app.get(
+    "/v1/owner/research/claims/{claim_id}/reviews",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_claim_reviews(
+    claim_id: str,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    try:
+        reviews = claim_review_ledger.list_reviews(claim_id, limit=limit)
+    except ClaimReviewError as exc:
+        if exc.code == "invalid_claim_id":
+            raise HTTPException(status_code=422, detail={"code": exc.code}) from None
+        raise HTTPException(status_code=422, detail={"code": exc.code}) from None
+    return {
+        "claim_id": claim_id,
+        "count": len(reviews),
+        "reviews": [
+            {
+                "review_id": review.review_id,
+                "reviewer_id": review.reviewer_id,
+                "verdict": review.verdict,
+                "evidence_ids": list(review.evidence_ids),
+                "rationale": review.rationale,
+                "created_at": review.created_at,
+            }
+            for review in reviews
+        ],
+        "note": "Review history is append-only; a newer review does not delete earlier judgements.",
+    }
 
 
 @app.post(
