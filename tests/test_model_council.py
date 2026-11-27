@@ -111,7 +111,9 @@ def test_two_distinct_research_providers_run_and_are_cross_examined(tmp_path):
     collaboration = result["collaboration"]
     assert collaboration["protocol"] == "independent_research_then_cross_critique"
     assert collaboration["secondary_research_status"] == "completed"
-    assert collaboration["independent_live_researcher_used"] is True
+    assert collaboration["distinct_provider_researcher_used"] is True
+    assert collaboration["research_model_ids_differ"] is True
+    assert collaboration["provider_model_lineage_independently_verified"] is False
     assert collaboration["distinct_live_provider_count"] == 3
     assert collaboration["distinct_live_providers"] == ["deepseek", "groq", "openai"]
     assert collaboration["live_model_calls"] == 5
@@ -138,7 +140,7 @@ def test_secondary_provider_failure_is_isolated_and_audited(tmp_path):
     )
 
     assert result["collaboration"]["secondary_research_status"] == "provider_call_failed"
-    assert result["collaboration"]["independent_live_researcher_used"] is False
+    assert result["collaboration"]["distinct_provider_researcher_used"] is False
     assert set(result["agents"]) == {"research", "strategy", "critic", "executive"}
     saved = store.get_task(result["task_id"])
     assert saved is not None and saved["status"] == "completed"
@@ -172,7 +174,7 @@ def test_secondary_research_is_skipped_when_same_provider_would_be_reused(tmp_pa
 
     assert "research_secondary" not in {call["role"] for call in gateway.calls}
     assert result["collaboration"]["secondary_research_status"] == "same_provider_not_independent"
-    assert result["collaboration"]["independent_live_researcher_used"] is False
+    assert result["collaboration"]["distinct_provider_researcher_used"] is False
     assert len(gateway.calls) == 4
 
 
@@ -241,7 +243,7 @@ def test_demo_mode_simulates_council_without_network_and_marks_it_as_demo(tmp_pa
 
     assert result["collaboration"]["demo_mode"] is True
     assert result["collaboration"]["live_model_calls"] == 0
-    assert result["collaboration"]["independent_live_researcher_used"] is False
+    assert result["collaboration"]["distinct_provider_researcher_used"] is False
     assert all(item["demo"] is True for item in result["agents"].values())
     assert result["agents"]["research_secondary"]["provider"] == "groq"
 
