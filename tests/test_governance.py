@@ -17,8 +17,9 @@ def test_financial_action_requires_explicit_approval():
         authorize_action(ActionClass.FINANCIAL)
 
 
-def test_explicit_approval_passes_gate():
-    authorize_action(ActionClass.FINANCIAL, explicitly_approved=True)
+def test_boolean_is_not_accepted_as_approval_evidence():
+    with pytest.raises(TypeError):
+        authorize_action(ActionClass.FINANCIAL, explicitly_approved=True)
 
 
 def test_unknown_action_defaults_to_security_sensitive():
