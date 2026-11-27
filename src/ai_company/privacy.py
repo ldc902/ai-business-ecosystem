@@ -10,7 +10,7 @@ from typing import Iterable
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "email_address",
-        re.compile(r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?![\w.-])", re.I),
+        re.compile(r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?![\w-])", re.I),
     ),
     (
         "vietnamese_phone_number",
