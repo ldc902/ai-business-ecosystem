@@ -88,7 +88,18 @@ Các giá trị trạng thái khuyến nghị:
 - **payment_status**: **not_quoted/not_requested/requested/received/refunded/not_applicable**.
 - **source_file_disposition** và **working_copy_disposition**: **not_received/retained_per_agreement/deleted/unknown/not_applicable**.
 
-Band thời gian/khối lượng phải được dùng nhất quán. **non_identifying_notes** chỉ ghi mã phân loại chung như **column_mapping_unclear**; không ghi câu chuyện, tên, sự kiện đặc thù hoặc dữ liệu gốc. CSV mẫu trong repository chỉ là header trống. Mỗi bản sao đã điền phải ở local, không commit hoặc upload vào GitHub.
+Band thời gian/khối lượng phải được dùng nhất quán. Quy ước gợi ý để các dòng so sánh được:
+- **file_format**: **csv/xlsx/other**; chỉ nhận CSV/XLSX trong phạm vi pilot.
+- **file_size_band**: **under_1mb/1_to_10mb/10_to_25mb/over_25mb**; **over_25mb** là từ chối.
+- **row_count_band**: **under_1k/1k_to_5k/5k_to_20k/over_20k**; **over_20k** là từ chối.
+- **monthly_order_band**: **0_99/100_499/500_plus/unknown**; không ghi số đơn chính xác.
+- **operator_preflight_check**: **passed/failed/incomplete**.
+- **reference_basis**: **seller_center_fees_explanation/seller_internal_settlement/independent_recalculation/second_operator/not_available**.
+- **explanation_call_status**: **not_scheduled/scheduled/completed/declined/not_applicable**.
+- **confirmed_exception_count_band**: **0/1_to_5/6_to_20/over_20/unknown**.
+- **stop_reason_code** chỉ dùng mã chung như **consent_missing/pii_present/scope_outside_bounds/unsupported_format/multi_currency/unclear_fee_sign/reference_missing/parser_failed/unresolved_variance/seller_declined/other**.
+
+**non_identifying_notes** chỉ ghi mã phân loại chung như **column_mapping_unclear**; không ghi câu chuyện, tên, sự kiện đặc thù hoặc dữ liệu gốc. CSV mẫu trong repository chỉ là header trống. Mỗi bản sao đã điền phải ở local, không commit hoặc upload vào GitHub.
 
 ## 9. Cổng quyết định vẫn giữ nguyên
 
