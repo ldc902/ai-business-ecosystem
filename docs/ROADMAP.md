@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Phase 0 — Foundation (starter 0.3.1)
 
-**Status: starter 0.3.1 is merged. Stage 04A durable queue and autonomy charter are merged; GitHub Actions CI passed on Python 3.11 and 3.12, including all queue tests. The queue is not yet connected to a worker or scheduler.**
+**Status: starter 0.3.1, Stage 04A durable queue, and Stage 04B allowlisted worker library are merged. PR CI passed on Python 3.11 and 3.12. The worker is not deployed or running as a process; no scheduler or always-on supervisor exists.**
 
 Deliverables:
 - Four roles: Research, Strategy, Critic, Executive.
@@ -44,7 +44,7 @@ Acceptance criteria: repeated buyer pain, stable file mapping, a credible differ
 
 ## Stage 04 — Durable work queue and autonomy bootstrap
 
-A first local-only queue primitive is added in `src/ai_company/work_queue.py`. It provides idempotent enqueue, bounded JSON payloads, atomic SQLite claims, expiring leases, stale-worker fencing, delayed retries, a maximum of five attempts, and cancellation only before work is claimed. Tests cover the state transitions. This queue is not yet connected to a worker or scheduler and does not enable unattended production operation. See `docs/STAGE_04_DURABLE_WORK_QUEUE_VI.md` and `docs/AUTONOMY_OPERATING_CHARTER.md`.
+Stage 04A added the local-only queue in `src/ai_company/work_queue.py`: idempotent enqueue, bounded JSON payloads, atomic SQLite claims, expiring and renewable leases, stale-worker fencing, delayed retries, a maximum of five attempts, and cancellation only before work is claimed. Stage 04B adds `src/ai_company/worker.py`: an explicit allowlist of async handlers, bounded task duration, lease heartbeat, safe error codes, and a graceful stop signal. Tests cover the queue and worker runtime on Python 3.11 and 3.12. These are libraries only: no process entry point is enabled, no worker is deployed or running, and no scheduler/supervisor is configured. They do not yet provide unattended production operation. See `docs/STAGE_04_DURABLE_WORK_QUEUE_VI.md`, `docs/STAGE_04B_ALLOWLISTED_WORKER_VI.md`, and `docs/AUTONOMY_OPERATING_CHARTER.md`.
 
 Next queue milestones: worker registry, lease heartbeat, graceful shutdown, dead-letter inspection, scheduled task definitions, budget enforcement, approval ledger, and process-restart recovery tests. Migrate to PostgreSQL and a durable worker platform before multi-replica operation.
 
