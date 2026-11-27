@@ -306,7 +306,7 @@ def test_live_sensitive_input_is_blocked_before_task_persistence_or_provider_cal
     assert gateway.calls == []
 
 
-def test_sensitive_secondary_model_output_is_not_forwarded_or_persisted(tmp_path):
+def test_sensitive_primary_model_output_is_not_forwarded_or_persisted(tmp_path):
     from ai_company.data_safety import SensitiveDataDetected
 
     class SensitiveOutputGateway(FakeCouncilGateway):
@@ -350,6 +350,66 @@ def test_sensitive_secondary_model_output_is_not_forwarded_or_persisted(tmp_path
     assert row["error_text"] == "SensitiveDataDetected"
     assert "generated-contact@example.com" not in str(dict(row))
     assert row["result_json"] is None
+
+
+def test_sensitive_secondary_model_output_is_not_forwarded_or_persisted(tmp_path):
+    class SensitiveSecondaryGateway(FakeCouncilGateway):
+        async def complete(self, provider_name, role, system_prompt, user_prompt, max_output_tokens):
+            if role == "research_secondary":
+                self.calls.append(
+                    {
+                        "provider": provider_name,
+                        "role": role,
+                        "user_prompt": user_prompt,
+                    }
+                )
+                return ModelResult(
+                    text="The seller contact is generated-contact@example.com.",
+                    provider=provider_name,
+                    model=f"{provider_name}-test-model",
+                    demo=False,
+                )
+            return await super().complete(
+                provider_name,
+                role,
+                system_prompt,
+                user_prompt,
+                max_output_tokens,
+            )
+
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = SensitiveSecondaryGateway()
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    result = asyncio.run(
+        orchestrator.review_opportunity(
+            "Validate a narrow accounting workflow for online merchants.",
+            [],
+        )
+    )
+
+    assert result["collaboration"]["secondary_research_status"] == "provider_call_failed"
+    assert "research_secondary" not in result["agents"]
+    assert "generated-contact@example.com" not in str(result)
+    critic_call = next(call for call in gateway.calls if call["role"] == "critic")
+    executive_call = next(call for call in gateway.calls if call["role"] == "executive")
+    assert "generated-contact@example.com" not in critic_call["user_prompt"]
+    assert "generated-contact@example.com" not in executive_call["user_prompt"]
+    saved = store.get_task(result["task_id"])
+    assert saved is not None
+    assert "generated-contact@example.com" not in str(saved)
+    with store._connect() as conn:
+        events = conn.execute(
+            "SELECT event_type, actor, details_json FROM audit_events WHERE task_id=?",
+            (result["task_id"],),
+        ).fetchall()
+    blocked = [event for event in events if event["event_type"] == "agent_call_failed"]
+    assert len(blocked) == 1
+    assert blocked[0]["actor"] == "research_secondary"
+    assert "SensitiveDataDetected" in blocked[0]["details_json"]
+    assert "generated-contact@example.com" not in blocked[0]["details_json"]
+
 
 
 def test_required_provider_failure_fails_the_review_without_leaking_error_text(tmp_path):
