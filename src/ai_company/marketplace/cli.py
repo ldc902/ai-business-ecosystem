@@ -96,7 +96,7 @@ def main() -> int:
             if args.reference_summary:
                 protected_paths.add(args.reference_summary.resolve())
             if output_path in protected_paths:
-                print("Output path must not replace an input or reference file.", file=sys.stderr)
+                print("Output path must not be the input file or reference file.", file=sys.stderr)
                 return 2
         except OSError:
             print("Could not resolve the requested output path.", file=sys.stderr)
