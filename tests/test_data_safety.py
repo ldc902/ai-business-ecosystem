@@ -76,6 +76,7 @@ def test_live_mode_blocks_detected_personal_data_even_after_opt_in():
 def test_live_mode_blocks_detected_credentials_and_financial_identifiers():
     cases = [
         ("Provider key: OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwx", "credentials"),
+        ("Payment provider: STRIPE_SECRET_KEY=secret-abcdefghijklmnop", "credentials"),
         ("Transfer to bank account: 123456789012", "financial_identifiers"),
         ("Card number 4111111111111111", "financial_identifiers"),
     ]
