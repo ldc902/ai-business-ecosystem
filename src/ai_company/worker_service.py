@@ -9,11 +9,13 @@ import signal
 import sys
 import uuid
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
+from .research_catalog import ALLOWED_RESEARCH_HOSTS, ALLOWED_RESEARCH_URLS, SOURCE_BY_ID, SOURCE_CATALOG
 from .scheduler import DurableScheduler
-from .worker import HandlerRegistry, QueueWorker
+from .source_evidence import EvidenceStore, PublicSourceFetcher, SourceIngestionError, SourcePolicy
+from .worker import HandlerRegistry, QueueWorker, SafeTaskError
 from .work_queue import WorkItem, WorkQueue
 
 
@@ -44,9 +46,10 @@ class WorkerService:
     """Supervise bounded allowlisted workers and a durable recurring-job scheduler.
 
     The service is intentionally single-node and local-first. It emits structured health
-    events to stdout for a future process supervisor. The only automatic schedule is an
-    internal aggregate health report; no provider, browser, public-write, or financial
-    handler is registered.
+    events to stdout for a future process supervisor. Automatic tasks are limited to one
+    internal aggregate health report and a fixed catalog of read-only public-source fetches.
+    No model provider, browser session, private account, public-write, or financial handler
+    is registered. Research content is stored as untrusted evidence and is not sent to an LLM.
     """
 
     def __init__(
@@ -75,8 +78,15 @@ class WorkerService:
             raise ValueError("scheduler_interval must be between 0.1 and 60 seconds.")
 
         self.queue = WorkQueue(database_path)
+        self.evidence_store = EvidenceStore(database_path)
+        self.source_policy = SourcePolicy(
+            allowed_hosts=ALLOWED_RESEARCH_HOSTS,
+            allowed_urls=ALLOWED_RESEARCH_URLS,
+        )
+        self.source_fetcher = PublicSourceFetcher(self.source_policy)
         self.registry = HandlerRegistry()
         self.registry.register("system_health_report", self._system_health_report)
+        self.registry.register("fetch_public_source", self._fetch_public_source)
         self.scheduler = DurableScheduler(
             self.queue,
             allowed_task_types=self.registry.task_types,
@@ -88,6 +98,17 @@ class WorkerService:
             interval_seconds=_HEALTH_SCHEDULE_INTERVAL_SECONDS,
             max_attempts=1,
         )
+        schedule_created_at = datetime.now(timezone.utc)
+        for source in SOURCE_CATALOG:
+            self.scheduler.create_schedule(
+                f"src_{source.source_id}",
+                "fetch_public_source",
+                {"source_id": source.source_id},
+                interval_seconds=source.refresh_interval_seconds,
+                max_attempts=1,
+                start_at=schedule_created_at + timedelta(seconds=source.initial_delay_seconds),
+                now=schedule_created_at,
+            )
         self.health_interval = float(health_interval)
         self.scheduler_interval = float(scheduler_interval)
         self.health = WorkerServiceHealth(
@@ -143,6 +164,47 @@ class WorkerService:
         snapshot = self.health_snapshot()
         snapshot["report_generated_at"] = _utc_now()
         return snapshot
+
+    async def _fetch_public_source(self, item: WorkItem) -> dict[str, Any]:
+        """Fetch one fixed catalog source and persist only its provenance reference."""
+        if set(item.payload) != {"source_id"}:
+            raise ValueError("fetch_public_source accepts only a catalog source_id.")
+        source_id = item.payload.get("source_id")
+        if not isinstance(source_id, str):
+            raise ValueError("source_id must be a string.")
+        source = SOURCE_BY_ID.get(source_id)
+        if source is None:
+            raise ValueError("source_id is not in the reviewed research catalog.")
+
+        # Persisted host throttling serializes concurrent workers and catches up safely
+        # after downtime; a task never gets to choose its URL, hostname, or request headers.
+        while True:
+            delay = self.evidence_store.reserve_host_fetch_slot(
+                source.source_host,
+                minimum_interval_seconds=30,
+            )
+            if delay <= 0:
+                break
+            await asyncio.sleep(min(delay, 30.0))
+
+        try:
+            document = await asyncio.to_thread(self.source_fetcher.fetch, source.url)
+        except SourceIngestionError as exc:
+            # Persist only a validated machine code, never network exception text.
+            raise SafeTaskError(exc.code) from None
+        evidence = self.evidence_store.save(document)
+        return {
+            "source_id": source.source_id,
+            "source_class": source.source_class,
+            "evidence_id": evidence.evidence_id,
+            "source_url": evidence.final_url,
+            "source_host": evidence.source_host,
+            "retrieved_at": evidence.retrieved_at,
+            "content_type": evidence.content_type,
+            "title": evidence.title,
+            "content_sha256": evidence.content_sha256,
+            "trust_label": evidence.trust_label,
+        }
 
     def _scheduler_tick(self) -> int:
         occurrences = self.scheduler.enqueue_due()

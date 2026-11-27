@@ -257,3 +257,38 @@ def test_run_forever_does_not_claim_after_already_stopped(tmp_path):
     saved = queue.get(created.id)
     assert saved is not None
     assert saved.status == "pending"
+
+
+def test_worker_persists_a_validated_safe_task_error_code(tmp_path):
+    from ai_company.worker import SafeTaskError
+
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    created = queue.enqueue(
+        "safe_internal_task",
+        {},
+        idempotency_key="worker:safe-error-code",
+        max_attempts=1,
+    )
+    registry = HandlerRegistry()
+
+    async def failing_handler(_item):
+        raise SafeTaskError("source_dns_failed")
+
+    registry.register("safe_internal_task", failing_handler)
+    worker = QueueWorker(queue, registry, "worker-a", lease_seconds=3, heartbeat_interval=0.2)
+
+    result = asyncio.run(worker.run_once())
+
+    assert result is not None
+    assert result.id == created.id
+    assert result.status == "failed"
+    assert result.error_code == "source_dns_failed"
+
+
+def test_safe_task_error_rejects_unvalidated_codes():
+    from ai_company.worker import SafeTaskError
+
+    with pytest.raises(ValueError):
+        SafeTaskError("provider_key=secret")
+    with pytest.raises(ValueError):
+        SafeTaskError("Source Fetch Failed")

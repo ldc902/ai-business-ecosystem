@@ -1,13 +1,31 @@
 import asyncio
+import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from ai_company.research_catalog import SOURCE_CATALOG
+from ai_company.source_evidence import SourceDocument, SourceIngestionError, UNTRUSTED_SOURCE_LABEL
 from ai_company.worker_service import WorkerService
 
 
-def test_worker_service_executes_only_internal_health_reports(tmp_path):
+def _document(url):
+    body = "A public policy update that must remain untrusted data."
+    return SourceDocument(
+        requested_url=url,
+        final_url=url,
+        source_host=url.split("/")[2],
+        retrieved_at="2026-11-28T01:00:00+00:00",
+        status_code=200,
+        content_type="text/plain",
+        title="Research source",
+        text=body,
+        content_sha256=hashlib.sha256(body.encode("utf-8")).hexdigest(),
+    )
+
+
+def test_worker_service_executes_health_report_and_keeps_unknown_writes_pending(tmp_path):
     service = WorkerService(
         str(tmp_path / "queue.sqlite3"),
         worker_count=1,
@@ -28,7 +46,10 @@ def test_worker_service_executes_only_internal_health_reports(tmp_path):
     assert results[0] is not None
     assert results[0].id == report.id
     assert results[0].status == "succeeded"
-    assert results[0].result["registered_task_types"] == ["system_health_report"]
+    assert results[0].result["registered_task_types"] == [
+        "fetch_public_source",
+        "system_health_report",
+    ]
     assert results[0].result["queue"]["running"] == 1
     assert service.queue.get(unrelated.id).status == "pending"
     assert service.queue.get(unrelated.id).attempts == 0
@@ -41,7 +62,10 @@ def test_health_snapshot_contains_aggregate_metadata_only(tmp_path):
 
     assert snapshot["state"] == "starting"
     assert snapshot["worker_count"] == 1
-    assert snapshot["registered_task_types"] == ["system_health_report"]
+    assert snapshot["registered_task_types"] == [
+        "fetch_public_source",
+        "system_health_report",
+    ]
     assert snapshot["queue"]["pending"] == 1
     assert snapshot["scheduler_error_count"] == 0
     assert snapshot["scheduled_occurrences_enqueued"] == 0
@@ -101,31 +125,26 @@ def test_worker_service_does_not_claim_tasks_outside_its_allowlist(tmp_path):
     assert saved.attempts == 0
 
 
-def test_worker_service_registers_one_persistent_internal_schedule(tmp_path):
+def test_worker_service_registers_only_catalogued_recurring_sources(tmp_path):
     database = str(tmp_path / "queue.sqlite3")
     first = WorkerService(database)
-    first_job = first.scheduler.get_schedule("service_health_report")
-
     second = WorkerService(database)
-    second_job = second.scheduler.get_schedule("service_health_report")
 
-    assert first_job is not None
-    assert first_job.task_type == "system_health_report"
-    assert first_job.payload == {}
-    assert first_job.interval_seconds == 900
-    assert first_job.max_attempts == 1
-    assert second_job == first_job
-    assert len(second.scheduler.list_schedules()) == 1
-    with pytest.raises(ValueError, match="allowlist"):
-        second.scheduler.create_schedule(
-            "public-outreach",
-            "publish_post",
-            {"body": "not allowed"},
-            interval_seconds=900,
-        )
+    schedules = first.scheduler.list_schedules(limit=100)
+    assert len(schedules) == len(SOURCE_CATALOG) + 1
+    assert first.scheduler.get_schedule("service_health_report") is not None
+
+    for source in SOURCE_CATALOG:
+        schedule = first.scheduler.get_schedule(f"src_{source.source_id}")
+        assert schedule is not None
+        assert schedule.task_type == "fetch_public_source"
+        assert schedule.payload == {"source_id": source.source_id}
+        assert schedule.interval_seconds == source.refresh_interval_seconds
+        assert schedule.max_attempts == 1
+        assert second.scheduler.get_schedule(f"src_{source.source_id}") == schedule
 
 
-def test_worker_service_processes_a_due_scheduled_occurrence(tmp_path):
+def test_worker_service_processes_a_due_health_schedule(tmp_path):
     service = WorkerService(str(tmp_path / "queue.sqlite3"))
     now = datetime.now(timezone.utc)
     service.scheduler.create_schedule(
@@ -141,8 +160,103 @@ def test_worker_service_processes_a_due_scheduled_occurrence(tmp_path):
 
     assert result[0] is not None
     assert result[0].status == "succeeded"
-    assert result[0].result["registered_task_types"] == ["system_health_report"]
+    assert result[0].result["registered_task_types"] == [
+        "fetch_public_source",
+        "system_health_report",
+    ]
     assert service.health.scheduled_occurrences_enqueued == 1
+
+
+def test_worker_service_fetches_fixed_source_and_stores_evidence_without_queueing_body(
+    tmp_path,
+    monkeypatch,
+):
+    service = WorkerService(str(tmp_path / "queue.sqlite3"))
+    source = SOURCE_CATALOG[0]
+    document = _document(source.url)
+    calls = []
+
+    def fake_fetch(url):
+        calls.append(url)
+        return document
+
+    monkeypatch.setattr(service.source_fetcher, "fetch", fake_fetch)
+    now = datetime.now(timezone.utc)
+    service.scheduler.create_schedule(
+        "test_due_public_fetch",
+        "fetch_public_source",
+        {"source_id": source.source_id},
+        interval_seconds=60,
+        max_attempts=1,
+        start_at=now - timedelta(seconds=1),
+        now=now,
+    )
+
+    result = asyncio.run(service.run_once())
+
+    assert calls == [source.url]
+    assert result[0] is not None
+    assert result[0].status == "succeeded"
+    assert result[0].result["source_id"] == source.source_id
+    assert result[0].result["source_url"] == source.url
+    assert result[0].result["trust_label"] == UNTRUSTED_SOURCE_LABEL
+    assert "text" not in result[0].result
+    saved = service.evidence_store.get(result[0].result["evidence_id"])
+    assert saved is not None
+    assert saved.text == document.text
+    assert saved.content_sha256 == document.content_sha256
+    assert "policy update" not in json.dumps(result[0].result)
+
+
+def test_worker_service_rejects_url_override_in_queued_source_task(tmp_path, monkeypatch):
+    service = WorkerService(str(tmp_path / "queue.sqlite3"))
+    source = SOURCE_CATALOG[0]
+    calls = []
+    monkeypatch.setattr(
+        service.source_fetcher,
+        "fetch",
+        lambda url: calls.append(url),
+    )
+    queued = service.queue.enqueue(
+        "fetch_public_source",
+        {
+            "source_id": source.source_id,
+            "url": "http://127.0.0.1/private",
+        },
+        idempotency_key="research:url-override",
+        max_attempts=1,
+    )
+
+    result = asyncio.run(service.run_once())
+
+    assert calls == []
+    assert result[0] is not None
+    assert result[0].id == queued.id
+    assert result[0].status == "failed"
+    assert result[0].error_code == "handler_error"
+
+
+def test_worker_service_persists_safe_source_failure_code(tmp_path, monkeypatch):
+    service = WorkerService(str(tmp_path / "queue.sqlite3"))
+    source = SOURCE_CATALOG[0]
+
+    def fail_fetch(_url):
+        raise SourceIngestionError("source_dns_non_public_address")
+
+    monkeypatch.setattr(service.source_fetcher, "fetch", fail_fetch)
+    queued = service.queue.enqueue(
+        "fetch_public_source",
+        {"source_id": source.source_id},
+        idempotency_key="research:dns-failure",
+        max_attempts=1,
+    )
+
+    result = asyncio.run(service.run_once())
+
+    assert result[0] is not None
+    assert result[0].id == queued.id
+    assert result[0].status == "failed"
+    assert result[0].error_code == "source_dns_non_public_address"
 
 
 @pytest.mark.parametrize(
@@ -161,12 +275,17 @@ def test_worker_service_validates_configuration(tmp_path, kwargs, message):
         WorkerService(str(tmp_path / "queue.sqlite3"), **kwargs)
 
 
-def test_worker_service_cli_once_mode_is_read_only_and_exits(tmp_path, capsys):
+def test_worker_service_cli_once_mode_materializes_internal_work_without_network(
+    tmp_path,
+    capsys,
+    monkeypatch,
+):
     from ai_company.worker_service import main
 
+    calls = []
     database = tmp_path / "cli.sqlite3"
     exit_code = main(["--database", str(database), "--once"])
     assert exit_code == 0
     output = capsys.readouterr().out
     assert '"event": "worker_service_once_finished"' in output
-    assert '"registered_task_types": ["system_health_report"]' in output
+    assert '"registered_task_types": ["fetch_public_source", "system_health_report"]' in output
