@@ -120,6 +120,35 @@ class ActionCheckRequest(BaseModel):
     action: str = Field(min_length=1, max_length=100)
 
 
+class OwnerApprovalGrantRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: str = Field(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_]{0,63}$")
+    action_class: Literal["external_read", "external_write", "financial"]
+    target: str = Field(min_length=1, max_length=512)
+    request_payload: dict[str, Any] = Field(default_factory=dict)
+    expires_at: datetime
+    approval_reference: str = Field(min_length=1, max_length=256)
+    max_uses: int = Field(default=1, ge=1, le=10)
+    max_amount_minor: int | None = Field(default=None, gt=0)
+    currency: Literal["VND"] | None = None
+
+    @field_validator("expires_at")
+    @classmethod
+    def require_timezone_aware_expiry(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("expires_at must include a timezone offset.")
+        return value
+
+
+class OwnerBudgetLimitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    period: Literal["daily", "monthly"]
+    currency: Literal["VND"] = "VND"
+    limit_minor: int = Field(ge=0)
+
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "environment": settings.app_env}
