@@ -4,6 +4,7 @@ import json
 import re
 import sqlite3
 import uuid
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -90,7 +91,7 @@ class WorkQueue:
         return conn
 
     def _initialize(self) -> None:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(
                 """
@@ -365,7 +366,7 @@ class WorkQueue:
     def cancel(self, work_id: str) -> bool:
         """Cancel only work that has not been claimed; running side effects cannot be rolled back."""
         current = _timestamp()
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             cursor = conn.execute(
                 """
                 UPDATE work_items
@@ -377,14 +378,14 @@ class WorkQueue:
             return cursor.rowcount == 1
 
     def get(self, work_id: str) -> WorkItem | None:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             row = conn.execute("SELECT * FROM work_items WHERE id=?", (work_id,)).fetchone()
         return self._from_row(row)
 
     def list_items(self, *, limit: int = 100) -> list[WorkItem]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500.")
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT * FROM work_items ORDER BY created_at DESC, id LIMIT ?",
                 (limit,),
