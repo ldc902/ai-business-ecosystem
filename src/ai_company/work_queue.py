@@ -224,11 +224,15 @@ class WorkQueue:
         if task_types is not None:
             if isinstance(task_types, (str, bytes)):
                 raise ValueError("task_types must be a sequence of task type identifiers.")
-            allowed_types = tuple(dict.fromkeys(task_types))
-            if len(allowed_types) > 500:
+            requested_types = tuple(task_types)
+            if len(requested_types) > 500:
                 raise ValueError("At most 500 task types may be selected per claim.")
-            if any(not isinstance(name, str) or not _TASK_TYPE.fullmatch(name) for name in allowed_types):
+            if any(
+                not isinstance(name, str) or not _TASK_TYPE.fullmatch(name)
+                for name in requested_types
+            ):
                 raise ValueError("task_types contains an invalid task type.")
+            allowed_types = tuple(dict.fromkeys(requested_types))
             if not allowed_types:
                 return None
         instant = now or datetime.now(timezone.utc)
