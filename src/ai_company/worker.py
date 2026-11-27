@@ -11,6 +11,17 @@ from .work_queue import LeaseOwnershipError, WorkItem, WorkQueue
 
 _TASK_TYPE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 QueueHandler = Callable[[WorkItem], Awaitable[dict[str, Any]]]
+_SAFE_TASK_ERROR_CODE = re.compile(r"^[a-z0-9_]{1,64}$")
+
+
+class SafeTaskError(RuntimeError):
+    """Expected task failure represented by a bounded, non-sensitive machine code."""
+
+    def __init__(self, error_code: str) -> None:
+        if not isinstance(error_code, str) or not _SAFE_TASK_ERROR_CODE.fullmatch(error_code):
+            raise ValueError("error_code must be a short lowercase machine-readable code.")
+        self.error_code = error_code
+        super().__init__(error_code)
 
 
 class HandlerRegistry:
@@ -155,6 +166,8 @@ class QueueWorker:
             raise
         except asyncio.TimeoutError:
             return self._fail_if_current(item, "task_timeout")
+        except SafeTaskError as exc:
+            return self._fail_if_current(item, exc.error_code)
         except LeaseOwnershipError:
             # Lease was lost while the handler was running. It must not commit.
             return self.queue.get(item.id)
