@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Phase 0 — Foundation (starter 0.3.1)
 
-**Status: starter 0.3.1 and Stages 04A–04D are merged. Stage 04E adds the durable scheduler and service integration on the current branch; CI is the acceptance gate. The worker/scheduler process is not deployed or running.**
+**Status: starter 0.3.1 and Stages 04A–04E are merged. Stage 04F adds the separate owner-authenticated approval control plane on the current branch; CI is the acceptance gate. The worker/scheduler process is not deployed or running.**
 
 Deliverables:
 - Four roles: Research, Strategy, Critic, Executive.
@@ -75,6 +75,8 @@ Acceptance criteria:
 - Research claims can be audited back to sources.
 
 ## Phase 4 — Governed tool execution
+
+**Stage 04F implementation (current branch):** `docs/STAGE_04F_OWNER_ADMIN_CONTROL_PLANE_VI.md` adds separate bearer-key authentication for owner-only approval grant, revocation, VND budget-limit, and audit endpoints. `OWNER_ADMIN_API_KEY` is optional, must be 32+ characters when configured, and is separate from `APP_API_KEY`; `OWNER_APPROVER_ID` is server-configured so clients cannot impersonate the actor. The endpoints fail closed while the key is unset, require HTTPS for non-loopback connections, and never execute the approved action. Do not inject the owner key into worker processes. The control plane is not configured or deployed; no approval, spend limit, or external action is active.
 
 Deliverables:
 - A tool registry with typed schemas and narrow permissions.
