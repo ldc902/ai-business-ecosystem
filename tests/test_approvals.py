@@ -11,10 +11,9 @@ from ai_company.approvals import (
     BudgetLimitMissing,
     ApprovalLedger,
     ReservationConflict,
-)
-from ai_company.governance import ActionClass
     request_fingerprint,
 )
+from ai_company.governance import ActionClass
 
 
 NOW = datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
