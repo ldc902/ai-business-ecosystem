@@ -1,5 +1,4 @@
 from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -474,8 +473,8 @@ def test_concurrent_reservations_cannot_overspend_daily_budget(tmp_path):
         except BudgetExceeded:
             return False
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        results = list(executor.map(try_reserve, range(2)))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(try_reserve, range(2)))
     assert sum(results) == 1
 
 
@@ -493,8 +492,8 @@ def test_concurrent_reservations_cannot_exceed_approval_use_count(tmp_path):
         except ApprovalExhausted:
             return False
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        results = list(executor.map(try_reserve, ("concurrent:one", "concurrent:two")))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(try_reserve, ("concurrent:one", "concurrent:two")))
     assert sum(results) == 1
     assert ledger.get_approval(grant.approval_id).use_count == 1
 
@@ -539,8 +538,8 @@ def test_concurrent_reservations_cannot_overspend_daily_budget(tmp_path):
         except BudgetExceeded:
             return False
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        results = list(executor.map(try_reserve, range(2)))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(try_reserve, range(2)))
     assert sum(results) == 1
 
 
@@ -558,8 +557,8 @@ def test_concurrent_reservations_cannot_exceed_approval_use_count(tmp_path):
         except ApprovalExhausted:
             return False
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        results = list(executor.map(try_reserve, ("concurrent:one", "concurrent:two")))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(try_reserve, ("concurrent:one", "concurrent:two")))
     assert sum(results) == 1
     saved = ledger.get_approval(grant.approval_id)
     assert saved is not None
