@@ -16,6 +16,7 @@ from .agents import BusinessOrchestrator
 from .approvals import ApprovalAdmin, ApprovalError, ApprovalLedger, request_fingerprint
 from .config import get_settings
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
+from .privacy import ProviderDataPolicyError, validate_review_data_policy
 from .providers import LLMGateway
 from .storage import Store
 
@@ -114,6 +115,13 @@ class ReviewRequest(BaseModel):
     constraints: list[Annotated[str, StringConstraints(min_length=1, max_length=500, strip_whitespace=True)]] = Field(
         default_factory=list, max_length=20
     )
+    data_scope: Literal[
+        "unclassified",
+        "public_business_information",
+        "confidential",
+        "personal_or_sensitive",
+    ] = "unclassified"
+    provider_sharing_consent: bool = Field(default=False, strict=True)
 
 
 class ActionCheckRequest(BaseModel):
@@ -232,6 +240,24 @@ async def list_provider_configuration() -> dict[str, Any]:
 
 @app.post("/v1/strategy/review", dependencies=[Depends(require_api_key)])
 async def review_opportunity(request: ReviewRequest) -> dict[str, Any]:
+    # Screen before semaphore acquisition, local task persistence, or any provider call.
+    try:
+        validate_review_data_policy(
+            request.objective,
+            request.constraints,
+            demo_mode=settings.demo_mode,
+            data_scope=request.data_scope,
+            provider_sharing_consent=request.provider_sharing_consent,
+        )
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Review data is not eligible for local persistence or provider sharing.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+
     # Reject excess work instead of allowing an unbounded queue of potentially billable tasks.
     if review_semaphore.locked():
         raise HTTPException(
@@ -241,7 +267,12 @@ async def review_opportunity(request: ReviewRequest) -> dict[str, Any]:
         )
     await review_semaphore.acquire()
     try:
-        return await orchestrator.review_opportunity(request.objective, request.constraints)
+        return await orchestrator.review_opportunity(
+            request.objective,
+            request.constraints,
+            data_scope=request.data_scope,
+            provider_sharing_consent=request.provider_sharing_consent,
+        )
     except Exception as exc:
         logger.error("Opportunity review failed; error_type=%s", type(exc).__name__)
         raise HTTPException(
