@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 
 from ai_company import api
-from ai_business.claim_ledger import ClaimCitationInput, ClaimLedger
-from ai_business.claim_review import ClaimReviewLedger
-from ai_business.source_evidence import EvidenceStore, SourceDocument
+from ai_company.claim_ledger import ClaimCitationInput, ClaimLedger
+from ai_company.claim_review import ClaimReviewLedger
+from ai_company.source_evidence import EvidenceStore, SourceDocument
 
 
 NOW = datetime(2026, 11, 28, 4, 30, tzinfo=timezone.utc)
