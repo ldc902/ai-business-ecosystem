@@ -15,7 +15,7 @@ from typing import Any, Sequence
 from .research_catalog import ALLOWED_RESEARCH_HOSTS, ALLOWED_RESEARCH_URLS, SOURCE_BY_ID, SOURCE_CATALOG
 from .scheduler import DurableScheduler
 from .source_evidence import EvidenceStore, PublicSourceFetcher, SourceIngestionError, SourcePolicy
-from .worker import HandlerRegistry, QueueWorker
+from .worker import HandlerRegistry, QueueWorker, SafeTaskError
 from .work_queue import WorkItem, WorkQueue
 
 
@@ -186,7 +186,11 @@ class WorkerService:
                 break
             await asyncio.sleep(min(delay, 30.0))
 
-        document = await asyncio.to_thread(self.source_fetcher.fetch, source.url)
+        try:
+            document = await asyncio.to_thread(self.source_fetcher.fetch, source.url)
+        except SourceIngestionError as exc:
+            # Persist only a validated machine code, never network exception text.
+            raise SafeTaskError(exc.code) from None
         evidence = self.evidence_store.save(document)
         return {
             "source_id": source.source_id,
