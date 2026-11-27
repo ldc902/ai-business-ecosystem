@@ -248,8 +248,8 @@ def test_adding_a_contradiction_changes_assessment_without_rewriting_claim(tmp_p
     assert len(disputed.evidence) == 2
     assert [event["event_type"] for event in ledger.list_events()] == [
         "citation_added",
-        "claim_created",
         "citation_added",
+        "claim_created",
     ]
 
 
