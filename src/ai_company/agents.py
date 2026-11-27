@@ -169,7 +169,18 @@ class BusinessOrchestrator:
                 secondary_outcome = outcomes[2]
                 if isinstance(secondary_outcome, asyncio.CancelledError):
                     raise secondary_outcome
-                if isinstance(secondary_outcome, StructuredOutputError):
+                if isinstance(secondary_outcome, ProviderDataPolicyError):
+                    secondary_status = "provider_output_blocked_sensitive_data"
+                    self.store.audit(
+                        task_id,
+                        "agent_call_output_blocked",
+                        "research_secondary",
+                        {
+                            "provider": secondary_provider,
+                            "finding_categories": list(secondary_outcome.categories),
+                        },
+                    )
+                elif isinstance(secondary_outcome, StructuredOutputError):
                     secondary_status = "invalid_structured_output"
                     self.store.audit(
                         task_id,
