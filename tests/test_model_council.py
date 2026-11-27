@@ -282,8 +282,8 @@ def test_invalid_required_schema_fails_closed_without_retry_or_cross_handoff(tmp
         )
 
     roles = {call["role"] for call in gateway.calls}
-    assert roles == {"research", "strategy"}
-    assert len(gateway.calls) == 2
+    assert roles == {"research", "strategy", "research_secondary"}
+    assert len(gateway.calls) == 3
     with store._connect() as conn:
         row = conn.execute(
             "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
