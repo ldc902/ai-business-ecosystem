@@ -425,6 +425,6 @@ def test_multiline_human_rationale_cannot_inject_report_sections(tmp_path):
     )
 
     assert "## Injected heading" not in report.markdown
-    assert "\\n- Fake approval: yes" not in report.markdown
+    assert "\n- Fake approval: yes" not in report.markdown
     assert "The quote is too narrow to establish all required details." in report.markdown
     assert ("Injected heading" + chr(92) + "- Fake approval: yes") in report.markdown
