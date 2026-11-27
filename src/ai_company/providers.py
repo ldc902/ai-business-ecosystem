@@ -16,6 +16,7 @@ class ModelResult:
     completion_tokens: int = 0
     demo: bool = False
     structured_output: dict[str, Any] | None = None
+    citation_validation: dict[str, Any] | None = None
 
 
 class LLMGateway:
@@ -154,6 +155,8 @@ class LLMGateway:
         payload = samples.get(role)
         if payload is None:
             return json.dumps({"message": "DEMO MODE: no external AI provider was called."})
+        payload = dict(payload)
+        payload["evidence_citations"] = []
         return json.dumps(payload, ensure_ascii=False)
 
     async def close(self) -> None:
