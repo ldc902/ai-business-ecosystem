@@ -209,6 +209,38 @@ async def list_agents() -> list[dict[str, str]]:
     ]
 
 
+@app.get("/v1/data-policy", dependencies=[Depends(require_api_key)])
+async def get_provider_data_policy() -> dict[str, Any]:
+    """Return the request-level provider data policy without inspecting user content."""
+    return {
+        "demo_mode": settings.demo_mode,
+        "live_review_requirements": {
+            "data_scope": "public_business_information",
+            "provider_sharing_consent": True,
+            "consent_type": "strict_boolean",
+        },
+        "screened_categories": [
+            "email_address",
+            "vietnamese_phone_number",
+            "credential_assignment",
+            "bearer_credential",
+            "known_secret_prefix",
+            "identity_document_number",
+            "bank_account_number",
+            "payment_card_number",
+        ],
+        "screening": "common_pattern_checks",
+        "full_dlp_protection": False,
+        "provider_network_calls_made": False,
+        "note": (
+            "The public-business-information scope is a caller attestation, not an independent "
+            "verification. Pattern screening is incomplete and does not make arbitrary text safe. "
+            "Never submit seller exports, buyer records, account screenshots, credentials, OTPs, "
+            "banking information, or confidential data."
+        ),
+    }
+
+
 @app.get("/v1/providers", dependencies=[Depends(require_api_key)])
 async def list_provider_configuration() -> dict[str, Any]:
     """Show provider configuration status without revealing keys or making network calls."""
