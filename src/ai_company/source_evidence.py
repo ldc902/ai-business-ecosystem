@@ -4,6 +4,7 @@ import codecs
 import hashlib
 import http.client
 import ipaddress
+import json
 import re
 import socket
 import sqlite3
@@ -285,12 +286,12 @@ class _VisibleTextParser(HTMLParser):
         value = data.strip()
         if not value:
             return
-        self._text_parts.append(value)
+        self._text_parts.append(" " + value)
         if self._title_depth:
             self._title_parts.append(value)
 
     def finish(self) -> tuple[str, str]:
-        text = _normalize_visible_text(" ".join(self._text_parts))
+        text = _normalize_visible_text("".join(self._text_parts))
         title = _normalize_visible_text(" ".join(self._title_parts))[:300]
         return title, text
 
@@ -616,6 +617,4 @@ def serialize_untrusted_evidence(records: Sequence[EvidenceRecord]) -> str:
                 "text_data_only": record.text,
             }
         )
-    import json
-
     return json.dumps(items, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
