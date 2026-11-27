@@ -428,7 +428,7 @@ class PublicResearchFetcher:
         raise ResearchFetchError("redirect_limit_exceeded")
 
     async def fetch(self, url: str) -> PublicSourceSnapshot:
-        normalized, host, _path = self._validate_url(url)
+        _normalized, host, _path = self._validate_url(url)
         allowlist_domain = self._matched_allowlist_domain(host)
         assert allowlist_domain is not None
         async with self._semaphore:
