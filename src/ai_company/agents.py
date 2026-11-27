@@ -191,11 +191,15 @@ class BusinessOrchestrator:
             live_results = [result for result in agent_results.values() if not result.demo]
             live_providers = sorted({result.provider for result in live_results})
             all_providers = sorted({result.provider for result in agent_results.values()})
-            independent_live_research = bool(
+            distinct_provider_research = bool(
                 secondary_result is not None
                 and not secondary_result.demo
                 and not research_result.demo
                 and secondary_result.provider != research_result.provider
+            )
+            research_model_ids_differ = bool(
+                secondary_result is not None
+                and secondary_result.model != research_result.model
             )
 
             results = {
@@ -208,7 +212,9 @@ class BusinessOrchestrator:
                 "collaboration": {
                     "protocol": "independent_research_then_cross_critique",
                     "secondary_research_status": secondary_status,
-                    "independent_live_researcher_used": independent_live_research,
+                    "distinct_provider_researcher_used": distinct_provider_research,
+                    "research_model_ids_differ": research_model_ids_differ,
+                    "provider_model_lineage_independently_verified": False,
                     "demo_mode": self.settings.demo_mode,
                     "live_model_calls": len(live_results),
                     "distinct_live_providers": live_providers,
