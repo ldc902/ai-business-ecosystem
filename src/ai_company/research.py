@@ -457,5 +457,6 @@ class PublicSourceFetchHandler:
             raise ResearchFetchError("invalid_task_payload")
         source = await self.fetcher.fetch(item.payload["url"])
         result = asdict(source)
+        result["content_text"] = result.pop("text")
         result["content_origin"] = "public_web_untrusted"
         return result
