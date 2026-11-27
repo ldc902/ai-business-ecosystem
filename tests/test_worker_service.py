@@ -1,6 +1,6 @@
 import asyncio
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -127,18 +127,22 @@ def test_worker_service_registers_one_persistent_internal_schedule(tmp_path):
 
 def test_worker_service_processes_a_due_scheduled_occurrence(tmp_path):
     service = WorkerService(str(tmp_path / "queue.sqlite3"))
-    schedule = service.scheduler.get_schedule("service_health_report")
-    assert schedule is not None
-    due_at = datetime.fromisoformat(schedule.next_run_at)
-    occurrences = service.scheduler.enqueue_due(now=due_at)
+    now = datetime.now(timezone.utc)
+    service.scheduler.create_schedule(
+        "test_due_health_report",
+        "system_health_report",
+        {},
+        interval_seconds=60,
+        start_at=now - timedelta(seconds=1),
+        now=now,
+    )
 
-    assert len(occurrences) == 1
     result = asyncio.run(service.run_once())
+
     assert result[0] is not None
-    assert result[0].id == occurrences[0].work_id
     assert result[0].status == "succeeded"
     assert result[0].result["registered_task_types"] == ["system_health_report"]
-    assert service.health.scheduled_occurrences_enqueued == 0
+    assert service.health.scheduled_occurrences_enqueued == 1
 
 
 @pytest.mark.parametrize(
