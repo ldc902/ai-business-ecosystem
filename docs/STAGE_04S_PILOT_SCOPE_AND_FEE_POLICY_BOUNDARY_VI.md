@@ -1,7 +1,7 @@
 # Stage 04S — Explicit limits for settlement fee analysis and first paid-pilot scope
 
 **Date:** 28 November 2026  
-**Status:** implementation, regression test and commercial brief on branch `stage-04s-pilot-scope-and-fee-policy-boundary`; CI is the acceptance gate. No real seller data or live customer activity was used.
+**Status:** merged via PR #44, commit `26ddc611a39541707333426a72d4a4c71318a82a`. Python 3.11/3.12 passed on code/test run `46074548299` and documentation run `46074736154`; post-merge run `46074816260` is the final repository check. No real seller data or live customer activity was used.
 
 ## Purpose
 
