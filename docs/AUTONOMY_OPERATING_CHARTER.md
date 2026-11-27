@@ -66,7 +66,7 @@ The system is not yet an unattended business. The current repository contains:
 - A local-only TikTok Shop settlement analyzer, still unvalidated against real seller exports.
 - A public static screening page at https://seller-screening-research.pages.dev. It does not send or persist form answers; a respondent must voluntarily copy and send their screening code.
 - A production verifier that passed against the live site.
-- A SQLite work-queue primitive added in Stage 04; it is not yet connected to a running worker or scheduler.
+- A bounded SQLite queue and allowlisted async worker library. The worker can renew leases and process registered handlers with timeouts, but it is not deployed or running as a service and has no scheduler/supervisor.
 
 Outstanding prerequisites:
 - Ten actual seller interviews, three consented and sanitized real-export validations, and two concrete paid-pilot commitments.
