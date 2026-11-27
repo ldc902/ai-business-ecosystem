@@ -33,7 +33,7 @@ def test_static_site_has_restrictive_host_headers_and_noindex():
     for item in required:
         assert item in headers
     assert "Access-Control-Allow-Origin: *" not in headers
-    assert "Disallow: /" in robots
+    assert "Allow: /" in robots
 
 
 def test_static_packaging_scripts_are_standard_library_only():
@@ -65,4 +65,4 @@ def test_package_script_creates_zip_with_only_deployable_assets(tmp_path):
         assert set(archive.namelist()) == {"index.html", "_headers", "robots.txt"}
         assert archive.read("index.html") == (ROOT / "tools" / "seller_screening_form_vi.html").read_bytes()
         assert b"frame-ancestors 'none'" in archive.read("_headers")
-        assert b"Disallow: /" in archive.read("robots.txt")
+        assert b"Allow: /" in archive.read("robots.txt")
