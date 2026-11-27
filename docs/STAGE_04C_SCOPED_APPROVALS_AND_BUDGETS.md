@@ -1,7 +1,7 @@
 # Stage 04C — Scoped approvals and budget ledger
 
 **Date:** 28 November 2026  
-**Status:** implemented in the Stage 04C feature branch; awaiting CI review. Not wired to any external tool or owner-facing approval interface.
+**Status:** merged into `main` via PR #16 as commit `9136bd5b051216dcca3f38580ee770dfeb6f9d39`; PR and post-merge CI passed on Python 3.11 and 3.12. Not wired to any external tool or owner-facing approval interface.
 
 ## Why
 
@@ -44,7 +44,7 @@ There is no default budget. The possible 10,000,000 VND bootstrap ceiling is not
 2. A caller presents the exact grant, action, target, content fingerprint, idempotency key, and amount.
 3. One SQLite `BEGIN IMMEDIATE` transaction checks the grant, increments its use count, checks/reserves daily and monthly budget, and writes an audit event.
 4. The external executor (not implemented in this stage) may proceed only after receiving a `reserved` receipt.
-5. After verified completion, the caller settles the actual amount at or below the reservation.
+5. After verified completion, the caller settles the actual amount at or below the reservation. The original reserved cap remains in `amount_minor`; the actual amount is stored separately and used for committed budget accounting.
 6. A reservation may be released only when the caller knows no side effect occurred. The approval use remains consumed.
 
 A repeated idempotency key never returns a fresh `reserved` receipt. It raises a conflict; the executor can use its read-only `get_reservation_by_key()` lookup to reconcile the original state. A committed reservation must never be executed again. Uncertain timeouts must not release and retry an external action automatically. Reconcile the destination first. External systems must also support idempotency or a human reconciliation path; a SQLite reservation cannot roll back an already-sent email, post, purchase, or API call.
@@ -71,6 +71,7 @@ Tests cover:
 - expired and revoked grants,
 - maximum grant use count,
 - idempotency-key conflict detection and reservation reconciliation without replaying external side effects,
+- separate storage of the reserved amount and actual settled amount so unused reserved budget is released after verified settlement,
 - missing daily/monthly limits,
 - daily and monthly spend ceilings,
 - settlement not exceeding reserved amount,
