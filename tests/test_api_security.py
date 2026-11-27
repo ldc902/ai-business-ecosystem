@@ -327,3 +327,109 @@ def test_provider_status_endpoint_reports_missing_credentials_without_revealing_
     assert response.status_code == 200
     assert groq["credentials_configured"] is False
     assert groq["mode"] == "missing_credentials_or_model"
+
+
+
+def test_live_review_rejects_missing_public_attestation_and_provider_consent(monkeypatch):
+    import asyncio
+
+    called = []
+
+    class SpyOrchestrator:
+        async def review_opportunity(self, *args, **kwargs):
+            called.append((args, kwargs))
+            return {"ok": True}
+
+    monkeypatch.setattr(api, "settings", replace(api.settings, demo_mode=False))
+    monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
+    monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
+
+    with TestClient(api.app) as client:
+        unclassified = client.post(
+            "/v1/strategy/review",
+            json={"objective": "Research public software pricing trends."},
+        )
+        no_consent = client.post(
+            "/v1/strategy/review",
+            json={
+                "objective": "Research public software pricing trends.",
+                "data_scope": "public_business_information",
+                "provider_sharing_consent": False,
+            },
+        )
+
+    assert unclassified.status_code == 403
+    assert no_consent.status_code == 403
+    assert called == []
+
+
+def test_live_review_blocks_detected_pii_even_with_public_attestation_and_consent(monkeypatch):
+    import asyncio
+
+    called = []
+
+    class SpyOrchestrator:
+        async def review_opportunity(self, *args, **kwargs):
+            called.append((args, kwargs))
+            return {"ok": True}
+
+    monkeypatch.setattr(api, "settings", replace(api.settings, demo_mode=False))
+    monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
+    monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/strategy/review",
+            json={
+                "objective": "Research a workflow for seller@example.com",
+                "data_scope": "public_business_information",
+                "provider_sharing_consent": True,
+            },
+        )
+
+    assert response.status_code == 403
+    assert "email_address" in response.json()["detail"]["finding_categories"]
+    assert "seller@example.com" not in response.text
+    assert called == []
+
+
+def test_live_review_passes_consent_and_classification_to_orchestrator(monkeypatch):
+    import asyncio
+
+    calls = []
+
+    class SpyOrchestrator:
+        async def review_opportunity(self, *args, **kwargs):
+            calls.append({"args": args, "kwargs": kwargs})
+            return {"task_id": "test-task", "ok": True}
+
+    monkeypatch.setattr(api, "settings", replace(api.settings, demo_mode=False))
+    monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
+    monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/strategy/review",
+            json={
+                "objective": "Research public pricing for seller accounting products.",
+                "constraints": ["Use public information only."],
+                "data_scope": "public_business_information",
+                "provider_sharing_consent": True,
+            },
+        )
+
+    assert response.status_code == 200
+    assert calls[0]["kwargs"]["data_scope"] == "public_business_information"
+    assert calls[0]["kwargs"]["provider_sharing_consent"] is True
+
+
+def test_review_request_rejects_non_boolean_provider_consent():
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/strategy/review",
+            json={
+                "objective": "Research public pricing for seller accounting products.",
+                "provider_sharing_consent": "yes",
+            },
+        )
+    assert response.status_code == 422
