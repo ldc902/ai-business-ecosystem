@@ -158,6 +158,8 @@ async def health() -> dict[str, str]:
 def _provider_route_status(provider_name: str) -> str:
     if settings.demo_mode:
         return "demo_only"
+    if not settings.allow_live_model_data_sharing:
+        return "live_data_sharing_disabled"
     provider = settings.providers[provider_name]
     return "ready_to_connect" if provider.configured else "missing_credentials_or_model"
 
@@ -215,9 +217,7 @@ async def list_provider_configuration() -> dict[str, Any]:
                 "base_url": config.base_url,
                 "model": config.model or None,
                 "credentials_configured": config.configured,
-                "mode": "demo_only" if settings.demo_mode else (
-                    "ready_to_connect" if config.configured else "missing_credentials_or_model"
-                ),
+                "mode": _provider_route_status(name),
             }
             for name, config in sorted(settings.providers.items())
         ],
@@ -228,7 +228,8 @@ async def list_provider_configuration() -> dict[str, Any]:
         "note": (
             "Configuration presence is not a connectivity test. No provider is contacted by this endpoint. "
             "DEMO_MODE prevents all provider calls even when credentials are configured. "
-            "Live provider data sharing also requires ALLOW_LIVE_MODEL_DATA_SHARING=true."
+            "Live provider data sharing also requires ALLOW_LIVE_MODEL_DATA_SHARING=true. "
+            "The data-safety route reports the current egress policy."
         ),
     }
 
