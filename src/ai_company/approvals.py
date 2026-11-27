@@ -882,6 +882,16 @@ class ApprovalLedger:
             ).fetchone()
         return _reservation_from_row(row)
 
+    def get_reservation_by_key(self, idempotency_key: str) -> BudgetReservation | None:
+        if not isinstance(idempotency_key, str) or not _KEY.fullmatch(idempotency_key):
+            raise ValueError("idempotency_key must contain 1-128 safe ASCII characters.")
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT * FROM budget_reservations WHERE idempotency_key=?",
+                (idempotency_key,),
+            ).fetchone()
+        return _reservation_from_row(row)
+
     def list_events(self, *, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500.")
@@ -971,3 +981,8 @@ class ApprovalExecutor:
             actor=actor,
             now=now,
         )
+
+
+    def get_reservation_by_key(self, idempotency_key: str) -> BudgetReservation | None:
+        """Read-only reconciliation after a lost/ambiguous reserve response."""
+        return self.__ledger.get_reservation_by_key(idempotency_key)
