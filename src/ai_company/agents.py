@@ -169,7 +169,18 @@ class BusinessOrchestrator:
                 secondary_outcome = outcomes[2]
                 if isinstance(secondary_outcome, asyncio.CancelledError):
                     raise secondary_outcome
-                if isinstance(secondary_outcome, Exception):
+                if isinstance(secondary_outcome, StructuredOutputError):
+                    secondary_status = "invalid_structured_output"
+                    self.store.audit(
+                        task_id,
+                        "agent_output_invalid",
+                        "research_secondary",
+                        {
+                            "provider": secondary_provider,
+                            "schema_error_code": secondary_outcome.code,
+                        },
+                    )
+                elif isinstance(secondary_outcome, Exception):
                     # A provider's ordinary request failure is optional and can be isolated.
                     secondary_status = "provider_call_failed"
                     self.store.audit(
@@ -287,6 +298,23 @@ class BusinessOrchestrator:
             results = {
                 "task_id": task_id,
                 "decision": executive_result.text,
+                "decision_code": executive_result.structured_output["decision"],
+                "decision_rationale": executive_result.structured_output["rationale"],
+                "structured_decision": dict(executive_result.structured_output),
+                "output_quality": {
+                    "schema_version": "1.0",
+                    "status": "structurally_validated",
+                    "factual_accuracy_assessed": False,
+                    "market_demand_verified": False,
+                    "roles": {
+                        role: dict(result.quality_assessment or {})
+                        for role, result in agent_results.items()
+                    },
+                    "limitations": [
+                        "Schema validation measures structure and completeness, not truth.",
+                        "No numeric confidence or factual-accuracy score is inferred from JSON validity.",
+                    ],
+                },
                 "agents": {
                     role: self._serialize(result)
                     for role, result in agent_results.items()
@@ -368,13 +396,23 @@ class BusinessOrchestrator:
             role,
             {"provider": provider, "role": role},
         )
+        system_prompt = (
+            ROLE_PROMPTS[role]
+            + "\\n\\n"
+            + output_contract_instructions(role)
+        )
         result = await self.gateway.complete(
             provider_name=provider,
             role=role,
-            system_prompt=ROLE_PROMPTS[role],
+            system_prompt=system_prompt,
             user_prompt=prompt,
             max_output_tokens=self.settings.max_output_tokens_per_agent,
         )
+        # Sensitive content is rejected before structural parsing, auditing or forwarding.
+        require_provider_safe_texts([result.text])
+        validated = validate_agent_output(role, result.text)
+        result.structured_output = dict(validated.payload)
+        result.quality_assessment = dict(validated.quality_assessment)
         self.store.audit(
             task_id,
             "agent_call_completed",
@@ -385,6 +423,10 @@ class BusinessOrchestrator:
                 "prompt_tokens": result.prompt_tokens,
                 "completion_tokens": result.completion_tokens,
                 "demo": result.demo,
+                "output_schema_version": "1.0",
+                "output_validation": "structurally_validated",
+                "validated_field_count": validated.quality_assessment["validated_field_count"],
+                "factual_accuracy_assessed": False,
             },
         )
         return result
@@ -405,4 +447,6 @@ class BusinessOrchestrator:
             "prompt_tokens": result.prompt_tokens,
             "completion_tokens": result.completion_tokens,
             "demo": result.demo,
+            "structured_output": dict(result.structured_output or {}),
+            "quality_assessment": dict(result.quality_assessment or {}),
         }
