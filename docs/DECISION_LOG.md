@@ -69,3 +69,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** A generic queue must never become an arbitrary code execution surface. Explicit registration and lease fencing make the executable surface reviewable and prevent stale workers from committing queue results.
 
 **Guardrail:** The initial worker library is not deployed or started. Only internal, reversible, idempotent handlers may be registered. Publishing, outreach, account changes, paid services, financial actions, legal/identity operations, and personal-data ingestion remain excluded pending a separate policy-enforced tool registry and scoped approval ledger.
+
+
+## ADR-014 — Exact-scope approvals and fail-closed budget reservations
+
+**Decision:** Remove boolean approval bypasses. Consequential operations require a grant bound to the exact action, action class, target, canonical request fingerprint, expiry, and bounded use count. Financial operations require an amount/currency cap and explicit daily and monthly limits. In this bootstrap, only VND budget units are enabled. Approval administration and worker reservation are exposed through separate capability facades.
+
+**Reason:** Prompt text and booleans are not authorization. An agent must not be able to alter an approved message, destination, or purchase plan, nor submit work after expiry/revocation, or exceed a configured spending ceiling. Reservation retries must never be interpreted as permission to repeat an external side effect.
+
+**Guardrail:** The ledger does not authenticate a human or execute actions. No owner-authenticated grant interface, external tool executor, budget configuration, or live approvals are enabled. Do not connect write-capable tools until the owner-authentication path, capability separation, destination idempotency, and reconciliation are implemented and reviewed.
