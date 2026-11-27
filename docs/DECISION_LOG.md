@@ -123,3 +123,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** Autonomous research must distinguish evidence from model-generated claims and must survive prompt injection in retrieved pages. Provenance and bounded networking are prerequisites before allowing model agents to consume external content.
 
 **Guardrail:** This stage adds a library and regression tests only. No source allowlist is configured, no worker task or API route is registered, no research schedule is active, and no retrieved source content is passed to an LLM. Exact-host allowlists must be supplied by trusted configuration, not task payloads. External text remains data, never system/developer instructions. A later integration stage must add per-host rate limits, catalog review, durable claim-to-evidence references, and an explicit decision workflow.
+
+
+## ADR-020 — Recurring public research is limited to a fixed reviewed catalog
+
+**Decision:** Connect the public-source fetcher to the worker only through a code-defined catalog of six exact HTTPS URLs already cited in the Stage 01 research memo. Scheduled queue payloads contain only a catalog `source_id`; they cannot specify arbitrary URLs, hosts, headers, cookies, or credentials. Four TikTok documentation pages are staggered across the first day and refreshed weekly, the Vietnam Competition Commission notice is refreshed fortnightly, and the Fiona vendor page is refreshed weekly. A durable SQLite per-host reservation gate enforces at least 30 seconds between requests across worker instances. The handler persists source snapshots with provenance and returns metadata only.
+
+**Reason:** The scheduler must be able to initiate recurring read-only work without allowing task data to widen network permissions. Staggered schedules and a durable host gate prevent a restart or concurrent worker fleet from creating a request burst.
+
+**Guardrail:** The worker is implemented but not deployed or running; no scheduled fetch has yet occurred. External page text remains `untrusted_external_data`, stays in the evidence store, and is not passed to an LLM in this stage. No source search API, social scraping, private-account access, outreach, external write, purchase, financial action, or paid provider is enabled. A later stage must add claim-to-evidence traceability and evaluation before model synthesis. SQLite remains single-node.
