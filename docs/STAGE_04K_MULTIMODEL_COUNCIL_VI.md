@@ -61,7 +61,7 @@ The call ceiling is 5; setting it to 4 disables the secondary researcher. Output
 - Live provider use requires the operator to set `DEMO_MODE=false` and supply each provider's API key/model ID through a secret store.
 - The code does not create provider accounts, buy subscriptions, set provider-side budgets, or verify billing limits.
 - A configured API key may generate billable usage after live mode is enabled. Provider-side spend limits must be configured separately before that switch.
-- The OpenAI adapter uses the OpenAI API, not a ChatGPT subscription or ChatGPT web session. API access and consumer subscriptions are separate products and credentials.
+- The OpenAI adapter uses the OpenAI API, not a ChatGPT subscription or ChatGPT web session. OpenAI documents separate billing for ChatGPT and the API platform; a ChatGPT subscription alone is not an API key or API usage budget. See [OpenAI Help Center — Managing billing for ChatGPT and the API platform](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform).
 - No fallback provider is called automatically after a failure; this avoids unplanned provider usage and cost.
 
 ## Data-sharing warning
