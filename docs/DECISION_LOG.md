@@ -204,3 +204,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** Exact claim/evidence/excerpt tuple matching establishes provenance and quotation fidelity but not whether an excerpt semantically supports a claim. Consequential research findings need a separate human interpretation gate.
 
 **Guardrail:** A human verdict does not modify the automatic claim ledger, its citations, freshness, or source-reference status. It does not establish source truth, legal correctness, seller-specific results, or customer demand. There is no `verified` verdict and no automatic model review. The owner-admin key remains unset unless an operator configures it in the API process secret store. No report is published and no external action is authorized.
+
+
+## ADR-029 — Research reports display human semantic review separately from automatic evidence status
+
+**Decision:** Extend the deterministic report renderer with an optional `ClaimReviewLedger`. When supplied, fetch the latest human review for each included claim in one batch and display its verdict, server-configured reviewer identity, UTC timestamp, selected evidence IDs and rationale in a separate section. When review history is not supplied, explicitly state that it was not loaded; when supplied but empty for a claim, state that no review was recorded. Require both ledgers to share the same database.
+
+**Reason:** Human semantic judgement adds information that exact citation matching cannot provide, but merging it into the automatic source-reference status would falsely imply that human review proves the underlying source or claim. Readers need both assessments and the provenance for each.
+
+**Guardrail:** The report never updates claim text, citations, freshness, or source status. A human `supports_claim` verdict is not independent verification, legal approval, proof of demand, or authorization. Multiline rationale is collapsed to one line and escaped before Markdown rendering. This stage adds no report endpoint, publishing, email, upload, or scheduled generation. The worker and owner-admin controls remain unavailable until separately deployed/configured.
