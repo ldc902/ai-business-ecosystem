@@ -178,6 +178,36 @@ def test_agent_citation_rejects_unallowlisted_tuple(changes, code, tmp_path):
     assert quote not in str(exc.value)
 
 
+
+def test_exact_citation_check_does_not_normalize_excerpt_whitespace(tmp_path):
+    ledger, claim, evidence, quote = _ledger_with_claim(tmp_path)
+    context = build_evidence_context(ledger, [claim.claim_id])
+    assert context is not None
+    output = ResearchOutput(
+        assessment="The source is available but not independently verified.",
+        customer_segment_hypotheses=["A possible segment"],
+        pain_hypotheses=["A possible pain"],
+        alternative_hypotheses=["Existing tools"],
+        buying_trigger_hypotheses=["A repeated issue"],
+        willingness_to_pay_hypotheses=["Unknown"],
+        contrary_explanations=["The need may be infrequent"],
+        validation_tests=["Interview customers"],
+        assumptions=["The task recurs"],
+        evidence_gaps=["Demand is unverified"],
+        claims_to_verify=["Actual scope of the fee"],
+        evidence_citations=[
+            EvidenceCitation(
+                claim_id=claim.claim_id,
+                evidence_id=evidence.evidence_id,
+                relationship="supports",
+                excerpt=" " + quote,
+            )
+        ],
+    )
+    with pytest.raises(EvidenceContextError, match="citation_not_allowlisted"):
+        validate_agent_citations(output, context)
+
+
 def test_no_selected_context_means_agent_cannot_supply_citations(tmp_path):
     ledger, _claim, _evidence, _quote = _ledger_with_claim(tmp_path)
     assert build_evidence_context(ledger, []) is None
