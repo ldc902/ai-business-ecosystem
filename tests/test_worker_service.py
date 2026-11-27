@@ -108,3 +108,15 @@ def test_worker_service_does_not_claim_tasks_outside_its_allowlist(tmp_path):
 def test_worker_service_validates_configuration(tmp_path, kwargs, message):
     with pytest.raises(ValueError, match=message):
         WorkerService(str(tmp_path / "queue.sqlite3"), **kwargs)
+
+
+
+def test_worker_service_cli_once_mode_is_read_only_and_exits(tmp_path, capsys):
+    from ai_company.worker_service import main
+
+    database = tmp_path / "cli.sqlite3"
+    exit_code = main(["--database", str(database), "--once"])
+    assert exit_code == 0
+    output = capsys.readouterr().out
+    assert '"event": "worker_service_once_finished"' in output
+    assert '"registered_task_types": ["system_health_report"]' in output
