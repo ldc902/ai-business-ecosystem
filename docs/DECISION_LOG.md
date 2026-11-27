@@ -96,3 +96,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** A process lifecycle is required before a supervisor can operate workers without chat prompts. Queue allowlists must be enforced before a task is claimed so unsupported tasks are neither consumed nor terminalized by unrelated workers.
 
 **Guardrail:** The CLI is not deployed or started. No scheduler, public health endpoint, process supervisor, Railway worker, external research connector, or external-action handler is activated. SQLite remains single-node; external actions still require an authenticated owner approval path and reviewed executor.
+
+
+## ADR-017 — Durable recurring schedules with atomic queue materialization
+
+**Decision:** Add a SQLite-backed interval scheduler that only targets task types registered in the worker's explicit allowlist. Persist immutable schedule definitions and atomically insert due work plus advance the schedule cursor in one `BEGIN IMMEDIATE` transaction. Use deterministic occurrence idempotency keys and coalesce missed intervals rather than replaying a backlog. Re-enabling a disabled schedule starts a fresh interval.
+
+**Reason:** A durable queue and worker do not remove the need for a prompt if recurring work has no persistent trigger. Schedule state must survive process restarts, and concurrent scheduler processes must not duplicate or skip occurrences. Coalescing keeps downtime recovery bounded.
+
+**Guardrail:** The service registers only a 15-minute internal `system_health_report` schedule. No external research connector, model-provider call, outreach, publishing, account mutation, payment, purchase, or other external action is registered. The scheduler is implemented but the service is not deployed or running. SQLite remains single-node; move to PostgreSQL and a durable worker platform before multi-replica operation.
