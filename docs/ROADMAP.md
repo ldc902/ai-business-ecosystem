@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Phase 0 — Foundation (starter 0.3.1)
 
-**Status: starter 0.3.1 and Stages 04A–04O are merged. Stage 04P adds an owner-authenticated human semantic review ledger on the current branch; Python 3.11/3.12 CI is the acceptance gate. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
+**Status: starter 0.3.1 and Stages 04A–04P are merged. Stage 04Q adds human-review display to deterministic research reports on the current branch; Python 3.11/3.12 CI is the acceptance gate. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
 
 Deliverables:
 - Five council roles: Primary Research, Secondary Research, Strategy, Red-Team Critic, and Executive.

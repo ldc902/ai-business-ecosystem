@@ -79,7 +79,9 @@ Outstanding prerequisites:
 - An approved always-on worker/scheduler deployment with durable storage, an external supervisor, recovery monitoring, and alert delivery. The scheduler is implemented, but its process is not running.
 - Real provider credentials and provider-side spending limits, configured by the account owner in a secret manager. Stage 04L adds common-pattern screening and explicit per-request consent; formal privacy/legal review, provider data-processing terms, data minimization, retention/deletion and broader sensitive-data controls remain required. In live mode task objectives, constraints, and earlier role outputs are sent to configured provider APIs.
 - Configure and securely expose the owner control plane only after secret-store/TLS review; its key must stay separate from worker processes.
-- Display human semantic review alongside source-reference status in reports; retain reviewer identity, selected evidence IDs, verdict and rationale without conflating human interpretation with source truth. Add reviewer governance and domain-expert escalation before reports influence consequential decisions.
+- Stage 04P provides owner-authenticated append-only human semantic reviews; owner-admin credentials remain unset until an operator configures them.
+- Stage 04Q adds latest human review display to the deterministic report, separately from automatic source-reference status. It retains reviewer identity, selected evidence IDs, verdict, timestamp and rationale; it does not add report publishing or change claim status.
+- Add reviewer governance and domain-expert escalation before reports influence consequential decisions.
 - Approved write tools remain disabled until scoped grants, destination idempotency, and reconciliation are independently reviewed.
 - Independent privacy, security, and legal review before processing personal data or launching hosted seller-data services.
 
