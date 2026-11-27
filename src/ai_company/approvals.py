@@ -310,7 +310,7 @@ class ApprovalLedger:
             ),
         )
 
-    def grant_approval(
+    def _grant_approval(
         self,
         *,
         action: str,
@@ -427,7 +427,7 @@ class ApprovalLedger:
         finally:
             conn.close()
 
-    def revoke_approval(
+    def _revoke_approval(
         self,
         approval_id: str,
         *,
@@ -464,7 +464,7 @@ class ApprovalLedger:
         finally:
             conn.close()
 
-    def set_budget_limit(
+    def _set_budget_limit(
         self,
         *,
         scope: str,
@@ -515,7 +515,7 @@ class ApprovalLedger:
         finally:
             conn.close()
 
-    def reserve(
+    def _reserve(
         self,
         *,
         approval_id: str,
@@ -732,7 +732,7 @@ class ApprovalLedger:
         finally:
             conn.close()
 
-    def settle(
+    def _settle(
         self,
         reservation_id: str,
         *,
@@ -799,7 +799,7 @@ class ApprovalLedger:
         finally:
             conn.close()
 
-    def release(
+    def _release(
         self,
         reservation_id: str,
         *,
@@ -885,3 +885,78 @@ class ApprovalLedger:
             item["details"] = json.loads(item.pop("details_json"))
             items.append(item)
         return items
+
+
+
+class ApprovalAdmin:
+    """Privileged owner-side capability. Never pass this object to an agent or worker."""
+
+    def __init__(self, ledger: ApprovalLedger) -> None:
+        if not isinstance(ledger, ApprovalLedger):
+            raise TypeError("ledger must be an ApprovalLedger.")
+        self.__ledger = ledger
+
+    def grant(self, **approval: Any) -> ApprovalGrant:
+        return self.__ledger._grant_approval(**approval)
+
+    def revoke(
+        self,
+        approval_id: str,
+        *,
+        revoked_by: str,
+        now: datetime | None = None,
+    ) -> bool:
+        return self.__ledger._revoke_approval(
+            approval_id,
+            revoked_by=revoked_by,
+            now=now,
+        )
+
+    def set_budget_limit(self, **limit: Any) -> None:
+        self.__ledger._set_budget_limit(**limit)
+
+
+class ApprovalExecutor:
+    """Narrow reservation capability for an eventual governed tool executor.
+
+    Give workers this facade only. It does not expose approval creation, revocation, budget
+    configuration, or a method to enumerate/raise grants.
+    """
+
+    def __init__(self, ledger: ApprovalLedger) -> None:
+        if not isinstance(ledger, ApprovalLedger):
+            raise TypeError("ledger must be an ApprovalLedger.")
+        self.__ledger = ledger
+
+    def reserve(self, **request: Any) -> BudgetReservation:
+        return self.__ledger._reserve(**request)
+
+    def settle(
+        self,
+        reservation_id: str,
+        *,
+        actual_amount_minor: int,
+        actor: str,
+        now: datetime | None = None,
+    ) -> BudgetReservation:
+        return self.__ledger._settle(
+            reservation_id,
+            actual_amount_minor=actual_amount_minor,
+            actor=actor,
+            now=now,
+        )
+
+    def release(
+        self,
+        reservation_id: str,
+        *,
+        reason_code: str,
+        actor: str,
+        now: datetime | None = None,
+    ) -> BudgetReservation:
+        return self.__ledger._release(
+            reservation_id,
+            reason_code=reason_code,
+            actor=actor,
+            now=now,
+        )
