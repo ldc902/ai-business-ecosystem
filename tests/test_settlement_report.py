@@ -51,7 +51,7 @@ def test_markdown_report_is_operator_review_draft_and_explains_scope(tmp_path):
 
 def test_markdown_report_escapes_untrusted_sheet_names_and_warning_text(tmp_path):
     source = tmp_path / "untrusted_sheet.xlsx"
-    _workbook(source, sheet_title="Finance #1 [draft] `##bad`")
+    _workbook(source, sheet_title="Finance #1 `##bad`")
     report = analyze_tiktok_settlement(source).to_dict()
     report["warnings"] = [
         "Injected HTML <img src=x onerror=alert(1)>\n## fake section\n- fake approval"
