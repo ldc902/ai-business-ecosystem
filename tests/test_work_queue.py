@@ -325,3 +325,31 @@ def test_queue_status_counts_and_last_updated_metadata(tmp_path):
     assert queue.last_updated_at("running") is not None
     with pytest.raises(ValueError):
         queue.last_updated_at("unknown")
+
+
+
+def test_filtered_worker_does_not_terminalize_another_types_expired_lease(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    unsupported = queue.enqueue(
+        "specialist_task",
+        {},
+        idempotency_key="filter:expired-other-type",
+        max_attempts=1,
+    )
+    original = queue.claim_next(
+        "specialist-worker",
+        lease_seconds=5,
+        now=instant(),
+    )
+    assert original is not None and original.id == unsupported.id
+
+    assert queue.claim_next(
+        "health-worker",
+        lease_seconds=5,
+        task_types=("system_health_report",),
+        now=instant() + timedelta(seconds=6),
+    ) is None
+    saved = queue.get(unsupported.id)
+    assert saved is not None
+    assert saved.status == "running"
+    assert saved.error_code is None
