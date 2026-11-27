@@ -275,6 +275,41 @@ class ClaimReviewLedger:
             ).fetchall()
         return [_from_row(row) for row in rows]
 
+    def latest_reviews(
+        self,
+        claim_ids: Sequence[str],
+    ) -> dict[str, ClaimSemanticReview]:
+        """Return the newest append-only human review for each requested claim."""
+        if isinstance(claim_ids, (str, bytes)) or not isinstance(claim_ids, Sequence):
+            raise ClaimReviewError("claim_ids_must_be_a_sequence")
+        if len(claim_ids) > 500:
+            raise ClaimReviewError("too_many_claim_ids")
+        normalized = tuple(
+            _canonical_uuid(value, "invalid_claim_id")
+            for value in claim_ids
+        )
+        if len(set(normalized)) != len(normalized):
+            raise ClaimReviewError("duplicate_claim_id")
+        if not normalized:
+            return {}
+
+        placeholders = ",".join("?" for _ in normalized)
+        query = f"""
+            SELECT r.*
+            FROM research_claim_semantic_reviews AS r
+            WHERE r.claim_id IN ({placeholders})
+              AND r.rowid = (
+                  SELECT newer.rowid
+                  FROM research_claim_semantic_reviews AS newer
+                  WHERE newer.claim_id = r.claim_id
+                  ORDER BY newer.created_at DESC, newer.rowid DESC
+                  LIMIT 1
+              )
+        """
+        with closing(self._connect()) as conn:
+            rows = conn.execute(query, normalized).fetchall()
+        return {row["claim_id"]: _from_row(row) for row in rows}
+
     def latest_review(self, claim_id: str) -> ClaimSemanticReview | None:
         reviews = self.list_reviews(claim_id, limit=1)
         return reviews[0] if reviews else None
