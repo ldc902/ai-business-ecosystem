@@ -106,6 +106,7 @@ def _render_human_review(review: ClaimSemanticReview | None, *, loaded: bool) ->
             "",
         ]
     evidence_ids = ", ".join(f"`{value}`" for value in review.evidence_ids)
+    rationale = re.sub(r"\s+", " ", review.rationale).strip()
     return [
         "**Human semantic review — separate from automatic source status**",
         f"- **Human verdict:** {review.verdict}",
@@ -113,7 +114,7 @@ def _render_human_review(review: ClaimSemanticReview | None, *, loaded: bool) ->
         f"- **Reviewed at:** `{_escape_markdown(review.created_at)}`",
         f"- **Review ID:** `{review.review_id}`",
         f"- **Evidence IDs considered:** {evidence_ids}",
-        f"- **Rationale:** {_escape_markdown(review.rationale)}",
+        f"- **Rationale:** {_escape_markdown(rationale)}",
         "- **Interpretation:** a recorded human judgement, not independent verification or authorization for an action.",
         "",
     ]
