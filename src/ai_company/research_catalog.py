@@ -41,8 +41,7 @@ class ResearchSource:
             or parsed.password is not None
             or parsed.fragment
             or parsed.port not in (None, 443)
-            or parsed.query == ""
-            and not parsed.path.startswith("/")
+            or not parsed.path.startswith("/")
             or host != self.source_host
         ):
             raise ValueError("source URL must be HTTPS and match the exact source_host.")
