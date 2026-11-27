@@ -1,0 +1,125 @@
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from hmac import compare_digest
+from typing import Any
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
+
+from .agents import BusinessOrchestrator
+from .config import get_settings
+from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
+from .providers import LLMGateway
+from .storage import Store
+
+logger = logging.getLogger(__name__)
+settings = get_settings()
+store = Store(settings.database_path)
+gateway = LLMGateway(settings.providers, settings.demo_mode)
+orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    yield
+    await gateway.close()
+
+
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+async def require_api_key(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> None:
+    """Require a bearer API key when configured; fail closed in production."""
+    expected_key = settings.app_api_key
+    if not expected_key:
+        if settings.app_env.lower() == "production":
+            raise HTTPException(
+                status_code=503,
+                detail="API authentication is not configured by the operator.",
+            )
+        return
+
+    supplied_key = credentials.credentials if credentials is not None else ""
+    if not supplied_key or not compare_digest(supplied_key, expected_key):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid API key.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+app = FastAPI(
+    title="AI Business Ecosystem API",
+    version="0.2.0",
+    description="A governed multi-agent starter. Demo mode is enabled by default.",
+    lifespan=lifespan,
+)
+
+
+class ReviewRequest(BaseModel):
+    objective: str = Field(min_length=10, max_length=5000)
+    constraints: list[str] = Field(default_factory=list, max_length=20)
+
+
+class ActionCheckRequest(BaseModel):
+    action: str = Field(min_length=1, max_length=100)
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok", "environment": settings.app_env}
+
+
+@app.get("/v1/agents", dependencies=[Depends(require_api_key)])
+async def list_agents() -> list[dict[str, str]]:
+    return [
+        {"id": "research", "role": "Market Research", "provider": settings.role_provider["research"]},
+        {"id": "strategy", "role": "Business Strategy", "provider": settings.role_provider["strategy"]},
+        {"id": "critic", "role": "Independent Critic", "provider": settings.role_provider["critic"]},
+        {"id": "executive", "role": "Executive Director", "provider": settings.role_provider["executive"]},
+    ]
+
+
+@app.post("/v1/strategy/review", dependencies=[Depends(require_api_key)])
+async def review_opportunity(request: ReviewRequest) -> dict[str, Any]:
+    try:
+        return await orchestrator.review_opportunity(request.objective, request.constraints)
+    except Exception as exc:
+        logger.exception("Opportunity review failed")
+        raise HTTPException(
+            status_code=502,
+            detail="Opportunity review failed. Check the server logs for the internal error.",
+        ) from exc
+
+
+@app.get("/v1/tasks/{task_id}", dependencies=[Depends(require_api_key)])
+async def get_task(task_id: str) -> dict[str, Any]:
+    task = store.get_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return task
+
+
+@app.post("/v1/governance/check", dependencies=[Depends(require_api_key)])
+async def check_action(request: ActionCheckRequest) -> dict[str, str]:
+    """Explain whether the action is autonomously allowed; never executes the action."""
+    action_class: ActionClass = classify_action(request.action)
+    try:
+        authorize_action(action_class)
+    except ApprovalRequired as exc:
+        return {
+            "action": request.action,
+            "classification": action_class.value,
+            "decision": "approval_required",
+            "reason": str(exc),
+        }
+    return {
+        "action": request.action,
+        "classification": action_class.value,
+        "decision": "allowed_in_starter",
+    }

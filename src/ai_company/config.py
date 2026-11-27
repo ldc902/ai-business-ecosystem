@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+@dataclass(frozen=True)
+class ProviderConfig:
+    name: str
+    base_url: str
+    api_key: str
+    model: str
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.api_key and self.model)
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_env: str
+    app_api_key: str
+    host: str
+    port: int
+    database_path: str
+    demo_mode: bool
+    max_agent_calls_per_review: int
+    max_output_tokens_per_agent: int
+    providers: dict[str, ProviderConfig]
+    role_provider: dict[str, str]
+
+
+def _int_env(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer") from exc
+    if value <= 0:
+        raise ValueError(f"{name} must be greater than zero")
+    return value
+
+
+def get_settings() -> Settings:
+    providers = {
+        "openai": ProviderConfig(
+            name="openai",
+            base_url="https://api.openai.com/v1",
+            api_key=os.getenv("OPENAI_API_KEY", ""),
+            model=os.getenv("OPENAI_MODEL", ""),
+        ),
+        "deepseek": ProviderConfig(
+            name="deepseek",
+            base_url="https://api.deepseek.com",
+            api_key=os.getenv("DEEPSEEK_API_KEY", ""),
+            model=os.getenv("DEEPSEEK_MODEL", ""),
+        ),
+        "groq": ProviderConfig(
+            name="groq",
+            base_url="https://api.groq.com/openai/v1",
+            api_key=os.getenv("GROQ_API_KEY", ""),
+            model=os.getenv("GROQ_MODEL", ""),
+        ),
+    }
+    role_provider = {
+        "research": os.getenv("RESEARCH_PROVIDER", "deepseek").lower(),
+        "strategy": os.getenv("STRATEGY_PROVIDER", "deepseek").lower(),
+        "critic": os.getenv("CRITIC_PROVIDER", "groq").lower(),
+        "executive": os.getenv("EXECUTIVE_PROVIDER", "openai").lower(),
+    }
+    unknown = set(role_provider.values()) - set(providers)
+    if unknown:
+        raise ValueError(f"Unknown provider(s) in role routing: {', '.join(sorted(unknown))}")
+
+    return Settings(
+        app_env=os.getenv("APP_ENV", "development"),
+        app_api_key=os.getenv("APP_API_KEY", ""),
+        host=os.getenv("HOST", "127.0.0.1"),
+        port=_int_env("PORT", 8000),
+        database_path=os.getenv("DATABASE_PATH", "./data/ai_company.sqlite3"),
+        demo_mode=os.getenv("DEMO_MODE", "true").lower() in {"1", "true", "yes"},
+        max_agent_calls_per_review=_int_env("MAX_AGENT_CALLS_PER_REVIEW", 4),
+        max_output_tokens_per_agent=_int_env("MAX_OUTPUT_TOKENS_PER_AGENT", 1200),
+        providers=providers,
+        role_provider=role_provider,
+    )
+
+
+def ensure_database_directory(database_path: str) -> None:
+    Path(database_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
