@@ -172,6 +172,7 @@ def test_combined_sensitive_categories_are_reported_without_matched_values():
 
     assert set(exc.value.categories) == {
         "credential_assignment",
+        "known_secret_prefix",
         "bank_account_number",
         "payment_card_number",
         "email_address",
