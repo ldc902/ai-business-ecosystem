@@ -157,6 +157,7 @@ class ApprovalLedger:
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.database_path, timeout=10.0, isolation_level=None)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
         return conn
 
     def _initialize(self) -> None:
@@ -531,6 +532,19 @@ class ApprovalLedger:
                     raise ReservationConflict(
                         "The idempotency key belongs to a different or released reservation."
                     )
+                if existing["status"] == "reserved":
+                    current_grant = conn.execute(
+                        "SELECT status, expires_at FROM approval_grants WHERE approval_id=?",
+                        (existing["approval_id"],),
+                    ).fetchone()
+                    if (
+                        current_grant is None
+                        or current_grant["status"] != "active"
+                        or current_grant["expires_at"] <= current
+                    ):
+                        raise ApprovalExpired(
+                            "The approval expired or was revoked before this reservation was completed."
+                        )
                 conn.commit()
                 result = _reservation_from_row(existing)
                 assert result is not None
