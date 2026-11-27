@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Phase 0 — Foundation (starter 0.3.1)
 
-**Status: starter 0.3.1 and Stages 04A–04P are merged. Stage 04Q adds human-review display to deterministic research reports on the current branch; Python 3.11/3.12 CI is the acceptance gate. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
+**Status: starter 0.3.1 and Stages 04A–04Q are merged. Stage 04Q merged via PR #41, commit `b9a34d080d98a47d125bb40470dcaba3960101d5`; pre-merge Python 3.11/3.12 CI passed and post-merge run `46069712747` is the final repository check. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
 
 Deliverables:
 - Five council roles: Primary Research, Secondary Research, Strategy, Red-Team Critic, and Executive.
