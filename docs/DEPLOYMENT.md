@@ -1,31 +1,41 @@
-# Deployment Checklist
+# Deployment checklist
 
 ## GitHub
-- The dedicated private repository is ldc902/ai-business-ecosystem; application files live at the repository root on main.
-- Never commit .env, provider credentials, personal data, or database files.
-- Confirm GitHub Actions CI passes before connecting hosting.
+
+- The dedicated private repository is `ldc902/ai-business-ecosystem`. Keep the application files at the repository root on `main`.
+- Keep `.env`, API keys, personal data, and database files out of version control.
+- Confirm the GitHub Actions CI workflow is green before connecting hosting.
 
 ## Railway
-- Authorize Railway to access the private GitHub repository.
-- Review the .railway/railway.ts configuration plan before applying it. The service source is the repository main branch and the build context is its root.
-- Keep APP_ENV=production and DEMO_MODE=true for initial deployment.
-- Set a strong APP_API_KEY in Railway's secret variables. Protected API routes fail closed without it. /health remains public for platform health checks.
-- Do not distribute the generated domain before authentication and usage controls are verified.
 
-## Persistence
-The default SQLite path resolves under /app/data in the Docker container. Attach a Railway Volume at /app/data and set DATABASE_PATH=/app/data/ai_company.sqlite3 before relying on task history. Do not scale this SQLite service to multiple replicas. Use PostgreSQL and a durable queue before horizontal scaling.
+- Create a Railway project and connect a service to `ldc902/ai-business-ecosystem` (or the actual private repository owner/name).
+- Deploy from the repository root. The root `Dockerfile` provides the container build and start command.
+- Apply `.railway/railway.ts` using the current Railway Infrastructure as Code workflow. This project deliberately avoids the legacy `railway.json` / `railway.toml` config-as-code mechanism.
+- Set `APP_ENV=production` and `DEMO_MODE=true`. Demo mode is a hard no-network/no-billing switch even when valid provider credentials are present.
+- `LLM_TIMEOUT_SECONDS` is bounded to 5–120 seconds; `MAX_OUTPUT_TOKENS_PER_AGENT` is capped at 4096. Automatic SDK retries are disabled to avoid unplanned duplicate requests.
+- Generate a strong bearer key locally and set `APP_API_KEY` as a Railway secret variable. Protected API routes fail closed in production when this is missing. `/health` is intentionally public for platform checks.
+- Initially keep the generated domain private or do not distribute it until authentication and usage controls are checked.
 
-## Paid AI providers
-Only after the demo deployment and API authentication have been verified:
-1. Create provider credentials in the official provider consoles.
-2. Set keys and exact model IDs as secret variables.
-3. Configure billing limits and alerts with each provider.
-4. Set DEMO_MODE=false and redeploy.
-5. Run one controlled test and verify provider, model, token usage, and audit events.
+## Persistent data
+
+The default SQLite path is `./data/ai_company.sqlite3`, which resolves under `/app/data` in the included Dockerfile. A container filesystem is not a durable database. If task history must survive restarts, attach a Railway Volume at `/app/data` and set `DATABASE_PATH=/app/data/ai_company.sqlite3`. Do not scale this SQLite service to multiple replicas. For multi-user or horizontally scaled use, migrate to managed PostgreSQL and a durable job queue before adding replicas.
+
+## Activate paid model providers
+
+Only after the demo deployment and API key have been verified:
+
+1. Create provider credentials in each provider's official console.
+2. Set each provider key and exact model ID as secret/service variables.
+3. Check provider-side billing limits and alerts. Application token limits are not account-level spending limits.
+4. Set `DEMO_MODE=false` and redeploy.
+5. Run a small controlled request and verify provider/model/token metadata in the task result and audit log.
 
 ## Release gates
-- CI passes and /health returns HTTP 200.
-- Missing/wrong bearer keys are rejected; the configured key is accepted.
-- Production fails closed if APP_API_KEY is absent.
-- Persistent storage is verified before task history is relied upon.
-- No public write, publishing, payment, or banking actions are connected.
+
+- CI tests pass.
+- `/health` returns HTTP 200.
+- Protected API routes reject a missing or wrong bearer key.
+- Protected API routes accept the configured key.
+- Production starts fail-closed if `APP_API_KEY` is absent.
+- Persistent task storage is verified before relying on task history.
+- No public write/publish/payment/banking actions are connected.

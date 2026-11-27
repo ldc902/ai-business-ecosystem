@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import logging
 from contextlib import asynccontextmanager
+import logging
 from hmac import compare_digest
 from typing import Any
 
@@ -16,9 +16,14 @@ from .providers import LLMGateway
 from .storage import Store
 
 logger = logging.getLogger(__name__)
+
 settings = get_settings()
 store = Store(settings.database_path)
-gateway = LLMGateway(settings.providers, settings.demo_mode)
+gateway = LLMGateway(
+    settings.providers,
+    settings.demo_mode,
+    timeout_seconds=settings.llm_timeout_seconds,
+)
 orchestrator = BusinessOrchestrator(settings, gateway, store)
 
 
@@ -55,7 +60,7 @@ async def require_api_key(
 
 app = FastAPI(
     title="AI Business Ecosystem API",
-    version="0.2.0",
+    version="0.2.1",
     description="A governed multi-agent starter. Demo mode is enabled by default.",
     lifespan=lifespan,
 )
@@ -90,7 +95,7 @@ async def review_opportunity(request: ReviewRequest) -> dict[str, Any]:
     try:
         return await orchestrator.review_opportunity(request.objective, request.constraints)
     except Exception as exc:
-        logger.exception("Opportunity review failed")
+        logger.error("Opportunity review failed; error_type=%s", type(exc).__name__)
         raise HTTPException(
             status_code=502,
             detail="Opportunity review failed. Check the server logs for the internal error.",
@@ -118,8 +123,4 @@ async def check_action(request: ActionCheckRequest) -> dict[str, str]:
             "decision": "approval_required",
             "reason": str(exc),
         }
-    return {
-        "action": request.action,
-        "classification": action_class.value,
-        "decision": "allowed_in_starter",
-    }
+    return {"action": request.action, "classification": action_class.value, "decision": "allowed_in_starter"}

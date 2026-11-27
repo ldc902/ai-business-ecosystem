@@ -31,6 +31,7 @@ class Settings:
     demo_mode: bool
     max_agent_calls_per_review: int
     max_output_tokens_per_agent: int
+    llm_timeout_seconds: int
     providers: dict[str, ProviderConfig]
     role_provider: dict[str, str]
 
@@ -79,6 +80,13 @@ def get_settings() -> Settings:
     if unknown:
         raise ValueError(f"Unknown provider(s) in role routing: {', '.join(sorted(unknown))}")
 
+    max_output_tokens = _int_env("MAX_OUTPUT_TOKENS_PER_AGENT", 1200)
+    if max_output_tokens > 4096:
+        raise ValueError("MAX_OUTPUT_TOKENS_PER_AGENT must not exceed 4096")
+    llm_timeout_seconds = _int_env("LLM_TIMEOUT_SECONDS", 45)
+    if not 5 <= llm_timeout_seconds <= 120:
+        raise ValueError("LLM_TIMEOUT_SECONDS must be between 5 and 120")
+
     return Settings(
         app_env=os.getenv("APP_ENV", "development"),
         app_api_key=os.getenv("APP_API_KEY", ""),
@@ -87,7 +95,8 @@ def get_settings() -> Settings:
         database_path=os.getenv("DATABASE_PATH", "./data/ai_company.sqlite3"),
         demo_mode=os.getenv("DEMO_MODE", "true").lower() in {"1", "true", "yes"},
         max_agent_calls_per_review=_int_env("MAX_AGENT_CALLS_PER_REVIEW", 4),
-        max_output_tokens_per_agent=_int_env("MAX_OUTPUT_TOKENS_PER_AGENT", 1200),
+        max_output_tokens_per_agent=max_output_tokens,
+        llm_timeout_seconds=llm_timeout_seconds,
         providers=providers,
         role_provider=role_provider,
     )

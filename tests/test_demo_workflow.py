@@ -44,3 +44,47 @@ def test_demo_mode_does_not_require_provider_credentials(tmp_path):
 
     assert result.demo is True
     assert result.provider == "deepseek"
+
+
+def test_demo_mode_never_calls_provider_even_when_credentials_exist(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from ai_company.config import ProviderConfig
+
+    def unexpected_client(*_args, **_kwargs):
+        raise AssertionError("Demo mode must never initialize a live provider client")
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(AsyncOpenAI=unexpected_client))
+    provider = ProviderConfig(
+        name="deepseek",
+        base_url="https://api.deepseek.com",
+        api_key="configured-test-key",
+        model="configured-test-model",
+    )
+    gateway = LLMGateway({"deepseek": provider}, demo_mode=True)
+
+    result = asyncio.run(
+        gateway.complete(
+            provider_name="deepseek",
+            role="research",
+            system_prompt="System",
+            user_prompt="Do not call the network in demo mode.",
+            max_output_tokens=100,
+        )
+    )
+
+    assert result.demo is True
+    assert result.model == "demo-mode"
+
+
+def test_provider_timeout_configuration_is_bounded(monkeypatch):
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "121")
+    from ai_company.config import get_settings
+
+    try:
+        get_settings()
+    except ValueError as exc:
+        assert "between 5 and 120" in str(exc)
+    else:
+        raise AssertionError("Out-of-range provider timeout should be rejected")

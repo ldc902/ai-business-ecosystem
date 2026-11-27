@@ -19,9 +19,15 @@ class ModelResult:
 class LLMGateway:
     """Small OpenAI-compatible gateway for OpenAI, DeepSeek, and Groq APIs."""
 
-    def __init__(self, providers: dict[str, ProviderConfig], demo_mode: bool) -> None:
+    def __init__(
+        self,
+        providers: dict[str, ProviderConfig],
+        demo_mode: bool,
+        timeout_seconds: int = 45,
+    ) -> None:
         self.providers = providers
         self.demo_mode = demo_mode
+        self.timeout_seconds = timeout_seconds
         self._clients: dict[str, Any] = {}
 
     async def complete(
@@ -33,14 +39,15 @@ class LLMGateway:
         max_output_tokens: int,
     ) -> ModelResult:
         config = self.providers[provider_name]
+        # Demo mode is an absolute no-network/no-billing switch, even if valid keys exist.
+        if self.demo_mode:
+            return ModelResult(
+                text=self._demo_answer(role, user_prompt),
+                provider=provider_name,
+                model="demo-mode",
+                demo=True,
+            )
         if not config.configured:
-            if self.demo_mode:
-                return ModelResult(
-                    text=self._demo_answer(role, user_prompt),
-                    provider=provider_name,
-                    model="demo-mode",
-                    demo=True,
-                )
             raise RuntimeError(
                 f"Provider '{provider_name}' is missing its API key or model ID. "
                 "Set them in your local .env file."
@@ -51,7 +58,12 @@ class LLMGateway:
 
         client = self._clients.get(provider_name)
         if client is None:
-            client = AsyncOpenAI(api_key=config.api_key, base_url=config.base_url)
+            client = AsyncOpenAI(
+                api_key=config.api_key,
+                base_url=config.base_url,
+                timeout=self.timeout_seconds,
+                max_retries=0,
+            )
             self._clients[provider_name] = client
 
         response = await client.chat.completions.create(
