@@ -120,3 +120,30 @@ def test_worker_service_cli_once_mode_is_read_only_and_exits(tmp_path, capsys):
     output = capsys.readouterr().out
     assert '"event": "worker_service_once_finished"' in output
     assert '"registered_task_types": ["system_health_report"]' in output
+
+
+
+def test_public_source_handler_is_registered_only_for_explicit_allowlist(
+    tmp_path, monkeypatch
+):
+    monkeypatch.delenv("PUBLIC_RESEARCH_ALLOWED_DOMAINS", raising=False)
+    disabled = WorkerService(str(tmp_path / "disabled.sqlite3"))
+    assert disabled.registry.task_types == ("system_health_report",)
+
+    monkeypatch.setenv(
+        "PUBLIC_RESEARCH_ALLOWED_DOMAINS",
+        "example.com, docs.python.org",
+    )
+    enabled = WorkerService(str(tmp_path / "enabled.sqlite3"))
+    assert enabled.registry.task_types == (
+        "fetch_public_source",
+        "system_health_report",
+    )
+
+
+def test_invalid_public_source_allowlist_prevents_worker_start(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("PUBLIC_RESEARCH_ALLOWED_DOMAINS", "*.example.com")
+    with pytest.raises(ValueError):
+        WorkerService(str(tmp_path / "invalid.sqlite3"))
