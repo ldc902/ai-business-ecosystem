@@ -44,6 +44,7 @@ def classify_action(action_name: str) -> ActionClass:
         return ActionClass.INTERNAL_ARTIFACT
     if normalized in {
         "search_web", "read_repository", "read_public_data", "fetch_public_url",
+        "fetch_public_source",
     }:
         return ActionClass.EXTERNAL_READ
     if normalized in {
