@@ -505,7 +505,7 @@ class BusinessOrchestrator:
     @staticmethod
     def _attach_evidence_context(prompt: str, evidence_context: EvidenceContext | None) -> str:
         if evidence_context is None:
-            return prompt + "\\n\\nNo claim-ledger evidence context was selected. Set evidence_citations to []."
+            return prompt + "\n\nNo claim-ledger evidence context was selected. Set evidence_citations to []."
         return prompt + "\\n\\n" + evidence_context.prompt_block
 
     @staticmethod
