@@ -257,3 +257,36 @@ def test_run_forever_does_not_claim_after_already_stopped(tmp_path):
     saved = queue.get(created.id)
     assert saved is not None
     assert saved.status == "pending"
+
+
+
+def test_worker_preserves_safe_task_error_code(tmp_path):
+    from ai_company.worker import SafeTaskError
+
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    created = queue.enqueue(
+        "safe_internal_task",
+        {},
+        idempotency_key="worker:safe-error-code",
+        max_attempts=1,
+    )
+    registry = HandlerRegistry()
+
+    async def expected_failure(_item):
+        raise SafeTaskError("domain_not_allowlisted")
+
+    registry.register("safe_internal_task", expected_failure)
+    worker = QueueWorker(
+        queue,
+        registry,
+        "worker-a",
+        lease_seconds=3,
+        heartbeat_interval=0.2,
+        retry_delay_seconds=0,
+    )
+
+    failed = asyncio.run(worker.run_once())
+    assert failed is not None
+    assert failed.id == created.id
+    assert failed.status == "failed"
+    assert failed.error_code == "domain_not_allowlisted"
