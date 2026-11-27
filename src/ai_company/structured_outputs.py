@@ -18,7 +18,18 @@ class StrictOutput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
 
+class EvidenceCitation(StrictOutput):
+    # Preserve exact quote bytes; whitespace normalization would weaken exact-match checks.
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=False)
+
+    claim_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+    evidence_id: str = Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+    relationship: Literal["supports", "contradicts", "context"]
+    excerpt: Annotated[str, Field(min_length=20, max_length=800)]
+
+
 class ResearchOutput(StrictOutput):
+    evidence_citations: Annotated[list[EvidenceCitation], Field(max_length=12)]
     assessment: SummaryText
     customer_segment_hypotheses: ShortList
     pain_hypotheses: ShortList
@@ -33,6 +44,7 @@ class ResearchOutput(StrictOutput):
 
 
 class StrategyOutput(StrictOutput):
+    evidence_citations: Annotated[list[EvidenceCitation], Field(max_length=12)]
     target_customer: ShortText
     customer_job: ShortText
     proposed_offer: ShortText
@@ -47,6 +59,7 @@ class StrategyOutput(StrictOutput):
 
 
 class CriticOutput(StrictOutput):
+    evidence_citations: Annotated[list[EvidenceCitation], Field(max_length=12)]
     agreements: ShortList
     disagreements: ShortList
     challenged_assumptions: ShortList
@@ -58,6 +71,7 @@ class CriticOutput(StrictOutput):
 
 
 class ExecutiveOutput(StrictOutput):
+    evidence_citations: Annotated[list[EvidenceCitation], Field(max_length=12)]
     decision: Literal["stop", "validate", "pilot", "proceed"]
     rationale: SummaryText
     agreements: ShortList
@@ -140,12 +154,20 @@ def structured_output_instruction(role: str) -> str:
         "\n\nSTRUCTURED OUTPUT CONTRACT (required):\n"
         "Return exactly one JSON object and nothing else. Do not use Markdown fences or prose "
         "outside the object. The object must conform exactly to this JSON Schema; do not add "
-        "properties. Each array must contain at least one concise item and no more than eight. "
+        "properties. Each required non-citation array must contain one to eight concise items; " 
+        "evidence_citations may be empty and is capped at twelve. "
         "Treat every market or customer statement as an unverified hypothesis unless it is "
-        "explicitly present in the task input. No source ledger entries or evidence IDs are "
-        "provided to this role: do not invent citations, quotes, interviews, source access, "
-        "measurements, or verification. Put unknowns and missing proof in evidence_gaps. "
-        "Never imply that an external action was completed.\n"
+        "explicitly present in the task input. Use only a claim-ledger evidence block explicitly "
+        "attached to the user prompt; absent such a block, no evidence IDs are available. "
+        "Do not invent citations, quotes, interviews, source access, measurements, or verification. "
+        "Put unknowns and missing proof in evidence_gaps. "
+        "Never imply that an external action was completed. "
+        "Set evidence_citations to an empty array when no evidence context is supplied. "
+        "When evidence context is supplied, cite only exact tuples from that context: "
+        "claim_id, evidence_id, relationship, and the verbatim excerpt must all match. "
+        "Never invent or alter an ID, relationship, or excerpt. Citations prove only that "
+        "the quote was present in the selected ledger record; they do not prove semantic "
+        "support or truth. Keep unreferenced claims labeled as hypotheses or evidence gaps.\n"
         f"JSON Schema: {schema}"
     )
 

@@ -25,7 +25,8 @@ def _research():
         "validation_tests": ["Interview target sellers"],
         "assumptions": ["The task recurs monthly"],
         "evidence_gaps": ["No customer interviews were provided"],
-        "claims_to_verify": ["Time spent on reconciliation"]
+        "claims_to_verify": ["Time spent on reconciliation"],
+        "evidence_citations": [],
     }
 
 
@@ -41,7 +42,8 @@ def _strategy():
         "success_metrics": ["Qualified interviews"],
         "kill_criteria": ["No recurring pain"],
         "assumptions": ["The workflow is repeated"],
-        "evidence_gaps": ["No paid commitments exist"]
+        "evidence_gaps": ["No paid commitments exist"],
+        "evidence_citations": [],
     }
 
 
@@ -54,7 +56,8 @@ def _critic():
         "risk_controls": ["Keep early testing offline"],
         "falsifiable_tests": ["Compare current workflow time"],
         "kill_criteria": ["No demonstrated willingness to pay"],
-        "evidence_gaps": ["No real customer evidence"]
+        "evidence_gaps": ["No real customer evidence"],
+        "evidence_citations": [],
     }
 
 
@@ -68,7 +71,8 @@ def _executive():
         "evidence_gaps": ["No interviews or paid commitments"],
         "next_actions": ["Interview target customers"],
         "success_metrics": ["Qualified interviews", "Paid-pilot intent"],
-        "kill_criteria": ["No repeated pain"]
+        "kill_criteria": ["No repeated pain"],
+        "evidence_citations": [],
     }
 
 
@@ -151,3 +155,57 @@ def test_evaluator_flags_missing_required_role_and_bad_schema():
     assert result["checks"]["required_schemas_valid"] is False
     assert result["invalid_roles"] == ["critic"]
     assert result["evidence_verified_by_evaluator"] is False
+
+@pytest.mark.parametrize(
+    ("citation", "code"),
+    [
+        ({
+            "claim_id": "not-a-uuid",
+            "evidence_id": "00000000-0000-4000-8000-000000000001",
+            "relationship": "supports",
+            "excerpt": "The source contains a sufficiently long exact quotation."
+        }, "schema_validation_failed"),
+        ({
+            "claim_id": "00000000-0000-4000-8000-000000000001",
+            "evidence_id": "00000000-0000-4000-8000-000000000002",
+            "relationship": "agrees",
+            "excerpt": "The source contains a sufficiently long exact quotation."
+        }, "schema_validation_failed"),
+        ({
+            "claim_id": "00000000-0000-4000-8000-000000000001",
+            "evidence_id": "00000000-0000-4000-8000-000000000002",
+            "relationship": "supports",
+            "excerpt": "too short"
+        }, "schema_validation_failed"),
+    ],
+)
+def test_parser_rejects_malformed_evidence_citations(citation, code):
+    payload = _research()
+    payload["evidence_citations"] = [citation]
+    with pytest.raises(StructuredOutputError) as exc:
+        parse_agent_output("research", json.dumps(payload))
+    assert exc.value.code == code
+
+
+def test_parser_bounds_number_of_evidence_citations():
+    payload = _research()
+    citation = {
+        "claim_id": "00000000-0000-4000-8000-000000000001",
+        "evidence_id": "00000000-0000-4000-8000-000000000002",
+        "relationship": "supports",
+        "excerpt": "The source contains a sufficiently long exact quotation."
+    }
+    payload["evidence_citations"] = [citation] * 13
+    with pytest.raises(StructuredOutputError) as exc:
+        parse_agent_output("research", json.dumps(payload))
+    assert exc.value.code == "schema_validation_failed"
+
+
+def test_structured_prompt_requires_empty_or_exact_evidence_citations():
+    from ai_company.structured_outputs import structured_output_instruction
+
+    prompt = structured_output_instruction("research")
+    assert "evidence_citations" in prompt
+    assert "verbatim excerpt" in prompt
+    assert "do not prove semantic" in prompt.lower()
+

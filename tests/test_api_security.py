@@ -415,12 +415,16 @@ def test_live_review_passes_consent_and_classification_to_orchestrator(monkeypat
                 "constraints": ["Use public information only."],
                 "data_scope": "public_business_information",
                 "provider_sharing_consent": True,
+                "evidence_claim_ids": ["00000000-0000-4000-8000-000000000001"],
             },
         )
 
     assert response.status_code == 200
     assert calls[0]["kwargs"]["data_scope"] == "public_business_information"
     assert calls[0]["kwargs"]["provider_sharing_consent"] is True
+    assert calls[0]["kwargs"]["evidence_claim_ids"] == [
+        "00000000-0000-4000-8000-000000000001"
+    ]
 
 
 def test_review_request_rejects_non_boolean_provider_consent():
@@ -435,6 +439,175 @@ def test_review_request_rejects_non_boolean_provider_consent():
     assert response.status_code == 422
 
 
+
+
+
+def test_review_request_rejects_duplicate_or_noncanonical_evidence_claim_ids():
+    valid = "00000000-0000-4000-8000-000000000001"
+    with TestClient(api.app) as client:
+        duplicate = client.post(
+            "/v1/strategy/review",
+            json={
+                "objective": "Research public pricing for seller accounting products.",
+                "evidence_claim_ids": [valid, valid],
+            },
+        )
+        noncanonical = client.post(
+            "/v1/strategy/review",
+            json={
+                "objective": "Research public pricing for seller accounting products.",
+                "evidence_claim_ids": ["00000000-0000-4000-8000-00000000000A"],
+            },
+        )
+        excessive = client.post(
+            "/v1/strategy/review",
+            json={
+                "objective": "Research public pricing for seller accounting products.",
+                "evidence_claim_ids": [
+                    f"00000000-0000-4000-8000-{n:012d}" for n in range(1, 12)
+                ],
+            },
+        )
+    assert duplicate.status_code == 422
+    assert noncanonical.status_code == 422
+    assert excessive.status_code == 422
+
+
+def test_research_claim_list_is_protected_and_returns_quotes_not_full_source_documents(monkeypatch, tmp_path):
+    import hashlib
+    from datetime import datetime, timezone
+
+    from ai_company.claim_ledger import ClaimCitationInput, ClaimLedger
+    from ai_company.source_evidence import SourceDocument
+
+    database = str(tmp_path / "api-claims.sqlite3")
+    ledger = ClaimLedger(database)
+    excerpt = "The source publishes a recurring monthly service fee."
+    body = "PRIVATE FULL DOCUMENT PREFIX. " + excerpt + " PRIVATE FULL DOCUMENT SUFFIX."
+    evidence = ledger.evidence_store.save(
+        SourceDocument(
+            requested_url="https://research.example/fees",
+            final_url="https://research.example/fees",
+            source_host="research.example",
+            retrieved_at=datetime.now(timezone.utc).isoformat(),
+            status_code=200,
+            content_type="text/plain",
+            title="Public fee report",
+            text=body,
+            content_sha256=hashlib.sha256(body.encode("utf-8")).hexdigest(),
+        )
+    )
+    claim = ledger.create_claim(
+        "The source lists a recurring monthly fee.",
+        claim_kind="source_observation",
+        citations=[
+            ClaimCitationInput(
+                evidence_id=evidence.evidence_id,
+                relationship="supports",
+                excerpt=excerpt,
+            )
+        ],
+    )
+    monkeypatch.setattr(api, "claim_ledger", ledger)
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(api.settings, app_env="production", app_api_key="claims-read-secret"),
+    )
+
+    with TestClient(api.app) as client:
+        unauthorized = client.get("/v1/research/claims")
+        response = client.get(
+            "/v1/research/claims",
+            headers={"Authorization": "Bearer claims-read-secret"},
+        )
+
+    assert unauthorized.status_code == 401
+    assert response.status_code == 200
+    result = response.json()
+    assert result["count"] == 1
+    assert result["claims"][0]["claim_id"] == claim.claim_id
+    assert result["claims"][0]["evidence"][0]["evidence_id"] == evidence.evidence_id
+    assert result["claims"][0]["evidence"][0]["excerpt"] == excerpt
+    assert "untrusted_external_data" in response.text
+    assert "PRIVATE FULL DOCUMENT PREFIX" not in response.text
+    assert "PRIVATE FULL DOCUMENT SUFFIX" not in response.text
+
+
+
+
+def test_research_claim_list_redacts_sensitive_claim_text_and_excerpts(monkeypatch, tmp_path):
+    import hashlib
+    from datetime import datetime, timezone
+
+    from ai_company.claim_ledger import ClaimCitationInput, ClaimLedger
+    from ai_company.source_evidence import SourceDocument
+
+    database = str(tmp_path / "api-claims-sensitive.sqlite3")
+    ledger = ClaimLedger(database)
+    excerpt = "Contact private-person@example.com for the latest fee schedule."
+    body = "Public page. " + excerpt + " End of public page."
+    evidence = ledger.evidence_store.save(
+        SourceDocument(
+            requested_url="https://research.example/fees",
+            final_url="https://research.example/fees",
+            source_host="research.example",
+            retrieved_at=datetime.now(timezone.utc).isoformat(),
+            status_code=200,
+            content_type="text/plain",
+            title="Public fee report",
+            text=body,
+            content_sha256=hashlib.sha256(body.encode("utf-8")).hexdigest(),
+        )
+    )
+    ledger.create_claim(
+        "Ask private-person@example.com about the report.",
+        claim_kind="hypothesis",
+        citations=[
+            ClaimCitationInput(
+                evidence_id=evidence.evidence_id,
+                relationship="context",
+                excerpt=excerpt,
+            )
+        ],
+    )
+    monkeypatch.setattr(api, "claim_ledger", ledger)
+    with TestClient(api.app) as client:
+        response = client.get("/v1/research/claims")
+
+    assert response.status_code == 200
+    claim = response.json()["claims"][0]
+    assert claim["claim_text"] is None
+    assert claim["claim_text_omitted_for_privacy"] is True
+    assert claim["claim_text_finding_categories"] == ["email_address"]
+    assert claim["evidence"][0]["excerpt"] is None
+    assert claim["evidence"][0]["excerpt_omitted_for_privacy"] is True
+    assert claim["evidence"][0]["finding_categories"] == ["email_address"]
+    assert "private-person@example.com" not in response.text
+
+def test_review_api_maps_unknown_selected_claim_to_safe_422(monkeypatch):
+    import asyncio
+
+    from ai_company.evidence_context import EvidenceContextError
+
+    class MissingClaimOrchestrator:
+        async def review_opportunity(self, *args, **kwargs):
+            raise EvidenceContextError("unknown_claim_id")
+
+    monkeypatch.setattr(api, "settings", replace(api.settings, demo_mode=True))
+    monkeypatch.setattr(api, "orchestrator", MissingClaimOrchestrator())
+    monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/strategy/review",
+            json={
+                "objective": "Research public pricing for seller accounting products.",
+                "evidence_claim_ids": ["00000000-0000-4000-8000-000000000001"],
+            },
+        )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "unknown_claim_id"
+    assert "excerpts" not in response.text
 
 def test_provider_data_policy_endpoint_reports_request_level_consent_boundary():
     with TestClient(api.app) as client:
