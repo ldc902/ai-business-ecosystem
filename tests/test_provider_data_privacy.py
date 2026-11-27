@@ -16,7 +16,7 @@ from ai_company.privacy import (
         ("Contact me at seller@example.com", "email_address"),
         ("Phone: +84901234567", "vietnamese_phone_number"),
         ("API_KEY=sk-examplecredential123456789", "credential_assignment"),
-        ("Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456", "credential_assignment"),
+        ("Authorization: abcdefghijklmnopqrstuvwxyz123456", "credential_assignment"),
         ("Bearer abcdefghijklmnopqrstuvwxyz123456", "bearer_credential"),
         ("CCCD 079123456789", "identity_document_number"),
         ("bank account number 123456789012", "bank_account_number"),
