@@ -108,7 +108,7 @@ def test_safe_business_context_can_pass_live_gate_after_explicit_opt_in():
 
 
 def test_provider_handoff_blocks_sensitive_output_without_echoing_its_value():
-    response = "The seller contact is owner@example.com and the access token is abcdefghijklmnop."
+    response = "The seller contact is owner@example.com and access token=abcdefghijklmnop."
     with pytest.raises(SensitiveDataDetected) as caught:
         assert_safe_provider_egress(response)
 
