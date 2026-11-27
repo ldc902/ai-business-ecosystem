@@ -24,3 +24,12 @@ def test_boolean_is_not_accepted_as_approval_evidence():
 
 def test_unknown_action_defaults_to_security_sensitive():
     assert classify_action("some_unrecognized_action") == ActionClass.SECURITY_SENSITIVE
+
+
+
+def test_paid_service_is_classified_as_financial():
+    assert classify_action("purchase_service") == ActionClass.FINANCIAL
+
+
+def test_outbound_message_is_classified_as_external_write():
+    assert classify_action("send_dm") == ActionClass.EXTERNAL_WRITE
