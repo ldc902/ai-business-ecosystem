@@ -1,7 +1,7 @@
 # Stage 04I — Evidence-backed claim ledger
 
 **Date:** 28 November 2026  
-**Status:** deterministic ledger and tests implemented on branch `stage-04i-evidence-claim-ledger`; PR CI is the acceptance gate. No LLM synthesis, public report, or automatic claim generation is enabled.
+**Status:** merged into `main` via PR #24, commit `4539432a646955ba60494ee424fdb31b88817ea5`; PR and post-merge CI passed on Python 3.11 and 3.12. No LLM synthesis or automatic claim generation is enabled.
 
 ## Purpose
 
