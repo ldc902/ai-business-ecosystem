@@ -129,7 +129,8 @@ def test_owner_report_preview_is_read_only_and_keeps_human_verdict_separate(
     # A human supports verdict never upgrades the deterministic source assessment.
     assert before_claim is not None and after_claim is not None
     assert before_claim.status == after_claim.status == "unsubstantiated"
-    assert before_claim.evidence[0].relationship == after_claim.evidence[0].relationship == "context"
+    assert before_claim.evidence[0].relationship == "context"
+    assert after_claim.evidence[0].relationship == "context"
     assert before_reviews == after_reviews
     assert after_reviews[0].review_id == review.review_id
 
