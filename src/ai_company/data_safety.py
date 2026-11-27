@@ -22,7 +22,7 @@ _BEARER_SECRET = re.compile(
 _SECRET_ASSIGNMENT = re.compile(
     r"(?i)\b(?:[A-Za-z][A-Za-z0-9]{1,30}[_ -])?"
     r"(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|"
-    r"secret[_ -]?access[_ -]?key|client[_ -]?secret|secret|"
+    r"secret[_ -]?access[_ -]?key|secret[_ -]?key|client[_ -]?secret|secret|"
     r"password|passwd|authorization|token|database[_ -]?url|private[_ -]?key)\b"
     r"\s*[:=]\s*[\"']?[^\s,;]{6,}"
 )
