@@ -15,6 +15,10 @@ from ai_company.marketplace.settlement_validation import (
     load_reference_summary,
 )
 from ai_company.marketplace.tiktok_settlement import analyze_tiktok_settlement
+from ai_company.marketplace.settlement_validation_report import (
+    SettlementValidationReportError,
+    render_settlement_validation_markdown,
+)
 
 
 def _settlement_csv(path: Path, *, include_revenue: bool = True) -> None:
@@ -220,9 +224,80 @@ def test_cli_creates_validation_json_and_protects_reference_file(tmp_path):
     assert json.loads(reference_path.read_text(encoding="utf-8"))["schema_version"] == 1
 
 
-def test_cli_rejects_markdown_for_validation_output(tmp_path):
+def test_markdown_validation_report_displays_mismatch_and_pending_human_review(tmp_path):
+    source = tmp_path / "synthetic.csv"
+    _settlement_csv(source)
+    report = analyze_tiktok_settlement(source).to_dict()
+    reference = _reference()
+    reference["reference_totals"]["actual_settlement_amount"] = "135001.25"
+    record = build_validation_record(
+        report,
+        reference,
+        hashlib.sha256(source.read_bytes()).hexdigest(),
+    )
+
+    markdown = render_settlement_validation_markdown(record)
+
+    assert "SAI KHÁC — CẦN RÀ SOÁT" in markdown
+    assert "135000" in markdown
+    assert "135001.25" in markdown
+    assert "-1.25" in markdown
+    assert "CHỜ NGƯỜI VẬN HÀNH RÀ SOÁT" in markdown
+    assert "CHƯA ĐƯỢC GHI NHẬN" in markdown
+    assert "không xác định nền tảng trả thiếu tiền" in markdown
+    assert "SYNTHETIC-001" not in markdown
+
+
+def test_markdown_validation_report_escapes_untrusted_limitations(tmp_path):
+    source = tmp_path / "synthetic.csv"
+    _settlement_csv(source)
+    report = analyze_tiktok_settlement(source).to_dict()
+    record = build_validation_record(
+        report,
+        _reference(),
+        hashlib.sha256(source.read_bytes()).hexdigest(),
+    )
+    record["limitations"] = [
+        "Untrusted <img src=x onerror=alert(1)>\n## forged heading\n| injected | row |"
+    ]
+
+    markdown = render_settlement_validation_markdown(record)
+
+    assert "&lt;img" in markdown
+    assert "onerror=alert(1)" in markdown
+    assert "\\#\\# forged heading" in markdown
+    assert "\\| injected \\| row \\|" in markdown
+    assert "\n## forged heading" not in markdown
+
+
+def test_markdown_validation_report_rejects_tampered_delta_or_approval(tmp_path):
+    source = tmp_path / "synthetic.csv"
+    _settlement_csv(source)
+    report = analyze_tiktok_settlement(source).to_dict()
+    record = build_validation_record(
+        report,
+        _reference(),
+        hashlib.sha256(source.read_bytes()).hexdigest(),
+    )
+    record["aggregate_comparisons"]["actual_settlement_amount"]["analyzer_minus_reference"] = "1"
+
+    with pytest.raises(SettlementValidationReportError, match="delta"):
+        render_settlement_validation_markdown(record)
+
+    record = build_validation_record(
+        report,
+        _reference(),
+        hashlib.sha256(source.read_bytes()).hexdigest(),
+    )
+    record["human_review"]["report_review_status"] = "approved"
+    with pytest.raises(SettlementValidationReportError, match="pending"):
+        render_settlement_validation_markdown(record)
+
+
+def test_cli_renders_validation_markdown_to_explicit_output_path(tmp_path):
     source = tmp_path / "settlement.csv"
     reference_path = tmp_path / "reference.json"
+    output = tmp_path / "validation-report.md"
     _settlement_csv(source)
     reference_path.write_text(json.dumps(_reference()), encoding="utf-8")
 
@@ -236,11 +311,19 @@ def test_cli_rejects_markdown_for_validation_output(tmp_path):
             str(reference_path),
             "--format",
             "markdown",
+            "--output",
+            str(output),
         ],
         check=False,
         capture_output=True,
         text=True,
     )
 
-    assert result.returncode == 2
-    assert "JSON validation record" in result.stderr
+    assert result.returncode == 0, result.stderr
+    markdown = output.read_text(encoding="utf-8")
+    assert markdown.startswith("# Biên bản đối chiếu tổng hợp quyết toán")
+    assert "Trạng thái đối chiếu:" in markdown
+    assert "CHỜ NGƯỜI VẬN HÀNH RÀ SOÁT" in markdown
+    assert "CHƯA ĐƯỢC GHI NHẬN" in markdown
+    assert "SYNTHETIC-001" not in markdown
+    assert "Validation report written" in result.stdout
