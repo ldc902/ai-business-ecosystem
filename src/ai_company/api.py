@@ -305,6 +305,15 @@ async def list_research_claims(
     assessments = claim_ledger.list_recent(limit=limit)
     claims: list[dict[str, Any]] = []
     for assessment in assessments:
+        try:
+            require_provider_safe_texts([assessment.claim_text])
+            safe_claim_text: str | None = assessment.claim_text
+            claim_text_omitted = False
+            claim_text_categories: list[str] = []
+        except ProviderDataPolicyError as exc:
+            safe_claim_text = None
+            claim_text_omitted = True
+            claim_text_categories = list(exc.categories)
         references = list(assessment.evidence[:5])
         safe_references: list[dict[str, Any]] = []
         for reference in references:
@@ -331,7 +340,9 @@ async def list_research_claims(
         claims.append(
             {
                 "claim_id": assessment.claim_id,
-                "claim_text": assessment.claim_text,
+                "claim_text": safe_claim_text,
+                "claim_text_omitted_for_privacy": claim_text_omitted,
+                "claim_text_finding_categories": claim_text_categories,
                 "claim_kind": assessment.claim_kind,
                 "status": assessment.status,
                 "freshness_days": assessment.freshness_days,
