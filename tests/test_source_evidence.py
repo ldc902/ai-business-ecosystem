@@ -365,3 +365,109 @@ def test_evidence_store_bounds_listing_and_rejects_invalid_ids(tmp_path):
         store.list_recent(limit=0)
     with pytest.raises(ValueError):
         store.get("")
+
+
+
+def test_source_policy_allows_only_an_exact_catalogued_query_url():
+    url = "https://research.example/university?id=public-document&lang=en"
+    policy = _policy(
+        hosts=("research.example",),
+    )
+    with pytest.raises(SourceIngestionError, match="query_string"):
+        source._validate_source_url(url, allowed_hosts=policy.allowed_hosts)
+
+    exact_policy = SourcePolicy(
+        allowed_hosts=("research.example",),
+        allowed_urls=(url,),
+    )
+    canonical, host, target = source._validate_source_url(
+        url,
+        allowed_hosts=exact_policy.allowed_hosts,
+        allowed_urls=exact_policy.allowed_urls,
+    )
+    assert canonical == url
+    assert host == "research.example"
+    assert target == "/university?id=public-document&lang=en"
+
+    with pytest.raises(SourceIngestionError):
+        source._validate_source_url(
+            url + "&token=secret",
+            allowed_hosts=exact_policy.allowed_hosts,
+            allowed_urls=exact_policy.allowed_urls,
+        )
+    with pytest.raises(ValueError, match="credential-like"):
+        SourcePolicy(
+            allowed_hosts=("research.example",),
+            allowed_urls=("https://research.example/page?access_token=secret",),
+        )
+
+
+def test_fetcher_uses_only_exact_query_urls_in_its_policy(monkeypatch):
+    url = "https://research.example/university?id=public-document&lang=en"
+    body = b"Public policy text"
+    responses = [
+        FakeResponse(
+            headers={"Content-Type": "text/plain; charset=utf-8"},
+            body=body,
+        )
+    ]
+    policy = SourcePolicy(
+        allowed_hosts=("research.example",),
+        allowed_urls=(url,),
+    )
+    fetcher, calls, _connections = _fake_fetcher(monkeypatch, responses, policy=policy)
+
+    document = fetcher.fetch(url)
+
+    assert document.final_url == url
+    assert calls[0]["path"] == "/university?id=public-document&lang=en"
+
+
+def test_host_fetch_slot_is_persisted_and_enforces_spacing(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    store = EvidenceStore(str(tmp_path / "fetch-slots.sqlite3"))
+    now = datetime(2026, 11, 28, 1, 0, tzinfo=timezone.utc)
+
+    first = store.reserve_host_fetch_slot(
+        "Research.Example",
+        minimum_interval_seconds=30,
+        now=now,
+    )
+    second = store.reserve_host_fetch_slot(
+        "research.example",
+        minimum_interval_seconds=30,
+        now=now + timedelta(seconds=1),
+    )
+    third = store.reserve_host_fetch_slot(
+        "research.example",
+        minimum_interval_seconds=30,
+        now=now + timedelta(seconds=30),
+    )
+
+    assert first == 0
+    assert second == pytest.approx(29)
+    assert third == 0
+
+
+def test_host_fetch_slot_coordinates_multiple_store_instances(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime, timezone
+
+    database = str(tmp_path / "concurrent-slots.sqlite3")
+    stores = [EvidenceStore(database), EvidenceStore(database)]
+    now = datetime(2026, 11, 28, 1, 0, tzinfo=timezone.utc)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        delays = list(
+            executor.map(
+                lambda store: store.reserve_host_fetch_slot(
+                    "research.example",
+                    minimum_interval_seconds=30,
+                    now=now,
+                ),
+                stores,
+            )
+        )
+
+    assert sorted(delays) == [0, 30]
