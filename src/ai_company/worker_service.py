@@ -12,12 +12,14 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
+from .scheduler import DurableScheduler
 from .worker import HandlerRegistry, QueueWorker
 from .work_queue import WorkItem, WorkQueue
 
 
 LOGGER = logging.getLogger("ai_company.worker_service")
 _MAX_WORKERS = 4
+_HEALTH_SCHEDULE_INTERVAL_SECONDS = 900
 
 
 def _utc_now() -> str:
@@ -31,16 +33,20 @@ class WorkerServiceHealth:
     last_heartbeat_at: str | None
     last_poll_at: str | None
     last_task_completed_at: str | None
+    last_scheduler_tick_at: str | None
+    scheduled_occurrences_enqueued: int
+    scheduler_error_count: int
     worker_error_count: int
     last_error_type: str | None
 
 
 class WorkerService:
-    """Supervise a bounded set of allowlisted queue workers in one process.
+    """Supervise bounded allowlisted workers and a durable recurring-job scheduler.
 
     The service is intentionally single-node and local-first. It emits structured health
-    events to stdout for a future process supervisor. It does not start itself, install a
-    scheduler, access model providers, or expose external-write tools.
+    events to stdout for a future process supervisor. The only automatic schedule is an
+    internal aggregate health report; no provider, browser, public-write, or financial
+    handler is registered.
     """
 
     def __init__(
@@ -53,6 +59,7 @@ class WorkerService:
         poll_interval: float = 1.0,
         task_timeout_seconds: float = 120.0,
         health_interval: float = 30.0,
+        scheduler_interval: float = 5.0,
     ) -> None:
         if isinstance(worker_count, bool) or not isinstance(worker_count, int):
             raise ValueError("worker_count must be an integer.")
@@ -62,17 +69,36 @@ class WorkerService:
             raise ValueError("health_interval must be a number.")
         if not 1.0 <= health_interval <= 3600.0:
             raise ValueError("health_interval must be between 1 and 3600 seconds.")
+        if isinstance(scheduler_interval, bool) or not isinstance(scheduler_interval, (int, float)):
+            raise ValueError("scheduler_interval must be a number.")
+        if not 0.1 <= scheduler_interval <= 60.0:
+            raise ValueError("scheduler_interval must be between 0.1 and 60 seconds.")
 
         self.queue = WorkQueue(database_path)
         self.registry = HandlerRegistry()
         self.registry.register("system_health_report", self._system_health_report)
+        self.scheduler = DurableScheduler(
+            self.queue,
+            allowed_task_types=self.registry.task_types,
+        )
+        self.scheduler.create_schedule(
+            "service_health_report",
+            "system_health_report",
+            {},
+            interval_seconds=_HEALTH_SCHEDULE_INTERVAL_SECONDS,
+            max_attempts=1,
+        )
         self.health_interval = float(health_interval)
+        self.scheduler_interval = float(scheduler_interval)
         self.health = WorkerServiceHealth(
             state="starting",
             started_at=None,
             last_heartbeat_at=None,
             last_poll_at=None,
             last_task_completed_at=None,
+            last_scheduler_tick_at=None,
+            scheduled_occurrences_enqueued=0,
+            scheduler_error_count=0,
             worker_error_count=0,
             last_error_type=None,
         )
@@ -94,7 +120,7 @@ class WorkerService:
         return len(self._workers)
 
     def health_snapshot(self) -> dict[str, Any]:
-        """Return only aggregate queue and service metadata; never serialize task payloads."""
+        """Return aggregate queue/scheduler metadata; never serialize task payloads."""
         return {
             **asdict(self.health),
             "worker_count": self.worker_count,
@@ -118,6 +144,13 @@ class WorkerService:
         snapshot["report_generated_at"] = _utc_now()
         return snapshot
 
+    def _scheduler_tick(self) -> int:
+        occurrences = self.scheduler.enqueue_due()
+        self.health.last_scheduler_tick_at = _utc_now()
+        created = sum(1 for occurrence in occurrences if occurrence.created)
+        self.health.scheduled_occurrences_enqueued += created
+        return created
+
     def _emit_health(self, event: str) -> None:
         self.health.last_heartbeat_at = _utc_now()
         LOGGER.info(
@@ -131,10 +164,11 @@ class WorkerService:
         )
 
     async def run_once(self) -> list[WorkItem | None]:
-        """Poll each registered worker once; unsupported task types remain pending."""
+        """Materialize due schedules, poll each registered worker once, then exit."""
         if self.health.state == "starting":
             self.health.state = "ready"
             self.health.started_at = _utc_now()
+        self._scheduler_tick()
         self.health.last_poll_at = _utc_now()
         results = await asyncio.gather(*(worker.run_once() for worker in self._workers))
         for item in results:
@@ -156,6 +190,23 @@ class WorkerService:
                 except asyncio.TimeoutError:
                     pass
 
+    async def _scheduler_loop(self, stop_event: asyncio.Event) -> None:
+        while not stop_event.is_set():
+            try:
+                self._scheduler_tick()
+            except Exception as exc:
+                # Preserve the error class only; never log payloads or exception text.
+                self.health.scheduler_error_count += 1
+                self.health.last_error_type = type(exc).__name__
+                self._emit_health("worker_scheduler_error")
+            try:
+                await asyncio.wait_for(
+                    stop_event.wait(),
+                    timeout=self.scheduler_interval,
+                )
+            except asyncio.TimeoutError:
+                pass
+
     async def _health_loop(self, stop_event: asyncio.Event) -> None:
         while not stop_event.is_set():
             self._emit_health("worker_service_heartbeat")
@@ -168,31 +219,32 @@ class WorkerService:
                 pass
 
     async def run_forever(self, stop_event: asyncio.Event) -> None:
-        """Run until the supervisor requests shutdown; allow in-flight tasks to finish."""
+        """Run workers and scheduler until shutdown; persist scheduling state across restarts."""
         if not isinstance(stop_event, asyncio.Event):
             raise TypeError("stop_event must be an asyncio.Event.")
         # Fail fast on an unreadable database before declaring readiness.
         self.queue.status_counts()
+        self.scheduler.list_schedules(limit=1)
         self.health.state = "ready"
         self.health.started_at = _utc_now()
         self._emit_health("worker_service_started")
 
-        tasks = [
+        worker_tasks = [
             asyncio.create_task(self._worker_loop(index, stop_event))
             for index in range(self.worker_count)
         ]
-        heartbeat = asyncio.create_task(self._health_loop(stop_event))
+        scheduler_task = asyncio.create_task(self._scheduler_loop(stop_event))
+        heartbeat_task = asyncio.create_task(self._health_loop(stop_event))
+        all_tasks = [*worker_tasks, scheduler_task, heartbeat_task]
         try:
-            await asyncio.gather(*tasks, heartbeat)
+            await asyncio.gather(*all_tasks)
         finally:
             self.health.state = "stopping"
             stop_event.set()
-            for task in tasks:
+            for task in all_tasks:
                 if not task.done():
                     task.cancel()
-            if not heartbeat.done():
-                heartbeat.cancel()
-            await asyncio.gather(*tasks, heartbeat, return_exceptions=True)
+            await asyncio.gather(*all_tasks, return_exceptions=True)
             self.health.state = "stopped"
             self._emit_health("worker_service_stopped")
 
@@ -213,9 +265,15 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--task-timeout-seconds", type=float, default=120.0)
     parser.add_argument("--health-interval", type=float, default=30.0)
     parser.add_argument(
+        "--scheduler-interval",
+        type=float,
+        default=5.0,
+        help="How often the durable scheduler checks for due work (0.1-60 seconds).",
+    )
+    parser.add_argument(
         "--once",
         action="store_true",
-        help="Poll each worker once and exit; useful for smoke tests and supervised invocations.",
+        help="Materialize due work, poll each worker once, and exit.",
     )
     return parser
 
@@ -233,6 +291,7 @@ async def _run_service(args: argparse.Namespace) -> int:
         poll_interval=args.poll_interval,
         task_timeout_seconds=args.task_timeout_seconds,
         health_interval=args.health_interval,
+        scheduler_interval=args.scheduler_interval,
     )
     if args.once:
         results = await service.run_once()
