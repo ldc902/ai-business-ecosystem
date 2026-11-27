@@ -19,20 +19,28 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "credential_assignment",
         re.compile(
-            r"\b(?:api[_ -]?key|client[_ -]?secret|password|passwd|token|secret|authorization)"
+            r"(?<![A-Za-z0-9])(?:[A-Z][A-Z0-9]{1,24}[_-])?"
+            r"(?:api[_ -]?key|secret[_ -]?key|client[_ -]?secret|"
+            r"secret[_ -]?access[_ -]?key|private[_ -]?key|"
+            r"password|passwd|token|secret|authorization)"
             r"\s*[:=]\s*[\"']?[A-Za-z0-9._~+/=-]{8,}",
             re.I,
         ),
     ),
     (
+        "bearer_credential",    (
         "bearer_credential",
         re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{16,}", re.I),
     ),
     (
         "known_secret_prefix",
-        re.compile(r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[A-Za-z0-9_-]{30,})\b"),
+        re.compile(
+            r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|"
+            r"AIza[A-Za-z0-9_-]{30,}|AKIA[A-Z0-9]{16})\b"
+        ),
     ),
     (
+        "identity_document_number",    (
         "identity_document_number",
         re.compile(
             r"\b(?:CCCD|CMND|citizen(?:ship)?\s+ID|passport(?:\s+(?:no|number))?)"
@@ -43,11 +51,34 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "bank_account_number",
         re.compile(
-            r"\b(?:bank\s+)?(?:account|acct)\s*(?:number|no\.?|#|:)?\s*\d{6,20}\b",
-            re.I,
+            r"(?i)\b(?:bank\s+)?(?:account|acct)\s*(?:number|no\.?|#|:)?\s*\d{6,20}\b"
+            r"|\b(?:stk|số\s+tài\s+khoản|so\s+tai\s+khoan)\s*[:#-]?\s*\d{6,20}\b"
         ),
     ),
+    (
+        "payment_card_number",
+        re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)"),
+    ),
 )
+
+
+def _passes_luhn(value: str) -> bool:
+    digits = [int(char) for char in value if char.isdigit()]
+    if not 13 <= len(digits) <= 19:
+        return False
+    total = 0
+    parity = len(digits) % 2
+    for index, digit in enumerate(digits):
+        if index % 2 == parity:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        total += digit
+    return total % 10 == 0
+
+
+@dataclass(frozen=True)
+class ProviderDataInspection:)
 
 
 @dataclass(frozen=True)
@@ -81,7 +112,12 @@ def inspect_provider_texts(texts: Iterable[str]) -> ProviderDataInspection:
         if len(text) > 20_000:
             raise ValueError("Inspected text exceeds the 20,000-character policy limit.")
         for name, pattern in _PATTERNS:
-            counts[name] += sum(1 for _match in pattern.finditer(text))
+            if name == "payment_card_number":
+                counts[name] += sum(
+                    1 for match in pattern.finditer(text) if _passes_luhn(match.group(0))
+                )
+            else:
+                counts[name] += sum(1 for _match in pattern.finditer(text))
     found = {name: count for name, count in counts.items() if count}
     return ProviderDataInspection(allowed=not found, finding_counts=found)
 
