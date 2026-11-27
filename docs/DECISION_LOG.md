@@ -213,3 +213,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** Human semantic judgement adds information that exact citation matching cannot provide, but merging it into the automatic source-reference status would falsely imply that human review proves the underlying source or claim. Readers need both assessments and the provenance for each.
 
 **Guardrail:** The report never updates claim text, citations, freshness, or source status. A human `supports_claim` verdict is not independent verification, legal approval, proof of demand, or authorization. Multiline rationale is collapsed to one line and escaped before Markdown rendering. This stage adds no report endpoint, publishing, email, upload, or scheduled generation. The worker and owner-admin controls remain unavailable until separately deployed/configured.
+
+
+## ADR-030 — Owner-authenticated research report preview is read-only and non-cacheable
+
+**Decision:** Expose `GET /v1/owner/research/reports/latest` behind the existing separate owner-admin bearer dependency. Render only from the API process's configured claim and review ledgers, cap the request to 100 claims, return the report in the authenticated response, and mark the response `Cache-Control: no-store, private`. The route performs no write, provider call, source fetch, filesystem save, or outbound delivery.
+
+**Reason:** A deterministic report is useful only when an authorized operator can inspect it through the running application. A narrow preview endpoint makes the renderer accessible while avoiding the creation of a publication, email, upload, or external-action capability.
+
+**Guardrail:** The route fails closed while `OWNER_ADMIN_API_KEY` is unset and does not accept the ordinary application key. It inherits the owner-admin HTTPS/loopback constraint. The human verdict remains separate from automatic source status; report access does not imply correctness or customer demand. No deployed API, owner secret, provider credentials, publishing workflow, financial executor, or revenue is created by this decision.

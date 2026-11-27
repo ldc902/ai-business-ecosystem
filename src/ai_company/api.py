@@ -4,12 +4,12 @@ import asyncio
 import ipaddress
 import logging
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from hmac import compare_digest
 from uuid import UUID
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
@@ -20,6 +20,7 @@ from .evidence_context import EvidenceContextError
 from .approvals import ApprovalAdmin, ApprovalError, ApprovalLedger, request_fingerprint
 from .config import get_settings
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
+from .research_report import render_research_report
 from .privacy import (
     ProviderDataPolicyError,
     require_provider_safe_texts,
@@ -528,6 +529,49 @@ async def list_owner_claim_reviews(
             for review in reviews
         ],
         "note": "Review history is append-only; a newer review does not delete earlier judgements.",
+    }
+
+
+@app.get(
+    "/v1/owner/research/reports/latest",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def preview_latest_research_report(
+    response: Response,
+    title: str = Query(default="Latest research report", min_length=1, max_length=120),
+    limit: int = Query(default=100, ge=1, le=100),
+) -> dict[str, Any]:
+    """Return an authenticated, read-only preview; never save or deliver the report."""
+    try:
+        report = render_research_report(
+            claim_ledger,
+            title=title,
+            now=datetime.now(timezone.utc),
+            limit=limit,
+            review_ledger=claim_review_ledger,
+        )
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=422,
+            detail="Research report preview parameters failed validation.",
+        ) from None
+
+    # Reports can contain internal research notes; prevent intermediary/browser caching.
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    return {
+        "title": report.title,
+        "generated_at": report.generated_at,
+        "claim_count": report.claim_count,
+        "source_reference_count": report.source_reference_count,
+        "human_review_count": report.human_review_count,
+        "markdown": report.markdown,
+        "delivery": "local_api_response_only",
+        "note": (
+            "Read-only preview from the local claim and review ledgers. "
+            "It is not saved, published, emailed, uploaded, or sent to an external service. "
+            "Human review remains separate from automatic source-reference status."
+        ),
     }
 
 
