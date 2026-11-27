@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
+from .research import PublicResearchFetcher, PublicSourceFetchHandler
 from .worker import HandlerRegistry, QueueWorker
 from .work_queue import WorkItem, WorkQueue
 
@@ -66,6 +67,17 @@ class WorkerService:
         self.queue = WorkQueue(database_path)
         self.registry = HandlerRegistry()
         self.registry.register("system_health_report", self._system_health_report)
+        configured_domains = [
+            domain.strip()
+            for domain in os.getenv("PUBLIC_RESEARCH_ALLOWED_DOMAINS", "").split(",")
+            if domain.strip()
+        ]
+        if configured_domains:
+            fetcher = PublicResearchFetcher(configured_domains)
+            self.registry.register(
+                "fetch_public_source",
+                PublicSourceFetchHandler(fetcher),
+            )
         self.health_interval = float(health_interval)
         self.health = WorkerServiceHealth(
             state="starting",
