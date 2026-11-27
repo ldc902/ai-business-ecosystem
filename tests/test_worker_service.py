@@ -4,7 +4,6 @@ from datetime import datetime
 
 import pytest
 
-from ai_company.scheduler import ScheduleConflict
 from ai_company.worker_service import WorkerService
 
 
