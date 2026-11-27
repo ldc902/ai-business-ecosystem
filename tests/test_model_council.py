@@ -170,11 +170,127 @@ def test_two_distinct_research_providers_run_and_are_cross_examined(tmp_path):
     assert collaboration["live_model_calls"] == 5
     assert collaboration["agreement_is_evidence"] is False
     assert "research_secondary" in result["agents"]
+    assert result["decision_code"] in {"validate", "revise", "stop"}
+    assert result["decision_rationale"] == result["structured_decision"]["rationale"]
+    assert result["structured_decision"]["estimated_test_budget_vnd"] <= 10_000_000
+    assert result["output_quality"]["status"] == "structurally_validated"
+    assert result["output_quality"]["factual_accuracy_assessed"] is False
+    assert result["output_quality"]["market_demand_verified"] is False
+    for role, agent in result["agents"].items():
+        assert isinstance(agent["structured_output"], dict)
+        assert agent["structured_output"]
+        assert agent["quality_assessment"]["status"] == "structurally_validated"
+        assert agent["quality_assessment"]["factual_accuracy_assessed"] is False
+        call = next(item for item in gateway.calls if item["role"] == role)
+        assert "OUTPUT CONTRACT — REQUIRED" in call["system_prompt"]
+        assert "Return exactly one valid JSON object" in call["system_prompt"]
 
     saved = store.get_task(result["task_id"])
     assert saved is not None
     assert saved["status"] == "completed"
     assert saved["result"]["collaboration"] == collaboration
+
+
+
+def test_invalid_required_research_json_stops_review_before_later_roles(tmp_path):
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway(response_overrides={"research": "not valid JSON"})
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    from ai_company.structured_outputs import StructuredOutputError
+
+    with pytest.raises(StructuredOutputError) as caught:
+        asyncio.run(
+            orchestrator.review_opportunity(
+                "Validate demand for a narrow seller accounting workflow.",
+                [],
+                data_scope="public_business_information",
+                provider_sharing_consent=True,
+            )
+        )
+
+    assert caught.value.code == "invalid_json"
+    roles = {call["role"] for call in gateway.calls}
+    assert "research" in roles
+    assert "critic" not in roles
+    assert "executive" not in roles
+    with store._connect() as conn:
+        row = conn.execute(
+            "SELECT status, error_text, result_json FROM tasks ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+    assert row["status"] == "failed"
+    assert row["error_text"] == "StructuredOutputError"
+    assert row["result_json"] is None
+    assert "not valid JSON" not in str(dict(row))
+
+
+def test_invalid_optional_secondary_json_isolated_and_audited(tmp_path):
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway(
+        response_overrides={"research_secondary": "not valid JSON"}
+    )
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    result = asyncio.run(
+        orchestrator.review_opportunity(
+            "Validate a narrow seller reconciliation service.",
+            [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
+        )
+    )
+
+    assert result["collaboration"]["secondary_research_status"] == "invalid_structured_output"
+    assert "research_secondary" not in result["agents"]
+    assert any(call["role"] == "critic" for call in gateway.calls)
+    assert any(call["role"] == "executive" for call in gateway.calls)
+    saved = store.get_task(result["task_id"])
+    assert saved is not None and saved["status"] == "completed"
+    assert "not valid JSON" not in str(saved)
+    with store._connect() as conn:
+        rows = conn.execute(
+            "SELECT event_type, actor, details_json FROM audit_events WHERE task_id=?",
+            (result["task_id"],),
+        ).fetchall()
+    invalid = [row for row in rows if row["event_type"] == "agent_output_invalid"]
+    assert len(invalid) == 1
+    assert invalid[0]["actor"] == "research_secondary"
+    assert "invalid_json" in invalid[0]["details_json"]
+    assert "not valid JSON" not in invalid[0]["details_json"]
+
+
+def test_demo_gateway_outputs_structured_payloads_and_executive_decision(tmp_path):
+    settings = _live_settings(
+        tmp_path,
+        demo_mode=True,
+        providers={
+            name: replace(config, api_key="", model="")
+            for name, config in _live_settings(tmp_path).providers.items()
+        },
+    )
+    store = Store(settings.database_path)
+    from ai_company.providers import LLMGateway
+
+    gateway = LLMGateway(settings.providers, demo_mode=True)
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    result = asyncio.run(
+        orchestrator.review_opportunity(
+            "Explore a narrow business validation opportunity.",
+            [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
+        )
+    )
+
+    assert result["decision_code"] == "validate"
+    assert result["output_quality"]["status"] == "structurally_validated"
+    assert result["collaboration"]["live_model_calls"] == 0
+    assert all(
+        item["quality_assessment"]["status"] == "structurally_validated"
+        for item in result["agents"].values()
+    )
 
 
 def test_secondary_provider_failure_is_isolated_and_audited(tmp_path):
