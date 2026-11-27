@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import socket
 
 import pytest
@@ -252,3 +253,29 @@ def test_source_handler_accepts_only_a_single_url_field(tmp_path):
     with pytest.raises(ResearchFetchError) as error:
         asyncio.run(handler(queue.get(invalid.id)))
     assert error.value.error_code == "invalid_task_payload"
+
+
+
+def test_async_fetch_returns_source_provenance_without_network(monkeypatch):
+    service = fetcher(min_interval_seconds=0)
+    monkeypatch.setattr(service, "_resolve_public_address", lambda _host: "93.184.216.34")
+    monkeypatch.setattr(
+        service,
+        "_request_once",
+        lambda _host, _path, _ip: _HTTPResult(
+            200,
+            {"content-type": "text/plain; charset=utf-8"},
+            b"Quarterly seller fee reference",
+            None,
+            False,
+        ),
+    )
+
+    snapshot = asyncio.run(service.fetch("https://example.com/research.txt"))
+    assert snapshot.source_url == "https://example.com/research.txt"
+    assert snapshot.final_url == snapshot.source_url
+    assert snapshot.http_status == 200
+    assert snapshot.content_sha256 == __import__("hashlib").sha256(
+        b"Quarterly seller fee reference"
+    ).hexdigest()
+    assert snapshot.text == "Quarterly seller fee reference"
