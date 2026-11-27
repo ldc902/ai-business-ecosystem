@@ -194,6 +194,125 @@ async def get_task(task_id: str) -> dict[str, Any]:
     return task
 
 
+@app.post(
+    "/v1/owner/approvals",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_approval(request: OwnerApprovalGrantRequest) -> dict[str, Any]:
+    """Record an exact-scope owner approval; this endpoint never executes the action."""
+    try:
+        grant = approval_admin.grant(
+            action=request.action,
+            action_class=request.action_class,
+            target=request.target,
+            request_hash=request_fingerprint(request.request_payload),
+            expires_at=request.expires_at,
+            approved_by=settings.owner_approver_id,
+            approval_reference=request.approval_reference,
+            max_uses=request.max_uses,
+            max_amount_minor=request.max_amount_minor,
+            currency=request.currency,
+        )
+    except (ApprovalError, ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Approval grant failed validation or does not match the governance policy.",
+        ) from exc
+    except Exception as exc:
+        logger.error("Owner approval grant failed; error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Unable to persist owner approval.") from exc
+
+    return {
+        "approval_id": grant.approval_id,
+        "action": grant.action,
+        "action_class": grant.action_class.value,
+        "target": grant.target,
+        "expires_at": grant.expires_at,
+        "max_uses": grant.max_uses,
+        "max_amount_minor": grant.max_amount_minor,
+        "currency": grant.currency,
+        "status": grant.status,
+        "approved_by": grant.approved_by,
+    }
+
+
+@app.get(
+    "/v1/owner/approvals/{approval_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_approval(approval_id: str) -> dict[str, Any]:
+    grant = approval_ledger.get_approval(approval_id)
+    if grant is None:
+        raise HTTPException(status_code=404, detail="Approval not found.")
+    return {
+        "approval_id": grant.approval_id,
+        "action": grant.action,
+        "action_class": grant.action_class.value,
+        "target": grant.target,
+        "expires_at": grant.expires_at,
+        "max_uses": grant.max_uses,
+        "use_count": grant.use_count,
+        "max_amount_minor": grant.max_amount_minor,
+        "currency": grant.currency,
+        "status": grant.status,
+        "approved_by": grant.approved_by,
+        "approval_reference": grant.approval_reference,
+    }
+
+
+@app.post(
+    "/v1/owner/approvals/{approval_id}/revoke",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def revoke_owner_approval(approval_id: str) -> dict[str, Any]:
+    try:
+        revoked = approval_admin.revoke(
+            approval_id,
+            revoked_by=settings.owner_approver_id,
+        )
+    except (ApprovalError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail="Approval revocation request is invalid.") from exc
+    return {"approval_id": approval_id, "revoked": revoked}
+
+
+@app.put(
+    "/v1/owner/budget-limits/{scope}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def set_owner_budget_limit(
+    scope: str,
+    request: OwnerBudgetLimitRequest,
+) -> dict[str, Any]:
+    try:
+        approval_admin.set_budget_limit(
+            scope=scope,
+            period=request.period,
+            currency=request.currency,
+            limit_minor=request.limit_minor,
+            configured_by=settings.owner_approver_id,
+        )
+    except (ApprovalError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail="Budget limit failed validation.") from exc
+    return {
+        "scope": scope,
+        "period": request.period,
+        "currency": request.currency,
+        "limit_minor": request.limit_minor,
+        "configured_by": settings.owner_approver_id,
+    }
+
+
+@app.get(
+    "/v1/owner/governance/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_governance_events(limit: int = 100) -> list[dict[str, Any]]:
+    if not 1 <= limit <= 500:
+        raise HTTPException(status_code=422, detail="limit must be between 1 and 500.")
+    return approval_ledger.list_events(limit=limit)
+
+
 @app.post("/v1/governance/check", dependencies=[Depends(require_api_key)])
 async def check_action(request: ActionCheckRequest) -> dict[str, str]:
     """Explain whether the action is autonomously allowed; never executes the action."""
