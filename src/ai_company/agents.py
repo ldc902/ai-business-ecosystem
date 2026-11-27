@@ -4,7 +4,7 @@ import asyncio
 from typing import Any
 
 from .config import Settings
-from .data_safety import prepare_task_input
+from .data_safety import assert_safe_provider_egress, prepare_task_input
 from .providers import LLMGateway, ModelResult
 from .storage import Store
 
@@ -312,6 +312,10 @@ class BusinessOrchestrator:
             provider = provider_override or self.settings.secondary_research_provider
         else:
             provider = provider_override or self.settings.role_provider[role]
+        # Screen every inter-provider handoff, not just the original HTTP input.
+        # This prevents an agent response containing a detectable identifier from being
+        # forwarded to another provider or persisted as part of the council result.
+        assert_safe_provider_egress(prompt)
         self.store.audit(
             task_id,
             "agent_call_started",
@@ -325,6 +329,7 @@ class BusinessOrchestrator:
             user_prompt=prompt,
             max_output_tokens=self.settings.max_output_tokens_per_agent,
         )
+        assert_safe_provider_egress(result.text)
         self.store.audit(
             task_id,
             "agent_call_completed",
