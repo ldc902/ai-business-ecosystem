@@ -4,6 +4,7 @@ import asyncio
 from typing import Any
 
 from .config import Settings
+from .data_safety import prepare_task_input
 from .providers import LLMGateway, ModelResult
 from .storage import Store
 
@@ -66,9 +67,32 @@ class BusinessOrchestrator:
         self.store = store
 
     async def review_opportunity(self, objective: str, constraints: list[str]) -> dict[str, Any]:
+        # Apply the egress policy before creating any task record. A rejected live request
+        # therefore cannot leave raw personal or financial text in local task history.
+        safe_input = prepare_task_input(
+            objective,
+            constraints,
+            demo_mode=self.settings.demo_mode,
+            allow_live_model_data_sharing=self.settings.allow_live_model_data_sharing,
+        )
+        objective = safe_input.objective
+        constraints = list(safe_input.constraints)
         task_input = {"objective": objective, "constraints": constraints}
         task_id = self.store.create_task("business_opportunity_review", task_input)
+        data_safety_metadata = {
+            "categories": list(safe_input.data_categories),
+            "redacted_counts": dict(safe_input.redacted_counts),
+            "demo_mode": safe_input.demo_mode,
+            "live_model_data_sharing_enabled": self.settings.allow_live_model_data_sharing,
+            "redaction_is_best_effort": True,
+        }
         try:
+            self.store.audit(
+                task_id,
+                "input_safety_assessed",
+                "data_safety",
+                data_safety_metadata,
+            )
             if self.settings.max_agent_calls_per_review < 4:
                 raise RuntimeError("A review requires a configured call limit of at least four.")
 
@@ -224,6 +248,7 @@ class BusinessOrchestrator:
                     role: self._serialize(result)
                     for role, result in agent_results.items()
                 },
+                "data_safety": data_safety_metadata,
                 "collaboration": {
                     "protocol": "independent_research_then_cross_critique",
                     "secondary_research_status": secondary_status,
