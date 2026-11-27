@@ -381,11 +381,29 @@ def test_nonfinancial_approval_cannot_reserve_spend(tmp_path):
 def test_identity_and_security_actions_cannot_be_granted_to_worker(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
     admin = ApprovalAdmin(ledger)
-    executor = ApprovalExecutor(ledger)
+
     with pytest.raises(ApprovalError):
-        make_grant(admin, action_class=ActionClass.IDENTITY_OR_LEGAL)
+        admin.grant(
+            action="register_company",
+            action_class=ActionClass.IDENTITY_OR_LEGAL,
+            target="registry:business",
+            request_hash=request_fingerprint({"entity": "example"}),
+            expires_at=NOW + timedelta(hours=1),
+            approved_by="owner",
+            approval_reference="identity-boundary",
+            now=NOW,
+        )
     with pytest.raises(ApprovalError):
-        make_grant(admin, action_class=ActionClass.SECURITY_SENSITIVE)
+        admin.grant(
+            action="unknown_action",
+            action_class=ActionClass.SECURITY_SENSITIVE,
+            target="unknown:target",
+            request_hash=request_fingerprint({"operation": "unknown"}),
+            expires_at=NOW + timedelta(hours=1),
+            approved_by="owner",
+            approval_reference="security-boundary",
+            now=NOW,
+        )
 
 
 
@@ -518,73 +536,6 @@ def test_concurrent_reservations_cannot_exceed_approval_use_count(tmp_path):
 
 
 
-def test_concurrent_reservations_cannot_overspend_daily_budget(tmp_path):
-    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
-    admin = ApprovalAdmin(ledger)
-    executor = ApprovalExecutor(ledger)
-    admin.set_budget_limit(
-        scope="global", period="daily", currency="VND",
-        limit_minor=10_000, configured_by="owner", now=NOW,
-    )
-    admin.set_budget_limit(
-        scope="global", period="monthly", currency="VND",
-        limit_minor=30_000, configured_by="owner", now=NOW,
-    )
-    grants = [
-        make_grant(
-            admin,
-            action="purchase_service",
-            target=f"vendor:concurrent-{index}",
-            payload={"sku": str(index)},
-            max_amount_minor=10_000,
-            currency="VND",
-        )
-        for index in range(2)
-    ]
-
-    def try_reserve(index):
-        try:
-            reserve(executor,
-                grants[index],
-                key=f"concurrent:budget:{index}",
-                action="purchase_service",
-                target=f"vendor:concurrent-{index}",
-                payload={"sku": str(index)},
-                amount_minor=7_000,
-                currency="VND",
-            )
-            return True
-        except BudgetExceeded:
-            return False
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(try_reserve, range(2)))
-    assert sum(results) == 1
-
-
-def test_concurrent_reservations_cannot_exceed_approval_use_count(tmp_path):
-    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
-    admin = ApprovalAdmin(ledger)
-    executor = ApprovalExecutor(ledger)
-    payload = {"body": "One allowed publication"}
-    grant = make_grant(admin, payload=payload, max_uses=1)
-
-    def try_reserve(key):
-        try:
-            reserve(executor, grant, key=key, payload=payload)
-            return True
-        except ApprovalExhausted:
-            return False
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(try_reserve, ("concurrent:one", "concurrent:two")))
-    assert sum(results) == 1
-    saved = ledger.get_approval(grant.approval_id)
-    assert saved is not None
-    assert saved.use_count == 1
-
-
-
 def test_action_class_must_match_conservative_action_classifier(tmp_path):
     ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
     admin = ApprovalAdmin(ledger)
@@ -633,3 +584,21 @@ def test_target_rejects_query_strings_and_fragments(tmp_path):
         make_grant(admin, target="https://example.com/publish?token=secret")
     with pytest.raises(ValueError):
         make_grant(admin, target="https://example.com/publish#fragment")
+
+
+
+def test_worker_capability_does_not_expose_admin_methods(tmp_path):
+    ledger = ApprovalLedger(str(tmp_path / "governance.sqlite3"))
+    admin = ApprovalAdmin(ledger)
+    executor = ApprovalExecutor(ledger)
+
+    assert hasattr(admin, "grant")
+    assert hasattr(admin, "revoke")
+    assert hasattr(admin, "set_budget_limit")
+    assert hasattr(executor, "reserve")
+    assert hasattr(executor, "settle")
+    assert hasattr(executor, "release")
+    assert hasattr(executor, "get_reservation_by_key")
+    assert not hasattr(executor, "grant")
+    assert not hasattr(executor, "revoke")
+    assert not hasattr(executor, "set_budget_limit")
