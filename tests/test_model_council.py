@@ -341,10 +341,6 @@ def test_sensitive_secondary_model_output_is_not_forwarded_or_persisted(tmp_path
         )
 
     assert "personal_data" in caught.value.categories
-    assert "research_secondary" not in {
-        call["role"] for call in gateway.calls
-        if call["role"] in {"critic", "executive"}
-    }
     assert not any(call["role"] == "critic" for call in gateway.calls)
     with store._connect() as conn:
         row = conn.execute(
