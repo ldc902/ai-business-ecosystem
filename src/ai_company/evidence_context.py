@@ -144,6 +144,7 @@ def build_evidence_context(
                 "trust_label": reference.trust_label,
                 "is_fresh": reference.is_fresh,
                 "excerpt_exact": True,
+                "semantic_support_assessed": False,
             }
             reference_count += 1
             if reference_count > MAX_EVIDENCE_REFERENCES:
