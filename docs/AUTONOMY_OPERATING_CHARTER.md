@@ -79,7 +79,7 @@ Outstanding prerequisites:
 - An approved always-on worker/scheduler deployment with durable storage, an external supervisor, recovery monitoring, and alert delivery. The scheduler is implemented, but its process is not running.
 - Real provider credentials and provider-side spending limits, configured by the account owner in a secret manager. Stage 04L adds common-pattern screening and explicit per-request consent; formal privacy/legal review, provider data-processing terms, data minimization, retention/deletion and broader sensitive-data controls remain required. In live mode task objectives, constraints, and earlier role outputs are sent to configured provider APIs.
 - Configure and securely expose the owner control plane only after secret-store/TLS review; its key must stay separate from worker processes.
-- Evaluate a constrained evidence-grounded synthesis layer separately; every factual statement must link to stored evidence IDs and verbatim excerpts, retain contradictions and freshness, and never treat retrieved text as instructions. Source support is not proof of customer demand.
+- Display human semantic review alongside source-reference status in reports; retain reviewer identity, selected evidence IDs, verdict and rationale without conflating human interpretation with source truth. Add reviewer governance and domain-expert escalation before reports influence consequential decisions.
 - Approved write tools remain disabled until scoped grants, destination idempotency, and reconciliation are independently reviewed.
 - Independent privacy, security, and legal review before processing personal data or launching hosted seller-data services.
 
