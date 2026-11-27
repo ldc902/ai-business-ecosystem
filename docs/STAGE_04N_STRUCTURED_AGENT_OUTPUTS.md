@@ -1,6 +1,6 @@
 # Stage 04N — Structured agent outputs and council evaluation
 
-**Status:** implementation on branch `stage-04n-structured-agent-outputs`; pull-request CI is the acceptance gate. This stage adds local schema enforcement and deterministic structural checks only. It does not enable live provider calls.
+**Status:** merged via PR #36 as commit `c99f8fa4b12a801006ee0c23811570466789904`. PR CI run `46061637352` and post-merge CI run `46061771960` passed on Python 3.11 and 3.12. This stage adds local schema enforcement and deterministic structural checks only. It does not enable live provider calls.
 
 ## Purpose
 
