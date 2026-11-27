@@ -29,7 +29,7 @@ def test_demo_workflow_persists_a_completed_task(tmp_path):
     }
     assert all(agent["demo"] is True for agent in result["agents"].values())
     assert result["collaboration"]["demo_mode"] is True
-    assert result["collaboration"]["independent_live_researcher_used"] is False
+    assert result["collaboration"]["distinct_provider_researcher_used"] is False
     assert result["collaboration"]["secondary_research_status"] == "completed"
     assert result["collaboration"]["agreement_is_evidence"] is False
 
