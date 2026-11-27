@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from typing import Any, Sequence
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 from .config import ensure_database_directory
 
@@ -110,7 +110,7 @@ class SourcePolicy:
                 raise ValueError("allowed_urls must be absolute HTTPS URLs on an allowed exact host.")
             query_names = {
                 key.lower()
-                for key in re.findall(r"(?:^|&) ([^=&]+)=", parsed_url.query)
+                for key, _value in parse_qsl(parsed_url.query, keep_blank_values=True)
             }
             # Query parameters may only be used for fixed public document identifiers.
             if query_names.intersection(sensitive_query_names):
