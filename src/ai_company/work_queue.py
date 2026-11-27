@@ -242,15 +242,18 @@ class WorkQueue:
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            conn.execute(
-                """
+            expire_query = """
                 UPDATE work_items
                 SET status='failed', error_code='lease_expired_max_attempts',
                     lease_owner=NULL, lease_expires_at=NULL, updated_at=?
                 WHERE status='running' AND lease_expires_at<=? AND attempts>=max_attempts
-                """,
-                (current, current),
-            )
+            """
+            expire_params: tuple[Any, ...] = (current, current)
+            if allowed_types is not None:
+                placeholders = ",".join("?" for _ in allowed_types)
+                expire_query += f" AND task_type IN ({placeholders})"
+                expire_params += allowed_types
+            conn.execute(expire_query, expire_params)
             query = """
                 SELECT * FROM work_items
                 WHERE attempts < max_attempts
