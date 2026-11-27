@@ -1,7 +1,7 @@
 # Stage 04D — Supervised worker service lifecycle
 
 **Date:** 28 November 2026  
-**Status:** service entrypoint implemented in a feature branch; not deployed or running.
+**Status:** merged into main via PR #17 as commit 15a6be8a981d6dee67ebd80399fe153c0163978c. PR CI and post-merge CI passed on Python 3.11 and 3.12. Cloudflare Pages main build succeeded. The service is not deployed or running.
 
 ## Purpose
 
