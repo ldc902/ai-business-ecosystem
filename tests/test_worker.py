@@ -192,3 +192,67 @@ def test_worker_validates_lease_and_timeout_bounds(tmp_path):
         QueueWorker(queue, registry, "worker-a", lease_seconds=3, heartbeat_interval=2)
     with pytest.raises(ValueError):
         QueueWorker(queue, registry, "worker-a", lease_seconds=3, task_timeout_seconds=0)
+
+
+
+def test_run_forever_stops_claiming_after_stop_event(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    created = queue.enqueue(
+        "slow_internal_task",
+        {},
+        idempotency_key="worker:graceful-stop",
+    )
+    registry = HandlerRegistry()
+
+    async def short_handler(_item):
+        await asyncio.sleep(0.15)
+        return {"finished": True}
+
+    registry.register("slow_internal_task", short_handler)
+    worker = QueueWorker(
+        queue,
+        registry,
+        "worker-a",
+        lease_seconds=3,
+        heartbeat_interval=0.2,
+        poll_interval=0.05,
+    )
+
+    async def scenario():
+        stop = asyncio.Event()
+        running = asyncio.create_task(worker.run_forever(stop))
+        await asyncio.sleep(0.03)
+        stop.set()
+        await running
+
+    asyncio.run(scenario())
+    saved = queue.get(created.id)
+    assert saved is not None
+    assert saved.status == "succeeded"
+    assert saved.result == {"finished": True}
+
+
+def test_run_forever_does_not_claim_after_already_stopped(tmp_path):
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    created = queue.enqueue(
+        "safe_internal_task",
+        {},
+        idempotency_key="worker:pre-stopped",
+    )
+    registry = HandlerRegistry()
+
+    async def handler(_item):
+        return {"finished": True}
+
+    registry.register("safe_internal_task", handler)
+    worker = QueueWorker(queue, registry, "worker-a", lease_seconds=3, heartbeat_interval=0.2)
+
+    async def scenario():
+        stop = asyncio.Event()
+        stop.set()
+        await worker.run_forever(stop)
+
+    asyncio.run(scenario())
+    saved = queue.get(created.id)
+    assert saved is not None
+    assert saved.status == "pending"
