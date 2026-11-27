@@ -87,3 +87,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** The queue and async worker libraries need a concrete process lifecycle and operational signals before an external supervisor can run them reliably. Task allowlists must be enforced at the claim boundary, not only inside the handler, so an unrelated worker cannot consume unsupported tasks.
 
 **Guardrail:** The CLI is not deployed or started. No scheduler, process supervisor, database migration, network health port, external research connector, or external-action handler is added. SQLite remains single-node. External actions still require an authenticated owner approval interface and separately governed executor.
+
+
+## ADR-016 — Local supervised worker process and allowlist-filtered queue claims
+
+**Decision:** Add an explicit local worker-service CLI with bounded concurrency, one-shot mode, aggregate health output, graceful signal shutdown, and a fixed safe internal health-report handler. Enforce registered task-type allowlists in the queue claim SQL, including expired-lease cleanup.
+
+**Reason:** A process lifecycle is required before a supervisor can operate workers without chat prompts. Queue allowlists must be enforced before a task is claimed so unsupported tasks are neither consumed nor terminalized by unrelated workers.
+
+**Guardrail:** The CLI is not deployed or started. No scheduler, public health endpoint, process supervisor, Railway worker, external research connector, or external-action handler is activated. SQLite remains single-node; external actions still require an authenticated owner approval path and reviewed executor.
