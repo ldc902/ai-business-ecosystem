@@ -25,15 +25,13 @@ _AUTONOMOUSLY_ALLOWED = {
 }
 
 
-def authorize_action(action: ActionClass, *, explicitly_approved: bool = False) -> None:
-    """Enforce a conservative default-deny policy for consequential actions."""
+def authorize_action(action: ActionClass) -> None:
+    """Allow only safe internal work; booleans are never valid approval evidence."""
     if action in _AUTONOMOUSLY_ALLOWED:
         return
-    if explicitly_approved:
-        return
     raise ApprovalRequired(
-        f"Action '{action.value}' requires explicit human approval. "
-        "The starter runtime cannot perform this action autonomously."
+        f"Action '{action.value}' requires an exact, unexpired, single-purpose approval "
+        "and budget reservation. A boolean flag or prompt statement is not authorization."
     )
 
 
