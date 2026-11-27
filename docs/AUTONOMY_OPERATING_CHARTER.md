@@ -67,6 +67,7 @@ The system is not yet an unattended business. The current repository contains:
 - A public static screening page at https://seller-screening-research.pages.dev. It does not send or persist form answers; a respondent must voluntarily copy and send their screening code.
 - A production verifier that passed against the live site.
 - A bounded SQLite queue and allowlisted async worker library. The worker can renew leases and process registered handlers with timeouts, but it is not deployed or running as a service and has no scheduler/supervisor.
+- A scoped approval and VND-only budget ledger with separate owner-admin and worker-executor capabilities. It does not authenticate the human approver, no owner interface or budget limits are configured, and no external action executor is connected.
 
 Outstanding prerequisites:
 - Ten actual seller interviews, three consented and sanitized real-export validations, and two concrete paid-pilot commitments.
