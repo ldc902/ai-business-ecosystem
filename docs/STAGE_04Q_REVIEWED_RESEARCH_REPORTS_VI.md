@@ -1,7 +1,7 @@
 # Stage 04Q — Human-reviewed research report rendering
 
 **Date:** 28 November 2026  
-**Status:** implementation and tests on branch `stage-04q-reviewed-research-reports`; PR CI is the acceptance gate. Report generation remains a local library operation; no report API, publishing job, or external delivery is enabled.
+**Status:** merged via PR #41, commit `b9a34d080d98a47d125bb40470dcaba3960101d5`; pre-merge Python 3.11/3.12 CI passed. Post-merge CI is recorded in run `46069712747`. Report generation remains a local library operation; no report API, publishing job, or external delivery is enabled.
 
 ## Purpose
 
