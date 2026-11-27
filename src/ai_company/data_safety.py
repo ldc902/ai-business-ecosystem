@@ -133,6 +133,12 @@ def _redact(text: str) -> tuple[str, dict[str, int]]:
     )
     value = replace_pattern(
         value,
+        _BANK_ACCOUNT_CONTEXT,
+        "financial_identifiers",
+        "[REDACTED_BANK_ACCOUNT]",
+    )
+    value = replace_pattern(
+        value,
         _VIETNAM_PHONE,
         "personal_data",
         "[REDACTED_PHONE]",
@@ -142,12 +148,6 @@ def _redact(text: str) -> tuple[str, dict[str, int]]:
         _NATIONAL_ID_CONTEXT,
         "personal_data",
         "[REDACTED_IDENTITY_NUMBER]",
-    )
-    value = replace_pattern(
-        value,
-        _BANK_ACCOUNT_CONTEXT,
-        "financial_identifiers",
-        "[REDACTED_BANK_ACCOUNT]",
     )
     value = replace_pattern(
         value,
@@ -224,3 +224,17 @@ def prepare_task_input(
         redacted_counts=combined_counts,
         demo_mode=demo_mode,
     )
+
+
+
+def assert_safe_provider_egress(text: str) -> None:
+    """Block a prompt or model response containing detectable sensitive identifiers.
+
+    The content itself is never included in the raised exception. This check is a
+    best-effort pattern scan, not a complete DLP classifier.
+    """
+    if not isinstance(text, str):
+        raise ValueError("provider text must be a string.")
+    _sanitized, counts = _redact(text)
+    if counts:
+        raise SensitiveDataDetected(tuple(counts))
