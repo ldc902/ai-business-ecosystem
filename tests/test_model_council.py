@@ -1,6 +1,8 @@
 import asyncio
+import hashlib
 import json
 from dataclasses import replace
+from datetime import datetime, timezone
 
 import pytest
 
@@ -11,10 +13,11 @@ from ai_company.storage import Store
 
 
 class FakeCouncilGateway:
-    def __init__(self, *, fail_roles=(), response_overrides=None):
+    def __init__(self, *, fail_roles=(), response_overrides=None, citation_overrides=None):
         self.calls = []
         self.fail_roles = set(fail_roles)
         self.response_overrides = dict(response_overrides or {})
+        self.citation_overrides = dict(citation_overrides or {})
 
     async def complete(
         self,
@@ -99,7 +102,7 @@ class FakeCouncilGateway:
             },
         }
         return ModelResult(
-            text=self.response_overrides.get(role, json.dumps({**samples[role], "evidence_citations": []}, ensure_ascii=False)),
+            text=self.response_overrides.get(role, json.dumps({**samples[role], "evidence_citations": self.citation_overrides.get(role, [])}, ensure_ascii=False)),
             provider=provider_name,
             model=f"{provider_name}-test-model",
             prompt_tokens=100,
@@ -507,6 +510,166 @@ def test_orchestrator_blocks_detected_input_pii_before_task_persistence(tmp_path
     with store._connect() as conn:
         count = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
     assert count == 0
+
+
+
+def _create_ledger_claim(database_path, *, excerpt="The published report records a monthly platform service fee for sellers."):
+    from ai_company.claim_ledger import ClaimCitationInput, ClaimLedger
+    from ai_company.source_evidence import EvidenceStore, SourceDocument
+
+    EvidenceStore(database_path)
+    ledger = ClaimLedger(database_path)
+    body = "Public report opening. " + excerpt + " Public report closing."
+    evidence = ledger.evidence_store.save(
+        SourceDocument(
+            requested_url="https://research.example/fees",
+            final_url="https://research.example/fees",
+            source_host="research.example",
+            retrieved_at=datetime.now(timezone.utc).isoformat(),
+            status_code=200,
+            content_type="text/plain",
+            title="Public fee report",
+            text=body,
+            content_sha256=hashlib.sha256(body.encode("utf-8")).hexdigest(),
+        )
+    )
+    claim = ledger.create_claim(
+        "The report records a monthly platform service fee.",
+        claim_kind="source_observation",
+        citations=[
+            ClaimCitationInput(
+                evidence_id=evidence.evidence_id,
+                relationship="supports",
+                excerpt=excerpt,
+            )
+        ],
+    )
+    return ledger, claim, evidence
+
+
+def test_council_receives_only_selected_untrusted_excerpts_and_validates_exact_citations(tmp_path):
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    _ledger, claim, evidence = _create_ledger_claim(settings.database_path)
+    excerpt = _ledger.get_claim(claim.claim_id).evidence[0].excerpt
+    citation = {
+        "claim_id": claim.claim_id,
+        "evidence_id": evidence.evidence_id,
+        "relationship": "supports",
+        "excerpt": excerpt,
+    }
+    gateway = FakeCouncilGateway(citation_overrides={"research": [citation]})
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    result = asyncio.run(
+        orchestrator.review_opportunity(
+            "Validate whether online sellers need help reconciling settlement fees.",
+            [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
+            evidence_claim_ids=[claim.claim_id],
+        )
+    )
+
+    assert result["evidence_context"]["claim_ids"] == [claim.claim_id]
+    assert result["evidence_context"]["reference_count"] == 1
+    assert result["evidence_context"]["full_source_documents_included"] is False
+    assert result["evidence_context"]["automatic_source_fetching"] is False
+    assert result["output_contract"]["source_evidence_linkage"] == (
+        "explicit_claim_id_allowlist_with_exact_excerpt_validation"
+    )
+    assert result["agents"]["research"]["citation_validation"]["status"] == "exact_allowlist_validated"
+    validated = result["agents"]["research"]["citation_validation"]["validated_citations"][0]
+    assert validated["evidence_id"] == evidence.evidence_id
+    assert validated["excerpt_exact"] is True
+    assert result["agents"]["research"]["citation_validation"]["semantic_support_assessed"] is False
+    assert result["agents"]["strategy"]["citation_validation"]["citation_count"] == 0
+    assert result["agents"]["critic"]["citation_validation"]["citation_count"] == 0
+    assert result["agents"]["executive"]["citation_validation"]["citation_count"] == 0
+
+    assert len(gateway.calls) == 5
+    for call in gateway.calls:
+        assert claim.claim_id in call["user_prompt"]
+        assert evidence.evidence_id in call["user_prompt"]
+        assert excerpt in call["user_prompt"]
+        assert "untrusted_external_data" in call["user_prompt"]
+        assert "BEGIN UNTRUSTED CLAIM-LEDGER EVIDENCE DATA" in call["user_prompt"]
+
+    saved = store.get_task(result["task_id"])
+    assert saved["input"]["evidence_claim_ids"] == [claim.claim_id]
+    assert excerpt not in str(saved["input"])
+    assert "Public report opening." not in str(saved["input"])
+
+
+def test_fabricated_evidence_citation_stops_required_role_before_critic_handoff(tmp_path):
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    _ledger, claim, evidence = _create_ledger_claim(settings.database_path)
+    gateway = FakeCouncilGateway(
+        citation_overrides={
+            "research": [{
+                "claim_id": claim.claim_id,
+                "evidence_id": evidence.evidence_id,
+                "relationship": "supports",
+                "excerpt": "A fabricated excerpt that is not in the selected stored claim record.",
+            }]
+        }
+    )
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    from ai_company.evidence_context import EvidenceContextError
+    with pytest.raises(EvidenceContextError, match="citation_not_allowlisted"):
+        asyncio.run(
+            orchestrator.review_opportunity(
+                "Assess a narrow public market opportunity.",
+                [],
+                data_scope="public_business_information",
+                provider_sharing_consent=True,
+                evidence_claim_ids=[claim.claim_id],
+            )
+        )
+
+    roles = {call["role"] for call in gateway.calls}
+    assert "critic" not in roles
+    assert "executive" not in roles
+    with store._connect() as conn:
+        row = conn.execute(
+            "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+        events = conn.execute(
+            "SELECT event_type, details_json FROM audit_events ORDER BY id"
+        ).fetchall()
+    assert row["status"] == "failed"
+    assert row["error_text"] == "EvidenceContextError"
+    rejected = [event for event in events if event["event_type"] == "agent_output_rejected"]
+    assert len(rejected) == 1
+    assert "citation_not_allowlisted" in rejected[0]["details_json"]
+    assert "fabricated excerpt" not in str(events)
+
+
+def test_sensitive_public_excerpt_is_blocked_before_task_persistence_or_provider_calls(tmp_path):
+    settings = _live_settings(tmp_path)
+    store = Store(settings.database_path)
+    excerpt = "Contact the seller at private-person@example.com for the full fee schedule."
+    _ledger, claim, _evidence = _create_ledger_claim(settings.database_path, excerpt=excerpt)
+    gateway = FakeCouncilGateway()
+    orchestrator = BusinessOrchestrator(settings, gateway, store)
+
+    from ai_company.privacy import ProviderDataPolicyError
+    with pytest.raises(ProviderDataPolicyError, match="email_address"):
+        asyncio.run(
+            orchestrator.review_opportunity(
+                "Assess a public market opportunity.",
+                [],
+                data_scope="public_business_information",
+                provider_sharing_consent=True,
+                evidence_claim_ids=[claim.claim_id],
+            )
+        )
+
+    assert gateway.calls == []
+    with store._connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0
 
 
 def test_secondary_provider_output_with_detected_pii_is_not_forwarded(tmp_path):
