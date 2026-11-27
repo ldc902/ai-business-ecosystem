@@ -170,6 +170,8 @@ class BusinessOrchestrator:
 
             # Required role outputs are screened before any content crosses provider boundaries.
             require_provider_safe_texts([research_result.text, strategy_result.text])
+            self._validate_output(task_id, "research", research_result)
+            self._validate_output(task_id, "strategy", strategy_result)
 
             if secondary_enabled:
                 secondary_outcome = outcomes[2]
@@ -213,8 +215,13 @@ class BusinessOrchestrator:
                             },
                         )
                     else:
-                        secondary_result = secondary_outcome
-                        secondary_status = "completed"
+                        try:
+                            self._validate_output(task_id, "research_secondary", secondary_outcome)
+                        except StructuredOutputError:
+                            secondary_status = "provider_output_invalid_schema"
+                        else:
+                            secondary_result = secondary_outcome
+                            secondary_status = "completed"
                 else:
                     secondary_status = "invalid_provider_result"
                     self.store.audit(
@@ -251,6 +258,7 @@ class BusinessOrchestrator:
             )
             critic_result = await self._call(task_id, "critic", critic_prompt)
             require_provider_safe_texts([critic_result.text])
+            self._validate_output(task_id, "critic", critic_result)
 
             executive_prompt = (
                 f"Objective: {objective}\n"
@@ -274,6 +282,7 @@ class BusinessOrchestrator:
             )
             executive_result = await self._call(task_id, "executive", executive_prompt)
             require_provider_safe_texts([executive_result.text])
+            self._validate_output(task_id, "executive", executive_result)
 
             agent_results: dict[str, ModelResult] = {
                 "research": research_result,
@@ -405,17 +414,6 @@ class BusinessOrchestrator:
             user_prompt=prompt,
             max_output_tokens=self.settings.max_output_tokens_per_agent,
         )
-        try:
-            parsed_output = parse_agent_output(role, result.text)
-        except StructuredOutputError as exc:
-            self.store.audit(
-                task_id,
-                "agent_output_rejected",
-                role,
-                {"provider": result.provider, "error_code": exc.code},
-            )
-            raise
-        result.structured_output = parsed_output.model_dump(mode="json")
         self.store.audit(
             task_id,
             "agent_call_completed",
@@ -429,6 +427,19 @@ class BusinessOrchestrator:
             },
         )
         return result
+
+    def _validate_output(self, task_id: str, role: str, result: ModelResult) -> None:
+        try:
+            parsed_output = parse_agent_output(role, result.text)
+        except StructuredOutputError as exc:
+            self.store.audit(
+                task_id,
+                "agent_output_rejected",
+                role,
+                {"provider": result.provider, "error_code": exc.code},
+            )
+            raise
+        result.structured_output = parsed_output.model_dump(mode="json")
 
     @staticmethod
     def _format_prompt(objective: str, constraints: list[str], task: str) -> str:
