@@ -1,0 +1,116 @@
+from datetime import timezone, datetime
+
+import pytest
+
+from ai_company.privacy import (
+    ProviderDataPolicyError,
+    inspect_provider_texts,
+    require_provider_safe_texts,
+    validate_review_data_policy,
+)
+
+
+@pytest.mark.parametrize(
+    ("value", "category"),
+    [
+        ("Contact me at seller@example.com", "email_address"),
+        ("Phone: +84901234567", "vietnamese_phone_number"),
+        ("API_KEY=sk-examplecredential123456789", "credential_assignment"),
+        ("Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456", "credential_assignment"),
+        ("Bearer abcdefghijklmnopqrstuvwxyz123456", "bearer_credential"),
+        ("CCCD 079123456789", "identity_document_number"),
+        ("bank account number 123456789012", "bank_account_number"),
+        ("ghp_123456789012345678901234567890", "known_secret_prefix"),
+    ],
+)
+def test_common_sensitive_patterns_are_detected_without_returning_values(value, category):
+    inspection = inspect_provider_texts([value])
+    assert inspection.allowed is False
+    assert inspection.finding_counts[category] >= 1
+    with pytest.raises(ProviderDataPolicyError) as exc:
+        require_provider_safe_texts([value])
+    assert category in exc.value.categories
+    assert value not in str(exc.value)
+
+
+def test_safe_general_business_text_passes_common_pattern_screen():
+    inspection = require_provider_safe_texts(
+        [
+            "Evaluate public seller settlement documentation and public SaaS pricing.",
+            "Do not use real seller files or personal data.",
+        ]
+    )
+    assert inspection.allowed is True
+    assert inspection.categories == ()
+
+
+@pytest.mark.parametrize(
+    ("scope", "consent", "expected_category"),
+    [
+        ("unclassified", False, "public_data_attestation_required"),
+        ("confidential", True, "public_data_attestation_required"),
+        ("personal_or_sensitive", True, "public_data_attestation_required"),
+        ("public_business_information", False, "provider_sharing_consent_required"),
+    ],
+)
+def test_live_review_requires_public_attestation_and_explicit_provider_consent(
+    scope,
+    consent,
+    expected_category,
+):
+    with pytest.raises(ProviderDataPolicyError) as exc:
+        validate_review_data_policy(
+            "Research public pricing for a software product.",
+            [],
+            demo_mode=False,
+            data_scope=scope,
+            provider_sharing_consent=consent,
+        )
+    assert expected_category in exc.value.categories
+
+
+def test_live_review_accepts_only_screened_public_data_with_explicit_consent():
+    inspection = validate_review_data_policy(
+        "Compare public pricing pages for seller accounting software.",
+        ["Use no private data or seller exports."],
+        demo_mode=False,
+        data_scope="public_business_information",
+        provider_sharing_consent=True,
+    )
+    assert inspection.allowed is True
+
+
+def test_demo_mode_still_blocks_common_pii_before_local_persistence():
+    with pytest.raises(ProviderDataPolicyError, match="email_address"):
+        validate_review_data_policy(
+            "Research an idea for seller@example.com",
+            [],
+            demo_mode=True,
+            data_scope="unclassified",
+            provider_sharing_consent=False,
+        )
+
+
+def test_demo_mode_does_not_require_provider_consent_for_safe_text():
+    inspection = validate_review_data_policy(
+        "Explore a small public-information software idea.",
+        [],
+        demo_mode=True,
+        data_scope="unclassified",
+        provider_sharing_consent=False,
+    )
+    assert inspection.allowed is True
+
+
+def test_inspection_input_bounds_and_types_are_enforced():
+    with pytest.raises(TypeError):
+        inspect_provider_texts("a single string, not a sequence")
+    with pytest.raises(TypeError):
+        inspect_provider_texts([object()])
+    with pytest.raises(ValueError, match="20,000"):
+        inspect_provider_texts(["x" * 20_001])
+
+
+def test_unclassified_policy_does_not_imply_automatic_pii_detection():
+    # This limitation is intentionally documented: absence of known patterns is not proof.
+    assert inspect_provider_texts(["A person's name and street address"]).allowed is True
