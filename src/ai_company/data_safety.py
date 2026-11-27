@@ -11,7 +11,7 @@ _MAX_CONSTRAINT_CHARS = 500
 
 _EMAIL = re.compile(
     r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}"
-    r"@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9.-])"
+    r"@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9-])"
 )
 _VIETNAM_PHONE = re.compile(
     r"(?<![A-Za-z0-9])(?:\+?84|0)(?:[ .()\-]?\d){8,10}(?!\d)"
