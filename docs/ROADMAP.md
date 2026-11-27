@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Phase 0 — Foundation (starter 0.3.1)
 
-**Status: starter 0.3.1 is merged; GitHub Actions CI passed on Python 3.11 and 3.12 for the production-verifier change. Stage 04 queue tests are now in this PR and pending CI.**
+**Status: starter 0.3.1 is merged. Stage 04A durable queue and autonomy charter are merged; GitHub Actions CI passed on Python 3.11 and 3.12, including all queue tests. The queue is not yet connected to a worker or scheduler.**
 
 Deliverables:
 - Four roles: Research, Strategy, Critic, Executive.
