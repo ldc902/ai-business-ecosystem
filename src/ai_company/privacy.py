@@ -11,13 +11,13 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "email_address",
         re.compile(
-            r"(?<![\\w.+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}(?![\\w-])",
+            r"(?<![\w.+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?![\w-])",
             re.I,
         ),
     ),
     (
         "vietnamese_phone_number",
-        re.compile(r"(?<!\\d)(?:(?:\\+?84)|0)(?:3|5|7|8|9)\\d{8}(?!\\d)"),
+        re.compile(r"(?<!\d)(?:(?:\+?84)|0)(?:3|5|7|8|9)\d{8}(?!\d)"),
     ),
     (
         "credential_assignment",
@@ -26,39 +26,39 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"(?:api[_ -]?key|secret[_ -]?key|client[_ -]?secret|"
             r"secret[_ -]?access[_ -]?key|private[_ -]?key|database[_ -]?url|"
             r"password|passwd|token|secret|authorization)"
-            r"\\s*[:=]\\s*[\"']?[A-Za-z0-9._~+/=-]{8,}",
+            r"\s*[:=]\s*[\"']?[A-Za-z0-9._~+/=-]{8,}",
             re.I,
         ),
     ),
     (
         "bearer_credential",
-        re.compile(r"\\bBearer\\s+[A-Za-z0-9._~+/-]{16,}", re.I),
+        re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{16,}", re.I),
     ),
     (
         "known_secret_prefix",
         re.compile(
-            r"\\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|"
-            r"AIza[A-Za-z0-9_-]{30,}|AKIA[A-Z0-9]{16})\\b"
+            r"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|"
+            r"AIza[A-Za-z0-9_-]{30,}|AKIA[A-Z0-9]{16})\b"
         ),
     ),
     (
         "identity_document_number",
         re.compile(
-            r"\\b(?:CCCD|CMND|citizen(?:ship)?\\s+ID|passport(?:\\s+(?:no|number))?)"
-            r"\\s*(?:number|no\\.?|#|:)?\\s*\\d{8,12}\\b",
+            r"\b(?:CCCD|CMND|citizen(?:ship)?\s+ID|passport(?:\s+(?:no|number))?)"
+            r"\s*(?:number|no\.?|#|:)?\s*\d{8,12}\b",
             re.I,
         ),
     ),
     (
         "bank_account_number",
         re.compile(
-            r"(?i)\\b(?:bank\\s+)?(?:account|acct)\\s*(?:number|no\\.?|#|:)?\\s*\\d{6,20}\\b"
-            r"|\\b(?:stk|số\\s+tài\\s+khoản|so\\s+tai\\s+khoan)\\s*[:#-]?\\s*\\d{6,20}\\b"
+            r"(?i)\b(?:bank\s+)?(?:account|acct)\s*(?:number|no\.?|#|:)?\s*\d{6,20}\b"
+            r"|\b(?:stk|số\s+tài\s+khoản|so\s+tai\s+khoan)\s*[:#-]?\s*\d{6,20}\b"
         ),
     ),
     (
         "payment_card_number",
-        re.compile(r"(?<!\\d)(?:\\d[ -]?){13,19}(?!\\d)"),
+        re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)"),
     ),
 )
 
