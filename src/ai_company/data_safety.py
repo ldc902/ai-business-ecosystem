@@ -20,8 +20,10 @@ _BEARER_SECRET = re.compile(
     r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{12,}"
 )
 _SECRET_ASSIGNMENT = re.compile(
-    r"(?i)\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|"
-    r"client[_ -]?secret|secret|password|passwd|authorization)\b"
+    r"(?i)\b(?:(?:openai|deepseek|groq|github|aws|database|db|private)[_ -]?)?"
+    r"(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|"
+    r"secret[_ -]?access[_ -]?key|client[_ -]?secret|secret|"
+    r"password|passwd|authorization|token|database[_ -]?url|private[_ -]?key)\b"
     r"\s*[:=]\s*[\"']?[^\s,;]{6,}"
 )
 _KNOWN_SECRET_PREFIX = re.compile(
@@ -143,15 +145,15 @@ def _redact(text: str) -> tuple[str, dict[str, int]]:
     )
     value = replace_pattern(
         value,
-        _BARE_TWELVE_DIGIT_ID,
-        "personal_data",
-        "[REDACTED_IDENTITY_NUMBER]",
-    )
-    value = replace_pattern(
-        value,
         _BANK_ACCOUNT_CONTEXT,
         "financial_identifiers",
         "[REDACTED_BANK_ACCOUNT]",
+    )
+    value = replace_pattern(
+        value,
+        _BARE_TWELVE_DIGIT_ID,
+        "personal_data",
+        "[REDACTED_IDENTITY_NUMBER]",
     )
 
     def replace_card(match: re.Match[str]) -> str:
@@ -180,6 +182,8 @@ def prepare_task_input(
     credential, and financial identifiers remain blocked even after that opt-in.
     Demo mode stores only redacted text and never makes an external provider call.
     """
+    if not isinstance(demo_mode, bool) or not isinstance(allow_live_model_data_sharing, bool):
+        raise ValueError("data-sharing mode flags must be booleans.")
     if not isinstance(objective, str):
         raise ValueError("objective must be a string.")
     if not objective.strip() or len(objective) > _MAX_OBJECTIVE_CHARS:
