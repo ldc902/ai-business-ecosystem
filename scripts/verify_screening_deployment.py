@@ -100,8 +100,10 @@ def verify_deployment(url: str, timeout: float = 15.0) -> list[str]:
         if "text/plain" not in robots_headers.get("content-type", "").lower():
             problems.append("robots.txt Content-Type is not text/plain.")
         robots_text = robots_body.decode("utf-8", errors="replace")
-        if "User-agent: *" not in robots_text or "Disallow: /" not in robots_text:
-            problems.append("robots.txt does not disallow crawler indexing.")
+        if "User-agent: *" not in robots_text or "Allow: /" not in robots_text:
+            problems.append("robots.txt must permit crawling so the noindex response header can be read.")
+        if "Disallow: /" in robots_text:
+            problems.append("robots.txt blocks crawling and can prevent crawlers from seeing the noindex header.")
     except (ValueError, RuntimeError) as exc:
         problems.append(f"Unable to verify robots.txt: {exc}")
 
@@ -128,7 +130,7 @@ def main() -> int:
     print("- HTTPS and same-host redirect")
     print("- HTML page, response security headers and restrictive CSP")
     print("- No wildcard CORS response header")
-    print("- robots.txt blocks crawler indexing")
+    print("- robots.txt is crawlable and X-Robots-Tag instructs crawlers not to index")
     print("This check does not assess hosting-provider access logs or legal compliance.")
     return 0
 

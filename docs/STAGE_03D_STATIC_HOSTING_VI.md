@@ -23,7 +23,7 @@ Nguồn chính thức (đã kiểm tra 27/11/2026):
 Thư mục `site/` chỉ chứa:
 - `index.html` — form đã được rà soát.
 - `_headers` — response security headers cho Cloudflare Pages.
-- `robots.txt` — yêu cầu crawler không lập chỉ mục.
+- `robots.txt` — cho phép crawler đọc phản hồi; header `X-Robots-Tag: noindex, nofollow` hướng dẫn không lập chỉ mục.
 
 Không đưa README dự án, mã Python, test, tracker, ghi chú nội bộ hoặc tài liệu kinh doanh lên public site.
 
@@ -50,7 +50,7 @@ File ZIP được tạo tại `dist/tiktok-shop-screening-static-site.zip`. Gi�
 - `Referrer-Policy: no-referrer`.
 - `Permissions-Policy`: tắt camera, microphone, geolocation, payment và USB.
 - Gỡ `Access-Control-Allow-Origin: *` mặc định nếu Cloudflare Pages thêm header đó.
-- `X-Robots-Tag: noindex, nofollow` và robots.txt: không yêu cầu công cụ tìm kiếm lập chỉ mục link thử nghiệm.
+- `X-Robots-Tag: noindex, nofollow`: hướng dẫn crawler không lập chỉ mục. `robots.txt` cho phép crawler truy cập để đọc header noindex; chặn crawler bằng `Disallow: /` có thể khiến crawler không nhìn thấy chỉ thị noindex.
 - `Cache-Control: no-store`: tránh cache bản form trong browser/proxy.
 
 Các header này chỉ áp dụng khi site được phục vụ bởi Cloudflare Pages hỗ trợ `_headers`; một host khác có thể bỏ qua file này. Kiểm tra response headers thực tế sau deploy trước khi chia sẻ.
@@ -87,13 +87,13 @@ CI chạy trên Python 3.11 và 3.12; test đóng gói thực sự chạy packag
 
 Sau khi chủ tài khoản đã tự deploy và cung cấp URL HTTPS, chạy:
 
-\`\`\`bash
+```bash
 python scripts/verify_screening_deployment.py --url https://YOUR-PROJECT.pages.dev
-\`\`\`
+```
 
-Script chỉ thực hiện GET tới trang chính và robots.txt. Nó kiểm tra HTTPS, không redirect sang host khác, HTTP 200, Content-Type, CSP, các security headers, không có wildcard CORS và robots disallow indexing. Script không gửi dữ liệu form và không submit câu trả lời. Test tự động dùng HTTP response giả, không gọi mạng.
+Script chỉ thực hiện GET tới trang chính và robots.txt. Nó kiểm tra HTTPS, không redirect sang host khác, HTTP 200, Content-Type, CSP, các security headers, không có wildcard CORS và robots.txt is accessible and the noindex response header is present. Script không gửi dữ liệu form và không submit câu trả lời. Test tự động dùng HTTP response giả, không gọi mạng.
 
-Nếu một header bị thiếu hoặc khác giá trị, không chia sẻ public URL; sửa cấu hình host rồi chạy lại. `robots.txt`/`X-Robots-Tag` noindex là lựa chọn có chủ đích cho pilot giới hạn, không phải biện pháp kiểm soát truy cập. Bất kỳ ai có URL vẫn có thể mở trang. Nếu cần hạn chế truy cập thật sự, cần thêm lớp access control được thiết kế riêng và đánh giá privacy trước khi mời seller.
+Nếu một header bị thiếu hoặc khác giá trị, không chia sẻ public URL; sửa cấu hình host rồi chạy lại. `X-Robots-Tag: noindex, nofollow` là lựa chọn có chủ đích cho pilot giới hạn. `robots.txt` phải cho phép crawler đọc header noindex; đây không phải biện pháp kiểm soát truy cập. Bất kỳ ai có URL vẫn có thể mở trang. Nếu cần hạn chế truy cập thật sự, cần thêm lớp access control được thiết kế riêng và đánh giá privacy trước khi mời seller.
 
 ## 8. Ranh giới phê duyệt
 
