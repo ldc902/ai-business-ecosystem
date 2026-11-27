@@ -534,6 +534,57 @@ def test_research_claim_list_is_protected_and_returns_quotes_not_full_source_doc
     assert "PRIVATE FULL DOCUMENT SUFFIX" not in response.text
 
 
+
+
+def test_research_claim_list_redacts_sensitive_claim_text_and_excerpts(monkeypatch, tmp_path):
+    import hashlib
+    from datetime import datetime, timezone
+
+    from ai_company.claim_ledger import ClaimCitationInput, ClaimLedger
+    from ai_company.source_evidence import SourceDocument
+
+    database = str(tmp_path / "api-claims-sensitive.sqlite3")
+    ledger = ClaimLedger(database)
+    excerpt = "Contact private-person@example.com for the latest fee schedule."
+    body = "Public page. " + excerpt + " End of public page."
+    evidence = ledger.evidence_store.save(
+        SourceDocument(
+            requested_url="https://research.example/fees",
+            final_url="https://research.example/fees",
+            source_host="research.example",
+            retrieved_at=datetime.now(timezone.utc).isoformat(),
+            status_code=200,
+            content_type="text/plain",
+            title="Public fee report",
+            text=body,
+            content_sha256=hashlib.sha256(body.encode("utf-8")).hexdigest(),
+        )
+    )
+    ledger.create_claim(
+        "Ask private-person@example.com about the report.",
+        claim_kind="hypothesis",
+        citations=[
+            ClaimCitationInput(
+                evidence_id=evidence.evidence_id,
+                relationship="context",
+                excerpt=excerpt,
+            )
+        ],
+    )
+    monkeypatch.setattr(api, "claim_ledger", ledger)
+    with TestClient(api.app) as client:
+        response = client.get("/v1/research/claims")
+
+    assert response.status_code == 200
+    claim = response.json()["claims"][0]
+    assert claim["claim_text"] is None
+    assert claim["claim_text_omitted_for_privacy"] is True
+    assert claim["claim_text_finding_categories"] == ["email_address"]
+    assert claim["evidence"][0]["excerpt"] is None
+    assert claim["evidence"][0]["excerpt_omitted_for_privacy"] is True
+    assert claim["evidence"][0]["finding_categories"] == ["email_address"]
+    assert "private-person@example.com" not in response.text
+
 def test_review_api_maps_unknown_selected_claim_to_safe_422(monkeypatch):
     import asyncio
 
