@@ -20,7 +20,7 @@ _BEARER_SECRET = re.compile(
     r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{12,}"
 )
 _SECRET_ASSIGNMENT = re.compile(
-    r"(?i)\b(?:(?:openai|deepseek|groq|github|aws|database|db|private)[_ -]?)?"
+    r"(?i)\b(?:[A-Za-z][A-Za-z0-9]{1,30}[_ -])?"
     r"(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|"
     r"secret[_ -]?access[_ -]?key|client[_ -]?secret|secret|"
     r"password|passwd|authorization|token|database[_ -]?url|private[_ -]?key)\b"
