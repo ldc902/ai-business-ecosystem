@@ -548,6 +548,14 @@ class EvidenceStore:
                 ON research_evidence(source_host, retrieved_at DESC)
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS research_host_fetch_slots (
+                    source_host TEXT PRIMARY KEY,
+                    next_allowed_at TEXT NOT NULL
+                )
+                """
+            )
 
     @staticmethod
     def _from_row(row: sqlite3.Row | None) -> EvidenceRecord | None:
@@ -566,6 +574,72 @@ class EvidenceStore:
             content_sha256=row["content_sha256"],
             trust_label=row["trust_label"],
         )
+
+    def reserve_host_fetch_slot(
+        self,
+        source_host: str,
+        *,
+        minimum_interval_seconds: int = 30,
+        now: datetime | None = None,
+    ) -> float:
+        """Atomically reserve the next fetch slot for a host across worker processes.
+
+        Returns zero when this caller owns the slot. Otherwise returns the number of
+        seconds until the stored slot becomes available; callers must wait and retry.
+        """
+        host = _normalize_hostname(source_host)
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            pass
+        else:
+            raise ValueError("source_host must be a hostname, not an IP address.")
+        if (
+            isinstance(minimum_interval_seconds, bool)
+            or not isinstance(minimum_interval_seconds, int)
+            or not 1 <= minimum_interval_seconds <= 3600
+        ):
+            raise ValueError("minimum_interval_seconds must be between 1 and 3600.")
+        instant = now or datetime.now(timezone.utc)
+        if instant.tzinfo is None or instant.utcoffset() is None:
+            raise ValueError("now must be timezone-aware.")
+        current = instant.astimezone(timezone.utc)
+        current_text = current.isoformat(timespec="microseconds")
+        next_text = (
+            current
+            + __import__("datetime").timedelta(seconds=minimum_interval_seconds)
+        ).isoformat(timespec="microseconds")
+
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT next_allowed_at FROM research_host_fetch_slots WHERE source_host=?",
+                (host,),
+            ).fetchone()
+            if row is not None:
+                next_allowed = datetime.fromisoformat(row["next_allowed_at"])
+                if next_allowed.tzinfo is None or next_allowed.utcoffset() is None:
+                    raise RuntimeError("Stored research host throttle timestamp is invalid.")
+                delay = (next_allowed.astimezone(timezone.utc) - current).total_seconds()
+                if delay > 0:
+                    conn.commit()
+                    return delay
+            conn.execute(
+                """
+                INSERT INTO research_host_fetch_slots(source_host, next_allowed_at)
+                VALUES (?, ?)
+                ON CONFLICT(source_host) DO UPDATE SET next_allowed_at=excluded.next_allowed_at
+                """,
+                (host, next_text),
+            )
+            conn.commit()
+            return 0.0
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def save(self, document: SourceDocument) -> EvidenceRecord:
         if not isinstance(document, SourceDocument):
