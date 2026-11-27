@@ -114,3 +114,67 @@ def test_inspection_input_bounds_and_types_are_enforced():
 def test_unclassified_policy_does_not_imply_automatic_pii_detection():
     # This limitation is intentionally documented: absence of known patterns is not proof.
     assert inspect_provider_texts(["A person's name and street address"]).allowed is True
+
+
+
+@pytest.mark.parametrize(
+    ("value", "category"),
+    [
+        ("OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwx", "credential_assignment"),
+        ("GROQ_API_KEY=gsk_abcdefghijklmnopqrstuvwx", "credential_assignment"),
+        ("STRIPE_SECRET_KEY=secret_abcdefghijklmnop", "credential_assignment"),
+        ("AWS_SECRET_ACCESS_KEY=abcdefghijklmnop123456", "credential_assignment"),
+        ("GITHUB_TOKEN=ghp_123456789012345678901234567890", "credential_assignment"),
+    ],
+)
+def test_provider_prefixed_environment_secrets_are_detected(value, category):
+    inspection = inspect_provider_texts([value])
+    assert inspection.allowed is False
+    assert inspection.finding_counts[category] >= 1
+    with pytest.raises(ProviderDataPolicyError) as exc:
+        require_provider_safe_texts([value])
+    assert category in exc.value.categories
+    assert value not in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "STK: 0123456789012345",
+        "Số tài khoản: 123456789012",
+        "So tai khoan: 123456789012",
+        "Bank account number 123456789012",
+    ],
+)
+def test_vietnamese_and_english_bank_account_labels_are_detected(value):
+    inspection = inspect_provider_texts([value])
+    assert inspection.allowed is False
+    assert inspection.finding_counts["bank_account_number"] >= 1
+
+
+def test_luhn_valid_payment_card_is_detected_but_invalid_candidate_is_not():
+    valid = inspect_provider_texts(["Payment card 4111 1111 1111 1111"])
+    invalid = inspect_provider_texts(["Reference number 4111 1111 1111 1112"])
+
+    assert valid.allowed is False
+    assert valid.finding_counts["payment_card_number"] == 1
+    assert invalid.allowed is True
+    assert invalid.finding_counts == {}
+
+
+def test_combined_sensitive_categories_are_reported_without_matched_values():
+    value = (
+        "OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwx; "
+        "STK: 12345678901234; card 4111111111111111; contact seller@example.com."
+    )
+    with pytest.raises(ProviderDataPolicyError) as exc:
+        require_provider_safe_texts([value])
+
+    assert set(exc.value.categories) == {
+        "credential_assignment",
+        "known_secret_prefix",
+        "bank_account_number",
+        "payment_card_number",
+        "email_address",
+    }
+    assert value not in str(exc.value)

@@ -433,3 +433,37 @@ def test_review_request_rejects_non_boolean_provider_consent():
             },
         )
     assert response.status_code == 422
+
+
+
+def test_provider_data_policy_endpoint_reports_request_level_consent_boundary():
+    with TestClient(api.app) as client:
+        response = client.get("/v1/data-policy")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["live_review_requirements"] == {
+        "data_scope": "public_business_information",
+        "provider_sharing_consent": True,
+        "consent_type": "strict_boolean",
+    }
+    assert body["screening"] == "common_pattern_checks"
+    assert body["full_dlp_protection"] is False
+    assert body["provider_network_calls_made"] is False
+    assert "payment_card_number" in body["screened_categories"]
+
+
+def test_provider_data_policy_endpoint_requires_api_authentication_in_production(monkeypatch):
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            app_env="production",
+            app_api_key="status-route-secret",
+        ),
+    )
+    with TestClient(api.app) as client:
+        response = client.get("/v1/data-policy")
+
+    assert response.status_code == 401
