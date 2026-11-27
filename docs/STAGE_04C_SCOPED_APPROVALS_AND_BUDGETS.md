@@ -1,7 +1,7 @@
 # Stage 04C — Scoped approvals and budget ledger
 
 **Date:** 28 November 2026  
-**Status:** enforcement primitives implemented in a feature branch; not wired to any external tool or owner-facing approval interface.
+**Status:** implemented in the Stage 04C feature branch; awaiting CI review. Not wired to any external tool or owner-facing approval interface.
 
 ## Why
 
@@ -13,7 +13,7 @@ Stage 04C removes that bypass and adds a durable record that scopes a grant to a
 
 Every grant is bound to:
 - action identifier (for example, `publish_post` or `purchase_service`),
-- action class (`external_read`, `external_write`, or `financial`),
+- action class (`external_read`, `external_write`, or `financial`) that must exactly match the application's conservative `classify_action()` result,
 - exact target/destination string,
 - SHA-256 fingerprint of the canonical JSON request,
 - expiration timestamp,
@@ -28,6 +28,7 @@ Only `external_read`, `external_write`, and `financial` grants are supported. `i
 
 For `financial` grants:
 - a positive maximum amount and currency are mandatory,
+- only VND is enabled in this initial bootstrap version; other currencies are denied until currency-exponent/minor-unit rules are implemented and tested,
 - each reservation must be positive and in the exact approved currency,
 - both daily and monthly limits must be configured for the matching budget scope and currency,
 - missing limits deny spending,
@@ -46,13 +47,15 @@ There is no default budget. The possible 10,000,000 VND bootstrap ceiling is not
 5. After verified completion, the caller settles the actual amount at or below the reservation.
 6. A reservation may be released only when the caller knows no side effect occurred. The approval use remains consumed.
 
-Uncertain timeouts must not release and retry an external action automatically. Reconcile the destination first. External systems must also support idempotency or a human reconciliation path; a SQLite reservation cannot roll back an already-sent email, post, purchase, or API call.
+A repeated idempotency key never returns a fresh `reserved` receipt. It raises a conflict; the executor can use its read-only `get_reservation_by_key()` lookup to reconcile the original state. A committed reservation must never be executed again. Uncertain timeouts must not release and retry an external action automatically. Reconcile the destination first. External systems must also support idempotency or a human reconciliation path; a SQLite reservation cannot roll back an already-sent email, post, purchase, or API call.
 
 ## Critical authentication boundary
 
 **This module does not authenticate the human approver.** The `approved_by` label and `approval_reference` are recorded evidence fields, not credentials or cryptographic proof.
 
-- `grant_approval()`, `revoke_approval()`, and `set_budget_limit()` are privileged methods.
+- `ApprovalAdmin.grant()`, `ApprovalAdmin.revoke()`, and `ApprovalAdmin.set_budget_limit()` are privileged methods.
+- `ApprovalExecutor` exposes only `reserve()`, `settle()`, `release()`, and read-only lookup by idempotency key; it does not expose grant creation, revocation, or budget configuration.
+- The underlying ledger administration methods are private implementation methods.
 - They are not exposed through FastAPI, the worker registry, or a public API route.
 - They must not be callable by an agent or background task.
 - A separate owner-authenticated approval interface with a distinct secret/capability and audit trail is required before any external action executor is connected.
@@ -75,15 +78,18 @@ Tests cover:
 - positive amount/currency requirements for financial grants,
 - non-financial grants being unable to reserve spending,
 - identity/legal/security-sensitive grants being rejected,
-- credential-bearing and HTTP URL targets being rejected,
+- credential-bearing, HTTP, query-string, and fragment URL targets being rejected,
+- non-string JSON object keys and unsupported currency units being rejected,
+- administrative and worker capabilities being separated,
+- repeated reservations being blocked from triggering a duplicate external side effect,
 - concurrent claims not exceeding approval use counts or spending limits.
 
 ## Not enabled
 
-- No owner approval UI, CLI, or authenticated grant-ingestion endpoint.
+- No owner approval UI, CLI, or authenticated grant-ingestion endpoint; the ledger records approver assertions but does not authenticate the owner.
 - No external tool executor or write-capable agent.
 - No payment, publishing, messaging, advertising, repository mutation, cloud mutation, or personal-data processing.
-- No budget limit or purchase authorization has been created.
+- No budget limit or purchase authorization has been created. The possible 10,000,000 VND bootstrap ceiling is not configured as a spend cap.
 - No always-on worker, scheduler, cloud resource, paid provider, or spend has been activated.
 
 These are safety primitives, not production authorization to transact. Before any external action is enabled, add and security-review the owner-authenticated grant interface, separate admin and executor capabilities, destination idempotency, reconciliation, and a complete action audit trail.
