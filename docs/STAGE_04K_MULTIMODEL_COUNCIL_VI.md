@@ -1,7 +1,7 @@
 # Stage 04K — Multi-provider AI council and cross-model deliberation
 
 **Date:** 28 November 2026  
-**Status:** implementation and regression tests on branch `stage-04k-multimodel-council`; PR CI is the acceptance gate. The default remains `DEMO_MODE=true`; no live provider call or new API spend is made by this stage.
+**Status:** merged into `main` via PR #27, commit `c3458e2d1f8cae6a6c627a21a5a9909995a5fdbf`; PR and post-merge CI passed on Python 3.11 and 3.12. The default remains `DEMO_MODE=true`; no live provider call or new API spend is made by this stage.
 
 ## Purpose
 
