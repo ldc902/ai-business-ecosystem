@@ -54,7 +54,7 @@ def make_grant(
 
 def reserve(executor, grant, *, key="action:001", action="publish_post",
             target="https://example.com/channel/123", payload=None,
-            amount_minor=0, currency=None, scope="global"):
+            amount_minor=0, currency=None, scope="global", now=NOW):
     payload = payload or {"body": "Approved exact message"}
     return executor.reserve(
         approval_id=grant.approval_id,
@@ -66,7 +66,7 @@ def reserve(executor, grant, *, key="action:001", action="publish_post",
         currency=currency,
         scope=scope,
         actor="worker",
-        now=NOW,
+        now=now,
     )
 
 
@@ -357,7 +357,7 @@ def test_financial_approval_requires_positive_amount_and_matching_currency(tmp_p
             action="purchase_service", target="vendor:plan",
             payload={"plan": "basic"}, amount_minor=0,
         )
-    with pytest.raises(BudgetExceeded):
+    with pytest.raises(ValueError, match="Only VND"):
         reserve(executor, grant, key="financial:wrong-currency",
             action="purchase_service", target="vendor:plan",
             payload={"plan": "basic"}, amount_minor=1, currency="USD",
