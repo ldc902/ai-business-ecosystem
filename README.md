@@ -8,7 +8,6 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 - Evidence-adjusted cross-sector opportunity catalog; see `docs/STAGE_08A_CROSS_SECTOR_OPPORTUNITY_REVIEW.md`.
 - Local-only `finance-ops-audit` CLI for invoice/payment export exception review; see `products/finance-ops-exception-auditor/`. The current standalone package is version `0.2.0` and supports privacy-minimized JSON or three-sheet XLSX reports; see `docs/STAGE_10B_FINANCE_OPS_V0_2_0_RELEASE.md`. The CLI can produce either privacy-minimized JSON or a three-sheet Excel review workbook; see `docs/STAGE_10A_INTERNATIONAL_RECONCILIATION_OFFER.md` for the commercial experiment and limits.
 - Local-only `bank-ledger-reconcile` CLI for conservative bank/ledger CSV matching with review-only amount/date candidates; see `products/bank-ledger-reconciliation/`.
-- Local-only `bank-ledger-reconcile` CLI for conservative bank/ledger CSV review with exact reference matching, amount/date review candidates, and an eight-sheet workbook; see `products/bank-ledger-reconciliation/`.
 - Private distribution workflow builds an installable Finance Ops wheel and source ZIP; see `docs/STAGE_08C_FINANCE_OPS_PRIVATE_DISTRIBUTION.md`.
 - Private build workflow produces a standalone wheel and source ZIP for CSV Schema Guard after product changes merge to `main`; see `docs/STAGE_07E_CSV_SCHEMA_GUARD_DISTRIBUTION.md`.
 - Five council roles: Primary Research, Secondary Research, Business Strategy, Red-Team Critic, and Executive Director.
