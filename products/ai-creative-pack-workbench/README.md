@@ -5,7 +5,7 @@ A cross-platform, local-first Python tool that turns a **human-approved, non-sen
 ## Supported platforms
 
 - Windows 10/11, macOS, and Linux with Python 3.11 or 3.12.
-- Uses Python standard-library file, path, CSV, JSON, and CLI APIs. No shell script is required.
+- Uses Python standard-library file, path, CSV, JSON, and CLI APIs. No shell script is required. CLI output is configured as UTF-8 across Windows, macOS and Linux terminals where the active stream supports reconfiguration.
 - The automated test matrix runs on Ubuntu, macOS, and Windows.
 - Use a virtual environment on any platform. Commands below use `python -m`, which avoids platform-specific executable lookup differences.
 
