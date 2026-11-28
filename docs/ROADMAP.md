@@ -105,6 +105,18 @@ Acceptance criteria:
 - Commercial offer compares existing alternatives, documents Vietnam-compatible payout, and labels all pricing as hypotheses.
 - CI passes on Python 3.11 and 3.12 plus Cloudflare Pages.
 
+## Stage 10B — Finance Operations Exception Auditor v0.2.0 release
+
+**Status:** release candidate on branch `stage-10b-finance-ops-v0-2-0-release`; pending CI and merge. Advances the standalone package from `0.1.0` to `0.2.0`, adds an explicit installed-wheel version assertion, and aligns the private build artifact name with the package metadata. The release contains the privacy-minimized three-sheet XLSX review workbook and declares `openpyxl` as a runtime dependency. The workflow builds/installs the standalone wheel and tests synthetic JSON and XLSX outputs; it uploads the private artifact on `main` only, with 14-day retention.
+
+Acceptance criteria:
+- Built wheel metadata reports exactly `0.2.0`.
+- Isolated wheel installation resolves the declared XLSX dependency and exposes `finance-ops-audit`.
+- JSON and XLSX synthetic smoke tests pass with exact exception counts and privacy assertions.
+- The artifact label, wheel filename, README, and release note all identify version `0.2.0`.
+- CI passes on Python 3.11 and 3.12 plus Cloudflare Pages.
+- No public listing, seller-account onboarding, buyer outreach, customer data, provider spend, or financial action is introduced.
+
 ## Phase 0 — Foundation (starter 0.3.1)
 
 **Status: starter 0.3.1 and Stages 04A–04V are merged. Stage 04T merged via PR #45, commit `8966b481f0171d158b3f4ada966369c04be6167e`; PR CI run `46080097754` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04U merged via PR #46, commit `b49a4cbdc8232af49d5cc98d6abd1536a65cb3e2`; PR CI run `46083874463` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04V merged via PR #47, commit `5a47c87ae4799a4515a8bffa729da4f3e0cbdfba`; PR CI run `46084474488` passed on Python 3.11/3.12 and Cloudflare Pages. Its post-merge `main` CI run `46084531997` is tracked separately. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
