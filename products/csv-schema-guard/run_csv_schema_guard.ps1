@@ -13,22 +13,25 @@ param(
 )
 
 Set-StrictMode -Version Latest
-$ErrorActionPreference = "Stop"
 
 $command = Get-Command "csv-schema-guard" -CommandType Application -ErrorAction SilentlyContinue
 if ($null -eq $command) {
-    Write-Error "csv-schema-guard is not installed or is not available on PATH."
+    [Console]::Error.WriteLine("csv-schema-guard is not installed or is not available on PATH.")
     exit 2
 }
 
 try {
     $timestamp = [DateTime]::UtcNow.ToString("yyyyMMddTHHmmssfffZ")
     $reportPath = Join-Path -Path $ReportDirectory -ChildPath "schema-drift-$timestamp-$PID.json"
-    & $command.Source compare $InputCsv --baseline $BaselineJson --report $reportPath
-    $result = $LASTEXITCODE
-    exit $result
 }
 catch {
-    Write-Error "Scheduled schema check could not be started."
+    [Console]::Error.WriteLine("Scheduled schema check could not be prepared.")
     exit 2
 }
+
+# Keep native stderr from being promoted to a PowerShell terminating error so
+# the CLI's documented return code (especially 1 for a drift finding) survives.
+$ErrorActionPreference = "Continue"
+& $command.Path compare $InputCsv --baseline $BaselineJson --report $reportPath
+$exitCode = $LASTEXITCODE
+exit $exitCode
