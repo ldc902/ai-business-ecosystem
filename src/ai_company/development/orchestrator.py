@@ -8,7 +8,12 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from ai_company.llm.contracts import GenerationRequest, GenerationResponse, ProviderError
+from ai_company.llm.contracts import (
+    GenerationRequest,
+    GenerationResponse,
+    ProviderError,
+    TokenUsage,
+)
 from ai_company.llm.data_sharing import payload_fingerprint
 from ai_company.llm.spend import SpendGuardedProvider
 
@@ -246,7 +251,13 @@ class DevelopmentOrchestrator:
                 guarded_call_attempted=True,
             )
 
-        if not isinstance(response, GenerationResponse):
+        if (
+            not isinstance(response, GenerationResponse)
+            or not isinstance(response.text, str)
+            or not isinstance(response.usage, TokenUsage)
+            or not isinstance(response.provider, str)
+            or not isinstance(response.model, str)
+        ):
             return DevelopmentTaskResult(
                 task_id=task.task_id,
                 role=task.role,
