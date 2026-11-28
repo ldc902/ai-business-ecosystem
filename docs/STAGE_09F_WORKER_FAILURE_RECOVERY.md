@@ -1,6 +1,6 @@
 # Stage 09F — Worker poll failure recovery and degraded readiness
 
-**Status:** implementation candidate on branch `stage-09f-worker-failure-recovery`.
+**Status:** merged through PR #78 as commit `a3442c2773a4043ad9b06daa28497538dabb2c74`. PR checks passed on Python 3.11 and 3.12 (514 tests per version) plus Cloudflare Pages; post-merge checks are tracked separately.
 
 ## Problem found
 
