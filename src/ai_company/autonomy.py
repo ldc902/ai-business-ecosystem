@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -365,7 +366,7 @@ class AutonomyController:
                 "fresh_snapshot_count_14d": fresh_count,
                 "source_host_count": len(hosts),
                 "latest_retrieved_at": latest_evidence_at,
-                "full_source_text_loaded": False,
+                "full_source_text_forwarded_to_provider": False,
             },
             "claims": {
                 "assessed_count": claim_count,
@@ -404,8 +405,6 @@ class AutonomyController:
         )
         if len(encoded.encode("utf-8")) > _MAX_RESULT_BYTES:
             raise AutonomyError("cycle result exceeds the 32,000-byte limit.")
-        import hashlib
-
         digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
         completed_at = _timestamp(instant)
         cycle_id = str(uuid.uuid4())
@@ -442,7 +441,8 @@ class AutonomyController:
                 reasons = ["autonomy_paused_or_disabled"]
                 encoded = json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
                 digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
-                evidence_count = fresh_count = len(hosts) = claim_count = disputed = stale = unsubstantiated = pending_count = enabled_schedules = 0
+                evidence_count = fresh_count = claim_count = disputed = stale = unsubstantiated = pending_count = enabled_schedules = 0
+                hosts.clear()
             conn.execute(
                 """
                 INSERT INTO autonomy_cycles (
