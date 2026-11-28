@@ -344,6 +344,8 @@ def main(argv: list[str] | None = None) -> int:
             raise CsvQualityError("Cleaned output and JSON report must use different paths.")
         if input_path in requested_outputs:
             raise CsvQualityError("Output paths must differ from the input file.")
+        if any(path.exists() for path in requested_outputs):
+            raise CsvQualityError("An output path already exists; choose new paths to avoid overwriting data.")
         report = audit_csv(args.input, delimiter=delimiter).to_dict()
         if args.output:
             report["cleaning"] = clean_csv(
