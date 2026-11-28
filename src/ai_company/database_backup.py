@@ -331,7 +331,7 @@ def restore_backup(
         dir=str(output.parent),
     ) as temporary_directory:
         snapshot_path = Path(temporary_directory) / _DATABASE_MEMBER
-        verified_archive, manifest = _extract_verified_snapshot(archive, snapshot_path)
+        verified_archive, manifest = _extract_verified_snapshot(archive_arg, snapshot_path)
         try:
             os.link(snapshot_path, output)
         except FileExistsError:
