@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>AI Business Ecosystem — Command Console</title>
+  <link rel="stylesheet" href="/console/assets/console.css">
+  <script src="/console/assets/console.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <div>
+          <p class="eyebrow">CONTROL ROOM</p>
+          <h1>AI Business Ecosystem</h1>
+        </div>
+      </div>
+      <div class="connection">
+        <span id="connection-dot" class="status-dot" aria-hidden="true"></span>
+        <span id="connection-label">Not connected</span>
+      </div>
+    </header>
+
+    <section class="intro">
+      <div>
+        <p class="eyebrow">OWNER INTERFACE</p>
+        <h2>Your command line into the ecosystem.</h2>
+        <p class="muted">Send a strategy instruction, inspect the council, or check the worker. Routine background work can continue separately; this console stays available when you want to intervene.</p>
+      </div>
+      <div class="mode-card">
+        <span class="eyebrow">RUNTIME MODE</span>
+        <strong id="runtime-mode">Unknown</strong>
+        <span id="worker-state" class="muted">Worker status unavailable</span>
+      </div>
+    </section>
+
+    <section class="auth-panel panel" aria-labelledby="auth-title">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">SECURE CONNECTION</p>
+          <h2 id="auth-title">Connect to this ecosystem</h2>
+        </div>
+        <span class="tag">Same-origin API</span>
+      </div>
+      <form id="connect-form" class="connect-form">
+        <label class="sr-only" for="api-key">Application API key</label>
+        <input id="api-key" type="password" autocomplete="off" placeholder="Application API key (leave blank only for local development)">
+        <button class="button button-primary" type="submit">Connect</button>
+        <button id="disconnect-button" class="button button-quiet" type="button">Disconnect</button>
+      </form>
+      <p id="connection-message" class="helper" role="status">The key stays in this page's memory only. It is not written to browser storage.</p>
+    </section>
+
+    <section class="workspace">
+      <section class="chat-panel panel" aria-labelledby="console-title">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">INTERACTIVE COMMANDS</p>
+            <h2 id="console-title">Talk to the ecosystem</h2>
+          </div>
+          <span class="tag">Human-in-the-loop</span>
+        </div>
+
+        <div class="quick-commands" aria-label="Quick commands">
+          <button class="chip" type="button" data-command="/help">Help</button>
+          <button class="chip" type="button" data-command="/status">Runtime status</button>
+          <button class="chip" type="button" data-command="/agents">AI council</button>
+        </div>
+
+        <div id="transcript" class="transcript" role="log" aria-live="polite" aria-relevant="additions">
+          <article class="message message-system">
+            <span class="message-label">SYSTEM</span>
+            <p>Console ready. Type a natural-language business or engineering objective, or use /help to see available commands. Free text is treated as a strategy-review request, not as unrestricted shell access.</p>
+          </article>
+        </div>
+
+        <form id="command-form" class="composer">
+          <label class="sr-only" for="command-input">Enter a command or objective</label>
+          <textarea id="command-input" rows="3" maxlength="5000" placeholder="Example: Evaluate the strongest next product opportunity and explain the evidence gaps…" required></textarea>
+          <div class="composer-footer">
+            <label class="consent">
+              <input id="provider-consent" type="checkbox">
+              <span>I confirm this is public business information and consent to sharing it with configured AI providers when live mode is enabled.</span>
+            </label>
+            <button id="send-button" class="button button-primary" type="submit">Send command <span aria-hidden="true">↗</span></button>
+          </div>
+        </form>
+        <p class="helper privacy-note">Never enter passwords, API keys, OTPs, bank details, buyer records, identity documents, or confidential information. Pattern screening is incomplete and is not a guarantee that text is safe.</p>
+      </section>
+
+      <aside class="side-panel">
+        <section class="panel side-card">
+          <p class="eyebrow">LIVE OVERVIEW</p>
+          <h2>System status</h2>
+          <dl class="status-list">
+            <div><dt>Worker</dt><dd id="worker-value">Unknown</dd></div>
+            <div><dt>Queue</dt><dd id="queue-value">Unknown</dd></div>
+            <div><dt>External writes</dt><dd id="writes-value">Unknown</dd></div>
+            <div><dt>Financial actions</dt><dd id="finance-value">Unknown</dd></div>
+          </dl>
+          <button id="refresh-button" class="button button-outline button-wide" type="button">Refresh status</button>
+        </section>
+
+        <section class="panel side-card">
+          <p class="eyebrow">COUNCIL</p>
+          <h2>AI agents</h2>
+          <div id="agent-list" class="agent-list">
+            <p class="muted">Connect to load the configured agent roles.</p>
+          </div>
+        </section>
+
+        <section class="boundary-card">
+          <span class="boundary-icon" aria-hidden="true">◈</span>
+          <div>
+            <strong>Approval boundaries remain active</strong>
+            <p>Messages here cannot authorize publishing, customer outreach, purchases, payments, account changes, or legal commitments.</p>
+          </div>
+        </section>
+      </aside>
+    </section>
+
+    <footer class="footer">
+      <span>AI Business Ecosystem · Private operator console</span>
+      <span>Build status and capability claims are read from the connected API.</span>
+    </footer>
+  </main>
+</body>
+</html>
