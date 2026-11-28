@@ -1,6 +1,6 @@
 # Stage 10G — Validation-only CSV pilot operations playbook
 
-**Status:** operational documents prepared on branch `stage-10g-validation-only-pilot-ops`; PR/CI pending.  
+**Status:** the CSV Quality Starter implementation merged to `main` via PR #86. This playbook remains an unsent operating procedure for a validation-only pilot; no seller account, public listing, buyer contact, funded contract, customer file, paid order, or revenue is verified. The playbook itself is documentation, not evidence that a pilot has been sold or delivered.  
 **Product:** CSV Quality Starter 0.3.0.  
 **Commercial status:** no account, listing, buyer contact, proposal submission, contract, customer file, paid order, or revenue is claimed.
 
