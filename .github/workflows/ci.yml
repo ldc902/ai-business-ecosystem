@@ -41,6 +41,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sunbeam-cold-brew-motion-graphics-mockup
-          path: ${{ runner.temp }}/sunbeam-cold-brew-motion-mockup.mp4
+          path: |
+            ${{ runner.temp }}/sunbeam-cold-brew-motion-mockup.mp4
+            ${{ runner.temp }}/sunbeam-cold-brew-motion-mockup_cover.png
           if-no-files-found: error
           retention-days: 14
