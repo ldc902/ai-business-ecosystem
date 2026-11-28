@@ -432,6 +432,17 @@ class ProviderSpendLedger:
                                            (idempotency_key,)).fetchone()
             if existing:
                 raise SpendReservationConflict('Idempotency key already exists; reconcile it, never replay it.')
+            previous_task_call = connection.execute(
+                """SELECT status FROM provider_spend_reservations
+                   WHERE task_id=? AND status IN ('reserved','committed','overage')
+                   LIMIT 1""",
+                (task_id,),
+            ).fetchone()
+            if previous_task_call is not None:
+                raise SpendReservationConflict(
+                    "This logical task already has a reserved or completed provider invocation; "
+                    "create a new task revision instead of replaying it."
+                )
             cards = connection.execute("""SELECT * FROM provider_rate_cards WHERE provider=? AND model=?
                 AND revoked_at IS NULL AND pricing_source_url<>'' AND pricing_review_reference<>''
                 AND valid_from<=? AND expires_at>?""",
