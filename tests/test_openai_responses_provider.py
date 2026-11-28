@@ -51,7 +51,7 @@ def response(*, status="completed", text="ok", model="test-model"):
             input_tokens=120,
             output_tokens=35,
             total_tokens=155,
-            input_tokens_details=SimpleNamespace(cached_tokens=20),
+            input_tokens_details=SimpleNamespace(cached_tokens=20, cache_write_tokens=2),
             output_tokens_details=SimpleNamespace(reasoning_tokens=5),
         ),
     )
@@ -81,6 +81,7 @@ def test_openai_responses_adapter_sends_stateless_tool_free_request_and_normaliz
     assert result.usage.output_tokens == 35
     assert result.usage.total_tokens == 155
     assert result.usage.cached_input_tokens == 20
+    assert result.usage.cache_write_input_tokens == 2
     assert result.usage.reasoning_output_tokens == 5
 
     sent = client.responses.calls[0]
@@ -235,3 +236,14 @@ def test_cached_and_reasoning_token_counts_cannot_exceed_their_totals():
         with pytest.raises(ProviderError) as exc:
             asyncio.run(provider.generate(request()))
         assert exc.value.code == "usage_invalid"
+
+
+def test_cache_write_tokens_cannot_overlap_cached_or_regular_input_tokens():
+    invalid = response()
+    invalid.usage.input_tokens_details.cache_write_tokens = 101
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=invalid))
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "usage_invalid"
