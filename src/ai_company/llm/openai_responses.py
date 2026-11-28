@@ -29,10 +29,15 @@ class OpenAIResponsesProvider:
         if config.name != self.provider_name:
             raise ValueError("OpenAIResponsesProvider requires the 'openai' provider config")
         parsed_base_url = urlsplit(config.base_url)
+        try:
+            port = parsed_base_url.port
+        except ValueError:
+            raise ValueError("OpenAI provider base_url contains an invalid port") from None
         if (
             parsed_base_url.scheme != "https"
             or parsed_base_url.hostname != "api.openai.com"
             or parsed_base_url.path.rstrip("/") != "/v1"
+            or port not in (None, 443)
             or parsed_base_url.username
             or parsed_base_url.password
             or parsed_base_url.query
@@ -87,17 +92,29 @@ class OpenAIResponsesProvider:
             raise ProviderError(self.provider_name, "empty_text_output")
 
         raw_usage = getattr(response, "usage", None)
-        usage = TokenUsage(
-            input_tokens=_non_negative_int(getattr(raw_usage, "input_tokens", 0)),
-            output_tokens=_non_negative_int(getattr(raw_usage, "output_tokens", 0)),
-            total_tokens=_non_negative_int(getattr(raw_usage, "total_tokens", 0)),
-            cached_input_tokens=_non_negative_int(
-                getattr(getattr(raw_usage, "input_tokens_details", None), "cached_tokens", 0)
-            ),
-            reasoning_output_tokens=_non_negative_int(
-                getattr(getattr(raw_usage, "output_tokens_details", None), "reasoning_tokens", 0)
-            ),
-        )
+        if raw_usage is None:
+            # Never interpret missing usage as a free request.
+            raise ProviderError(self.provider_name, "usage_missing")
+        try:
+            usage = TokenUsage(
+                input_tokens=_required_non_negative_int(
+                    getattr(raw_usage, "input_tokens", None)
+                ),
+                output_tokens=_required_non_negative_int(
+                    getattr(raw_usage, "output_tokens", None)
+                ),
+                total_tokens=_required_non_negative_int(
+                    getattr(raw_usage, "total_tokens", None)
+                ),
+                cached_input_tokens=_optional_non_negative_int(
+                    getattr(getattr(raw_usage, "input_tokens_details", None), "cached_tokens", 0)
+                ),
+                reasoning_output_tokens=_optional_non_negative_int(
+                    getattr(getattr(raw_usage, "output_tokens_details", None), "reasoning_tokens", 0)
+                ),
+            )
+        except ValueError:
+            raise ProviderError(self.provider_name, "usage_invalid") from None
 
         return GenerationResponse(
             provider=self.provider_name,
@@ -149,10 +166,16 @@ class OpenAIResponsesProvider:
             self._client = None
 
 
-def _non_negative_int(value: Any) -> int:
+def _required_non_negative_int(value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        return 0
+        raise ValueError("Provider usage must contain non-negative integer token counts")
     return value
+
+
+def _optional_non_negative_int(value: Any) -> int:
+    if value is None:
+        return 0
+    return _required_non_negative_int(value)
 
 
 def _optional_string(value: Any) -> str | None:
