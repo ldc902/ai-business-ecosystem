@@ -88,6 +88,12 @@ async def lifespan(application: FastAPI):
                 except asyncio.TimeoutError:
                     worker_task.cancel()
                     await asyncio.gather(worker_task, return_exceptions=True)
+                except Exception as exc:
+                    # Do not leak provider or task payload details into shutdown logs.
+                    logger.error(
+                        "embedded_worker_shutdown_failed; error_type=%s",
+                        type(exc).__name__,
+                    )
             if worker_service is not None:
                 await worker_service.close()
         finally:
