@@ -172,7 +172,7 @@ def test_task_plan_and_patch_manifest_have_hard_size_limits():
 
 
 def test_repository_wide_and_top_level_recursive_write_scopes_are_rejected():
-    for pattern in ("**", "src/**", "tests/**", "src/**/*.py"):
+    for pattern in ("**", "src/**", "tests/**", "src/**/*.py", "README.md"):
         with pytest.raises(DevelopmentContractError):
             task("broad", "implementer", paths=(pattern,))
 
