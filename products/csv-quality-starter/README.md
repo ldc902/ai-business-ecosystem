@@ -17,6 +17,7 @@ The report contains column names and aggregate counts, not source cell values. F
 - Python 3.11 or later.
 - UTF-8 or UTF-8-with-BOM CSV input.
 - Maximum input size: 25 MiB; maximum data rows: 250,000; maximum columns: 500.
+- To bound memory use, profiling tracks at most 500,000 distinct (column, value) entries in aggregate, and validation tracks at most 100,000 unique duplicate-key entries across all key groups. Inputs exceeding either working-set limit are rejected rather than returning incomplete counts.
 
 ## Install from this product folder
 
@@ -50,7 +51,7 @@ csv-quality path/to/input.csv \\
   --json-report report.json
 ```
 
-Cleaning switches are opt-in. Existing output/report files are never overwritten. `--escape-formulas` prefixes formula-like text with an apostrophe in the output copy; inspect those values before using the file in a downstream system. The tool never decides how ambiguous records should be corrected.
+Cleaning switches are opt-in. Existing output/report files are never overwritten. When multiple outputs are requested, all reports and the optional cleaned copy are staged first; final files are published only after every artifact is ready, and a publication failure rolls back files created by that run. `--escape-formulas` prefixes formula-like text with an apostrophe in the output copy; inspect those values before using the file in a downstream system. The tool never decides how ambiguous records should be corrected.
 
 ## Configurable validation (0.2.0)
 
