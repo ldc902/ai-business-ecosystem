@@ -858,7 +858,6 @@ def _configure_utf8_stdio() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     _configure_utf8_stdio()
-    configure_utf8_stdio()
     parser = build_parser()
     args = parser.parse_args(argv)
     delimiter = "\t" if args.delimiter == "TAB" else args.delimiter
