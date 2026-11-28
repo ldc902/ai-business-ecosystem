@@ -8,11 +8,15 @@ import os
 import signal
 import sys
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
 from .research_catalog import ALLOWED_RESEARCH_HOSTS, ALLOWED_RESEARCH_URLS, SOURCE_BY_ID, SOURCE_CATALOG
+from .config import get_settings
+from .council_queue import CouncilReviewTaskHandler, enqueue_council_review
+from .providers import LLMGateway
+from .storage import Store
 from .scheduler import DurableScheduler
 from .source_evidence import EvidenceStore, PublicSourceFetcher, SourceIngestionError, SourcePolicy
 from .worker import HandlerRegistry, QueueWorker, SafeTaskError
@@ -78,6 +82,18 @@ class WorkerService:
             raise ValueError("scheduler_interval must be between 0.1 and 60 seconds.")
 
         self.queue = WorkQueue(database_path)
+        self.settings = replace(get_settings(), database_path=database_path)
+        self.gateway = LLMGateway(
+            self.settings.providers,
+            self.settings.demo_mode,
+            timeout_seconds=self.settings.llm_timeout_seconds,
+        )
+        self.store = Store(database_path)
+        self.council_handler = CouncilReviewTaskHandler(
+            self.settings,
+            self.gateway,
+            self.store,
+        )
         self.evidence_store = EvidenceStore(database_path)
         self.source_policy = SourcePolicy(
             allowed_hosts=ALLOWED_RESEARCH_HOSTS,
@@ -87,6 +103,7 @@ class WorkerService:
         self.registry = HandlerRegistry()
         self.registry.register("system_health_report", self._system_health_report)
         self.registry.register("fetch_public_source", self._fetch_public_source)
+        self.registry.register("business_opportunity_review", self.council_handler.handle)
         self.scheduler = DurableScheduler(
             self.queue,
             allowed_task_types=self.registry.task_types,
@@ -157,6 +174,24 @@ class WorkerService:
             idempotency_key=idempotency_key,
             max_attempts=1,
         )
+
+    def enqueue_council_review(
+        self,
+        payload: dict[str, Any],
+        *,
+        idempotency_key: str,
+    ) -> WorkItem:
+        """Queue a pre-screened council review; repeated keys cannot duplicate billable work."""
+        return enqueue_council_review(
+            self.queue,
+            self.settings,
+            payload,
+            idempotency_key=idempotency_key,
+        )
+
+    async def close(self) -> None:
+        """Close reusable provider clients when an explicitly launched worker exits."""
+        await self.gateway.close()
 
     async def _system_health_report(self, item: WorkItem) -> dict[str, Any]:
         if item.payload:
@@ -356,7 +391,10 @@ async def _run_service(args: argparse.Namespace) -> int:
         scheduler_interval=args.scheduler_interval,
     )
     if args.once:
-        results = await service.run_once()
+        try:
+            results = await service.run_once()
+        finally:
+            await service.close()
         print(
             json.dumps(
                 {
@@ -395,6 +433,7 @@ async def _run_service(args: argparse.Namespace) -> int:
     try:
         await service.run_forever(stop_event)
     finally:
+        await service.close()
         for signum, handler in original_handlers.items():
             signal.signal(signum, handler)
     return 0
