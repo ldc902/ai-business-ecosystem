@@ -141,6 +141,8 @@ Score each criterion from 1 (weak) to 5 (strong), with evidence and confidence l
 
 Do not accept a high score when the underlying evidence is weak. A weighted score helps rank hypotheses; it does not prove demand.
 
+**Independent research checkpoint — Opportunity 002:** docs/OPPORTUNITY_002_VI.md assesses one-process workflow automation assurance for Vietnamese small businesses. This is an evidence-informed candidate, not a validated business. Decision: build only a local synthetic demonstrator with scenario tests; do not start hosted SaaS, purchase subscriptions, contact prospects or change the existing seller-validation gates. Public evidence, scoring assumptions, competitor boundaries and the next low-cost experiment are documented in the report.
+
 Suggested validation gate before a substantial build:
 - Identify one specific customer segment and one recurring, expensive problem.
 - Gather independent evidence from multiple potential buyers.
