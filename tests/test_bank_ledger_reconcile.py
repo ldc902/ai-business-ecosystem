@@ -287,3 +287,19 @@ def test_synthetic_sample_exports_cover_exact_candidate_and_exception_paths():
         "ambiguous_amount_date_candidate": 1,
         "same_reference_mismatch": 1,
     }
+
+
+def test_same_reference_outside_date_window_is_flagged_not_matched(tmp_path: Path):
+    ledger, bank = pair(
+        tmp_path,
+        [["L-001", "REF-001", "2026-11-01", "100.00", "USD", "DEBIT"]],
+        [["B-001", "REF-001", "2026-11-10", "100.00", "USD", "DEBIT"]],
+    )
+    report = reconcile(ledger, bank, date_window_days=3)
+
+    assert report["metrics"]["matched_rows"] == 0
+    mismatch = next(
+        x for x in report["exceptions"]
+        if x["code"] == "same_reference_mismatch"
+    )
+    assert mismatch["reasons"] == ["date_mismatch"]
