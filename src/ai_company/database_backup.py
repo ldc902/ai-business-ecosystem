@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .console_io import configure_utf8_stdio
 import argparse
 import hashlib
 import json
@@ -389,6 +390,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    configure_utf8_stdio()
     parser = _build_parser()
     args = parser.parse_args(argv)
     try:
