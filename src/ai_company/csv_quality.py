@@ -222,6 +222,8 @@ def load_validation_rules(path: str | Path) -> dict[str, Any]:
 
         minimum = decimal_bound(rule.get("min"), "minimum")
         maximum = decimal_bound(rule.get("max"), "maximum")
+        if minimum is None and maximum is None:
+            raise CsvQualityError("A numeric range rule must define a finite minimum or maximum.")
         if minimum is not None and maximum is not None and minimum > maximum:
             raise CsvQualityError("A numeric range minimum cannot exceed its maximum.")
         numeric_ranges.append({"column": column, "min": minimum, "max": maximum})
