@@ -20,12 +20,24 @@ _FORBIDDEN_PROJECT_CONFIG = {
 }
 _CONTROL_PLANE_FILES = {
     "src/ai_company/api.py",
+    "src/ai_company/agents.py",
     "src/ai_company/approvals.py",
+    "src/ai_company/autonomy.py",
+    "src/ai_company/claim_ledger.py",
+    "src/ai_company/claim_review.py",
+    "src/ai_company/council_queue.py",
+    "src/ai_company/database.py",
+    "src/ai_company/database_backup.py",
+    "src/ai_company/evidence_context.py",
     "src/ai_company/config.py",
     "src/ai_company/governance.py",
     "src/ai_company/privacy.py",
     "src/ai_company/providers.py",
+    "src/ai_company/research_report.py",
     "src/ai_company/scheduler.py",
+    "src/ai_company/source_evidence.py",
+    "src/ai_company/storage.py",
+    "src/ai_company/structured_outputs.py",
     "src/ai_company/work_queue.py",
     "src/ai_company/worker.py",
     "src/ai_company/worker_service.py",
@@ -34,13 +46,35 @@ _PROTECTED_PREFIXES = (
     "src/ai_company/llm/",
     "src/ai_company/development/",
 )
+_PROTECTED_TEST_PREFIXES = (
+    "tests/test_development_",
+    "tests/test_provider_",
+)
 _PROTECTED_TEST_FILES = {
     "tests/test_api_security.py",
     "tests/test_approvals.py",
+    "tests/test_autonomy.py",
+    "tests/test_claim_ledger.py",
+    "tests/test_claim_review.py",
+    "tests/test_claim_review_api.py",
     "tests/test_config_security.py",
+    "tests/test_council_queue.py",
+    "tests/test_council_queue_api.py",
+    "tests/test_database.py",
+    "tests/test_database_backup.py",
+    "tests/test_evidence_context.py",
     "tests/test_governance.py",
     "tests/test_live_mode_readiness.py",
+    "tests/test_live_mode_startup.py",
+    "tests/test_model_council.py",
+    "tests/test_openai_responses_provider.py",
     "tests/test_provider_data_privacy.py",
+    "tests/test_scheduler.py",
+    "tests/test_source_evidence.py",
+    "tests/test_structured_outputs.py",
+    "tests/test_work_queue.py",
+    "tests/test_worker.py",
+    "tests/test_worker_service.py",
 }
 
 
@@ -72,6 +106,7 @@ def _safe_relative_path(path: str) -> str:
         normalized in _CONTROL_PLANE_FILES
         or normalized in _PROTECTED_TEST_FILES
         or any(normalized.startswith(prefix) for prefix in _PROTECTED_PREFIXES)
+        or any(normalized.startswith(prefix) for prefix in _PROTECTED_TEST_PREFIXES)
     ):
         raise DevelopmentContractError("This security/control-plane file requires owner review.")
     return path
