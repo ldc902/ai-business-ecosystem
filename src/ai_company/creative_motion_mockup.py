@@ -12,15 +12,107 @@ from typing import Any
 from .console_io import configure_utf8_stdio
 
 MAX_LOCAL_IMAGE_BYTES = 20 * 1024 * 1024
-MAX_LOCAL_IMAGE_PIXELS = 40_000_000
+# A 12 MP source is large enough for ordinary phone photos while bounding decoded
+# RGB/RGBA buffers and temporary EXIF/resize copies on typical laptops.
+MAX_LOCAL_IMAGE_PIXELS = 12_000_000
 MAX_PACK_BYTES = 2 * 1024 * 1024
+MAX_PACK_TEXT_CHARS = 600
+MAX_PACK_ASSETS = 50
+MAX_RENDERABLE_LOCAL_IMAGES = 4
 MAX_OUTPUT_WIDTH = 1080
 MAX_OUTPUT_HEIGHT = 1920
 _ALLOWED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+_IMAGE_FORMAT_BY_SUFFIX = {
+    ".png": "PNG",
+    ".jpg": "JPEG",
+    ".jpeg": "JPEG",
+    ".webp": "WEBP",
+}
 
 
 class MotionMockupError(ValueError):
     """Raised when a creative-pack preview cannot be rendered safely."""
+
+
+def _validate_pack_brief(brief: dict[str, Any]) -> dict[str, Any]:
+    """Validate every field consumed by the renderer before drawing or decoding assets."""
+    for key in ("product_name", "brand_name", "cta"):
+        value = brief.get(key)
+        if (
+            not isinstance(value, str)
+            or not value.strip()
+            or len(value) > MAX_PACK_TEXT_CHARS
+            or any(character in value for character in ("\\r", "\\n", "\\x00"))
+        ):
+            raise MotionMockupError(
+                f"Creative pack field '{key}' must be non-empty single-line text "
+                f"of at most {MAX_PACK_TEXT_CHARS} characters."
+            )
+
+    facts = brief.get("product_facts")
+    if (
+        not isinstance(facts, list)
+        or not 1 <= len(facts) <= 12
+        or any(
+            not isinstance(fact, str)
+            or not fact.strip()
+            or len(fact) > MAX_PACK_TEXT_CHARS
+            or any(character in fact for character in ("\\r", "\\n", "\\x00"))
+            for fact in facts
+        )
+    ):
+        raise MotionMockupError(
+            "Creative pack 'product_facts' must be a list of 1-12 non-empty single-line strings "
+            f"of at most {MAX_PACK_TEXT_CHARS} characters each."
+        )
+
+    duration = brief.get("duration_seconds", 15)
+    if isinstance(duration, bool) or not isinstance(duration, int) or not 10 <= duration <= 20:
+        raise MotionMockupError("Creative pack duration must be an integer from 10 to 20 seconds.")
+
+    records = brief.get("assets", [])
+    if not isinstance(records, list) or len(records) > MAX_PACK_ASSETS:
+        raise MotionMockupError(
+            f"Creative pack assets must be a list with no more than {MAX_PACK_ASSETS} entries."
+        )
+    image_count = 0
+    for index, item in enumerate(records, start=1):
+        if not isinstance(item, dict):
+            raise MotionMockupError(f"Creative pack asset {index} must be an object.")
+        if "file_name" not in item:
+            raise MotionMockupError(f"Creative pack asset {index} is missing 'file_name'.")
+        filename = item["file_name"]
+        if not isinstance(filename, str) or len(filename) > 125:
+            raise MotionMockupError(
+                f"Creative pack asset {index} file_name must be text of at most 125 characters."
+            )
+        if not filename:
+            # An empty filename is valid only for metadata-only assets.
+            continue
+        suffix = Path(filename).suffix.lower()
+        stem = Path(filename).stem
+        if (
+            "/" in filename
+            or "\\" in filename
+            or ":" in filename
+            or suffix not in _ALLOWED_IMAGE_SUFFIXES
+            or not stem
+            or not stem[0].isascii()
+            or not stem[0].isalnum()
+            or any(
+                not character.isascii() or not (character.isalnum() or character in "._-")
+                for character in stem
+            )
+        ):
+            raise MotionMockupError(
+                f"Creative pack asset {index} has an invalid local PNG, JPEG, or WebP filename."
+            )
+        image_count += 1
+    if image_count > MAX_RENDERABLE_LOCAL_IMAGES:
+        raise MotionMockupError(
+            f"This first renderer supports up to {MAX_RENDERABLE_LOCAL_IMAGES} local still images."
+        )
+    return brief
 
 
 def _load_pack(path: str | Path) -> dict[str, Any]:
@@ -40,10 +132,7 @@ def _load_pack(path: str | Path) -> dict[str, Any]:
     brief = payload.get("brief")
     if not isinstance(brief, dict):
         raise MotionMockupError("Creative pack does not contain a valid brief.")
-    for key in ("product_name", "brand_name", "cta", "product_facts"):
-        if key not in brief:
-            raise MotionMockupError(f"Creative pack is missing '{key}'.")
-    return brief
+    return _validate_pack_brief(brief)
 
 
 @lru_cache(maxsize=16)
@@ -74,20 +163,48 @@ def _load_local_images(
     height: int,
 ) -> list[Any]:
     records = brief.get("assets", [])
-    if not isinstance(records, list):
+    if not isinstance(records, list) or len(records) > MAX_PACK_ASSETS:
         raise MotionMockupError("Creative pack asset metadata is invalid.")
-    image_records = [
-        item for item in records
-        if isinstance(item, dict) and item.get("file_name")
-    ]
+    image_records: list[dict[str, Any]] = []
+    for index, item in enumerate(records, start=1):
+        if not isinstance(item, dict):
+            raise MotionMockupError(f"Creative pack asset {index} must be an object.")
+        if "file_name" not in item:
+            raise MotionMockupError(f"Creative pack asset {index} is missing 'file_name'.")
+        filename = item["file_name"]
+        if not isinstance(filename, str) or len(filename) > 125:
+            raise MotionMockupError(
+                f"Creative pack asset {index} file_name must be text of at most 125 characters."
+            )
+        if not filename:
+            continue
+        suffix = Path(filename).suffix.lower()
+        stem = Path(filename).stem
+        if (
+            "/" in filename
+            or "\\" in filename
+            or ":" in filename
+            or suffix not in _ALLOWED_IMAGE_SUFFIXES
+            or not stem
+            or not stem[0].isascii()
+            or not stem[0].isalnum()
+            or any(
+                not character.isascii() or not (character.isalnum() or character in "._-")
+                for character in stem
+            )
+        ):
+            raise MotionMockupError("Asset filename is not a supported local image filename.")
+        image_records.append(item)
     if not image_records:
         return []
+    if len(image_records) > MAX_RENDERABLE_LOCAL_IMAGES:
+        raise MotionMockupError(
+            f"This first renderer supports up to {MAX_RENDERABLE_LOCAL_IMAGES} local still images."
+        )
     if assets_dir is None:
         raise MotionMockupError(
             "The brief references local image files; pass --assets-dir with the folder containing them."
         )
-    if len(image_records) > 4:
-        raise MotionMockupError("This first renderer supports up to four local still images.")
     try:
         from PIL import Image, ImageOps
     except ImportError as exc:  # pragma: no cover - optional dependency failure
@@ -113,8 +230,20 @@ def _load_local_images(
             raise MotionMockupError(f"Local asset '{filename}' exceeds the 20 MiB size limit.")
         try:
             with Image.open(path) as source:
+                expected_format = _IMAGE_FORMAT_BY_SUFFIX[Path(filename).suffix.lower()]
+                if source.format != expected_format:
+                    raise MotionMockupError(
+                        f"Local asset '{filename}' content format does not match its filename extension."
+                    )
+                if getattr(source, "is_animated", False) or getattr(source, "n_frames", 1) != 1:
+                    raise MotionMockupError(
+                        f"Local asset '{filename}' must be a single-frame still image."
+                    )
+                # Reject oversized images from header dimensions before allocating decoded pixels.
                 if source.width * source.height > MAX_LOCAL_IMAGE_PIXELS:
-                    raise MotionMockupError(f"Local asset '{filename}' has too many pixels.")
+                    raise MotionMockupError(
+                        f"Local asset '{filename}' exceeds the {MAX_LOCAL_IMAGE_PIXELS:,}-pixel limit."
+                    )
                 source.load()
                 oriented = ImageOps.exif_transpose(source)
                 rgba = oriented.convert("RGBA")
@@ -127,6 +256,8 @@ def _load_local_images(
                 # Transparent pixels are composited on a documented, deterministic matte.
                 fitted = Image.new("RGB", (width, height), (24, 36, 32))
                 fitted.paste(fitted_rgba, mask=fitted_rgba.getchannel("A"))
+                # Release full-resolution and RGBA intermediates before opening the next asset.
+                del fitted_rgba, rgba, oriented
         except MotionMockupError:
             raise
         except Exception as exc:
@@ -200,6 +331,10 @@ def _fit_font_to_width(draw: Any, text: str, selected_font: Any, max_width: floa
     ):
         next_size = max(12, round(fitted_font.size * 0.8))
         fitted_font = ImageFont.load_default(size=next_size)
+    if draw.textlength(text, font=fitted_font) > max_width:
+        raise MotionMockupError(
+            "Creative-pack text cannot fit within the renderer's minimum readable font size."
+        )
     return fitted_font
 
 
@@ -416,6 +551,18 @@ def _draw_frame(
     return image.tobytes()
 
 
+def _verify_video_output(
+    frame_count: int,
+    actual_duration: float,
+    expected_frames: int,
+    expected_duration: int,
+    fps: int,
+) -> None:
+    """Fail closed unless the encoded file contains every requested frame."""
+    if frame_count != expected_frames or abs(actual_duration - expected_duration) > 1 / fps:
+        raise MotionMockupError("Rendered video failed duration/frame verification.")
+
+
 def render_mockup(
     pack_path: str | Path,
     output_path: str | Path,
@@ -425,6 +572,11 @@ def render_mockup(
     fps: int = 24,
     assets_dir: str | Path | None = None,
 ) -> dict[str, Any]:
+    for name, value in (("width", width), ("height", height), ("fps", fps)):
+        if type(value) is not int:
+            raise MotionMockupError(
+                f"{name} must be an integer; floats, booleans, and strings are not accepted."
+            )
     if width < 360 or height < 640 or width % 2 or height % 2:
         raise MotionMockupError("Width/height must be even numbers and at least 360x640.")
     if width * 16 != height * 9:
@@ -489,8 +641,7 @@ def render_mockup(
         writer = None
 
         frame_count, actual_duration = imageio_ffmpeg.count_frames_and_secs(str(temporary_path))
-        if frame_count <= 0 or abs(actual_duration - duration) > 1 / fps:
-            raise MotionMockupError("Rendered video failed duration/frame verification.")
+        _verify_video_output(frame_count, actual_duration, total_frames, duration, fps)
         if destination.exists() or cover_destination.exists():
             raise MotionMockupError("Output video or cover frame appeared during rendering; refusing to overwrite it.")
         if cover_frame is None:
