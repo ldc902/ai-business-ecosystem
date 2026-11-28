@@ -670,7 +670,6 @@ def test_cli_publishes_all_outputs_or_rolls_back_the_complete_set(
 def test_cli_does_not_overwrite_output_created_after_preflight(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
 ) -> None:
     import ai_company.csv_quality as module
 
@@ -686,8 +685,6 @@ def test_cli_does_not_overwrite_output_created_after_preflight(
 
     monkeypatch.setattr(module.os, "link", create_racing_file)
     result = main([str(source), "--json-report", str(summary)])
-    captured = capsys.readouterr()
-
     assert result == 2
     assert summary.read_text(encoding="utf-8") == foreign_content
     assert list(tmp_path.glob(".csv-quality-stage-*")) == []
