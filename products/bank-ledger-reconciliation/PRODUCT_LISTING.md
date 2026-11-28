@@ -36,3 +36,8 @@ Buyer data may contain sensitive financial information. Accept real files only w
 - Complete one independent synthetic fixture and record actual manual review time.
 - The seller personally completes account/KYC/payout setup and confirms the platform's current rules.
 - Do not publish until the seller approves the wording and scope.
+
+
+## Commercial caution — revised 28 November 2026
+
+Do not publish this draft yet. Free/local tools now observed include OpenRecon, Shard Tools Local Reconciliation Suite and Vexyn; these offer overlapping transaction-matching capabilities. The only candidate distinction to test is conservative acceptance of unique-reference one-to-one matches plus an eight-sheet review workbook. It is not a proven competitive advantage. The US$29 price is a hypothesis only. See \`docs/STAGE_10J_BUYER_VALIDATION_KIT.md\`; do not build further matching features until qualified buyers show a willingness to fund the exact scope.
