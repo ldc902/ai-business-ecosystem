@@ -16,7 +16,7 @@ Introduce a separate software-development-agent foundation without changing the 
 - A spend-guard wrapper whose default policy denies paid calls before contacting the provider.
 - A persistent SQLite spend ledger prototype with exact provider/model rate cards, owner-reviewed official pricing references, atomic USD micro-unit reservations, per-call/task/provider/global limits, usage settlement and overage accounting.
 - An exact-payload data-sharing ledger: task, provider, model, SHA-256 prompt-pair hash, byte ceiling, expiry and bounded use count.
-- A guarded provider wrapper requiring both a spend reservation and a matching owner data-sharing grant before invoking the model adapter. The default spend and data-sharing gates both deny.
+- A guarded provider wrapper requiring common-pattern secret/PII screening, a spend reservation, and a matching owner data-sharing grant before invoking the model adapter. The default spend and data-sharing gates both deny. The existing scanner blocks common credentials, emails, phone numbers, identity/bank/card patterns and rejects each prompt field above 20,000 characters; this is not a complete privacy classifier.
 - Development task contracts for architect, implementer, test engineer, and reviewer roles.
 - Deterministic task dependency layers, bounded task counts, explicit path allowlists, patch-size limits, and reserved secret/configuration paths.
 - Regression tests using fake model clients plus a temporary SQLite spend ledger with synthetic test prices.
@@ -47,7 +47,7 @@ No model may receive the spending-admin capability or create its own approval. T
 
 ## Development execution boundary
 
-The included task planner, patch manifest, and development orchestrator define a bounded task DAG with architect, implementer, test-engineer and reviewer roles. The coordinator executes independent DAG layers concurrently and routes every model request through `SpendGuardedProvider`; an exact payload hash and byte count are returned for any required owner data-sharing grant. It returns parsed patch proposals but has no filesystem writer, GitHub client, shell, test executor, deployment capability or merge operation.
+The included task planner, patch manifest, and development orchestrator define a bounded task DAG with architect, implementer, test-engineer and reviewer roles. The coordinator executes independent DAG layers concurrently and routes every model request through `SpendGuardedProvider`; an exact payload hash and byte count are returned for any required owner data-sharing grant. The logical spend task ID is derived from the exact prompt hash, so changing only a plan label cannot authorize another invocation of the same prompt. It returns parsed patch proposals but has no filesystem writer, GitHub client, shell, test executor, deployment capability or merge operation.
 
 Write scopes must be anchored below explicit literal directories; repository-wide recursive scopes are rejected. Application configuration, provider routing, approvals, privacy, workers, schedulers, all `llm/` and `development/` control modules, CI configuration, dependencies, secrets, and key security regression tests are protected from agent-proposed changes.
 
@@ -63,7 +63,7 @@ The integrator must be trusted application code, not another model role. Archite
 
 Owner-only API routes are available under `/v1/owner/provider-spend/` for reviewed rate cards, limits, usage summary, unresolved reservations, rate-card revocation, and evidence-backed release. Exact prompt-sharing grants are administered under `/v1/owner/provider-data-sharing/` for listing, creating, revoking, and auditing grants. Both route groups use the existing separate owner-admin credential and server-side approver identity; the ordinary application bearer key is not accepted. These routes make no provider calls and accept only prompt hashes and bounded metadata—not raw prompts. The owner credential must remain in the API process secret store; do not expose it to workers or model prompts.
 
-The exact data-sharing grant is an explicit consent record, not a privacy classifier or a substitute for provider retention review. It binds only the canonical hash of one system/user prompt pair to a task, provider and model. Any prompt change invalidates the authorization.
+The exact data-sharing grant is an explicit consent record, not a privacy classifier or a substitute for provider retention review. `SpendGuardedProvider` additionally invokes the existing common-pattern `require_provider_safe_texts` scanner before reserving spend or consuming a grant; a grant cannot override a detected credential or personal/sensitive pattern. The scanner has a 20,000-character per-field limit, which also bounds the current development-agent prompt size. It binds only the canonical hash of one system/user prompt pair to a task, provider and model. Any prompt change invalidates the authorization.
 
 ## Data-sharing boundary
 
