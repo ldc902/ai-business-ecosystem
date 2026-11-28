@@ -82,3 +82,6 @@ The initial opportunity research, direct-competitor comparison, and privacy/lega
 
 
 **Commercial validation checkpoint — Stage 10J:** the bank/ledger pilot is provisional. Free local substitutes overlap with the current workbench, so further matching features are paused pending qualified buyer evidence. The buyer-discovery guide, anonymized tracking template and substitute analysis are in `docs/STAGE_10J_BUYER_VALIDATION_KIT.md` and `docs/BANK_LEDGER_BUYER_DISCOVERY_GUIDE.md`. A synthetic sample pack is prepared separately; it is not a customer result.
+
+
+**Stage 10K — Vietnam multi-channel e-commerce order-to-cash discovery:** a separate research-only lane now examines the hand-offs among marketplace orders, invoices, fulfilment/3PL, COD, platform settlement, banks and accounting. It does not supersede Stage 10J or authorize feature development. See `docs/STAGE_10K_VIETNAM_ECOMMERCE_ORDER_TO_CASH_RESEARCH.md`, the Vietnamese discovery guide at `docs/VIETNAM_ECOMMERCE_ORDER_TO_CASH_INTERVIEW_GUIDE_VI.md`, and the pseudonymous tracker `docs/templates/vietnam_ecommerce_o2c_discovery.csv`. Desk research only; no buyer interviews, outreach, real exports, contracts or revenue are claimed.
