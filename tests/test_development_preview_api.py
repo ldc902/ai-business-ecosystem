@@ -79,6 +79,9 @@ def test_owner_preview_returns_exact_hash_and_never_authorizes_or_calls_provider
         )
 
     assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store, private"
+    assert response.headers["pragma"] == "no-cache"
+    assert response.headers["vary"] == "Authorization"
     result = response.json()
     expected_hash, expected_bytes = payload_fingerprint(
         result["system_prompt"],
