@@ -1,7 +1,7 @@
 # Stage 10J — Buyer-validation kit and competitive re-evaluation
 
 **Research checked:** 28 November 2026.  
-**Status:** documentation, discovery instruments, and synthetic portfolio asset prepared on branch \`stage-10j-buyer-validation-kit\`; PR/CI pending.  
+**Status:** documentation, discovery instruments, and synthetic portfolio asset prepared on branch `stage-10j-buyer-validation-kit`; PR/CI pending.  
 **Decision:** keep Bank & Ledger Reconciliation Workbench 0.1.1 as a **conditional pilot candidate only**. Do not represent it as a differentiated general reconciliation product or begin another feature-development stage until buyer evidence justifies it.
 
 ## 1. Why this stage changes the previous decision
@@ -64,7 +64,7 @@ Not supported: native XLSX input, flexible header mapping, fuzzy payee/descripti
 
 ## 4. Synthetic portfolio sample prepared
 
-A downloadable sample pack is generated outside the repository at \`/mnt/data/bank-ledger-reconciliation-demo-pack-0.1.1.zip\`. It includes synthetic ledger/bank CSVs, the corresponding JSON and eight-sheet XLSX report, the pilot scope, run metadata, and SHA-256 checksums.
+A downloadable sample pack is generated outside the repository at `/mnt/data/bank-ledger-reconciliation-demo-pack-0.1.1.zip`. It includes synthetic ledger/bank CSVs, the corresponding JSON and eight-sheet XLSX report, the pilot scope, run metadata, and SHA-256 checksums.
 
 The sample fixture has four ledger records and five bank records. It demonstrates one accepted unique-reference match, three review-only amount/date candidate pairs, two exception groups, split control totals, and pending human review. The generated workbook was checked to contain the eight expected sheets, zero formulas, and no input IDs or reference values.
 
@@ -72,11 +72,11 @@ This is a portfolio asset, not evidence of a customer delivery. It must remain m
 
 ## 5. Buyer discovery experiment — no real financial files
 
-The attached guide is \`docs/BANK_LEDGER_BUYER_DISCOVERY_GUIDE.md\`. It is designed for five qualified bookkeepers, outsourced finance operators, or small-business finance owners. The objective is to discover their current reconciliation process, exception types, time cost, existing tools, export compatibility, and whether strict no-guess matching is valuable.
+The attached guide is `docs/BANK_LEDGER_BUYER_DISCOVERY_GUIDE.md`. It is designed for five qualified bookkeepers, outsourced finance operators, or small-business finance owners. The objective is to discover their current reconciliation process, exception types, time cost, existing tools, export compatibility, and whether strict no-guess matching is valuable.
 
 Do not ask interviewees to send account statements, real transaction rows, bank login details, passwords, OTPs, full account numbers, customer names, or other live financial data. Ask only for redacted headers, field labels, and synthetic examples during initial discovery.
 
-Record anonymized, pseudonymous observations in \`docs/templates/bank_ledger_pilot_metrics.csv\`. Do not enter names, emails, phone numbers, bank information, account credentials, or customer file contents into the repository.
+Record anonymized, pseudonymous observations in `docs/templates/bank_ledger_pilot_metrics.csv`. Do not enter names, emails, phone numbers, bank information, account credentials, or customer file contents into the repository.
 
 ## 6. Go / pivot / stop criteria
 
@@ -95,7 +95,7 @@ No engineering work on fuzzy matching or expanded schemas is authorized by this 
 
 ## 7. Unit economics: measure before setting a tariff
 
-The time-log / price-test template is included in \`docs/templates/bank_ledger_pilot_metrics.csv\`. Calculate using real platform charges and realized exchange rates at the time of a completed transaction, not generic fee assumptions.
+The time-log / price-test template is included in `docs/templates/bank_ledger_pilot_metrics.csv`. Calculate using real platform charges and realized exchange rates at the time of a completed transaction, not generic fee assumptions.
 
 For gross contract value \(P\) USD, actual percentage platform fee \(f\), fixed platform/withdrawal charges \(F\) USD, direct delivery costs \(C\) USD, delivery hours \(h\), actual realized VND-per-USD exchange rate \(r\), and bank-side VND charges \(B\):
 
