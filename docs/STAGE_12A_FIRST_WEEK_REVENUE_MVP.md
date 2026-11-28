@@ -1,6 +1,6 @@
 # Stage 12A — First-week revenue MVP readiness
 
-**Status:** implementation candidate on feature/stage-12a-first-week-revenue-readiness; not merged, published, or sold.
+**Status:** merged via PR #93 into main as commit 0c004fd40cdcfc44e1fc873086dc82c555b5a1db. PR CI passed on Python 3.11 and 3.12; the post-merge main CI and standalone distribution build are being verified. The offer remains unpublished and unsold.
 
 ## Objective
 
