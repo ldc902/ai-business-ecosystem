@@ -124,9 +124,7 @@ For each candidate pilot, measure:
 
 A minimum one-off price can later be estimated as:
 
-[
-P_{\min}=\frac{H\times R+V}{1-f-m}
-]
+`P_min = (H × R + V) / (1 - f - m)`
 
 where (H) is measured delivery hours, (R) is the required hourly labor rate, (V) is other fixed variable delivery cost, (f) is the proportional transaction/payment fee, and (m) is the target contribution-margin fraction. This is a cost floor model, not a market price; it is valid only when (f+m<1). Buyer willingness to pay must be tested separately.
 
