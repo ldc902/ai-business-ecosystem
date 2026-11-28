@@ -7,7 +7,7 @@ from ai_company.council_queue import enqueue_council_review
 from ai_company.config import get_settings
 from ai_company.privacy import ProviderDataPolicyError
 from ai_company.worker_service import WorkerService
-from ai_company.work_queue import IdempotencyConflict, WorkQueue
+from ai_company.work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
 
 
 def _payload(**overrides):
@@ -108,3 +108,34 @@ def test_worker_executes_queued_council_review_in_demo_mode_without_network(tmp_
     }
     assert all(agent["demo"] for agent in result[0].result["agents"].values())
     assert "external publishing" in " ".join(result[0].result["limitations"]).lower()
+
+
+
+def test_outstanding_council_job_capacity_is_atomic_and_idempotent(tmp_path):
+    settings = get_settings()
+    queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
+    first = enqueue_council_review(
+        queue, settings, _payload(), idempotency_key="council:capacity:000"
+    )
+    for index in range(1, 10):
+        enqueue_council_review(
+            queue,
+            settings,
+            _payload(objective=f"Evaluate a distinct workflow opportunity number {index}."),
+            idempotency_key=f"council:capacity:{index:03d}",
+        )
+
+    # Replaying an existing request remains safe even when the queue is at capacity.
+    replay = enqueue_council_review(
+        queue, settings, _payload(), idempotency_key="council:capacity:000"
+    )
+    assert replay.id == first.id
+
+    with pytest.raises(QueueCapacityExceeded):
+        enqueue_council_review(
+            queue,
+            settings,
+            _payload(objective="Evaluate one more workflow opportunity beyond capacity."),
+            idempotency_key="council:capacity:010",
+        )
+    assert queue.status_counts()["pending"] == 10
