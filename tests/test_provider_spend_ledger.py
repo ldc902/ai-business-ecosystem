@@ -515,3 +515,66 @@ def test_generic_cache_write_rate_cannot_be_lower_than_ttl_specific_rates(tmp_pa
             created_by="configured-owner",
             now=NOW,
         )
+
+
+def test_legacy_rate_cards_are_revoked_when_cache_write_ttl_schema_is_added(tmp_path):
+    import sqlite3
+
+    database_path = tmp_path / "legacy-provider-spend.sqlite3"
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE provider_rate_cards (
+                rate_card_id TEXT PRIMARY KEY,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                input_micro_usd_per_million INTEGER NOT NULL,
+                cached_input_micro_usd_per_million INTEGER NOT NULL,
+                output_micro_usd_per_million INTEGER NOT NULL,
+                pricing_source_url TEXT NOT NULL,
+                pricing_review_reference TEXT NOT NULL,
+                pricing_reviewed_by TEXT NOT NULL,
+                pricing_reviewed_at TEXT NOT NULL,
+                currency TEXT NOT NULL,
+                valid_from TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                created_by TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                revoked_at TEXT
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO provider_rate_cards VALUES(
+                'legacy-card-001', 'openai', 'unit-test-model', 1,
+                1000000, 100000, 2000000,
+                'https://openai.com/api/pricing/',
+                'legacy-review-001', 'configured-owner', '2026-11-29T00:00:00+00:00',
+                'USD', '2026-11-28T00:00:00+00:00',
+                '2026-12-01T00:00:00+00:00',
+                'configured-owner', '2026-11-28T00:00:00+00:00', NULL
+            )
+            """
+        )
+
+    ledger = ProviderSpendLedger(str(database_path))
+    admin = ProviderSpendAdmin(ledger)
+    cards = admin.list_rate_cards()
+    assert len(cards) == 1
+    assert cards[0]["rate_card_id"] == "legacy-card-001"
+    assert cards[0]["revoked_at"] is not None
+    assert cards[0]["cache_write_30m_micro_usd_per_million"] == 1
+    assert cards[0]["cache_write_12h_micro_usd_per_million"] == 1
+
+    with ledger._connect() as connection:
+        event = connection.execute(
+            """
+            SELECT event_type, details_json
+            FROM provider_spend_events
+            WHERE event_type='rate_card_revoked_schema_upgrade'
+            """
+        ).fetchone()
+    assert event is not None
+    assert "legacy-card-001" in event["details_json"]
