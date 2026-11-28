@@ -126,3 +126,5 @@ def test_embedded_worker_startup_failure_prevents_api_readiness(monkeypatch):
             raise AssertionError("API should not complete startup with a failed embedded worker.")
     except RuntimeError as exc:
         assert str(exc) == "private provider metadata"
+
+    assert FailedWorkerService.instances[-1].closed is True
