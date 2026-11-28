@@ -1,6 +1,6 @@
 # Stage 10C — Conservative bank and ledger CSV reconciliation
 
-**Status:** implementation candidate on branch `stage-10c-bank-ledger-reconciliation`; pending CI and merge.  
+**Status:** merged via PR #82 as commit `1ba1e6fddd648553763bc675faf1ec237f8f364d`. Post-merge run `46110951046` passed on Python 3.11 (544 tests), Python 3.12 (544 tests), and Cloudflare Pages; the standalone wheel/XLSX smoke test and private artifact upload passed in run `46110950979` (artifact `bank-ledger-reconciliation-0.1.0`, expires 12 December 2026).  
 **Research date:** 28 November 2026.
 
 ## Executive decision
