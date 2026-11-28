@@ -9,11 +9,12 @@ from hmac import compare_digest
 from uuid import UUID
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from .agents import BusinessOrchestrator
+from .council_queue import enqueue_council_review
 from .claim_ledger import ClaimLedger
 from .claim_review import ClaimReviewError, ClaimReviewLedger
 from .evidence_context import EvidenceContextError
@@ -28,11 +29,13 @@ from .privacy import (
 )
 from .providers import LLMGateway
 from .storage import Store
+from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
 
 logger = logging.getLogger(__name__)
 
 settings = get_settings()
 store = Store(settings.database_path)
+work_queue = WorkQueue(settings.database_path)
 claim_ledger = ClaimLedger(settings.database_path)
 claim_review_ledger = ClaimReviewLedger(settings.database_path)
 gateway = LLMGateway(
@@ -450,6 +453,90 @@ async def review_opportunity(request: ReviewRequest) -> dict[str, Any]:
         ) from exc
     finally:
         review_semaphore.release()
+
+
+@app.post(
+    "/v1/council/jobs",
+    status_code=202,
+    dependencies=[Depends(require_api_key)],
+)
+async def enqueue_council_job(
+    request: ReviewRequest,
+    idempotency_key: Annotated[
+        str,
+        Header(alias="Idempotency-Key", min_length=1, max_length=128),
+    ],
+) -> dict[str, Any]:
+    """Queue a bounded multi-agent review for the separately launched worker."""
+    try:
+        item = enqueue_council_review(
+            work_queue,
+            settings,
+            request.model_dump(),
+            idempotency_key=idempotency_key,
+        )
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Review data is not eligible for local persistence or provider sharing.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except QueueCapacityExceeded:
+        raise HTTPException(
+            status_code=429,
+            detail="The outstanding council-job limit has been reached. Retry after a job completes.",
+            headers={"Retry-After": "30"},
+        ) from None
+    except IdempotencyConflict:
+        raise HTTPException(
+            status_code=409,
+            detail="This idempotency key already belongs to a different council job.",
+        ) from None
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=422,
+            detail="Council job payload or idempotency key failed validation.",
+        ) from None
+
+    return {
+        "job_id": item.id,
+        "status": item.status,
+        "attempts": item.attempts,
+        "max_attempts": item.max_attempts,
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
+        "worker_required": True,
+        "demo_mode": settings.demo_mode,
+    }
+
+
+@app.get(
+    "/v1/council/jobs/{job_id}",
+    dependencies=[Depends(require_api_key)],
+)
+async def get_council_job(job_id: str) -> dict[str, Any]:
+    """Return job state and final result without exposing the persisted input payload."""
+    try:
+        canonical_id = str(UUID(job_id))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=404, detail="Council job was not found.") from None
+    if canonical_id != job_id:
+        raise HTTPException(status_code=404, detail="Council job was not found.")
+    item = work_queue.get(canonical_id)
+    if item is None or item.task_type != "business_opportunity_review":
+        raise HTTPException(status_code=404, detail="Council job was not found.")
+    return {
+        "job_id": item.id,
+        "status": item.status,
+        "attempts": item.attempts,
+        "max_attempts": item.max_attempts,
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
+        "result": item.result if item.status == "succeeded" else None,
+        "error_code": item.error_code if item.status == "failed" else None,
+    }
 
 
 @app.get("/v1/tasks/{task_id}", dependencies=[Depends(require_api_key)])
