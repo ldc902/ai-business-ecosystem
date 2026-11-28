@@ -45,6 +45,7 @@ class TokenUsage:
     output_tokens: int = 0
     total_tokens: int = 0
     cached_input_tokens: int = 0
+    cache_write_input_tokens: int = 0
     reasoning_output_tokens: int = 0
 
     def __post_init__(self) -> None:
@@ -55,6 +56,8 @@ class TokenUsage:
             raise ValueError("total_tokens must equal input_tokens plus output_tokens")
         if self.cached_input_tokens > self.input_tokens:
             raise ValueError("cached_input_tokens cannot exceed input_tokens")
+        if self.cache_write_input_tokens > self.input_tokens - self.cached_input_tokens:
+            raise ValueError("cache_write_input_tokens cannot exceed non-cached input_tokens")
         if self.reasoning_output_tokens > self.output_tokens:
             raise ValueError("reasoning_output_tokens cannot exceed output_tokens")
 
