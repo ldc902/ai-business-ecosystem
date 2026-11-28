@@ -517,10 +517,23 @@ Defer new bank/ledger functionality, broad product expansion, autonomous marketp
 
 ## Stage 12B — Generative AI short-form creative first-revenue experiment
 
-**Status:** research decision recorded; execution assets and synthetic portfolio sample remain to be built. No seller account, listing, proposal, buyer, funded order or revenue is claimed.
+**Status:** research and offer assets merged via PR #96. A first local creative-pack implementation is now in Stage 12C. The portfolio reference remains a fictional storyboard/prompt pack; no model-generated media or rendered MP4 exists. No seller account, listing, proposal, buyer, funded order or revenue is claimed.
 
 Prioritize a productized AI-assisted 10–20 second 9:16 social video ad over a generic AI video generator or broad app-builder clone. Initial pilot hypothesis: one approved product/campaign concept, storyboard, two alternate opening hooks, captions, cover frame, one revision and a quality-checked MP4; start at US$25 as an unvalidated price test. Buyer supplies/licences product assets and paid model credits or explicitly approves their cost. No client uploads, claims, endorsements, likeness/voice cloning, subscriptions, ads or spending without rights and approval.
 
 Market evidence reviewed 28 November 2026: Upwork reports growing AI video/AI ad demand; Fiverr reports completed-order pricing/delivery data for AI video projects. The market also shows intense competition and low-priced jobs. Read docs/STAGE_12B_GENERATIVE_AI_FIRST_REVENUE_REVIEW.md and ADR-049 for citations, constraints, price hypotheses and seven-day execution gates.
 
 Stage 12A CSV Schema Guard stays as a completed fallback product; pause incremental feature work until the AI video offer is tested. The long-term product candidate is an internal AI Creative Pack Workbench (brief -> hooks/scripts/storyboard/prompts/captions/export/QC), to be built only after one funded pilot or repeated independent buyer evidence. Generic generative app development remains a later, scoped service opportunity.
+
+
+## Stage 12C — Cross-platform AI Creative Pack Workbench
+
+**Status:** implementation in progress on `feature/stage-12c-ai-creative-pack-workbench`; CI is the next verification gate.
+
+Adds a local-first Python CLI that converts a human-approved `ai-creative-brief/v1` JSON document into a structured text-only production pack: script, two hook options, timed storyboard CSV, generation-prompt drafts, SRT captions, caption-copy draft, cover-frame text notes, per-asset rights manifest, and human quality checklist. The sample brief uses the fictional Sunbeam Cold Brew product.
+
+The implementation uses Python 3.11/3.12 standard-library APIs and `pathlib`; it does not use OS-specific shell scripts, fixed drive paths, or external provider SDKs. The CI matrix is expanded to Ubuntu, macOS, and Windows for Python 3.11 and 3.12. Output paths are cross-platform and non-overwriting. CSV outputs escape spreadsheet-formula-like values. Brief validation rejects unknown fields, unapproved product facts/CTA, invalid duration/aspect ratio, likely credentials/long-number identifiers, and likeness/voice assets without confirmed permission. Rights declarations remain attestations and are not independently verified.
+
+**Hard limits:** no image, audio, or video generation; no MP4 rendering; no provider/network calls; no external cost; no publishing, buyer contact, or payment. Each asset's commercial rights and human approvals must be verified before use. This stage builds a repeatable creative-production handoff, not a finished ad or evidence of income.
+
+**Next gates:** all six CI combinations must pass; exercise the CLI against the synthetic brief; inspect generated pack contents and platform behavior; then add a Windows/macOS/Linux user guide and optionally a separately approved, licensed media-rendering integration. Do not enable paid generation or external publishing by default.
