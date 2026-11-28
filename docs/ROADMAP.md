@@ -19,6 +19,17 @@ Acceptance criteria:
 - Console security headers, API authentication boundaries, and no-browser-storage behavior are tested.
 - Existing API auth and worker safety behavior remains unchanged.
 
+## Stage 09B — Persistent single-instance runtime
+
+**Status: implementation candidate on branch `stage-09b-persistent-single-instance-runtime`.** The actual Railway project currently has zero services, volumes, and deployments. This phase prepares (but does not apply) Infrastructure as Code for one Singapore API replica with a 512 MB persistent volume, SQLite under `/app/data`, and the embedded worker enabled in demo mode. Adds a public `/ready` endpoint that returns 503 if the enabled worker is unhealthy. No cloud resource is provisioned and no domain is created by this phase.
+
+Acceptance criteria:
+- API liveness and worker-aware readiness have distinct semantics.
+- Tests prove readiness responds 503 after an enabled worker becomes unhealthy and stays ready when embedded worker mode is disabled.
+- Infrastructure code declares exactly one replica, one attached persistent volume, demo mode, and an embedded worker.
+- CI passes on supported Python versions and Cloudflare Pages.
+- Owner reviews `railway config plan` and explicitly approves any future apply; no infra mutation is performed by this phase.
+
 ## Phase 0 — Foundation (starter 0.3.1)
 
 **Status: starter 0.3.1 and Stages 04A–04V are merged. Stage 04T merged via PR #45, commit `8966b481f0171d158b3f4ada966369c04be6167e`; PR CI run `46080097754` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04U merged via PR #46, commit `b49a4cbdc8232af49d5cc98d6abd1536a65cb3e2`; PR CI run `46083874463` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04V merged via PR #47, commit `5a47c87ae4799a4515a8bffa729da4f3e0cbdfba`; PR CI run `46084474488` passed on Python 3.11/3.12 and Cloudflare Pages. Its post-merge `main` CI run `46084531997` is tracked separately. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
