@@ -349,7 +349,7 @@ def test_logical_authorization_task_id_is_stable_across_runs():
     plan = (task("architecture", "architect"),)
 
     first = asyncio.run(coordinator.run("plan-stable-id", plan))
-    second = asyncio.run(coordinator.run("plan-stable-id", plan))
+    second = asyncio.run(coordinator.run("different-plan-id", plan))
 
     assert first.tasks[0].authorization_task_id == second.tasks[0].authorization_task_id
     assert first.run_id != second.run_id
