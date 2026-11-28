@@ -263,6 +263,15 @@ class WorkerService:
         if item.payload:
             raise ValueError("autonomy_cycle does not accept a payload.")
         now = datetime.now(timezone.utc)
+        if not self.autonomy.is_active():
+            return self.autonomy.run_cycle(
+                cycle_key=now.date().isoformat(),
+                evidence_records=[],
+                claims=[],
+                queue_status={},
+                schedules=[],
+                now=now,
+            )
         return self.autonomy.run_cycle(
             cycle_key=now.date().isoformat(),
             evidence_records=self.evidence_store.list_recent(limit=100),
