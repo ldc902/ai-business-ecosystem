@@ -154,3 +154,13 @@ def test_cli_rejects_colliding_output_paths_before_writing(tmp_path: Path, capsy
     assert result == 2
     assert "different paths" in captured.err
     assert not same.exists()
+def test_cli_prechecks_all_outputs_before_creating_any(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    source = write(tmp_path / "input.csv", "a\n1\n")
+    existing_report = write(tmp_path / "report.json", "keep this report\n")
+    output = tmp_path / "clean.csv"
+    result = main([str(source), "--output", str(output), "--json-report", str(existing_report)])
+    captured = capsys.readouterr()
+    assert result == 2
+    assert "already exists" in captured.err
+    assert existing_report.read_text(encoding="utf-8") == "keep this report\n"
+    assert not output.exists()
