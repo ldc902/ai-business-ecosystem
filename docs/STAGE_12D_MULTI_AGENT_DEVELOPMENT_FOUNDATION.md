@@ -73,7 +73,7 @@ The private repository has not been sent to any external provider. The adapter a
 
 ## Validation state
 
-The branch currently contains 132 test functions across ten focused files covering the OpenAI adapter, development factory/preview/orchestration, task contracts, spend ledger and owner APIs, exact-payload data sharing, and provider-data privacy. This is a source inventory, not a test result: these tests have not been executed against the complete branch in this environment. No claim is made that they have passed on GitHub Actions or the full repository.
+The branch currently contains 133 test functions across ten focused files covering the OpenAI adapter, development factory/preview/orchestration, task contracts, spend ledger and owner APIs, exact-payload data sharing, and provider-data privacy. This is a source inventory, not a test result: these tests have not been executed against the complete branch in this environment. No claim is made that they have passed on GitHub Actions or the full repository.
 
 The repository's latest recorded Actions runs failed before runner steps were assigned. This implementation is on `feat/multi-agent-openai-foundation` and is tracked by draft PR #101. The repository's PR workflow triggers on the branch, but the observed GitHub-hosted jobs repeatedly terminate before runner assignment (`runner_id=0`, zero steps). Do not mark CI acceptance or merge until both Python matrix jobs actually execute.
 
