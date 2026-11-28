@@ -52,9 +52,40 @@ csv-quality path/to/input.csv \\
 
 Cleaning switches are opt-in. Existing output/report files are never overwritten. `--escape-formulas` prefixes formula-like text with an apostrophe in the output copy; inspect those values before using the file in a downstream system. The tool never decides how ambiguous records should be corrected.
 
+## Configurable validation (0.2.0)
+
+Create a JSON rules file using the exact format `csv-quality-rules/v1`:
+
+```json
+{
+  "format": "csv-quality-rules/v1",
+  "required_columns": ["record_id", "amount"],
+  "required_values": ["record_id", "amount"],
+  "duplicate_keys": [["record_id"], ["tenant_id", "external_id"]],
+  "numeric_ranges": [
+    {"column": "amount", "min": "0", "max": "100000"}
+  ],
+  "allowed_values": [
+    {"column": "status", "values": ["open", "closed"], "case_sensitive": false}
+  ]
+}
+```
+
+Run the validation and write a separate row-numbered exception report:
+
+```bash
+csv-quality input.csv --rules-file rules.json \\
+  --issues-json validation-issues.json \\
+  --json-report quality-summary.json
+```
+
+The command returns exit code **0** when there are no findings, **1** when validation issues are found, and **2** for invalid inputs/rules/output paths. Issue records contain the logical CSV record number (header is record 1), rule code, column names, and a generic message. Duplicate findings include the first matching record number. Source cell values are never included. Detailed issues are capped at 10,000; total issue counts and an explicit truncation flag remain available.
+
+Rules support required header columns, required non-empty values, up to 10 single/composite duplicate-key groups, decimal numeric minimum/maximum ranges, and allowed-value sets. Numeric bounds are best supplied as strings to preserve decimal precision. Incomplete duplicate keys are skipped; list those key fields in `required_values` when blanks should also be reported. Every finding is a review signal, not an automatic correction or proof of a business error.
+
 ## Standalone distribution
 
-Package version 0.1.0. The folder includes its own CLI module and build metadata. A private GitHub Actions workflow builds and smoke-tests a wheel and source ZIP after a matching change is merged into `main`; artifacts are retained for 14 days and are not public listings.
+Package version 0.2.0. The folder includes its own CLI module and build metadata. A private GitHub Actions workflow builds and smoke-tests a wheel and source ZIP after a matching change is merged into `main`; artifacts are retained for 14 days and are not public listings.
 
 ## Sample
 

@@ -1,9 +1,9 @@
-# AI Business Ecosystem — Starter 0.3.2
+# AI Business Ecosystem — Starter 0.3.3
 
 A governed multi-provider AI business orchestration prototype. It is not an autonomous company and is not production-ready.
 
 ## Included
-- Local-only `csv-quality` CLI for privacy-conscious CSV profiling and non-destructive cleaned-copy generation; standalone package `csv-quality-starter` 0.1.0 is included in `products/csv-quality-starter/`; a private wheel/source build workflow runs on main-branch changes.
+- Local-only `csv-quality` CLI for privacy-conscious CSV profiling, non-destructive cleanup, configurable required-value/composite-key/Decimal-range/allowed-value validation, and row-numbered privacy-minimized exception reports; standalone package `csv-quality-starter` 0.2.0 is in `products/csv-quality-starter/`.
 - Local-only `csv-schema-guard` CLI for comparing recurring CSV exports against a saved schema baseline; see `products/csv-schema-guard/`.
 - Evidence-adjusted cross-sector opportunity catalog; see `docs/STAGE_08A_CROSS_SECTOR_OPPORTUNITY_REVIEW.md`.
 - Local-only `finance-ops-audit` CLI for invoice/payment export exception review; see `products/finance-ops-exception-auditor/`. The current standalone package is version `0.2.0` and supports privacy-minimized JSON or three-sheet XLSX reports; see `docs/STAGE_10B_FINANCE_OPS_V0_2_0_RELEASE.md`. The CLI can produce either privacy-minimized JSON or a three-sheet Excel review workbook; see `docs/STAGE_10A_INTERNATIONAL_RECONCILIATION_OFFER.md` for the commercial experiment and limits.

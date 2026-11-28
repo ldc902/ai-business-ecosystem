@@ -130,6 +130,334 @@ def _is_formula_like(value: str) -> bool:
     return False
 
 
+
+MAX_RULES_BYTES = 64 * 1024
+MAX_REPORTED_ISSUES = 10_000
+RULES_FORMAT = "csv-quality-rules/v1"
+
+
+def load_validation_rules(path: str | Path) -> dict[str, Any]:
+    """Load a strict, bounded JSON validation-rules document."""
+    source = Path(path).expanduser().resolve()
+    if not source.is_file():
+        raise CsvQualityError("Rules file must be an existing regular file.")
+    if source.stat().st_size > MAX_RULES_BYTES:
+        raise CsvQualityError("Rules file exceeds the 64 KiB size limit.")
+    try:
+        payload = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise CsvQualityError("Rules file must be valid UTF-8 JSON.") from exc
+    if not isinstance(payload, dict):
+        raise CsvQualityError("Rules document must be a JSON object.")
+    allowed_top_level = {
+        "format",
+        "required_columns",
+        "required_values",
+        "duplicate_keys",
+        "numeric_ranges",
+        "allowed_values",
+    }
+    unknown = set(payload) - allowed_top_level
+    if unknown:
+        raise CsvQualityError("Rules document contains unsupported top-level fields.")
+    if payload.get("format") != RULES_FORMAT:
+        raise CsvQualityError(f"Rules format must be {RULES_FORMAT}.")
+
+    def string_list(value: Any, label: str, *, maximum: int = MAX_COLUMNS) -> list[str]:
+        if not isinstance(value, list) or len(value) > maximum:
+            raise CsvQualityError(f"{label} must be a bounded list of column names.")
+        result: list[str] = []
+        for item in value:
+            if not isinstance(item, str) or not item.strip() or len(item) > 256:
+                raise CsvQualityError(f"{label} contains an invalid column name.")
+            normalized = item.strip()
+            if normalized in result:
+                raise CsvQualityError(f"{label} contains duplicate column names.")
+            result.append(normalized)
+        return result
+
+    required_columns = string_list(payload.get("required_columns", []), "required_columns")
+    required_values = string_list(payload.get("required_values", []), "required_values")
+
+    raw_duplicate_keys = payload.get("duplicate_keys", [])
+    if not isinstance(raw_duplicate_keys, list) or len(raw_duplicate_keys) > 10:
+        raise CsvQualityError("duplicate_keys must contain no more than 10 key groups.")
+    duplicate_keys: list[list[str]] = []
+    for group in raw_duplicate_keys:
+        columns = string_list(group, "duplicate key group", maximum=10)
+        if not columns:
+            raise CsvQualityError("Each duplicate key group must name at least one column.")
+        duplicate_keys.append(columns)
+
+    raw_numeric = payload.get("numeric_ranges", [])
+    if not isinstance(raw_numeric, list) or len(raw_numeric) > 100:
+        raise CsvQualityError("numeric_ranges must contain no more than 100 rules.")
+    numeric_ranges: list[dict[str, Any]] = []
+    numeric_columns: set[str] = set()
+    for rule in raw_numeric:
+        if not isinstance(rule, dict) or set(rule) - {"column", "min", "max"}:
+            raise CsvQualityError("Each numeric range rule must contain only column, min, and max.")
+        column = rule.get("column")
+        if not isinstance(column, str) or not column.strip() or len(column) > 256:
+            raise CsvQualityError("A numeric range rule has an invalid column.")
+        column = column.strip()
+        if column in numeric_columns:
+            raise CsvQualityError("Only one numeric range rule is allowed per column.")
+        numeric_columns.add(column)
+        if "min" not in rule and "max" not in rule:
+            raise CsvQualityError("A numeric range rule must define min, max, or both.")
+
+        def decimal_bound(value: Any, bound_name: str) -> Decimal | None:
+            if value is None:
+                return None
+            if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+                raise CsvQualityError(f"Numeric {bound_name} must be a finite decimal.")
+            try:
+                parsed = Decimal(str(value))
+            except InvalidOperation as exc:
+                raise CsvQualityError(f"Numeric {bound_name} must be a finite decimal.") from exc
+            if not parsed.is_finite():
+                raise CsvQualityError(f"Numeric {bound_name} must be a finite decimal.")
+            return parsed
+
+        minimum = decimal_bound(rule.get("min"), "minimum")
+        maximum = decimal_bound(rule.get("max"), "maximum")
+        if minimum is None and maximum is None:
+            raise CsvQualityError("A numeric range rule must define a finite minimum or maximum.")
+        if minimum is not None and maximum is not None and minimum > maximum:
+            raise CsvQualityError("A numeric range minimum cannot exceed its maximum.")
+        numeric_ranges.append({"column": column, "min": minimum, "max": maximum})
+
+    raw_allowed = payload.get("allowed_values", [])
+    if not isinstance(raw_allowed, list) or len(raw_allowed) > 100:
+        raise CsvQualityError("allowed_values must contain no more than 100 rules.")
+    allowed_values: list[dict[str, Any]] = []
+    allowed_columns: set[str] = set()
+    for rule in raw_allowed:
+        if not isinstance(rule, dict) or set(rule) - {"column", "values", "case_sensitive"}:
+            raise CsvQualityError("Each allowed-values rule contains unsupported fields.")
+        column = rule.get("column")
+        if not isinstance(column, str) or not column.strip() or len(column) > 256:
+            raise CsvQualityError("An allowed-values rule has an invalid column.")
+        column = column.strip()
+        if column in allowed_columns:
+            raise CsvQualityError("Only one allowed-values rule is allowed per column.")
+        allowed_columns.add(column)
+        values = rule.get("values")
+        if not isinstance(values, list) or not 1 <= len(values) <= 1000:
+            raise CsvQualityError("An allowed-values rule must contain 1-1000 values.")
+        if any(not isinstance(item, str) or not item.strip() or len(item) > 256 for item in values):
+            raise CsvQualityError("Allowed values must be non-empty strings of at most 256 characters.")
+        normalized_values = [item.strip() for item in values]
+        case_sensitive = rule.get("case_sensitive", True)
+        if not isinstance(case_sensitive, bool):
+            raise CsvQualityError("case_sensitive must be a boolean.")
+        comparable = normalized_values if case_sensitive else [item.casefold() for item in normalized_values]
+        if len(set(comparable)) != len(comparable):
+            raise CsvQualityError("An allowed-values rule contains duplicate values.")
+        allowed_values.append({
+            "column": column,
+            "values": normalized_values,
+            "case_sensitive": case_sensitive,
+            "comparable_values": frozenset(comparable),
+        })
+
+    return {
+        "format": RULES_FORMAT,
+        "required_columns": required_columns,
+        "required_values": required_values,
+        "duplicate_keys": duplicate_keys,
+        "numeric_ranges": numeric_ranges,
+        "allowed_values": allowed_values,
+    }
+
+
+def validate_csv_rules(
+    input_path: str | Path,
+    rules_path: str | Path,
+    *,
+    delimiter: str | None = None,
+) -> dict[str, Any]:
+    """Validate bounded CSV rows and return row-numbered findings without source values."""
+    source = _check_input(Path(input_path))
+    rules = load_validation_rules(rules_path)
+    detected = _detect_delimiter(source, delimiter)
+
+    issues: list[dict[str, Any]] = []
+    issue_counts: dict[str, int] = {}
+    issue_count = 0
+    rows_checked = 0
+    blank_rows_skipped = 0
+
+    def add_issue(
+        row_number: int,
+        code: str,
+        columns: list[str],
+        message: str,
+        *,
+        related_rows: list[int] | None = None,
+    ) -> None:
+        nonlocal issue_count
+        issue_count += 1
+        issue_counts[code] = issue_counts.get(code, 0) + 1
+        if len(issues) < MAX_REPORTED_ISSUES:
+            item: dict[str, Any] = {
+                "row_number": row_number,
+                "code": code,
+                "columns": columns,
+                "message": message,
+            }
+            if related_rows:
+                item["related_rows"] = related_rows
+            issues.append(item)
+
+    try:
+        with source.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.reader(handle, delimiter=detected, strict=True)
+            raw_header = next(reader, None)
+            if raw_header is None:
+                raise CsvQualityError("Input CSV has no header row.")
+            header = [item.strip() for item in raw_header]
+            if not header or len(header) > MAX_COLUMNS:
+                raise CsvQualityError(f"Header must contain between 1 and {MAX_COLUMNS} columns.")
+            if any(not name for name in header):
+                raise CsvQualityError("Header names cannot be empty.")
+            if len(set(header)) != len(header):
+                raise CsvQualityError("Header names must be unique after trimming whitespace.")
+
+            positions = {name: index for index, name in enumerate(header)}
+            referenced_columns = set(rules["required_columns"]) | set(rules["required_values"])
+            for group in rules["duplicate_keys"]:
+                referenced_columns.update(group)
+            referenced_columns.update(rule["column"] for rule in rules["numeric_ranges"])
+            referenced_columns.update(rule["column"] for rule in rules["allowed_values"])
+            missing_headers = sorted(referenced_columns - set(header))
+            if missing_headers:
+                raise CsvQualityError(
+                    "Rules reference columns that are missing from the CSV header: "
+                    + ", ".join(missing_headers)
+                )
+
+            seen_keys: list[dict[tuple[str, ...], int]] = [
+                {} for _ in rules["duplicate_keys"]
+            ]
+            for row_number, row in enumerate(reader, start=2):
+                if _is_blank_row(row):
+                    blank_rows_skipped += 1
+                    continue
+                rows_checked += 1
+                if rows_checked > MAX_DATA_ROWS:
+                    raise CsvQualityError(f"Input exceeds the {MAX_DATA_ROWS:,} data-row limit.")
+
+                if len(row) != len(header):
+                    add_issue(
+                        row_number,
+                        "row_width_mismatch",
+                        [],
+                        "Row field count differs from the header field count.",
+                    )
+
+                def cell(column: str) -> str:
+                    index = positions[column]
+                    return row[index].strip() if index < len(row) else ""
+
+                for column in rules["required_values"]:
+                    if not cell(column):
+                        add_issue(
+                            row_number,
+                            "required_value_missing",
+                            [column],
+                            "A required value is blank or missing.",
+                        )
+
+                for group_index, columns in enumerate(rules["duplicate_keys"]):
+                    key = tuple(cell(column) for column in columns)
+                    # Incomplete keys are not compared. Add the column to required_values
+                    # when blank key components should also be reported as errors.
+                    if any(not value for value in key):
+                        continue
+                    first_row = seen_keys[group_index].get(key)
+                    if first_row is None:
+                        seen_keys[group_index][key] = row_number
+                    else:
+                        add_issue(
+                            row_number,
+                            "duplicate_key",
+                            columns,
+                            "Duplicate key; see the first occurrence row number.",
+                            related_rows=[first_row],
+                        )
+
+                for rule in rules["numeric_ranges"]:
+                    column = rule["column"]
+                    value = cell(column)
+                    if not value:
+                        continue
+                    try:
+                        number = Decimal(value)
+                    except InvalidOperation:
+                        number = Decimal("NaN")
+                    if not number.is_finite():
+                        add_issue(
+                            row_number,
+                            "invalid_numeric",
+                            [column],
+                            "Value is not a finite numeric value.",
+                        )
+                        continue
+                    if rule["min"] is not None and number < rule["min"]:
+                        add_issue(
+                            row_number,
+                            "numeric_below_min",
+                            [column],
+                            "Numeric value is below the configured minimum.",
+                        )
+                    if rule["max"] is not None and number > rule["max"]:
+                        add_issue(
+                            row_number,
+                            "numeric_above_max",
+                            [column],
+                            "Numeric value is above the configured maximum.",
+                        )
+
+                for rule in rules["allowed_values"]:
+                    column = rule["column"]
+                    value = cell(column)
+                    if not value:
+                        continue
+                    candidate = value if rule["case_sensitive"] else value.casefold()
+                    if candidate not in rule["comparable_values"]:
+                        add_issue(
+                            row_number,
+                            "value_not_allowed",
+                            [column],
+                            "Value is not in the configured allowed set.",
+                        )
+
+    except UnicodeError as exc:
+        raise CsvQualityError("Input must be valid UTF-8 or UTF-8 with BOM.") from exc
+    except csv.Error as exc:
+        raise CsvQualityError("Input contains invalid CSV quoting or escaping.") from exc
+
+    return {
+        "format": "csv-quality-validation/v1",
+        "rules_format": RULES_FORMAT,
+        "status": "issues_found" if issue_count else "passed",
+        "rows_checked": rows_checked,
+        "blank_rows_skipped": blank_rows_skipped,
+        "issue_count": issue_count,
+        "issue_counts": issue_counts,
+        "issues_truncated": issue_count > len(issues),
+        "issues": issues,
+        "limitations": (
+            "Rows are logical CSV records; the header is record 1 and the first data record is record 2. "
+            "Cell values are never included. Incomplete duplicate keys are skipped. "
+            "Findings are review signals, not proof of business error."
+        ),
+    }
+
+
+
 def audit_csv(input_path: str | Path, *, delimiter: str | None = None) -> CsvAudit:
     """Profile a bounded CSV without changing it or exposing cell values in the report."""
     path = _check_input(Path(input_path))
@@ -324,7 +652,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("input", type=Path, help="Input CSV (UTF-8 or UTF-8 with BOM; up to 25 MiB).")
     parser.add_argument("--delimiter", choices=(",", ";", "TAB", "|"), help="Override automatic delimiter detection.")
-    parser.add_argument("--json-report", type=Path, help="Write a JSON report without cell values; existing files are never overwritten.")
+    parser.add_argument("--json-report", type=Path, help="Write a JSON report without source cell values; existing files are never overwritten.")
+    parser.add_argument("--rules-file", type=Path, help="Apply a strict JSON validation-rules file (csv-quality-rules/v1).")
+    parser.add_argument("--issues-json", type=Path, help="Write a separate row-numbered validation report; requires --rules-file.")
     parser.add_argument("--output", type=Path, help="Write a cleaned copy; the source is never modified and existing files are never overwritten.")
     parser.add_argument("--trim-whitespace", action="store_true", help="Trim leading/trailing whitespace in headers and cells.")
     parser.add_argument("--drop-blank-rows", action="store_true", help="Remove rows whose cells are all blank.")
@@ -339,14 +669,27 @@ def main(argv: list[str] | None = None) -> int:
     delimiter = "\t" if args.delimiter == "TAB" else args.delimiter
     try:
         input_path = args.input.expanduser().resolve()
-        requested_outputs = [path.expanduser().resolve() for path in (args.output, args.json_report) if path]
+        if args.issues_json and not args.rules_file:
+            raise CsvQualityError("--issues-json requires --rules-file.")
+        requested_outputs = [
+            path.expanduser().resolve()
+            for path in (args.output, args.json_report, args.issues_json)
+            if path
+        ]
         if len(requested_outputs) != len(set(requested_outputs)):
             raise CsvQualityError("Cleaned output and JSON report must use different paths.")
-        if input_path in requested_outputs:
-            raise CsvQualityError("Output paths must differ from the input file.")
+        protected_inputs = [input_path]
+        if args.rules_file:
+            protected_inputs.append(args.rules_file.expanduser().resolve())
+        if any(path in requested_outputs for path in protected_inputs):
+            raise CsvQualityError("Output paths must differ from the input and rules files.")
         if any(path.exists() for path in requested_outputs):
             raise CsvQualityError("An output path already exists; choose new paths to avoid overwriting data.")
         report = audit_csv(args.input, delimiter=delimiter).to_dict()
+        validation = None
+        if args.rules_file:
+            validation = validate_csv_rules(args.input, args.rules_file, delimiter=delimiter)
+            report["validation"] = validation
         if args.output:
             report["cleaning"] = clean_csv(
                 args.input,
@@ -359,8 +702,10 @@ def main(argv: list[str] | None = None) -> int:
             )
         if args.json_report:
             _write_json_exclusive(args.json_report, report)
+        if args.issues_json and validation is not None:
+            _write_json_exclusive(args.issues_json, validation)
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 0
+        return 1 if validation is not None and validation["issue_count"] else 0
     except (CsvQualityError, OSError) as exc:
         print(f"csv-quality: {exc}", file=sys.stderr)
         return 2

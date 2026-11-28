@@ -38,7 +38,7 @@ jobs:
           python -m venv .venv
           source .venv/bin/activate
           python -m pip install --no-deps dist/*.whl
-          python -c "from importlib.metadata import version; assert version('csv-quality-starter') == '0.1.0'"
+          python -c "from importlib.metadata import version; assert version('csv-quality-starter') == '0.2.0'"
           csv-quality --help
           csv-quality products/csv-quality-starter/sample_input.csv \
             --output dist/cleaned_sample.csv \
@@ -75,6 +75,36 @@ jobs:
           ]
           print("CSV Quality JSON and cleaned-copy smoke tests passed.")
           PY
+          set +e
+          csv-quality products/csv-quality-starter/sample_input.csv \
+            --rules-file products/csv-quality-starter/sample_rules.json \
+            --issues-json dist/sample_validation_issues.json \
+            --json-report dist/sample_validation_report.json
+          validation_result=$?
+          set -e
+          if [ "$validation_result" -ne 1 ]; then
+            echo "Expected validation findings exit code 1; got $validation_result"
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("dist/sample_validation_issues.json").read_text(encoding="utf-8"))
+          assert report["status"] == "issues_found"
+          assert report["rows_checked"] == 4
+          assert report["issue_count"] == 3
+          assert report["issue_counts"] == {
+              "required_value_missing": 1,
+              "duplicate_key": 1,
+              "value_not_allowed": 1,
+          }
+          assert [item["row_number"] for item in report["issues"]] == [3, 4, 5]
+          rendered = json.dumps(report)
+          for source_value in ("Alice", "Bob", "Cara", "East", "120.50", "75.00"):
+              assert source_value not in rendered
+          print("CSV Quality configurable validation smoke test passed.")
+          PY
       - name: Confirm standalone module parity
         run: |
           cmp src/ai_company/csv_quality.py products/csv-quality-starter/csv_quality.py
@@ -95,11 +125,13 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: csv-quality-starter-0.1.0
+          name: csv-quality-starter-0.2.0
           path: |
             dist/*.whl
             dist/*.zip
             dist/cleaned_sample.csv
             dist/sample_quality_report.json
+            dist/sample_validation_issues.json
+            dist/sample_validation_report.json
           if-no-files-found: error
           retention-days: 14

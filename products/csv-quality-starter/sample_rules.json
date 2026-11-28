@@ -1,0 +1,12 @@
+{
+  "format": "csv-quality-rules/v1",
+  "required_columns": ["name", "region", "amount", "note"],
+  "required_values": ["name", "amount"],
+  "duplicate_keys": [["name", "region"]],
+  "numeric_ranges": [
+    {"column": "amount", "min": "0", "max": "100000"}
+  ],
+  "allowed_values": [
+    {"column": "region", "values": ["North", "South"], "case_sensitive": true}
+  ]
+}
