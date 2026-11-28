@@ -8,6 +8,8 @@ import pytest
 from ai_company.creative_pack import build_pack
 from ai_company.creative_motion_mockup import (
     MotionMockupError,
+    _load_local_images,
+    _publish_artifacts,
     _scene_copy,
     _scene_image_index,
     render_mockup,
@@ -217,3 +219,106 @@ def test_renderer_refuses_to_overwrite_existing_cover_frame(tmp_path: Path) -> N
     with pytest.raises(MotionMockupError, match="video or cover frame already exists"):
         render_mockup(pack_dir / "creative_pack.json", tmp_path / "existing.mp4", width=360, height=640, fps=12)
     assert cover.read_bytes() == b"keep-cover"
+
+
+
+def test_renderer_rejects_oversized_pack_before_json_parsing(tmp_path: Path) -> None:
+    oversized = tmp_path / "oversized.json"
+    oversized.write_bytes(b" " * (2 * 1024 * 1024 + 1))
+    with pytest.raises(MotionMockupError, match="2 MiB size limit"):
+        render_mockup(oversized, tmp_path / "out.mp4", width=360, height=640, fps=12)
+
+
+def test_renderer_rejects_resolution_above_1080x1920(tmp_path: Path) -> None:
+    with pytest.raises(MotionMockupError, match="cannot exceed 1080x1920"):
+        render_mockup(
+            tmp_path / "not-read-before-resolution-check.json",
+            tmp_path / "out.mp4",
+            width=1098,
+            height=1952,
+            fps=12,
+        )
+
+
+@pytest.mark.parametrize("failure_call", [1, 2])
+def test_failed_artifact_copy_removes_all_partial_outputs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure_call: int,
+) -> None:
+    import ai_company.creative_motion_mockup as renderer
+
+    temporary_cover = tmp_path / "temporary-cover.png"
+    temporary_video = tmp_path / "temporary-video.mp4"
+    cover_destination = tmp_path / "result_cover.png"
+    destination = tmp_path / "result.mp4"
+    temporary_cover.write_bytes(b"cover-content")
+    temporary_video.write_bytes(b"video-content")
+    real_copy = renderer.shutil.copyfileobj
+    calls = 0
+
+    def fail_during_selected_copy(source, output) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == failure_call:
+            output.write(source.read(4))
+            raise OSError("simulated mid-copy failure")
+        real_copy(source, output)
+
+    monkeypatch.setattr(renderer.shutil, "copyfileobj", fail_during_selected_copy)
+    with pytest.raises(OSError, match="simulated mid-copy failure"):
+        _publish_artifacts(
+            temporary_cover,
+            temporary_video,
+            cover_destination,
+            destination,
+        )
+    assert not cover_destination.exists()
+    assert not destination.exists()
+
+
+def test_local_image_loading_applies_exif_orientation(tmp_path: Path) -> None:
+    from PIL import Image
+
+    assets_dir = tmp_path / "assets"
+    assets_dir.mkdir()
+    image = Image.new("RGB", (80, 40))
+    for x in range(80):
+        for y in range(40):
+            image.putpixel((x, y), (255, 0, 0) if x < 40 else (0, 0, 255))
+    exif = Image.Exif()
+    exif[274] = 6
+    image.save(assets_dir / "rotated.jpg", exif=exif, quality=100)
+
+    loaded = _load_local_images(
+        {"assets": [{"file_name": "rotated.jpg"}]},
+        assets_dir,
+        360,
+        640,
+    )
+    top = loaded[0].getpixel((180, 100))
+    bottom = loaded[0].getpixel((180, 540))
+    assert top[0] > top[2]
+    assert bottom[2] > bottom[0]
+
+
+def test_local_transparent_images_use_a_deterministic_matte(tmp_path: Path) -> None:
+    from PIL import Image
+
+    assets_dir = tmp_path / "assets"
+    assets_dir.mkdir()
+    image = Image.new("RGBA", (80, 80), (255, 0, 0, 0))
+    for x in range(25, 55):
+        for y in range(20, 60):
+            image.putpixel((x, y), (255, 0, 0, 255))
+    image.save(assets_dir / "transparent.png")
+
+    loaded = _load_local_images(
+        {"assets": [{"file_name": "transparent.png"}]},
+        assets_dir,
+        360,
+        640,
+    )
+    assert loaded[0].getpixel((0, 320)) == (24, 36, 32)
+    center = loaded[0].getpixel((180, 320))
+    assert center[0] > center[1] and center[0] > center[2]

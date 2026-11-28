@@ -17,6 +17,7 @@ PACK_FORMAT = "ai-creative-pack/v1"
 MAX_BRIEF_BYTES = 128 * 1024
 MAX_TEXT_LENGTH = 600
 MAX_ASSETS = 50
+MAX_RENDERABLE_IMAGES = 4
 
 _ALLOWED_BRIEF_FIELDS = {
     "format", "project_id", "brand_name", "product_name", "product_facts",
@@ -189,6 +190,11 @@ def _normalize_brief(payload: dict[str, Any]) -> dict[str, Any]:
             ),
         })
 
+    if sum(bool(asset["file_name"]) for asset in assets) > MAX_RENDERABLE_IMAGES:
+        raise CreativePackError(
+            f"At most {MAX_RENDERABLE_IMAGES} local image files can be rendered in one brief."
+        )
+
     return {
         "format": BRIEF_FORMAT,
         "project_id": project_id,
@@ -270,6 +276,11 @@ def _storyboard(brief: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]
             "generation_prompt": prompt,
         })
     return scenes, hooks
+
+
+def _markdown_table_cell(value: Any) -> str:
+    """Escape buyer text so it cannot create extra Markdown table columns."""
+    return str(value).replace("\\", "\\\\").replace("|", "\\|")
 
 
 def _write_csv(path: Path, rows: list[dict[str, Any]], fields: list[str]) -> None:
@@ -373,10 +384,14 @@ def build_pack(brief_path: str | Path, output_dir: str | Path) -> dict[str, Any]
     for scene in scenes:
         start = scene["start_ms"] / 1_000
         end = scene["end_ms"] / 1_000
-        script_lines.append(
-            f"| {start:.2f}–{end:.2f}s | {scene['purpose']} | "
-            f"{scene['visual_direction']} | {scene['on_screen_copy']} | {scene['voiceover']} |"
-        )
+        row_values = [
+            f"{start:.2f}–{end:.2f}s",
+            scene["purpose"],
+            scene["visual_direction"],
+            scene["on_screen_copy"],
+            scene["voiceover"],
+        ]
+        script_lines.append("| " + " | ".join(_markdown_table_cell(value) for value in row_values) + " |")
     script_lines.extend([
         "",
         "## Production guardrails",

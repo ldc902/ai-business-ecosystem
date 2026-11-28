@@ -182,3 +182,27 @@ def test_records_local_asset_filename_without_copying_customer_media(tmp_path: P
         rows = list(csv.DictReader(handle))
     assert rows[0]["asset_file_name"] == "product-hero.png"
     assert not (out / "product-hero.png").exists()
+
+
+
+def test_rejects_more_than_four_renderable_images_at_brief_preflight(tmp_path: Path) -> None:
+    assets = [
+        {
+            "asset_id": f"product-image-{index:02d}",
+            "description": "Buyer-supplied product image",
+            "file_name": f"image-{index:02d}.png",
+        }
+        for index in range(1, 6)
+    ]
+    brief = write_brief(tmp_path, assets=assets)
+    with pytest.raises(CreativePackError, match="At most 4 local image files"):
+        build_pack(brief, tmp_path / "out")
+
+
+def test_escapes_pipes_in_markdown_storyboard_cells(tmp_path: Path) -> None:
+    brief = write_brief(tmp_path, product_name="Tea | Cup", cta="Shop | Today")
+    out = tmp_path / "pack"
+    build_pack(brief, out)
+    script = (out / "script.md").read_text(encoding="utf-8")
+    assert "Tea \\| Cup" in script
+    assert "Shop \\| Today" in script

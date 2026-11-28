@@ -13,6 +13,9 @@ from .console_io import configure_utf8_stdio
 
 MAX_LOCAL_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_LOCAL_IMAGE_PIXELS = 40_000_000
+MAX_PACK_BYTES = 2 * 1024 * 1024
+MAX_OUTPUT_WIDTH = 1080
+MAX_OUTPUT_HEIGHT = 1920
 _ALLOWED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 
 
@@ -24,6 +27,8 @@ def _load_pack(path: str | Path) -> dict[str, Any]:
     source = Path(path).expanduser().resolve()
     if not source.is_file():
         raise MotionMockupError("Creative pack must be an existing JSON file.")
+    if source.stat().st_size > MAX_PACK_BYTES:
+        raise MotionMockupError("Creative pack exceeds the 2 MiB size limit.")
     try:
         payload = json.loads(source.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
@@ -111,18 +116,49 @@ def _load_local_images(
                 if source.width * source.height > MAX_LOCAL_IMAGE_PIXELS:
                     raise MotionMockupError(f"Local asset '{filename}' has too many pixels.")
                 source.load()
-                fitted = ImageOps.fit(
-                    source.convert("RGB"),
+                oriented = ImageOps.exif_transpose(source)
+                rgba = oriented.convert("RGBA")
+                fitted_rgba = ImageOps.fit(
+                    rgba,
                     (width, height),
                     method=Image.Resampling.LANCZOS,
                     centering=(0.5, 0.5),
                 )
+                # Transparent pixels are composited on a documented, deterministic matte.
+                fitted = Image.new("RGB", (width, height), (24, 36, 32))
+                fitted.paste(fitted_rgba, mask=fitted_rgba.getchannel("A"))
         except MotionMockupError:
             raise
         except Exception as exc:
             raise MotionMockupError(f"Local asset '{filename}' is not a supported readable image.") from exc
         loaded.append(fitted)
     return loaded
+
+
+def _publish_artifacts(
+    temporary_cover_path: Path,
+    temporary_video_path: Path,
+    cover_destination: Path,
+    destination: Path,
+) -> None:
+    """Publish both outputs and remove every file created if either copy fails."""
+    created: list[Path] = []
+    try:
+        for source_path, output_path in (
+            (temporary_cover_path, cover_destination),
+            (temporary_video_path, destination),
+        ):
+            with source_path.open("rb") as source:
+                with output_path.open("xb") as output:
+                    created.append(output_path)
+                    shutil.copyfileobj(source, output)
+    except OSError:
+        for output_path in reversed(created):
+            try:
+                output_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
 
 
 def _scene_image_index(scene_index: int, asset_count: int) -> int:
@@ -373,6 +409,8 @@ def render_mockup(
         raise MotionMockupError("Width/height must be even numbers and at least 360x640.")
     if width * 16 != height * 9:
         raise MotionMockupError("The mockup renderer supports only a 9:16 aspect ratio.")
+    if width > MAX_OUTPUT_WIDTH or height > MAX_OUTPUT_HEIGHT:
+        raise MotionMockupError("Output resolution cannot exceed 1080x1920 in this MVP.")
     if not 12 <= fps <= 30:
         raise MotionMockupError("Frame rate must be between 12 and 30 fps.")
     brief = _load_pack(pack_path)
@@ -402,7 +440,6 @@ def render_mockup(
     temporary_cover_path: Path | None = None
     writer = None
     cover_frame: bytes | None = None
-    cover_published = False
     try:
         with tempfile.NamedTemporaryFile(
             prefix="creative-mockup-",
@@ -453,15 +490,12 @@ def render_mockup(
                 format="PNG",
                 optimize=True,
             )
-            with temporary_cover_path.open("rb") as source, cover_destination.open("xb") as output:
-                shutil.copyfileobj(source, output)
-            cover_published = True
-            with temporary_path.open("rb") as source, destination.open("xb") as output:
-                shutil.copyfileobj(source, output)
-        except OSError:
-            if cover_published:
-                cover_destination.unlink(missing_ok=True)
-            raise
+            _publish_artifacts(
+                temporary_cover_path,
+                temporary_path,
+                cover_destination,
+                destination,
+            )
         classification = (
             "image_led_motion_graphics_draft_not_ai_generated_footage"
             if image_assets else "procedural_motion_graphics_mockup_not_ai_generated_footage"
