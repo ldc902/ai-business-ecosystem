@@ -130,3 +130,14 @@ def test_standalone_product_copy_matches_tested_module() -> None:
     main_module = repository_root / "src" / "ai_company" / "csv_schema_guard.py"
     product_module = repository_root / "products" / "csv-schema-guard" / "csv_schema_guard.py"
     assert product_module.read_bytes() == main_module.read_bytes()
+
+def test_manifest_rejects_missing_or_invalid_counters(tmp_path: Path) -> None:
+    base = build_manifest(write(tmp_path / "base.csv", "id\n1\n"))
+    broken = json.loads(json.dumps(base))
+    broken["columns"][0]["observed_non_empty"] = True
+    with pytest.raises(SchemaGuardError, match="observed_non_empty"):
+        compare_manifests(broken, base)
+    broken = json.loads(json.dumps(base))
+    broken["malformed_rows"] = -1
+    with pytest.raises(SchemaGuardError, match="malformed_rows"):
+        compare_manifests(broken, base)
