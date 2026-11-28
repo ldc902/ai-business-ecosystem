@@ -1,13 +1,38 @@
-# Draft listing — Bank & Ledger Reconciliation Workbench
+# Draft listing — Bank & Ledger CSV Reconciliation Review Pack
 
-**Buyer hypothesis:** bookkeepers, outsourced finance teams, and small businesses that compare bank CSV exports against accounting-ledger exports.
+**Status:** draft only. Not published. No paid customer or real customer export has been processed.
 
-**Core promise:** produce a consistent Excel review pack with unique reference-based matches, conservative amount/date-only candidates, duplicate and mismatch exceptions, unmatched rows, and control totals by currency and debit/credit direction.
+**Buyer hypothesis:** bookkeepers, outsourced finance operators, and small businesses that compare two structured bank and ledger CSV exports with a stable shared transaction reference.
 
-**Included:** standalone Python CLI, exact minimized CSV schemas, synthetic sample files, JSON or eight-sheet XLSX report, matching-rule guide, and automated acceptance tests.
+**One-line promise:** receive a conservative Excel review workbook showing unique reference matches, control totals, ambiguous candidates, mismatches, and unmatched rows—without silently forcing uncertain pairs into accepted matches.
 
-**Technical boundaries:** accepted matches require one-to-one reference, amount, currency, direction and date-window agreement. Amount/date-only pairs are never auto-accepted. No bank login, API connection, accounting write, payment, categorization, tax, audit, or fraud determination.
+## First pilot scope (hypothesis)
 
-**Commercial status:** draft only. No public listing, paid customer, paid pilot, or validated price. Do not publish until test results, real sanitized-file validation, data-security review, business/legal requirements, and seller/payment authorization are complete.
+- One UTF-8 / UTF-8-BOM bank CSV plus one ledger CSV.
+- Exact normalized six-column schemas as documented in the README.
+- One reporting period and one currency.
+- Up to 1,000 data records per file for the first service pilot.
+- Written agreement on unique reference, date-window and amount-tolerance rules.
+- One eight-sheet XLSX report and a short handoff note.
+- Target delivery: two business days after funded contract, accepted files and matching rules; not an SLA.
+- Proposed first-pilot price hypothesis: **US$29 fixed price**, based only on comparison with a currently advertised $29 one-pair order/payment reconciliation service. Not a validated price or revenue forecast.
 
-**Do not claim:** automatic bank reconciliation in the accounting sense, fuzzy match accuracy, certified audit, fraud detection, accounting compliance, guaranteed savings, or automated journal posting.
+## What the software currently does
+
+Automatic accepted matches require a non-empty reference that appears exactly once on both sides, plus matching currency and debit/credit direction, amount within the configured tolerance, date within the configured window, and a unique one-to-one pairing. Amount/date-only candidates remain review-only. Duplicate references and ambiguous candidate groups are not automatically matched.
+
+The workbook includes Summary, Control Totals, Matched, Review Candidates, Exceptions, Unmatched Ledger, Unmatched Bank, and Limitations.
+
+## Exclusions
+
+No native XLSX input, fuzzy payee/description matching, split or merged payments, many-to-many matching, foreign-exchange conversion, fees, reversals/refunds/chargebacks, opening/closing balance roll-forward, ERP/bank API, journal posting, payment action, tax advice, audit, fraud assessment, or accounting sign-off.
+
+Buyer data may contain sensitive financial information. Accept real files only with permission, a lawful basis, secure platform file transfer, local access controls and agreed retention/deletion. Do not request logins, passwords, OTPs, or full bank account details.
+
+## Required validation before publication
+
+- Verify the package build and eight-sheet output.
+- Review every deliverable for source identifiers and sensitive fields.
+- Complete one independent synthetic fixture and record actual manual review time.
+- The seller personally completes account/KYC/payout setup and confirms the platform's current rules.
+- Do not publish until the seller approves the wording and scope.
