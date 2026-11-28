@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .console_io import configure_utf8_stdio
 import argparse
 import csv
 import json
@@ -467,6 +468,7 @@ This local Workbench generated structured creative text only. It made no externa
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_utf8_stdio()
     parser = argparse.ArgumentParser(
         description="Build a local short-form ad creative pack from a human-approved JSON brief."
     )
