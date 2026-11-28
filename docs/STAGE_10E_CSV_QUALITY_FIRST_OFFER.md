@@ -51,6 +51,11 @@ Current Upwork Project Catalog pages crawled on 28 November 2026 show a direct m
 - A higher-scope Python CSV workflow advertises **US$149** for up to 20,000 records with multiple validation rules, accepted/invalid/conflict outputs, reusable source and tests: https://www.upwork.com/services/product/development-it-a-tested-python-script-to-clean-and-validate-your-csv-data-2109587971308027602
 - A separate job asks for fuzzy duplicate matching by name/email/phone, address and phone normalization, and external email verification. That is outside this product's scope and must not be bid as if supported: https://www.upwork.com/freelance-jobs/apply/Data-Cleanup-Duplicate-Removal-and-Data-Validation-for-Excel-Customer-List_~022120221523052771400/
 
+A dedicated product CSV quality-check listing now advertises US$25 for one UTF-8 product CSV up to 500 rows/20 columns with 10 explicit rules, a row-level issue CSV including observed values, and a PDF checklist. A separate CSV validator listing advertises up to 50,000 rows/20 columns, one agreed duplicate key, up to five required-field checks, row-width validation, and JSON findings with affected row numbers. A US$15 cleanup tier advertises up to 2,000 rows/10 columns and two rules, with cleaned output. Sources:
+- https://www.upwork.com/services/product/admin-customer-support-a-product-csv-data-quality-check-before-your-import-2125289862691591979
+- https://www.upwork.com/services/product/development-it-a-python-script-to-validate-csv-files-and-report-duplicate-records-2123156077911001262
+- https://www.upwork.com/services/product/development-it-a-cleaned-deduplicated-and-validated-utf-8-csv-file-2119382951229180461
+
 These are public offer descriptions and asking prices, not completed orders, buyer conversion, sales volume, or verified provider performance. The pages may change; recheck prices and scope before any publication or proposal.
 
 **Updated capability comparison:** Stage 10F adds configurable required headers and values, exact single/composite duplicate keys, Decimal numeric ranges, allowed-value checks, record-width errors, and row-numbered JSON findings. The report intentionally contains no source cell or duplicate-key values and has a 10,000-detail cap with exact total counts. This is broadly aligned with the validator listing above.
