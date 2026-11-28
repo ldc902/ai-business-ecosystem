@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ..console_io import configure_utf8_stdio
 import argparse
 import hashlib
 import json
@@ -31,6 +32,7 @@ def _sha256_file(path: Path) -> str:
 
 
 def main() -> int:
+    configure_utf8_stdio()
     parser = argparse.ArgumentParser(
         description="Analyze a TikTok Shop Seller Center settlement export locally."
     )
