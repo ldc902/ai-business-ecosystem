@@ -142,7 +142,11 @@ def _scene_copy(brief: dict[str, Any], scene: int) -> tuple[str, str]:
     if scene == 1:
         return brand, product
     if scene == 2:
-        first_fact = str(facts[0]).strip() if isinstance(facts, list) and facts else "Product details"
+        first_fact = (
+            str(facts[0]).strip()
+            if isinstance(facts, list) and facts
+            else "Product details"
+        )
         if len(first_fact) > 56:
             first_fact = first_fact[:53].rstrip() + "..."
         return "Product details", first_fact
@@ -259,8 +263,18 @@ def _draw_frame(
                     width=max(1, round(2 * scale)),
                 )
     elif scene == 1:
-        centered(scene_heading, round(height * 0.22), body, (70, 70, 56) if not image_assets else (255, 255, 255))
-        centered(scene_support, round(height * 0.29), title, (47, 55, 45) if not image_assets else (255, 255, 255))
+        centered(
+            scene_heading,
+            round(height * 0.22),
+            body,
+            (70, 70, 56) if not image_assets else (255, 255, 255),
+        )
+        centered(
+            scene_support,
+            round(height * 0.29),
+            title,
+            (47, 55, 45) if not image_assets else (255, 255, 255),
+        )
         if not image_assets:
             bottle_width = width * 0.34
             bottle_height = height * 0.39
@@ -285,8 +299,18 @@ def _draw_frame(
             )
             centered("250 ml", round(by + bottle_height * 0.55), body, (55, 61, 49))
     elif scene == 2:
-        centered(scene_heading, round(height * 0.23), title, (37, 65, 53) if not image_assets else (255, 255, 255))
-        centered(scene_support, round(height * 0.32), body, (52, 78, 64) if not image_assets else (255, 255, 255))
+        centered(
+            scene_heading,
+            round(height * 0.23),
+            title,
+            (37, 65, 53) if not image_assets else (255, 255, 255),
+        )
+        centered(
+            scene_support,
+            round(height * 0.32),
+            body,
+            (52, 78, 64) if not image_assets else (255, 255, 255),
+        )
         if not image_assets:
             cup = (width * 0.26, height * 0.47, width * 0.72, height * 0.77)
             draw.rounded_rectangle(
