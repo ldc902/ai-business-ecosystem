@@ -6,6 +6,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from ..console_io import configure_utf8_stdio
 
 from .settlement_report import SettlementReportError, render_settlement_markdown
 from .settlement_validation_report import (
