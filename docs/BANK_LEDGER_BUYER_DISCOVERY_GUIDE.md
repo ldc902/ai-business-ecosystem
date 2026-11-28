@@ -4,7 +4,7 @@
 
 **Target participants:** independent bookkeepers, outsourced finance operators, small-business finance managers, and accounting-firm staff who personally reconcile bank exports against ledger/accounting exports.
 
-**Target:** five qualified conversations, about 20–30 minutes each. Record only anonymized observations in \`docs/templates/bank_ledger_pilot_metrics.csv\`.
+**Target:** five qualified conversations, about 20–30 minutes each. Record only anonymized observations in `docs/templates/bank_ledger_pilot_metrics.csv`.
 
 ## Before the conversation
 
