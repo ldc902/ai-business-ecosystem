@@ -171,12 +171,13 @@ Only after the first service workflow and provider-cost controls are reliable:
 
 ## 9. Current known implementation baseline (revalidate before each execution)
 
-As of the repository inspection on 2026-11-28:
-- Main contains a multi-provider orchestration foundation, specialist council roles, SQLite-backed task/audit structures, queue/worker/scheduler code, a control plane, and deterministic read-only autonomy components.
-- The Creative Pack Workbench implementation is on PR #98 and is not yet merged into main; candidate hardening packages are not substitutes for repository integration and passing CI.
+As of the repository inspection on 2026-11-29:
+- Main contains the multi-provider orchestration foundation and the merged local-only CSV Quality Starter 0.3.0; the validation-only pilot playbook is an unsent offer, not a sale.
+- The Creative Pack Workbench remains on open PR #98 and is not merged into main. Its latest hardening is committed at `269f7fae9b3197308d84e186412044a5317d473b`, including renderer input/image/frame guards and regression tests; the latest Actions jobs were blocked before runner assignment and no tests are claimed to have run or passed.
+- PR #99 keeps this owner's implementation plan and current first-week pilot priority on a documentation branch; it is not merged into main.
 - The Railway project has a production environment but no services, volumes, buckets, or deployments.
-- Demo mode is the safe default; live provider credentials, provider spend controls, customer-data review, and production deployment are not verified.
-- No live seller account, listing, submitted proposal, funded order, accepted delivery, cleared platform funds, withdrawal, or bank credit is verified.
+- Demo mode is the safe default; live provider credentials, enforceable provider-spend controls, customer-data review, and production deployment are not verified. The application approval ledger is not yet wired into provider-call execution.
+- No live seller account, published listing, submitted proposal, buyer, funded order, accepted delivery, cleared platform funds, withdrawal, or bank credit is verified.
 - This is a snapshot, not permanent truth. Re-check live repository, workflow, infrastructure, and business records at every run.
 
 ## 10. Definition of operational
