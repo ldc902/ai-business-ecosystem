@@ -742,3 +742,29 @@ def test_required_research_output_with_detected_pii_stops_cross_provider_flow(tm
         ).fetchone()
     assert row["status"] == "failed"
     assert row["error_text"] == "ProviderDataPolicyError"
+
+
+def test_selected_evidence_context_uses_real_prompt_line_breaks():
+    from ai_company.evidence_context import EvidenceContext
+
+    context = EvidenceContext(
+        prompt_block="BEGIN UNTRUSTED EVIDENCE DATA\n{}\nEND UNTRUSTED EVIDENCE DATA",
+        summary={},
+        allowed_citations=frozenset(),
+        citation_metadata={},
+    )
+
+    prompt = BusinessOrchestrator._attach_evidence_context("Research task", context)
+    assert prompt == (
+        "Research task\n\n"
+        "BEGIN UNTRUSTED EVIDENCE DATA\n{}\nEND UNTRUSTED EVIDENCE DATA"
+    )
+    assert r"\n\n" not in prompt
+
+    no_context_prompt = BusinessOrchestrator._attach_evidence_context(
+        "Research task", None
+    )
+    assert no_context_prompt == (
+        "Research task\n\n"
+        "No claim-ledger evidence context was selected. Set evidence_citations to []."
+    )
