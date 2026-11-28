@@ -1,0 +1,207 @@
+from __future__ import annotations
+
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from ai_company.config import ProviderConfig
+from ai_company.llm.contracts import GenerationRequest, ProviderError
+from ai_company.llm.openai_responses import OpenAIResponsesProvider
+
+
+class FakeResponses:
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.calls = []
+
+    async def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+
+class FakeClient:
+    def __init__(self, response=None, error=None):
+        self.responses = FakeResponses(response=response, error=error)
+        self.closed = False
+
+    async def close(self):
+        self.closed = True
+
+
+def config(*, api_key="test-key", model="test-model"):
+    return ProviderConfig(
+        name="openai",
+        base_url="https://api.openai.com/v1",
+        api_key=api_key,
+        model=model,
+    )
+
+
+def response(*, status="completed", text="ok", model="test-model"):
+    return SimpleNamespace(
+        id="resp_test_123",
+        status=status,
+        output_text=text,
+        model=model,
+        usage=SimpleNamespace(
+            input_tokens=120,
+            output_tokens=35,
+            total_tokens=155,
+            input_tokens_details=SimpleNamespace(cached_tokens=20),
+            output_tokens_details=SimpleNamespace(reasoning_tokens=5),
+        ),
+    )
+
+
+def request(**overrides):
+    values = {
+        "system_prompt": "You are a bounded specialist agent.",
+        "user_prompt": "Review this task.",
+        "max_output_tokens": 512,
+    }
+    values.update(overrides)
+    return GenerationRequest(**values)
+
+
+def test_openai_responses_adapter_sends_stateless_tool_free_request_and_normalizes_usage():
+    client = FakeClient(response=response())
+    provider = OpenAIResponsesProvider(config(), client=client)
+
+    result = asyncio.run(provider.generate(request()))
+
+    assert result.provider == "openai"
+    assert result.model == "test-model"
+    assert result.text == "ok"
+    assert result.request_id == "resp_test_123"
+    assert result.usage.input_tokens == 120
+    assert result.usage.output_tokens == 35
+    assert result.usage.total_tokens == 155
+    assert result.usage.cached_input_tokens == 20
+    assert result.usage.reasoning_output_tokens == 5
+
+    sent = client.responses.calls[0]
+    assert sent["model"] == "test-model"
+    assert sent["instructions"] == "You are a bounded specialist agent."
+    assert sent["input"] == "Review this task."
+    assert sent["max_output_tokens"] == 512
+    assert sent["store"] is False
+    assert sent["tools"] == []
+    assert sent["parallel_tool_calls"] is False
+
+
+def test_unconfigured_provider_fails_before_client_call():
+    client = FakeClient(response=response())
+    provider = OpenAIResponsesProvider(config(api_key=""), client=client)
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "provider_not_configured"
+    assert client.responses.calls == []
+
+
+def test_model_override_cannot_escape_configured_allowlist():
+    client = FakeClient(response=response())
+    provider = OpenAIResponsesProvider(config(), client=client)
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request(model="unapproved-model")))
+
+    assert exc.value.code == "model_not_allowlisted"
+    assert client.responses.calls == []
+
+
+def test_non_completed_response_is_rejected_without_exposing_response_body():
+    client = FakeClient(response=response(status="incomplete", text="partial private output"))
+    provider = OpenAIResponsesProvider(config(), client=client)
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "response_not_completed"
+    assert "partial private output" not in str(exc.value)
+
+
+def test_empty_text_response_is_rejected():
+    client = FakeClient(response=response(text=""))
+    provider = OpenAIResponsesProvider(config(), client=client)
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "empty_text_output"
+
+
+def test_provider_exception_is_sanitized():
+    client = FakeClient(error=RuntimeError("secret-key and private request body"))
+    provider = OpenAIResponsesProvider(config(), client=client)
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "request_failed"
+    assert exc.value.error_type == "RuntimeError"
+    assert "secret-key" not in str(exc.value)
+    assert "private request body" not in str(exc.value)
+
+
+def test_close_releases_injected_async_client():
+    client = FakeClient(response=response())
+    provider = OpenAIResponsesProvider(config(), client=client)
+
+    asyncio.run(provider.close())
+
+    assert client.closed is True
+
+
+def test_invalid_request_limits_are_rejected_before_provider_execution():
+    with pytest.raises(ValueError):
+        request(max_output_tokens=True)
+    with pytest.raises(ValueError):
+        request(max_output_tokens=0)
+    with pytest.raises(ValueError):
+        request(system_prompt=" ")
+
+
+def test_non_openai_base_urls_cannot_receive_openai_credentials():
+    unsafe = ProviderConfig(
+        name="openai",
+        base_url="https://attacker.example/v1",
+        api_key="test-key",
+        model="test-model",
+    )
+    with pytest.raises(ValueError, match="base_url"):
+        OpenAIResponsesProvider(unsafe)
+
+
+def test_factory_failure_is_sanitized():
+    def failing_factory(**kwargs):
+        raise RuntimeError("provider credential leaked in error")
+
+    provider = OpenAIResponsesProvider(config(), client_factory=failing_factory)
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "request_failed"
+    assert "credential leaked" not in str(exc.value)
+
+
+def test_missing_usage_is_normalized_to_zero_counts():
+    bare = SimpleNamespace(
+        id="resp_without_usage",
+        status="completed",
+        output_text="ok",
+        model="test-model",
+        usage=None,
+    )
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=bare))
+
+    result = asyncio.run(provider.generate(request()))
+
+    assert result.usage.input_tokens == 0
+    assert result.usage.output_tokens == 0
+    assert result.usage.total_tokens == 0

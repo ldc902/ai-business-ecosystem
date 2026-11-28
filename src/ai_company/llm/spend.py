@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+import re
+from typing import Protocol
+
+from .contracts import (
+    GenerationRequest,
+    GenerationResponse,
+    ModelProvider,
+    ProviderError,
+    TokenUsage,
+)
+
+
+_IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+
+
+@dataclass(frozen=True)
+class SpendReservation:
+    reservation_id: str
+    provider: str
+    model: str
+    idempotency_key: str
+    max_cost_micro_usd: int
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.reservation_id, str)
+            or not self.reservation_id.strip()
+            or len(self.reservation_id) > 128
+        ):
+            raise ValueError("reservation_id must contain 1-128 characters")
+        if (
+            not isinstance(self.provider, str)
+            or not self.provider.strip()
+            or not isinstance(self.model, str)
+            or not self.model.strip()
+        ):
+            raise ValueError("provider and model must be non-empty strings")
+        if not isinstance(self.idempotency_key, str) or not _IDEMPOTENCY_KEY.fullmatch(
+            self.idempotency_key
+        ):
+            raise ValueError("idempotency_key must be 1-128 safe ASCII characters")
+        if (
+            isinstance(self.max_cost_micro_usd, bool)
+            or not isinstance(self.max_cost_micro_usd, int)
+            or self.max_cost_micro_usd <= 0
+        ):
+            raise ValueError("max_cost_micro_usd must be a positive integer")
+
+
+class ProviderSpendGate(Protocol):
+    def reserve(
+        self,
+        provider: str,
+        model: str,
+        request: GenerationRequest,
+        idempotency_key: str,
+    ) -> SpendReservation:
+        """Atomically reserve a hard upper bound before sending a billable request."""
+
+    def settle(self, reservation: SpendReservation, usage: TokenUsage) -> None:
+        """Reconcile actual usage without ever exceeding the reserved amount."""
+
+
+class DenyAllProviderSpendGate:
+    """Default policy: paid provider requests are prohibited until a real gate is configured."""
+
+    def reserve(
+        self,
+        provider: str,
+        model: str,
+        request: GenerationRequest,
+        idempotency_key: str,
+    ) -> SpendReservation:
+        raise ProviderError(provider, "paid_usage_not_authorized")
+
+    def settle(self, reservation: SpendReservation, usage: TokenUsage) -> None:
+        raise ProviderError(reservation.provider, "spend_gate_not_configured")
+
+
+class SpendGuardedProvider:
+    """Enforce pre-call reservation and post-call settlement around a model adapter.
+
+    On ambiguous provider failures the reservation is deliberately left outstanding.
+    Releasing it or retrying could double-spend if the provider processed the request.
+    """
+
+    def __init__(
+        self,
+        provider: ModelProvider,
+        spend_gate: ProviderSpendGate | None = None,
+    ) -> None:
+        self._provider = provider
+        self._spend_gate = spend_gate or DenyAllProviderSpendGate()
+
+    async def generate(
+        self,
+        request: GenerationRequest,
+        *,
+        idempotency_key: str,
+    ) -> GenerationResponse:
+        if not isinstance(idempotency_key, str) or not _IDEMPOTENCY_KEY.fullmatch(
+            idempotency_key
+        ):
+            raise ValueError("idempotency_key must be 1-128 safe ASCII characters")
+
+        provider_name = self._provider.provider_name
+        configured_model = self._provider.configured_model
+        if request.model is not None and request.model != configured_model:
+            raise ProviderError(provider_name, "model_not_allowlisted")
+
+        reservation = self._spend_gate.reserve(
+            provider_name,
+            configured_model,
+            request,
+            idempotency_key,
+        )
+        if (
+            not isinstance(reservation, SpendReservation)
+            or reservation.provider != provider_name
+            or reservation.model != configured_model
+            or reservation.idempotency_key != idempotency_key
+        ):
+            raise ProviderError(provider_name, "invalid_spend_reservation")
+
+        try:
+            response = await self._provider.generate(request)
+        except asyncio.CancelledError:
+            # Do not release: cancellation does not prove the provider did not bill.
+            raise
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderError(
+                provider_name,
+                "request_failed",
+                error_type=type(exc).__name__,
+            ) from None
+
+        if response.provider != reservation.provider or response.model != reservation.model:
+            raise ProviderError(provider_name, "reservation_identity_mismatch")
+
+        try:
+            self._spend_gate.settle(reservation, response.usage)
+        except Exception as exc:
+            raise ProviderError(
+                response.provider,
+                "usage_settlement_failed",
+                error_type=type(exc).__name__,
+            ) from None
+        return response
+
+    async def close(self) -> None:
+        await self._provider.close()

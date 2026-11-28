@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
+
+
+class ProviderError(RuntimeError):
+    """Safe provider error that never retains raw request/response bodies."""
+
+    def __init__(self, provider: str, code: str, error_type: str | None = None) -> None:
+        self.provider = provider
+        self.code = code
+        self.error_type = error_type
+        detail = f" ({error_type})" if error_type else ""
+        super().__init__(f"{provider} provider error: {code}{detail}")
+
+
+@dataclass(frozen=True)
+class GenerationRequest:
+    system_prompt: str
+    user_prompt: str
+    max_output_tokens: int
+    model: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.system_prompt, str) or not self.system_prompt.strip():
+            raise ValueError("system_prompt must be a non-empty string")
+        if not isinstance(self.user_prompt, str) or not self.user_prompt.strip():
+            raise ValueError("user_prompt must be a non-empty string")
+        if (
+            isinstance(self.max_output_tokens, bool)
+            or not isinstance(self.max_output_tokens, int)
+            or not 16 <= self.max_output_tokens <= 4096
+        ):
+            raise ValueError("max_output_tokens must be an integer between 16 and 4096")
+        if self.model is not None and (
+            not isinstance(self.model, str) or not self.model.strip()
+        ):
+            raise ValueError("model must be None or a non-empty string")
+
+
+@dataclass(frozen=True)
+class TokenUsage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+    total_tokens: int = 0
+    cached_input_tokens: int = 0
+    reasoning_output_tokens: int = 0
+
+    def __post_init__(self) -> None:
+        for name, value in vars(self).items():
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+
+
+@dataclass(frozen=True)
+class GenerationResponse:
+    provider: str
+    model: str
+    text: str
+    usage: TokenUsage
+    request_id: str | None = None
+
+
+@runtime_checkable
+class ModelProvider(Protocol):
+    provider_name: str
+    configured_model: str
+
+    async def generate(self, request: GenerationRequest) -> GenerationResponse:
+        """Generate a response using one configured provider and model."""
+
+    async def close(self) -> None:
+        """Release provider client resources."""

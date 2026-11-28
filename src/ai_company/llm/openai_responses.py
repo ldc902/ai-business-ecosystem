@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+from typing import Any, Callable
+from urllib.parse import urlsplit
+
+from ai_company.config import ProviderConfig
+
+from .contracts import GenerationRequest, GenerationResponse, ProviderError, TokenUsage
+
+
+class OpenAIResponsesProvider:
+    """Minimal, stateless OpenAI Responses adapter.
+
+    This adapter deliberately exposes no tools, conversation persistence, file access,
+    web search, or code execution. Application-level spend reservation must wrap calls
+    before this adapter is made reachable from a live orchestrator.
+    """
+
+    provider_name = "openai"
+
+    def __init__(
+        self,
+        config: ProviderConfig,
+        timeout_seconds: int = 45,
+        *,
+        client: Any | None = None,
+        client_factory: Callable[..., Any] | None = None,
+    ) -> None:
+        if config.name != self.provider_name:
+            raise ValueError("OpenAIResponsesProvider requires the 'openai' provider config")
+        parsed_base_url = urlsplit(config.base_url)
+        if (
+            parsed_base_url.scheme != "https"
+            or parsed_base_url.hostname != "api.openai.com"
+            or parsed_base_url.path.rstrip("/") != "/v1"
+            or parsed_base_url.username
+            or parsed_base_url.password
+            or parsed_base_url.query
+            or parsed_base_url.fragment
+        ):
+            raise ValueError("OpenAI provider base_url must be https://api.openai.com/v1")
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int):
+            raise ValueError("timeout_seconds must be an integer")
+        if not 5 <= timeout_seconds <= 120:
+            raise ValueError("timeout_seconds must be between 5 and 120")
+        self._config = config
+        self._timeout_seconds = timeout_seconds
+        self._client = client
+        self._client_factory = client_factory
+
+    @property
+    def configured_model(self) -> str:
+        return self._config.model
+
+    async def generate(self, request: GenerationRequest) -> GenerationResponse:
+        if not self._config.configured:
+            raise ProviderError(self.provider_name, "provider_not_configured")
+        if request.model is not None and request.model != self._config.model:
+            raise ProviderError(self.provider_name, "model_not_allowlisted")
+
+        try:
+            client = self._get_client()
+            response = await client.responses.create(
+                model=self._config.model,
+                instructions=request.system_prompt,
+                input=request.user_prompt,
+                max_output_tokens=request.max_output_tokens,
+                store=False,
+                tools=[],
+                parallel_tool_calls=False,
+            )
+        except ProviderError:
+            raise
+        except Exception as exc:
+            # Never retain provider exception text; SDK errors may contain private metadata.
+            raise ProviderError(
+                self.provider_name,
+                "request_failed",
+                error_type=type(exc).__name__,
+            ) from None
+
+        if getattr(response, "status", None) != "completed":
+            raise ProviderError(self.provider_name, "response_not_completed")
+
+        output_text = getattr(response, "output_text", None)
+        if not isinstance(output_text, str) or not output_text:
+            raise ProviderError(self.provider_name, "empty_text_output")
+
+        raw_usage = getattr(response, "usage", None)
+        usage = TokenUsage(
+            input_tokens=_non_negative_int(getattr(raw_usage, "input_tokens", 0)),
+            output_tokens=_non_negative_int(getattr(raw_usage, "output_tokens", 0)),
+            total_tokens=_non_negative_int(getattr(raw_usage, "total_tokens", 0)),
+            cached_input_tokens=_non_negative_int(
+                getattr(getattr(raw_usage, "input_tokens_details", None), "cached_tokens", 0)
+            ),
+            reasoning_output_tokens=_non_negative_int(
+                getattr(getattr(raw_usage, "output_tokens_details", None), "reasoning_tokens", 0)
+            ),
+        )
+
+        return GenerationResponse(
+            provider=self.provider_name,
+            model=str(getattr(response, "model", None) or self._config.model),
+            text=output_text,
+            usage=usage,
+            request_id=_optional_string(getattr(response, "id", None)),
+        )
+
+    def _get_client(self) -> Any:
+        if self._client is not None:
+            return self._client
+        if self._client_factory is not None:
+            self._client = self._client_factory(
+                api_key=self._config.api_key,
+                base_url=self._config.base_url,
+                timeout=self._timeout_seconds,
+                max_retries=0,
+            )
+            return self._client
+
+        try:
+            from openai import AsyncOpenAI
+        except ImportError:
+            raise ProviderError(self.provider_name, "openai_sdk_not_installed") from None
+
+        self._client = AsyncOpenAI(
+            api_key=self._config.api_key,
+            base_url=self._config.base_url,
+            timeout=self._timeout_seconds,
+            max_retries=0,
+        )
+        return self._client
+
+    async def close(self) -> None:
+        if self._client is None:
+            return
+        close = getattr(self._client, "close", None)
+        try:
+            if callable(close):
+                await close()
+        except Exception as exc:
+            raise ProviderError(
+                self.provider_name,
+                "client_close_failed",
+                error_type=type(exc).__name__,
+            ) from None
+        finally:
+            self._client = None
+
+
+def _non_negative_int(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return 0
+    return value
+
+
+def _optional_string(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None

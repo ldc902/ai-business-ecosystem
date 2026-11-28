@@ -1,0 +1,170 @@
+from __future__ import annotations
+
+import hashlib
+
+import pytest
+
+from ai_company.development.contracts import (
+    DevelopmentContractError,
+    DevelopmentTask,
+    ProposedFileChange,
+    topological_layers,
+    validate_patch_manifest,
+)
+
+
+def task(task_id, role, *, paths=(), dependencies=()):
+    return DevelopmentTask(
+        task_id=task_id,
+        role=role,
+        objective="Implement a bounded unit of work.",
+        acceptance_criteria=("The behavior is covered by a regression test.",),
+        allowed_paths=tuple(paths),
+        depends_on=tuple(dependencies),
+    )
+
+
+def change(path, content="safe code"):
+    return ProposedFileChange(
+        path=path,
+        operation="modify",
+        content_sha256=hashlib.sha256(content.encode()).hexdigest(),
+        content_bytes=len(content.encode()),
+    )
+
+
+def test_task_graph_builds_deterministic_parallel_layers():
+    tasks = (
+        task("architecture", "architect"),
+        task(
+            "tests",
+            "test_engineer",
+            paths=("tests/test_*.py",),
+            dependencies=("architecture",),
+        ),
+        task(
+            "implementation",
+            "implementer",
+            paths=("src/ai_company/*.py",),
+            dependencies=("architecture",),
+        ),
+        task("review", "reviewer", dependencies=("tests", "implementation")),
+    )
+
+    assert topological_layers(tasks) == (
+        ("architecture",),
+        ("implementation", "tests"),
+        ("review",),
+    )
+
+
+def test_task_graph_rejects_cycles_and_missing_dependencies():
+    with pytest.raises(DevelopmentContractError, match="cycle"):
+        topological_layers(
+            (
+                task("alpha", "architect", dependencies=("beta",)),
+                task("beta", "architect", dependencies=("alpha",)),
+            )
+        )
+    with pytest.raises(DevelopmentContractError, match="unknown dependencies"):
+        topological_layers((task("alpha", "architect", dependencies=("missing",)),))
+
+
+def test_read_only_roles_cannot_receive_write_allowlists():
+    with pytest.raises(DevelopmentContractError, match="Read-only"):
+        task("review", "reviewer", paths=("src/*.py",))
+
+
+def test_test_engineer_can_only_receive_tests_path_allowlist():
+    with pytest.raises(DevelopmentContractError, match="tests/"):
+        task("test", "test_engineer", paths=("src/*.py",))
+
+
+def test_patch_must_match_exact_task_allowlist():
+    implementer = task("impl", "implementer", paths=("src/ai_company/llm/*.py",))
+    validate_patch_manifest(implementer, (change("src/ai_company/llm/adapter.py"),))
+    with pytest.raises(DevelopmentContractError, match="outside the task allowlist"):
+        validate_patch_manifest(implementer, (change("src/ai_company/config.py"),))
+
+
+def test_patch_cannot_modify_secrets_workflows_or_escape_repository():
+    implementer = task("impl", "implementer", paths=("**",))
+    forbidden = (
+        ".env",
+        ".env.production",
+        ".github/workflows/ci.yml",
+        "../outside.py",
+        "/tmp/x.py",
+        "src/keys.pem",
+    )
+    for path in forbidden:
+        with pytest.raises(DevelopmentContractError):
+            validate_patch_manifest(implementer, (change(path),))
+
+
+def test_development_v1_rejects_delete_operations_and_oversized_files():
+    with pytest.raises(DevelopmentContractError, match="Only create and modify"):
+        ProposedFileChange("src/module.py", "delete", "0" * 64, 10)
+    with pytest.raises(DevelopmentContractError, match="1 MB"):
+        ProposedFileChange("src/module.py", "modify", "0" * 64, 1_000_001)
+
+
+def test_single_star_path_allowlist_does_not_cross_directory_boundaries():
+    implementer = task("impl", "implementer", paths=("src/ai_company/*.py",))
+    assert implementer.permits_path("src/ai_company/module.py")
+    assert not implementer.permits_path("src/ai_company/private/module.py")
+
+
+def test_double_star_path_allowlist_can_cover_nested_directories():
+    implementer = task("impl", "implementer", paths=("src/ai_company/**/*.py",))
+    assert implementer.permits_path("src/ai_company/feature/module.py")
+
+
+def test_nested_env_and_hidden_git_paths_are_blocked():
+    implementer = task("impl", "implementer", paths=("**",))
+    for path in ("config/.env", "config/.env.production", "src/.git/config"):
+        with pytest.raises(DevelopmentContractError):
+            validate_patch_manifest(implementer, (change(path),))
+
+
+def test_task_contract_rejects_malformed_collection_types():
+    with pytest.raises(DevelopmentContractError, match="tuple"):
+        DevelopmentTask(
+            task_id="bad_task",
+            role="architect",
+            objective="Review architecture.",
+            acceptance_criteria="not a tuple",
+        )
+
+
+def test_dependency_and_repository_control_files_are_owner_managed():
+    implementer = task("impl", "implementer", paths=("**",))
+    forbidden = (
+        "pyproject.toml",
+        "products/tool/pyproject.toml",
+        "requirements-prod.txt",
+        "uv.lock",
+        ".gitignore",
+        "Dockerfile",
+    )
+    for path in forbidden:
+        with pytest.raises(DevelopmentContractError):
+            validate_patch_manifest(implementer, (change(path),))
+
+
+def test_task_plan_and_patch_manifest_have_hard_size_limits():
+    with pytest.raises(DevelopmentContractError, match="at most 100 tasks"):
+        topological_layers(tuple(task(f"task_{i}", "architect") for i in range(101)))
+
+    implementer = task("impl", "implementer", paths=("src/**/*.py",))
+    changes = tuple(
+        ProposedFileChange(
+            path=f"src/module_{i}.py",
+            operation="modify",
+            content_sha256=hashlib.sha256(str(i).encode()).hexdigest(),
+            content_bytes=100_001,
+        )
+        for i in range(50)
+    )
+    with pytest.raises(DevelopmentContractError, match="5 MB"):
+        validate_patch_manifest(implementer, changes)
