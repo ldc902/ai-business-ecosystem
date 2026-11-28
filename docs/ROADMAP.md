@@ -89,7 +89,7 @@ Acceptance criteria:
 
 ## Stage 10A — Client-ready reconciliation workbook and international service offer
 
-**Status:** implementation candidate on branch `stage-10a-client-ready-reconciliation-workbook`. Extends the local invoice/payment auditor with a three-sheet XLSX deliverable (Summary, Exceptions, Limitations) and prepares a narrowly scoped international freelance-service offer. The XLSX output keeps amount values as text, uses source row numbers, omits raw invoice/payment/supplier IDs and invoice numbers, contains no formulas, and leaves human review pending. It is not a bank-statement fuzzy matcher.
+**Status: merged via PR #80 in commit `10c2885326c4460ac4040e7063987a519c62988d`.** Post-merge run `46109845689` passed on Python 3.11 (529 tests), Python 3.12 (529 tests), and Cloudflare Pages; the standalone wheel/XLSX smoke test and artifact upload passed in run `46109845707`. Extends the local invoice/payment auditor with a three-sheet XLSX deliverable (Summary, Exceptions, Limitations) and prepares a narrowly scoped international freelance-service offer. The XLSX output keeps amount values as text, uses source row numbers, omits raw invoice/payment/supplier IDs and invoice numbers, contains no formulas, and leaves human review pending. It is not a bank-statement fuzzy matcher.
 
 Commercial decision:
 - International first-order hypothesis: bounded invoice/payment CSV reconciliation service for bookkeepers and small operations teams.
