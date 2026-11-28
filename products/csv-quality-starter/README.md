@@ -17,7 +17,7 @@ The report contains column names and aggregate counts, not source cell values. F
 - Python 3.11 or later.
 - UTF-8 or UTF-8-with-BOM CSV input.
 - Maximum input size: 25 MiB; maximum data rows: 250,000; maximum columns: 500.
-- To bound memory use, profiling tracks at most 500,000 distinct (column, value) entries in aggregate, and validation tracks at most 100,000 unique duplicate-key entries across all key groups. Inputs exceeding either working-set limit are rejected rather than returning incomplete counts.
+- **Pending hardening candidate in PR #100 (not merged):** cap profile tracking at 500,000 distinct (column, value) entries and validation duplicate-key tracking at 100,000 unique key entries across all groups. These limits are not part of the merged 0.3.0 runtime until PR #100 passes executable CI and is merged; do not rely on them yet.
 
 ## Install from this product folder
 
