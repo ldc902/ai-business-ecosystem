@@ -298,7 +298,7 @@ def test_pre_send_cancel_releases_only_an_uninvoked_reservation(tmp_path):
     assert saved["status"] == "released"
     assert saved["release_evidence_ref"] == "pre_send:data_sharing_not_authorized"
     assert admin.usage_summary()["outstanding_micro_usd"] == 0
-    with pytest.raises(SpendReservationStateError):
+    with pytest.raises(SpendReservationConflict):
         executor.cancel_unsent(held, "different_reason")
 
 
