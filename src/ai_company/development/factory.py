@@ -56,7 +56,9 @@ def build_openai_development_orchestrator(
         not settings.demo_mode
         and app_auth_configured
         and owner_admin_configured
-        and provider_config.configured
+        and strong_secret(provider_config.api_key)
+        and isinstance(provider_config.model, str)
+        and bool(provider_config.model.strip())
         and settings.live_provider_billing_limits_confirmed
         and settings.live_data_sharing_review_confirmed
     )
