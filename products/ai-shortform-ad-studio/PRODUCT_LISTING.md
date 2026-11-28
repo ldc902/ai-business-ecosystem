@@ -1,14 +1,14 @@
-# Draft listing — AI-assisted short-form product ad
+# Draft listing — short-form product motion-graphics ad
 
 **Status:** unsent draft. Not published, not buyer-validated, and not a claim of prior client work.
 
 ## Title
 
-I will create a short-form AI-assisted product video ad for Reels, TikTok or Shorts
+I will assemble a short-form vertical product motion-graphics ad from your approved images
 
 ## Outcome
 
-A concise, mobile-first 10–20 second vertical ad made from buyer-approved product facts and licensed brand assets. AI tools may assist with original scenes and production; every script, product detail, visual and final export is reviewed and refined before delivery.
+A concise, mobile-first 10–20 second vertical ad assembled from buyer-approved product facts and licensed brand assets using a local deterministic/template-based workflow. The current implementation can create planning documents and still-image motion graphics; it does not generate AI video, product photography, voice, music, or original generative scenes. Every script, product detail, visual and final export is reviewed before delivery.
 
 ## First paid pilot — US$25 hypothesis
 
@@ -38,7 +38,7 @@ Do not send customer lists, personal data, credentials, private analytics, finan
 - One vertical MP4 (1080 × 1920 when source material and export workflow support it).
 - One SRT subtitle file.
 - One PNG/JPG cover frame.
-- A short note identifying AI-assisted elements, the approved source assets and any required platform disclosure.
+- A short note identifying the template-based production method, the approved source assets and any required platform disclosure.
 
 ## Exclusions
 
