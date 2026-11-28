@@ -1,55 +1,54 @@
-# Draft listing — AI-assisted short-form product ad
+# Draft listing — short-form motion-graphics product ad
 
-**Status:** unsent draft. Not published, not buyer-validated, and not a claim of prior client work.
+**Status:** internal draft only. Not published, not buyer-validated, and not ready to sell until the renderer in PR #98 is merged, tested on the current source, and visually quality-checked. No prior client work is claimed.
 
 ## Title
 
-I will create a short-form AI-assisted product video ad for Reels, TikTok or Shorts
+I will create a short vertical product ad from your approved product images
 
 ## Outcome
 
-A concise, mobile-first 10–20 second vertical ad made from buyer-approved product facts and licensed brand assets. AI tools may assist with original scenes and production; every script, product detail, visual and final export is reviewed and refined before delivery.
+A concise 10–15 second vertical motion-graphics ad assembled from your buyer-approved product facts and one to four still images that you own or are licensed to use. The current Workbench uses deterministic local templates and motion graphics. It does **not** generate AI footage or images, and it does not call OpenAI, Groq, DeepSeek, or another media model.
 
-## First paid pilot — US$25 hypothesis
+## Pilot scope — US$25 hypothesis
 
-- One product/campaign concept.
-- One 10–20 second 9:16 vertical MP4.
-- One short storyboard / shot list.
-- Two alternate first 1–3 second hook options; one selected hook is included in the final cut.
-- Captions/subtitles and buyer-approved CTA.
-- One cover frame and a suggested post caption.
-- One revision within the approved brief.
-- Target delivery: three business days after funded order, approved brief and usable/licensed assets. This is a target, not a guaranteed SLA.
+- One product and one campaign objective.
+- One 9:16 silent MP4, target 1080 × 1920, 10–15 seconds, subject to final renderer verification.
+- One simple motion-graphics concept using one to four buyer-supplied still images.
+- Two alternative opening hooks; one selected hook is used in the final cut.
+- Buyer-approved captions, CTA, and an SRT file.
+- One cover frame and one suggested post caption.
+- One revision limited to the approved brief and supplied assets.
 
-Price is an unvalidated starting hypothesis. The buyer and seller must agree the exact deliverable and generation-cost handling before starting. AI generation subscriptions, paid credits, stock footage, paid music, ad spend and extra formats are not included.
+The US$25 price is an unvalidated pilot hypothesis, not a market-established rate. Tool subscriptions, AI-generation credits, stock media, music, ad spend, extra versions, and additional revisions are excluded. The current export is silent; soundtrack, voiceover, voice cloning, and AI-generated scenes are not included.
 
 ## Buyer supplies
 
-- Accurate product/service description, verified features, offer and CTA.
-- Audience and platform.
-- Logo, product images/footage, brand colours and any required product reference.
-- Confirmation that all supplied assets and claims are authorized for the intended use.
-- Written authorization for any identifiable person, voice, avatar or testimonial; the initial pilot excludes cloned voices and spokesperson likenesses.
+- Accurate product/service description, one or two substantiated facts, audience, platform, and CTA.
+- One to four product images or still frames, preferably high-resolution.
+- Confirmation that all supplied images, logos, fonts, and text are authorized for the intended commercial use.
+- Brand colours and style guidance, if needed.
+- Written consent for every identifiable person. The first pilot should avoid people, testimonials, and voices.
 
-Do not send customer lists, personal data, credentials, private analytics, financial records or other sensitive files.
+Do not send customer lists, personal data, credentials, private analytics, financial records, or other sensitive files.
 
-## Final files
+## Final files (only after the renderer release gate is passed)
 
-- One vertical MP4 (1080 × 1920 when source material and export workflow support it).
+- One silent vertical MP4.
 - One SRT subtitle file.
 - One PNG/JPG cover frame.
-- A short note identifying AI-assisted elements, the approved source assets and any required platform disclosure.
+- A short handoff note identifying buyer-supplied assets, the approved facts, and the limits of the motion-graphics output.
 
 ## Exclusions
 
-No ad account access, media buying, posting, guaranteed views/conversions/ROAS, product claims not supplied and approved by the buyer, fabricated testimonials, health/financial/political claims, deepfakes, unauthorized likeness/voice cloning, copyrighted music/characters, unlimited revisions, or multi-language versions.
+No AI-generated video or imagery, voice or music generation, ad account access, media buying, posting, guaranteed views/conversions/ROAS, unsupported product claims, fabricated testimonials, unauthorized likenesses, copyrighted music/characters, legal/compliance certification, unlimited revisions, or multi-language versions.
 
-No upload to model providers unless the buyer explicitly authorizes the specific data transfer and the relevant provider terms permit it. Prefer non-sensitive text briefs and customer-approved media. A source asset with unclear rights will be excluded.
+No upload to model providers is part of this pilot. A future generative-media add-on would require a separately approved provider integration, explicit buyer data-transfer permission, current commercial-use terms, cost controls, and human review. It is not available today.
 
-## Before delivery
+## Release gate
 
-The buyer approves the script, factual product description, CTA, storyboard, and final video. The seller checks spelling, visual product fidelity, caption legibility, audio level, aspect ratio, rights record, and the final export.
+Do not publish this listing, accept an order, or promise an MP4 until PR #98's renderer is integrated, the full Python 3.11/3.12 tests pass, and a fresh sample MP4/cover is visually reviewed. PR #98 is open and unmerged; its latest renderer changes have not yet been executed by CI.
 
 ## Portfolio honesty
 
-The fictional sample in SAMPLE_CREATIVE_PACK.md is a concept/script/storyboard demonstration, not a client project or a rendered final video. Do not present it as paid work or as evidence of ad performance.
+Any fictional sample must be labelled as a concept demonstration, not a client project, paid work, or evidence of ad performance.
