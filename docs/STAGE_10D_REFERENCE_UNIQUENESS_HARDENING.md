@@ -11,12 +11,7 @@ A reference's uniqueness must be established before comparing the other fields.
 
 ## Rule after this change
 
-For a non-empty reference r, let L_r be eligible ledger rows carrying r and B_r be eligible bank rows carrying r. Automatic reference matching is permitted only when:
-
-[
-|L_r| = 1 quad 	ext{and} quad |B_r| = 1
-]
-
+For a non-empty reference r, let L_r be eligible ledger rows carrying r and B_r be eligible bank rows carrying r. Automatic reference matching is permitted only when `len(L_r) == 1 and len(B_r) == 1`.
 The single pair must then also satisfy equal currency, equal direction, amount difference within the explicit tolerance, and date difference within the configured window.
 
 If either group contains more than one eligible row, the complete reference group receives an `ambiguous_reference_match` exception. No row in that group is automatically accepted. The exception lists only source row numbers, not raw IDs or reference values.
