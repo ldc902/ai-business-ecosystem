@@ -150,6 +150,8 @@ def _usage_payload(usage: TokenUsage) -> str:
             "total_tokens": usage.total_tokens,
             "cached_input_tokens": usage.cached_input_tokens,
             "cache_write_input_tokens": usage.cache_write_input_tokens,
+            "cache_write_30m_tokens": usage.cache_write_30m_tokens,
+            "cache_write_12h_tokens": usage.cache_write_12h_tokens,
             "reasoning_output_tokens": usage.reasoning_output_tokens,
         },
         sort_keys=True,
