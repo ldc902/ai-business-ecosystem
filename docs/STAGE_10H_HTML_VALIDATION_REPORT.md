@@ -1,6 +1,6 @@
 # Stage 10H — Human-readable offline HTML validation report
 
-**Status:** implementation prepared on branch stage-10h-html-validation-report; PR and CI are pending.  
+**Status:** merged via PR #87 in commit 4502df3a80fa41b43fd860cd9503f5541f2879ba. Post-merge CI run 46122079870 passed 569 tests on Python 3.11 and 569 tests on Python 3.12. Standalone distribution run 46122079881 built artifact csv-quality-starter-0.3.0 (artifact ID 15253503483; created 28 November 2026; expires 12 December 2026). The downloaded ZIP passed integrity checks, the wheel installed in a fresh virtual environment, and an independent synthetic CLI rerun generated the expected privacy-minimized HTML and JSON reports.  
 **Package:** csv-quality-starter 0.3.0.  
 **Ecosystem starter:** 0.3.4.  
 **Scope:** local-only rendering of the existing deterministic validation result. No new validation rules, provider calls, uploads, customer files, or external actions.
