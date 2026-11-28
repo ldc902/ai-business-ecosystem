@@ -15,7 +15,7 @@ This is a supervised task queue, not spontaneous communication between consumer 
 - `GET /v1/council/jobs/{job_id}` returns status, attempts, safe error code, and the completed result. It never returns the stored input payload.
 - Both routes use the ordinary API bearer-key dependency.
 
-The queue request is screened before persistence. It accepts only objective, constraints, data scope, strict boolean provider-sharing consent, and up to ten canonical evidence-claim UUIDs. Live jobs require `data_scope=public_business_information` and `provider_sharing_consent=true`. The worker repeats validation before calling the orchestrator.
+The queue request is screened before persistence. It accepts only objective, constraints, data scope, strict boolean provider-sharing consent, and up to ten canonical evidence-claim UUIDs. Live jobs require `data_scope=public_business_information` and `provider_sharing_consent=true`. The worker repeats validation before calling the orchestrator. The queue atomically caps outstanding (pending or running) council reviews at ten; an existing idempotent replay remains valid when the queue is full.
 
 ## Execution and cost controls
 
