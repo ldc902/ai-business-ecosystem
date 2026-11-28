@@ -11,7 +11,7 @@ This is not a replacement for an accounting platform, bookkeeping service, certi
 
 ## Market signal
 
-An Upwork listing titled **Account Reconciliation Automation with Python**, observed 28 November 2026, requests bank-statement and ledger CSV/Excel imports, transaction matching by amount/date/reference, an Excel workbook with matched/exception/summary tabs, and a reusable tool/user guide. It advertised US$10–15/hour and displayed 20–50 proposals and one interview at the time indexed. This demonstrates at least one buyer request; it does not prove conversion, and competition is already significant.
+An Upwork listing titled **Account Reconciliation Automation with Python**, observed 28 November 2026, requests bank-statement and ledger CSV/Excel imports, transaction matching by amount/date/reference, an Excel workbook with matched/exception/summary tabs, and a reusable tool/user guide. It advertised US$10–15/hour and displayed 20–50 proposals and one interview at the time indexed. This demonstrates at least one buyer request; it does not prove conversion, and competition is already significant.\n\nListing: https://www.upwork.com/freelance-jobs/apply/Account-Reconciliation-Automation-with-Python_~022125968759711647689/
 
 Additional indexed Upwork listings show small fixed-price reconciliation work at US$10–45 and larger period-close work at US$400–800. These are job-posting budgets, not a reliable service-price benchmark and not evidence we can meet their accounting-professional requirements.
 
