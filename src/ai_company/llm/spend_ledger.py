@@ -732,6 +732,26 @@ class ProviderSpendLedger:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def _admin_limits(self) -> list[dict[str, Any]]:
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """
+                SELECT scope_type, scope_key, period, limit_micro_usd, updated_by, updated_at
+                FROM provider_spend_limits
+                ORDER BY
+                    CASE scope_type WHEN 'global' THEN 0 WHEN 'provider' THEN 1 ELSE 2 END,
+                    scope_key,
+                    CASE period
+                        WHEN 'per_call' THEN 0
+                        WHEN 'per_task' THEN 1
+                        WHEN 'daily' THEN 2
+                        WHEN 'monthly' THEN 3
+                        ELSE 4
+                    END
+                """
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def _admin_get_reservation(self, reservation_id: str) -> dict[str, Any] | None:
         with closing(self._connect()) as connection:
             row = connection.execute("""SELECT reservation_id,idempotency_key,task_id,provider,model,
@@ -783,6 +803,8 @@ class ProviderSpendAdmin:
         return self._ledger._admin_unresolved(limit)
     def list_rate_cards(self, limit: int=100) -> list[dict[str, Any]]:
         return self._ledger._admin_rate_cards(limit)
+    def list_limits(self) -> list[dict[str, Any]]:
+        return self._ledger._admin_limits()
     def usage_summary(self) -> dict[str,int]:
         return self._ledger._admin_usage_summary()
 
