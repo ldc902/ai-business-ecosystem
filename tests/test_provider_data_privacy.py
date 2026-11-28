@@ -162,6 +162,16 @@ def test_luhn_valid_payment_card_is_detected_but_invalid_candidate_is_not():
     assert invalid.finding_counts == {}
 
 
+def test_uuid_identifiers_do_not_trigger_luhn_card_detection():
+    # This UUID contains a digit/hyphen subsequence that passes Luhn by coincidence.
+    inspection = inspect_provider_texts(
+        ['{"claim_id":"18740620-8090-4783-8971-ff36125c540a"}']
+    )
+
+    assert inspection.allowed is True
+    assert inspection.finding_counts == {}
+
+
 def test_combined_sensitive_categories_are_reported_without_matched_values():
     value = (
         "OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwx; "
