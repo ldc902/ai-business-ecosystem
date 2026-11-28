@@ -35,19 +35,28 @@ def build_openai_development_orchestrator(
     if provider_config is None:
         raise ValueError("OpenAI provider configuration is unavailable.")
 
+    def strong_secret(value: str) -> bool:
+        return (
+            isinstance(value, str)
+            and len(value.strip()) >= 32
+            and not any(ord(char) < 32 or ord(char) == 127 for char in value)
+        )
+
     owner_admin_configured = (
-        isinstance(settings.owner_admin_api_key, str)
-        and len(settings.owner_admin_api_key) >= 32
+        strong_secret(settings.owner_admin_api_key)
+        and isinstance(settings.owner_approver_id, str)
         and bool(settings.owner_approver_id.strip())
+        and not any(
+            ord(char) < 32 or ord(char) == 127
+            for char in settings.owner_approver_id
+        )
     )
-    app_auth_configured = (
-        isinstance(settings.app_api_key, str)
-        and len(settings.app_api_key.strip()) >= 32
-    )
+    app_auth_configured = strong_secret(settings.app_api_key)
     live_control_attestations = (
         not settings.demo_mode
         and app_auth_configured
         and owner_admin_configured
+        and provider_config.configured
         and settings.live_provider_billing_limits_confirmed
         and settings.live_data_sharing_review_confirmed
     )
