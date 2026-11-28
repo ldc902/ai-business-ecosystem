@@ -395,3 +395,20 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Verification:** Every platform-support claim must be backed by automated CI or documented manual testing. Portable local components should use a Windows/macOS/Linux CI matrix and test declared language/runtime versions. Use standard formats and APIs, avoid fixed drive paths and shell-specific assumptions, and document platform limitations. Stage 12C adds this matrix for Python 3.11 and 3.12.
 
 **Guardrails:** Do not state a platform is supported merely because code appears portable. Do not add dependencies that silently require one OS without documenting the limitation and an alternative. This ADR authorizes no external service, spending, deployment, or platform-account creation.
+
+
+## ADR-051 — Complete the first-week revenue operating minimum before long-term ecosystem expansion
+
+**Decision:** Pause broad long-term product and multi-agent runtime expansion. Complete one reviewable, bounded first-revenue operation first: the short-form product-ad offer, local creative/fulfilment workflow, truthful portfolio sample, intake and rights process, QC/delivery rules, sales drafts, privacy-minimized pipeline tracker, and seller/payout readiness guide. The Workbench is internal operational software required to test and fulfil the service; this does not authorize a generic SaaS launch.
+
+**Current service boundary:** AI-assisted creative planning plus silent 9:16 image-led motion graphics from up to four buyer-supplied local still images. The optional local renderer produces a procedural vector mockup or an image-led draft MP4 and a cover PNG. It does not generate AI footage, image assets, speech or music. Generative-video integration remains disabled until an approved provider/account, commercial-use plan, source-data permission and explicit cost authorization are in place.
+
+**Reason:** The project needs the smallest deliverable that can be sold and fulfilled before investing in broad infrastructure. Building internal, narrow tools required for the first sale is justified; building an extensible platform or additional business lines before the first market test is not.
+
+**Experiment:** US$25 remains an unvalidated pilot-price hypothesis. The seven-day window is a target for testing the sales workflow, not a promise of buyer conversion, order completion, cleared funds or VND bank settlement. Use the first-week runbook and owner review checklist.
+
+**Verification:** CI must pass on Windows, macOS and Linux for Python 3.11 and 3.12. Verify that the Workbench generates the creative package, the renderer creates a real MP4 and cover PNG, local stills remain local, and the seller/fulfilment package matches the actual product capability.
+
+**Owner-only actions:** account identity/KYC, official payout details, terms, public listing, proposals/messages, contract acceptance, paid tools, data-transfer consent, spending and withdrawals require the owner's direct action or explicit action-specific approval. No revenue is claimed until platform and bank evidence support it.
+
+**Exit gate:** resume long-term ecosystem expansion only after the owner has reviewed the MVP package and the first-sale experiment has been completed or there is a documented reason to pivot.
