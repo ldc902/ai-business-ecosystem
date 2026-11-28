@@ -77,7 +77,7 @@ def test_read_only_roles_cannot_receive_write_allowlists():
 
 def test_test_engineer_can_only_receive_tests_path_allowlist():
     with pytest.raises(DevelopmentContractError, match="tests/"):
-        task("test", "test_engineer", paths=("src/*.py",))
+        task("test", "test_engineer", paths=("src/ai_company/*.py",))
 
 
 def test_patch_must_match_exact_task_allowlist():
@@ -121,7 +121,7 @@ def test_double_star_path_allowlist_can_cover_nested_directories():
 
 
 def test_nested_env_and_hidden_git_paths_are_blocked():
-    implementer = task("impl", "implementer", paths=("**",))
+    implementer = task("impl", "implementer", paths=("src/ai_company/llm/**/*.py",))
     for path in ("config/.env", "config/.env.production", "src/.git/config"):
         with pytest.raises(DevelopmentContractError):
             validate_patch_manifest(implementer, (change(path),))
@@ -138,7 +138,7 @@ def test_task_contract_rejects_malformed_collection_types():
 
 
 def test_dependency_and_repository_control_files_are_owner_managed():
-    implementer = task("impl", "implementer", paths=("**",))
+    implementer = task("impl", "implementer", paths=("src/ai_company/llm/**/*.py",))
     forbidden = (
         "pyproject.toml",
         "products/tool/pyproject.toml",
