@@ -1,15 +1,52 @@
-# Draft listing — CSV Schema Guard
+# Draft listing — CSV Schema Guard local setup
 
-**Title:** CSV Schema Guard — Catch breaking changes in recurring CSV exports
+**Status:** draft only. Not published, not sold, and not buyer-validated.
 
-**One-line promise:** Compare every new export with a known-good baseline before it breaks your reports or imports.
+## Fixed-scope first-week pilot
 
-**For:** Freelancers, analysts, operations teams, and small businesses receiving recurring CSV exports from vendors, marketplaces, CRMs, or finance systems.
+**Title:** Set Up a Local CSV Export Change Guard
 
-**Includes:** A local Python CLI, schema baseline creation, drift comparison, JSON reports, exit codes for automation, sample files, and setup documentation.
+**One-line promise:** Schedule a local check that compares one recurring CSV export with a known-good baseline and produces a private drift report when its structure or basic quality changes.
 
-**Price experiment:** US$12 one-time (unvalidated hypothesis, not a market-established price).
+**For:** Small operations teams, analysts, and freelancers who receive the same CSV export repeatedly from a vendor, marketplace, CRM, or internal system and need an early warning before an import/report breaks.
 
-**Required disclosure:** Python 3.11+; local command-line tool; UTF-8/UTF-8-BOM CSV only; size/row/column limits apply; schema inference is heuristic; no GUI or hosted dashboard; drift alerts require human review.
+**Includes:**
+- CSV Schema Guard CLI 0.1.0 (Python 3.11+, standard library only).
+- One baseline created from a buyer-approved known-good export.
+- One local daily or weekly check configured through the buyer's Windows Task Scheduler or cron.
+- A private JSON report directory and a synthetic drift test.
+- One short handoff guide and one clarification/revision round.
+- Windows PowerShell and POSIX shell runner scripts.
 
-**Do not claim:** zero false positives, complete data correctness, accounting compliance, or automatic repair of upstream systems.
+**First-pilot price hypothesis:** US$39 fixed price for one CSV, one local machine, one scheduled check, and one handoff. This is unvalidated; not a market-established price or revenue prediction.
+
+## What it detects
+
+Added/removed columns, reordered columns, likely type changes, increased missing-value ratios, material row-count shifts, delimiter changes, and malformed row widths. The report contains structure and aggregate measures only, not cell values.
+
+## Important limits
+
+- Local-only; no file upload, hosted dashboard, external API, or model-provider calls.
+- UTF-8/UTF-8-BOM CSV only; 25 MiB, 250,000 data-row, and 500-column limits.
+- Python 3.11+ required.
+- Type inference is heuristic; unusual dates/numbers may be classified as text or mixed.
+- A drift report is a review signal, not proof of data corruption or business impact.
+- No automatic correction, email/Slack/webhook alert, source-system integration, or new-file discovery.
+- The input path must resolve to the latest export; if filenames rotate, the buyer configures their own safe copy step.
+- No sensitive personal, health, payroll, financial, identity, credential, or confidential customer data in this initial pilot.
+
+## Acceptance
+
+The baseline is approved by the buyer; a scheduled run creates a new non-overwriting report; the synthetic drift fixture returns exit code 1; an unchanged fixture returns 0; invalid input/configuration returns 2; the original source remains unchanged.
+
+## Buyer prerequisites
+
+The buyer must have an eligible local machine, Python 3.11+, a stable export path or customer-controlled latest-file copy, permission to schedule a local command, and an approved known-good export. The buyer retains the source data and manifests.
+
+## Unsent proposal
+
+See UPWORK_PROPOSAL_DRAFT.md. Edit all identity/experience claims and submit only from the real seller's authorized account after the seller reviews the current buyer requirement and platform terms.
+
+## Do not claim
+
+Zero false positives, complete data correctness, compliance certification, accounting accuracy, automatic repairs, or guaranteed revenue. A public listing, buyer, paid order, or payout does not exist until independently verified.
