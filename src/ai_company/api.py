@@ -36,7 +36,6 @@ from .llm.spend_ledger import (
     ProviderSpendAdmin,
     ProviderSpendError,
     ProviderSpendLedger,
-    RateCardUnavailable,
 )
 from .storage import Store
 from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
