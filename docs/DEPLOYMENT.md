@@ -35,6 +35,20 @@ When enabled, the worker starts with the API, shuts down through the API lifespa
 
 The default SQLite path is `./data/ai_company.sqlite3`, which resolves under `/app/data` in the included Dockerfile. A container filesystem is not a durable database. If task history must survive restarts, attach a Railway Volume at `/app/data` and set `DATABASE_PATH=/app/data/ai_company.sqlite3`. Do not scale this SQLite service to multiple replicas. For multi-user or horizontally scaled use, migrate to managed PostgreSQL and a durable job queue before adding replicas.
 
+## Live-mode activation gate
+
+Setting `DEMO_MODE=false` now fails API and standalone-worker startup unless all of these checks pass:
+
+- `APP_API_KEY` contains at least 32 non-control characters. Live mode requires this even in development, so a live endpoint cannot accidentally become unauthenticated.
+- The four required role routes (`research`, `strategy`, `critic`, `executive`) each have an API key and model ID.
+- At least two distinct provider routes are configured. This confirms route diversity only; it does not independently verify model lineage.
+- `LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED=true` is set after the operator configures and checks spending limits/alerts directly in each provider account.
+- `LIVE_DATA_SHARING_REVIEW_CONFIRMED=true` is set after the operator reviews provider data handling, retention terms, applicable agreements and the intended data scope.
+
+The last two values are explicit operator attestations. The application cannot query or independently verify provider-account budgets, legal agreements, data retention settings, or the human quality of that review. Runtime status reports them as `operator_attested_not_independently_verified`; never treat them as proof of compliance.
+
+Both flags default to `false`. Keep them false and leave `DEMO_MODE=true` unless the checks have actually been completed. After configuration, use authenticated `GET /v1/runtime/status` to inspect `live_mode_readiness` and confirm that all required provider routes are present. Credential presence is not a connectivity test; test connectivity only in a separate, tightly capped validation step. Provider calls can incur charges.
+
 ## Activate paid model providers
 
 Only after the demo deployment and API key have been verified:
@@ -42,8 +56,8 @@ Only after the demo deployment and API key have been verified:
 1. Create provider credentials in each provider's official console.
 2. Set each provider key and exact model ID as secret/service variables.
 3. Check provider-side billing limits and alerts. Application token limits are not account-level spending limits.
-4. Set `DEMO_MODE=false` and redeploy.
-5. Run a small controlled request and verify provider/model/token metadata in the task result and audit log.
+4. Complete the [Live-mode activation gate](#live-mode-activation-gate), set both operator attestation flags to `true`, and confirm that authenticated `GET /v1/runtime/status` reports `live_mode_readiness.ready=true`.
+5. Only then set `DEMO_MODE=false` and redeploy. Run one small controlled request within provider-side spend caps and verify provider/model/token metadata in the task result and audit log.
 
 ## Release gates
 
