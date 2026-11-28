@@ -79,10 +79,8 @@ def _validate_path_pattern(pattern: str) -> None:
         raise DevelopmentContractError("Path patterns cannot contain traversal segments.")
     if not parts[0] or any(char in parts[0] for char in "*?"):
         raise DevelopmentContractError("Path patterns must start with a literal directory.")
-    if len(parts) < 2 or (not any(char in part for part in parts[1:])):
-        # An exact path can be a single literal filename only under a known directory.
-        if len(parts) == 1:
-            raise DevelopmentContractError("A write scope must be anchored below a repository directory.")
+    if len(parts) < 2:
+        raise DevelopmentContractError("A write scope must be anchored below a repository directory.")
     wildcard_positions = [i for i, part in enumerate(parts) if "*" in part or "?" in part]
     if wildcard_positions and min(wildcard_positions) < 2:
         raise DevelopmentContractError("Wildcard scopes must include at least two literal path segments.")
