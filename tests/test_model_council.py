@@ -748,7 +748,7 @@ def test_selected_evidence_context_uses_real_prompt_line_breaks():
     from ai_company.evidence_context import EvidenceContext
 
     context = EvidenceContext(
-        prompt_block="BEGIN UNTRUSTED EVIDENCE DATA\\n{}\\nEND UNTRUSTED EVIDENCE DATA",
+        prompt_block="BEGIN UNTRUSTED EVIDENCE DATA\n{}\nEND UNTRUSTED EVIDENCE DATA",
         summary={},
         allowed_citations=frozenset(),
         citation_metadata={},
@@ -756,15 +756,15 @@ def test_selected_evidence_context_uses_real_prompt_line_breaks():
 
     prompt = BusinessOrchestrator._attach_evidence_context("Research task", context)
     assert prompt == (
-        "Research task\\n\\n"
-        "BEGIN UNTRUSTED EVIDENCE DATA\\n{}\\nEND UNTRUSTED EVIDENCE DATA"
+        "Research task\n\n"
+        "BEGIN UNTRUSTED EVIDENCE DATA\n{}\nEND UNTRUSTED EVIDENCE DATA"
     )
-    assert r"\\n\\n" not in prompt
+    assert r"\n\n" not in prompt
 
     no_context_prompt = BusinessOrchestrator._attach_evidence_context(
         "Research task", None
     )
     assert no_context_prompt == (
-        "Research task\\n\\n"
+        "Research task\n\n"
         "No claim-ledger evidence context was selected. Set evidence_citations to []."
     )
