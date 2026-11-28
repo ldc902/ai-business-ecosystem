@@ -10,7 +10,20 @@ from ai_company.llm.contracts import (
     ProviderError,
     TokenUsage,
 )
-from ai_company.llm.data_sharing import DataSharePermit, payload_fingerprint
+from ai_company.llm.data_sharing import (
+    ProviderDataSharingAdmin,
+    ProviderDataSharingExecutor,
+    ProviderDataSharingLedger,
+    DataSharePermit,
+    payload_fingerprint,
+)
+from ai_company.llm.spend_ledger import (
+    ProviderSpendAdmin,
+    ProviderSpendExecutor,
+    ProviderSpendLedger,
+    SpendReservationConflict,
+)
+from datetime import datetime, timedelta, timezone
 from ai_company.llm.spend import SpendGuardedProvider, SpendReservation
 
 
@@ -297,3 +310,88 @@ def test_task_id_is_required_and_validated_before_reservation():
         )
     assert provider.calls == 0
     assert spend_gate.reservations == []
+
+
+def test_real_sqlite_ledgers_block_replaying_a_completed_logical_task(tmp_path):
+    now = datetime(2026, 11, 29, 1, 0, tzinfo=timezone.utc)
+    spend_ledger = ProviderSpendLedger(str(tmp_path / "spend.sqlite3"))
+    spend_admin = ProviderSpendAdmin(spend_ledger)
+    spend_executor = ProviderSpendExecutor(spend_ledger)
+    data_ledger = ProviderDataSharingLedger(str(tmp_path / "data-share.sqlite3"))
+    data_admin = ProviderDataSharingAdmin(data_ledger)
+    data_executor = ProviderDataSharingExecutor(data_ledger)
+    request_payload = GenerationRequest("bounded system prompt", "exact approved work", 128)
+    provider = FakeProvider()
+    guarded = SpendGuardedProvider(provider, spend_executor, data_executor)
+
+    spend_admin.add_rate_card(
+        provider="openai",
+        model="test-model",
+        version=1,
+        input_micro_usd_per_million=1000000,
+        cached_input_micro_usd_per_million=100000,
+        output_micro_usd_per_million=2000000,
+        pricing_source_url="https://openai.com/api/pricing/",
+        pricing_review_reference="owner-pricing-review-guard-001",
+        pricing_reviewed_by="configured-owner",
+        valid_from=now - timedelta(minutes=1),
+        expires_at=now + timedelta(days=7),
+        created_by="configured-owner",
+        now=now,
+    )
+    logical_task_id = "task_real_replay_guard"
+    for scope_type, scope_key, period in (
+        ("global", "global", "per_call"),
+        ("global", "global", "daily"),
+        ("global", "global", "monthly"),
+        ("provider", "openai", "daily"),
+        ("provider", "openai", "monthly"),
+        ("task", logical_task_id, "per_task"),
+    ):
+        spend_admin.set_limit(
+            scope_type=scope_type,
+            scope_key=scope_key,
+            period=period,
+            limit_micro_usd=100000,
+            configured_by="configured-owner",
+            now=now,
+        )
+    digest, byte_count = payload_fingerprint(
+        request_payload.system_prompt,
+        request_payload.user_prompt,
+    )
+    data_admin.create_grant(
+        task_id=logical_task_id,
+        provider="openai",
+        model="test-model",
+        payload_sha256=digest,
+        max_payload_bytes=byte_count,
+        expires_at=now + timedelta(days=1),
+        max_uses=2,
+        approved_by="configured-owner",
+        approval_reference="owner-data-review-guard-001",
+        now=now,
+    )
+
+    first = asyncio.run(
+        guarded.generate(
+            request_payload,
+            task_id=logical_task_id,
+            idempotency_key="real-replay:1",
+        )
+    )
+    assert first.text == "ok"
+    assert provider.calls == 1
+    assert spend_admin.usage_summary()["committed_micro_usd"] > 0
+
+    with pytest.raises(SpendReservationConflict, match="logical task already"):
+        asyncio.run(
+            guarded.generate(
+                request_payload,
+                task_id=logical_task_id,
+                idempotency_key="real-replay:2",
+            )
+        )
+
+    assert provider.calls == 1
+    assert spend_admin.usage_summary()["unresolved_count"] == 0
