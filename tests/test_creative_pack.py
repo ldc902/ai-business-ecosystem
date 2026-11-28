@@ -51,7 +51,8 @@ def test_builds_cross_platform_text_pack_without_media_or_provider_calls(tmp_pat
     assert result["external_cost"] == 0
     assert set(result["files"]) == {
         "README.md", "captions.srt", "creative_pack.json", "generation_prompts.md",
-        "quality_checklist.md", "rights_manifest.csv", "script.md", "storyboard.csv",
+        "caption_copy.md", "cover_frame.md", "quality_checklist.md", "rights_manifest.csv",
+        "script.md", "storyboard.csv",
     }
     pack = json.loads((out / "creative_pack.json").read_text(encoding="utf-8"))
     assert len(pack["hook_options"]) == 2
