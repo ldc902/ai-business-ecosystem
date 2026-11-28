@@ -270,13 +270,10 @@ def test_rate_card_requires_provider_official_pricing_domain_and_review_referenc
         "https://openai.com/api/pricing/#section",
     ):
         with pytest.raises(ValueError):
-            admin.add_rate_card(**base, pricing_source_url=url)
+            admin.add_rate_card(**{**base, "pricing_source_url": url})
 
     with pytest.raises(ValueError, match="review_reference"):
-        admin.add_rate_card(
-            **{**base, "pricing_review_reference": "bad"},
-            pricing_source_url="https://openai.com/api/pricing/",
-        )
+        admin.add_rate_card(**{**base, "pricing_review_reference": "bad"})
     assert admin.usage_summary()["unresolved_count"] == 0
 
 
