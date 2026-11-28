@@ -10,9 +10,11 @@ from ai_company.creative_motion_mockup import (
     MotionMockupError,
     _fit_font_to_width,
     _load_local_images,
+    _load_pack,
     _publish_artifacts,
     _scene_copy,
     _scene_image_index,
+    _verify_video_output,
     render_mockup,
 )
 
@@ -348,3 +350,216 @@ def test_font_is_reduced_until_long_supported_copy_fits_safe_width() -> None:
     text = "Discover the everyday collection today"
     fitted = _fit_font_to_width(draw, text, ImageFont.load_default(size=68), 360 * 0.84)
     assert draw.textlength(text, font=fitted) <= 360 * 0.84
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "fps"),
+    [
+        (360.0, 640, 12),
+        (360, 640.0, 12),
+        (360, 640, 12.0),
+        (True, 640, 12),
+        (360, False, 12),
+        (360, 640, True),
+        ("360", 640, 12),
+    ],
+)
+def test_renderer_rejects_non_integer_public_arguments_before_filesystem_side_effects(
+    tmp_path: Path,
+    width: object,
+    height: object,
+    fps: object,
+) -> None:
+    output_dir = tmp_path / "must-not-be-created"
+    with pytest.raises(MotionMockupError, match="must be an integer"):
+        render_mockup(
+            tmp_path / "missing-pack.json",
+            output_dir / "result.mp4",
+            width=width,  # type: ignore[arg-type]
+            height=height,  # type: ignore[arg-type]
+            fps=fps,  # type: ignore[arg-type]
+        )
+    assert not output_dir.exists()
+
+
+def test_video_verification_rejects_exactly_one_missing_frame() -> None:
+    expected_frames = 10 * 24
+    with pytest.raises(MotionMockupError, match="duration/frame verification"):
+        _verify_video_output(
+            expected_frames - 1,
+            10 - (1 / 24),
+            expected_frames,
+            10,
+            24,
+        )
+
+
+def test_video_verification_rejects_extra_encoded_frame() -> None:
+    expected_frames = 10 * 24
+    with pytest.raises(MotionMockupError, match="duration/frame verification"):
+        _verify_video_output(expected_frames + 1, 10, expected_frames, 10, 24)
+
+
+def _write_minimal_pack_for_renderer(tmp_path: Path) -> Path:
+    brief = {
+        "format": "ai-creative-brief/v1",
+        "project_id": "pack-validation-test",
+        "brand_name": "North Shore",
+        "product_name": "Travel Mug",
+        "product_facts": ["Made for daily use"],
+        "facts_approved": True,
+        "audience": "Commuters",
+        "cta": "Explore the collection",
+        "cta_approved": True,
+        "duration_seconds": 10,
+        "aspect_ratio": "9:16",
+        "assets": [],
+    }
+    brief_path = tmp_path / "brief.json"
+    brief_path.write_text(json.dumps(brief), encoding="utf-8")
+    pack_dir = tmp_path / "pack"
+    build_pack(brief_path, pack_dir)
+    return pack_dir / "creative_pack.json"
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("product_name", 123, "product_name"),
+        ("brand_name", None, "brand_name"),
+        ("cta", ["not", "text"], "cta"),
+        ("product_facts", "a single string", "product_facts"),
+        ("product_facts", [None], "product_facts"),
+    ],
+)
+def test_pack_loader_rejects_malformed_renderer_fields(
+    tmp_path: Path,
+    field: str,
+    value: object,
+    message: str,
+) -> None:
+    pack_path = _write_minimal_pack_for_renderer(tmp_path)
+    payload = json.loads(pack_path.read_text(encoding="utf-8"))
+    payload["brief"][field] = value
+    pack_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(MotionMockupError, match=message):
+        _load_pack(pack_path)
+
+
+@pytest.mark.parametrize(
+    "assets",
+    [
+        [None],
+        [{"asset_id": "asset-1"}],
+        [{"asset_id": "asset-1", "file_name": 42}],
+        [{"asset_id": "asset-1", "file_name": "../escape.png"}],
+        [{"asset_id": "asset-1", "file_name": "bad.svg"}],
+    ],
+)
+def test_pack_loader_rejects_malformed_asset_rows(tmp_path: Path, assets: list[object]) -> None:
+    pack_path = _write_minimal_pack_for_renderer(tmp_path)
+    payload = json.loads(pack_path.read_text(encoding="utf-8"))
+    payload["brief"]["assets"] = assets
+    pack_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(MotionMockupError, match="asset"):
+        _load_pack(pack_path)
+
+
+def test_metadata_only_asset_with_empty_filename_is_allowed(tmp_path: Path) -> None:
+    pack_path = _write_minimal_pack_for_renderer(tmp_path)
+    payload = json.loads(pack_path.read_text(encoding="utf-8"))
+    payload["brief"]["assets"] = [{"asset_id": "metadata-only", "file_name": ""}]
+    pack_path.write_text(json.dumps(payload), encoding="utf-8")
+    assert _load_pack(pack_path)["assets"][0]["file_name"] == ""
+    assert _load_local_images(_load_pack(pack_path), None, 360, 640) == []
+
+
+def test_local_image_loader_rejects_non_object_asset_rows() -> None:
+    with pytest.raises(MotionMockupError, match="asset 1 must be an object"):
+        _load_local_images({"assets": [None]}, None, 360, 640)
+
+
+def test_local_image_loader_rejects_mismatched_decoded_format(tmp_path: Path) -> None:
+    from PIL import Image
+
+    assets_dir = tmp_path / "assets"
+    assets_dir.mkdir()
+    Image.new("RGB", (20, 20), (20, 40, 60)).save(assets_dir / "actual.jpg", format="JPEG")
+    (assets_dir / "mismatch.png").write_bytes((assets_dir / "actual.jpg").read_bytes())
+    with pytest.raises(MotionMockupError, match="does not match"):
+        _load_local_images({"assets": [{"file_name": "mismatch.png"}]}, assets_dir, 360, 640)
+
+
+def test_local_image_loader_rejects_oversized_image_before_decode(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from PIL import Image
+    import ai_company.creative_motion_mockup as renderer
+
+    assets_dir = tmp_path / "assets"
+    assets_dir.mkdir()
+    Image.new("RGB", (10, 10), (20, 40, 60)).save(assets_dir / "large.png")
+    monkeypatch.setattr(renderer, "MAX_LOCAL_IMAGE_PIXELS", 99)
+
+    def fail_if_decoded(self, *args, **kwargs):
+        raise AssertionError("oversized image was decoded before the pixel cap check")
+
+    monkeypatch.setattr(Image.Image, "load", fail_if_decoded)
+    with pytest.raises(MotionMockupError, match="pixel limit"):
+        _load_local_images({"assets": [{"file_name": "large.png"}]}, assets_dir, 360, 640)
+
+
+def test_local_image_loader_accepts_image_exactly_at_pixel_cap(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from PIL import Image
+    import ai_company.creative_motion_mockup as renderer
+
+    assets_dir = tmp_path / "assets"
+    assets_dir.mkdir()
+    Image.new("RGB", (10, 10), (20, 40, 60)).save(assets_dir / "exact.png")
+    monkeypatch.setattr(renderer, "MAX_LOCAL_IMAGE_PIXELS", 100)
+    loaded = _load_local_images({"assets": [{"file_name": "exact.png"}]}, assets_dir, 360, 640)
+    assert len(loaded) == 1
+    assert loaded[0].size == (360, 640)
+
+
+def test_local_image_loader_rejects_animated_webp(tmp_path: Path) -> None:
+    from PIL import Image, features
+
+    if not features.check("webp_anim"):
+        pytest.skip("Pillow was built without animated WebP support")
+    assets_dir = tmp_path / "assets"
+    assets_dir.mkdir()
+    first = Image.new("RGB", (20, 20), (20, 40, 60))
+    second = Image.new("RGB", (20, 20), (60, 40, 20))
+    try:
+        first.save(
+            assets_dir / "animated.webp",
+            format="WEBP",
+            save_all=True,
+            append_images=[second],
+            duration=100,
+            loop=0,
+        )
+    except OSError:
+        pytest.skip("Pillow could not encode an animated WebP fixture")
+    with pytest.raises(MotionMockupError, match="single-frame still"):
+        _load_local_images(
+            {"assets": [{"file_name": "animated.webp"}]},
+            assets_dir,
+            360,
+            640,
+        )
+
+
+def test_font_fit_fails_when_text_cannot_fit_at_minimum_size() -> None:
+    from PIL import Image, ImageDraw, ImageFont
+
+    canvas = Image.new("RGB", (360, 640))
+    draw = ImageDraw.Draw(canvas)
+    with pytest.raises(MotionMockupError, match="minimum readable font size"):
+        _fit_font_to_width(draw, "Very long product text " * 100, ImageFont.load_default(size=12), 100)
+
