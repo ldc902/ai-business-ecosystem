@@ -6,7 +6,32 @@ from pathlib import Path
 import pytest
 
 from ai_company.creative_pack import build_pack
-from ai_company.creative_motion_mockup import MotionMockupError, render_mockup
+from ai_company.creative_motion_mockup import (
+    MotionMockupError,
+    _scene_copy,
+    _scene_image_index,
+    render_mockup,
+)
+
+
+def test_four_local_stills_are_used_across_four_scenes() -> None:
+    assert [_scene_image_index(scene, 4) for scene in range(4)] == [0, 1, 2, 3]
+    assert [_scene_image_index(scene, 2) for scene in range(4)] == [0, 1, 1, 1]
+    assert [_scene_image_index(scene, 1) for scene in range(4)] == [0, 0, 0, 0]
+
+
+def test_scene_copy_uses_brief_content_not_fictional_cold_brew_copy() -> None:
+    brief = {
+        "brand_name": "Grounded",
+        "product_name": "Cork Yoga Mat",
+        "product_facts": ["Natural cork surface", "Non-slip base"],
+    }
+
+    all_copy = " ".join(part for scene in range(4) for part in _scene_copy(brief, scene))
+    assert "Cork Yoga Mat" in all_copy
+    assert "Natural cork surface" in all_copy
+    assert "coffee" not in all_copy.lower()
+    assert "cold brew" not in all_copy.lower()
 
 
 def test_renders_labelled_mp4_motion_graphics_mockup(tmp_path: Path) -> None:
