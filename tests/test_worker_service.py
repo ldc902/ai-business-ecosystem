@@ -291,4 +291,4 @@ def test_worker_service_cli_once_mode_materializes_internal_work_without_network
     assert exit_code == 0
     output = capsys.readouterr().out
     assert '"event": "worker_service_once_finished"' in output
-    assert '"registered_task_types": ["fetch_public_source", "system_health_report"]' in output
+    assert '"registered_task_types": ["business_opportunity_review", "fetch_public_source", "system_health_report"]' in output
