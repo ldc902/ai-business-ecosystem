@@ -1,6 +1,7 @@
 from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import sqlite3
 import threading
 import pytest
 from ai_company.llm.contracts import TokenUsage
@@ -430,3 +431,62 @@ def test_reservation_uses_highest_cache_write_rate_for_every_input_token(tmp_pat
     input_ceiling = prompt_bytes + 256
     expected = (input_ceiling * 2500000 + 128 * 2000000 + 999999) // 1000000
     assert held.max_cost_micro_usd == expected
+
+
+def test_legacy_rate_cards_are_migrated_and_revoked_until_owner_rereview(tmp_path):
+    database_path = tmp_path / "legacy-provider-spend.sqlite3"
+    with sqlite3.connect(database_path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE provider_rate_cards (
+                rate_card_id TEXT PRIMARY KEY,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                input_micro_usd_per_million INTEGER NOT NULL,
+                cached_input_micro_usd_per_million INTEGER NOT NULL,
+                output_micro_usd_per_million INTEGER NOT NULL,
+                currency TEXT NOT NULL,
+                valid_from TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                created_by TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                revoked_at TEXT,
+                UNIQUE(provider, model, version)
+            );
+            INSERT INTO provider_rate_cards VALUES (
+                'legacy-card-001',
+                'openai',
+                'old-model',
+                1,
+                1000000,
+                100000,
+                2000000,
+                'USD',
+                '2026-11-28T00:00:00+00:00',
+                '2026-12-28T00:00:00+00:00',
+                'legacy-owner',
+                '2026-11-28T00:00:00+00:00',
+                NULL
+            );
+            """
+        )
+
+    ledger = ProviderSpendLedger(str(database_path))
+    admin = ProviderSpendAdmin(ledger)
+    cards = admin.list_rate_cards()
+    assert len(cards) == 1
+    migrated = cards[0]
+    assert migrated["pricing_source_url"] == ""
+    assert migrated["pricing_review_reference"] == ""
+    assert migrated["cache_write_micro_usd_per_million"] == 1
+    assert migrated["cache_write_30m_micro_usd_per_million"] == 1
+    assert migrated["cache_write_12h_micro_usd_per_million"] == 1
+    assert migrated["revoked_at"] is not None
+
+    with ledger._connect() as connection:
+        event = connection.execute(
+            "SELECT event_type, details_json FROM provider_spend_events ORDER BY event_id DESC LIMIT 1"
+        ).fetchone()
+    assert event["event_type"] == "rate_card_revoked_schema_upgrade"
+    assert "cache_write_ttl_pricing_schema_changed" in event["details_json"]
