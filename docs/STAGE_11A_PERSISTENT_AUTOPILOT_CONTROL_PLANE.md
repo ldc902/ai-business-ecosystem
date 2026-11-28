@@ -16,6 +16,7 @@ Reduce routine owner prompting by giving the application a durable, bounded dail
 - Owner-only endpoints use the separate `OWNER_ADMIN_API_KEY` boundary:
   - `GET /v1/owner/autonomy/status`
   - `GET /v1/owner/autonomy/cycles`
+  - `GET /v1/owner/autonomy/events` (append-only pause/resume history)
   - `POST /v1/owner/autonomy/pause`
   - `POST /v1/owner/autonomy/resume`
 - The ordinary authenticated `/v1/runtime/status` response includes aggregate autopilot status. The private console displays the state and the most recent cycle.
@@ -23,7 +24,7 @@ Reduce routine owner prompting by giving the application a durable, bounded dail
 ## Safety model
 
 - The autopilot defaults to enabled only within the worker's existing allowlisted internal task boundary. The worker itself remains opt-in through the existing runtime configuration.
-- Pause is durable across process restarts. Pause/resume is protected by the separate owner-admin authentication dependency; worker handlers do not receive owner approval credentials.
+- Pause is durable across process restarts. Pause/resume events are append-only and attributable to the configured owner. Pause also prevents the cycle handler from loading evidence/claim metadata. Pause/resume is protected by the separate owner-admin authentication dependency; worker handlers do not receive owner approval credentials.
 - Repeated execution for the same UTC date returns the existing cycle record. A queue retry or duplicate process poll cannot create a second cycle for that date.
 - All model-provider calls remain at zero for this cycle. Demo mode and live-mode readiness checks are unchanged.
 - Public-source snapshots remain labelled untrusted. A source-supported claim is not treated as truth-verified. Disputed, stale and unsubstantiated claims trigger human-review recommendations.
