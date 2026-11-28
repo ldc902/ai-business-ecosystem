@@ -1,7 +1,7 @@
 # Stage 10E — CSV quality distribution and first-sale experiment
 
 **Research checked:** 28 November 2026  
-**Implementation:** standalone package and private build workflow prepared on branch `stage-10e-csv-quality-distribution-offer`; PR and CI pending.  
+**Implementation:** merged via PR #84 in commit `305c0a6ce0349cb4fea742685de54d01b3f02b96`. PR CI run `46119693556` passed 547 tests on Python 3.11 and 547 on Python 3.12; standalone build and smoke run `46119693602` passed. The post-merge private artifact upload is being verified separately.  
 **Commercial status:** no seller account, public listing, proposal, customer contact, paid order, or revenue is claimed.
 
 ## Decision
