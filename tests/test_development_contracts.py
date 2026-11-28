@@ -39,7 +39,7 @@ def test_task_graph_builds_deterministic_parallel_layers():
         task(
             "tests",
             "test_engineer",
-            paths=("tests/test_*.py",),
+            paths=("tests/test_development_contracts.py",),
             dependencies=("architecture",),
         ),
         task(
@@ -72,7 +72,7 @@ def test_task_graph_rejects_cycles_and_missing_dependencies():
 
 def test_read_only_roles_cannot_receive_write_allowlists():
     with pytest.raises(DevelopmentContractError, match="Read-only"):
-        task("review", "reviewer", paths=("src/*.py",))
+        task("review", "reviewer", paths=("src/ai_company/*.py",))
 
 
 def test_test_engineer_can_only_receive_tests_path_allowlist():
@@ -88,7 +88,7 @@ def test_patch_must_match_exact_task_allowlist():
 
 
 def test_patch_cannot_modify_secrets_workflows_or_escape_repository():
-    implementer = task("impl", "implementer", paths=("**",))
+    implementer = task("impl", "implementer", paths=("src/ai_company/llm/**/*.py",))
     forbidden = (
         ".env",
         ".env.production",
@@ -156,7 +156,7 @@ def test_task_plan_and_patch_manifest_have_hard_size_limits():
     with pytest.raises(DevelopmentContractError, match="at most 100 tasks"):
         topological_layers(tuple(task(f"task_{i}", "architect") for i in range(101)))
 
-    implementer = task("impl", "implementer", paths=("src/**/*.py",))
+    implementer = task("impl", "implementer", paths=("src/ai_company/development/**/*.py",))
     changes = tuple(
         ProposedFileChange(
             path=f"src/module_{i}.py",
@@ -168,3 +168,29 @@ def test_task_plan_and_patch_manifest_have_hard_size_limits():
     )
     with pytest.raises(DevelopmentContractError, match="5 MB"):
         validate_patch_manifest(implementer, changes)
+
+
+
+def test_repository_wide_and_top_level_recursive_write_scopes_are_rejected():
+    for pattern in ("**", "src/**", "tests/**", "src/**/*.py"):
+        with pytest.raises(DevelopmentContractError):
+            task("broad", "implementer", paths=(pattern,))
+
+
+def test_control_plane_and_security_regression_files_are_owner_managed():
+    implementer = task(
+        "impl",
+        "implementer",
+        paths=("src/ai_company/**/*.py",),
+    )
+    for path in (
+        "src/ai_company/config.py",
+        "src/ai_company/providers.py",
+        "src/ai_company/approvals.py",
+        "src/ai_company/privacy.py",
+        "src/ai_company/worker.py",
+        "tests/test_config_security.py",
+        "tests/test_provider_data_privacy.py",
+    ):
+        with pytest.raises(DevelopmentContractError):
+            validate_patch_manifest(implementer, (change(path),))
