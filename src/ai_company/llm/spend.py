@@ -15,6 +15,7 @@ from .contracts import (
 
 
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_TASK_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,7 @@ class SpendReservation:
     reservation_id: str
     provider: str
     model: str
+    task_id: str
     idempotency_key: str
     max_cost_micro_usd: int
 
@@ -39,6 +41,8 @@ class SpendReservation:
             or not self.model.strip()
         ):
             raise ValueError("provider and model must be non-empty strings")
+        if not isinstance(self.task_id, str) or not _TASK_ID.fullmatch(self.task_id):
+            raise ValueError("task_id must be a safe lowercase task identifier")
         if not isinstance(self.idempotency_key, str) or not _IDEMPOTENCY_KEY.fullmatch(
             self.idempotency_key
         ):
@@ -57,6 +61,7 @@ class ProviderSpendGate(Protocol):
         provider: str,
         model: str,
         request: GenerationRequest,
+        task_id: str,
         idempotency_key: str,
     ) -> SpendReservation:
         """Atomically reserve a hard upper bound before sending a billable request."""
@@ -73,6 +78,7 @@ class DenyAllProviderSpendGate:
         provider: str,
         model: str,
         request: GenerationRequest,
+        task_id: str,
         idempotency_key: str,
     ) -> SpendReservation:
         raise ProviderError(provider, "paid_usage_not_authorized")
@@ -100,8 +106,11 @@ class SpendGuardedProvider:
         self,
         request: GenerationRequest,
         *,
+        task_id: str,
         idempotency_key: str,
     ) -> GenerationResponse:
+        if not isinstance(task_id, str) or not _TASK_ID.fullmatch(task_id):
+            raise ValueError("task_id must be a safe lowercase task identifier")
         if not isinstance(idempotency_key, str) or not _IDEMPOTENCY_KEY.fullmatch(
             idempotency_key
         ):
@@ -116,12 +125,14 @@ class SpendGuardedProvider:
             provider_name,
             configured_model,
             request,
+            task_id,
             idempotency_key,
         )
         if (
             not isinstance(reservation, SpendReservation)
             or reservation.provider != provider_name
             or reservation.model != configured_model
+            or reservation.task_id != task_id
             or reservation.idempotency_key != idempotency_key
         ):
             raise ProviderError(provider_name, "invalid_spend_reservation")
@@ -129,15 +140,13 @@ class SpendGuardedProvider:
         try:
             response = await self._provider.generate(request)
         except asyncio.CancelledError:
-            # Do not release: cancellation does not prove the provider did not bill.
+            # Cancellation does not prove the provider did not process or bill the request.
             raise
         except ProviderError:
             raise
         except Exception as exc:
             raise ProviderError(
-                provider_name,
-                "request_failed",
-                error_type=type(exc).__name__,
+                provider_name, "request_failed", error_type=type(exc).__name__
             ) from None
 
         if response.provider != reservation.provider or response.model != reservation.model:
