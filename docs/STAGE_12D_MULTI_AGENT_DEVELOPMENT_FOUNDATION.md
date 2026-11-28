@@ -16,7 +16,7 @@ Introduce a separate software-development-agent foundation without changing the 
 - A spend-guard wrapper whose default policy denies paid calls before contacting the provider.
 - A persistent SQLite spend ledger prototype with exact provider/model rate cards, owner-reviewed official pricing references, atomic USD micro-unit reservations, per-call/task/provider/global limits, usage settlement and overage accounting.
 - An exact-payload data-sharing ledger: task, provider, model, SHA-256 prompt-pair hash, byte ceiling, expiry and bounded use count.
-- A guarded provider wrapper requiring common-pattern secret/PII screening, a spend reservation, and a matching owner data-sharing grant before invoking the model adapter. The default spend and data-sharing gates both deny. The existing scanner blocks common credentials, emails, phone numbers, identity/bank/card patterns and rejects each prompt field above 20,000 characters; this is not a complete privacy classifier.
+- A guarded provider wrapper requiring common-pattern secret/PII screening, a spend reservation, and a matching owner data-sharing grant before invoking the model adapter. The default spend and data-sharing gates both deny. The existing scanner blocks common credentials, emails, phone numbers, identity/bank/card patterns and rejects each prompt field above 20,000 characters; this is not a complete privacy classifier. The wrapper snapshots a validated request into a fresh immutable base object before screening or authorization, preventing subclass attribute changes from creating a time-of-check/time-of-use gap between the privacy scan and the outbound payload.
 - Development task contracts for architect, implementer, test engineer, and reviewer roles.
 - Deterministic task dependency layers, bounded task counts, explicit path allowlists, patch-size limits, and reserved secret/configuration paths.
 - Regression tests using fake model clients plus a temporary SQLite spend ledger with synthetic test prices.
@@ -73,7 +73,7 @@ The private repository has not been sent to any external provider. The adapter a
 
 ## Validation state
 
-The branch currently contains 134 test functions across ten focused files covering the OpenAI adapter, development factory/preview/orchestration, task contracts, spend ledger and owner APIs, exact-payload data sharing, and provider-data privacy. This is a source inventory, not a test result: these tests have not been executed against the complete branch in this environment. No claim is made that they have passed on GitHub Actions or the full repository.
+The branch currently contains 136 test functions across ten focused files covering the OpenAI adapter, development factory/preview/orchestration, task contracts, spend ledger and owner APIs, exact-payload data sharing, request-snapshot privacy regression cases, and provider-data privacy. This is a source inventory, not a test result: these tests have not been executed against the complete branch in this environment. No claim is made that they have passed on GitHub Actions or the full repository.
 
 The repository's latest recorded Actions runs failed before runner steps were assigned. This implementation is on `feat/multi-agent-openai-foundation` and is tracked by draft PR #101. The repository's PR workflow triggers on the branch, but the observed GitHub-hosted jobs repeatedly terminate before runner assignment (`runner_id=0`, zero steps). Do not mark CI acceptance or merge until both Python matrix jobs actually execute.
 
