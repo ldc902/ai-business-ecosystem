@@ -174,6 +174,15 @@ def validate_brief(value: Any) -> dict[str, Any]:
     }
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise CreativePackError(f"Brief contains duplicate JSON key: {key}.")
+        result[key] = value
+    return result
+
+
 def load_brief(path: str | Path) -> dict[str, Any]:
     source = Path(path).expanduser()
     try:
@@ -187,7 +196,7 @@ def load_brief(path: str | Path) -> dict[str, Any]:
     except OSError as exc:
         raise CreativePackError("Could not read the brief file.") from exc
     try:
-        parsed = json.loads(raw)
+        parsed = json.loads(raw, object_pairs_hook=_unique_json_object)
     except json.JSONDecodeError as exc:
         raise CreativePackError("Brief is not valid JSON.") from exc
     return validate_brief(parsed)
@@ -388,6 +397,13 @@ def build_pack(brief: dict[str, Any]) -> dict[str, str]:
             or not asset["commercial_use_confirmed"]
             or (asset["consent_required"] and not asset["consent_confirmed"])
         ),
+        "commercial_delivery_blocked": any(
+            asset["rights_status"] != "confirmed"
+            or not asset["commercial_use_confirmed"]
+            or (asset["consent_required"] and not asset["consent_confirmed"])
+            for asset in brief["assets"]
+        ),
+        "human_review_required": True,
         "provider_calls": 0,
         "media_rendered": False,
         "artifacts": list(OUTPUT_FILES[:-1]),
