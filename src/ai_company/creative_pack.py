@@ -418,15 +418,15 @@ This local Workbench generated structured creative text only. It made no externa
         "captions.srt": "\n".join(srt_lines),
         "quality_checklist.md": checklist,
         "caption_copy.md": (
-            f"# Suggested post caption — {brief['product_name']}\\n\\n"
-            f"{brief['product_name']}. {brief['cta']}\\n\\n"
-            "Draft only. Confirm brand voice, factual accuracy, and CTA approval before use.\\n"
+            f"# Suggested post caption — {brief['product_name']}\n\n"
+            f"{brief['product_name']}. {brief['cta']}\n\n"
+            "Draft only. Confirm brand voice, factual accuracy, and CTA approval before use.\n"
         ),
         "cover_frame.md": (
-            f"# Cover-frame copy — {brief['product_name']}\\n\\n"
-            f"**Primary text:** {brief['product_name']}\\n\\n"
-            f"**CTA:** {brief['cta']}\\n\\n"
-            "Text/layout specification only; no image was generated.\\n"
+            f"# Cover-frame copy — {brief['product_name']}\n\n"
+            f"**Primary text:** {brief['product_name']}\n\n"
+            f"**CTA:** {brief['cta']}\n\n"
+            "Text/layout specification only; no image was generated.\n"
         ),
         "README.md": readme,
     }
