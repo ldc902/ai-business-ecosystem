@@ -117,6 +117,12 @@ Acceptance criteria:
 - CI passes on Python 3.11 and 3.12 plus Cloudflare Pages.
 - No public listing, seller-account onboarding, buyer outreach, customer data, provider spend, or financial action is introduced.
 
+## Stage 10D — Reference uniqueness hardening
+
+**Status: implementation prepared on branch `stage-10d-reference-uniqueness-hardening`; PR and CI pending.** Hardens the bank/ledger matcher so a reference is considered unique only when it occurs exactly once among eligible rows in both input files. If either side repeats the reference, the complete reference group is marked as an ambiguity exception and no row in that group is automatically matched—even when only one duplicate happens to satisfy amount/date constraints. Adds regression tests for duplicate bank-side and ledger-side references. The application module and standalone distributable remain byte-for-byte identical.
+
+This is a correctness/safety refinement, not a new matching capability or evidence of customer demand. Amount/date-only candidates remain review-only; no fuzzy matching, bank connection, or accounting sign-off is added.
+
 ## Stage 10C — Conservative bank and ledger CSV reconciliation
 
 **Status: merged via PR #82 in commit `1ba1e6fddd648553763bc675faf1ec237f8f364d`.** Post-merge run `46110951046` passed on Python 3.11 (544 tests), Python 3.12 (544 tests), and Cloudflare Pages; the standalone wheel/XLSX smoke test and private artifact upload passed in run `46110950979`. Adds a separate local-only `bank-ledger-reconcile` module/package for bank statement and ledger CSV exports. It accepts only unique one-to-one exact-reference matches that also satisfy currency, debit/credit direction, amount tolerance, and date-window constraints. Amount/date-only matches remain review candidates, never auto-accepted. The workbook includes Summary, Control Totals, Matched, Review Candidates, Exceptions, Unmatched Ledger, Unmatched Bank, and Limitations. Raw IDs and references are omitted from reports.
