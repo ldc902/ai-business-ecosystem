@@ -368,3 +368,52 @@ def test_plan_rejects_duplicate_and_oversized_task_lists():
                 tuple(task(f"task_{index}", "architect") for index in range(31)),
             )
         )
+
+
+def test_preview_returns_exact_prompt_hash_and_never_contacts_provider_or_ledgers():
+    provider = FakeProvider()
+    spend_gate = FakeSpendGate()
+    share_gate = FakeDataSharingGate()
+    coordinator = build(provider, spend_gate, share_gate)
+    architecture = task("architecture", "architect")
+
+    preview = coordinator.preview("preview-plan-001", architecture)
+
+    expected_hash, expected_bytes = payload_fingerprint(
+        preview.system_prompt,
+        preview.user_prompt,
+    )
+    assert preview.plan_id == "preview-plan-001"
+    assert preview.logical_task_id.startswith("devtask-")
+    assert preview.provider == "openai"
+    assert preview.model == "fake-model"
+    assert preview.payload_sha256 == expected_hash
+    assert preview.payload_bytes == expected_bytes
+    assert preview.privacy_allowed is True
+    assert preview.privacy_findings == {}
+    assert provider.calls == []
+    assert spend_gate.reservations == []
+    assert share_gate.authorized == []
+
+
+def test_preview_identifies_sensitive_content_without_making_provider_call():
+    provider = FakeProvider()
+    spend_gate = FakeSpendGate()
+    coordinator = build(provider, spend_gate, FakeDataSharingGate())
+    sensitive = task(
+        "architecture",
+        "architect",
+    )
+    sensitive = DevelopmentTask(
+        task_id=sensitive.task_id,
+        role=sensitive.role,
+        objective="Review code. OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwx",
+        acceptance_criteria=sensitive.acceptance_criteria,
+    )
+
+    preview = coordinator.preview("preview-sensitive-001", sensitive)
+
+    assert preview.privacy_allowed is False
+    assert preview.privacy_findings
+    assert provider.calls == []
+    assert spend_gate.reservations == []
