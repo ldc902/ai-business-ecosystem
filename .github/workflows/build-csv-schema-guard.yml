@@ -42,7 +42,16 @@ jobs:
             echo "Expected sample drift exit code 1; got $result"
             exit 1
           fi
-          cmp dist/sample_drift_report.json products/csv-schema-guard/sample_drift_report.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          generated = json.loads(Path("dist/sample_drift_report.json").read_text(encoding="utf-8"))
+          expected = json.loads(Path("products/csv-schema-guard/sample_drift_report.json").read_text(encoding="utf-8"))
+          if generated != expected:
+              raise SystemExit("Generated sample drift report differs from the checked-in golden report.")
+          print("Sample drift report matches the checked-in golden report.")
+          PY
       - name: Create source bundle
         run: |
           python - <<'PY'
