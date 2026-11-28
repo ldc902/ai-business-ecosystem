@@ -168,6 +168,9 @@ def test_task_contract_rejects_unhashable_and_wrong_typed_fields():
     with pytest.raises(DevelopmentContractError, match="validated DevelopmentTask"):
         validate_patch_manifest(object(), (change("src/feature.py"),))
 
+    with pytest.raises(DevelopmentContractError, match="Only create and modify"):
+        ProposedFileChange("src/module.py", [], "0" * 64, 12)
+
 
 def test_dependency_and_repository_control_files_are_owner_managed():
     implementer = task("impl", "implementer", paths=("src/ai_company/features/**/*.py",))
