@@ -12,6 +12,7 @@ from .orchestrator import (
     DevelopmentOrchestrator,
     DevelopmentPlanResult,
     DevelopmentTaskResult,
+    DevelopmentTaskPreview,
     ProposedChange,
 )
 
@@ -21,6 +22,7 @@ __all__ = [
     "DevelopmentPlanResult",
     "DevelopmentTask",
     "DevelopmentTaskResult",
+    "DevelopmentTaskPreview",
     "ProposedChange",
     "ProposedFileChange",
     "build_openai_development_orchestrator",
