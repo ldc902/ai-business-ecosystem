@@ -50,7 +50,7 @@ def test_storyboard_has_four_bounded_scenes() -> None:
     assert rows[0]["start_seconds"] == "0"
     assert rows[-1]["end_seconds"] == "15"
     assert all(int(row["end_seconds"]) > int(row["start_seconds"]) for row in rows)
-    assert int(rows[index]["end_seconds"]) == int(rows[index + 1]["start_seconds"]) for index in range(3)
+    assert all(\n        int(rows[index]["end_seconds"]) == int(rows[index + 1]["start_seconds"])\n        for index in range(3)\n    )
 
 
 def test_caption_file_has_valid_non_overlapping_timeline() -> None:
