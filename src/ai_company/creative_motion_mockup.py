@@ -348,12 +348,16 @@ def render_mockup(
     if destination.suffix.lower() != ".mp4":
         raise MotionMockupError("Output filename must end with .mp4.")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.exists():
-        raise MotionMockupError("Output video already exists; choose a new path to avoid overwriting.")
+    cover_destination = destination.with_name(f"{destination.stem}_cover.png")
+    if destination.exists() or cover_destination.exists():
+        raise MotionMockupError("Output video or cover frame already exists; choose new paths to avoid overwriting.")
 
     image_assets = _load_local_images(brief, assets_dir, width, height)
     temporary_path: Path | None = None
+    temporary_cover_path: Path | None = None
     writer = None
+    cover_frame: bytes | None = None
+    cover_published = False
     try:
         with tempfile.NamedTemporaryFile(
             prefix="creative-mockup-",
@@ -373,18 +377,46 @@ def render_mockup(
         )
         writer.send(None)
         total_frames = duration * fps
+        cover_frame_index = min(4 * fps, total_frames - 1)
         for frame in range(total_frames):
-            writer.send(_draw_frame(brief, frame, total_frames, width, height, fps, image_assets))
+            frame_bytes = _draw_frame(brief, frame, total_frames, width, height, fps, image_assets)
+            if frame == cover_frame_index:
+                cover_frame = frame_bytes
+            writer.send(frame_bytes)
         writer.close()
         writer = None
 
         frame_count, actual_duration = imageio_ffmpeg.count_frames_and_secs(str(temporary_path))
         if frame_count <= 0 or abs(actual_duration - duration) > 1 / fps:
             raise MotionMockupError("Rendered video failed duration/frame verification.")
-        if destination.exists():
-            raise MotionMockupError("Output video appeared during rendering; refusing to overwrite it.")
-        with temporary_path.open("rb") as source, destination.open("xb") as output:
-            shutil.copyfileobj(source, output)
+        if destination.exists() or cover_destination.exists():
+            raise MotionMockupError("Output video or cover frame appeared during rendering; refusing to overwrite it.")
+        if cover_frame is None:
+            raise MotionMockupError("Could not capture the cover frame.")
+        try:
+            with tempfile.NamedTemporaryFile(
+                prefix="creative-cover-",
+                suffix=".png",
+                dir=destination.parent,
+                delete=False,
+            ) as cover_temporary:
+                temporary_cover_path = Path(cover_temporary.name)
+            from PIL import Image
+
+            Image.frombytes("RGB", (width, height), cover_frame).save(
+                temporary_cover_path,
+                format="PNG",
+                optimize=True,
+            )
+            with temporary_cover_path.open("rb") as source, cover_destination.open("xb") as output:
+                shutil.copyfileobj(source, output)
+            cover_published = True
+            with temporary_path.open("rb") as source, destination.open("xb") as output:
+                shutil.copyfileobj(source, output)
+        except OSError:
+            if cover_published:
+                cover_destination.unlink(missing_ok=True)
+            raise
         classification = (
             "image_led_motion_graphics_draft_not_ai_generated_footage"
             if image_assets else "procedural_motion_graphics_mockup_not_ai_generated_footage"
@@ -393,6 +425,7 @@ def render_mockup(
             "status": "rendered_image_led_motion_graphics_draft" if image_assets else "rendered_procedural_motion_graphics_mockup",
             "classification": classification,
             "output_path": str(destination),
+            "cover_frame_path": str(cover_destination),
             "width": width,
             "height": height,
             "aspect_ratio": "9:16",
@@ -418,6 +451,8 @@ def render_mockup(
                 pass
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
+        if temporary_cover_path is not None:
+            temporary_cover_path.unlink(missing_ok=True)
 
 
 def main(argv: list[str] | None = None) -> int:
