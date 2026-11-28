@@ -335,7 +335,7 @@ def _worker_service_shell():
         last_error_type=None,
     )
     service._worker_failures = set()
-    service._worker_failure_streaks = [0]
+    service._worker_failure_streaks = [0, 0, 0, 0]
     service._worker_backoff_by_index = {}
     service._scheduler_failure_streak = 0
     service._scheduler_failed = False
