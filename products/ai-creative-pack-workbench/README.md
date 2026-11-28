@@ -1,0 +1,81 @@
+# AI Creative Pack Workbench (local MVP)
+
+A cross-platform, local-first Python tool that turns a **human-approved, non-sensitive** short-form video brief into a structured creative handoff pack.
+
+## Supported platforms
+
+- Windows 10/11, macOS, and Linux with Python 3.11 or 3.12.
+- Uses Python standard-library file, path, CSV, JSON, and CLI APIs. No shell script is required.
+- The automated test matrix runs on Ubuntu, macOS, and Windows.
+- Use a virtual environment on any platform. Commands below use `python -m`, which avoids platform-specific executable lookup differences.
+
+## What it generates
+
+- `creative_pack.json`: structured brief, hook options, timed storyboard, and honest execution metadata.
+- `script.md`: script draft, story beats, and production guardrails.
+- `storyboard.csv`: shot-by-shot table with millisecond timing.
+- `generation_prompts.md`: prompt drafts for an independently selected and licensed media tool.
+- `captions.srt`: timed subtitle draft.
+- `rights_manifest.csv`: per-asset rights and permission review record.
+- `quality_checklist.md`: human quality and release checks.
+- `README.md`: project-specific pack status and limitations.
+
+The sample brief at `examples/sunbeam_cold_brew_brief.json` is fictional.
+
+## Install
+
+From the repository root:
+
+```text
+python -m venv .venv
+```
+
+Activate the virtual environment using the instructions for your shell, then:
+
+```text
+python -m pip install -e ".[dev]"
+```
+
+## Build a pack
+
+```text
+python -m ai_company.creative_pack --brief products/ai-creative-pack-workbench/examples/sunbeam_cold_brew_brief.json --out ./creative-output/sunbeam-cold-brew
+```
+
+Or, after installation:
+
+```text
+creative-pack --brief products/ai-creative-pack-workbench/examples/sunbeam_cold_brew_brief.json --out ./creative-output/sunbeam-cold-brew
+```
+
+The output directory must not already exist. Existing files are never overwritten. Relative paths are supported; paths are resolved by Python's `pathlib`.
+
+## Brief contract
+
+Required fields include:
+
+- `format`: exactly `ai-creative-brief/v1`
+- `project_id`, `brand_name`, `product_name`
+- `product_facts`: 1–12 precise, buyer-approved factual statements
+- `facts_approved`: boolean `true` only after human verification
+- `audience`, `cta`
+- `cta_approved`: boolean `true` only after human approval
+
+Duration is an integer from 10 through 20 seconds; aspect ratio is currently `9:16`. Optional asset records are metadata only. For each asset, record its source, owner/licensor, provider plan/license, commercial-use confirmation, permission evidence reference, and whether a person/voice appears. A person or voice without confirmed permission is rejected. An asset with unconfirmed commercial-use status remains marked for human review; the Workbench does not verify owner attestations.
+
+**Do not put passwords, API keys, OTPs, bank/card numbers, identity documents, customer lists, private analytics, or other sensitive information in a brief.** High-confidence credential and long-number patterns are rejected as a safeguard, not as a complete privacy scanner.
+
+## Current boundaries
+
+- Deterministic local generation only; no network calls or model-provider integrations.
+- No images, audio, or video are generated. No MP4 is rendered.
+- No accounts, posts, listings, proposals, buyer messages, publishing, or payments are made.
+- No subscription, token, stock, music, or other external costs are incurred.
+- Product claims, script, creative, asset rights, likeness permissions, commercial terms, and final deliverables require human review.
+- The pack is a production brief and planning output, not a finished video, completed client work, or evidence of results.
+
+## Test
+
+```text
+python -m pytest -q
+```
