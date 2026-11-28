@@ -1110,6 +1110,7 @@ async def list_owner_governance_events(limit: int = 100) -> list[dict[str, Any]]
 )
 async def preview_owner_development_task(
     request: OwnerDevelopmentTaskPreviewRequest,
+    response: Response,
 ) -> dict[str, Any]:
     """Show the exact outbound prompt and hash; this endpoint never calls a provider."""
     orchestrator = None
@@ -1136,6 +1137,11 @@ async def preview_owner_development_task(
     finally:
         if orchestrator is not None:
             await orchestrator.close()
+
+    # The preview includes the exact prompt text and may contain confidential owner notes.
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Vary"] = "Authorization"
 
     return {
         "plan_id": preview.plan_id,
