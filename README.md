@@ -3,6 +3,7 @@
 A governed multi-provider AI business orchestration prototype. It is not an autonomous company and is not production-ready.
 
 ## Included
+- Local-only `csv-quality` CLI for privacy-conscious CSV profiling and non-destructive cleaned-copy generation; see `products/csv-quality-starter/`.
 - Five council roles: Primary Research, Secondary Research, Business Strategy, Red-Team Critic, and Executive Director.
 - Configurable OpenAI, DeepSeek, and Groq API routing.
 - Cross-provider primary/secondary research and strategy run in parallel, followed by a critic and executive synthesis that preserve disagreements.

@@ -1,0 +1,6 @@
+name,region,amount,note
+ Alice ,North,120.50,ok
+Bob,South,,missing amount
+ Alice ,North,120.50,ok
+Cara,East,75.00,=1+1
+,,,
