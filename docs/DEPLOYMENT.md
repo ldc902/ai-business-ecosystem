@@ -16,6 +16,21 @@
 - Generate a strong bearer key locally and set `APP_API_KEY` as a Railway secret variable. Protected API routes fail closed in production when this is missing. `/health` is intentionally public for platform checks.
 - Initially keep the generated domain private or do not distribute it until authentication and usage controls are checked.
 
+## Embedded queue worker
+
+The API can supervise one worker inside the same process through FastAPI lifespan management. This is an opt-in single-instance deployment mode; `EMBEDDED_WORKER_ENABLED=false` remains the default in `.env.example` and Railway IaC.
+
+Before setting `EMBEDDED_WORKER_ENABLED=true`:
+
+- Keep exactly one API replica. Each API process would start its own worker and scheduler; SQLite is not a distributed queue.
+- Attach durable storage at `/app/data` and set `DATABASE_PATH=/app/data/ai_company.sqlite3`. Do not enable the worker on an ephemeral filesystem if queued work and task history must survive restarts.
+- Keep `DEMO_MODE=true` for the first launch. The worker may process demo council jobs without provider calls and will also execute the fixed catalogued read-only public-source schedules.
+- Keep provider keys absent until provider-side spending limits and controlled live-mode checks are completed.
+- Set `APP_API_KEY` as a secret before exposing protected routes. Owner-admin secrets are not needed by the worker because no external-write handlers are registered.
+- Use the protected `GET /v1/runtime/status` route to read the worker state, registered task types, queue counters, provider configuration presence, and disabled external/financial capabilities. It does not reveal secrets or queue inputs.
+
+When enabled, the worker starts with the API, shuts down through the API lifespan, and fails API startup if its initial readiness check fails. If it stops later, runtime status reports the worker failure. A future multi-replica deployment must migrate the queue and all task ledgers to shared PostgreSQL before adding separate API/worker services.
+
 ## Persistent data
 
 The default SQLite path is `./data/ai_company.sqlite3`, which resolves under `/app/data` in the included Dockerfile. A container filesystem is not a durable database. If task history must survive restarts, attach a Railway Volume at `/app/data` and set `DATABASE_PATH=/app/data/ai_company.sqlite3`. Do not scale this SQLite service to multiple replicas. For multi-user or horizontally scaled use, migrate to managed PostgreSQL and a durable job queue before adding replicas.
