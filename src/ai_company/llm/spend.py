@@ -12,6 +12,12 @@ from .contracts import (
     ProviderError,
     TokenUsage,
 )
+from .data_sharing import (
+    DataSharePermit,
+    DataSharingError,
+    DenyAllProviderDataSharingGate,
+    payload_fingerprint,
+)
 
 
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -69,6 +75,20 @@ class ProviderSpendGate(Protocol):
     def settle(self, reservation: SpendReservation, usage: TokenUsage) -> None:
         """Reconcile actual usage without ever exceeding the reserved amount."""
 
+    def cancel_unsent(self, reservation: SpendReservation, reason_code: str) -> bool:
+        """Release a reservation only when the provider adapter was definitely not called."""
+
+
+class ProviderDataSharingGate(Protocol):
+    def authorize(
+        self,
+        provider: str,
+        model: str,
+        request: GenerationRequest,
+        task_id: str,
+    ) -> DataSharePermit:
+        """Consume one owner grant for the exact request payload."""
+
 
 class DenyAllProviderSpendGate:
     """Default policy: paid provider requests are prohibited until a real gate is configured."""
@@ -86,21 +106,44 @@ class DenyAllProviderSpendGate:
     def settle(self, reservation: SpendReservation, usage: TokenUsage) -> None:
         raise ProviderError(reservation.provider, "spend_gate_not_configured")
 
+    def cancel_unsent(self, reservation: SpendReservation, reason_code: str) -> bool:
+        raise ProviderError(reservation.provider, "spend_gate_not_configured")
+
 
 class SpendGuardedProvider:
-    """Enforce pre-call reservation and post-call settlement around a model adapter.
+    """Require spend reservation and exact data-sharing authorization before model calls.
 
-    On ambiguous provider failures the reservation is deliberately left outstanding.
-    Releasing it or retrying could double-spend if the provider processed the request.
+    Spend is reserved first. A missing or mismatched data-sharing grant causes a safe
+    pre-send release because the underlying model adapter has not been invoked. Once the
+    adapter starts, ambiguous failures retain both the spend reservation and consumed
+    data-sharing use; no automatic retry is attempted.
     """
 
     def __init__(
         self,
         provider: ModelProvider,
         spend_gate: ProviderSpendGate | None = None,
+        data_sharing_gate: ProviderDataSharingGate | None = None,
     ) -> None:
         self._provider = provider
         self._spend_gate = spend_gate or DenyAllProviderSpendGate()
+        self._data_sharing_gate = data_sharing_gate or DenyAllProviderDataSharingGate()
+
+    def _cancel_unsent(self, reservation: SpendReservation, reason_code: str) -> None:
+        cancel = getattr(self._spend_gate, "cancel_unsent", None)
+        if not callable(cancel):
+            raise ProviderError(
+                reservation.provider,
+                "pre_send_reservation_reconciliation_required",
+            )
+        try:
+            cancel(reservation, reason_code)
+        except Exception as exc:
+            raise ProviderError(
+                reservation.provider,
+                "pre_send_reservation_reconciliation_required",
+                error_type=type(exc).__name__,
+            ) from None
 
     async def generate(
         self,
@@ -136,6 +179,37 @@ class SpendGuardedProvider:
             or reservation.idempotency_key != idempotency_key
         ):
             raise ProviderError(provider_name, "invalid_spend_reservation")
+
+        try:
+            permit = self._data_sharing_gate.authorize(
+                provider_name,
+                configured_model,
+                request,
+                task_id,
+            )
+            expected_hash, expected_bytes = payload_fingerprint(
+                request.system_prompt,
+                request.user_prompt,
+            )
+            if (
+                not isinstance(permit, DataSharePermit)
+                or permit.provider != provider_name
+                or permit.model != configured_model
+                or permit.task_id != task_id
+                or permit.payload_sha256 != expected_hash
+                or permit.payload_bytes != expected_bytes
+            ):
+                raise DataSharingError("The data-sharing permit does not match the exact provider payload.")
+        except DataSharingError as exc:
+            self._cancel_unsent(reservation, "data_sharing_not_authorized")
+            raise ProviderError(provider_name, "data_sharing_not_authorized") from None
+        except Exception as exc:
+            self._cancel_unsent(reservation, "data_sharing_check_failed")
+            raise ProviderError(
+                provider_name,
+                "data_sharing_authorization_failed",
+                error_type=type(exc).__name__,
+            ) from None
 
         try:
             response = await self._provider.generate(request)
