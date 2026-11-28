@@ -120,19 +120,19 @@ Scores use the existing 1–5 rubric and weights in docs/ROADMAP.md. For risk, 5
 | Criterion | Weight | One-process automation | Cyber hygiene | E-commerce content | Settlement review |
 |---|---:|---:|---:|---:|---:|
 | Pain severity/frequency | 20% | 4 | 4 | 3 | 3 |
-| Evidence of willingness to pay | 20% | 3 | 3 | 2 | 2 |
+| Evidence of willingness to pay | 20% | 2 | 2 | 2 | 2 |
 | Reachable acquisition channel | 15% | 2 | 2 | 2 | 1 |
 | Differentiation | 10% | 2 | 2 | 1 | 2 |
 | Delivery feasibility | 10% | 4 | 2 | 4 | 4 |
 | Gross-margin potential | 15% | 3 | 3 | 3 | 2 |
 | Risk manageability | 10% | 3 | 1 | 3 | 2 |
-| **Weighted heuristic (out of 5)** | **100%** | **3.05** | **2.65** | **2.55** | **2.25** |
+| **Weighted heuristic (out of 5)** | **100%** | **2.85** | **2.45** | **2.55** | **2.25** |
 
 Formula: weighted score equals the sum of (criterion weight × score), with weights summing to 1.
 
-For one-process automation: 0.20×4 + 0.20×3 + 0.15×2 + 0.10×2 + 0.10×4 + 0.15×3 + 0.10×3 = 3.05.
+For one-process automation: 0.20×4 + 0.20×2 + 0.15×2 + 0.10×2 + 0.10×4 + 0.15×3 + 0.10×3 = 2.85.
 
-The willingness-to-pay score is only 3 because a public competitor price exists; no actual buyer payment was observed. Reachability and differentiation remain weak. The weighted score therefore supports a cheap test, not a launch decision.
+Willingness-to-pay scores are only 2 for all candidates: public package prices and software subscriptions are asking prices, not proof of completed purchases. No actual buyer payment was observed for this project or confirmed from the listed vendors. Reachability and differentiation remain weak. The weighted score therefore supports a cheap test, not a launch decision.
 
 ## 5. Narrow solution hypothesis
 
