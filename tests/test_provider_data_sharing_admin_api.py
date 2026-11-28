@@ -170,3 +170,14 @@ def test_owner_can_revoke_data_share_grant_and_executor_then_denies(monkeypatch,
         executor.authorize(
             "openai", "test-model", approved_request, "task_code_review", now=NOW
         )
+
+
+def test_owner_data_share_route_rejects_provider_without_a_v1_model_adapter(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-data-sharing/grants",
+            json=payload(provider="anthropic"),
+            headers=headers(),
+        )
+    assert response.status_code == 422
