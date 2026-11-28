@@ -43,8 +43,11 @@ def test_embedded_worker_does_not_start_by_default(monkeypatch):
 
     monkeypatch.setattr(api, "WorkerService", unexpected_worker)
     with TestClient(api.app) as client:
+        ready = client.get("/ready")
         response = client.get("/v1/runtime/status")
 
+    assert ready.status_code == 200
+    assert ready.json() == {"status": "ready", "worker": "disabled"}
     assert response.status_code == 200
     assert response.json()["embedded_worker"] == {
         "enabled": False,
@@ -64,6 +67,10 @@ def test_embedded_worker_starts_and_stops_with_api_lifespan(monkeypatch):
     monkeypatch.setattr(api, "WorkerService", FakeWorkerService)
 
     with TestClient(api.app) as client:
+        ready = client.get("/ready")
+        assert ready.status_code == 200
+        assert ready.json() == {"status": "ready", "worker": "ready"}
+
         response = client.get("/v1/runtime/status")
         assert response.status_code == 200
         body = response.json()
@@ -77,6 +84,12 @@ def test_embedded_worker_starts_and_stops_with_api_lifespan(monkeypatch):
         ]
         assert body["capabilities"]["external_writes_enabled"] is False
         assert body["capabilities"]["financial_actions_enabled"] is False
+
+        # A worker that stops after startup must make the deployment unready.
+        client.app.state.embedded_worker_service.health.state = "failed"
+        degraded = client.get("/ready")
+        assert degraded.status_code == 503
+        assert degraded.json()["detail"] == "The embedded worker is not ready."
 
     assert len(FakeWorkerService.instances) == 1
     worker = FakeWorkerService.instances[0]
