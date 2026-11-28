@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import replace
-import hashlib
 
 from fastapi.testclient import TestClient
 
 from ai_company import api
-from ai_company.llm.data_sharing import ProviderDataSharingAdmin, ProviderDataSharingLedger
+from ai_company.llm.data_sharing import (
+    ProviderDataSharingAdmin,
+    ProviderDataSharingLedger,
+    payload_fingerprint,
+)
 from ai_company.llm.spend_ledger import ProviderSpendAdmin, ProviderSpendLedger
 
 
@@ -77,17 +80,12 @@ def test_owner_preview_returns_exact_hash_and_never_authorizes_or_calls_provider
 
     assert response.status_code == 200
     result = response.json()
-    canonical = (
-        '{"system_prompt":'
-        + __import__("json").dumps(result["system_prompt"], ensure_ascii=False, separators=(",", ":"))
-        + ',"user_prompt":'
-        + __import__("json").dumps(result["user_prompt"], ensure_ascii=False, separators=(",", ":"))
-        + "}"
+    expected_hash, expected_bytes = payload_fingerprint(
+        result["system_prompt"],
+        result["user_prompt"],
     )
-    import hashlib
-
-    assert result["payload_sha256"] == hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    assert result["payload_bytes"] == len(canonical.encode("utf-8"))
+    assert result["payload_sha256"] == expected_hash
+    assert result["payload_bytes"] == expected_bytes
     assert result["provider"] == "openai"
     assert result["model"] == api.settings.providers["openai"].model
     assert result["provider_call_made"] is False
