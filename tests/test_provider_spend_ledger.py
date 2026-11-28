@@ -176,6 +176,10 @@ def test_rate_card_prices_and_limits_reject_floats_bools_and_invalid_values(tmp_
         admin.add_rate_card(**{**base, 'output_micro_usd_per_million': 1.5})
     with pytest.raises(ValueError):
         admin.add_rate_card(**{**base, 'cached_input_micro_usd_per_million': 2000000})
+    with pytest.raises(ValueError):
+        admin.add_rate_card(**{**base, 'cache_write_30m_micro_usd_per_million': True})
+    with pytest.raises(ValueError):
+        admin.add_rate_card(**{**base, 'cache_write_12h_micro_usd_per_million': 1.5})
 
 def test_rate_card_revocation_stops_new_reservations_but_keeps_history(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
@@ -325,6 +329,9 @@ def test_current_spend_ledger_rejects_non_openai_provider_until_pricing_schema_e
             version=1,
             input_micro_usd_per_million=1000000,
             cached_input_micro_usd_per_million=100000,
+            cache_write_micro_usd_per_million=1000000,
+            cache_write_30m_micro_usd_per_million=1250000,
+            cache_write_12h_micro_usd_per_million=2500000,
             output_micro_usd_per_million=2000000,
             pricing_source_url="https://claude.com/pricing",
             pricing_review_reference="anthropic-pricing-review-001",
@@ -359,3 +366,22 @@ def test_confirmed_pre_send_cancel_allows_a_new_task_attempt_with_new_key(tmp_pa
     second = reserve(executor, key="pre-send:2")
     assert second.idempotency_key == "pre-send:2"
     assert admin.usage_summary()["unresolved_count"] == 1
+
+
+def test_aggregate_cache_write_usage_uses_generic_write_rate_when_ttl_breakdown_absent(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, req=request("system", "fallback-cache-write", 128))
+    usage = TokenUsage(
+        input_tokens=10,
+        output_tokens=20,
+        total_tokens=30,
+        cached_input_tokens=2,
+        cache_write_input_tokens=3,
+    )
+    executor.settle(held, usage)
+    saved = admin.get_reservation(held.reservation_id)
+    assert saved["actual_cost_micro_usd"] == 49
+    assert saved["usage"]["cache_write_30m_tokens"] is None
+    assert saved["usage"]["cache_write_12h_tokens"] is None
