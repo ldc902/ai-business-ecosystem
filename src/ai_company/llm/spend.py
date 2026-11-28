@@ -200,7 +200,7 @@ class SpendGuardedProvider:
                 or permit.payload_bytes != expected_bytes
             ):
                 raise DataSharingError("The data-sharing permit does not match the exact provider payload.")
-        except DataSharingError as exc:
+        except DataSharingError:
             self._cancel_unsent(reservation, "data_sharing_not_authorized")
             raise ProviderError(provider_name, "data_sharing_not_authorized") from None
         except Exception as exc:
