@@ -8,6 +8,14 @@ from .contracts import (
     TokenUsage,
 )
 from .openai_responses import OpenAIResponsesProvider
+from .data_sharing import (
+    DataSharePermit,
+    DenyAllProviderDataSharingGate,
+    ProviderDataSharingAdmin,
+    ProviderDataSharingExecutor,
+    ProviderDataSharingLedger,
+    payload_fingerprint,
+)
 from .spend import DenyAllProviderSpendGate, SpendGuardedProvider, SpendReservation
 from .spend_ledger import (
     ProviderSpendAdmin,
@@ -20,6 +28,12 @@ from .spend_ledger import (
 
 __all__ = [
     "DenyAllProviderSpendGate",
+    "DataSharePermit",
+    "DenyAllProviderDataSharingGate",
+    "ProviderDataSharingAdmin",
+    "ProviderDataSharingExecutor",
+    "ProviderDataSharingLedger",
+    "payload_fingerprint",
     "GenerationRequest",
     "GenerationResponse",
     "ModelProvider",
