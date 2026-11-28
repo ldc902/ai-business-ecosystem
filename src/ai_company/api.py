@@ -37,6 +37,11 @@ from .llm.spend_ledger import (
     ProviderSpendError,
     ProviderSpendLedger,
 )
+from .llm.data_sharing import (
+    ProviderDataSharingAdmin,
+    ProviderDataSharingExecutor,
+    ProviderDataSharingLedger,
+)
 from .storage import Store
 from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
 from .worker_service import WorkerService
@@ -62,6 +67,10 @@ approval_admin = ApprovalAdmin(approval_ledger)
 # Provider spend policy is owner-managed and is never passed to agents or workers.
 provider_spend_ledger = ProviderSpendLedger(settings.database_path)
 provider_spend_admin = ProviderSpendAdmin(provider_spend_ledger)
+# Exact-payload data-sharing control; only the executor facade is eligible for guarded calls.
+provider_data_sharing_ledger = ProviderDataSharingLedger(settings.database_path)
+provider_data_sharing_admin = ProviderDataSharingAdmin(provider_data_sharing_ledger)
+provider_data_sharing_executor = ProviderDataSharingExecutor(provider_data_sharing_ledger)
 autonomy_controller = AutonomyController(settings.database_path)
 
 
@@ -347,6 +356,26 @@ class OwnerProviderReservationReleaseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     evidence_reference: str = Field(min_length=8, max_length=256)
+
+
+class OwnerProviderDataShareGrantRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task_id: str = Field(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_-]{1,63}$")
+    provider: Literal["openai", "anthropic", "google", "gemini", "google_gemini", "deepseek", "groq"]
+    model: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+    payload_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    max_payload_bytes: int = Field(ge=1, le=100000, strict=True)
+    expires_at: datetime
+    max_uses: int = Field(default=1, ge=1, le=10, strict=True)
+    approval_reference: str = Field(min_length=8, max_length=256)
+
+    @field_validator("expires_at")
+    @classmethod
+    def require_timezone_aware_data_share_expiry(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("expires_at must include a timezone offset.")
+        return value
 
 
 @app.get("/health")
@@ -1211,6 +1240,87 @@ async def release_owner_provider_reservation(
         "released": released,
         "evidence_reference": request.evidence_reference,
     }
+
+
+@app.get(
+    "/v1/owner/provider-data-sharing/grants",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_provider_data_share_grants(
+    limit: int = Query(default=100, ge=1, le=1000),
+) -> dict[str, Any]:
+    grants = provider_data_sharing_admin.list_grants(limit=limit)
+    return {"count": len(grants), "grants": grants}
+
+
+@app.post(
+    "/v1/owner/provider-data-sharing/grants",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_provider_data_share_grant(
+    request: OwnerProviderDataShareGrantRequest,
+) -> dict[str, Any]:
+    """Grant one exact prompt payload permission to one model provider and model."""
+    try:
+        grant = provider_data_sharing_admin.create_grant(
+            task_id=request.task_id,
+            provider=request.provider,
+            model=request.model,
+            payload_sha256=request.payload_sha256,
+            max_payload_bytes=request.max_payload_bytes,
+            expires_at=request.expires_at,
+            max_uses=request.max_uses,
+            approved_by=settings.owner_approver_id,
+            approval_reference=request.approval_reference,
+        )
+    except (ValueError, TypeError, PermissionError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Data-sharing grant failed exact-scope or expiry validation.",
+        ) from exc
+    return {
+        "grant_id": grant.grant_id,
+        "task_id": grant.task_id,
+        "provider": grant.provider,
+        "model": grant.model,
+        "payload_sha256": grant.payload_sha256,
+        "max_payload_bytes": grant.max_payload_bytes,
+        "expires_at": grant.expires_at,
+        "max_uses": grant.max_uses,
+        "approved_by": grant.approved_by,
+        "approval_reference": grant.approval_reference,
+        "note": (
+            "This authorizes only the exact prompt hash for the named task/provider/model. "
+            "It does not authorize paid usage, execute a provider call, or permit altered prompts."
+        ),
+    }
+
+
+@app.post(
+    "/v1/owner/provider-data-sharing/grants/{grant_id}/revoke",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def revoke_owner_provider_data_share_grant(grant_id: str) -> dict[str, Any]:
+    try:
+        revoked = provider_data_sharing_admin.revoke(
+            grant_id,
+            revoked_by=settings.owner_approver_id,
+        )
+    except (ValueError, TypeError, PermissionError) as exc:
+        raise HTTPException(status_code=422, detail="Data-sharing grant revocation failed.") from exc
+    return {"grant_id": grant_id, "revoked": revoked}
+
+
+@app.get(
+    "/v1/owner/provider-data-sharing/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_provider_data_share_events(
+    limit: int = Query(default=100, ge=1, le=1000),
+) -> dict[str, Any]:
+    events = provider_data_sharing_admin.list_events(limit=limit)
+    return {"count": len(events), "events": events}
 
 
 @app.post("/v1/governance/check", dependencies=[Depends(require_api_key)])
