@@ -254,6 +254,12 @@ class AutonomyController:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def is_active(self) -> bool:
+        """Return whether a new cycle may inspect its read-only inputs."""
+        with closing(self._connect()) as conn:
+            row = self._control_row(conn)
+        return bool(row["enabled"]) and not bool(row["paused"])
+
     def status(self) -> dict[str, Any]:
         with closing(self._connect()) as conn:
             control = self._control_row(conn)
