@@ -238,3 +238,10 @@ Operations:
 - Budget variance
 
 The organization should optimize for verified customer value and sustainable contribution margin, not agent count, messages exchanged, or code volume.
+
+
+## Phase 08 — Cross-sector commercial intelligence and product selection
+
+**Stage 08A — Cross-sector opportunity docket:** `docs/STAGE_08A_CROSS_SECTOR_OPPORTUNITY_REVIEW.md` and `src/ai_company/market_opportunity_catalog.py` compare SMB finance operations, human-first lead response, e-commerce operations, and generic CSV utilities using the existing weighted score plus explicit evidence references, confidence discounts, and hard blockers. The current research priority is a local-first invoice/payment exception analyzer for bookkeepers and small business operations. This is a hypothesis; survey and vendor evidence do not prove that buyers will purchase it. See ADR-042.
+
+**Stage 08B — candidate build (not started):** Implement one narrowly scoped invoice-to-payment exception analyzer with Decimal arithmetic, explicit currency handling, local-only processing, synthetic data, and human-review output. No bank connections, payment initiation, accounting writes, or hosted financial data until separate validation and privacy/security gates pass.
