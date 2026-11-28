@@ -65,7 +65,7 @@ Acceptance criteria:
 
 ## Stage 09F — Worker poll failure recovery and degraded readiness
 
-**Status: implementation candidate on branch `stage-09f-worker-failure-recovery`.** Fixes the previously unused worker error counter, catches supervised poll failures without swallowing cancellation, keeps worker loops retrying at their configured interval, and degrades `/ready` while any worker or scheduler failure remains active. Readiness recovers only when all current failure markers clear. Heartbeat logging also survives a queue-counter/database error without exposing exception text.
+**Status: merged via PR #78 in commit `a3442c2773a4043ad9b06daa28497538dabb2c74`.** PR checks passed on Python 3.11 (514 tests), Python 3.12 (514 tests), and Cloudflare Pages; post-merge checks are tracked separately. Fixes the previously unused worker error counter, catches supervised poll failures without swallowing cancellation, keeps worker loops retrying at their configured interval, and degrades `/ready` while any worker or scheduler failure remains active. Readiness recovers only when all current failure markers clear. Heartbeat logging also survives a queue-counter/database error without exposing exception text.
 
 Acceptance criteria:
 - Worker and scheduler failures increment cumulative counters and retain class names only.
