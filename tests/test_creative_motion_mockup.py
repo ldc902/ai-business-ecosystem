@@ -48,6 +48,9 @@ def test_renders_labelled_mp4_motion_graphics_mockup(tmp_path: Path) -> None:
     assert result["duration_seconds"] == pytest.approx(10, abs=1 / 12)
     assert video_path.stat().st_size > 1_000
     assert video_path.read_bytes()[4:8] == b"ftyp"
+    cover_path = Path(result["cover_frame_path"])
+    assert cover_path.is_file()
+    assert cover_path.read_bytes().startswith(b"\\x89PNG\\r\\n\\x1a\\n")
 
 
 def test_renderer_refuses_to_overwrite_existing_video(tmp_path: Path) -> None:
@@ -162,3 +165,30 @@ def test_renderer_requires_assets_directory_when_pack_references_image(tmp_path:
 
     with pytest.raises(MotionMockupError, match="pass --assets-dir"):
         render_mockup(pack_dir / "creative_pack.json", tmp_path / "out.mp4", width=360, height=640, fps=12)
+
+
+def test_renderer_refuses_to_overwrite_existing_cover_frame(tmp_path: Path) -> None:
+    brief = {
+        "format": "ai-creative-brief/v1",
+        "project_id": "mockup-test-cover",
+        "brand_name": "Sunbeam",
+        "product_name": "Sunbeam Cold Brew",
+        "product_facts": ["250 ml bottle"],
+        "facts_approved": True,
+        "audience": "Coffee drinkers",
+        "cta": "Find your coffee break.",
+        "cta_approved": True,
+        "duration_seconds": 10,
+        "aspect_ratio": "9:16",
+        "assets": [],
+    }
+    brief_path = tmp_path / "brief.json"
+    brief_path.write_text(json.dumps(brief), encoding="utf-8")
+    pack_dir = tmp_path / "pack"
+    build_pack(brief_path, pack_dir)
+
+    cover = tmp_path / "existing_cover.png"
+    cover.write_bytes(b"keep-cover")
+    with pytest.raises(MotionMockupError, match="video or cover frame already exists"):
+        render_mockup(pack_dir / "creative_pack.json", tmp_path / "existing.mp4", width=360, height=640, fps=12)
+    assert cover.read_bytes() == b"keep-cover"
