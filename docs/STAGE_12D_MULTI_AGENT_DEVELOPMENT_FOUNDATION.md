@@ -12,7 +12,7 @@ Introduce a separate software-development-agent foundation without changing the 
 - An OpenAI Responses adapter using `AsyncOpenAI.responses.create`.
 - Stateless requests with `store=False`, no tools, disabled parallel tool calls, and SDK retries disabled.
 - Exact configured model enforcement, HTTPS hostname/port validation, and sanitized provider errors.
-- Strict usage parsing: missing usage is rejected; input/output/total counts must be valid non-negative integers; total must equal input plus output; cached input, cache-write input, and reasoning details are validated against their parent token totals. OpenAI cache writes are included in ordinary input-token cost; cache hits use the separate cached-input rate.
+- Strict usage parsing: missing usage is rejected; input/output/total counts must be valid non-negative integers; total must equal input plus output; cached input, cache-write input, the 30-minute and 12-hour cache-write split, and reasoning details are validated against their parent token totals. OpenAI cache reads and cache writes are priced as distinct categories.
 - A spend-guard wrapper whose default policy denies paid calls before contacting the provider.
 - A persistent SQLite spend ledger prototype with exact provider/model rate cards, owner-reviewed official pricing references, atomic USD micro-unit reservations, per-call/task/provider/global limits, usage settlement and overage accounting.
 - An exact-payload data-sharing ledger: task, provider, model, SHA-256 prompt-pair hash, byte ceiling, expiry and bounded use count.
@@ -29,12 +29,14 @@ Official references:
 - https://github.com/openai/openai-python/releases/tag/v1.66.0
 - https://developers.openai.com/api/reference/python/resources/responses
 - https://developers.openai.com/api/reference/python
+- https://developers.openai.com/api/docs/pricing
+- https://developers.openai.com/api/docs/guides/prompt-caching
 
 ## Paid-use safety
 
 The new `DenyAllProviderSpendGate` is the default. It blocks requests before the OpenAI adapter is called. No production rate card, budget, API key, live mode, or paid usage is configured by this stage. The test suite uses synthetic rates only.
 
-The new `ProviderSpendLedger` is a SQLite reservation-ledger implementation. **The v1 price schema is restricted to OpenAI only.** It uses immutable versioned rate cards for exact provider/model pairs, integer USD micro-units, and atomic `BEGIN IMMEDIATE` reservations. Anthropic, Gemini, DeepSeek and Groq spend cards are denied until their provider-specific cache-write, dynamic pricing and usage categories are represented and tested. It reserves the full output-token ceiling and a conservative input-token estimate derived from UTF-8 prompt bytes plus framing headroom. Daily and monthly usage is assigned to the UTC period at reservation time, not settlement time.
+The new `ProviderSpendLedger` is a SQLite reservation-ledger implementation. **The v1 price schema is restricted to OpenAI only.** It uses immutable versioned rate cards for exact provider/model pairs, integer USD micro-units, and atomic `BEGIN IMMEDIATE` reservations. An OpenAI card contains separate rates for standard input, cached input, generic cache writes, 30-minute cache writes, 12-hour cache writes, and output. Anthropic, Gemini, DeepSeek and Groq spend cards are denied until their provider-specific cache-write, dynamic pricing and usage categories are represented and tested. It reserves the full output-token ceiling and a conservative input-token estimate derived from UTF-8 prompt bytes plus framing headroom. Daily and monthly usage is assigned to the UTC period at reservation time, not settlement time.
 
 Every paid request requires six limits: global per-call, global daily, global monthly, provider daily, provider monthly, and task lifetime. Each OpenAI rate card also requires reviewed prices for regular input, cached input, generic cache writes, 30-minute cache writes, 12-hour cache writes, and output. A logical development task may have only one reserved, committed or overage provider invocation; a confirmed pre-send cancellation is the only state that permits a new attempt with the same logical task ID. A changed task should receive a new task ID. A missing rate card or any missing limit denies the request. Outstanding reservations count against budgets; completed reservations are reconciled using provider-reported usage; ambiguous failures are not automatically released or retried. Actual usage that exceeds its token or cost reservation is recorded as an overage.
 
@@ -78,7 +80,7 @@ The repository's latest recorded Actions runs failed before runner steps were as
 
 ## Provider pricing model boundary
 
-The provider adapters and rate-card schemas must not assume that all vendors price the same categories. The official OpenAI Responses usage schema reports cached input and cache-write input separately; the v1 OpenAI ledger records both, charging cache writes at the standard input-token rate and cache reads at the configured cached-input rate. OpenAI usage also reports output reasoning tokens as part of output tokens. If a cache-write TTL breakdown is present, its 30-minute and 12-hour counts must sum exactly to the aggregate cache-write count. If the provider reports only aggregate cache writes, the reviewed generic cache-write rate is used.
+The provider adapters and rate-card schemas must not assume that all vendors price the same categories. The official OpenAI Responses usage schema reports cached input separately from cache-write input, and optionally splits cache writes into 30-minute and 12-hour retention buckets. The ledger charges cache reads at the cached-input rate, TTL-bucketed writes at the applicable 30-minute or 12-hour rate, and generic writes at the generic write rate when the TTL breakdown is absent. Remaining input is charged at the standard input rate. OpenAI reasoning tokens remain included in the output-token total. If a cache-write TTL breakdown is present, its 30-minute and 12-hour counts must sum exactly to the aggregate cache-write count. If the provider reports only aggregate cache writes, the reviewed generic cache-write rate is used.
 
 Future adapters need additional cost categories before they can be enabled:
 - Anthropic distinguishes 5-minute and 1-hour cache writes, cache reads, long-context pricing thresholds, and optional inference-region multipliers.
@@ -86,4 +88,4 @@ Future adapters need additional cost categories before they can be enabled:
 - Gemini pricing can change on a specific effective date and may include separate grounding/tool charges.
 - Groq has its own provider/model pricing and usage rules.
 
-No provider price is hard-coded here. Each approved OpenAI model requires a manually reviewed, expiring rate card and external account-level spend limits. The other providers remain outside the live spend schema until their costs can be bounded and reconciled without undercounting.
+No provider price is hard-coded here. Each approved OpenAI model requires a manually reviewed, expiring rate card and external account-level spend limits. Before the request, the ledger reserves the complete input-token ceiling at the highest of the standard, generic-write, 30-minute-write, and 12-hour-write rates, plus the full output-token ceiling at the output rate. This is deliberately conservative because the eventual cache-write TTL mix is unknown before a response is returned. The other providers remain outside the live spend schema until their costs can be bounded and reconciled without undercounting.
