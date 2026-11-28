@@ -17,6 +17,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from .agents import BusinessOrchestrator
+from .autonomy import AutonomyController, AutonomyError
 from .council_queue import enqueue_council_review
 from .claim_ledger import ClaimLedger
 from .claim_review import ClaimReviewError, ClaimReviewLedger
@@ -53,6 +54,7 @@ review_semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
 # Privileged owner capability stays in this API module; worker handlers never receive it.
 approval_ledger = ApprovalLedger(settings.database_path)
 approval_admin = ApprovalAdmin(approval_ledger)
+autonomy_controller = AutonomyController(settings.database_path)
 
 
 @asynccontextmanager
@@ -376,6 +378,7 @@ async def runtime_status(request: Request) -> dict[str, Any]:
             ),
         },
         "worker_observability": worker_observability,
+        "autonomy": autonomy_controller.status(),
         "queue": work_queue.status_counts(),
         "provider_routes": {
             role: {
@@ -715,6 +718,54 @@ async def get_task(task_id: str) -> dict[str, Any]:
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
+
+
+@app.get(
+    "/v1/owner/autonomy/status",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def owner_autonomy_status() -> dict[str, Any]:
+    """Return the durable autopilot state and latest internal operating cycle."""
+    return autonomy_controller.status()
+
+
+@app.get(
+    "/v1/owner/autonomy/cycles",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_autonomy_cycles(
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    """Return recent deterministic cycle records without source document bodies."""
+    cycles = autonomy_controller.list_recent_cycles(limit=limit)
+    return {"count": len(cycles), "cycles": cycles}
+
+
+@app.post(
+    "/v1/owner/autonomy/pause",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def pause_owner_autonomy() -> dict[str, Any]:
+    """Pause scheduled internal cycles; this does not stop unrelated queue maintenance."""
+    try:
+        return autonomy_controller.pause(
+            actor=settings.owner_approver_id,
+            reason="owner_requested",
+        )
+    except AutonomyError:
+        raise HTTPException(status_code=422, detail="Autonomy pause request failed validation.") from None
+
+
+@app.post(
+    "/v1/owner/autonomy/resume",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def resume_owner_autonomy() -> dict[str, Any]:
+    """Resume scheduled internal cycles under the existing read-only policy."""
+    try:
+        return autonomy_controller.resume(actor=settings.owner_approver_id)
+    except AutonomyError:
+        raise HTTPException(status_code=422, detail="Autonomy resume request failed validation.") from None
 
 
 @app.post(
