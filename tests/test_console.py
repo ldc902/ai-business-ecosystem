@@ -39,10 +39,12 @@ def test_console_assets_are_served_from_the_same_origin():
     assert styles.status_code == 200
     assert "/console/assets/console.js" in page.text
     assert "/console/assets/console.css" in page.text
-    assert 'fetch("/v1/' in script.text
+    assert '/v1/runtime/status' in script.text
     assert "localStorage" not in script.text
     assert "sessionStorage" not in script.text
     assert "innerHTML" not in script.text
+    assert "https://" not in script.text
+    assert "http://" not in script.text
 
 
 def test_console_assets_are_included_in_the_installed_python_package():
