@@ -382,18 +382,27 @@ def test_worker_poll_failure_is_counted_and_readiness_recovers_after_success():
 
 
 def test_healthy_worker_does_not_mask_another_worker_failure():
+    class HealthyWorker:
+        poll_interval = 0.01
+
+        async def run_once(self):
+            return None
+
     service = _worker_service_shell()
     service._worker_failures.add(0)
+    service._workers = [object(), HealthyWorker()]
 
-    service._refresh_operational_health()
-    assert service.health.state == "degraded"
+    async def scenario():
+        stop = asyncio.Event()
+        task = asyncio.create_task(service._worker_loop(1, stop))
+        try:
+            await asyncio.sleep(0.02)
+            assert service.health.state == "degraded"
+        finally:
+            stop.set()
+            await asyncio.wait_for(task, timeout=1)
 
-    # One worker recovering does not clear a different worker's failure marker.
-    service._worker_failures.add(1)
-    service._worker_failures.discard(1)
-    service._refresh_operational_health()
-    assert service.health.state == "degraded"
-
+    asyncio.run(scenario())
     service._worker_failures.clear()
     service._refresh_operational_health()
     assert service.health.state == "ready"
@@ -465,6 +474,7 @@ def test_worker_and_scheduler_failures_must_both_recover_before_readiness():
 
 
 def test_health_logging_survives_queue_database_failure_without_exception_text(caplog):
+    caplog.set_level("INFO", logger="ai_company.worker_service")
     service = _worker_service_shell()
     service._workers = [object()]
     service.registry = SimpleNamespace(task_types=("system_health_report",))
