@@ -1,4 +1,4 @@
-# AI Business Ecosystem — Starter 0.3.1
+# AI Business Ecosystem — Starter 0.3.2
 
 A governed multi-provider AI business orchestration prototype. It is not an autonomous company and is not production-ready.
 
