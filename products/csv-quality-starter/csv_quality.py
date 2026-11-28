@@ -966,23 +966,6 @@ def build_parser() -> argparse.ArgumentParser:
     finally:
         for temporary_directory in reversed(staging_directories):
             temporary_directory.cleanup()
-formulas=args.escape_formulas,
-            )
-        if args.json_report:
-            _write_json_exclusive(args.json_report, report)
-        if args.issues_json and validation is not None:
-            _write_json_exclusive(args.issues_json, validation)
-        if args.html_report and validation is not None:
-            _write_text_exclusive(
-                args.html_report,
-                render_validation_html(validation, file_name=input_path.name),
-            )
-        print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 1 if validation is not None and validation["issue_count"] else 0
-    except (CsvQualityError, OSError) as exc:
-        print(f"csv-quality: {exc}", file=sys.stderr)
-        return 2
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
