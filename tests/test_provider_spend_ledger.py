@@ -10,7 +10,7 @@ NOW = datetime(2026, 11, 29, 1, 0, tzinfo=timezone.utc)
 def setup_ledger(tmp_path, *, daily=10000000, monthly=100000000, per_call=1000000):
     ledger = ProviderSpendLedger(str(tmp_path / 'provider-spend.sqlite3'))
     admin = ProviderSpendAdmin(ledger)
-    admin.add_rate_card(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=100000, output_micro_usd_per_million=2000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=7), created_by='owner-control-plane', now=NOW)
+    admin.add_rate_card(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=100000, cache_write_micro_usd_per_million=1000000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=2000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=7), created_by='owner-control-plane', now=NOW)
     for period, limit in (('per_call', per_call), ('daily', daily), ('monthly', monthly)):
         admin.set_limit(scope_type='global', scope_key='global', period=period, limit_micro_usd=limit, configured_by='owner-control-plane', now=NOW)
     for period, limit in (('daily', daily), ('monthly', monthly)):
@@ -43,7 +43,7 @@ def test_rate_cards_are_exact_model_versioned_and_expire(tmp_path):
 def test_missing_any_required_budget_blocks_reservation(tmp_path):
     ledger = ProviderSpendLedger(str(tmp_path / 'missing.sqlite3'))
     admin = ProviderSpendAdmin(ledger)
-    admin.add_rate_card(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=1), created_by='owner', now=NOW)
+    admin.add_rate_card(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=1000000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=1), created_by='owner', now=NOW)
     with pytest.raises(SpendLimitMissing):
         ProviderSpendExecutor(ledger).reserve('openai', 'unit-test-model', request(), 'task_alpha', 'missing:1', now=NOW)
 
@@ -51,7 +51,7 @@ def test_reservation_uses_conservative_input_byte_ceiling_and_full_output_limit(
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, 'task_alpha')
     reservation = reserve(ProviderSpendExecutor(ledger), req=request('é', '你好', 100))
-    expected = (264 * 1000000 + 100 * 2000000 + 999999) // 1000000
+    expected = (264 * 2500000 + 100 * 2000000 + 999999) // 1000000
     assert reservation.max_cost_micro_usd == expected
 
 def test_repeated_idempotency_key_never_creates_a_second_reservation(tmp_path):
@@ -69,13 +69,13 @@ def test_cached_input_is_settled_at_cached_rate_and_output_usage_is_recorded(tmp
     task_limit(admin, 'task_alpha')
     executor = ProviderSpendExecutor(ledger)
     held = reserve(executor)
-    usage = TokenUsage(input_tokens=10, output_tokens=20, total_tokens=30, cached_input_tokens=5, reasoning_output_tokens=3)
+    usage = TokenUsage(input_tokens=10, output_tokens=20, total_tokens=30, cached_input_tokens=5, cache_write_input_tokens=5, cache_write_30m_tokens=2, cache_write_12h_tokens=3, reasoning_output_tokens=3)
     executor.settle(held, usage)
     saved = admin.get_reservation(held.reservation_id)
-    assert saved['actual_cost_micro_usd'] == 46
+    assert saved['actual_cost_micro_usd'] == 51
     assert saved['status'] == 'committed'
     assert saved['usage']['reasoning_output_tokens'] == 3
-    assert admin.usage_summary()['committed_micro_usd'] == 46
+    assert admin.usage_summary()['committed_micro_usd'] == 51
     assert admin.usage_summary()['outstanding_micro_usd'] == 0
 
 def test_settlement_is_idempotent_for_identical_usage_but_not_mutable(tmp_path):
@@ -103,17 +103,17 @@ def test_settled_usage_cannot_exceed_reserved_token_ceiling(tmp_path):
 def test_expired_rate_card_cannot_authorize_a_call(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, 'task_alpha')
-    admin.add_rate_card(provider='openai', model='expired-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(days=2), expires_at=NOW - timedelta(days=1), created_by='owner', now=NOW - timedelta(days=3))
+    admin.add_rate_card(provider='openai', model='expired-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=1000000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(days=2), expires_at=NOW - timedelta(days=1), created_by='owner', now=NOW - timedelta(days=3))
     with pytest.raises(RateCardUnavailable):
         ProviderSpendExecutor(ledger).reserve('openai', 'expired-model', request(), 'task_alpha', 'expired:1', now=NOW)
 
 def test_rate_card_validity_windows_cannot_overlap(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     with pytest.raises(ProviderSpendError, match='overlaps'):
-        admin.add_rate_card(provider='openai', model='unit-test-model', version=2, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW, expires_at=NOW + timedelta(days=8), created_by='owner', now=NOW)
+        admin.add_rate_card(provider='openai', model='unit-test-model', version=2, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=1000000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW, expires_at=NOW + timedelta(days=8), created_by='owner', now=NOW)
 
 def test_daily_budget_counts_outstanding_and_committed_reservations(tmp_path):
-    ledger, admin = setup_ledger(tmp_path, daily=500)
+    ledger, admin = setup_ledger(tmp_path, daily=1000)
     task_limit(admin, 'task_alpha', limit=10000)
     task_limit(admin, 'task_beta', limit=10000)
     executor = ProviderSpendExecutor(ledger)
@@ -132,7 +132,7 @@ def test_per_call_and_task_caps_apply_independently(tmp_path):
 
 def test_task_lifetime_limit_counts_multiple_reservations(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
-    task_limit(admin, 'task_alpha', limit=500)
+    task_limit(admin, 'task_alpha', limit=1000)
     executor = ProviderSpendExecutor(ledger)
     first = reserve(executor, key='task:1')
     with pytest.raises(SpendReservationConflict, match="logical task already"):
@@ -169,7 +169,7 @@ def test_admin_and_executor_capabilities_are_separate(tmp_path):
 def test_rate_card_prices_and_limits_reject_floats_bools_and_invalid_values(tmp_path):
     ledger = ProviderSpendLedger(str(tmp_path / 'invalid.sqlite3'))
     admin = ProviderSpendAdmin(ledger)
-    base = dict(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=1), created_by='owner', now=NOW)
+    base = dict(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=1000000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=1), created_by='owner', now=NOW)
     with pytest.raises(ValueError):
         admin.add_rate_card(**{**base, 'input_micro_usd_per_million': True})
     with pytest.raises(ValueError):
