@@ -1,7 +1,7 @@
 # Stage 10I — Commercial wedge review: pause generic CSV validation, test bank/ledger reconciliation
 
 **Research date:** 28 November 2026  
-**Status:** research and offer draft prepared on branch \`stage-10i-commercial-wedge-review\`; PR/CI pending.  
+**Status:** merged via PR #88 in commit `6cd176d92c38e4c4515cf799d8b1a3dfc4e6251e`. Post-merge CI run `46122806776` passed 569 tests on Python 3.11 and 569 tests on Python 3.12. Standalone distribution run `46122806772` built artifact `bank-ledger-reconciliation-0.1.1` (artifact ID `15254935056`; created 28 November 2026; expires 12 December 2026). The downloaded ZIP passed integrity checks; the wheel installed in a local virtual environment and the CLI generated an eight-sheet XLSX from a synthetic CSV pair. The workbook contained two accepted unique-reference matches, one review-only candidate, and zero formulas; exit code 1 correctly signaled the outstanding human-review candidate.
 **Decision:** pause CSV Quality as the primary sales experiment. Prioritize a tightly scoped Bank & Ledger Reconciliation review pilot using the already implemented 0.1.1 workbench. This is a prioritization decision, not validation of demand or a claim that the first sale is likely.
 
 ## 1. Executive decision
