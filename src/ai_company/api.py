@@ -8,8 +8,11 @@ from datetime import datetime, timezone
 from hmac import compare_digest
 from uuid import UUID
 from typing import Annotated, Any, Literal
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
@@ -169,6 +172,37 @@ app = FastAPI(
     description="A governed multi-agent starter. Demo mode is enabled by default.",
     lifespan=lifespan,
 )
+
+# The static operator console is packaged with the application and served from this origin.
+CONSOLE_STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount(
+    "/console/assets",
+    StaticFiles(directory=str(CONSOLE_STATIC_DIR)),
+    name="console-assets",
+)
+_CONSOLE_SECURITY_HEADERS = {
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": (
+        "default-src 'none'; base-uri 'none'; object-src 'none'; "
+        "script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
+
+@app.get("/console", include_in_schema=False)
+@app.get("/console/", include_in_schema=False)
+async def interactive_console() -> FileResponse:
+    """Serve the static owner console; protected API data still requires a bearer key."""
+    return FileResponse(
+        CONSOLE_STATIC_DIR / "console.html",
+        media_type="text/html",
+        headers=_CONSOLE_SECURITY_HEADERS,
+    )
 
 
 class ReviewRequest(BaseModel):
