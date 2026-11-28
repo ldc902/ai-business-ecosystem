@@ -320,6 +320,8 @@ def build_pack(brief_path: str | Path, output_dir: str | Path) -> dict[str, Any]
         "brief": brief,
         "hook_options": [{"id": "A", "text": hooks[0]}, {"id": "B", "text": hooks[1]}],
         "selected_hook_for_script": "A",
+        "post_caption_draft": f"{brief['product_name']}. {brief['cta']}",
+        "cover_frame_copy": brief["product_name"],
         "storyboard": scenes,
         "rights_review_required": True,
         "external_provider_calls": False,
@@ -415,6 +417,17 @@ This local Workbench generated structured creative text only. It made no externa
         "generation_prompts.md": prompts_md,
         "captions.srt": "\n".join(srt_lines),
         "quality_checklist.md": checklist,
+        "caption_copy.md": (
+            f"# Suggested post caption — {brief['product_name']}\\n\\n"
+            f"{brief['product_name']}. {brief['cta']}\\n\\n"
+            "Draft only. Confirm brand voice, factual accuracy, and CTA approval before use.\\n"
+        ),
+        "cover_frame.md": (
+            f"# Cover-frame copy — {brief['product_name']}\\n\\n"
+            f"**Primary text:** {brief['product_name']}\\n\\n"
+            f"**CTA:** {brief['cta']}\\n\\n"
+            "Text/layout specification only; no image was generated.\\n"
+        ),
         "README.md": readme,
     }
 
