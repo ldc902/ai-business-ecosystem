@@ -316,14 +316,14 @@ def restore_backup(
     except OSError:
         raise DatabaseBackupError("The restore destination directory cannot be created.") from None
 
-    if output.exists():
-        raise DatabaseBackupError("The restore destination already exists; choose a new path.")
     try:
         archive = archive_arg.resolve(strict=True)
     except OSError:
         raise DatabaseBackupError("The backup archive does not exist or cannot be accessed.") from None
     if output == archive:
         raise DatabaseBackupError("The restore destination must differ from the backup archive.")
+    if output.exists():
+        raise DatabaseBackupError("The restore destination already exists; choose a new path.")
 
     # Stage on the destination filesystem so the final no-overwrite hard-link commit is atomic.
     with tempfile.TemporaryDirectory(
@@ -353,7 +353,7 @@ def restore_backup(
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Create and verify local SQLite snapshots for the AI Business Ecosystem."
+        description="Create, verify, and safely restore local SQLite snapshots for the AI Business Ecosystem."
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
