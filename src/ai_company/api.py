@@ -98,7 +98,10 @@ async def lifespan(application: FastAPI):
             if worker_service is not None:
                 await worker_service.close()
         finally:
-            await gateway.close()
+            try:
+                await gateway.close()
+            finally:
+                store.close()
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
