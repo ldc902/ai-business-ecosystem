@@ -1,6 +1,6 @@
 # Stage 10F — Configurable CSV validation and row-level exception reporting
 
-**Status:** implementation and tests prepared on branch `stage-10f-configurable-csv-validation`; PR and CI pending.  
+**Status:** merged via PR #85 in commit `c66aa09256bd318aef9682be4d1f8d7a91330d3c`. Main CI run `46120875725` passed 563 tests on Python 3.11 and 563 on Python 3.12. Main distribution run `46120875691` built artifact `csv-quality-starter-0.2.0` (artifact ID `15253227437`; created 28 November 2026 and expires 12 December 2026). The downloaded archive passed ZIP integrity checks; the wheel installed in a fresh local virtual environment and the sample CLI validation produced the expected three findings without exposing sample cell values.  
 **Package:** `csv-quality-starter 0.2.0`; main ecosystem version planned as `0.3.3`.  
 **Scope:** local CSV validation only. No upload, provider API, external integration, customer data, marketplace publication, or financial action.
 
