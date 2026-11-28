@@ -141,6 +141,8 @@ Score each criterion from 1 (weak) to 5 (strong), with evidence and confidence l
 
 Do not accept a high score when the underlying evidence is weak. A weighted score helps rank hypotheses; it does not prove demand.
 
+**Stage 05A — synthetic workflow assurance demonstrator:** implementation is in `src/ai_company/workflows/enquiry_workflow.py`; a local example is `examples/run_synthetic_enquiry_workflow.py`; operator boundaries and commands are in `docs/STAGE_05A_SYNTHETIC_WORKFLOW_ASSURANCE_VI.md`. It is an in-memory simulator using synthetic codes only. It tests idempotency, bounded retries, visible exception states, a human-approval gate and a simulated-only completion. It is not a live integration, durable queue, hosted service or proof of demand. No external service, provider, paid plan or customer data is used.
+
 **Independent research checkpoint — Opportunity 002:** docs/OPPORTUNITY_002_VI.md assesses one-process workflow automation assurance for Vietnamese small businesses. This is an evidence-informed candidate, not a validated business. Decision: build only a local synthetic demonstrator with scenario tests; do not start hosted SaaS, purchase subscriptions, contact prospects or change the existing seller-validation gates. Public evidence, scoring assumptions, competitor boundaries and the next low-cost experiment are documented in the report.
 
 Suggested validation gate before a substantial build:
