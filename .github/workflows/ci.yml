@@ -33,6 +33,7 @@ on:
       - "tox.ini"
       - "pytest.ini"
       - ".github/workflows/ci.yml"
+  workflow_dispatch:
 
 # Keep only the newest validation run for a given PR or branch. This avoids
 # spending included runner compute on obsolete commits during rapid iteration.
