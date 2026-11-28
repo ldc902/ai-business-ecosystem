@@ -11,7 +11,7 @@ NOW = datetime(2026, 11, 29, 1, 0, tzinfo=timezone.utc)
 def setup_ledger(tmp_path, *, daily=10000000, monthly=100000000, per_call=1000000):
     ledger = ProviderSpendLedger(str(tmp_path / 'provider-spend.sqlite3'))
     admin = ProviderSpendAdmin(ledger)
-    admin.add_rate_card(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=100000, cache_write_micro_usd_per_million=1000000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=2000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=7), created_by='owner-control-plane', now=NOW)
+    admin.add_rate_card(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=100000, cache_write_micro_usd_per_million=2500000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=2000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=7), created_by='owner-control-plane', now=NOW)
     for period, limit in (('per_call', per_call), ('daily', daily), ('monthly', monthly)):
         admin.set_limit(scope_type='global', scope_key='global', period=period, limit_micro_usd=limit, configured_by='owner-control-plane', now=NOW)
     for period, limit in (('daily', daily), ('monthly', monthly)):
@@ -44,7 +44,7 @@ def test_rate_cards_are_exact_model_versioned_and_expire(tmp_path):
 def test_missing_any_required_budget_blocks_reservation(tmp_path):
     ledger = ProviderSpendLedger(str(tmp_path / 'missing.sqlite3'))
     admin = ProviderSpendAdmin(ledger)
-    admin.add_rate_card(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=1000000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=1), created_by='owner', now=NOW)
+    admin.add_rate_card(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=2500000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=1), created_by='owner', now=NOW)
     with pytest.raises(SpendLimitMissing):
         ProviderSpendExecutor(ledger).reserve('openai', 'unit-test-model', request(), 'task_alpha', 'missing:1', now=NOW)
 
@@ -104,14 +104,14 @@ def test_settled_usage_cannot_exceed_reserved_token_ceiling(tmp_path):
 def test_expired_rate_card_cannot_authorize_a_call(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, 'task_alpha')
-    admin.add_rate_card(provider='openai', model='expired-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=1000000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(days=2), expires_at=NOW - timedelta(days=1), created_by='owner', now=NOW - timedelta(days=3))
+    admin.add_rate_card(provider='openai', model='expired-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=2500000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(days=2), expires_at=NOW - timedelta(days=1), created_by='owner', now=NOW - timedelta(days=3))
     with pytest.raises(RateCardUnavailable):
         ProviderSpendExecutor(ledger).reserve('openai', 'expired-model', request(), 'task_alpha', 'expired:1', now=NOW)
 
 def test_rate_card_validity_windows_cannot_overlap(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     with pytest.raises(ProviderSpendError, match='overlaps'):
-        admin.add_rate_card(provider='openai', model='unit-test-model', version=2, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=1000000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW, expires_at=NOW + timedelta(days=8), created_by='owner', now=NOW)
+        admin.add_rate_card(provider='openai', model='unit-test-model', version=2, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=2500000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW, expires_at=NOW + timedelta(days=8), created_by='owner', now=NOW)
 
 def test_daily_budget_counts_outstanding_and_committed_reservations(tmp_path):
     ledger, admin = setup_ledger(tmp_path, daily=1000)
@@ -170,7 +170,7 @@ def test_admin_and_executor_capabilities_are_separate(tmp_path):
 def test_rate_card_prices_and_limits_reject_floats_bools_and_invalid_values(tmp_path):
     ledger = ProviderSpendLedger(str(tmp_path / 'invalid.sqlite3'))
     admin = ProviderSpendAdmin(ledger)
-    base = dict(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=1000000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=1), created_by='owner', now=NOW)
+    base = dict(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, cache_write_micro_usd_per_million=2500000, cache_write_30m_micro_usd_per_million=1250000, cache_write_12h_micro_usd_per_million=2500000, output_micro_usd_per_million=1000000, pricing_source_url='https://openai.com/api/pricing/', pricing_review_reference='pricing-review-2026-001', pricing_reviewed_by='configured-owner', valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=1), created_by='owner', now=NOW)
     with pytest.raises(ValueError):
         admin.add_rate_card(**{**base, 'input_micro_usd_per_million': True})
     with pytest.raises(ValueError):
@@ -257,7 +257,7 @@ def test_rate_card_requires_provider_official_pricing_domain_and_review_referenc
         version=1,
         input_micro_usd_per_million=1000000,
         cached_input_micro_usd_per_million=0,
-        cache_write_micro_usd_per_million=1000000,
+        cache_write_micro_usd_per_million=2500000,
         cache_write_30m_micro_usd_per_million=1250000,
         cache_write_12h_micro_usd_per_million=2500000,
         output_micro_usd_per_million=1000000,
@@ -333,7 +333,7 @@ def test_current_spend_ledger_rejects_non_openai_provider_until_pricing_schema_e
             version=1,
             input_micro_usd_per_million=1000000,
             cached_input_micro_usd_per_million=100000,
-            cache_write_micro_usd_per_million=1000000,
+            cache_write_micro_usd_per_million=2500000,
             cache_write_30m_micro_usd_per_million=1250000,
             cache_write_12h_micro_usd_per_million=2500000,
             output_micro_usd_per_million=2000000,
