@@ -98,56 +98,56 @@ Không được chuyển trực tiếp từ `received` sang `resolved` mà khôn
 
 ## 7. Chỉ số và công thức
 
-Gọi (E) là tập enquiry duy nhất được chấp nhận trong khoảng quan sát, sau khi loại các lần submit duplicate. Các chỉ số cần được tính trên cùng một khoảng thời gian và cùng định nghĩa trạng thái.
+Gọi \\(E\\) là tập enquiry duy nhất được chấp nhận trong khoảng quan sát, sau khi loại các lần submit duplicate. Các chỉ số cần được tính trên cùng một khoảng thời gian và cùng định nghĩa trạng thái.
 
 **Độ bao phủ phân công**
 
-[
+\\[
 A = \frac{\#\{i \in E: i\text{ có owner hợp lệ}\}}{|E|} \times 100\%
-]
+\\]
 
 **Độ bao phủ hành động tiếp theo trên các mục còn mở**
 
-[
+\\[
 N = \frac{\#\{i \in O: i\text{ có next-action và due time}\}}{|O|} \times 100\%
-]
+\\]
 
-Trong đó (O) là tập enquiry còn mở tại thời điểm chụp báo cáo.
+Trong đó \\(O\\) là tập enquiry còn mở tại thời điểm chụp báo cáo.
 
 **Tỷ lệ quá hạn**
 
-[
+\\[
 D = \frac{\#\{i \in O: due_i < t_{snapshot}\}}{\#\{i \in O: due_i\text{ được đặt}\}} \times 100\%
-]
+\\]
 
 Nếu mẫu số bằng 0, hiển thị `not_applicable`, không hiển thị 0%.
 
 **Độ trễ phân công cho mỗi enquiry**
 
-[
+\\[
 T_{assign,i} = t_{assigned,i} - t_{received,i}
-]
+\\]
 
 Báo cáo median và percentile 90; không chỉ dùng mean vì một số trường hợp cực đoan có thể làm sai lệch.
 
 **Tỷ lệ ngoại lệ**
 
-[
+\\[
 X = \frac{\#\{i \in E: i\text{ kết thúc ở exception}\}}{|E|} \times 100\%
-]
+\\]
 
 **Thời gian vận hành trung bình trên mỗi enquiry**
 
-[
+\\[
 M = \frac{\text{tổng phút lao động thực tế ghi nhận cho workflow}}{|E|}
-]
+\\]
 
 **Chi phí trên mỗi enquiry được xử lý đúng**
 
-[
+\\[
 C = \frac{\text{chi phí trực tiếp của thử nghiệm trong kỳ}}
 {\#\{i: i\text{ hoàn tất và vượt qua kiểm tra mẫu của con người}\}}
-]
+\\]
 
 Nếu chưa có dữ liệu giờ công hoặc chi phí đáng tin cậy, ghi rõ `not_measured`; không suy diễn doanh thu tăng, enquiry cứu được hoặc lợi nhuận từ các chỉ số thời gian đơn thuần.
 
