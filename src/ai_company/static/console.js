@@ -17,6 +17,8 @@
     runtimeMode: document.getElementById("runtime-mode"),
     workerState: document.getElementById("worker-state"),
     workerValue: document.getElementById("worker-value"),
+    autonomyValue: document.getElementById("autonomy-value"),
+    autonomyCycleValue: document.getElementById("autonomy-cycle-value"),
     heartbeatValue: document.getElementById("heartbeat-value"),
     schedulerValue: document.getElementById("scheduler-value"),
     completedValue: document.getElementById("completed-value"),
@@ -102,9 +104,13 @@
     const worker = runtime.embedded_worker || {};
     const telemetry = runtime.worker_observability || {};
     const queue = runtime.queue || {};
+    const autonomy = runtime.autonomy || {};
+    const latestCycle = autonomy.latest_cycle || null;
     elements.runtimeMode.textContent = runtime.demo_mode ? "Demo mode" : "Live mode";
     elements.workerState.textContent = worker.running ? "Background worker is running" : "Background worker is not running";
     elements.workerValue.textContent = worker.running ? (worker.state || "running") : (worker.state || "stopped");
+    elements.autonomyValue.textContent = autonomy.state || "unknown";
+    elements.autonomyCycleValue.textContent = latestCycle ? (formatTimestamp(latestCycle.completed_at) + " · " + (latestCycle.recommendation || "completed")) : "No cycle recorded";
     elements.heartbeatValue.textContent = formatTimestamp(telemetry.last_heartbeat_at);
     elements.schedulerValue.textContent = formatTimestamp(telemetry.last_scheduler_tick_at);
     elements.completedValue.textContent = formatTimestamp(telemetry.last_task_completed_at);
