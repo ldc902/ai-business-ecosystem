@@ -347,6 +347,8 @@ Suggested validation gate before a substantial build:
 
 ## Phase 6 — First revenue experiment
 
+**Current first-week experiment (29 November 2026):** start with the merged CSV Quality Starter validation-only pilot defined in `docs/STAGE_10G_CSV_VALIDATION_PILOT_PLAYBOOK.md`: one UTF-8/BOM CSV, up to 5,000 nonblank rows, 30 columns and five agreed rules, local JSON/HTML reports, and no sensitive/confidential data. The US$15 pilot price remains an unvalidated hypothesis. This is the lowest integration-risk way to test whether a buyer will pay for this exact report; it does not erase the Stage 10I/10J findings that free/local alternatives and competing offers create substantial pressure. Do not add product features without buyer evidence. Bank & Ledger remains frozen pending the Stage 10J gate. Creative Pack Workbench on PR #98 is a secondary candidate only after its hardening tests actually run and pass, packaging and visual QC are verified, and it is merged; its current renderer is template-based, not generative AI. Paid generative providers remain gated on enforceable provider-currency cost controls and owner-authorized data/spend.
+
 Default strategy: start with a narrow productized service or workflow automation that can be delivered with substantial AI assistance, then productize the repeatable parts.
 
 Why: a small service pilot can test whether someone will pay before the organization spends months building a broad SaaS platform.
