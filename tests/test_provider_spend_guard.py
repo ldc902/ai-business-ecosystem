@@ -44,11 +44,12 @@ class FakeSpendGate:
         self.settlements = []
         self.fail_settle = fail_settle
 
-    def reserve(self, provider, model, request, idempotency_key):
+    def reserve(self, provider, model, request, task_id, idempotency_key):
         reservation = SpendReservation(
             reservation_id="reservation-1",
             provider=provider,
             model=model,
+            task_id=task_id,
             idempotency_key=idempotency_key,
             max_cost_micro_usd=100,
         )
@@ -65,26 +66,33 @@ def request():
     return GenerationRequest("system", "task", 128)
 
 
+def run(guarded, key):
+    return asyncio.run(
+        guarded.generate(request(), task_id="task_dev_review", idempotency_key=key)
+    )
+
+
 def test_default_gate_blocks_paid_call_before_provider_is_contacted():
     provider = FakeProvider()
     guarded = SpendGuardedProvider(provider)
 
     with pytest.raises(ProviderError) as exc:
-        asyncio.run(guarded.generate(request(), idempotency_key="dev-task-1"))
+        run(guarded, "dev-task-1")
 
     assert exc.value.code == "paid_usage_not_authorized"
     assert provider.calls == 0
 
 
-def test_reserved_call_settles_actual_token_usage():
+def test_reserved_call_settles_actual_token_usage_and_binds_task_identity():
     provider = FakeProvider()
     gate = FakeSpendGate()
     guarded = SpendGuardedProvider(provider, gate)
 
-    response = asyncio.run(guarded.generate(request(), idempotency_key="dev-task-2"))
+    response = run(guarded, "dev-task-2")
 
     assert response.text == "ok"
     assert len(gate.reservations) == 1
+    assert gate.reservations[0].task_id == "task_dev_review"
     assert len(gate.settlements) == 1
     assert gate.settlements[0][1] == response.usage
 
@@ -95,7 +103,7 @@ def test_uncertain_provider_failure_does_not_release_or_retry_reservation():
     guarded = SpendGuardedProvider(provider, gate)
 
     with pytest.raises(ProviderError):
-        asyncio.run(guarded.generate(request(), idempotency_key="dev-task-3"))
+        run(guarded, "dev-task-3")
 
     assert provider.calls == 1
     assert len(gate.reservations) == 1
@@ -108,7 +116,7 @@ def test_settlement_failure_is_sanitized_and_does_not_retry_provider_call():
     guarded = SpendGuardedProvider(provider, gate)
 
     with pytest.raises(ProviderError) as exc:
-        asyncio.run(guarded.generate(request(), idempotency_key="dev-task-4"))
+        run(guarded, "dev-task-4")
 
     assert exc.value.code == "usage_settlement_failed"
     assert "private cost ledger metadata" not in str(exc.value)
@@ -127,7 +135,7 @@ def test_actual_provider_model_must_match_the_reserved_rate_card_identity():
     guarded = SpendGuardedProvider(provider, gate)
 
     with pytest.raises(ProviderError) as exc:
-        asyncio.run(guarded.generate(request(), idempotency_key="dev-task-5"))
+        run(guarded, "dev-task-5")
 
     assert exc.value.code == "reservation_identity_mismatch"
     assert gate.settlements == []
@@ -140,7 +148,13 @@ def test_model_not_allowlisted_is_rejected_before_spending_reservation():
     request_with_override = GenerationRequest("system", "task", 128, model="another-model")
 
     with pytest.raises(ProviderError) as exc:
-        asyncio.run(guarded.generate(request_with_override, idempotency_key="dev-task-6"))
+        asyncio.run(
+            guarded.generate(
+                request_with_override,
+                task_id="task_dev_review",
+                idempotency_key="dev-task-6",
+            )
+        )
 
     assert exc.value.code == "model_not_allowlisted"
     assert provider.calls == 0
@@ -149,11 +163,12 @@ def test_model_not_allowlisted_is_rejected_before_spending_reservation():
 
 def test_invalid_reservation_identity_blocks_provider_call():
     class WrongReservationGate(FakeSpendGate):
-        def reserve(self, provider, model, request, idempotency_key):
+        def reserve(self, provider, model, request, task_id, idempotency_key):
             return SpendReservation(
                 reservation_id="wrong",
                 provider="other-provider",
                 model=model,
+                task_id=task_id,
                 idempotency_key=idempotency_key,
                 max_cost_micro_usd=1,
             )
@@ -161,7 +176,24 @@ def test_invalid_reservation_identity_blocks_provider_call():
     provider = FakeProvider()
     guarded = SpendGuardedProvider(provider, WrongReservationGate())
     with pytest.raises(ProviderError) as exc:
-        asyncio.run(guarded.generate(request(), idempotency_key="dev-task-7"))
+        run(guarded, "dev-task-7")
 
     assert exc.value.code == "invalid_spend_reservation"
     assert provider.calls == 0
+
+
+def test_task_id_is_required_and_validated_before_reservation():
+    provider = FakeProvider()
+    gate = FakeSpendGate()
+    guarded = SpendGuardedProvider(provider, gate)
+
+    with pytest.raises(TypeError):
+        asyncio.run(guarded.generate(request(), idempotency_key="dev-task-8"))
+    with pytest.raises(ValueError):
+        asyncio.run(
+            guarded.generate(
+                request(), task_id="../outside", idempotency_key="dev-task-8"
+            )
+        )
+    assert provider.calls == 0
+    assert gate.reservations == []
