@@ -75,14 +75,11 @@ Before receiving a file, the seller confirms:
 
 The seller records the final rules in the intake template before processing. Do not infer missing rules from sample data. Ask the buyer through the marketplace to clarify rules before accepting the milestone.
 
-## Resource limits and output integrity
+## Runtime hardening status
 
-The runtime enforces aggregate working-set ceilings in addition to the input byte/row/column limits:
-- Profiling retains at most 500,000 distinct (column, value) entries across all columns.
-- Configurable validation retains at most 100,000 unique duplicate-key entries across all duplicate-key groups.
-- Exceeding either ceiling stops the operation with an error; the tool does not return a partial profile or validation summary.
+**Candidate in PR #100 — not merged or tested yet:** the proposed runtime change adds an aggregate ceiling of 500,000 distinct (column, value) profile entries and 100,000 unique duplicate-key entries across validation groups. It also stages requested outputs and publishes them only after all artifacts have been written, with best-effort rollback if publication fails. These are not capabilities of the currently merged runtime until PR #100 passes executable CI and is merged.
 
-When the CLI is asked to create multiple artifacts (for example, a cleaned copy plus JSON and HTML reports), it computes and writes every artifact into temporary sibling directories first. It then publishes completed files using exclusive same-filesystem hard links; existing paths are never overwritten. If publication fails partway through, files successfully published by that invocation are removed on a best-effort basis. Treat all requested outputs as one delivery set and do not use any file unless the CLI exits with its documented success/findings code (0 or 1).
+**Current merged-runtime precaution:** when requesting multiple outputs, use a dedicated empty working directory. If the command exits with code 2, treat the entire requested output set as invalid, remove any files created by that failed invocation, and rerun only after resolving the error. Do not deliver any artifact from a failed run.
 
 ## Delivery procedure
 
