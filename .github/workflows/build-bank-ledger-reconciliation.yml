@@ -1,0 +1,143 @@
+name: Build Bank Ledger Reconciliation Workbench
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "products/bank-ledger-reconciliation/**"
+      - "src/ai_company/bank_ledger_reconcile.py"
+      - ".github/workflows/build-bank-ledger-reconciliation.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "products/bank-ledger-reconciliation/**"
+      - "src/ai_company/bank_ledger_reconcile.py"
+      - ".github/workflows/build-bank-ledger-reconciliation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build standalone wheel
+        run: |
+          python -m pip install --upgrade build
+          python -m build --wheel --outdir dist products/bank-ledger-reconciliation
+      - name: Install and smoke-test the wheel
+        shell: bash
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          python -m pip install dist/*.whl
+          python -c "from importlib.metadata import version; assert version('bank-ledger-reconciliation') == '0.1.0'"
+          bank-ledger-reconcile --help
+          set +e
+          bank-ledger-reconcile \
+            --ledger products/bank-ledger-reconciliation/sample_ledger.csv \
+            --bank products/bank-ledger-reconciliation/sample_bank.csv \
+            --format json \
+            --out dist/sample_bank_ledger_report.json
+          json_result=$?
+          set -e
+          if [ "$json_result" -ne 1 ]; then
+            echo "Expected review-exception exit code 1; got $json_result"
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("dist/sample_bank_ledger_report.json").read_text(encoding="utf-8"))
+          assert report["metrics"]["matched_rows"] == 1
+          assert report["metrics"]["review_candidate_count"] == 3
+          assert report["metrics"]["unmatched_ledger_rows"] == 3
+          assert report["metrics"]["unmatched_bank_rows"] == 4
+          assert report["metrics"]["exception_counts_by_code"] == {
+              "ambiguous_amount_date_candidate": 1,
+              "same_reference_mismatch": 1,
+          }
+          assert report["human_review"]["status"] == "pending"
+          privacy = report["privacy"]
+          assert privacy["raw_entry_ids_in_report"] is False
+          assert privacy["raw_transaction_ids_in_report"] is False
+          assert privacy["raw_references_in_report"] is False
+          print("Bank Ledger JSON smoke test passed.")
+          PY
+          set +e
+          bank-ledger-reconcile \
+            --ledger products/bank-ledger-reconciliation/sample_ledger.csv \
+            --bank products/bank-ledger-reconciliation/sample_bank.csv \
+            --format xlsx \
+            --out dist/sample_bank_ledger_report.xlsx
+          xlsx_result=$?
+          set -e
+          if [ "$xlsx_result" -ne 1 ]; then
+            echo "Expected XLSX review-exception exit code 1; got $xlsx_result"
+            exit 1
+          fi
+          python - <<'PY'
+          from openpyxl import load_workbook
+
+          workbook = load_workbook("dist/sample_bank_ledger_report.xlsx", data_only=False)
+          try:
+              assert workbook.sheetnames == [
+                  "Summary", "Control Totals", "Matched", "Review Candidates",
+                  "Exceptions", "Unmatched Ledger", "Unmatched Bank", "Limitations",
+              ]
+              values = [
+                  cell.value
+                  for sheet in workbook.worksheets
+                  for row in sheet.iter_rows()
+                  for cell in row
+              ]
+              rendered = str(values)
+              for raw_value in (
+                  "LEDGER-PRIVATE-001", "BANK-PRIVATE-001", "REF-001",
+                  "LEDGER-PRIVATE-004", "BANK-PRIVATE-005",
+              ):
+                  assert raw_value not in rendered
+              assert any("PENDING" in str(value) for value in values)
+              assert all(
+                  cell.data_type != "f"
+                  for sheet in workbook.worksheets
+                  for row in sheet.iter_rows()
+                  for cell in row
+              )
+          finally:
+              workbook.close()
+          print("Bank Ledger XLSX smoke test passed.")
+          PY
+      - name: Create source bundle
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          product = Path("products/bank-ledger-reconciliation")
+          archive = Path("dist/bank-ledger-reconciliation-source.zip")
+          with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
+              for path in sorted(product.iterdir()):
+                  if path.is_file():
+                      bundle.write(path, arcname=path.name)
+          PY
+      - name: Upload private distribution artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bank-ledger-reconciliation-0.1.0
+          path: |
+            dist/*.whl
+            dist/*.zip
+            dist/sample_bank_ledger_report.json
+            dist/sample_bank_ledger_report.xlsx
+          if-no-files-found: error
+          retention-days: 14
