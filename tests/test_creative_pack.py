@@ -151,3 +151,34 @@ def test_rejects_multiline_text_that_could_break_generated_documents(tmp_path: P
     brief = write_brief(tmp_path, product_name="Product" + chr(10) + "Injected heading")
     with pytest.raises(CreativePackError, match="single line"):
         build_pack(brief, tmp_path / "out")
+
+
+def test_rejects_unsafe_local_asset_filename(tmp_path: Path) -> None:
+    asset = {
+        "asset_id": "product-image-01",
+        "description": "Buyer-supplied product image",
+        "file_name": "../outside.png",
+    }
+    brief = write_brief(tmp_path, assets=[asset])
+    with pytest.raises(CreativePackError, match="simple PNG, JPEG or WebP filename"):
+        build_pack(brief, tmp_path / "out")
+
+
+def test_records_local_asset_filename_without_copying_customer_media(tmp_path: Path) -> None:
+    asset = {
+        "asset_id": "product-image-01",
+        "description": "Buyer-supplied product image",
+        "file_name": "product-hero.png",
+        "source": "buyer-supplied",
+        "commercial_use_confirmed": False,
+    }
+    brief = write_brief(tmp_path, assets=[asset])
+    out = tmp_path / "pack"
+    build_pack(brief, out)
+
+    pack = json.loads((out / "creative_pack.json").read_text(encoding="utf-8"))
+    assert pack["brief"]["assets"][0]["file_name"] == "product-hero.png"
+    with (out / "rights_manifest.csv").open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert rows[0]["asset_file_name"] == "product-hero.png"
+    assert not (out / "product-hero.png").exists()
