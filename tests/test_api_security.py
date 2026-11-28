@@ -375,6 +375,7 @@ def test_live_review_rejects_missing_public_attestation_and_provider_consent(mon
         unclassified = client.post(
             "/v1/strategy/review",
             json={"objective": "Research public software pricing trends."},
+            headers={"Authorization": f"Bearer {live_settings.app_api_key}"},
         )
         no_consent = client.post(
             "/v1/strategy/review",
@@ -448,6 +449,7 @@ def test_live_review_passes_consent_and_classification_to_orchestrator(monkeypat
                 "provider_sharing_consent": True,
                 "evidence_claim_ids": ["00000000-0000-4000-8000-000000000001"],
             },
+            headers={"Authorization": f"Bearer {live_settings.app_api_key}"},
         )
 
     assert response.status_code == 200
