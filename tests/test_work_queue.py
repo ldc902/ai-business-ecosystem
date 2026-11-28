@@ -10,14 +10,20 @@ def instant():
     return datetime(2026, 11, 28, 0, 0, tzinfo=timezone.utc)
 
 
+def enqueue_at_test_time(queue, *args, **kwargs):
+    """Enqueue work on the same deterministic clock used by claim assertions."""
+    kwargs.setdefault("available_at", instant())
+    return queue.enqueue(*args, **kwargs)
+
+
 def test_enqueue_is_idempotent_and_conflicts_on_payload_change(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    first = queue.enqueue(
+    first = enqueue_at_test_time(queue,
         "market_scan",
         {"segment": "Vietnam sellers"},
         idempotency_key="scan:2026-11-28",
     )
-    repeated = queue.enqueue(
+    repeated = enqueue_at_test_time(queue,
         "market_scan",
         {"segment": "Vietnam sellers"},
         idempotency_key="scan:2026-11-28",
@@ -26,7 +32,7 @@ def test_enqueue_is_idempotent_and_conflicts_on_payload_change(tmp_path):
     assert repeated.id == first.id
     assert repeated.status == "pending"
     with pytest.raises(IdempotencyConflict):
-        queue.enqueue(
+        enqueue_at_test_time(queue,
             "market_scan",
             {"segment": "different segment"},
             idempotency_key="scan:2026-11-28",
@@ -35,7 +41,7 @@ def test_enqueue_is_idempotent_and_conflicts_on_payload_change(tmp_path):
 
 def test_claim_complete_and_terminal_state(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    created = queue.enqueue(
+    created = enqueue_at_test_time(queue,
         "prepare_report",
         {"report": "weekly summary"},
         idempotency_key="report:week-48",
@@ -61,7 +67,7 @@ def test_claim_complete_and_terminal_state(tmp_path):
 
 def test_expired_lease_can_be_reclaimed_and_old_worker_is_fenced(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    created = queue.enqueue(
+    created = enqueue_at_test_time(queue,
         "market_scan",
         {"query": "seller reconciliation"},
         idempotency_key="scan:lease-fence",
@@ -97,7 +103,7 @@ def test_expired_lease_can_be_reclaimed_and_old_worker_is_fenced(tmp_path):
 
 def test_failure_retries_after_delay_then_becomes_terminal(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    created = queue.enqueue(
+    created = enqueue_at_test_time(queue,
         "fetch_public_data",
         {"source": "example"},
         idempotency_key="fetch:retry",
@@ -133,7 +139,7 @@ def test_failure_retries_after_delay_then_becomes_terminal(tmp_path):
 
 def test_expired_final_lease_is_marked_failed(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    created = queue.enqueue(
+    created = enqueue_at_test_time(queue,
         "process_local_artifact",
         {"artifact": "report.json"},
         idempotency_key="artifact:lease-expire",
@@ -153,12 +159,12 @@ def test_expired_final_lease_is_marked_failed(tmp_path):
 
 def test_only_unclaimed_work_can_be_cancelled(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    pending = queue.enqueue("prepare_report", {}, idempotency_key="report:cancel")
+    pending = enqueue_at_test_time(queue,"prepare_report", {}, idempotency_key="report:cancel")
     assert queue.cancel(pending.id) is True
     assert queue.get(pending.id).status == "cancelled"
     assert queue.cancel(pending.id) is False
 
-    running = queue.enqueue("prepare_report", {}, idempotency_key="report:running")
+    running = enqueue_at_test_time(queue,"prepare_report", {}, idempotency_key="report:running")
     claimed = queue.claim_next("worker-a", now=instant())
     assert claimed is not None and claimed.id == running.id
     assert queue.cancel(running.id) is False
@@ -168,15 +174,15 @@ def test_only_unclaimed_work_can_be_cancelled(tmp_path):
 def test_queue_rejects_non_json_values(tmp_path, payload):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
     with pytest.raises(ValueError):
-        queue.enqueue("market_scan", payload, idempotency_key="bad:payload")
+        enqueue_at_test_time(queue,"market_scan", payload, idempotency_key="bad:payload")
 
 
 def test_queue_bounds_attempts_and_timestamps(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
     with pytest.raises(ValueError):
-        queue.enqueue("market_scan", {}, idempotency_key="bad:attempts", max_attempts=6)
+        enqueue_at_test_time(queue,"market_scan", {}, idempotency_key="bad:attempts", max_attempts=6)
     with pytest.raises(ValueError):
-        queue.enqueue(
+        enqueue_at_test_time(queue,
             "market_scan",
             {},
             idempotency_key="bad:naive-time",
@@ -190,7 +196,7 @@ def test_queue_bounds_attempts_and_timestamps(tmp_path):
 def test_work_items_survive_queue_reinitialization(tmp_path):
     database = str(tmp_path / "queue.sqlite3")
     first_queue = WorkQueue(database)
-    created = first_queue.enqueue(
+    created = first_enqueue_at_test_time(queue,
         "prepare_report",
         {"period": "week-48"},
         idempotency_key="report:persistent",
@@ -205,7 +211,7 @@ def test_work_items_survive_queue_reinitialization(tmp_path):
 
 def test_concurrent_workers_cannot_claim_the_same_item(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    created = queue.enqueue(
+    created = enqueue_at_test_time(queue,
         "market_scan",
         {"query": "settlement reconciliation"},
         idempotency_key="scan:concurrent-claim",
@@ -229,7 +235,7 @@ def test_concurrent_workers_cannot_claim_the_same_item(tmp_path):
 
 def test_renew_lease_extends_only_current_unexpired_lease(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    created = queue.enqueue(
+    created = enqueue_at_test_time(queue,
         "market_scan",
         {},
         idempotency_key="queue:renew-lease",
@@ -257,7 +263,7 @@ def test_renew_lease_extends_only_current_unexpired_lease(tmp_path):
 
 def test_expired_worker_cannot_renew_lease(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    created = queue.enqueue(
+    created = enqueue_at_test_time(queue,
         "market_scan",
         {},
         idempotency_key="queue:expired-renew",
@@ -277,12 +283,12 @@ def test_expired_worker_cannot_renew_lease(tmp_path):
 
 def test_claim_filter_leaves_unsupported_task_types_pending(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    unhandled = queue.enqueue(
+    unhandled = enqueue_at_test_time(queue,
         "unregistered_task",
         {},
         idempotency_key="filter:unhandled",
     )
-    handled = queue.enqueue(
+    handled = enqueue_at_test_time(queue,
         "registered_task",
         {},
         idempotency_key="filter:handled",
@@ -297,7 +303,7 @@ def test_claim_filter_leaves_unsupported_task_types_pending(tmp_path):
 
 def test_claim_filter_rejects_invalid_types_and_empty_allowlist(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    queue.enqueue("safe_task", {}, idempotency_key="filter:empty")
+    enqueue_at_test_time(queue,"safe_task", {}, idempotency_key="filter:empty")
 
     assert queue.claim_next("worker-a", task_types=(), now=instant()) is None
     with pytest.raises(ValueError):
@@ -308,8 +314,8 @@ def test_claim_filter_rejects_invalid_types_and_empty_allowlist(tmp_path):
 
 def test_queue_status_counts_and_last_updated_metadata(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    first = queue.enqueue("safe_task", {}, idempotency_key="stats:first")
-    second = queue.enqueue("safe_task", {}, idempotency_key="stats:second")
+    first = enqueue_at_test_time(queue,"safe_task", {}, idempotency_key="stats:first")
+    second = enqueue_at_test_time(queue,"safe_task", {}, idempotency_key="stats:second")
     claimed = queue.claim_next("worker-a", now=instant())
     assert claimed is not None
 
@@ -330,7 +336,7 @@ def test_queue_status_counts_and_last_updated_metadata(tmp_path):
 
 def test_filtered_worker_does_not_terminalize_another_types_expired_lease(tmp_path):
     queue = WorkQueue(str(tmp_path / "queue.sqlite3"))
-    unsupported = queue.enqueue(
+    unsupported = enqueue_at_test_time(queue,
         "specialist_task",
         {},
         idempotency_key="filter:expired-other-type",
