@@ -36,7 +36,7 @@ The new `DenyAllProviderSpendGate` is the default. It blocks requests before the
 
 The new `ProviderSpendLedger` is a SQLite reservation-ledger implementation. **The v1 price schema is restricted to OpenAI only.** It uses immutable versioned rate cards for exact provider/model pairs, integer USD micro-units, and atomic `BEGIN IMMEDIATE` reservations. Anthropic, Gemini, DeepSeek and Groq spend cards are denied until their provider-specific cache-write, dynamic pricing and usage categories are represented and tested. It reserves the full output-token ceiling and a conservative input-token estimate derived from UTF-8 prompt bytes plus framing headroom. Daily and monthly usage is assigned to the UTC period at reservation time, not settlement time.
 
-Every paid request requires six limits: global per-call, global daily, global monthly, provider daily, provider monthly, and task lifetime. A missing rate card or any missing limit denies the request. Outstanding reservations count against budgets; completed reservations are reconciled using provider-reported usage; ambiguous failures are not automatically released or retried. Actual usage that exceeds its token or cost reservation is recorded as an overage.
+Every paid request requires six limits: global per-call, global daily, global monthly, provider daily, provider monthly, and task lifetime. A logical development task may have only one reserved, committed or overage provider invocation; a confirmed pre-send cancellation is the only state that permits a new attempt with the same logical task ID. A changed task should receive a new task ID. A missing rate card or any missing limit denies the request. Outstanding reservations count against budgets; completed reservations are reconciled using provider-reported usage; ambiguous failures are not automatically released or retried. Actual usage that exceeds its token or cost reservation is recorded as an overage.
 
 The current input-token ceiling is a conservative UTF-8-byte-based estimate plus framing headroom, not a provider tokenizer result or a mathematical guarantee of the provider's billable token count. The application ledger is therefore a preflight spending control, not a provider-side billing cap. Provider account-level spending limits must also be configured independently before live use.
 
@@ -47,7 +47,9 @@ No model may receive the spending-admin capability or create its own approval. T
 
 ## Development execution boundary
 
-The included task planner and patch manifest validate task DAGs and writable paths. Write scopes must be anchored below explicit literal directories; repository-wide recursive scopes are rejected. Application configuration, provider routing, approvals, privacy, workers, schedulers, CI configuration, dependencies, secrets, and key security regression tests are protected. The contracts do not yet apply patches, create branches, execute shell commands, run tests, or merge code. The development orchestrator is not yet wired to these contracts or to the guarded model-call wrapper.
+The included task planner, patch manifest, and development orchestrator define a bounded task DAG with architect, implementer, test-engineer and reviewer roles. The coordinator executes independent DAG layers concurrently and routes every model request through `SpendGuardedProvider`; an exact payload hash and byte count are returned for any required owner data-sharing grant. It returns parsed patch proposals but has no filesystem writer, GitHub client, shell, test executor, deployment capability or merge operation.
+
+Write scopes must be anchored below explicit literal directories; repository-wide recursive scopes are rejected. Application configuration, provider routing, approvals, privacy, workers, schedulers, all `llm/` and `development/` control modules, CI configuration, dependencies, secrets, and key security regression tests are protected from agent-proposed changes.
 
 Before executing model-generated source:
 1. Add a verifier for the actual complete changed-file set, content digests, base blob SHAs, file modes, and symlinks.
@@ -69,7 +71,7 @@ The private repository has not been sent to any external provider. The adapter a
 
 ## Validation state
 
-The branch contains fake-client, spend-ledger, data-sharing and owner-route regression tests. These tests have not been executed against the complete branch in this environment. No claim is made that they have passed on GitHub Actions or the full repository. A separate earlier scratch prototype passed 40 tests, but it predates the latest official-pricing and exact-data-sharing changes and is not evidence for this branch.
+The branch contains fake-client, development-orchestration, spend-ledger, data-sharing and owner-route regression tests. These tests have not been executed against the complete branch in this environment. No claim is made that they have passed on GitHub Actions or the full repository. A separate earlier scratch prototype passed 40 tests, but it predates the latest official-pricing and exact-data-sharing changes and is not evidence for this branch.
 
 The repository's latest recorded Actions runs failed before runner steps were assigned. This implementation is staged on a standalone branch that has no PR, so its commits do not trigger the repository's current PR workflows. Do not open a PR or claim CI acceptance until executable GitHub Actions capacity is available.
 
