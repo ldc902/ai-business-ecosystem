@@ -1,6 +1,6 @@
 # Stage 10D — Bank/ledger reference uniqueness hardening
 
-**Status:** implementation prepared on branch `stage-10d-reference-uniqueness-hardening`; PR #83 open, CI pending. The standalone package version is advanced from 0.1.0 to 0.1.1 for this correctness fix.  
+**Status:** merged via PR #83 in commit `812b4d7d9d3e7620f25c7b5606ea8ca0fd70d19d`. PR CI run `46119151919` passed with 546 tests on Python 3.11 and 546 tests on Python 3.12; standalone package build/install and JSON/XLSX smoke run `46119151924` passed. The standalone package version is `0.1.1`.  
 **Scope:** correctness hardening only. No new external service, account, publishing, payment, cloud deployment, or customer-data processing.
 
 ## Issue addressed
