@@ -219,17 +219,25 @@ def _validate_manifest(value: Any) -> dict[str, Any]:
     return value
 
 
-def verify_backup(archive_path: str | Path) -> dict[str, Any]:
-    """Verify archive structure, database digest, and SQLite integrity without restoring it."""
+def _extract_verified_snapshot(
+    archive_path: str | Path,
+    snapshot_path: Path,
+) -> tuple[Path, dict[str, Any]]:
+    """Validate one opened archive and materialize its SQLite member to a new temp path."""
     path_arg = Path(archive_path).expanduser()
     if path_arg.is_symlink():
         raise DatabaseBackupError("Symbolic-link backup archives are not supported.")
     try:
         path = path_arg.resolve(strict=True)
+        archive_size = path.stat().st_size
     except OSError:
         raise DatabaseBackupError("The backup archive does not exist or cannot be accessed.") from None
     if not path.is_file():
         raise DatabaseBackupError("The backup archive must be a regular file.")
+    if archive_size <= 0 or archive_size > _MAX_DATABASE_BYTES + 64 * 1024 * 1024:
+        raise DatabaseBackupError("The backup archive size is outside the supported range.")
+    if snapshot_path.exists() or snapshot_path.is_symlink():
+        raise DatabaseBackupError("The temporary restore destination must not already exist.")
 
     try:
         with zipfile.ZipFile(path, mode="r") as archive:
@@ -249,31 +257,38 @@ def verify_backup(archive_path: str | Path) -> dict[str, Any]:
             manifest_bytes = archive.read(_MANIFEST_MEMBER)
             manifest = _validate_manifest(json.loads(manifest_bytes.decode("utf-8")))
 
-            with tempfile.TemporaryDirectory(prefix="ai-ecosystem-backup-verify-") as temp_dir:
-                snapshot_path = Path(temp_dir) / _DATABASE_MEMBER
-                digest = hashlib.sha256()
-                copied = 0
-                with archive.open(_DATABASE_MEMBER, mode="r") as source, snapshot_path.open("xb") as target:
-                    while True:
-                        chunk = source.read(1024 * 1024)
-                        if not chunk:
-                            break
-                        copied += len(chunk)
-                        if copied > _MAX_DATABASE_BYTES:
-                            raise DatabaseBackupError("The backup database exceeds the supported size.")
-                        digest.update(chunk)
-                        target.write(chunk)
+            digest = hashlib.sha256()
+            copied = 0
+            with archive.open(_DATABASE_MEMBER, mode="r") as source, snapshot_path.open("xb") as target:
+                while True:
+                    chunk = source.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    copied += len(chunk)
+                    if copied > _MAX_DATABASE_BYTES:
+                        raise DatabaseBackupError("The backup database exceeds the supported size.")
+                    digest.update(chunk)
+                    target.write(chunk)
 
-                if copied != manifest["database_size_bytes"]:
-                    raise DatabaseBackupError("The backup database size does not match its manifest.")
-                if digest.hexdigest() != manifest["database_sha256"]:
-                    raise DatabaseBackupError("The backup database SHA-256 does not match its manifest.")
-                _require_sqlite_header(snapshot_path)
-                _integrity_check(snapshot_path)
+            if copied != manifest["database_size_bytes"]:
+                raise DatabaseBackupError("The backup database size does not match its manifest.")
+            if digest.hexdigest() != manifest["database_sha256"]:
+                raise DatabaseBackupError("The backup database SHA-256 does not match its manifest.")
+            _require_sqlite_header(snapshot_path)
+            _integrity_check(snapshot_path)
     except DatabaseBackupError:
         raise
-    except (OSError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError):
+    except (OSError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError, RuntimeError):
         raise DatabaseBackupError("The backup archive is malformed or cannot be read.") from None
+
+    return path, manifest
+
+
+def verify_backup(archive_path: str | Path) -> dict[str, Any]:
+    """Verify archive structure, database digest, and SQLite integrity without restoring it."""
+    with tempfile.TemporaryDirectory(prefix="ai-ecosystem-backup-verify-") as temp_dir:
+        snapshot_path = Path(temp_dir) / _DATABASE_MEMBER
+        path, manifest = _extract_verified_snapshot(archive_path, snapshot_path)
 
     return {
         "status": "verified",
@@ -285,9 +300,60 @@ def verify_backup(archive_path: str | Path) -> dict[str, Any]:
     }
 
 
+def restore_backup(
+    archive_path: str | Path,
+    output_path: str | Path,
+) -> dict[str, Any]:
+    """Restore a verified snapshot to a new database path without overwriting existing files."""
+    archive_arg = Path(archive_path).expanduser()
+    output_arg = Path(output_path).expanduser()
+    if output_arg.is_symlink():
+        raise DatabaseBackupError("Symbolic-link restore destinations are not supported.")
+
+    try:
+        output_arg.parent.mkdir(parents=True, exist_ok=True)
+        output = output_arg.resolve(strict=False)
+    except OSError:
+        raise DatabaseBackupError("The restore destination directory cannot be created.") from None
+
+    try:
+        archive = archive_arg.resolve(strict=True)
+    except OSError:
+        raise DatabaseBackupError("The backup archive does not exist or cannot be accessed.") from None
+    if output == archive:
+        raise DatabaseBackupError("The restore destination must differ from the backup archive.")
+    if output.exists():
+        raise DatabaseBackupError("The restore destination already exists; choose a new path.")
+
+    # Stage on the destination filesystem so the final no-overwrite hard-link commit is atomic.
+    with tempfile.TemporaryDirectory(
+        prefix=".ai-ecosystem-restore-",
+        dir=str(output.parent),
+    ) as temporary_directory:
+        snapshot_path = Path(temporary_directory) / _DATABASE_MEMBER
+        verified_archive, manifest = _extract_verified_snapshot(archive_arg, snapshot_path)
+        try:
+            os.link(snapshot_path, output)
+        except FileExistsError:
+            raise DatabaseBackupError("The restore destination already exists; choose a new path.") from None
+        except OSError:
+            raise DatabaseBackupError("The restored database could not be committed to the destination.") from None
+
+    return {
+        "status": "restored_to_new_path",
+        "archive": str(verified_archive),
+        "database": str(output),
+        "created_at": manifest["created_at"],
+        "database_size_bytes": manifest["database_size_bytes"],
+        "database_sha256": manifest["database_sha256"],
+        "sqlite_integrity_check": "ok",
+        "live_database_overwritten": False,
+    }
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Create and verify local SQLite snapshots for the AI Business Ecosystem."
+        description="Create, verify, and safely restore local SQLite snapshots for the AI Business Ecosystem."
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -312,6 +378,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Verify archive contents, SHA-256 digest, and SQLite integrity.",
     )
     verify_parser.add_argument("archive", help="Backup ZIP archive path.")
+
+    restore_parser = subparsers.add_parser(
+        "restore",
+        help="Restore a verified backup to a new database path without overwriting files.",
+    )
+    restore_parser.add_argument("--archive", required=True, help="Verified backup ZIP archive path.")
+    restore_parser.add_argument("--output", required=True, help="New database path; must not already exist.")
     return parser
 
 
@@ -323,6 +396,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = create_backup(args.source, args.output, overwrite=args.force)
         elif args.command == "verify":
             result = verify_backup(args.archive)
+        elif args.command == "restore":
+            result = restore_backup(args.archive, args.output)
         else:  # pragma: no cover - argparse rejects unknown commands
             parser.error("Unsupported command.")
             return 2

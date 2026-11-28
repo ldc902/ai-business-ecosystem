@@ -41,6 +41,17 @@ Acceptance criteria:
 - CI passes on Python 3.11 and 3.12.
 - No automatic upload, customer-data sharing, or paid infrastructure is introduced.
 
+## Stage 09D — Safe SQLite restore to a new path
+
+**Status: implementation candidate on branch `stage-09d-safe-sqlite-restore`.** Extends `ai-ecosystem-db-backup` with a local `restore --archive ... --output ...` command. It validates archive members, SHA-256, ZIP CRC and SQLite integrity, then atomically writes to a new destination only if it does not already exist. No in-place overwrite, live database swap, Railway variable update, or restart is performed.
+
+Acceptance criteria:
+- Restore reproduces application SQLite tables/data into a new path.
+- Corrupted backups are rejected before the destination is created.
+- Existing destinations and archive-path collisions are refused; there is no force-overwrite option.
+- Source archive and source/live database remain unchanged.
+- CI passes on Python 3.11 and 3.12.
+
 ## Phase 0 — Foundation (starter 0.3.1)
 
 **Status: starter 0.3.1 and Stages 04A–04V are merged. Stage 04T merged via PR #45, commit `8966b481f0171d158b3f4ada966369c04be6167e`; PR CI run `46080097754` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04U merged via PR #46, commit `b49a4cbdc8232af49d5cc98d6abd1536a65cb3e2`; PR CI run `46083874463` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04V merged via PR #47, commit `5a47c87ae4799a4515a8bffa729da4f3e0cbdfba`; PR CI run `46084474488` passed on Python 3.11/3.12 and Cloudflare Pages. Its post-merge `main` CI run `46084531997` is tracked separately. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
