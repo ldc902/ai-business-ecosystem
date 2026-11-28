@@ -12,7 +12,7 @@ A second existing component, CSV Schema Guard, provides a potential recurring-ex
 
 ## Product capability
 
-The CSV Quality utility can:
+The CSV Quality utility (now standalone package 0.2.0 after Stage 10F) can:
 - Report missing-value counts by column.
 - Count exact duplicate rows after edge whitespace normalization.
 - Count blank rows and rows whose field count differs from the header.
@@ -21,6 +21,8 @@ The CSV Quality utility can:
 - Optionally create a new cleaned CSV copy using explicitly requested switches: trim whitespace, drop blank rows, drop exact duplicates, and escape detected formula-like text.
 
 The original is never modified and existing output/report files are not overwritten. The aggregate JSON report contains source filename, column names and counts, but not source cell values. Header names and filenames may still be sensitive. The tool does not provide a row-by-row audit trail of deleted rows.
+
+Stage 10F adds configurable required headers/values, exact single/composite duplicate keys, Decimal numeric ranges, allowed-value sets, and row-numbered privacy-minimized validation findings. It covers part of the direct-competitor feature gap; fuzzy matching and field-specific normalization remain unsupported.
 
 The CSV Schema Guard utility can create a value-free structural baseline and flag added/removed/reordered columns, heuristic type changes, missing-rate increases, row-count shifts, delimiter changes, and malformed rows in a later export. Type inference is heuristic; alerts are review signals, not business correctness judgments.
 
