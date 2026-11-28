@@ -14,9 +14,9 @@ MAX_INPUT_BYTES = 25 * 1024 * 1024
 MAX_DATA_ROWS = 250_000
 MAX_COLUMNS = 500
 MAX_BASELINE_BYTES = 2 * 1024 * 1024
-ALLOWED_DELIMITERS = (",", ";", "\\t", "|")
+ALLOWED_DELIMITERS = (",", ";", "\t", "|")
 MANIFEST_FORMAT = "csv-schema-guard/v1"
-_LEADING_ZERO_INTEGER = re.compile(r"^[+-]?0\\d+$")
+_LEADING_ZERO_INTEGER = re.compile(r"^[+-]?0\d+$")
 
 
 class SchemaGuardError(ValueError):
@@ -139,7 +139,7 @@ def build_manifest(input_path: str | Path, *, delimiter: str | None = None) -> d
     return {
         "format": MANIFEST_FORMAT,
         "file_name": source.name,
-        "delimiter": "TAB" if selected_delimiter == "\\t" else selected_delimiter,
+        "delimiter": "TAB" if selected_delimiter == "\t" else selected_delimiter,
         "data_rows": data_rows,
         "blank_rows": blank_rows,
         "malformed_rows": malformed_rows,
@@ -267,9 +267,9 @@ def _write_new_json(path: Path, payload: dict[str, Any]) -> None:
     destination = path.expanduser().resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with destination.open("x", encoding="utf-8", newline="\\n") as handle:
+        with destination.open("x", encoding="utf-8", newline="\n") as handle:
             json.dump(payload, handle, ensure_ascii=False, indent=2)
-            handle.write("\\n")
+            handle.write("\n")
     except FileExistsError:
         raise SchemaGuardError("Output already exists; choose a new path to avoid overwriting it.") from None
 
@@ -296,7 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    delimiter = "\\t" if args.delimiter == "TAB" else args.delimiter
+    delimiter = "\t" if args.delimiter == "TAB" else args.delimiter
     try:
         if args.command == "baseline":
             manifest = build_manifest(args.input, delimiter=delimiter)
