@@ -117,6 +117,21 @@ Acceptance criteria:
 - CI passes on Python 3.11 and 3.12 plus Cloudflare Pages.
 - No public listing, seller-account onboarding, buyer outreach, customer data, provider spend, or financial action is introduced.
 
+## Stage 10F — Configurable CSV validation and row-level exceptions
+
+**Status:** implementation prepared on branch `stage-10f-configurable-csv-validation`; PR/CI pending. Upgrades `csv-quality-starter` to 0.2.0 and the main application to 0.3.3. Adds strict `csv-quality-rules/v1` configuration for required headers/values, single or composite duplicate keys, Decimal numeric ranges, and allowed-value sets. Produces privacy-minimized row-numbered issues without source cell values, with a 10,000-detail cap and complete aggregate issue counts. CLI exit codes are 0 (pass), 1 (findings), and 2 (invalid input/rules/outputs). Application and standalone modules remain byte-for-byte identical. The capability is local-only and read-only; cleaning remains separate and opt-in. No fuzzy matching, PII enrichment, XLSX, or external integrations are added.
+
+Acceptance criteria:
+- Invalid/unknown rules fail closed; all referenced headers must exist.
+- Required values, composite duplicate keys, numeric boundaries, allowed-value rules, and malformed row widths report logical CSV record numbers.
+- Incomplete duplicate keys are skipped, with missing components flagged only when configured as required values.
+- Issue details contain no source cell values or duplicate-key values and are capped at 10,000 while total counts remain exact.
+- Rules files are bounded to 64 KiB; configured rule counts and lists have explicit limits.
+- Output paths cannot overwrite the source or rules document.
+- Python 3.11/3.12 CI, standalone wheel/install, sample validation output, and parity checks pass.
+
+Commercial note: several buyer-advertised CSV validator capabilities are now supported, but fuzzy record linkage, field normalization, XLSX, and customer-specific business semantics remain out of scope. Price and buyer demand remain unvalidated; no listing, outreach, paid order, or revenue is claimed.
+
 ## Stage 10E — CSV Quality Starter distribution and first-sale offer
 
 **Status: merged via PR #84 in commit `305c0a6ce0349cb4fea742685de54d01b3f02b96`.** PR CI run `46119693556` passed 547 tests on Python 3.11 and 547 on Python 3.12; standalone build and smoke run `46119693602` passed. Main-branch CI run `46119754773` passed 547 tests on Python 3.11 and 547 on Python 3.12. Latest main-branch distribution run `46119954240` built and uploaded artifact `csv-quality-starter-0.1.0` (artifact ID `15252844718`; expires 12 December 2026). The downloaded ZIP passed integrity checks and the wheel installed in a fresh local virtual environment; CLI and synthetic JSON/cleaned-copy checks passed. Packages the existing local `csv-quality` command as a standalone Python wheel/source ZIP, adds a package-parity test and a private GitHub Actions build with synthetic JSON/cleaned-CSV smoke tests. Prepares a bounded one-file CSV quality service offer and honest proposal draft. The first pilot is capped at 5,000 data rows/30 columns and excludes XLSX/PDF, fuzzy or near-duplicate matching, PII enrichment, field-specific normalization, and external integrations. A US$15 introductory price is an unvalidated hypothesis, not a revenue forecast. Recent direct competitors offer key-based duplicate rules and row-level issue reports that this package does not yet support; treat it as a price-discovery asset, not a differentiated service. The current sales state remains no public listing, outreach, contract, or revenue.
