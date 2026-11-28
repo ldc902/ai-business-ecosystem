@@ -8,7 +8,7 @@
 
 **Included:** Python CLI, aggregate JSON quality report, optional cleaned-copy workflow, synthetic example, setup guide, and transparent limits.
 
-**Suggested software price experiment:** US$9 one-time for the standalone CLI, if a permitted digital-download channel is later approved. This is an unvalidated hypothesis, distinct from the US$15 service-pilot hypothesis in `docs/STAGE_10E_CSV_QUALITY_FIRST_OFFER.md`.
+**Suggested software price experiment:** US$9 one-time for the standalone CLI, if a permitted digital-download channel is later approved. This is an unvalidated hypothesis. The service-pilot price hypothesis is US$15, but the current service scope has direct competitors with richer row-level validation; do not publish until feature gaps are addressed. See `docs/STAGE_10E_CSV_QUALITY_FIRST_OFFER.md`.
 
 **Required disclosure:** Python 3.11+ required. Runs locally; no upload or network calls. Supports UTF-8/UTF-8-BOM CSV up to 25 MiB. Does not infer business meaning, perform accounting checks, or guarantee regulatory compliance.
 
