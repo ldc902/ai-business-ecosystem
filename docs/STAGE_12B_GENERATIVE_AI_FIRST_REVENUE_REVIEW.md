@@ -43,6 +43,18 @@ Existing tools already let buyers create video without buying a new product from
 
 Prices/features can vary by market, billing term and account and must be checked at checkout before use. No project subscription or paid generation credit is authorized. Start with a buyer-provided licensed account/credits or a suitable free tier only after checking commercial-use, watermark and output rights. Never use a free-tier output commercially unless its current terms explicitly allow that use.
 
+
+## 2A. Commercial-rights check from provider/platform terms
+
+Reviewed on 28 November 2026; recheck the live terms for the exact account, region, tier and asset before each paid job:
+
+- **Runway:** its help centre says users retain rights to uploaded/generated content and may use generated content for product advertising and monetized short-form social posts, subject to the Terms of Use and Usage Policy. Its general Terms state that the user is responsible for holding rights/licenses/permissions to inputs and for content made available through the service. Sources: https://help.runwayml.com/hc/en-us/articles/18927776141715-Usage-rights and https://runway.com/terms-of-use
+- **HeyGen:** its Terms say output created under the Free Plan is licensed only for personal, non-commercial and internal evaluation. It may not be sold, monetized or used for client advertising. A paid plan is required before considering HeyGen-generated output for this commercial service. Source: https://www.heygen.com/terms
+- **CapCut:** CapCut says templates/materials may be used commercially only when expressly labeled “Commercial Use”. Do not assume every built-in template, sound, effect, font or asset is commercially cleared. Source: https://www.capcut.com/trust/legal
+- **Fiverr:** AI is permitted as a support for the freelancer's own skill and effort; final work must be original, high quality and meaningfully customized. Unauthorized likeness/voice, deceptive synthetic media, privacy violations and misrepresentation are prohibited. Source: https://help.fiverr.com/hc/en-us/articles/34998793899665-Using-AI-Fiverr-Guidelines-for-freelancers-and-clients
+
+This summary is not legal advice and does not replace the full provider/license terms. Rights in an AI output do not automatically establish rights in the buyer's input images, music, trademarks, people, or the copyright status of purely machine-generated elements. Store a per-asset rights record: source, owner/licensor, applicable license/tier, permission evidence, intended channels, and any required disclosure. If any essential asset lacks clear rights, replace it or decline the job.
+
 ## 3. First offer to test
 
 **Working name:** Short-Form AI Product Ad — One-Video Paid Pilot.
