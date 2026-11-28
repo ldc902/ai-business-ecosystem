@@ -1,6 +1,6 @@
 # Stage 09A — Interactive command console
 
-**Status:** implementation candidate until the pull request and post-merge CI checks pass. This interface is not a claim that the worker is deployed or that the ecosystem is continuously autonomous.
+**Status:** merged through PR #73 as commit `2cfe03f7a6ec6694f3a47863f7848504fbf6e58f`. PR and post-merge CI passed on Python 3.11 and 3.12 (493 tests per version) plus Cloudflare Pages. The code is merged but has not been deployed to a live API service. This interface is not a claim that the worker is deployed or that the ecosystem is continuously autonomous.
 
 ## Objective
 
