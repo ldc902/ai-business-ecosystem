@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+from openpyxl import load_workbook
 
 from ai_company.finance_ops_audit import (
     FinanceOpsAuditError,
@@ -267,3 +268,134 @@ def test_sample_exports_exercise_the_documented_exception_types() -> None:
     }
     assert report["metrics"]["matched_payment_rows"] == 3
     assert report["metrics"]["excluded_payment_rows"] == 3
+
+
+def test_cli_creates_client_ready_xlsx_with_three_privacy_minimized_sheets(tmp_path: Path) -> None:
+    invoices, payments = create_pair(
+        tmp_path,
+        [[
+            "PRIVATE-INVOICE-ID", "PRIVATE-SUPPLIER-ID", "PRIVATE-INVOICE-NUMBER",
+            "2026-10-01", "2026-10-10", "100.00", "USD",
+        ]],
+        [[
+            "PRIVATE-PAYMENT-ID", "PRIVATE-INVOICE-ID", "PRIVATE-SUPPLIER-ID",
+            "2026-10-12", "60.10", "USD",
+        ]],
+    )
+    output = tmp_path / "review.xlsx"
+    result = main([
+        "--invoices", str(invoices),
+        "--payments", str(payments),
+        "--as-of", "2026-10-20",
+        "--format", "xlsx",
+        "--out", str(output),
+    ])
+    assert result == 1
+    workbook = load_workbook(output, data_only=False)
+    try:
+        assert workbook.sheetnames == ["Summary", "Exceptions", "Limitations"]
+        summary = {
+            row[0].value: row[1].value
+            for row in workbook["Summary"].iter_rows(min_row=2, values_only=False)
+        }
+        assert summary["Human review status"] == "pending"
+        assert summary["Automated accounting decision"] == "false"
+        assert summary["Invoice rows"] == 1
+        assert summary["Payment rows"] == 1
+        assert summary["Exception count"] == 2
+        assert summary["Raw invoice IDs in report"] == "false"
+
+        exception_values = [
+            value
+            for row in workbook["Exceptions"].iter_rows(values_only=True)
+            for value in row
+            if value is not None
+        ]
+        serialized = json.dumps(exception_values, ensure_ascii=False)
+        for private_value in (
+            "PRIVATE-INVOICE-ID",
+            "PRIVATE-SUPPLIER-ID",
+            "PRIVATE-INVOICE-NUMBER",
+            "PRIVATE-PAYMENT-ID",
+        ):
+            assert private_value not in serialized
+        assert "partial_payment" in serialized
+        assert "overdue_balance" in serialized
+        assert "2" in serialized  # source row number, not a raw identifier
+
+        limitation_values = [
+            value
+            for row in workbook["Limitations"].iter_rows(values_only=True)
+            for value in row
+            if value is not None
+        ]
+        assert any("Review all exceptions" in str(value) for value in limitation_values)
+
+        # The report contains no executable spreadsheet formulas.
+        for sheet in workbook.worksheets:
+            assert all(
+                cell.data_type != "f"
+                for row in sheet.iter_rows()
+                for cell in row
+            )
+    finally:
+        workbook.close()
+
+
+def test_xlsx_format_requires_an_explicit_new_xlsx_path(tmp_path: Path, capsys) -> None:
+    invoices, payments = create_pair(
+        tmp_path,
+        [["INV-001", "SUP-01", "A-001", "2026-10-01", "2026-10-30", "100.00", "USD"]],
+        [],
+    )
+    no_output = main([
+        "--invoices", str(invoices),
+        "--payments", str(payments),
+        "--as-of", "2026-10-20",
+        "--format", "xlsx",
+    ])
+    assert no_output == 2
+    assert "explicit --out path" in capsys.readouterr().err
+
+    wrong_extension = main([
+        "--invoices", str(invoices),
+        "--payments", str(payments),
+        "--as-of", "2026-10-20",
+        "--format", "xlsx",
+        "--out", str(tmp_path / "report.json"),
+    ])
+    assert wrong_extension == 2
+    assert "must use the .xlsx extension" in capsys.readouterr().err
+
+
+def test_xlsx_output_never_overwrites_existing_files_or_input_csv(tmp_path: Path, capsys) -> None:
+    invoices, payments = create_pair(
+        tmp_path,
+        [["INV-001", "SUP-01", "A-001", "2026-10-01", "2026-10-30", "100.00", "USD"]],
+        [],
+    )
+    existing = tmp_path / "existing.xlsx"
+    existing.write_bytes(b"preserve this file")
+    original_invoice = invoices.read_bytes()
+
+    result = main([
+        "--invoices", str(invoices),
+        "--payments", str(payments),
+        "--as-of", "2026-10-20",
+        "--format", "xlsx",
+        "--out", str(existing),
+    ])
+    assert result == 2
+    assert "already exists" in capsys.readouterr().err
+    assert existing.read_bytes() == b"preserve this file"
+    assert invoices.read_bytes() == original_invoice
+
+    source_as_output = main([
+        "--invoices", str(invoices),
+        "--payments", str(payments),
+        "--as-of", "2026-10-20",
+        "--format", "xlsx",
+        "--out", str(invoices),
+    ])
+    assert source_as_output == 2
+    assert invoices.read_bytes() == original_invoice

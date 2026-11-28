@@ -10,6 +10,8 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Proprietary - pilot candidate" }
 
+dependencies = ["openpyxl>=3.1,<4.0"]
+
 [project.scripts]
 finance-ops-audit = "finance_ops_audit:main"
 

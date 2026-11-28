@@ -4,8 +4,11 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 import sys
+import tempfile
+import zipfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date
@@ -500,6 +503,153 @@ def _write_new_report(path: Path, report: dict[str, Any]) -> None:
         raise FinanceOpsAuditError("Report already exists; choose a new path.") from None
 
 
+def _write_xlsx_report(path: Path, report: dict[str, Any]) -> None:
+    """Write a privacy-minimized three-sheet workbook without overwriting files."""
+    requested = path.expanduser()
+    if requested.is_symlink():
+        raise FinanceOpsAuditError("Report destination must not be a symbolic link.")
+    destination = requested.resolve()
+    if destination.suffix.casefold() != ".xlsx":
+        raise FinanceOpsAuditError("XLSX output paths must use the .xlsx extension.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        raise FinanceOpsAuditError("Report already exists; choose a new path.")
+
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Alignment, Font, PatternFill
+    except ImportError:
+        raise FinanceOpsAuditError(
+            "XLSX reports require openpyxl; install the finance-ops-exception-auditor package."
+        ) from None
+
+    workbook = Workbook()
+    summary = workbook.active
+    summary.title = "Summary"
+    summary.append(["Field", "Value"])
+
+    metrics = report["metrics"]
+    inputs = report["inputs"]
+    privacy = report["privacy"]
+    human_review = report["human_review"]
+    summary_rows = [
+        ("Report type", report["report_type"]),
+        ("As-of date", report["as_of_date"]),
+        ("Invoice rows", metrics["invoice_rows"]),
+        ("Payment rows", metrics["payment_rows"]),
+        ("Matched payment rows", metrics["matched_payment_rows"]),
+        ("Excluded payment rows", metrics["excluded_payment_rows"]),
+        ("Exception count", metrics["exception_count"]),
+        (
+            "Exception counts by code",
+            json.dumps(metrics["exception_counts_by_code"], ensure_ascii=False, sort_keys=True),
+        ),
+        ("Invoice source SHA-256", inputs["invoice_file_sha256"]),
+        ("Payment source SHA-256", inputs["payment_file_sha256"]),
+        ("Human review status", human_review["status"]),
+        ("Automated accounting decision", str(human_review["automated_accounting_decision"]).lower()),
+        ("Processing mode", privacy["processing_mode"]),
+        ("Raw invoice IDs in report", str(privacy["raw_invoice_ids_in_report"]).lower()),
+        ("Raw payment IDs in report", str(privacy["raw_payment_ids_in_report"]).lower()),
+        ("Raw supplier IDs in report", str(privacy["raw_supplier_ids_in_report"]).lower()),
+        ("Invoice numbers in report", str(privacy["invoice_numbers_in_report"]).lower()),
+    ]
+    for row in summary_rows:
+        summary.append(list(row))
+
+    exceptions = workbook.create_sheet("Exceptions")
+    exception_headers = [
+        "Code",
+        "Severity",
+        "Invoice source rows",
+        "Payment source rows",
+        "Currency",
+        "Invoice amount",
+        "Valid payment total",
+        "Open balance",
+        "Description",
+    ]
+    exceptions.append(exception_headers)
+    if report["exceptions"]:
+        for item in report["exceptions"]:
+            exceptions.append([
+                item["code"],
+                item["severity"],
+                ", ".join(str(value) for value in item["invoice_rows"]),
+                ", ".join(str(value) for value in item["payment_rows"]),
+                item["currency"] or "",
+                item["invoice_amount"] or "",
+                item["valid_payment_total"] or "",
+                item["open_balance"] or "",
+                item["description"],
+            ])
+    else:
+        exceptions.append(["none", "", "", "", "", "", "", "", "No review exceptions were flagged."])
+
+    limitations = workbook.create_sheet("Limitations")
+    limitations.append(["Review limitations"])
+    for limitation in report["limitations"]:
+        limitations.append([limitation])
+    limitations.append(["Human review status"])
+    limitations.append(["PENDING — automated output is not an accounting decision."])
+
+    header_fill = PatternFill(fill_type="solid", fgColor="183153")
+    header_font = Font(bold=True, color="FFFFFF")
+    for sheet in workbook.worksheets:
+        sheet.freeze_panes = "A2"
+        sheet.sheet_view.showGridLines = False
+        for cell in sheet[1]:
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(vertical="top", wrap_text=True)
+        for row in sheet.iter_rows(min_row=2):
+            for cell in row:
+                cell.alignment = Alignment(vertical="top", wrap_text=True)
+                # All report strings are literal text. No user-controlled formula is emitted.
+                if isinstance(cell.value, str):
+                    cell.data_type = "s"
+        for column in sheet.columns:
+            letter = column[0].column_letter
+            width = max(
+                (len(str(cell.value or "")) for cell in column),
+                default=10,
+            )
+            sheet.column_dimensions[letter].width = min(max(width + 2, 14), 60)
+
+    exceptions.auto_filter.ref = exceptions.dimensions
+    workbook.properties.title = "Finance Operations Exception Review"
+    workbook.properties.subject = "Local invoice/payment exception report; human review pending"
+    workbook.properties.creator = "AI Business Ecosystem"
+
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            prefix=".finance-ops-report-",
+            suffix=".xlsx",
+            dir=str(destination.parent),
+            delete=False,
+        ) as handle:
+            temporary_path = Path(handle.name)
+        workbook.save(temporary_path)
+        with zipfile.ZipFile(temporary_path, "r") as archive:
+            if archive.testzip() is not None:
+                raise FinanceOpsAuditError("Generated XLSX workbook failed archive integrity verification.")
+        try:
+            # Atomic no-overwrite commit on the destination filesystem.
+            os.link(temporary_path, destination)
+        except FileExistsError:
+            raise FinanceOpsAuditError("Report already exists; choose a new path.") from None
+        except OSError:
+            raise FinanceOpsAuditError("The XLSX report could not be committed safely.") from None
+    except FinanceOpsAuditError:
+        raise
+    except (OSError, zipfile.BadZipFile):
+        raise FinanceOpsAuditError("The XLSX report could not be written or verified.") from None
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="finance-ops-audit",
@@ -510,7 +660,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--as-of", required=True, help="Review date in YYYY-MM-DD format.")
     parser.add_argument("--invoice-delimiter", choices=(",", ";", "TAB", "|"))
     parser.add_argument("--payment-delimiter", choices=(",", ";", "TAB", "|"))
-    parser.add_argument("--out", type=Path, help="New JSON report path; existing files are never overwritten.")
+    parser.add_argument(
+        "--format",
+        dest="report_format",
+        choices=("json", "xlsx"),
+        default="json",
+        help="Report format. JSON is the default; XLSX creates Summary, Exceptions, and Limitations sheets.",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        help="New report path. XLSX output requires an explicit .xlsx path; existing files are never overwritten.",
+    )
     return parser
 
 
@@ -523,12 +684,19 @@ def main(argv: list[str] | None = None) -> int:
         payment_file = _input_path(args.payments)
         if invoice_file == payment_file:
             raise FinanceOpsAuditError("Invoice and payment inputs must be different files.")
+        if args.report_format == "xlsx" and args.out is None:
+            raise FinanceOpsAuditError("XLSX format requires an explicit --out path.")
         if args.out:
-            destination = args.out.expanduser().resolve()
+            requested_output = args.out.expanduser()
+            if requested_output.is_symlink():
+                raise FinanceOpsAuditError("Report destination must not be a symbolic link.")
+            destination = requested_output.resolve()
             if destination in {invoice_file, payment_file}:
                 raise FinanceOpsAuditError("Report path must differ from both input files.")
             if destination.exists():
                 raise FinanceOpsAuditError("Report already exists; choose a new path.")
+            if args.report_format == "xlsx" and destination.suffix.casefold() != ".xlsx":
+                raise FinanceOpsAuditError("XLSX output paths must use the .xlsx extension.")
         report = analyze_invoice_payments(
             invoice_file,
             payment_file,
@@ -537,8 +705,21 @@ def main(argv: list[str] | None = None) -> int:
             payment_delimiter=payment_delimiter,
         )
         if args.out:
-            _write_new_report(args.out, report)
-        print(json.dumps(report, ensure_ascii=False, indent=2))
+            if args.report_format == "xlsx":
+                _write_xlsx_report(args.out, report)
+            else:
+                _write_new_report(args.out, report)
+        if args.report_format == "xlsx":
+            print(json.dumps({
+                "status": "created",
+                "format": "xlsx",
+                "report": str(args.out.expanduser().resolve()),
+                "exception_count": report["metrics"]["exception_count"],
+                "human_review": report["human_review"]["status"],
+                "raw_identifiers_in_report": False,
+            }, ensure_ascii=False, sort_keys=True))
+        else:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
         return 1 if report["metrics"]["exception_count"] else 0
     except (FinanceOpsAuditError, OSError) as exc:
         print(f"finance-ops-audit: {exc}", file=sys.stderr)

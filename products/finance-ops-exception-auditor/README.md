@@ -1,11 +1,11 @@
 # Finance Operations Exception Auditor
 
-A local-only invoice-to-payment matching tool for bookkeepers and small operations teams. It compares two narrow CSV exports and produces an exception report for human review.
+A local-only invoice-to-payment matching tool for bookkeepers and small operations teams. It compares two narrowly scoped CSV exports and produces either a machine-readable JSON report or a three-sheet Excel workbook for human review.
 
 ## Requirements
 
 - Python 3.11 or later.
-- No third-party runtime packages.
+- `openpyxl>=3.1,<4.0` for XLSX workbook output.
 - UTF-8 or UTF-8-with-BOM CSV.
 - Up to 25 MiB and 100,000 nonblank rows per input.
 
@@ -43,6 +43,14 @@ python -m pip install .
 ```bash
 finance-ops-audit --invoices invoices.csv --payments payments.csv --as-of 2026-10-31 --out review.json
 ```
+
+Create a client-readable Excel workbook (summary, exceptions, and limitations):
+
+```bash
+finance-ops-audit --invoices invoices.csv --payments payments.csv --as-of 2026-10-31 --format xlsx --out review.xlsx
+```
+
+The XLSX file uses source row numbers, not raw invoice/payment/supplier IDs. Exact amount values are stored as text to avoid spreadsheet floating-point changes. The workbook contains no formulas and keeps human review marked as pending.
 
 Exit codes: 0 = no exceptions detected; 1 = one or more review exceptions; 2 = invalid input or output path.
 
