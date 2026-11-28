@@ -26,7 +26,7 @@ def settings_with(
     providers = dict(current.providers)
     providers["openai"] = replace(
         providers["openai"],
-        api_key="test-only-key",
+        api_key="test-only-key-" + "p" * 40,
         model="test-only-model",
     )
     return replace(
