@@ -15,7 +15,9 @@ A cross-platform, local-first Python tool that turns a **human-approved, non-sen
 - `script.md`: script draft, story beats, and production guardrails.
 - `storyboard.csv`: shot-by-shot table with millisecond timing.
 - `generation_prompts.md`: prompt drafts for an independently selected and licensed media tool.
-- `captions.srt`: timed subtitle draft.\n- `caption_copy.md`: suggested social post caption using the supplied product name and approved CTA.\n- `cover_frame.md`: cover-frame text/layout notes; no image is generated.
+- `captions.srt`: timed subtitle draft.
+- `caption_copy.md`: suggested social post caption using the supplied product name and approved CTA.
+- `cover_frame.md`: cover-frame text/layout notes; no image is generated.
 - `rights_manifest.csv`: per-asset rights and permission review record.
 - `quality_checklist.md`: human quality and release checks.
 - `README.md`: project-specific pack status and limitations.
