@@ -37,6 +37,8 @@ from .llm.spend_ledger import (
     ProviderSpendError,
     ProviderSpendLedger,
 )
+from .development.contracts import DevelopmentContractError, DevelopmentTask
+from .development.factory import build_openai_development_orchestrator
 from .llm.data_sharing import (
     ProviderDataSharingAdmin,
     ProviderDataSharingExecutor,
@@ -359,6 +361,17 @@ class OwnerProviderReservationReleaseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     evidence_reference: str = Field(min_length=8, max_length=256)
+
+
+class OwnerDevelopmentTaskPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
+    task_id: str = Field(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_-]{1,63}$")
+    role: Literal["architect", "implementer", "test_engineer", "reviewer"]
+    objective: str = Field(min_length=1, max_length=4000)
+    acceptance_criteria: list[str] = Field(min_length=1, max_length=20)
+    allowed_paths: list[str] = Field(default_factory=list, max_length=100)
 
 
 class OwnerProviderDataShareGrantRequest(BaseModel):
@@ -1089,6 +1102,62 @@ async def list_owner_governance_events(limit: int = 100) -> list[dict[str, Any]]
     if not 1 <= limit <= 500:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 500.")
     return approval_ledger.list_events(limit=limit)
+
+
+@app.post(
+    "/v1/owner/development/preview",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def preview_owner_development_task(
+    request: OwnerDevelopmentTaskPreviewRequest,
+) -> dict[str, Any]:
+    """Show the exact outbound prompt and hash; this endpoint never calls a provider."""
+    orchestrator = None
+    try:
+        task = DevelopmentTask(
+            task_id=request.task_id,
+            role=request.role,
+            objective=request.objective,
+            acceptance_criteria=tuple(request.acceptance_criteria),
+            allowed_paths=tuple(request.allowed_paths),
+            depends_on=(),
+        )
+        orchestrator = build_openai_development_orchestrator(
+            settings,
+            provider_spend_ledger,
+            provider_data_sharing_ledger,
+        )
+        preview = orchestrator.preview(request.plan_id, task)
+    except (DevelopmentContractError, ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Development task preview failed task, path, or prompt validation.",
+        ) from exc
+    finally:
+        if orchestrator is not None:
+            await orchestrator.close()
+
+    return {
+        "plan_id": preview.plan_id,
+        "task_id": preview.task_id,
+        "logical_task_id": preview.logical_task_id,
+        "role": preview.role,
+        "provider": preview.provider,
+        "model": preview.model,
+        "system_prompt": preview.system_prompt,
+        "user_prompt": preview.user_prompt,
+        "payload_sha256": preview.payload_sha256,
+        "payload_bytes": preview.payload_bytes,
+        "max_output_tokens": preview.max_output_tokens,
+        "privacy_allowed": preview.privacy_allowed,
+        "privacy_findings": preview.privacy_findings,
+        "provider_call_made": False,
+        "paid_usage_authorized": False,
+        "note": (
+            "Review this exact prompt before creating a task/provider/model/payload-specific "
+            "data-sharing grant. A preview is not a spend approval and does not send data."
+        ),
+    }
 
 
 @app.get(
