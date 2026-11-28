@@ -26,6 +26,10 @@ class IdempotencyConflict(WorkQueueError):
     """An idempotency key was reused for a different task."""
 
 
+class QueueCapacityExceeded(WorkQueueError):
+    """The queue already contains the maximum number of outstanding matching tasks."""
+
+
 class LeaseOwnershipError(WorkQueueError):
     """A worker attempted to change work it does not currently own."""
 
@@ -150,6 +154,7 @@ class WorkQueue:
         idempotency_key: str,
         max_attempts: int = 3,
         available_at: datetime | None = None,
+        max_outstanding: int | None = None,
     ) -> WorkItem:
         if not isinstance(task_type, str) or not _TASK_TYPE.fullmatch(task_type):
             raise ValueError("task_type must be 1-64 lowercase letters, digits, or underscores.")
@@ -159,6 +164,12 @@ class WorkQueue:
             raise ValueError("max_attempts must be an integer.")
         if not 1 <= max_attempts <= _MAX_ATTEMPTS:
             raise ValueError(f"max_attempts must be between 1 and {_MAX_ATTEMPTS}.")
+        if max_outstanding is not None and (
+            isinstance(max_outstanding, bool)
+            or not isinstance(max_outstanding, int)
+            or not 1 <= max_outstanding <= 1000
+        ):
+            raise ValueError("max_outstanding must be an integer between 1 and 1000.")
         payload_json = _json_object(payload, "payload")
         now = _timestamp()
         ready_at = _timestamp(available_at) if available_at is not None else now
@@ -184,6 +195,17 @@ class WorkQueue:
                 item = self._from_row(existing)
                 assert item is not None
                 return item
+
+            if max_outstanding is not None:
+                outstanding = conn.execute(
+                    "SELECT COUNT(*) AS total FROM work_items "
+                    "WHERE task_type=? AND status IN ('pending', 'running')",
+                    (task_type,),
+                ).fetchone()["total"]
+                if outstanding >= max_outstanding:
+                    raise QueueCapacityExceeded(
+                        "The maximum number of outstanding tasks has been reached."
+                    )
 
             work_id = str(uuid.uuid4())
             conn.execute(
