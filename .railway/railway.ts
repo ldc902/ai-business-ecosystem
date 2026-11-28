@@ -10,6 +10,8 @@ export default defineRailway(() => {
     env: {
       APP_ENV: "production",
       DEMO_MODE: "true",
+      LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED: "false",
+      LIVE_DATA_SHARING_REVIEW_CONFIRMED: "false",
       EMBEDDED_WORKER_ENABLED: "false",
     },
   });
