@@ -81,9 +81,9 @@ class WorkerService:
         if not 0.1 <= scheduler_interval <= 60.0:
             raise ValueError("scheduler_interval must be between 0.1 and 60 seconds.")
 
-        self.queue = WorkQueue(database_path)
         self.settings = replace(get_settings(), database_path=database_path)
         validate_live_mode_readiness(self.settings)
+        self.queue = WorkQueue(database_path)
         self.gateway = LLMGateway(
             self.settings.providers,
             self.settings.demo_mode,
