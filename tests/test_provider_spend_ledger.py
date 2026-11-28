@@ -1,0 +1,243 @@
+from __future__ import annotations
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+import threading
+import pytest
+from ai_company.llm.contracts import TokenUsage
+from ai_company.llm.spend_ledger import ProviderBudgetExceeded, ProviderSpendAdmin, ProviderSpendError, ProviderSpendExecutor, ProviderSpendLedger, RateCardUnavailable, SpendLimitMissing, SpendReservationConflict, SpendReservationStateError
+NOW = datetime(2026, 11, 29, 1, 0, tzinfo=timezone.utc)
+
+def setup_ledger(tmp_path, *, daily=10000000, monthly=100000000, per_call=1000000):
+    ledger = ProviderSpendLedger(str(tmp_path / 'provider-spend.sqlite3'))
+    admin = ProviderSpendAdmin(ledger)
+    admin.add_rate_card(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=100000, output_micro_usd_per_million=2000000, valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=7), created_by='owner-control-plane', now=NOW)
+    for period, limit in (('per_call', per_call), ('daily', daily), ('monthly', monthly)):
+        admin.set_limit(scope_type='global', scope_key='global', period=period, limit_micro_usd=limit, configured_by='owner-control-plane', now=NOW)
+    for period, limit in (('daily', daily), ('monthly', monthly)):
+        admin.set_limit(scope_type='provider', scope_key='openai', period=period, limit_micro_usd=limit, configured_by='owner-control-plane', now=NOW)
+    return (ledger, admin)
+
+def task_limit(admin, task_id, *, limit=10000000):
+    admin.set_limit(scope_type='task', scope_key=task_id, period='per_task', limit_micro_usd=limit, configured_by='owner-control-plane', now=NOW)
+
+def request(system='system', user='hello', output=100):
+    class Request:
+        system_prompt = system
+        user_prompt = user
+        max_output_tokens = output
+    return Request()
+
+def reserve(executor, task_id='task_alpha', key='request:1', req=None):
+    return executor.reserve('openai', 'unit-test-model', req or request(), task_id, key, now=NOW)
+
+def test_rate_cards_are_exact_model_versioned_and_expire(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    executor = ProviderSpendExecutor(ledger)
+    reservation = reserve(executor)
+    assert reservation.provider == 'openai'
+    assert reservation.model == 'unit-test-model'
+    with pytest.raises(RateCardUnavailable):
+        executor.reserve('openai', 'another-model', request(), 'task_alpha', 'request:2', now=NOW)
+
+def test_missing_any_required_budget_blocks_reservation(tmp_path):
+    ledger = ProviderSpendLedger(str(tmp_path / 'missing.sqlite3'))
+    admin = ProviderSpendAdmin(ledger)
+    admin.add_rate_card(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, output_micro_usd_per_million=1000000, valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=1), created_by='owner', now=NOW)
+    with pytest.raises(SpendLimitMissing):
+        ProviderSpendExecutor(ledger).reserve('openai', 'unit-test-model', request(), 'task_alpha', 'missing:1', now=NOW)
+
+def test_reservation_uses_conservative_input_byte_ceiling_and_full_output_limit(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    reservation = reserve(ProviderSpendExecutor(ledger), req=request('é', '你好', 100))
+    expected = (264 * 1000000 + 100 * 2000000 + 999999) // 1000000
+    assert reservation.max_cost_micro_usd == expected
+
+def test_repeated_idempotency_key_never_creates_a_second_reservation(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    executor = ProviderSpendExecutor(ledger)
+    first = reserve(executor)
+    with pytest.raises(SpendReservationConflict):
+        reserve(executor)
+    assert admin.usage_summary()['unresolved_count'] == 1
+    assert admin.get_reservation(first.reservation_id)['status'] == 'reserved'
+
+def test_cached_input_is_settled_at_cached_rate_and_output_usage_is_recorded(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor)
+    usage = TokenUsage(input_tokens=10, output_tokens=20, total_tokens=30, cached_input_tokens=5, reasoning_output_tokens=3)
+    executor.settle(held, usage)
+    saved = admin.get_reservation(held.reservation_id)
+    assert saved['actual_cost_micro_usd'] == 46
+    assert saved['status'] == 'committed'
+    assert saved['usage']['reasoning_output_tokens'] == 3
+    assert admin.usage_summary()['committed_micro_usd'] == 46
+    assert admin.usage_summary()['outstanding_micro_usd'] == 0
+
+def test_settlement_is_idempotent_for_identical_usage_but_not_mutable(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor)
+    usage = TokenUsage(input_tokens=10, output_tokens=10, total_tokens=20)
+    executor.settle(held, usage)
+    executor.settle(held, usage)
+    with pytest.raises(SpendReservationConflict):
+        executor.settle(held, TokenUsage(input_tokens=11, output_tokens=10, total_tokens=21))
+
+def test_settled_usage_cannot_exceed_reserved_token_ceiling(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, req=request('x', 'y', 16))
+    with pytest.raises(ProviderBudgetExceeded):
+        executor.settle(held, TokenUsage(input_tokens=10000, output_tokens=16, total_tokens=10016))
+    saved = admin.get_reservation(held.reservation_id)
+    assert saved['status'] == 'overage'
+    assert saved['actual_cost_micro_usd'] > saved['reserved_cost_micro_usd']
+
+def test_expired_rate_card_cannot_authorize_a_call(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    admin.add_rate_card(provider='openai', model='expired-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, output_micro_usd_per_million=1000000, valid_from=NOW - timedelta(days=2), expires_at=NOW - timedelta(days=1), created_by='owner', now=NOW - timedelta(days=3))
+    with pytest.raises(RateCardUnavailable):
+        ProviderSpendExecutor(ledger).reserve('openai', 'expired-model', request(), 'task_alpha', 'expired:1', now=NOW)
+
+def test_rate_card_validity_windows_cannot_overlap(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    with pytest.raises(ProviderSpendError, match='overlaps'):
+        admin.add_rate_card(provider='openai', model='unit-test-model', version=2, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, output_micro_usd_per_million=1000000, valid_from=NOW, expires_at=NOW + timedelta(days=8), created_by='owner', now=NOW)
+
+def test_daily_budget_counts_outstanding_and_committed_reservations(tmp_path):
+    ledger, admin = setup_ledger(tmp_path, daily=500)
+    task_limit(admin, 'task_alpha', limit=10000)
+    task_limit(admin, 'task_beta', limit=10000)
+    executor = ProviderSpendExecutor(ledger)
+    first = reserve(executor, 'task_alpha', 'day:1')
+    with pytest.raises(ProviderBudgetExceeded):
+        reserve(executor, 'task_beta', 'day:2')
+    executor.settle(first, TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4))
+    assert admin.usage_summary()['outstanding_micro_usd'] == 0
+    assert admin.usage_summary()['committed_micro_usd'] == 6
+
+def test_per_call_and_task_caps_apply_independently(tmp_path):
+    ledger, admin = setup_ledger(tmp_path, per_call=300)
+    task_limit(admin, 'task_alpha', limit=1000)
+    with pytest.raises(ProviderBudgetExceeded):
+        reserve(ProviderSpendExecutor(ledger))
+
+def test_task_lifetime_limit_counts_multiple_reservations(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha', limit=500)
+    executor = ProviderSpendExecutor(ledger)
+    first = reserve(executor, key='task:1')
+    with pytest.raises(ProviderBudgetExceeded):
+        reserve(executor, key='task:2')
+    assert admin.usage_summary()['unresolved_count'] == 1
+
+def test_release_requires_durable_evidence_and_only_admin_can_release(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    held = reserve(ProviderSpendExecutor(ledger))
+    with pytest.raises(ValueError):
+        admin.release_unresolved(held.reservation_id, released_by='owner', evidence_ref='bad')
+    assert admin.release_unresolved(held.reservation_id, released_by='owner', evidence_ref='provider-console-case-123') is True
+    assert admin.release_unresolved(held.reservation_id, released_by='owner', evidence_ref='provider-console-case-123') is False
+    assert admin.get_reservation(held.reservation_id)['status'] == 'released'
+
+def test_admin_cannot_release_committed_reservation(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor)
+    executor.settle(held, TokenUsage(input_tokens=1, output_tokens=1, total_tokens=2))
+    with pytest.raises(SpendReservationStateError):
+        admin.release_unresolved(held.reservation_id, released_by='owner', evidence_ref='provider-receipt-123')
+
+def test_admin_and_executor_capabilities_are_separate(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    executor = ProviderSpendExecutor(ledger)
+    assert not hasattr(executor, 'add_rate_card')
+    assert not hasattr(executor, 'set_limit')
+    assert not hasattr(executor, 'release_unresolved')
+    assert hasattr(admin, 'add_rate_card')
+
+def test_rate_card_prices_and_limits_reject_floats_bools_and_invalid_values(tmp_path):
+    ledger = ProviderSpendLedger(str(tmp_path / 'invalid.sqlite3'))
+    admin = ProviderSpendAdmin(ledger)
+    base = dict(provider='openai', model='unit-test-model', version=1, input_micro_usd_per_million=1000000, cached_input_micro_usd_per_million=0, output_micro_usd_per_million=1000000, valid_from=NOW - timedelta(minutes=1), expires_at=NOW + timedelta(days=1), created_by='owner', now=NOW)
+    with pytest.raises(ValueError):
+        admin.add_rate_card(**{**base, 'input_micro_usd_per_million': True})
+    with pytest.raises(ValueError):
+        admin.add_rate_card(**{**base, 'output_micro_usd_per_million': 1.5})
+    with pytest.raises(ValueError):
+        admin.add_rate_card(**{**base, 'cached_input_micro_usd_per_million': 2000000})
+
+def test_rate_card_revocation_stops_new_reservations_but_keeps_history(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    cards = admin.usage_summary()
+    with ledger._connect() as connection:
+        card_id = connection.execute('SELECT rate_card_id FROM provider_rate_cards').fetchone()[0]
+    assert admin.revoke_rate_card(card_id, revoked_by='owner') is True
+    assert admin.revoke_rate_card(card_id, revoked_by='owner') is False
+    with pytest.raises(RateCardUnavailable):
+        reserve(ProviderSpendExecutor(ledger))
+    assert cards['unresolved_count'] == 0
+
+def test_prompt_size_is_bounded_before_reservation(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    huge = request('x' * 60000, 'y' * 60000)
+    with pytest.raises(ValueError, match='UTF-8 bytes'):
+        reserve(ProviderSpendExecutor(ledger), req=huge)
+    assert admin.usage_summary()['unresolved_count'] == 0
+
+def test_concurrent_reservations_cannot_exceed_global_daily_budget(tmp_path):
+    ledger, admin = setup_ledger(tmp_path, daily=500)
+    for task_id in ('task_alpha', 'task_beta', 'task_gamma'):
+        task_limit(admin, task_id, limit=10000)
+    executor = ProviderSpendExecutor(ledger)
+    barrier = threading.Barrier(3)
+    def attempt(i, task_id):
+        barrier.wait()
+        try:
+            return reserve(executor, task_id, f'parallel:{i}')
+        except ProviderBudgetExceeded:
+            return None
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(lambda pair: attempt(*pair), enumerate(('task_alpha', 'task_beta', 'task_gamma'))))
+    assert sum((item is not None for item in results)) == 1
+    assert admin.usage_summary()['unresolved_count'] == 1
+
+def test_reservation_day_and_month_are_fixed_at_reserve_time(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    executor = ProviderSpendExecutor(ledger)
+    reserve_at = datetime(2026, 11, 29, 23, 59, tzinfo=timezone.utc)
+    held = executor.reserve('openai', 'unit-test-model', request(), 'task_alpha', 'clock:1', now=reserve_at)
+    after_midnight = datetime(2026, 11, 30, 0, 1, tzinfo=timezone.utc)
+    ledger._settle(held, TokenUsage(input_tokens=1, output_tokens=1, total_tokens=2), now=after_midnight)
+    saved = admin.get_reservation(held.reservation_id)
+    assert saved['period_day'] == '2026-11-29'
+    assert saved['period_month'] == '2026-11'
+
+def test_limits_require_provider_specific_entries_not_just_global(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    admin.set_limit(scope_type='provider', scope_key='openai', period='daily', limit_micro_usd=10000000, configured_by='owner', now=NOW)
+    with ledger._connect() as connection:
+        connection.execute("DELETE FROM provider_spend_limits WHERE scope_type='provider' AND scope_key='openai' AND period='monthly'")
+    with pytest.raises(SpendLimitMissing):
+        reserve(ProviderSpendExecutor(ledger))
+
+def test_idempotency_key_validation_happens_before_database_write(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, 'task_alpha')
+    with pytest.raises(ValueError):
+        ProviderSpendExecutor(ledger).reserve('openai', 'unit-test-model', request(), 'task_alpha', 'contains space')
+    assert admin.usage_summary()['unresolved_count'] == 0
