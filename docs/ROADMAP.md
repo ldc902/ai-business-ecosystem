@@ -117,6 +117,18 @@ Acceptance criteria:
 - CI passes on Python 3.11 and 3.12 plus Cloudflare Pages.
 - No public listing, seller-account onboarding, buyer outreach, customer data, provider spend, or financial action is introduced.
 
+## Stage 10G — Validation-only CSV paid-pilot operations
+
+**Status:** operational documentation prepared on branch `stage-10g-validation-only-pilot-ops`; PR/CI pending. Adds a fixed validation-only service scope, local delivery runbook, rule-agreement intake template, unsent honest Upwork proposal draft, and pseudonymous lead/contract/payout ledger template. Pilot hypothesis: one non-sensitive UTF-8 CSV up to 5,000 rows/30 columns, up to five agreed rule declarations, aggregate JSON summary, row-numbered JSON issues, and handoff note for US$15. No cleaned/rejected-row CSV, fuzzy matching, XLSX, PII enrichment, or external integrations are included. No marketplace account, listing, proposal submission, buyer contact, contract, payment, or revenue is claimed.
+
+Acceptance criteria:
+- Intake captures exact header, required-field, duplicate-key, numeric, allowed-value, acceptance-example, retention, and privacy requirements.
+- Delivery procedure requires a funded contract, local-only processing, preflight, frozen rules, issue-output privacy review, source-file unchanged check, and agreed retention/deletion.
+- The service is expressly validation-only; no record is silently repaired, removed, or certified.
+- The pipeline ledger separates lead, proposal, funded contract, delivery, buyer acceptance, platform-cleared funds, and bank settlement.
+- No personal details, customer file contents, bank details, credentials, OTPs, or identity documents enter the repository.
+- Any marketplace account/KYC, proposal, contract, and payout actions remain the real seller's responsibility.
+
 ## Stage 10F — Configurable CSV validation and row-level exceptions
 
 **Status: merged via PR #85 in commit `c66aa09256bd318aef9682be4d1f8d7a91330d3c`.** Main CI run `46120875725` passed 563 tests on Python 3.11 and 563 on Python 3.12. Main distribution run `46120875691` built and uploaded artifact `csv-quality-starter-0.2.0` (artifact ID `15253227437`; expires 12 December 2026). The downloaded ZIP passed integrity checks; the wheel installed in a fresh local virtual environment and its CLI returned the expected exit code 1 with exactly 3 synthetic findings on records 3, 4, and 5. The issue report contained no sample cell values. Upgrades `csv-quality-starter` to 0.2.0 and the main application to 0.3.3. Adds strict `csv-quality-rules/v1` configuration for required headers/values, single or composite duplicate keys, Decimal numeric ranges, and allowed-value sets. Produces privacy-minimized row-numbered issues without source cell values, with a 10,000-detail cap and complete aggregate issue counts. CLI exit codes are 0 (pass), 1 (findings), and 2 (invalid input/rules/outputs). Application and standalone modules remain byte-for-byte identical. The capability is local-only and read-only; cleaning remains separate and opt-in. No fuzzy matching, PII enrichment, XLSX, or external integrations are added.
