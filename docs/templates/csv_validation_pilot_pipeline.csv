@@ -1,0 +1,1 @@
+lead_id,discovered_at_utc,platform,source_url,request_summary,scope_fit,privacy_fit,rows_limit,columns_limit,rule_fit,price_hypothesis_usd,proposal_state,contract_state,funding_state,file_state,validation_state,delivery_state,buyer_acceptance_state,platform_cleared_usd,payout_state,bank_settled_vnd,fees_usd,refunds_usd,notes
