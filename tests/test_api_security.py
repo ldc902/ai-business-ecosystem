@@ -725,3 +725,43 @@ def test_runtime_status_exposes_recovery_backoff_without_exception_details(monke
     assert telemetry["scheduler_backoff_seconds"] == 24.0
     assert telemetry["last_error_type"] == "OSError"
     assert "private database details" not in str(telemetry)
+
+
+def test_owner_autonomy_controls_require_separate_owner_key(monkeypatch, tmp_path):
+    from ai_company.autonomy import AutonomyController
+
+    controller = AutonomyController(str(tmp_path / "owner-autonomy.sqlite3"))
+    monkeypatch.setattr(api, "autonomy_controller", controller)
+    _ledger, owner_key = _owner_setup(monkeypatch, tmp_path)
+
+    with TestClient(api.app) as client:
+        app_key_attempt = client.post(
+            "/v1/owner/autonomy/pause",
+            headers={"Authorization": "Bearer ordinary-app-secret"},
+        )
+        pause = client.post(
+            "/v1/owner/autonomy/pause",
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        status = client.get(
+            "/v1/owner/autonomy/status",
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        resume = client.post(
+            "/v1/owner/autonomy/resume",
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        events = client.get(
+            "/v1/owner/autonomy/events",
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+
+    assert app_key_attempt.status_code == 401
+    assert pause.status_code == 200
+    assert pause.json()["paused"] is True
+    assert status.status_code == 200
+    assert status.json()["state"] == "paused"
+    assert resume.status_code == 200
+    assert resume.json()["paused"] is False
+    assert events.status_code == 200
+    assert [event["event_type"] for event in events.json()["events"]] == ["resumed", "paused"]

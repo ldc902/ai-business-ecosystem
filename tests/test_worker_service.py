@@ -53,6 +53,7 @@ def test_worker_service_executes_health_report_and_keeps_unknown_writes_pending(
     assert results[0].id == report.id
     assert results[0].status == "succeeded"
     assert results[0].result["registered_task_types"] == [
+        "autonomy_cycle",
         "business_opportunity_review",
         "fetch_public_source",
         "system_health_report",
@@ -70,6 +71,7 @@ def test_health_snapshot_contains_aggregate_metadata_only(tmp_path):
     assert snapshot["state"] == "starting"
     assert snapshot["worker_count"] == 1
     assert snapshot["registered_task_types"] == [
+        "autonomy_cycle",
         "business_opportunity_review",
         "fetch_public_source",
         "system_health_report",
@@ -141,8 +143,9 @@ def test_worker_service_registers_only_catalogued_recurring_sources(tmp_path):
     second = WorkerService(database)
 
     schedules = first.scheduler.list_schedules(limit=100)
-    assert len(schedules) == len(SOURCE_CATALOG) + 1
+    assert len(schedules) == len(SOURCE_CATALOG) + 2
     assert first.scheduler.get_schedule("service_health_report") is not None
+    assert first.scheduler.get_schedule("daily_autonomy_cycle") is not None
 
     for source in SOURCE_CATALOG:
         schedule = first.scheduler.get_schedule(f"src_{source.source_id}")
@@ -171,6 +174,7 @@ def test_worker_service_processes_a_due_health_schedule(tmp_path):
     assert result[0] is not None
     assert result[0].status == "succeeded"
     assert result[0].result["registered_task_types"] == [
+        "autonomy_cycle",
         "business_opportunity_review",
         "fetch_public_source",
         "system_health_report",
@@ -299,7 +303,7 @@ def test_worker_service_cli_once_mode_materializes_internal_work_without_network
     assert exit_code == 0
     output = capsys.readouterr().out
     assert '"event": "worker_service_once_finished"' in output
-    assert '"registered_task_types": ["business_opportunity_review", "fetch_public_source", "system_health_report"]' in output
+    assert '"registered_task_types": ["autonomy_cycle", "business_opportunity_review", "fetch_public_source", "system_health_report"]' in output
 
 
 
@@ -577,3 +581,39 @@ def test_worker_loop_increases_backoff_for_consecutive_poll_failures():
     assert delays == pytest.approx([0.01, 0.02, 0.04])
     assert service.health.worker_error_count == 3
     assert service.health.state == "ready"
+
+
+
+def test_daily_autonomy_cycle_is_durable_and_read_only(tmp_path, monkeypatch):
+    service = WorkerService(str(tmp_path / "autonomy-cycle.sqlite3"))
+    schedule = service.scheduler.get_schedule("daily_autonomy_cycle")
+    assert schedule is not None
+    assert schedule.task_type == "autonomy_cycle"
+    assert schedule.payload == {}
+    assert schedule.interval_seconds == 24 * 60 * 60
+    assert schedule.max_attempts == 1
+    assert "autonomy_cycle" in service.registry.task_types
+
+    async def provider_calls_must_not_happen(*_args, **_kwargs):
+        raise AssertionError("autonomy cycle must not call a model provider")
+
+    monkeypatch.setattr(service.gateway, "complete", provider_calls_must_not_happen)
+    queued = service.queue.enqueue(
+        "autonomy_cycle",
+        {},
+        idempotency_key="test:autonomy-cycle:read-only",
+        max_attempts=1,
+    )
+
+    results = asyncio.run(service.run_once())
+
+    assert results[0] is not None
+    assert results[0].id == queued.id
+    assert results[0].status == "succeeded"
+    assert results[0].result["result"]["guardrails"]["provider_calls"] == 0
+    assert results[0].result["result"]["guardrails"]["external_writes"] == 0
+    assert results[0].result["result"]["guardrails"]["financial_actions"] == 0
+    saved = service.autonomy.get_cycle(results[0].result["cycle_key"])
+    assert saved is not None
+    assert saved.status == "completed"
+    assert service.autonomy.status()["cycle_count"] == 1

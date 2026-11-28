@@ -487,3 +487,14 @@ Deliverables:
 - Stage 10K research memo updated with primary vendor documentation from MISA eShop and BOMAX. The competitive bar is higher: MISA documents native marketplace workflows, and BOMAX markets a managed reconciliation service. Do not claim an unmet market gap until interviews identify one that survives existing tools.
 
 No outreach has been sent, no buyer is recruited, and no participant data is present. The owner may manually send the invitation to a suitable contact using a permitted channel and their real identity. No scraping, mass messaging, automated outreach, or requests for live financial files.
+
+
+## Stage 11A — Persistent autopilot control plane (implementation candidate)
+
+**Status:** implemented on feature branch `feature/stage-11a-autonomy-control-plane`; awaiting CI and review. Not merged or deployed.
+
+Adds a durable SQLite autonomy control record, idempotent daily cycle ledger, a 24-hour `autonomy_cycle` worker schedule, read-only deterministic evidence/claim/queue/schedule triage, owner-only pause/resume/status/cycle-history/control-event endpoints, runtime-status reporting, and console visibility. The cycle records a next-step recommendation and explicitly keeps model-provider calls, external writes, customer contact and financial actions at zero. It does not automatically interpret source prose or establish customer demand.
+
+**Activation boundary:** the cycle runs only when the existing opt-in worker process is actually running. It requires a single-instance deployment with persistent SQLite storage. No deployment or paid infrastructure change is included. The existing daily ChatGPT repository-maintenance automation is separate from this application-native worker.
+
+**Next engineering gates:** pass Python 3.11/3.12 CI; inspect API authorization and idempotency tests; then plan a later provider-consent and enforceable usage-budget layer before any model-driven recurring research is enabled. Never enable live recurring model calls based solely on a broad request for autonomy.
