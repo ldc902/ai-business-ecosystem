@@ -272,8 +272,8 @@ def build_pack(brief_path: str | Path, output_dir: str | Path) -> dict[str, Any]
     source = Path(brief_path).expanduser().resolve()
     brief = _normalize_brief(_load_brief(source))
     destination = Path(output_dir).expanduser().resolve()
-    if destination == source or source in destination.parents:
-        raise CreativePackError("Output directory cannot be the brief file or a child of its directory.")
+    if destination == source or destination in source.parents:
+        raise CreativePackError("Output directory cannot be the brief file or one of its parent directories.")
     if destination.exists():
         raise CreativePackError("Output directory already exists; choose a new path to avoid overwrites.")
 
