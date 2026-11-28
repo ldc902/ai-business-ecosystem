@@ -50,7 +50,7 @@ The sample describes a fictional cold-brew coffee product and is only a planning
 
 ## Test and release status
 
-The test module defines 17 test functions including validation, output safety, rights flags, script/caption generation and CLI behavior. This is a source inventory only, not a passing-test count. GitHub Actions jobs on the feature branch have exited before runner assignment (runner ID 0 and no test steps). Full test execution, packaging and a rendered video sample remain release blockers.
+The test module defines 18 test functions including validation, output safety, rights flags, script/caption generation and CLI behavior. This is a source inventory only, not a passing-test count. GitHub Actions jobs on the feature branch have exited before runner assignment (runner ID 0 and no test steps). Full test execution, packaging and a rendered video sample remain release blockers.
 
 ## Next gates
 
