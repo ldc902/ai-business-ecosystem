@@ -31,6 +31,7 @@ class Settings:
     port: int
     database_path: str
     demo_mode: bool
+    embedded_worker_enabled: bool
     max_agent_calls_per_review: int
     max_output_tokens_per_agent: int
     llm_timeout_seconds: int
@@ -51,6 +52,16 @@ def _int_env(name: str, default: int) -> int:
     if value <= 0:
         raise ValueError(f"{name} must be greater than zero")
     return value
+
+
+def _bool_env(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    normalized = raw.strip().lower()
+    if normalized not in {"true", "false", "1", "0", "yes", "no"}:
+        raise ValueError(f"{name} must be one of true/false, 1/0, or yes/no")
+    return normalized in {"true", "1", "yes"}
 
 
 def get_settings() -> Settings:
@@ -93,10 +104,8 @@ def get_settings() -> Settings:
             + ", ".join(sorted(providers))
         )
 
-    demo_mode_raw = os.getenv("DEMO_MODE", "true").strip().lower()
-    if demo_mode_raw not in {"true", "false", "1", "0", "yes", "no"}:
-        raise ValueError("DEMO_MODE must be one of true/false, 1/0, or yes/no")
-    demo_mode = demo_mode_raw in {"true", "1", "yes"}
+    demo_mode = _bool_env("DEMO_MODE", True)
+    embedded_worker_enabled = _bool_env("EMBEDDED_WORKER_ENABLED", False)
 
     max_agent_calls = _int_env("MAX_AGENT_CALLS_PER_REVIEW", 5)
     if not 4 <= max_agent_calls <= 5:
@@ -134,6 +143,7 @@ def get_settings() -> Settings:
         port=_int_env("PORT", 8000),
         database_path=os.getenv("DATABASE_PATH", "./data/ai_company.sqlite3"),
         demo_mode=demo_mode,
+        embedded_worker_enabled=embedded_worker_enabled,
         max_agent_calls_per_review=max_agent_calls,
         max_output_tokens_per_agent=max_output_tokens,
         llm_timeout_seconds=llm_timeout_seconds,
