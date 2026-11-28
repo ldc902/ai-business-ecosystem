@@ -39,7 +39,7 @@ Prioritize generative-AI-assisted short-form social video ads as the first reven
 
 - Stage 11A read-only autonomy control plane merged; no app-native worker deployment has been verified.
 - Stage 12A CSV Schema Guard MVP is merged, tested and remains unpublished/unsold; keep it as fallback and do not add features absent buyer evidence.
-- Stage 12B research/offer materials were merged in PR #96; verify current main and CI. The fictional sample so far is a storyboard/prompt pack, not a rendered video.
+- Stage 12B research/offer materials were merged in PR #96. Stage 12C adds a local creative-pack builder and a cross-platform renderer for a procedural motion-graphics MP4 mockup or an image-led draft from local buyer-supplied stills. These outputs are not generative-AI footage, not client work, and not campaign-performance evidence. PR #98 contains the implementation; verify its live CI and merge status before relying on it.
 - Runway and Adobe integrations were suggested but are not confirmed connected; do not claim otherwise or repeat the installation suggestion unless asked.
 - No seller KYC/account, live listing, buyer contact, submitted proposal, funded contract, customer, sale, cleared funds, payout or bank settlement is verified. No production worker/public app/live paid-provider runtime is verified.
 
