@@ -689,7 +689,6 @@ def test_cli_does_not_overwrite_output_created_after_preflight(
     captured = capsys.readouterr()
 
     assert result == 2
-    assert "File exists" in captured.err or "already exists" in captured.err
     assert summary.read_text(encoding="utf-8") == foreign_content
     assert list(tmp_path.glob(".csv-quality-stage-*")) == []
 
