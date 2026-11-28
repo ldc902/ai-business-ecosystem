@@ -30,7 +30,7 @@ csv-quality = "ai_company.csv_quality:main"
 csv-schema-guard = "ai_company.csv_schema_guard:main"
 finance-ops-audit = "ai_company.finance_ops_audit:main"
 ai-ecosystem-db-backup = "ai_company.database_backup:main"
-bank-ledger-reconcile = "ai_company.bank_ledger_reconcile:main"
+bank-ledger-reconcile = "ai_company.bank_ledger_reconcile:main"\ncreative-pack = "ai_company.creative_pack:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
