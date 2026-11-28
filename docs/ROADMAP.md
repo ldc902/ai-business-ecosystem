@@ -529,7 +529,7 @@ Stage 12A's local CSV Schema Guard and the finance/data-quality utilities remain
 
 ## Stage 12C — Local Creative Pack Workbench integration
 
-**Status:** candidate on PR #98, not merged into main as of 2026-11-28. The PR must be rechecked before each action. Candidate hardening ZIPs are not repository commits and must not be counted as integrated source code.
+**Status (2026-11-29):** candidate on open PR #98, not merged into `main`. The latest verified PR head is `269f7fae9b3197308d84e186412044a5317d473b`. The branch now contains strict renderer pack/API input validation, fail-closed asset rows, decoded image-format/suffix checks, animated/multi-frame rejection, a 12-megapixel pre-decode limit, sequential still-image processing with intermediate-buffer release, minimum-font overflow failure, and exact MP4 frame-count verification, plus regression coverage in `tests/test_creative_motion_mockup.py` (27 test functions in that module). The product listing now says template-based rather than AI-assisted. **These tests have not executed**: latest CI and package workflows failed before runner assignment (`runner_id=0`, zero steps), so no test pass is claimed. Three inline review threads remain unresolved. Candidate hardening ZIPs are not repository commits and must not be counted as integrated source code.
 
 Complete the existing Workbench implementation: strict untrusted-pack and brief validation; fail-closed asset-row checks; decoded image-format/suffix consistency; rejection of animated or multi-frame inputs; a defensible per-image decoded-pixel ceiling; sequential processing of up to four authorized static images; readable text-fit failure behavior; deterministic MP4/cover rendering; rights manifest; and honest limitation disclosures.
 
@@ -543,7 +543,7 @@ Acceptance gates:
 
 ## Stage 12D — First-revenue operating workflow
 
-**Status:** not operational. No verified production service, seller account, published listing, buyer, order, or revenue exists as of the date above.
+**Status (2026-11-29):** not operational. No verified production service, seller account, published listing, buyer, order, or revenue exists. The immediate first-week experiment is the already merged, local-only CSV Quality Starter validation pilot in `docs/STAGE_10G_CSV_VALIDATION_PILOT_PLAYBOOK.md`; this is a time-boxed willingness-to-pay test, not proof of unmet demand. The short-form Creative Pack Workbench remains secondary until PR #98 hardening is executable-tested and merged. Bank & Ledger remains frozen at the Stage 10J buyer-evidence gate.
 
 Prepare one repeatable customer workflow:
 1. Market and competitor evidence -> chosen segment and bounded offer.
