@@ -1,6 +1,6 @@
 # Stage 11A — Persistent autopilot control plane
 
-**Status:** implementation candidate on `feature/stage-11a-autonomy-control-plane`; not merged or deployed.
+**Status:** merged via PR #92 into main as commit a005f50d74874d78af11038bcec9119a46e53e1e. Post-merge CI run 46130962531 completed successfully. The code is merged; the application-native worker is still not deployed or running.
 
 ## Objective
 
@@ -38,7 +38,7 @@ Reduce routine owner prompting by giving the application a durable, bounded dail
 
 ## Runtime prerequisites and honest limitations
 
-This branch does not deploy the worker. A running single-instance worker with a persistent SQLite volume is required before any daily application-native cycle can execute. The existing worker is not safe to scale horizontally with SQLite. The owner must still review and configure hosting, secrets, TLS, backups and monitoring.
+The merged implementation does not deploy the worker. A running single-instance worker with a persistent SQLite volume is required before any daily application-native cycle can execute. The existing worker is not safe to scale horizontally with SQLite. The owner must still review and configure hosting, secrets, TLS, backups and monitoring.
 
 The daily ChatGPT repository-maintenance automation is a separate mechanism. It can continue preparing and reviewing repository changes, but it is not proof that this application-native worker is deployed.
 
