@@ -18,14 +18,19 @@ The report contains column names and aggregate counts, not source cell values. F
 - UTF-8 or UTF-8-with-BOM CSV input.
 - Maximum input size: 25 MiB; maximum data rows: 250,000; maximum columns: 500.
 
-## Run from the repository root
-
-Install the project and its command:
+## Install from this product folder
 
 ```bash
-python -m pip install -e .
+python -m venv .venv
+# Windows PowerShell
+.venv\\Scripts\\Activate.ps1
+# macOS / Linux
+source .venv/bin/activate
+python -m pip install .
 csv-quality path/to/input.csv
 ```
+
+The same CLI is also available from the repository root with `python -m pip install -e ".[dev]"`.
 
 Audit and save an aggregate JSON report:
 
@@ -46,6 +51,10 @@ csv-quality path/to/input.csv \\
 ```
 
 Cleaning switches are opt-in. Existing output/report files are never overwritten. `--escape-formulas` prefixes formula-like text with an apostrophe in the output copy; inspect those values before using the file in a downstream system. The tool never decides how ambiguous records should be corrected.
+
+## Standalone distribution
+
+Package version 0.1.0. The folder includes its own CLI module and build metadata. A private GitHub Actions workflow builds and smoke-tests a wheel and source ZIP after a matching change is merged into `main`; artifacts are retained for 14 days and are not public listings.
 
 ## Sample
 

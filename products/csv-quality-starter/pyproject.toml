@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "csv-quality-starter"
+version = "0.1.0"
+description = "Local CSV quality audit and opt-in safe cleanup"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary - pilot candidate" }
+
+[project.scripts]
+csv-quality = "csv_quality:main"
+
+[tool.setuptools]
+py-modules = ["csv_quality"]
