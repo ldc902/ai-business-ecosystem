@@ -1,17 +1,22 @@
-# Upwork proposal draft — invoice/payment CSV reconciliation
+# Upwork proposal draft — conservative CSV bank/ledger reconciliation
 
-**Not submitted.** This is a technical proposal draft. The real seller must verify that every claim matches their actual skills and profile before sending.
+**Not submitted.** Before using this draft, the real seller must ensure that every skill, experience statement, delivery commitment, and identity detail matches their actual profile. Do not invent bookkeeping years, accounting credentials, client results, or software certifications.
 
 Hello,
 
-I can help build a repeatable CSV/Excel invoice-to-payment reconciliation workflow and a review-ready workbook.
+I can help build a repeatable bank/ledger CSV comparison and a review-ready Excel workbook.
 
-My current local tool supports exact invoice-ID matching, supplier and currency checks, duplicate-reference detection, missing invoice references, partial payments, overpayments, and overdue balances. It can produce an Excel workbook with Summary, Exceptions, and Limitations sheets, while omitting raw invoice, payment, supplier IDs and invoice numbers from the report.
+The current local prototype accepts minimized ledger and bank CSV exports with strict columns for reference, transaction date, amount, currency, direction, and source ID. It can:
+- Accept only unique one-to-one reference matches where currency, debit/credit direction, amount tolerance, and date window all pass.
+- Flag same-reference amount/currency/direction/date mismatches.
+- Identify duplicate source IDs.
+- Surface amount/date-only candidates for human review; these are never automatically accepted.
+- Produce an Excel workbook with Summary, Control Totals, Matched, Review Candidates, Exceptions, Unmatched Ledger, Unmatched Bank, and Limitations sheets.
 
-One important scope distinction: the existing tool does not yet perform fuzzy bank-statement/ledger matching by amount/date/reference, nor does it parse PDFs. I would first review sanitized column headers and agree the reference/date/amount matching rules and tolerances. I would then build and test that additional matching layer as a separate milestone rather than claim it is already implemented.
+The tool does not yet do fuzzy payee-description matching, PDF extraction, split/merged payments, many-to-many matching, FX conversion, transaction categorization, journal posting, or an accounting-system/bank integration. It does not make accounting, tax, audit, or fraud decisions. Any requested behavior outside the listed scope should be agreed and tested as a separate milestone before being promised.
 
-I do not need bank logins, accounting-system credentials, OTPs, or direct account access. We can use synthetic or minimized samples for schema validation and keep the agreed processing local.
+A sensible first milestone is to inspect sanitized column headers, confirm how the client defines a match, agree the date window and amount tolerance, and run synthetic acceptance cases before processing any real file. The output keeps raw bank and ledger IDs and references out of the report. I do not need bank credentials, administrator access, passwords, or OTPs.
 
-A first milestone can cover schema mapping, matching rules, acceptance fixtures, and a sample output workbook. A later milestone can implement the approved matching rules and a reusable runbook.
+I can provide a reproducible local CLI and a short user guide. The client retains responsibility for reviewing every candidate/exception and approving any accounting action.
 
 Thank you.
