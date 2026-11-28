@@ -3,8 +3,42 @@ name: CI
 on:
   push:
     branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "products/**/*.json"
+      - "products/**/*.csv"
+      - "products/**/*.html"
+      - "products/**/*.py"
+      - "pyproject.toml"
+      - "requirements*.txt"
+      - "setup.py"
+      - "setup.cfg"
+      - "tox.ini"
+      - "pytest.ini"
+      - ".github/workflows/ci.yml"
   pull_request:
     branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "products/**/*.json"
+      - "products/**/*.csv"
+      - "products/**/*.html"
+      - "products/**/*.py"
+      - "pyproject.toml"
+      - "requirements*.txt"
+      - "setup.py"
+      - "setup.cfg"
+      - "tox.ini"
+      - "pytest.ini"
+      - ".github/workflows/ci.yml"
+
+# Keep only the newest validation run for a given PR or branch. This avoids
+# spending included runner compute on obsolete commits during rapid iteration.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
