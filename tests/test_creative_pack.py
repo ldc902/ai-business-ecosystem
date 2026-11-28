@@ -50,14 +50,19 @@ def test_storyboard_has_four_bounded_scenes() -> None:
     assert rows[0]["start_seconds"] == "0"
     assert rows[-1]["end_seconds"] == "15"
     assert all(int(row["end_seconds"]) > int(row["start_seconds"]) for row in rows)
-    assert all(\n        int(rows[index]["end_seconds"]) == int(rows[index + 1]["start_seconds"])\n        for index in range(3)\n    )
+    assert all(
+        int(rows[index]["end_seconds"]) == int(rows[index + 1]["start_seconds"])
+        for index in range(3)
+    )
 
 
 def test_caption_file_has_valid_non_overlapping_timeline() -> None:
     files = build_pack(SAMPLE_BRIEF)
     captions = files["captions.srt"].strip().split("\n\n")
-    assert len(captions) == 3
+    assert len(captions) == 4
     assert "00:00:00,000 --> 00:00:02,000" in captions[0]
+    assert "Available in a matte blue finish" in captions[1]
+    assert "Includes a screw-top lid" in captions[2]
     assert "Explore the collection" in captions[-1]
 
 
