@@ -621,11 +621,12 @@ def clean_csv(
                 if data_rows_seen > MAX_DATA_ROWS:
                     raise CsvQualityError(f"Input exceeds the {MAX_DATA_ROWS:,} data-row limit.")
                 cleaned = [cell.strip() if trim_whitespace else cell for cell in original_row]
-                fingerprint = _row_fingerprint(cleaned)
-                if drop_duplicates and fingerprint in seen_rows:
-                    duplicate_rows_removed += 1
-                    continue
-                seen_rows.add(fingerprint)
+                if drop_duplicates:
+                    fingerprint = _row_fingerprint(cleaned)
+                    if fingerprint in seen_rows:
+                        duplicate_rows_removed += 1
+                        continue
+                    seen_rows.add(fingerprint)
                 if escape_formulas:
                     for index, cell in enumerate(cleaned):
                         if _is_formula_like(cell):
