@@ -18,6 +18,9 @@ MAX_BRIEF_BYTES = 128 * 1024
 MAX_TEXT_LENGTH = 600
 MAX_ASSETS = 50
 MAX_RENDERABLE_IMAGES = 4
+MAX_DISPLAY_NAME_CHARS = 34
+MAX_DISPLAY_CTA_CHARS = 42
+MAX_CAPTION_FACT_CHARS = 42
 
 _ALLOWED_BRIEF_FIELDS = {
     "format", "project_id", "brand_name", "product_name", "product_facts",
@@ -195,22 +198,39 @@ def _normalize_brief(payload: dict[str, Any]) -> dict[str, Any]:
             f"At most {MAX_RENDERABLE_IMAGES} local image files can be rendered in one brief."
         )
 
+    brand_name = _text(payload.get("brand_name"), "brand_name")
+    product_name = _text(payload.get("product_name"), "product_name")
+    cta = _text(payload.get("cta"), "cta")
+    if len(brand_name) > MAX_DISPLAY_NAME_CHARS:
+        raise CreativePackError(f"'brand_name' must be no more than {MAX_DISPLAY_NAME_CHARS} characters in this renderer.")
+    if len(product_name) > MAX_DISPLAY_NAME_CHARS:
+        raise CreativePackError(f"'product_name' must be no more than {MAX_DISPLAY_NAME_CHARS} characters in this renderer.")
+    if len(cta) > MAX_DISPLAY_CTA_CHARS:
+        raise CreativePackError(f"'cta' must be no more than {MAX_DISPLAY_CTA_CHARS} characters in this renderer.")
+    if len(facts[0]) > MAX_CAPTION_FACT_CHARS:
+        raise CreativePackError(
+            f"The first product fact must be no more than {MAX_CAPTION_FACT_CHARS} characters for subtitle readability."
+        )
+    language = _text(payload.get("language", "en"), "language").lower()
+    if language != "en":
+        raise CreativePackError("This Workbench version supports English briefs only; Vietnamese localization is not yet implemented.")
+
     return {
         "format": BRIEF_FORMAT,
         "project_id": project_id,
-        "brand_name": _text(payload.get("brand_name"), "brand_name"),
-        "product_name": _text(payload.get("product_name"), "product_name"),
+        "brand_name": brand_name,
+        "product_name": product_name,
         "product_facts": facts,
         "facts_approved": True,
         "audience": _text(payload.get("audience"), "audience"),
         "platform": _text(payload.get("platform", "TikTok / Instagram Reels / YouTube Shorts"), "platform"),
         "goal": _text(payload.get("goal", "Introduce the product clearly."), "goal"),
         "offer": _text(payload.get("offer", "No offer specified."), "offer"),
-        "cta": _text(payload.get("cta"), "cta"),
+        "cta": cta,
         "cta_approved": True,
         "duration_seconds": duration,
         "aspect_ratio": "9:16",
-        "language": _text(payload.get("language", "en"), "language"),
+        "language": language,
         "brand_tone": tone,
         "assets": assets,
     }
@@ -240,7 +260,8 @@ def _storyboard(brief: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]
         boundaries.append(boundaries[-1] + span)
 
     product = brief["product_name"]
-    facts_line = " · ".join(brief["product_facts"])
+    # Keep the timed subtitle concise; all approved facts remain in the written pack.
+    facts_line = brief["product_facts"][0]
     hooks = [f"Meet {product}.", f"Make room for a moment with {product}."]
     purposes = ["Opening hook", "Product reveal", "Approved product context", "Call to action"]
     visuals = [

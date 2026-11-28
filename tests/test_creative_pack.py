@@ -206,3 +206,43 @@ def test_escapes_pipes_in_markdown_storyboard_cells(tmp_path: Path) -> None:
     script = (out / "script.md").read_text(encoding="utf-8")
     assert "Tea \\| Cup" in script
     assert "Shop \\| Today" in script
+
+
+
+def test_rejects_non_english_locale_until_localization_is_implemented(tmp_path: Path) -> None:
+    brief = write_brief(tmp_path, language="vi")
+    with pytest.raises(CreativePackError, match="English briefs only"):
+        build_pack(brief, tmp_path / "out")
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("brand_name", "B" * 35, "brand_name.*34 characters"),
+        ("product_name", "P" * 35, "product_name.*34 characters"),
+        ("cta", "C" * 43, "cta.*42 characters"),
+    ],
+)
+def test_rejects_unreadable_display_copy_limits(
+    tmp_path: Path, field: str, value: str, message: str
+) -> None:
+    brief = write_brief(tmp_path, **{field: value})
+    with pytest.raises(CreativePackError, match=message):
+        build_pack(brief, tmp_path / "out")
+
+
+def test_rejects_long_first_fact_used_in_timed_subtitle(tmp_path: Path) -> None:
+    brief = write_brief(tmp_path, product_facts=["F" * 43, "Another approved fact"])
+    with pytest.raises(CreativePackError, match="first product fact.*42 characters"):
+        build_pack(brief, tmp_path / "out")
+
+
+def test_subtitles_use_one_concise_approved_fact_not_all_facts(tmp_path: Path) -> None:
+    brief = write_brief(tmp_path, product_facts=["Small-batch roasted", "Second detailed fact"])
+    out = tmp_path / "pack"
+    build_pack(brief, out)
+    captions = (out / "captions.srt").read_text(encoding="utf-8")
+    assert "Small-batch roasted" in captions
+    assert "Second detailed fact" not in captions
+    script = (out / "script.md").read_text(encoding="utf-8")
+    assert "Second detailed fact" in script

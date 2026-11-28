@@ -248,9 +248,53 @@ def _draw_frame(
         selected_font: Any,
         fill: tuple[int, int, int, int] | tuple[int, int, int],
     ) -> None:
-        box = draw.textbbox((0, 0), text, font=selected_font)
-        text_width = box[2] - box[0]
-        draw.text(((width - text_width) / 2, y), text, font=selected_font, fill=fill)
+        max_width = width * 0.84
+        current_font = selected_font
+
+        def wrap(value: str, active_font: Any) -> list[str]:
+            words: list[str] = []
+            for word in value.split():
+                if draw.textlength(word, font=active_font) <= max_width:
+                    words.append(word)
+                    continue
+                chunk = ""
+                for character in word:
+                    candidate = chunk + character
+                    if chunk and draw.textlength(candidate, font=active_font) > max_width:
+                        words.append(chunk)
+                        chunk = character
+                    else:
+                        chunk = candidate
+                if chunk:
+                    words.append(chunk)
+            lines: list[str] = []
+            line = ""
+            for word in words:
+                candidate = f"{line} {word}".strip()
+                if line and draw.textlength(candidate, font=active_font) > max_width:
+                    lines.append(line)
+                    line = word
+                else:
+                    line = candidate
+            if line:
+                lines.append(line)
+            return lines
+
+        lines = wrap(str(text), current_font)
+        while len(lines) > 3 and getattr(current_font, "size", 16) > 16:
+            next_size = max(16, round(current_font.size * 0.8))
+            current_font = ImageFont.load_default(size=next_size)
+            lines = wrap(str(text), current_font)
+        line_box = draw.textbbox((0, 0), "Ag", font=current_font)
+        line_height = max(1, line_box[3] - line_box[1]) + round(5 * scale)
+        for line_index, line in enumerate(lines[:3]):
+            text_width = draw.textlength(line, font=current_font)
+            draw.text(
+                ((width - text_width) / 2, y + line_index * line_height),
+                line,
+                font=current_font,
+                fill=fill,
+            )
 
     badge = (
         "LOCAL ASSET EDIT / HUMAN REVIEW REQUIRED"

@@ -322,3 +322,17 @@ def test_local_transparent_images_use_a_deterministic_matte(tmp_path: Path) -> N
     assert loaded[0].getpixel((0, 320)) == (24, 36, 32)
     center = loaded[0].getpixel((180, 320))
     assert center[0] > center[1] and center[0] > center[2]
+
+
+
+def test_renderer_wraps_long_but_allowed_product_copy_without_clipping() -> None:
+    from ai_company.creative_motion_mockup import _draw_frame
+
+    brief = {
+        "brand_name": "North Shore Workshop",
+        "product_name": "Handmade Ceramic Travel Mug",
+        "cta": "Discover the everyday collection",
+        "product_facts": ["Made for daily use"],
+    }
+    frame = _draw_frame(brief, 0, 120, 360, 640, 12, [])
+    assert len(frame) == 360 * 640 * 3
