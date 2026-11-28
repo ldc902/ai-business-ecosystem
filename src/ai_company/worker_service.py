@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from .console_io import configure_utf8_stdio
 import argparse
 import asyncio
 import json
@@ -14,6 +13,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
+from .console_io import configure_utf8_stdio
 from .research_catalog import ALLOWED_RESEARCH_HOSTS, ALLOWED_RESEARCH_URLS, SOURCE_BY_ID, SOURCE_CATALOG
 from .autonomy import AutonomyController
 from .config import get_settings, validate_live_mode_readiness
