@@ -21,7 +21,7 @@
         "increase": 0.5
       }
     ],
-    "row_count_change_ratio": 0,
+    "row_count_change_ratio": 0.0,
     "row_count_changed": false,
     "delimiter_changed": false,
     "malformed_rows": 0
