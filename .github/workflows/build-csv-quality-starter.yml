@@ -76,6 +76,7 @@ jobs:
               ["Cara", "East", "75.00", "'=1+1"],
           ]
           print("CSV Quality JSON and cleaned-copy smoke tests passed.")
+          PY
           set +e
           csv-quality products/csv-quality-starter/sample_input.csv \
             --rules-file products/csv-quality-starter/sample_rules.json \
@@ -106,7 +107,6 @@ jobs:
               assert source_value not in rendered
           print("CSV Quality configurable validation smoke test passed.")
           PY
-          PY
       - name: Confirm standalone module parity
         run: |
           cmp src/ai_company/csv_quality.py products/csv-quality-starter/csv_quality.py
@@ -133,5 +133,7 @@ jobs:
             dist/*.zip
             dist/cleaned_sample.csv
             dist/sample_quality_report.json
+            dist/sample_validation_issues.json
+            dist/sample_validation_report.json
           if-no-files-found: error
           retention-days: 14
