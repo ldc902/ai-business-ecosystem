@@ -1,7 +1,7 @@
 # Stage 10J — Buyer-validation kit and competitive re-evaluation
 
 **Research checked:** 28 November 2026.  
-**Status:** documentation, discovery instruments, and synthetic portfolio asset prepared on branch `stage-10j-buyer-validation-kit`; PR/CI pending.  
+**Status:** merged via PR #89 in commit `1b795d17ae6f4584b0cc962c3c44e693a2009bcc`. Post-merge CI run `46124146424` passed 569 tests on Python 3.11 and 569 on Python 3.12. Standalone distribution run `46124146439` built artifact `bank-ledger-reconciliation-0.1.1` (artifact ID `15255325874`; created 28 November 2026; expires 12 December 2026). The wheel built, installed and passed its synthetic JSON/XLSX smoke test. The separate demo pack was regenerated from the 0.1.1 wheel and verified to contain eight expected sheets, zero formulas, no synthetic source IDs/references in its outputs, matching metrics, and a valid ZIP archive.
 **Decision:** keep Bank & Ledger Reconciliation Workbench 0.1.1 as a **conditional pilot candidate only**. Do not represent it as a differentiated general reconciliation product or begin another feature-development stage until buyer evidence justifies it.
 
 ## 1. Why this stage changes the previous decision
