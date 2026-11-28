@@ -1,4 +1,4 @@
-# Draft listing — AI-assisted short-form product ad
+# Draft listing — template-based short-form product ad
 
 **Status:** unsent draft. Not published, not buyer-validated, and not a claim of prior client work.
 
@@ -27,7 +27,7 @@ Price is an unvalidated starting hypothesis. The buyer and seller must agree the
 
 - Accurate product/service description, one to twelve verified product facts, offer and exact CTA.
 - Audience, platform, preferred tone and English-language copy (the current renderer is English-only).
-- One to four clear PNG, JPEG or WebP product/brand images.
+- One to four clear PNG, JPEG or WebP product/brand images, each no larger than 12 megapixels (resize larger originals before intake).
 - Logo/brand artwork only if owned or authorized for this campaign.
 - Confirmation that every supplied asset and factual claim is authorized for intended commercial use.
 - Written authorization for any identifiable person's likeness or voice. The initial pilot excludes cloned voices, spokesperson likeness and testimonials.
@@ -39,7 +39,7 @@ Do not send customer lists, personal data, credentials, private analytics, finan
 - One vertical MP4 (9:16; up to 1080 × 1920 when assets/export workflow support it).
 - One PNG cover frame.
 - One SRT subtitle file.
-- Script/storyboard and a short handoff note describing source assets, AI-assisted planning and any required disclosures.
+- Script/storyboard and a short handoff note describing source assets and the template-based creative production method.
 
 The base export is silent. Music or voice-over is included only when buyer-supplied/licensed and agreed before the order.
 
