@@ -22,7 +22,7 @@ _MAX_PROMPT_BYTES = 100000
 _PROMPT_OVERHEAD_TOKENS = 256
 _OFFICIAL_PRICING_DOMAINS = {
     "openai": ("openai.com",),
-    "anthropic": ("anthropic.com",),
+    "anthropic": ("anthropic.com", "claude.com"),
     "google": ("google.com", "google.dev"),
     "gemini": ("google.com", "google.dev"),
     "google_gemini": ("google.com", "google.dev"),
