@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .console_io import configure_utf8_stdio
 import argparse
 import csv
 import hashlib
@@ -699,6 +700,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_utf8_stdio()
     args = _parser().parse_args(argv)
     try:
         ledger_file = _safe_input(args.ledger)
