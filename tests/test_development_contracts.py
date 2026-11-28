@@ -205,7 +205,7 @@ def test_terminal_recursive_scope_matches_nested_descendants():
     implementer = task("impl", "implementer", paths=("src/ai_company/features/**",))
     assert implementer.permits_path("src/ai_company/features/provider.py")
     assert implementer.permits_path("src/ai_company/features/native/module.py")
-    assert not implementer.permits_path("src/ai_company/development/contracts.py")
+    assert not implementer.permits_path("src/ai_company/other/contracts.py")
 
 
 def test_agent_write_scopes_cannot_target_model_or_development_control_directories():
@@ -215,3 +215,27 @@ def test_agent_write_scopes_cannot_target_model_or_development_control_directori
     ):
         with pytest.raises(DevelopmentContractError, match="owner review|reserved"):
             task("unsafe", "implementer", paths=(pattern,))
+
+
+def test_agents_cannot_receive_write_scopes_inside_owner_managed_packages():
+    for pattern in (
+        "src/ai_company/llm/*.py",
+        "src/ai_company/llm/**/*.py",
+        "src/ai_company/llm/**",
+        "src/ai_company/development/*.py",
+        "src/ai_company/development/**/*.py",
+    ):
+        with pytest.raises(DevelopmentContractError, match="owner review"):
+            task("protected_scope", "implementer", paths=(pattern,))
+
+
+def test_feature_write_scopes_remain_available_without_crossing_into_control_plane():
+    implementer = task(
+        "feature",
+        "implementer",
+        paths=("src/ai_company/features/**/*.py",),
+    )
+    assert implementer.permits_path("src/ai_company/features/exporter.py")
+    assert implementer.permits_path("src/ai_company/features/csv/validator.py")
+    assert not implementer.permits_path("src/ai_company/llm/spend.py")
+    assert not implementer.permits_path("src/ai_company/development/contracts.py")
