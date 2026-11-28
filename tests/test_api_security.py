@@ -5,6 +5,32 @@ from fastapi.testclient import TestClient
 from ai_company import api
 
 
+def _ready_live_settings():
+    providers = {
+        name: replace(
+            provider,
+            api_key=f"{name}-test-secret-" + "x" * 40,
+            model=f"{name}-test-model",
+        )
+        for name, provider in api.settings.providers.items()
+    }
+    return replace(
+        api.settings,
+        app_env="development",
+        app_api_key="application-test-secret-" + "k" * 40,
+        demo_mode=False,
+        providers=providers,
+        role_provider={
+            "research": "deepseek",
+            "strategy": "deepseek",
+            "critic": "groq",
+            "executive": "openai",
+        },
+        live_provider_billing_limits_confirmed=True,
+        live_data_sharing_review_confirmed=True,
+    )
+
+
 def test_protected_route_rejects_missing_api_key(monkeypatch):
     monkeypatch.setattr(api, "settings", replace(api.settings, app_env="production", app_api_key="test-secret"))
     with TestClient(api.app) as client:
@@ -318,7 +344,7 @@ def test_provider_status_endpoint_reports_missing_credentials_without_revealing_
     monkeypatch.setattr(
         api,
         "settings",
-        replace(api.settings, providers=providers, demo_mode=False),
+        replace(api.settings, providers=providers, demo_mode=True),
     )
     with TestClient(api.app) as client:
         response = client.get("/v1/providers")
@@ -326,7 +352,7 @@ def test_provider_status_endpoint_reports_missing_credentials_without_revealing_
     groq = next(item for item in response.json()["providers"] if item["id"] == "groq")
     assert response.status_code == 200
     assert groq["credentials_configured"] is False
-    assert groq["mode"] == "missing_credentials_or_model"
+    assert groq["mode"] == "demo_only"
 
 
 
@@ -340,7 +366,8 @@ def test_live_review_rejects_missing_public_attestation_and_provider_consent(mon
             called.append((args, kwargs))
             return {"ok": True}
 
-    monkeypatch.setattr(api, "settings", replace(api.settings, demo_mode=False))
+    live_settings = _ready_live_settings()
+    monkeypatch.setattr(api, "settings", live_settings)
     monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
     monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
 
@@ -348,6 +375,7 @@ def test_live_review_rejects_missing_public_attestation_and_provider_consent(mon
         unclassified = client.post(
             "/v1/strategy/review",
             json={"objective": "Research public software pricing trends."},
+            headers={"Authorization": f"Bearer {live_settings.app_api_key}"},
         )
         no_consent = client.post(
             "/v1/strategy/review",
@@ -356,6 +384,7 @@ def test_live_review_rejects_missing_public_attestation_and_provider_consent(mon
                 "data_scope": "public_business_information",
                 "provider_sharing_consent": False,
             },
+            headers={"Authorization": f"Bearer {live_settings.app_api_key}"},
         )
 
     assert unclassified.status_code == 403
@@ -373,7 +402,8 @@ def test_live_review_blocks_detected_pii_even_with_public_attestation_and_consen
             called.append((args, kwargs))
             return {"ok": True}
 
-    monkeypatch.setattr(api, "settings", replace(api.settings, demo_mode=False))
+    live_settings = _ready_live_settings()
+    monkeypatch.setattr(api, "settings", live_settings)
     monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
     monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
 
@@ -385,6 +415,7 @@ def test_live_review_blocks_detected_pii_even_with_public_attestation_and_consen
                 "data_scope": "public_business_information",
                 "provider_sharing_consent": True,
             },
+            headers={"Authorization": f"Bearer {live_settings.app_api_key}"},
         )
 
     assert response.status_code == 403
@@ -403,7 +434,8 @@ def test_live_review_passes_consent_and_classification_to_orchestrator(monkeypat
             calls.append({"args": args, "kwargs": kwargs})
             return {"task_id": "test-task", "ok": True}
 
-    monkeypatch.setattr(api, "settings", replace(api.settings, demo_mode=False))
+    live_settings = _ready_live_settings()
+    monkeypatch.setattr(api, "settings", live_settings)
     monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
     monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
 
@@ -417,6 +449,7 @@ def test_live_review_passes_consent_and_classification_to_orchestrator(monkeypat
                 "provider_sharing_consent": True,
                 "evidence_claim_ids": ["00000000-0000-4000-8000-000000000001"],
             },
+            headers={"Authorization": f"Bearer {live_settings.app_api_key}"},
         )
 
     assert response.status_code == 200

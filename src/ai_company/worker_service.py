@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
 from .research_catalog import ALLOWED_RESEARCH_HOSTS, ALLOWED_RESEARCH_URLS, SOURCE_BY_ID, SOURCE_CATALOG
-from .config import get_settings
+from .config import get_settings, validate_live_mode_readiness
 from .council_queue import CouncilReviewTaskHandler, enqueue_council_review
 from .providers import LLMGateway
 from .storage import Store
@@ -81,8 +81,9 @@ class WorkerService:
         if not 0.1 <= scheduler_interval <= 60.0:
             raise ValueError("scheduler_interval must be between 0.1 and 60 seconds.")
 
-        self.queue = WorkQueue(database_path)
         self.settings = replace(get_settings(), database_path=database_path)
+        validate_live_mode_readiness(self.settings)
+        self.queue = WorkQueue(database_path)
         self.gateway = LLMGateway(
             self.settings.providers,
             self.settings.demo_mode,

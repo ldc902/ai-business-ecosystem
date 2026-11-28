@@ -18,7 +18,7 @@ class ProviderConfig:
 
     @property
     def configured(self) -> bool:
-        return bool(self.api_key and self.model)
+        return bool(self.api_key.strip() and self.model.strip())
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,8 @@ class Settings:
     providers: dict[str, ProviderConfig]
     role_provider: dict[str, str]
     secondary_research_provider: str
+    live_provider_billing_limits_confirmed: bool = False
+    live_data_sharing_review_confirmed: bool = False
 
 
 def _int_env(name: str, default: int) -> int:
@@ -106,6 +108,12 @@ def get_settings() -> Settings:
 
     demo_mode = _bool_env("DEMO_MODE", True)
     embedded_worker_enabled = _bool_env("EMBEDDED_WORKER_ENABLED", False)
+    live_provider_billing_limits_confirmed = _bool_env(
+        "LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED", False
+    )
+    live_data_sharing_review_confirmed = _bool_env(
+        "LIVE_DATA_SHARING_REVIEW_CONFIRMED", False
+    )
 
     max_agent_calls = _int_env("MAX_AGENT_CALLS_PER_REVIEW", 5)
     if not 4 <= max_agent_calls <= 5:
@@ -151,8 +159,81 @@ def get_settings() -> Settings:
         providers=providers,
         role_provider=role_provider,
         secondary_research_provider=secondary_research_provider,
+        live_provider_billing_limits_confirmed=live_provider_billing_limits_confirmed,
+        live_data_sharing_review_confirmed=live_data_sharing_review_confirmed,
     )
 
 
 def ensure_database_directory(database_path: str) -> None:
     Path(database_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+
+
+
+class LiveModeConfigurationError(RuntimeError):
+    """Live mode was requested without its minimum operational guardrails."""
+
+    def __init__(self, checks: list[str]) -> None:
+        self.checks = tuple(sorted(set(checks)))
+        super().__init__(
+            "Live mode readiness checks failed: " + ", ".join(self.checks)
+        )
+
+
+def validate_live_mode_readiness(settings: Settings) -> dict[str, object]:
+    """Fail closed before enabling any live model-provider request.
+
+    Operator confirmation flags are attestations; this code cannot verify provider-side
+    billing controls or independently assess data-retention agreements.
+    """
+    if settings.demo_mode:
+        return {
+            "mode": "demo",
+            "ready": True,
+            "checks": {
+                "api_authentication": "not_required_in_demo_mode",
+                "required_provider_routes": "not_contacted",
+                "distinct_provider_count": 0,
+                "provider_billing_limits": "not_required_in_demo_mode",
+                "data_sharing_review": "not_required_in_demo_mode",
+            },
+        }
+
+    failures: list[str] = []
+    app_key = settings.app_api_key.strip()
+    if len(app_key) < 32 or any(ord(char) < 32 or ord(char) == 127 for char in app_key):
+        failures.append("strong_app_api_key_required")
+
+    required_roles = ("research", "strategy", "critic", "executive")
+    configured_providers: set[str] = set()
+    missing_routes: list[str] = []
+    for role in required_roles:
+        provider_name = settings.role_provider.get(role, "")
+        provider = settings.providers.get(provider_name)
+        if provider is None or not provider.configured:
+            missing_routes.append(role)
+        else:
+            configured_providers.add(provider_name)
+    if missing_routes:
+        failures.append("required_provider_routes_missing:" + ",".join(sorted(missing_routes)))
+    if len(configured_providers) < 2:
+        failures.append("at_least_two_configured_providers_required")
+
+    if not settings.live_provider_billing_limits_confirmed:
+        failures.append("provider_billing_limits_operator_confirmation_required")
+    if not settings.live_data_sharing_review_confirmed:
+        failures.append("data_sharing_and_retention_review_confirmation_required")
+
+    if failures:
+        raise LiveModeConfigurationError(failures)
+
+    return {
+        "mode": "live",
+        "ready": True,
+        "checks": {
+            "api_authentication": "configured",
+            "required_provider_routes": "configured",
+            "distinct_provider_count": len(configured_providers),
+            "provider_billing_limits": "operator_attested_not_independently_verified",
+            "data_sharing_review": "operator_attested_not_independently_verified",
+        },
+    }
