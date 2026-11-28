@@ -524,3 +524,16 @@ Prioritize a productized AI-assisted 10–20 second 9:16 social video ad over a 
 Market evidence reviewed 28 November 2026: Upwork reports growing AI video/AI ad demand; Fiverr reports completed-order pricing/delivery data for AI video projects. The market also shows intense competition and low-priced jobs. Read docs/STAGE_12B_GENERATIVE_AI_FIRST_REVENUE_REVIEW.md and ADR-049 for citations, constraints, price hypotheses and seven-day execution gates.
 
 Stage 12A CSV Schema Guard stays as a completed fallback product; pause incremental feature work until the AI video offer is tested. The long-term product candidate is an internal AI Creative Pack Workbench (brief -> hooks/scripts/storyboard/prompts/captions/export/QC), to be built only after one funded pilot or repeated independent buyer evidence. Generic generative app development remains a later, scoped service opportunity.
+
+
+## Stage 12D — Proposal-only multi-agent software-development foundation
+
+**Status:** implementation staged on the standalone branch feat/multi-agent-openai-foundation; not merged, not deployed, not connected to the business council, and not authorized for live provider usage. This is an engineering track, not a new revenue experiment and does not change Stage 12B's commercial priority.
+
+The prototype adds an OpenAI Responses adapter, a bounded architect/implementer/test-engineer/reviewer DAG coordinator, deterministic patch-proposal parsing, protected repository-path scopes, an owner-authenticated exact-prompt preview endpoint, and SQLite ledgers for provider spend and exact-payload data-sharing authorization. The coordinator returns inert proposals only: it has no repository writer, shell, test runner, GitHub writer, PR creation, merge, deployment, buyer-contact, or financial-action capability.
+
+The provider-call boundary is fail-closed. A request would require (1) a strongly configured OpenAI credential and explicit owner attestations, (2) an owner-reviewed expiring OpenAI rate card with standard, cached, generic cache-write, 30-minute cache-write, 12-hour cache-write and output rates, (3) all six global/provider/task spend limits, (4) common-pattern secret/PII screening, and (5) a one-use or bounded owner grant for the exact prompt hash, task, provider and model. The current rate-card schema rejects other providers. The SQLite budget is a preflight control, not a provider-side billing cap; external account limits remain mandatory.
+
+**Validation gate:** focused regression tests have been authored for the adapter, ledgers, owner routes, path protections, preview, factory and orchestrator, but the complete branch test suite has not been executed. No branch CI run has received a runner. Do not create a PR, merge, provision infrastructure, configure live keys, grant data-sharing permissions, or enable paid usage until executable CI, independent security review, pricing verification, provider-side limits and owner-approved data-retention conditions are in place.
+
+**Activation gate:** first implement a hermetic patch verifier and isolated no-network test executor, then require independent review and successful CI. Any future live provider call also requires explicit owner authorization; this Stage 12D implementation itself does not authorize one.
