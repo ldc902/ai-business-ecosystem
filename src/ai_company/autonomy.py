@@ -12,7 +12,7 @@ from typing import Any, Sequence
 
 from .config import ensure_database_directory
 
-_CYCLE_KEY = re.compile(r"^\\d{4}-\\d{2}-\\d{2}$")
+_CYCLE_KEY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _ACTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _MAX_RESULT_BYTES = 32_000
 _FRESH_EVIDENCE_DAYS = 14
