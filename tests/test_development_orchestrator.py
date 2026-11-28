@@ -75,11 +75,15 @@ class FakeProvider:
     provider_name = "openai"
     configured_model = "fake-model"
 
-    def __init__(self, *, failure=None, delay=0.0, invalid_path=None, duplicate_json=False):
+    def __init__(
+        self, *, failure=None, delay=0.0, invalid_path=None,
+        duplicate_json=False, raw_output=None
+    ):
         self.failure = failure
         self.delay = delay
         self.invalid_path = invalid_path
         self.duplicate_json = duplicate_json
+        self.raw_output = raw_output
         self.calls = []
         self.active = 0
         self.max_active = 0
@@ -114,6 +118,8 @@ class FakeProvider:
                         + json.dumps(payload["changes"])
                         + "}"
                     )
+                if self.raw_output is not None:
+                    output = self.raw_output
             elif "test engineer restricted to tests/" in prompt:
                 output = json.dumps(
                     {
@@ -279,6 +285,25 @@ def test_invalid_model_proposed_path_is_rejected_without_writing_repository_file
     assert result.tasks[0].error_code == "DevelopmentContractError"
     assert result.changes_proposed == 0
     assert len(provider.calls) == 1
+
+
+def test_deeply_nested_implementation_json_fails_task_without_aborting_plan():
+    provider = FakeProvider(raw_output="[" * 10_000 + "0" + "]" * 10_000)
+    coordinator = build(provider, FakeSpendGate(), FakeDataSharingGate())
+    plan = (
+        task(
+            "implementation",
+            "implementer",
+            paths=("src/ai_company/features/*.py",),
+        ),
+    )
+
+    result = asyncio.run(coordinator.run("plan-deep-json-output", plan))
+
+    assert result.status == "failed"
+    assert result.tasks[0].status == "failed"
+    assert result.tasks[0].error_code == "DevelopmentContractError"
+    assert result.changes_proposed == 0
 
 
 def test_duplicate_json_keys_in_implementation_output_are_rejected():

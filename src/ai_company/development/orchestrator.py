@@ -479,9 +479,10 @@ class DevelopmentOrchestrator:
                 object_pairs_hook=reject_duplicate_keys,
                 parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)),
             )
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, ValueError, RecursionError):
             raise DevelopmentContractError(
-                "Implementer output is not valid strict JSON or contains duplicate keys."
+                "Implementer output is not valid strict JSON, contains duplicate keys, "
+                "or exceeds JSON parser limits."
             ) from None
         if not isinstance(payload, dict) or set(payload) != {"summary", "changes"}:
             raise DevelopmentContractError("Implementer output has an unexpected JSON schema.")
