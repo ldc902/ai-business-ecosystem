@@ -17,7 +17,7 @@ Reduce the time required to turn a buyer-approved, non-sensitive creative brief 
 
 The helper is standard-library-only. It accepts bounded UTF-8 JSON and validates a strict field contract: product, audience, campaign objective, one or two approved facts, CTA, duration (10–20 seconds), optional hook variants, avoid-claims and asset-rights metadata.
 
-It rejects duplicate JSON keys and unknown fields, escapes buyer-supplied Markdown and HTML, neutralizes spreadsheet formula-like CSV cells, refuses output-directory overwrites, and marks the entire pack as commercially blocked when any asset's rights or consent status remains unresolved. Human review remains required even when every asset is marked clear.
+It rejects duplicate JSON keys and unknown fields, converts malformed/deep/parser-limit JSON into controlled CLI errors, escapes buyer-supplied Markdown/HTML and SRT caption markup, neutralizes spreadsheet formula-like CSV cells, refuses output-directory overwrites, and marks the entire pack as commercially blocked when any asset's rights or consent status remains unresolved. Human review remains required even when every asset is marked clear.
 
 It creates a new output directory and refuses to overwrite an existing one. The output contains:
 - Two alternate opening hooks.
@@ -29,7 +29,7 @@ It creates a new output directory and refuses to overwrite an existing one. The 
 - A human quality and rights checklist.
 - A manifest containing a hash of the normalized brief and explicit no-provider-call / no-media-render markers.
 
-CSV values that could be interpreted as spreadsheet formulas are prefixed defensively. Markdown copy fields are escaped. Client assets are not read, rendered, uploaded or sent to a model provider by this utility.
+CSV values that could be interpreted as spreadsheet formulas are prefixed defensively. Markdown copy fields are escaped; buyer caption text is escaped so it is treated as literal SRT text, not formatting markup. Client assets are not read, rendered, uploaded or sent to a model provider by this utility.
 
 ## Run locally
 
@@ -52,7 +52,7 @@ The sample describes a fictional cold-brew coffee product and is only a planning
 
 ## Test and release status
 
-The test module defines 19 test functions including validation, output safety, rights flags, script/caption generation and CLI behavior. This is a source inventory only, not a passing-test count. GitHub Actions jobs on the feature branch have exited before runner assignment (runner ID 0 and no test steps). Full test execution, packaging and a rendered video sample remain release blockers.
+The test module defines 20 test functions including validation, output safety, rights flags, script/caption generation and CLI behavior. This is a source inventory only, not a passing-test count. GitHub Actions jobs on the feature branch have exited before runner assignment (runner ID 0 and no test steps). Full test execution, packaging and a rendered video sample remain release blockers.
 
 ## Next gates
 
