@@ -32,7 +32,7 @@ Official references:
 
 The new `DenyAllProviderSpendGate` is the default. It blocks requests before the OpenAI adapter is called. No rate card, budget, API key, live mode, or paid usage is configured by this stage.
 
-The `ProviderSpendGate` protocol is not itself a persistent spending ledger. A later stage must implement an owner-controlled SQLite/PostgreSQL reservation ledger with:
+The new `ProviderSpendLedger` is a SQLite reservation ledger prototype. It uses versioned exact-provider/model rate cards, integer USD micro-units, and atomic `BEGIN IMMEDIATE` reservations. Every paid request requires all of the following configured limits: global per-call, global daily, global monthly, provider daily, provider monthly, and task lifetime. Missing limits deny the call. The rate-card and limit administration facade must remain inside a trusted owner-authenticated control plane; that authenticated interface is not yet implemented. The current ledger must not be treated as a provider-side billing cap. Its prompt-token ceiling is a conservative byte-based estimate with fixed framing headroom, not an independently verified tokenizer result. Configure independent provider account spending limits as well. The ledger requires further review and complete-repository tests before it may authorize any live request. Future requirements include:
 - immutable and versioned exact-model USD rate cards;
 - per-call, per-task, per-provider, daily, and monthly caps;
 - conservative input/output token ceilings;
