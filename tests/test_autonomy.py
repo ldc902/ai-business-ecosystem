@@ -102,6 +102,9 @@ def test_paused_cycle_is_persisted_as_skipped_and_resume_is_auditable(tmp_path):
     assert resumed["paused"] is False
     assert resumed["state"] == "enabled"
     assert resumed["last_control_actor"] == "human-owner"
+    events = controller.list_control_events(limit=10)
+    assert [event["event_type"] for event in events] == ["resumed", "paused"]
+    assert all(event["actor"] == "human-owner" for event in events)
 
 
 def test_cycle_rejects_invalid_dates_and_negative_queue_counts(tmp_path):
