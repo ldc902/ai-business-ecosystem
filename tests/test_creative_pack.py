@@ -198,3 +198,10 @@ def test_loader_rejects_duplicate_json_keys(tmp_path: Path) -> None:
     )
     with pytest.raises(CreativePackError, match="duplicate JSON key"):
         load_brief(brief_path)
+
+
+def test_markdown_escapes_embedded_html_from_brief() -> None:
+    brief = {**SAMPLE_BRIEF, "product_name": '<img src=x onerror="alert(1)">'}
+    files = build_pack(brief)
+    assert "<img" not in files["script.md"]
+    assert "&lt;img" in files["script.md"]
