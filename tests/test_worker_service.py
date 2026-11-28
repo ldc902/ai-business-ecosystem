@@ -7,6 +7,7 @@ import pytest
 
 from ai_company.research_catalog import SOURCE_CATALOG
 from ai_company.source_evidence import SourceDocument, SourceIngestionError, UNTRUSTED_SOURCE_LABEL
+from ai_company.config import get_settings
 from ai_company.worker_service import WorkerService
 
 
@@ -292,3 +293,19 @@ def test_worker_service_cli_once_mode_materializes_internal_work_without_network
     output = capsys.readouterr().out
     assert '"event": "worker_service_once_finished"' in output
     assert '"registered_task_types": ["business_opportunity_review", "fetch_public_source", "system_health_report"]' in output
+
+
+
+def test_default_worker_timeout_covers_sequential_council_provider_phases(tmp_path):
+    settings = get_settings()
+    service = WorkerService(str(tmp_path / "derived-timeout.sqlite3"))
+    expected = max(120.0, float(settings.llm_timeout_seconds * 3 + 15))
+    assert service._workers[0].task_timeout_seconds == expected
+
+
+def test_explicit_worker_timeout_override_is_preserved(tmp_path):
+    service = WorkerService(
+        str(tmp_path / "explicit-timeout.sqlite3"),
+        task_timeout_seconds=90,
+    )
+    assert service._workers[0].task_timeout_seconds == 90.0

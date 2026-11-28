@@ -30,6 +30,7 @@ from .privacy import (
 from .providers import LLMGateway
 from .storage import Store
 from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
+from .worker_service import WorkerService
 
 logger = logging.getLogger(__name__)
 
@@ -52,9 +53,51 @@ approval_admin = ApprovalAdmin(approval_ledger)
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
-    yield
-    await gateway.close()
+async def lifespan(application: FastAPI):
+    worker_service: WorkerService | None = None
+    worker_stop_event: asyncio.Event | None = None
+    worker_task: asyncio.Task[None] | None = None
+    application.state.embedded_worker_service = None
+    application.state.embedded_worker_task = None
+
+    try:
+        if settings.embedded_worker_enabled:
+            # Keep API and queue worker in one process while SQLite is the shared store.
+            # The worker starts only after an explicit operator opt-in.
+            worker_service = WorkerService(settings.database_path, worker_count=1)
+            worker_stop_event = asyncio.Event()
+            worker_task = asyncio.create_task(
+                worker_service.run_forever(worker_stop_event),
+                name="ai-ecosystem-embedded-worker",
+            )
+            application.state.embedded_worker_service = worker_service
+            application.state.embedded_worker_task = worker_task
+
+            # Fail API startup if the worker cannot pass its synchronous readiness checks.
+            await asyncio.sleep(0)
+            if worker_task.done():
+                await worker_task
+        yield
+    finally:
+        if worker_stop_event is not None:
+            worker_stop_event.set()
+        try:
+            if worker_task is not None:
+                try:
+                    await asyncio.wait_for(worker_task, timeout=15.0)
+                except asyncio.TimeoutError:
+                    worker_task.cancel()
+                    await asyncio.gather(worker_task, return_exceptions=True)
+                except Exception as exc:
+                    # Do not leak provider or task payload details into shutdown logs.
+                    logger.error(
+                        "embedded_worker_shutdown_failed; error_type=%s",
+                        type(exc).__name__,
+                    )
+            if worker_service is not None:
+                await worker_service.close()
+        finally:
+            await gateway.close()
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -224,6 +267,55 @@ class OwnerBudgetLimitRequest(BaseModel):
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "environment": settings.app_env}
+
+
+@app.get("/v1/runtime/status", dependencies=[Depends(require_api_key)])
+async def runtime_status(request: Request) -> dict[str, Any]:
+    """Expose safe runtime readiness metadata without secrets or job payloads."""
+    worker_service = getattr(request.app.state, "embedded_worker_service", None)
+    worker_task = getattr(request.app.state, "embedded_worker_task", None)
+    if not settings.embedded_worker_enabled:
+        worker_state = "disabled"
+        worker_running = False
+    elif worker_service is None or worker_task is None:
+        worker_state = "not_started"
+        worker_running = False
+    elif worker_task.done():
+        worker_state = "failed" if not worker_task.cancelled() else "stopped"
+        worker_running = False
+    else:
+        worker_state = worker_service.health.state
+        worker_running = True
+
+    return {
+        "environment": settings.app_env,
+        "demo_mode": settings.demo_mode,
+        "embedded_worker": {
+            "enabled": settings.embedded_worker_enabled,
+            "state": worker_state,
+            "running": worker_running,
+            "registered_task_types": (
+                list(worker_service.registry.task_types) if worker_service is not None else []
+            ),
+        },
+        "queue": work_queue.status_counts(),
+        "provider_routes": {
+            role: {
+                "provider": provider_name,
+                "credentials_configured": settings.providers[provider_name].configured,
+                "mode": "demo_only" if settings.demo_mode else (
+                    "ready_to_connect" if settings.providers[provider_name].configured
+                    else "missing_credentials_or_model"
+                ),
+            }
+            for role, provider_name in settings.role_provider.items()
+        },
+        "capabilities": {
+            "external_writes_enabled": False,
+            "financial_actions_enabled": False,
+            "automatic_provider_retries": False,
+        },
+    }
 
 
 def _provider_route_status(provider_name: str) -> str:

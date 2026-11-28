@@ -44,3 +44,21 @@ def test_credentials_are_not_in_settings_repr(monkeypatch):
     assert provider_key not in rendered
     assert provider_key not in repr(settings.providers["openai"])
     assert settings.owner_approver_id in rendered
+
+
+
+def test_embedded_worker_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("EMBEDDED_WORKER_ENABLED", raising=False)
+    assert get_settings().embedded_worker_enabled is False
+
+
+@pytest.mark.parametrize("value", ["true", "1", "yes", "false", "0", "no"])
+def test_embedded_worker_flag_accepts_explicit_boolean_values(monkeypatch, value):
+    monkeypatch.setenv("EMBEDDED_WORKER_ENABLED", value)
+    assert get_settings().embedded_worker_enabled is (value in {"true", "1", "yes"})
+
+
+def test_embedded_worker_flag_rejects_invalid_values(monkeypatch):
+    monkeypatch.setenv("EMBEDDED_WORKER_ENABLED", "sometimes")
+    with pytest.raises(ValueError, match="EMBEDDED_WORKER_ENABLED"):
+        get_settings()
