@@ -16,6 +16,7 @@ from ai_company.llm.contracts import (
 )
 from ai_company.llm.data_sharing import payload_fingerprint
 from ai_company.llm.spend import SpendGuardedProvider
+from ai_company.privacy import inspect_provider_texts
 
 from .contracts import (
     DevelopmentContractError,
@@ -40,6 +41,23 @@ class ProposedChange:
     operation: str
     content: str
     content_sha256: str
+
+
+@dataclass(frozen=True)
+class DevelopmentTaskPreview:
+    plan_id: str
+    task_id: str
+    logical_task_id: str
+    role: str
+    provider: str
+    model: str
+    system_prompt: str
+    user_prompt: str
+    payload_sha256: str
+    payload_bytes: int
+    max_output_tokens: int
+    privacy_allowed: bool
+    privacy_findings: dict[str, int]
 
 
 @dataclass(frozen=True)
@@ -188,6 +206,64 @@ class DevelopmentOrchestrator:
             tasks=ordered,
             guarded_calls=sum(result.guarded_call_attempted for result in ordered),
             changes_proposed=sum(len(result.changes) for result in ordered),
+        )
+
+    def preview(
+        self,
+        plan_id: str,
+        task: DevelopmentTask,
+        dependencies: tuple[DevelopmentTaskResult, ...] = (),
+    ) -> DevelopmentTaskPreview:
+        """Render the exact prompt/hash for owner review without reserving or sending it."""
+        if not isinstance(plan_id, str) or not _PLAN_ID.fullmatch(plan_id):
+            raise ValueError("plan_id must be a safe 1-64 character identifier")
+        if not isinstance(task, DevelopmentTask):
+            raise TypeError("task must be a validated DevelopmentTask")
+        if not isinstance(dependencies, tuple):
+            raise TypeError("dependencies must be a tuple of completed DevelopmentTaskResult values")
+        dependency_ids = [item.task_id for item in dependencies]
+        if len(dependency_ids) != len(set(dependency_ids)):
+            raise DevelopmentContractError("Preview dependencies cannot contain duplicates.")
+        if set(dependency_ids) != set(task.depends_on):
+            raise DevelopmentContractError("Preview must include every declared dependency exactly once.")
+        if any(
+            not isinstance(item, DevelopmentTaskResult) or item.status != "succeeded"
+            for item in dependencies
+        ):
+            raise DevelopmentContractError("Only successful development results can be previewed as context.")
+        if task.role not in self._providers:
+            raise DevelopmentContractError("No guarded provider is configured for this task role.")
+
+        request = self._build_request(task, dependencies)
+        payload_sha256, payload_bytes = payload_fingerprint(
+            request.system_prompt,
+            request.user_prompt,
+        )
+        try:
+            inspection = inspect_provider_texts(
+                [request.system_prompt, request.user_prompt]
+            )
+            privacy_allowed = inspection.allowed
+            privacy_findings = dict(inspection.finding_counts)
+        except (TypeError, ValueError):
+            privacy_allowed = False
+            privacy_findings = {"policy_limit_or_invalid_input": 1}
+
+        guarded = self._providers[task.role]
+        return DevelopmentTaskPreview(
+            plan_id=plan_id,
+            task_id=task.task_id,
+            logical_task_id=self._logical_task_id(payload_sha256),
+            role=task.role,
+            provider=guarded.provider_name,
+            model=guarded.configured_model,
+            system_prompt=request.system_prompt,
+            user_prompt=request.user_prompt,
+            payload_sha256=payload_sha256,
+            payload_bytes=payload_bytes,
+            max_output_tokens=request.max_output_tokens,
+            privacy_allowed=privacy_allowed,
+            privacy_findings=privacy_findings,
         )
 
     async def _execute(
