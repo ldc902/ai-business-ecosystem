@@ -204,3 +204,29 @@ def test_missing_exact_data_share_grant_cancels_spend_hold_before_openai_client_
     assert result.tasks[0].guarded_call_attempted is True
     assert admin.usage_summary()["outstanding_micro_usd"] == 0
     assert orchestrator._providers["architect"]._provider._client is None
+
+
+def test_missing_openai_credential_keeps_factory_default_deny_even_with_owner_attestations(tmp_path):
+    spend, sharing = ledgers(tmp_path)
+    settings = settings_with(
+        demo_mode=False,
+        app_api_key="app-secret-" + "a" * 32,
+        owner_admin_api_key="owner-secret-" + "b" * 32,
+        owner_approver_id="configured-owner",
+        billing_attested=True,
+        data_attested=True,
+    )
+    providers = dict(settings.providers)
+    providers["openai"] = replace(
+        providers["openai"],
+        api_key="",
+    )
+    settings = replace(settings, providers=providers)
+    orchestrator = build_openai_development_orchestrator(settings, spend, sharing)
+
+    result = asyncio.run(orchestrator.run("factory-missing-key-001", (task(),)))
+
+    assert result.status == "failed"
+    assert result.tasks[0].error_code == "paid_usage_not_authorized"
+    assert spend._admin_usage_summary()["unresolved_count"] == 0
+    assert orchestrator._providers["architect"]._provider._client is None
