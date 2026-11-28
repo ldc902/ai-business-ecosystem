@@ -581,3 +581,114 @@ def test_cli_rejects_colliding_html_and_json_output_paths(
 def test_html_report_renderer_rejects_invalid_summary_shape() -> None:
     with pytest.raises(CsvQualityError, match="unsupported status"):
         render_validation_html({"status": "unknown"})
+
+
+def test_audit_counts_formula_like_cells_in_overflow_fields(tmp_path: Path) -> None:
+    source = write(
+        tmp_path / "overflow-formula.csv",
+        "id,note\n1,ordinary,=SUM(A1:A2)\n",
+    )
+    report = audit_csv(source)
+    assert report.malformed_rows == 1
+    assert report.formula_like_cells == 1
+
+
+def test_audit_stops_before_profile_distinct_value_memory_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import ai_company.csv_quality as module
+
+    source = write(tmp_path / "many-unique.csv", "left,right\nx,y\nz,y\n")
+    monkeypatch.setattr(module, "MAX_PROFILE_DISTINCT_ENTRIES", 2)
+    with pytest.raises(CsvQualityError, match="500,000 distinct-value profile limit"):
+        audit_csv(source)
+
+
+def test_validation_bounds_aggregate_duplicate_key_memory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import ai_company.csv_quality as module
+
+    source = write(tmp_path / "many-keys.csv", "id\nA\nB\n")
+    rules = write_rules(
+        tmp_path / "many-keys.json",
+        {"format": "csv-quality-rules/v1", "duplicate_keys": [["id"]]},
+    )
+    monkeypatch.setattr(module, "MAX_DUPLICATE_KEY_ENTRIES", 1)
+    with pytest.raises(CsvQualityError, match="100,000 unique duplicate-key entry limit"):
+        validate_csv_rules(source, rules)
+
+
+def test_cli_publishes_all_outputs_or_rolls_back_the_complete_set(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import ai_company.csv_quality as module
+
+    source = write(tmp_path / "input.csv", "id,status\n1,ok\n1,bad\n")
+    rules = write_rules(
+        tmp_path / "rules.json",
+        {
+            "format": "csv-quality-rules/v1",
+            "duplicate_keys": [["id"]],
+            "allowed_values": [{"column": "status", "values": ["ok"]}],
+        },
+    )
+    summary = tmp_path / "summary.json"
+    issues = tmp_path / "issues.json"
+    original_link = module.os.link
+    link_calls = 0
+
+    def fail_second_publish(source_path, destination_path, *args, **kwargs):
+        nonlocal link_calls
+        link_calls += 1
+        if link_calls == 2:
+            raise OSError("simulated second-output publication failure")
+        return original_link(source_path, destination_path, *args, **kwargs)
+
+    monkeypatch.setattr(module.os, "link", fail_second_publish)
+    result = main([
+        str(source),
+        "--rules-file", str(rules),
+        "--json-report", str(summary),
+        "--issues-json", str(issues),
+    ])
+    captured = capsys.readouterr()
+
+    assert result == 2
+    assert "simulated second-output publication failure" in captured.err
+    assert not summary.exists()
+    assert not issues.exists()
+    assert list(tmp_path.glob(".csv-quality-stage-*")) == []
+    assert source.read_text(encoding="utf-8") == "id,status\n1,ok\n1,bad\n"
+    assert json.loads(rules.read_text(encoding="utf-8"))["format"] == "csv-quality-rules/v1"
+
+
+def test_cli_does_not_overwrite_output_created_after_preflight(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import ai_company.csv_quality as module
+
+    source = write(tmp_path / "input.csv", "id\n1\n")
+    summary = tmp_path / "summary.json"
+    foreign_content = "created by another process\n"
+    original_link = module.os.link
+
+    def create_racing_file(staged_path, destination_path, *args, **kwargs):
+        destination_path = Path(destination_path)
+        destination_path.write_text(foreign_content, encoding="utf-8")
+        return original_link(staged_path, destination_path, *args, **kwargs)
+
+    monkeypatch.setattr(module.os, "link", create_racing_file)
+    result = main([str(source), "--json-report", str(summary)])
+    captured = capsys.readouterr()
+
+    assert result == 2
+    assert summary.read_text(encoding="utf-8") == foreign_content
+    assert list(tmp_path.glob(".csv-quality-stage-*")) == []
+
