@@ -17,7 +17,7 @@ Stage 09F made worker and scheduler loops recover after transient infrastructure
 
 ## Formula
 
-For base interval (b), consecutive infrastructure failure count (n \geq 1), and cap (B=60\) seconds:
+For base interval `b`, consecutive infrastructure failure count `n >= 1`, and cap `B = 60` seconds:
 
 `delay(n) = min(B, b × 2^(n − 1))`
 
