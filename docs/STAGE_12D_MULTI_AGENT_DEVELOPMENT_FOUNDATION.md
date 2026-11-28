@@ -38,8 +38,10 @@ Every paid request requires six limits: global per-call, global daily, global mo
 
 The current input-token ceiling is a conservative byte-based estimate, not a provider tokenizer result or a mathematical guarantee of the provider's billable token count. The application ledger is therefore a preflight spending control, not a provider-side billing cap. Provider account-level spending limits must also be configured independently before live use.
 
-The ledger exposes separate `ProviderSpendAdmin` and `ProviderSpendExecutor` capabilities. The executor can only reserve and settle. The admin facade can create/revoke rate cards, set budgets, and release unresolved reservations when supplied with an evidence reference. **The authenticated owner control plane that is allowed to hold the admin facade is not implemented yet.** The current actor/evidence fields are audit assertions, not proof of human authentication or independently verified evidence. Rate-card provenance and explicit owner review of each model's pricing must also be completed before live use.
-No model may receive the spending-admin capability or create its own approval.
+The ledger exposes separate `ProviderSpendAdmin` and `ProviderSpendExecutor` capabilities. The executor can only reserve and settle. The admin facade can create/revoke rate cards, set budgets, inspect usage, and release unresolved reservations when supplied with an evidence reference. The API now exposes these operations only behind the existing separate `OWNER_ADMIN_API_KEY` and server-configured `OWNER_APPROVER_ID` control plane; the ordinary application bearer key is not accepted. Remote owner-admin access requires HTTPS. No owner key, rate card, or spending limit is configured by this branch.
+
+Each rate card must carry a pricing-source URL on the provider's official domain, a review reference, and the authenticated owner ID and timestamp. The system validates the URL's HTTPS host, credentials, port, query and fragment properties, but **does not fetch or independently verify the pricing page**. The owner review reference is an audit record, not cryptographic proof of source correctness. Rate-card and budget administration is not passed to agents or workers.
+No model may receive the spending-admin capability or create its own approval. The provider request path remains fail-closed; recording rate cards and budget limits does not itself turn on paid calls.
 
 ## Development execution boundary
 
@@ -52,6 +54,10 @@ Before executing model-generated source:
 4. Require independent review and successful executable CI before integration.
 
 The integrator must be trusted application code, not another model role. Architects and reviewers are read-only. Test engineers are restricted to `tests/`. Implementers receive task-specific allowlists. Deletions and renames are disabled in v1.
+
+## Owner policy administration
+
+Owner-only API routes are available under `/v1/owner/provider-spend/` for reviewed rate cards, limits, usage summary, unresolved reservations, rate-card revocation, and evidence-backed release. They use the existing separate owner-admin credential and server-side approver identity. These routes make no provider calls. The owner credential must remain in the API process secret store; do not expose it to workers or model prompts.
 
 ## Data-sharing boundary
 
