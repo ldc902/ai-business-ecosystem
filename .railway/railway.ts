@@ -10,6 +10,7 @@ export default defineRailway(() => {
     env: {
       APP_ENV: "production",
       DEMO_MODE: "true",
+      EMBEDDED_WORKER_ENABLED: "false",
     },
   });
 
