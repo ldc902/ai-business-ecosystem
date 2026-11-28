@@ -1,6 +1,6 @@
 # Stage 09G — Bounded worker and scheduler recovery backoff
 
-**Status:** implementation prepared on branch `stage-09g-bounded-recovery-backoff`; pending pull-request CI and review.
+**Status:** merged via PR #79 as commit `12aee6131edb7f824ca217cd71bb75d0d9b4f9d4`. PR checks passed on Python 3.11 (526 tests), Python 3.12 (526 tests), and Cloudflare Pages; post-merge `main` CI run `46107758525` is tracked separately.
 
 ## Problem
 
