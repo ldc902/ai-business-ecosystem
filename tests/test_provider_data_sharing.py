@@ -74,7 +74,7 @@ def test_exact_owner_grant_authorizes_only_the_bound_task_provider_model_and_pay
         ("openai", "test-model", "task_code_review", request(user="edited payload")),
     ):
         with pytest.raises(DataShareNotAuthorized):
-            executor.authorize(provider, model, changed, task_id)
+            executor.authorize(provider, model, changed, task_id, now=NOW)
 
 
 def test_data_sharing_grant_is_consumed_once_and_cannot_be_replayed(tmp_path):
@@ -111,7 +111,7 @@ def test_expired_and_revoked_grants_cannot_authorize_data_sharing(tmp_path):
     expired = grant(admin, request(system="old", user="expired"),
                     expiry=NOW - timedelta(seconds=1), now=NOW - timedelta(days=2))
     with pytest.raises(DataShareNotAuthorized):
-        executor.authorize("openai", "test-model", request("old", "expired"), "task_code_review")
+        executor.authorize("openai", "test-model", request("old", "expired"), "task_code_review", now=NOW)
 
     active = grant(admin, request("new", "revoke"))
     assert admin.revoke(active.grant_id, revoked_by="configured-owner", now=NOW) is True
