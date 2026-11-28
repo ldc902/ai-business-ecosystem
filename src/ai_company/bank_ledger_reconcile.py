@@ -16,7 +16,17 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from .console_io import configure_utf8_stdio
+def _configure_utf8_stdio() -> None:
+    """Use UTF-8 for CLI text where the active terminal supports reconfiguration."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="strict")
+            except (OSError, ValueError):
+                # Some embedded consoles and capture streams do not support this.
+                continue
+
 
 MAX_INPUT_BYTES = 25 * 1024 * 1024
 MAX_ROWS = 100_000
@@ -701,7 +711,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    configure_utf8_stdio()
+    _configure_utf8_stdio()
     args = _parser().parse_args(argv)
     try:
         ledger_file = _safe_input(args.ledger)
