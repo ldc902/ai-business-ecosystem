@@ -20,7 +20,7 @@ A cross-platform, local-first Python tool that turns a **human-approved, non-sen
 - `quality_checklist.md`: human quality and release checks.
 - `README.md`: project-specific pack status and limitations.
 
-The sample brief at `examples/sunbeam_cold_brew_brief.json` is fictional.
+The sample brief at `examples/sunbeam_cold_brew_brief.json` is fictional. The optional `video` extra adds Pillow and the cross-platform imageio-ffmpeg binary for local MP4 drafting.
 
 ## Install
 
@@ -33,7 +33,7 @@ python -m venv .venv
 Activate the virtual environment using the instructions for your shell, then:
 
 ```text
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,video]"
 ```
 
 ## Build a pack
@@ -48,6 +48,20 @@ Or, after installation:
 creative-pack --brief products/ai-creative-pack-workbench/examples/sunbeam_cold_brew_brief.json --out ./creative-output/sunbeam-cold-brew
 ```
 
+Render a labelled procedural sample MP4 (not generative-AI footage):
+
+```text
+python -m ai_company.creative_motion_mockup --pack ./creative-output/sunbeam-cold-brew/creative_pack.json --out ./creative-output/sunbeam-cold-brew-preview.mp4
+```
+
+To assemble an image-led draft using buyer-supplied local stills, add `file_name` to each image asset in the brief, place those files in one local directory, and pass that folder:
+
+```text
+python -m ai_company.creative_motion_mockup --pack ./creative-output/job-001/creative_pack.json --assets-dir ./private-local-assets/job-001 --out ./creative-output/job-001-preview.mp4
+```
+
+Only PNG, JPEG and WebP still images are supported in this first renderer; source videos, audio and AI-generated clips are not ingested. Source media is read locally and is never copied into the pack or uploaded by this tool. The output is an image-led motion-graphics draft, without audio, and still requires human QC and buyer approval.
+
 The output directory must not already exist. Existing files are never overwritten. Relative paths are supported; paths are resolved by Python's `pathlib`.
 
 ## Brief contract
@@ -61,18 +75,18 @@ Required fields include:
 - `audience`, `cta`
 - `cta_approved`: boolean `true` only after human approval
 
-Duration is an integer from 10 through 20 seconds; aspect ratio is currently `9:16`. Optional asset records are metadata only. For each asset, record its source, owner/licensor, provider plan/license, commercial-use confirmation, permission evidence reference, and whether a person/voice appears. A person or voice without confirmed permission is rejected. An asset with unconfirmed commercial-use status remains marked for human review; the Workbench does not verify owner attestations.
+Duration is an integer from 10 through 20 seconds; aspect ratio is currently `9:16`. Optional asset records are metadata only. For local still-image rendering, add a simple `file_name` (basename only; no directory paths) for each supplied PNG/JPEG/WebP image. Keep the source files outside the pack and pass their folder through `--assets-dir`; the tool never copies them. For each asset, record its source, owner/licensor, provider plan/license, commercial-use confirmation, permission evidence reference, and whether a person/voice appears. A person or voice without confirmed permission is rejected. An asset with unconfirmed commercial-use status remains marked for human review; the Workbench does not verify owner attestations.
 
 **Do not put passwords, API keys, OTPs, bank/card numbers, identity documents, customer lists, private analytics, or other sensitive information in a brief.** High-confidence credential and long-number patterns are rejected as a safeguard, not as a complete privacy scanner.
 
 ## Current boundaries
 
 - Deterministic local generation only; no network calls or model-provider integrations.
-- No images, audio, or video are generated. No MP4 is rendered.
+- The Workbench itself does not generate AI images/audio/video or call a model provider. The optional renderer can produce a procedural vector MP4 mockup or an image-led motion-graphics draft from local buyer-supplied stills. It does not synthesize footage or audio.
 - No accounts, posts, listings, proposals, buyer messages, publishing, or payments are made.
 - No subscription, token, stock, music, or other external costs are incurred.
 - Product claims, script, creative, asset rights, likeness permissions, commercial terms, and final deliverables require human review.
-- The pack is a production brief and planning output, not a finished video, completed client work, or evidence of results.
+- A procedural mockup is not a product shoot or AI-generated footage. An image-led MP4 is a draft made from the supplied stills; neither is a final client deliverable until a human verifies claims, rights, visual fidelity, playback and buyer approval.
 
 ## Test
 
