@@ -203,3 +203,41 @@ def test_owner_can_revoke_rate_card_and_inspect_unresolved_reservations(monkeypa
     assert released.json()["released"] is True
     assert revoked.status_code == 200
     assert revoked.json()["revoked"] is True
+
+
+def test_owner_can_list_configured_provider_spend_limits_without_enabling_calls(monkeypatch, tmp_path):
+    ledger = setup_owner(monkeypatch, tmp_path)
+    admin = ProviderSpendAdmin(ledger)
+    configured = (
+        ("global", "global", "per_call"),
+        ("global", "global", "daily"),
+        ("global", "global", "monthly"),
+        ("provider", "openai", "daily"),
+        ("provider", "openai", "monthly"),
+        ("task", "task_dev_audit", "per_task"),
+    )
+    for scope_type, scope_key, period in configured:
+        admin.set_limit(
+            scope_type=scope_type,
+            scope_key=scope_key,
+            period=period,
+            limit_micro_usd=250000,
+            configured_by="configured-human-owner",
+            now=NOW,
+        )
+
+    with TestClient(api.app) as client:
+        response = client.get(
+            "/v1/owner/provider-spend/limits",
+            headers=headers(),
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["count"] == 6
+    assert {
+        (item["scope_type"], item["scope_key"], item["period"])
+        for item in body["limits"]
+    } == set(configured)
+    assert all(item["limit_micro_usd"] == 250000 for item in body["limits"])
+    assert "not provider account billing caps" in body["note"]
