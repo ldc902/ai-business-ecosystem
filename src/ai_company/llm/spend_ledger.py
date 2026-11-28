@@ -23,9 +23,9 @@ _PROMPT_OVERHEAD_TOKENS = 256
 _OFFICIAL_PRICING_DOMAINS = {
     "openai": ("openai.com",),
     "anthropic": ("anthropic.com",),
-    "google": ("google.com",),
-    "gemini": ("google.com",),
-    "google_gemini": ("google.com",),
+    "google": ("google.com", "google.dev"),
+    "gemini": ("google.com", "google.dev"),
+    "google_gemini": ("google.com", "google.dev"),
     "deepseek": ("deepseek.com",),
     "groq": ("groq.com",),
 }
