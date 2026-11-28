@@ -2,6 +2,8 @@
 
 **Status:** preparation only. No marketplace account, seller identity, payout method, listing, outreach, order, or payment has been created or submitted by this project.
 
+**Seven-day experiment window:** 29 November–6 December 2026. The practical target is an approved seller setup and a first funded pilot/order if a qualified buyer is found; cleared platform funds and final VND bank credit may occur later because of platform holds, payout minimums, and transfer timing. No sale or bank deposit is guaranteed.
+
 This checklist is for the real account owner to complete on the official marketplace/provider website. The copy-ready service offer is in `products/csv-quality-starter/UPWORK_SERVICE_DRAFT.md`. Do not send credentials, OTPs, identity documents, full bank-account numbers, or payment-card details through this repository or chat.
 
 ## 1. Choose one first channel
