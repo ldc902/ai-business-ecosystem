@@ -32,7 +32,7 @@ Acceptance criteria:
 
 ## Stage 09C — Local SQLite backup and verification
 
-**Status: implementation candidate on branch `stage-09c-sqlite-backup-verification`.** Adds an on-demand `ai-ecosystem-db-backup` CLI that uses SQLite's online backup API to create a consistent ZIP snapshot and verifies archive structure, SHA-256, and SQLite `integrity_check`. The command is local-only, does not restore or upload files, and refuses overwrites unless `--force` is explicit. The archive contains the entire application database and must be treated as sensitive.
+**Status: merged via PR #75 in commit `c62114e5ce41bf888555445e5f05fa5c1069795a`.** PR and post-merge run `46103720862` passed on Python 3.11 (504 tests), Python 3.12 (504 tests), and Cloudflare Pages. Adds an on-demand `ai-ecosystem-db-backup` CLI that uses SQLite's online backup API to create a consistent ZIP snapshot and verifies archive structure, SHA-256, and SQLite `integrity_check`. The command is local-only, does not restore or upload files, and refuses overwrites unless `--force` is explicit. The archive contains the entire application database and must be treated as sensitive.
 
 Acceptance criteria:
 - Backup snapshot includes committed WAL data while the source database is open.
