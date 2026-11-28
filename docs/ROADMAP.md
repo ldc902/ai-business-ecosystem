@@ -119,7 +119,7 @@ Acceptance criteria:
 
 ## Stage 10D — Reference uniqueness hardening
 
-**Status: implementation prepared on branch `stage-10d-reference-uniqueness-hardening`; PR and CI pending.** Hardens the bank/ledger matcher so a reference is considered unique only when it occurs exactly once among eligible rows in both input files. If either side repeats the reference, the complete reference group is marked as an ambiguity exception and no row in that group is automatically matched—even when only one duplicate happens to satisfy amount/date constraints. Adds regression tests for duplicate bank-side and ledger-side references. The application module and standalone distributable remain byte-for-byte identical.
+**Status: merged via PR #83 in commit `812b4d7d9d3e7620f25c7b5606ea8ca0fd70d19d`.** PR CI run `46119151919` passed with 546 tests on Python 3.11 and 546 tests on Python 3.12; standalone package build/install and JSON/XLSX smoke run `46119151924` passed. Advances the standalone package to version `0.1.1`. Hardens the bank/ledger matcher so a reference is considered unique only when it occurs exactly once among eligible rows in both input files. If either side repeats the reference, the complete reference group is marked as an ambiguity exception and no row in that group is automatically matched—even when only one duplicate happens to satisfy amount/date constraints. Adds regression tests for duplicate bank-side and ledger-side references. The application module and standalone distributable remain byte-for-byte identical.
 
 This is a correctness/safety refinement, not a new matching capability or evidence of customer demand. Amount/date-only candidates remain review-only; no fuzzy matching, bank connection, or accounting sign-off is added.
 
