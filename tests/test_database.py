@@ -12,6 +12,10 @@ def test_sqlite_database_creates_parent_directory_and_enforces_foreign_keys(tmp_
         assert database.dialect_name == "sqlite"
         assert database_path.exists() is False
 
+        with database.connect() as connection:
+            assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
+            assert connection.exec_driver_sql("PRAGMA busy_timeout").scalar_one() == 10000
+
         with database.begin() as connection:
             connection.execute(text("CREATE TABLE parent (id INTEGER PRIMARY KEY)"))
             connection.execute(
