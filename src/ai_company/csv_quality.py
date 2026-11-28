@@ -875,7 +875,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--json-report", type=Path, help="Write a JSON report without source cell values; existing files are never overwritten.")
     parser.add_argument("--rules-file", type=Path, help="Apply a strict JSON validation-rules file (csv-quality-rules/v1).")
     parser.add_argument("--issues-json", type=Path, help="Write a separate row-numbered JSON validation report; requires --rules-file.")
-    parser.add_argument("--html-report", type=Path, help="Write a standalonedef main(argv: list[str] | None = None) -> int:
+    parser.add_argument("--html-report", type=Path, help="Write a standalone, offline HTML validation report; requires --rules-file.")
+    parser.add_argument("--output", type=Path, help="Write a cleaned copy; the source is never modified and existing files are never overwritten.")
+    parser.add_argument("--trim-whitespace", action="store_true", help="Trim leading/trailing whitespace in headers and cells.")
+    parser.add_argument("--drop-blank-rows", action="store_true", help="Remove rows whose cells are all blank.")
+    parser.add_argument("--drop-duplicates", action="store_true", help="Keep the first row and remove later duplicate rows.")
+    parser.add_argument("--escape-formulas", action="store_true", help="Prefix formula-like text with an apostrophe in the output copy.")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     delimiter = "\t" if args.delimiter == "TAB" else args.delimiter
