@@ -81,3 +81,68 @@ def test_powershell_runner_keeps_exit_code_and_uses_unique_report_name() -> None
     assert "schema-drift-$timestamp-$PID.json" in script
     assert "--baseline" in script
     assert "--report" in script
+    assert "[string]$CliPath" in script
+    assert "Test-Path -LiteralPath $CliPath -PathType Leaf" in script
+    assert "& $commandPath compare" in script
+
+
+@pytest.mark.parametrize("exit_code", [0, 1, 2])
+def test_powershell_runner_uses_explicit_virtualenv_cli_and_preserves_exit_code(
+    tmp_path: Path, exit_code: int
+) -> None:
+    if os.name != "nt":
+        pytest.skip("The Windows PowerShell runner can only be exercised on Windows.")
+    powershell = shutil.which("pwsh") or shutil.which("powershell")
+    if powershell is None:
+        pytest.skip("PowerShell is not available on this Windows runner.")
+
+    argument_log = tmp_path / "arguments.log"
+    fake_cli = tmp_path / "fake csv-schema-guard.cmd"
+    fake_cli.write_text(
+        "@echo off\\r\\n"
+        'echo %* > "%ARGUMENT_LOG%"\\r\\n'
+        "exit /b %FAKE_EXIT_CODE%\\r\\n",
+        encoding="utf-8",
+    )
+
+    input_csv = tmp_path / "latest.csv"
+    baseline = tmp_path / "baseline.json"
+    report_dir = tmp_path / "private-reports"
+    input_csv.write_text("id,value\\n1,2\\n", encoding="utf-8")
+    baseline.write_text("{}", encoding="utf-8")
+
+    environment = os.environ.copy()
+    environment["ARGUMENT_LOG"] = str(argument_log)
+    environment["FAKE_EXIT_CODE"] = str(exit_code)
+
+    completed = subprocess.run(
+        [
+            powershell,
+            "-NoProfile",
+            "-File",
+            str(PRODUCT / "run_csv_schema_guard.ps1"),
+            "-InputCsv",
+            str(input_csv),
+            "-BaselineJson",
+            str(baseline),
+            "-ReportDirectory",
+            str(report_dir),
+            "-CliPath",
+            str(fake_cli),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=environment,
+    )
+
+    assert completed.returncode == exit_code
+    arguments = argument_log.read_text(encoding="utf-8")
+    assert "compare" in arguments
+    assert str(input_csv) in arguments
+    assert "--baseline" in arguments
+    assert str(baseline) in arguments
+    assert "--report" in arguments
+    assert str(report_dir) in arguments
+    assert "schema-drift-" in arguments
+    assert arguments.rstrip().endswith(".json")
