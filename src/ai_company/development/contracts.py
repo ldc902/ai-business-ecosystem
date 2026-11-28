@@ -98,7 +98,10 @@ def _path_matches(path: str, pattern: str) -> bool:
     regex_parts: list[str] = []
     for index, piece in enumerate(pieces):
         if piece == "**":
-            regex_parts.append("(?:[^/]+/)*")
+            if index == len(pieces) - 1:
+                regex_parts.append("(?:[^/]+(?:/|$))*")
+            else:
+                regex_parts.append("(?:[^/]+/)*")
         else:
             escaped = re.escape(piece).replace(r"\*", "[^/]*").replace(r"\?", "[^/]")
             regex_parts.append(escaped)
