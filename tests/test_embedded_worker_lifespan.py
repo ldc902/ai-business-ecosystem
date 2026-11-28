@@ -13,7 +13,18 @@ class FakeWorkerService:
     def __init__(self, database_path, *, worker_count):
         self.database_path = database_path
         self.worker_count = worker_count
-        self.health = SimpleNamespace(state="starting")
+        self.health = SimpleNamespace(
+            state="starting",
+            started_at="2026-11-28T03:00:00+00:00",
+            last_heartbeat_at="2026-11-28T03:01:00+00:00",
+            last_poll_at="2026-11-28T03:01:05+00:00",
+            last_task_completed_at="2026-11-28T03:00:55+00:00",
+            last_scheduler_tick_at="2026-11-28T03:01:00+00:00",
+            scheduled_occurrences_enqueued=7,
+            scheduler_error_count=2,
+            worker_error_count=1,
+            last_error_type="ExampleTransientError",
+        )
         self.registry = SimpleNamespace(
             task_types=("business_opportunity_review", "fetch_public_source", "system_health_report")
         )
@@ -55,6 +66,18 @@ def test_embedded_worker_does_not_start_by_default(monkeypatch):
         "running": False,
         "registered_task_types": [],
     }
+    assert response.json()["worker_observability"] == {
+        "worker_count": 0,
+        "started_at": None,
+        "last_heartbeat_at": None,
+        "last_poll_at": None,
+        "last_task_completed_at": None,
+        "last_scheduler_tick_at": None,
+        "scheduled_occurrences_enqueued": 0,
+        "scheduler_error_count": 0,
+        "worker_error_count": 0,
+        "last_error_type": None,
+    }
 
 
 def test_embedded_worker_starts_and_stops_with_api_lifespan(monkeypatch):
@@ -82,6 +105,18 @@ def test_embedded_worker_starts_and_stops_with_api_lifespan(monkeypatch):
             "fetch_public_source",
             "system_health_report",
         ]
+        assert body["worker_observability"] == {
+            "worker_count": 1,
+            "started_at": "2026-11-28T03:00:00+00:00",
+            "last_heartbeat_at": "2026-11-28T03:01:00+00:00",
+            "last_poll_at": "2026-11-28T03:01:05+00:00",
+            "last_task_completed_at": "2026-11-28T03:00:55+00:00",
+            "last_scheduler_tick_at": "2026-11-28T03:01:00+00:00",
+            "scheduled_occurrences_enqueued": 7,
+            "scheduler_error_count": 2,
+            "worker_error_count": 1,
+            "last_error_type": "ExampleTransientError",
+        }
         assert body["capabilities"]["external_writes_enabled"] is False
         assert body["capabilities"]["financial_actions_enabled"] is False
 

@@ -17,6 +17,11 @@
     runtimeMode: document.getElementById("runtime-mode"),
     workerState: document.getElementById("worker-state"),
     workerValue: document.getElementById("worker-value"),
+    heartbeatValue: document.getElementById("heartbeat-value"),
+    schedulerValue: document.getElementById("scheduler-value"),
+    completedValue: document.getElementById("completed-value"),
+    scheduledValue: document.getElementById("scheduled-value"),
+    errorsValue: document.getElementById("errors-value"),
     queueValue: document.getElementById("queue-value"),
     writesValue: document.getElementById("writes-value"),
     financeValue: document.getElementById("finance-value"),
@@ -79,13 +84,25 @@
     elements.connectionDot.classList.toggle("error", Boolean(isError));
   }
 
+  function formatTimestamp(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+  }
+
   function renderRuntime(runtime) {
     state.runtime = runtime;
     const worker = runtime.embedded_worker || {};
+    const telemetry = runtime.worker_observability || {};
     const queue = runtime.queue || {};
     elements.runtimeMode.textContent = runtime.demo_mode ? "Demo mode" : "Live mode";
     elements.workerState.textContent = worker.running ? "Background worker is running" : "Background worker is not running";
     elements.workerValue.textContent = worker.running ? (worker.state || "running") : (worker.state || "stopped");
+    elements.heartbeatValue.textContent = formatTimestamp(telemetry.last_heartbeat_at);
+    elements.schedulerValue.textContent = formatTimestamp(telemetry.last_scheduler_tick_at);
+    elements.completedValue.textContent = formatTimestamp(telemetry.last_task_completed_at);
+    elements.scheduledValue.textContent = String(telemetry.scheduled_occurrences_enqueued || 0);
+    elements.errorsValue.textContent = String(telemetry.worker_error_count || 0) + " / " + String(telemetry.scheduler_error_count || 0);
     elements.queueValue.textContent = Object.keys(queue).length ? pretty(queue) : "No counters";
     elements.writesValue.textContent = runtime.capabilities && runtime.capabilities.external_writes_enabled ? "Enabled" : "Disabled";
     elements.financeValue.textContent = runtime.capabilities && runtime.capabilities.financial_actions_enabled ? "Enabled" : "Disabled";

@@ -52,6 +52,17 @@ Acceptance criteria:
 - Source archive and source/live database remain unchanged.
 - CI passes on Python 3.11 and 3.12.
 
+## Stage 09E — Worker heartbeat and scheduler observability
+
+**Status: implementation candidate on branch `stage-09e-worker-observability`.** Extends authenticated `GET /v1/runtime/status` with safe aggregate heartbeat, poll, scheduler, task-completion and error-count fields. The browser console displays the fields. It does not expose task inputs, outputs, prompts, research excerpts, or raw exception details.
+
+Acceptance criteria:
+- Disabled workers report empty timestamps and zero counters.
+- Running workers expose the health fields without leaking payloads or secrets.
+- The console displays last heartbeat, last scheduler tick, last task completion, enqueued schedule occurrences and worker/scheduler error counts.
+- Existing `/ready` semantics and API authentication remain unchanged.
+- CI passes on Python 3.11 and 3.12 plus Cloudflare Pages.
+
 ## Phase 0 — Foundation (starter 0.3.1)
 
 **Status: starter 0.3.1 and Stages 04A–04V are merged. Stage 04T merged via PR #45, commit `8966b481f0171d158b3f4ada966369c04be6167e`; PR CI run `46080097754` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04U merged via PR #46, commit `b49a4cbdc8232af49d5cc98d6abd1536a65cb3e2`; PR CI run `46083874463` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04V merged via PR #47, commit `5a47c87ae4799a4515a8bffa729da4f3e0cbdfba`; PR CI run `46084474488` passed on Python 3.11/3.12 and Cloudflare Pages. Its post-merge `main` CI run `46084531997` is tracked separately. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
