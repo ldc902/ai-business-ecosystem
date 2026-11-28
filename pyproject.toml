@@ -29,6 +29,7 @@ ai-ecosystem-worker = "ai_company.worker_service:main"
 csv-quality = "ai_company.csv_quality:main"
 csv-schema-guard = "ai_company.csv_schema_guard:main"
 finance-ops-audit = "ai_company.finance_ops_audit:main"
+ai-ecosystem-db-backup = "ai_company.database_backup:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

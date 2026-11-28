@@ -12,6 +12,7 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 - Five council roles: Primary Research, Secondary Research, Business Strategy, Red-Team Critic, and Executive Director.
 - Same-origin browser command console at `/console` for interactive reviews, queued jobs when the worker is running, and runtime/agent inspection; see `docs/STAGE_09A_INTERACTIVE_COMMAND_CONSOLE.md`.
 - Unapplied Railway IaC blueprint for a single-replica, persistent-volume API with an embedded worker in demo mode; see `docs/STAGE_09B_PERSISTENT_SINGLE_INSTANCE_RUNTIME.md`.
+- Local-only SQLite online-backup and archive-verification CLI; see `docs/STAGE_09C_SQLITE_BACKUP_VERIFICATION.md`. Backups are sensitive local files and are never uploaded automatically.
 - Configurable OpenAI, DeepSeek, and Groq API routing.
 - Cross-provider primary/secondary research and strategy run in parallel, followed by a critic and executive synthesis that preserve disagreements.
 - SQLite task history and audit events.

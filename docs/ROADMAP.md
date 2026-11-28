@@ -30,6 +30,17 @@ Acceptance criteria:
 - CI passes on supported Python versions and Cloudflare Pages.
 - Owner reviews `railway config plan` and explicitly approves any future apply; no infra mutation is performed by this phase.
 
+## Stage 09C — Local SQLite backup and verification
+
+**Status: implementation candidate on branch `stage-09c-sqlite-backup-verification`.** Adds an on-demand `ai-ecosystem-db-backup` CLI that uses SQLite's online backup API to create a consistent ZIP snapshot and verifies archive structure, SHA-256, and SQLite `integrity_check`. The command is local-only, does not restore or upload files, and refuses overwrites unless `--force` is explicit. The archive contains the entire application database and must be treated as sensitive.
+
+Acceptance criteria:
+- Backup snapshot includes committed WAL data while the source database is open.
+- Verification detects digest mismatch, corrupt archive structure, and invalid SQLite files.
+- Existing source database is never overwritten; backup destination overwrite is opt-in.
+- CI passes on Python 3.11 and 3.12.
+- No automatic upload, customer-data sharing, or paid infrastructure is introduced.
+
 ## Phase 0 — Foundation (starter 0.3.1)
 
 **Status: starter 0.3.1 and Stages 04A–04V are merged. Stage 04T merged via PR #45, commit `8966b481f0171d158b3f4ada966369c04be6167e`; PR CI run `46080097754` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04U merged via PR #46, commit `b49a4cbdc8232af49d5cc98d6abd1536a65cb3e2`; PR CI run `46083874463` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04V merged via PR #47, commit `5a47c87ae4799a4515a8bffa729da4f3e0cbdfba`; PR CI run `46084474488` passed on Python 3.11/3.12 and Cloudflare Pages. Its post-merge `main` CI run `46084531997` is tracked separately. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
