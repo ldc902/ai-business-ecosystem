@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
 from .research_catalog import ALLOWED_RESEARCH_HOSTS, ALLOWED_RESEARCH_URLS, SOURCE_BY_ID, SOURCE_CATALOG
+from .autonomy import AutonomyController
 from .config import get_settings, validate_live_mode_readiness
 from .council_queue import CouncilReviewTaskHandler, enqueue_council_review
 from .providers import LLMGateway
@@ -119,6 +120,7 @@ class WorkerService:
             timeout_seconds=self.settings.llm_timeout_seconds,
         )
         self.store = Store(database_path)
+        self.autonomy = AutonomyController(database_path)
         self.council_handler = CouncilReviewTaskHandler(
             self.settings,
             self.gateway,
@@ -133,6 +135,7 @@ class WorkerService:
         self.registry = HandlerRegistry()
         self.registry.register("system_health_report", self._system_health_report)
         self.registry.register("fetch_public_source", self._fetch_public_source)
+        self.registry.register("autonomy_cycle", self._autonomy_cycle)
         self.registry.register("business_opportunity_review", self.council_handler.handle)
         self.scheduler = DurableScheduler(
             self.queue,
@@ -143,6 +146,13 @@ class WorkerService:
             "system_health_report",
             {},
             interval_seconds=_HEALTH_SCHEDULE_INTERVAL_SECONDS,
+            max_attempts=1,
+        )
+        self.scheduler.create_schedule(
+            "daily_autonomy_cycle",
+            "autonomy_cycle",
+            {},
+            interval_seconds=24 * 60 * 60,
             max_attempts=1,
         )
         schedule_created_at = datetime.now(timezone.utc)
@@ -247,6 +257,20 @@ class WorkerService:
         snapshot = self.health_snapshot()
         snapshot["report_generated_at"] = _utc_now()
         return snapshot
+
+    async def _autonomy_cycle(self, item: WorkItem) -> dict[str, Any]:
+        """Run one deterministic, read-only operating cycle and persist its decision snapshot."""
+        if item.payload:
+            raise ValueError("autonomy_cycle does not accept a payload.")
+        now = datetime.now(timezone.utc)
+        return self.autonomy.run_cycle(
+            cycle_key=now.date().isoformat(),
+            evidence_records=self.evidence_store.list_recent(limit=100),
+            claims=self.council_handler.orchestrator.claim_ledger.list_recent(limit=100, now=now),
+            queue_status=self.queue.status_counts(),
+            schedules=self.scheduler.list_schedules(limit=100),
+            now=now,
+        )
 
     async def _fetch_public_source(self, item: WorkItem) -> dict[str, Any]:
         """Fetch one fixed catalog source and persist only its provenance reference."""
