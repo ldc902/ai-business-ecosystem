@@ -82,7 +82,7 @@ It is not a full accounting reconciliation system. It does not provide fuzzy des
 
 ## 5. Proposal draft — not submitted
 
-A copy-ready, honest draft is in \`products/bank-ledger-reconciliation/UPWORK_PROPOSAL_DRAFT.md\`. It offers a discovery/scope-confirmation milestone first and clearly states the current constraints. It does not claim bookkeeping credentials, accounting certification, a prior client result, or full support for the broad public job.
+A copy-ready, honest draft is in `products/bank-ledger-reconciliation/UPWORK_PROPOSAL_DRAFT.md`. It offers a discovery/scope-confirmation milestone first and clearly states the current constraints. It does not claim bookkeeping credentials, accounting certification, a prior client result, or full support for the broad public job.
 
 Do not submit it unchanged. The real seller must ensure that any statement about their experience, profile, availability, identity, or skill is true. A request for amount/date-only auto-matching, fuzzy payee descriptions, XLSX-native imports, split transactions, fees, reversals, or accounting sign-off is outside the current pilot and must be declined or separately scoped only after engineering and domain review.
 
@@ -130,3 +130,12 @@ The real seller alone must create/verify their seller account, complete KYC, acc
 9. Upwork, Excel reconciliation with matched records and exception report ($89 / $229 / $499 tiers): https://www.upwork.com/services/product/development-it-excel-reconciliation-with-matched-records-and-an-exception-report-2120775250799820381
 
 Market pages may change, and listed prices/features are provider claims, not audited completed transactions.
+
+
+## Stage 10J competitive re-evaluation (28 November 2026)
+
+A broader current substitute scan found free local reconciliation tools that were not included in the original Stage 10I decision: OpenRecon (free/open-source CLI with flexible headers and heuristic amount/date matching), Shard Tools Local Reconciliation Suite (browser-local CSV/XLSX with configurable rules, fee tolerance and optional FX), and Vexyn (browser-local amount/date matching with exports to common accounting formats). These tools weaken any claim that local CSV reconciliation or an Excel report alone is differentiated.
+
+The Stage 10I choice is therefore **provisional**. Keep the existing workbench as a conditional pilot candidate, but do not publish a general reconciliation offer or build more matching features until discovery establishes a buyer who values conservative unique-reference acceptance and the eight-sheet exception workbook. The US$29 price remains a test hypothesis, not a validated tariff. See \`docs/STAGE_10J_BUYER_VALIDATION_KIT.md\` and \`docs/BANK_LEDGER_BUYER_DISCOVERY_GUIDE.md\`.
+
+A synthetic portfolio sample ZIP is prepared locally outside the repository; it contains fabricated input CSVs, the corresponding JSON and XLSX report, pilot scope, run metadata and hashes. No customer data is used. The discovery guide prohibits collection of real financial rows during early interviews.
