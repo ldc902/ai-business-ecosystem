@@ -8,7 +8,7 @@ import pytest
 from ai_company.research_catalog import SOURCE_CATALOG
 from ai_company.source_evidence import SourceDocument, SourceIngestionError, UNTRUSTED_SOURCE_LABEL
 from ai_company.config import get_settings
-from ai_company.worker_service import WorkerService
+from ai_company.worker_service import WorkerService, WorkerServiceHealth
 
 
 def _document(url):
@@ -309,3 +309,177 @@ def test_explicit_worker_timeout_override_is_preserved(tmp_path):
         task_timeout_seconds=90,
     )
     assert service._workers[0].task_timeout_seconds == 90.0
+
+
+def _worker_service_shell():
+    service = WorkerService.__new__(WorkerService)
+    service.health = WorkerServiceHealth(
+        state="ready",
+        started_at="2026-11-28T03:00:00+00:00",
+        last_heartbeat_at=None,
+        last_poll_at=None,
+        last_task_completed_at=None,
+        last_scheduler_tick_at=None,
+        scheduled_occurrences_enqueued=0,
+        scheduler_error_count=0,
+        worker_error_count=0,
+        last_error_type=None,
+    )
+    service._worker_failures = set()
+    service._scheduler_failed = False
+    service._workers = []
+    service.scheduler_interval = 0.01
+    return service
+
+
+def test_worker_poll_failure_is_counted_and_readiness_recovers_after_success():
+    class FlakyWorker:
+        poll_interval = 0.01
+
+        def __init__(self):
+            self.calls = 0
+            self.recovered = asyncio.Event()
+
+        async def run_once(self):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("private token must not be persisted")
+            self.recovered.set()
+            return None
+
+    service = _worker_service_shell()
+    worker = FlakyWorker()
+    service._workers = [worker]
+    error_recorded = asyncio.Event()
+    emitted = []
+
+    def emit(event):
+        emitted.append((event, service.health.state, service.health.last_error_type))
+        if event == "worker_poll_error":
+            error_recorded.set()
+
+    service._emit_health = emit
+
+    async def scenario():
+        stop = asyncio.Event()
+        task = asyncio.create_task(service._worker_loop(0, stop))
+        try:
+            await asyncio.wait_for(error_recorded.wait(), timeout=1)
+            assert service.health.state == "degraded"
+            assert service.health.worker_error_count == 1
+            assert service.health.last_error_type == "RuntimeError"
+            await asyncio.wait_for(worker.recovered.wait(), timeout=1)
+            assert service.health.state == "ready"
+            assert service.health.worker_error_count == 1
+            assert service.health.last_error_type == "RuntimeError"
+        finally:
+            stop.set()
+            await asyncio.wait_for(task, timeout=1)
+
+    asyncio.run(scenario())
+    assert emitted == [("worker_poll_error", "degraded", "RuntimeError")]
+
+
+def test_healthy_worker_does_not_mask_another_worker_failure():
+    service = _worker_service_shell()
+    service._worker_failures.add(0)
+
+    service._refresh_operational_health()
+    assert service.health.state == "degraded"
+
+    # One worker recovering does not clear a different worker's failure marker.
+    service._worker_failures.add(1)
+    service._worker_failures.discard(1)
+    service._refresh_operational_health()
+    assert service.health.state == "degraded"
+
+    service._worker_failures.clear()
+    service._refresh_operational_health()
+    assert service.health.state == "ready"
+
+
+def test_scheduler_failure_is_counted_and_readiness_recovers_after_success():
+    service = _worker_service_shell()
+    error_recorded = asyncio.Event()
+    recovered = asyncio.Event()
+    calls = 0
+    emitted = []
+
+    def tick():
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OSError("private database details")
+        recovered.set()
+        return 0
+
+    def emit(event):
+        emitted.append((event, service.health.state, service.health.last_error_type))
+        if event == "worker_scheduler_error":
+            error_recorded.set()
+
+    service._scheduler_tick = tick
+    service._emit_health = emit
+
+    async def scenario():
+        stop = asyncio.Event()
+        task = asyncio.create_task(service._scheduler_loop(stop))
+        try:
+            await asyncio.wait_for(error_recorded.wait(), timeout=1)
+            assert service.health.state == "degraded"
+            assert service.health.scheduler_error_count == 1
+            assert service.health.last_error_type == "OSError"
+            await asyncio.wait_for(recovered.wait(), timeout=1)
+            for _ in range(20):
+                if service.health.state == "ready":
+                    break
+                await asyncio.sleep(0.001)
+            assert service.health.state == "ready"
+            assert service.health.scheduler_error_count == 1
+        finally:
+            stop.set()
+            await asyncio.wait_for(task, timeout=1)
+
+    asyncio.run(scenario())
+    assert emitted == [("worker_scheduler_error", "degraded", "OSError")]
+
+
+def test_worker_and_scheduler_failures_must_both_recover_before_readiness():
+    service = _worker_service_shell()
+    service._worker_failures.add(0)
+    service._scheduler_failed = True
+
+    service._scheduler_failed = False
+    service._refresh_operational_health()
+    assert service.health.state == "degraded"
+
+    service._worker_failures.clear()
+    service._scheduler_failed = True
+    service._refresh_operational_health()
+    assert service.health.state == "degraded"
+
+    service._scheduler_failed = False
+    service._refresh_operational_health()
+    assert service.health.state == "ready"
+
+
+def test_health_logging_survives_queue_database_failure_without_exception_text(caplog):
+    service = _worker_service_shell()
+    service._workers = [object()]
+    service.registry = SimpleNamespace(task_types=("system_health_report",))
+
+    class BrokenQueue:
+        @staticmethod
+        def status_counts():
+            raise RuntimeError("DATABASE_URL=secret-value")
+
+    service.queue = BrokenQueue()
+    service._emit_health("worker_poll_error")
+
+    assert len(caplog.records) == 1
+    record = json.loads(caplog.records[0].getMessage())
+    assert record["event"] == "worker_poll_error"
+    assert record["queue"] is None
+    assert record["queue_error_type"] == "RuntimeError"
+    assert "secret-value" not in caplog.records[0].getMessage()
+    assert "DATABASE_URL" not in caplog.records[0].getMessage()
