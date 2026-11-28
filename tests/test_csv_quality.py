@@ -6,7 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from ai_company.csv_quality import CsvQualityError, audit_csv, clean_csv, main, validate_csv_rules
+from ai_company.csv_quality import (
+    CsvQualityError,
+    audit_csv,
+    clean_csv,
+    main,
+    render_validation_html,
+    validate_csv_rules,
+)
 
 
 def write(path: Path, content: str) -> Path:
@@ -446,3 +453,131 @@ def test_numeric_rule_must_have_at_least_one_finite_bound(tmp_path: Path) -> Non
 
     with pytest.raises(CsvQualityError, match="finite minimum or maximum"):
         validate_csv_rules(source, rules)
+
+
+
+def test_html_report_escapes_untrusted_headers_and_omits_source_values(tmp_path: Path) -> None:
+    dangerous_header = '<img src=x onerror="alert(1)">'
+    secret_cell_value = "SOURCE-CELL-DO-NOT-RENDER"
+    source = write(
+        tmp_path / "input.csv",
+        f'id,{dangerous_header}\n1,{secret_cell_value}\n2,\n',
+    )
+    rules = write_rules(
+        tmp_path / "rules.json",
+        {
+            "format": "csv-quality-rules/v1",
+            "required_values": [dangerous_header],
+        },
+    )
+
+    validation = validate_csv_rules(source, rules)
+    rendered = render_validation_html(
+        validation,
+        file_name='</title><script>alert("file")</script>.csv',
+    )
+
+    assert "CSV validation report" in rendered
+    assert "required_value_missing" in rendered
+    assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in rendered
+    assert "&lt;script&gt;" in rendered
+    assert "<img src=x" not in rendered
+    assert "<script>" not in rendered
+    assert secret_cell_value not in rendered
+    assert "default-src 'none'" in rendered
+
+
+def test_html_report_discloses_full_count_when_details_are_truncated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import ai_company.csv_quality as module
+
+    source = write(tmp_path / "records.csv", "id,note\n,x1\n,x2\n,x3\n")
+    rules = write_rules(
+        tmp_path / "rules.json",
+        {"format": "csv-quality-rules/v1", "required_values": ["id"]},
+    )
+    monkeypatch.setattr(module, "MAX_REPORTED_ISSUES", 1)
+
+    validation = validate_csv_rules(source, rules)
+    rendered = render_validation_html(validation)
+
+    assert validation["issue_count"] == 3
+    assert len(validation["issues"]) == 1
+    assert "1 of 3 findings" in rendered
+    assert "The detailed issue list is truncated" in rendered
+    assert "Total findings</span><strong>3</strong>" in rendered
+
+
+def test_cli_writes_standalone_html_report_and_returns_one_for_findings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = write(tmp_path / "records.csv", "id,status\n1,ok\n1,private-cell-value\n")
+    rules = write_rules(
+        tmp_path / "rules.json",
+        {
+            "format": "csv-quality-rules/v1",
+            "duplicate_keys": [["id"]],
+            "allowed_values": [{"column": "status", "values": ["ok"]}],
+        },
+    )
+    html_path = tmp_path / "validation.html"
+
+    result = main([
+        str(source),
+        "--rules-file", str(rules),
+        "--html-report", str(html_path),
+    ])
+
+    captured = capsys.readouterr()
+    rendered = html_path.read_text(encoding="utf-8")
+    assert result == 1
+    assert "issues_found" in captured.out
+    assert "duplicate_key" in rendered
+    assert "value_not_allowed" in rendered
+    assert "private-cell-value" not in rendered
+    assert "<script" not in rendered.lower()
+    assert "http://" not in rendered.lower()
+    assert "https://" not in rendered.lower()
+
+
+def test_cli_requires_rules_file_for_html_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = write(tmp_path / "records.csv", "id\n1\n")
+    html_path = tmp_path / "report.html"
+
+    result = main([str(source), "--html-report", str(html_path)])
+    captured = capsys.readouterr()
+
+    assert result == 2
+    assert "--html-report requires --rules-file" in captured.err
+    assert not html_path.exists()
+
+
+def test_cli_rejects_colliding_html_and_json_output_paths(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = write(tmp_path / "records.csv", "id\n1\n")
+    rules = write_rules(
+        tmp_path / "rules.json",
+        {"format": "csv-quality-rules/v1", "required_values": ["id"]},
+    )
+    same = tmp_path / "same-output.txt"
+
+    result = main([
+        str(source),
+        "--rules-file", str(rules),
+        "--issues-json", str(same),
+        "--html-report", str(same),
+    ])
+    captured = capsys.readouterr()
+
+    assert result == 2
+    assert "different paths" in captured.err
+    assert not same.exists()
+
+
+def test_html_report_renderer_rejects_invalid_summary_shape() -> None:
+    with pytest.raises(CsvQualityError, match="unsupported status"):
+        render_validation_html({"status": "unknown"})
