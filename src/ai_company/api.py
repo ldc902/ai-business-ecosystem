@@ -304,7 +304,27 @@ class OwnerBudgetLimitRequest(BaseModel):
 
 @app.get("/health")
 async def health() -> dict[str, str]:
+    """Public liveness endpoint; reports only basic process availability."""
     return {"status": "ok", "environment": settings.app_env}
+
+
+@app.get("/ready")
+async def readiness(request: Request) -> dict[str, str]:
+    """Public readiness endpoint; fail when an enabled embedded worker is unhealthy."""
+    if not settings.embedded_worker_enabled:
+        return {"status": "ready", "worker": "disabled"}
+
+    worker_service = getattr(request.app.state, "embedded_worker_service", None)
+    worker_task = getattr(request.app.state, "embedded_worker_task", None)
+    if (
+        worker_service is None
+        or worker_task is None
+        or worker_task.done()
+        or worker_service.health.state != "ready"
+    ):
+        raise HTTPException(status_code=503, detail="The embedded worker is not ready.")
+
+    return {"status": "ready", "worker": "ready"}
 
 
 @app.get("/v1/runtime/status", dependencies=[Depends(require_api_key)])
