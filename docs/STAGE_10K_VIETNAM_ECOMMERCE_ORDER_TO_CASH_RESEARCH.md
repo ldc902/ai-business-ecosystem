@@ -151,3 +151,18 @@ where (H) is measured delivery hours, (R) is the required hourly labor rate, (V)
 9. TikTok Shop Vietnam Seller Center finance/settlement guide and fee documentation, as previously captured in `docs/STAGE_01_MARKET_CHECK_2026-11-27.md`.
 
 **Source limitations:** job postings may expire and reflect one employer's role design. Vendor sites describe their own offerings and may change. SmartB is treated as a regional benchmark, not a confirmed Vietnam competitor. This desk research has no interviews, independently tested products, representative survey, observed purchases, or evidence of our ability to win a customer.
+
+
+## Stage 10L evidence update — incumbent coverage checked again (28 November 2026)
+
+A closer review of primary vendor documentation increases the competitive bar:
+
+- MISA eShop's own help center documents direct Shopee, TikTok Shop and Lazada workflows, including channel connection, order synchronization, cancellation/return/refund handling, adjustment invoices and order reconciliation: https://helpeshop.misa.vn/kb/ban-tren-san-thuong-mai-dien-tu
+- MISA's marketplace revenue report describes per-channel revenue, fees, shipping, transaction fees, return fees and tax components: https://helpeshop.misa.vn/kb/bao-cao-chuoi-doanh-thu-theo-san-tmdt
+- BOMAX describes a Vietnam marketplace-operations service in which its team reconciles marketplace payout files against delivered orders, separates fees/vouchers/affiliate commissions/returns, and provides weekly gap reports and SKU/channel profit reports: https://bomax.vn/en/dich-vu/doi-soat-du-lieu
+- BOMAX's ecosystem page labels several capabilities as live, in development or coming soon; it must not be assumed that every roadmap item is available today: https://bomax.vn/en/he-sinh-thai
+- A current CareerViet vacancy for HORIZON VENTURE VIETNAM, updated 25 November 2026, explicitly describes multi-channel order-to-cash across Shopee, TikTok Shop, Meta, warehouse, 3PL/COD, invoices, fees, returns/refunds and MISA: https://vieclam.tuoitre.vn/en/search-job/accounting-officer-e-commerce-reconciliation.35C8E3EA.html
+
+**Interpretation:** This strengthens the evidence that the work exists, but also strengthens the incumbent/service competition. MISA appears to cover more marketplace workflow than the earlier high-level review acknowledged; BOMAX markets a managed reconciliation service directly adjacent to the hypothesized gap. Do not pitch a general marketplace reconciliation engine, and do not assume a seller using MISA still has an unmet problem. Interviews must test actual feature adoption, integration coverage, manual exceptions, service spend, and the exact hand-off left unresolved. A vacancy is not a buyer, and vendor feature claims have not been independently audited.
+
+**Updated discovery emphasis:** recruit finance operators who can compare their current MISA/accounting setup and any marketplace-operations provider with the actual remaining manual work. Ask for one recent exception that survived the existing system. If participants cannot name such an exception with measurable frequency/cost, close this opportunity rather than inventing a software gap.
