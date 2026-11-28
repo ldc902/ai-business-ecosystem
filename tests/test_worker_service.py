@@ -143,8 +143,9 @@ def test_worker_service_registers_only_catalogued_recurring_sources(tmp_path):
     second = WorkerService(database)
 
     schedules = first.scheduler.list_schedules(limit=100)
-    assert len(schedules) == len(SOURCE_CATALOG) + 1
+    assert len(schedules) == len(SOURCE_CATALOG) + 2
     assert first.scheduler.get_schedule("service_health_report") is not None
+    assert first.scheduler.get_schedule("daily_autonomy_cycle") is not None
 
     for source in SOURCE_CATALOG:
         schedule = first.scheduler.get_schedule(f"src_{source.source_id}")
