@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .console_io import configure_utf8_stdio
 import argparse
 import csv
 import hashlib
@@ -845,6 +846,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_utf8_stdio()
     parser = build_parser()
     args = parser.parse_args(argv)
     delimiter = "\t" if args.delimiter == "TAB" else args.delimiter
