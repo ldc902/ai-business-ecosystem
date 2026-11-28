@@ -147,6 +147,8 @@ Do not accept a high score when the underlying evidence is weak. A weighted scor
 
 **Stage 05B — enquiry handoff and follow-up specification:** `docs/STAGE_05B_ENQUIRY_QUEUE_PRODUCT_SPEC_VI.md` defines a candidate flow from enquiry intake to owner assignment, next action, due-time tracking and human-recorded outcome. It sets pseudonymous, code-only data boundaries; defines measurable workflow metrics; compares spreadsheet/inbox/CRM substitutes; and creates explicit walkthrough, alternative-solution and buying-signal gates. This stage is a specification only. It does not authorize product implementation, customer contact, integrations, paid infrastructure or changes to Issue #2. The target segment remains unselected and the pain point remains unvalidated.
 
+**Stage 05C — enquiry workflow discovery kit:** `docs/STAGE_05C_ENQUIRY_WORKFLOW_WALKTHROUGH_KIT_VI.md` provides a neutral 30-minute walkthrough protocol, privacy/consent rules, evidence-quality rubric, quantified workflow measures and explicit continue/pivot/stop gates. The blank participant and observation templates are `docs/ENQUIRY_WORKFLOW_PARTICIPANT_TEMPLATE.csv` and `docs/ENQUIRY_WORKFLOW_EVIDENCE_TEMPLATE.csv`. They are intended to be completed offline by an authorized human; completed records must not be committed or uploaded to the repository/LLMs. No outreach or interviews are performed by this stage.
+
 Suggested validation gate before a substantial build:
 - Identify one specific customer segment and one recurring, expensive problem through independent workflow walkthroughs.
 - Confirm that multiple operators independently describe the same failure and quantify its impact.
