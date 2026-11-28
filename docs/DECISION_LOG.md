@@ -384,3 +384,14 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Initial experiment:** one 10–20 second vertical 9:16 product/social ad, one concept/storyboard, two alternate opening hooks, captions, cover frame, one revision, starting price hypothesis US$25. Exclude generation credits, paid stock/music and ad spend unless supplied/licensed by the client or separately authorized. Require buyer approval of facts/assets; no unsupported claims, fake testimonials, unauthorized likeness/voice, or regulated ad categories. No guaranteed campaign results.
 
 **Guardrails:** Research and prepare drafts only. No account creation/KYC, platform terms, public listing, proposal submission, buyer messaging, paid subscriptions/credits, external spend, contract acceptance, or funds movement without the real owner's explicit approval. Do not place client assets or personal/confidential data in GitHub or model providers without lawful authorization and the applicable provider terms. Track actual funded orders, cleared platform funds and VND bank credits separately. No sale or payout is claimed. See docs/STAGE_12B_GENERATIVE_AI_FIRST_REVENUE_REVIEW.md.
+
+
+## ADR-050 — Make cross-platform compatibility a default product requirement
+
+**Decision:** All ecosystem tools, software and applications must be cross-platform by default. Local tools target Windows, macOS and Linux wherever practical. Browser applications use responsive interfaces that support desktop and mobile browsers; prefer a responsive web/PWA experience before separate native clients unless buyer evidence or a technical requirement justifies native applications. Isolate unavoidable platform-specific behavior behind adapters.
+
+**Reason:** The ecosystem is intended to be usable across the owner's and customers' devices rather than tied to a single operating system. Portability reduces deployment friction and broadens the set of potential customers.
+
+**Verification:** Every platform-support claim must be backed by automated CI or documented manual testing. Portable local components should use a Windows/macOS/Linux CI matrix and test declared language/runtime versions. Use standard formats and APIs, avoid fixed drive paths and shell-specific assumptions, and document platform limitations. Stage 12C adds this matrix for Python 3.11 and 3.12.
+
+**Guardrails:** Do not state a platform is supported merely because code appears portable. Do not add dependencies that silently require one OS without documenting the limitation and an alternative. This ADR authorizes no external service, spending, deployment, or platform-account creation.
