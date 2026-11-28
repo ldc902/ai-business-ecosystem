@@ -135,7 +135,7 @@ def test_task_lifetime_limit_counts_multiple_reservations(tmp_path):
     task_limit(admin, 'task_alpha', limit=500)
     executor = ProviderSpendExecutor(ledger)
     first = reserve(executor, key='task:1')
-    with pytest.raises(ProviderBudgetExceeded):
+    with pytest.raises(SpendReservationConflict, match="logical task already"):
         reserve(executor, key='task:2')
     assert admin.usage_summary()['unresolved_count'] == 1
 
@@ -334,3 +334,28 @@ def test_current_spend_ledger_rejects_non_openai_provider_until_pricing_schema_e
             created_by="configured-owner",
             now=NOW,
         )
+
+
+def test_committed_logical_task_cannot_be_invoked_again_with_new_idempotency_key(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="committed-task:1")
+    executor.settle(
+        held,
+        TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
+    )
+    with pytest.raises(SpendReservationConflict, match="logical task already"):
+        reserve(executor, key="committed-task:2")
+    assert admin.usage_summary()["committed_micro_usd"] == 6
+
+
+def test_confirmed_pre_send_cancel_allows_a_new_task_attempt_with_new_key(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    first = reserve(executor, key="pre-send:1")
+    assert executor.cancel_unsent(first, "data_sharing_not_authorized") is True
+    second = reserve(executor, key="pre-send:2")
+    assert second.idempotency_key == "pre-send:2"
+    assert admin.usage_summary()["unresolved_count"] == 1
