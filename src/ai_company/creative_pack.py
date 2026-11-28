@@ -198,8 +198,15 @@ def load_brief(path: str | Path) -> dict[str, Any]:
         raise CreativePackError("Could not read the brief file.") from exc
     try:
         parsed = json.loads(raw, object_pairs_hook=_unique_json_object)
+    except CreativePackError:
+        # Preserve the explicit duplicate-key rejection from the object hook.
+        raise
     except json.JSONDecodeError as exc:
         raise CreativePackError("Brief is not valid JSON.") from exc
+    except (ValueError, RecursionError) as exc:
+        # Python may reject oversized integer tokens or excessively nested JSON
+        # before returning a JSONDecodeError. Keep the CLI fail-closed and usable.
+        raise CreativePackError("Brief exceeds JSON parser limits.") from exc
     return validate_brief(parsed)
 
 

@@ -190,6 +190,17 @@ def test_cli_rejects_invalid_json_without_creating_output(tmp_path: Path, capsys
     assert "not valid JSON" in capsys.readouterr().err
     assert not output_path.exists()
 
+    # Inputs within the byte limit can still exceed Python's JSON parser limits.
+    brief_path.write_text("[" * 1200 + "0" + "]" * 1200, encoding="utf-8")
+    assert main([str(brief_path), "--output-dir", str(output_path)]) == 2
+    assert "JSON parser limits" in capsys.readouterr().err
+    assert not output_path.exists()
+
+    brief_path.write_text('{"duration_seconds": ' + ("9" * 5000) + "}", encoding="utf-8")
+    assert main([str(brief_path), "--output-dir", str(output_path)]) == 2
+    assert "JSON parser limits" in capsys.readouterr().err
+    assert not output_path.exists()
+
 def test_loader_rejects_duplicate_json_keys(tmp_path: Path) -> None:
     brief_path = tmp_path / "duplicate-keys.json"
     brief_path.write_text(
