@@ -87,6 +87,24 @@ Acceptance criteria:
 - Runtime status and console expose only numeric delays and existing safe error metadata.
 - CI passes on Python 3.11 and 3.12 plus Cloudflare Pages.
 
+## Stage 10A — Client-ready reconciliation workbook and international service offer
+
+**Status:** implementation candidate on branch `stage-10a-client-ready-reconciliation-workbook`. Extends the local invoice/payment auditor with a three-sheet XLSX deliverable (Summary, Exceptions, Limitations) and prepares a narrowly scoped international freelance-service offer. The XLSX output keeps amount values as text, uses source row numbers, omits raw invoice/payment/supplier IDs and invoice numbers, contains no formulas, and leaves human review pending. It is not a bank-statement fuzzy matcher.
+
+Commercial decision:
+- International first-order hypothesis: bounded invoice/payment CSV reconciliation service for bookkeepers and small operations teams.
+- Payout research: Upwork documents Direct to Local Bank in VND for Vietnam, subject to seller KYC and a matching beneficiary name. A newly added withdrawal method takes three days to activate; funds generally arrive within four business days after the withdrawal is sent.
+- Domestic alternative: retain the TikTok Shop offline settlement-review hypothesis as a separate product, but do not compete feature-for-feature with Fiona AI's broader, low-priced, integrated accounting product.
+- One current Upwork listing shows interest in Python account-reconciliation automation, but it requires bank-statement/ledger matching by amount/date/reference. The current tool does not implement that matching mode; it is a lead signal only and does not prove our capability or a sale.
+- No seller account, proposal, customer communication, public listing, payment integration, KYC, provider spending, or cloud infrastructure is activated.
+
+Acceptance criteria:
+- XLSX workbook is tested for sheet names, privacy minimization, formula-free cells, and no-overwrite behavior.
+- Standalone package wheel installs its declared openpyxl dependency and smoke-tests both JSON and XLSX output.
+- Product README and listing state exact input scope and matching limits.
+- Commercial offer compares existing alternatives, documents Vietnam-compatible payout, and labels all pricing as hypotheses.
+- CI passes on Python 3.11 and 3.12 plus Cloudflare Pages.
+
 ## Phase 0 — Foundation (starter 0.3.1)
 
 **Status: starter 0.3.1 and Stages 04A–04V are merged. Stage 04T merged via PR #45, commit `8966b481f0171d158b3f4ada966369c04be6167e`; PR CI run `46080097754` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04U merged via PR #46, commit `b49a4cbdc8232af49d5cc98d6abd1536a65cb3e2`; PR CI run `46083874463` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04V merged via PR #47, commit `5a47c87ae4799a4515a8bffa729da4f3e0cbdfba`; PR CI run `46084474488` passed on Python 3.11/3.12 and Cloudflare Pages. Its post-merge `main` CI run `46084531997` is tracked separately. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
