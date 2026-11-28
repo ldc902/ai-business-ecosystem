@@ -81,8 +81,8 @@ def test_test_engineer_can_only_receive_tests_path_allowlist():
 
 
 def test_patch_must_match_exact_task_allowlist():
-    implementer = task("impl", "implementer", paths=("src/ai_company/llm/*.py",))
-    validate_patch_manifest(implementer, (change("src/ai_company/llm/adapter.py"),))
+    implementer = task("impl", "implementer", paths=("src/ai_company/features/*.py",))
+    validate_patch_manifest(implementer, (change("src/ai_company/features/adapter.py"),))
     with pytest.raises(DevelopmentContractError, match="outside the task allowlist"):
         validate_patch_manifest(implementer, (change("src/ai_company/config.py"),))
 
@@ -156,7 +156,7 @@ def test_task_plan_and_patch_manifest_have_hard_size_limits():
     with pytest.raises(DevelopmentContractError, match="at most 100 tasks"):
         topological_layers(tuple(task(f"task_{i}", "architect") for i in range(101)))
 
-    implementer = task("impl", "implementer", paths=("src/ai_company/development/**/*.py",))
+    implementer = task("impl", "implementer", paths=("src/ai_company/features/**/*.py",))
     changes = tuple(
         ProposedFileChange(
             path=f"src/module_{i}.py",
@@ -202,7 +202,16 @@ def test_control_plane_and_security_regression_files_are_owner_managed():
 
 
 def test_terminal_recursive_scope_matches_nested_descendants():
-    implementer = task("impl", "implementer", paths=("src/ai_company/llm/**",))
-    assert implementer.permits_path("src/ai_company/llm/provider.py")
-    assert implementer.permits_path("src/ai_company/llm/native/openai.py")
+    implementer = task("impl", "implementer", paths=("src/ai_company/features/**",))
+    assert implementer.permits_path("src/ai_company/features/provider.py")
+    assert implementer.permits_path("src/ai_company/features/native/module.py")
     assert not implementer.permits_path("src/ai_company/development/contracts.py")
+
+
+def test_agent_write_scopes_cannot_target_model_or_development_control_directories():
+    for pattern in (
+        "src/ai_company/llm/*.py",
+        "src/ai_company/development/**/*.py",
+    ):
+        with pytest.raises(DevelopmentContractError, match="owner review|reserved"):
+            task("unsafe", "implementer", paths=(pattern,))
