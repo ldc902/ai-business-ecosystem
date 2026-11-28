@@ -345,6 +345,22 @@ async def runtime_status(request: Request) -> dict[str, Any]:
         worker_state = worker_service.health.state
         worker_running = True
 
+    worker_health = getattr(worker_service, "health", None)
+    worker_observability = {
+        "worker_count": getattr(worker_service, "worker_count", 0) if worker_service is not None else 0,
+        "started_at": getattr(worker_health, "started_at", None),
+        "last_heartbeat_at": getattr(worker_health, "last_heartbeat_at", None),
+        "last_poll_at": getattr(worker_health, "last_poll_at", None),
+        "last_task_completed_at": getattr(worker_health, "last_task_completed_at", None),
+        "last_scheduler_tick_at": getattr(worker_health, "last_scheduler_tick_at", None),
+        "scheduled_occurrences_enqueued": getattr(
+            worker_health, "scheduled_occurrences_enqueued", 0
+        ),
+        "scheduler_error_count": getattr(worker_health, "scheduler_error_count", 0),
+        "worker_error_count": getattr(worker_health, "worker_error_count", 0),
+        "last_error_type": getattr(worker_health, "last_error_type", None),
+    }
+
     return {
         "environment": settings.app_env,
         "demo_mode": settings.demo_mode,
@@ -357,6 +373,7 @@ async def runtime_status(request: Request) -> dict[str, Any]:
                 list(worker_service.registry.task_types) if worker_service is not None else []
             ),
         },
+        "worker_observability": worker_observability,
         "queue": work_queue.status_counts(),
         "provider_routes": {
             role: {
