@@ -1,6 +1,6 @@
 # Stage 12D — Multi-agent development foundation
 
-**Status:** implementation staged on `feat/multi-agent-openai-foundation`; offline contract tests only. No live provider calls, repository code execution, paid usage, deployment, or merge have been performed.
+**Status:** initial implementation staged on `feat/multi-agent-openai-foundation`; mock-based offline tests are present but branch CI has not executed. No live provider calls, private repository source transfer, paid usage, deployment, or merge have been performed.
 
 ## Objective
 
@@ -11,8 +11,8 @@ Introduce a separate software-development-agent foundation without changing the 
 - Provider-neutral request/response types and a provider protocol.
 - An OpenAI Responses adapter using `AsyncOpenAI.responses.create`.
 - Stateless requests with `store=False`, no tools, disabled parallel tool calls, and SDK retries disabled.
-- Exact configured model enforcement and strict OpenAI API hostname validation.
-- Safe, normalized usage metadata and sanitized provider errors.
+- Exact configured model enforcement, HTTPS hostname/port validation, and sanitized provider errors.
+- Strict usage parsing: missing usage is rejected; input/output/total counts must be valid non-negative integers; total must equal input plus output; cached and reasoning details cannot exceed their respective totals.
 - A spend-guard wrapper whose default policy denies paid calls before contacting the provider.
 - A spend reservation protocol. Ambiguous failures do not release reservations or retry automatically.
 - Development task contracts for architect, implementer, test engineer, and reviewer roles.
@@ -21,7 +21,7 @@ Introduce a separate software-development-agent foundation without changing the 
 
 ## OpenAI SDK compatibility
 
-The Responses API support was added to the official Python SDK in version 1.66.0 (11 March 2025). This change raises the project dependency floor from 1.50 to 1.66.0. The upper bound permits the current 3.x SDK series while excluding a future unreviewed major version.
+The Responses API support was added to the official Python SDK in version 1.66.0 (11 March 2025). The project dependency floor is raised from 1.50 to 1.66.0. The dependency upper bound remains below 3.0 so a new unreviewed major version is not admitted automatically.
 
 Official references:
 - https://github.com/openai/openai-python/releases/tag/v1.66.0
@@ -61,6 +61,6 @@ The private repository has not been sent to any external provider. The adapter h
 
 ## Validation state
 
-The adapter and task-contract prototype passed 31 isolated tests in a scratch workspace on Python 3.13.5. The fake-client tests do not prove compatibility with the installed OpenAI SDK or the complete repository. Project-wide tests, Ruff, wheel builds, and the supported Python 3.11/3.12 CI matrix remain required.
+The committed branch includes fake-client and fake-gate regression tests. No claim is made that these tests have passed on GitHub Actions or in the full repository. The extended scratch prototype contains additional uncommitted ledger and coordinator work; its isolated test results are not evidence for this branch.
 
 The repository's latest recorded Actions runs failed before runner steps were assigned. This implementation is staged on a standalone branch that has no PR, so its commits do not trigger the repository's current PR workflows. Do not open a PR or claim CI acceptance until executable GitHub Actions capacity is available.
