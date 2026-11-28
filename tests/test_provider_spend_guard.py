@@ -395,3 +395,52 @@ def test_real_sqlite_ledgers_block_replaying_a_completed_logical_task(tmp_path):
 
     assert provider.calls == 1
     assert spend_admin.usage_summary()["unresolved_count"] == 0
+
+
+def test_common_sensitive_data_is_blocked_before_spend_or_data_share_authorization():
+    provider = FakeProvider()
+    spend_gate = FakeSpendGate()
+    share_gate = FakeDataSharingGate()
+    guarded = SpendGuardedProvider(provider, spend_gate, share_gate)
+    private_request = GenerationRequest(
+        "You are a bounded reviewer.",
+        "OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwx",
+        128,
+    )
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(
+            guarded.generate(
+                private_request,
+                task_id="task_dev_private",
+                idempotency_key="private-data:1",
+            )
+        )
+
+    assert exc.value.code == "provider_data_policy_blocked"
+    assert "sk-abcdefghijklmnopqrstuvwx" not in str(exc.value)
+    assert provider.calls == 0
+    assert spend_gate.reservations == []
+    assert share_gate.authorizations == []
+
+
+def test_oversized_provider_prompt_is_blocked_before_spend_reservation():
+    provider = FakeProvider()
+    spend_gate = FakeSpendGate()
+    share_gate = FakeDataSharingGate()
+    guarded = SpendGuardedProvider(provider, spend_gate, share_gate)
+    oversized = GenerationRequest("system", "x" * 20001, 128)
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(
+            guarded.generate(
+                oversized,
+                task_id="task_dev_oversized",
+                idempotency_key="oversized-data:1",
+            )
+        )
+
+    assert exc.value.code == "provider_data_policy_blocked"
+    assert provider.calls == 0
+    assert spend_gate.reservations == []
+    assert share_gate.authorizations == []
