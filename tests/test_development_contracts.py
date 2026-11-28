@@ -87,6 +87,16 @@ def test_patch_must_match_exact_task_allowlist():
         validate_patch_manifest(implementer, (change("src/ai_company/config.py"),))
 
 
+def test_patch_manifest_rejects_case_colliding_paths():
+    implementer = task("impl", "implementer", paths=("src/*/*.py",))
+    changes = (
+        change("src/Features/Adapter.py"),
+        change("src/features/adapter.py"),
+    )
+    with pytest.raises(DevelopmentContractError, match="case-colliding"):
+        validate_patch_manifest(implementer, changes)
+
+
 def test_patch_cannot_modify_secrets_workflows_or_escape_repository():
     implementer = task("impl", "implementer", paths=("src/ai_company/features/**/*.py",))
     forbidden = (

@@ -268,7 +268,10 @@ def validate_patch_manifest(task: DevelopmentTask, changes: tuple[ProposedFileCh
     if sum(change.content_bytes for change in changes) > 5_000_000:
         raise DevelopmentContractError("A patch manifest cannot exceed 5 MB total.")
     paths = [change.path for change in changes]
-    if len(paths) != len(set(paths)):
-        raise DevelopmentContractError("A patch manifest cannot modify the same path twice.")
+    portable_paths = [path.casefold() for path in paths]
+    if len(portable_paths) != len(set(portable_paths)):
+        raise DevelopmentContractError(
+            "A patch manifest cannot contain duplicate or case-colliding paths."
+        )
     if any(not task.permits_path(path) for path in paths):
         raise DevelopmentContractError("Patch manifest includes a path outside the task allowlist.")
