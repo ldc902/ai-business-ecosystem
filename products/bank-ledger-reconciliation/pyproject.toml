@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bank-ledger-reconciliation"
+version = "0.1.0"
+description = "Conservative local bank and ledger CSV reconciliation review"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary - pilot candidate" }
+dependencies = ["openpyxl>=3.1,<4.0"]
+
+[project.scripts]
+bank-ledger-reconcile = "bank_ledger_reconcile:main"
+
+[tool.setuptools]
+py-modules = ["bank_ledger_reconcile"]
