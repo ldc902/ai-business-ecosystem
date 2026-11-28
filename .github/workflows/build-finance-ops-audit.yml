@@ -1,0 +1,102 @@
+name: Build Finance Operations Exception Auditor
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "products/finance-ops-exception-auditor/**"
+      - "src/ai_company/finance_ops_audit.py"
+      - ".github/workflows/build-finance-ops-audit.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "products/finance-ops-exception-auditor/**"
+      - "src/ai_company/finance_ops_audit.py"
+      - ".github/workflows/build-finance-ops-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build standalone wheel
+        run: |
+          python -m pip install --upgrade build
+          python -m build --wheel --outdir dist products/finance-ops-exception-auditor
+      - name: Install and smoke-test the wheel
+        shell: bash
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          python -m pip install --no-deps dist/*.whl
+          finance-ops-audit --help
+          set +e
+          finance-ops-audit \
+            --invoices products/finance-ops-exception-auditor/sample_invoices.csv \
+            --payments products/finance-ops-exception-auditor/sample_payments.csv \
+            --as-of 2026-11-28 \
+            --out dist/sample_finance_ops_report.json \
+            > dist/sample_finance_ops_stdout.json
+          result=$?
+          set -e
+          if [ "$result" -ne 1 ]; then
+            echo "Expected review-exception exit code 1; got $result"
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("dist/sample_finance_ops_report.json").read_text(encoding="utf-8"))
+          expected = {
+              "currency_mismatch": 1,
+              "duplicate_invoice_key": 1,
+              "overdue_balance": 3,
+              "overpayment": 1,
+              "partial_payment": 1,
+              "payment_without_invoice": 1,
+              "supplier_mismatch": 1,
+          }
+          assert report["metrics"]["exception_counts_by_code"] == expected
+          assert report["metrics"]["matched_payment_rows"] == 3
+          assert report["metrics"]["excluded_payment_rows"] == 3
+          privacy = report["privacy"]
+          assert privacy["raw_invoice_ids_in_report"] is False
+          assert privacy["raw_payment_ids_in_report"] is False
+          assert privacy["raw_supplier_ids_in_report"] is False
+          assert privacy["invoice_numbers_in_report"] is False
+          print("Finance Ops sample smoke test passed.")
+          PY
+      - name: Create source bundle
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          product = Path("products/finance-ops-exception-auditor")
+          archive = Path("dist/finance-ops-exception-auditor-source.zip")
+          with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
+              for path in sorted(product.iterdir()):
+                  if path.is_file():
+                      bundle.write(path, arcname=path.name)
+          PY
+      - name: Upload private distribution artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: finance-ops-exception-auditor-0.1.0
+          path: |
+            dist/*.whl
+            dist/*.zip
+            dist/sample_finance_ops_report.json
+          if-no-files-found: error
+          retention-days: 14
