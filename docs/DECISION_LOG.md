@@ -293,3 +293,11 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 
 **Guardrails:** Stage 06A is an inventory/design step only. It does not add database dependencies, create a PostgreSQL service, add credentials, migrate data, change Railway, change demo mode, enable workers, or authorize extra replicas. SQLite remains the only active backend until the migration and integration gates pass. Any paid database plan and production cutover require explicit owner review and approval. No customer data, seller exports, credentials, or secrets may be placed in migration fixtures or the repository.
 
+## ADR-039 — Introduce SQLAlchemy Core incrementally with task/audit as the pilot
+
+**Decision:** Add SQLAlchemy 2.x Core and psycopg 3 as persistence dependencies. Introduce a `Database` boundary with validated SQLite/PostgreSQL URLs, explicit connection/transaction methods, bounded pool settings, SQLite foreign-key/busy-timeout pragmas, and an explicit dispose lifecycle. Migrate `tasks` and `audit_events` in `storage.py` to SQLAlchemy Core first. Preserve the existing SQLite path constructor and allow an injected `Database` instance for future shared-engine ownership. Dispose internally owned task-store engines when API/worker lifecycles shut down.
+
+**Reason:** A narrow first store proves connection ownership, transaction boundaries, Core table definitions, row mapping, and engine lifecycle while preserving the established application behavior. Porting queue and governance stores in the same change would make concurrency and regression failures harder to isolate.
+
+**Guardrails:** The application still reads only `DATABASE_PATH` and runs on SQLite. The PostgreSQL URL factory is a library capability for future migration/tests, not a production switch; no `DATABASE_URL` setting or service is introduced. Six persistence modules remain on direct SQLite connections. The pilot store still creates its tables in code until Stage 06C moves schema ownership to Alembic. Do not scale, deploy PostgreSQL, import production data, or enable live provider/workers until the remaining store migrations, real PostgreSQL concurrency tests, and cutover gates pass. No paid resource or external action is authorized.
+

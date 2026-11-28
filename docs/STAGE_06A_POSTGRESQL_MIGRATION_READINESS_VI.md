@@ -129,7 +129,7 @@ Keep application data and schema migrations separate:
 | Stage | Deliverable | Exit condition |
 |---|---|---|
 | **06A — Audit and design** | This inventory, invariant list, and architecture decision | Current tables and SQLite-specific behavior are documented |
-| **06B — Shared database layer** | SQLAlchemy Core engine/connection factory, SQLite compatibility, PostgreSQL URL parsing, safe pool configuration | All stores can use one injected database object; unit tests pass on SQLite |
+| **06B — Shared database foundation** | SQLAlchemy Core engine boundary, SQLite connection pragmas, PostgreSQL/psycopg URL construction, and task/audit store pilot | Database and task-store tests pass on SQLite; PostgreSQL URL construction does not enable PostgreSQL in application configuration |
 | **06C — Versioned schema** | Alembic baseline and upgrade path for all 14 tables, indexes, constraints, and foreign keys | Fresh SQLite and PostgreSQL schemas can be created from migrations; constructors no longer create schema |
 | **06D — Store migration** | Move the seven store modules to the shared connection layer in small groups | Existing behavioral tests pass; transaction boundaries are preserved |
 | **06E — PostgreSQL concurrency tests** | Real PostgreSQL CI service and multi-connection tests for queue claims, lease fencing, scheduler races, host slots, idempotency, approvals, and budgets | Tests demonstrate no double claims, duplicate schedules, or budget overrun under concurrent load |

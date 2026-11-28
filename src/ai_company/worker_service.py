@@ -199,8 +199,11 @@ class WorkerService:
         )
 
     async def close(self) -> None:
-        """Close reusable provider clients when an explicitly launched worker exits."""
-        await self.gateway.close()
+        """Close provider clients and release the task-store engine on worker shutdown."""
+        try:
+            await self.gateway.close()
+        finally:
+            self.store.close()
 
     async def _system_health_report(self, item: WorkItem) -> dict[str, Any]:
         if item.payload:
