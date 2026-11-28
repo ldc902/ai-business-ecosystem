@@ -378,7 +378,7 @@ class OwnerProviderDataShareGrantRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     task_id: str = Field(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_-]{1,63}$")
-    provider: Literal["openai", "anthropic", "google", "gemini", "google_gemini", "deepseek", "groq"]
+    provider: Literal["openai"]
     model: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
     payload_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
     max_payload_bytes: int = Field(ge=1, le=100000, strict=True)
