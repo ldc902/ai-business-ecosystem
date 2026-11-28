@@ -386,7 +386,7 @@ def test_aggregate_cache_write_usage_uses_generic_write_rate_when_ttl_breakdown_
     )
     executor.settle(held, usage)
     saved = admin.get_reservation(held.reservation_id)
-    assert saved["actual_cost_micro_usd"] == 49
+    assert saved["actual_cost_micro_usd"] == 53
     assert saved["usage"]["cache_write_30m_tokens"] is None
     assert saved["usage"]["cache_write_12h_tokens"] is None
 
@@ -406,7 +406,8 @@ def test_generic_cache_write_usage_is_charged_at_the_generic_write_rate(tmp_path
     executor.settle(held, usage)
     saved = admin.get_reservation(held.reservation_id)
     # 3 standard + 5 cached + 2 generic-write + 20 output tokens.
-    assert saved["actual_cost_micro_usd"] == 46
+    # Generic cache writes use the conservative 2.5x fallback rate.
+    assert saved["actual_cost_micro_usd"] == 49
     assert saved["usage"]["cache_write_30m_tokens"] is None
     assert saved["usage"]["cache_write_12h_tokens"] is None
 
@@ -490,3 +491,27 @@ def test_legacy_rate_cards_are_migrated_and_revoked_until_owner_rereview(tmp_pat
         ).fetchone()
     assert event["event_type"] == "rate_card_revoked_schema_upgrade"
     assert "cache_write_ttl_pricing_schema_changed" in event["details_json"]
+
+
+def test_generic_cache_write_rate_cannot_be_lower_than_ttl_specific_rates(tmp_path):
+    ledger = ProviderSpendLedger(str(tmp_path / "generic-underpriced.sqlite3"))
+    admin = ProviderSpendAdmin(ledger)
+    with pytest.raises(ValueError, match="Generic cache-write rate"):
+        admin.add_rate_card(
+            provider="openai",
+            model="unit-test-model",
+            version=1,
+            input_micro_usd_per_million=1000000,
+            cached_input_micro_usd_per_million=100000,
+            cache_write_micro_usd_per_million=1000000,
+            cache_write_30m_micro_usd_per_million=1250000,
+            cache_write_12h_micro_usd_per_million=2500000,
+            output_micro_usd_per_million=2000000,
+            pricing_source_url="https://openai.com/api/pricing/",
+            pricing_review_reference="pricing-review-2026-001",
+            pricing_reviewed_by="configured-owner",
+            valid_from=NOW - timedelta(minutes=1),
+            expires_at=NOW + timedelta(days=7),
+            created_by="configured-owner",
+            now=NOW,
+        )
