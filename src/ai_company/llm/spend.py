@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import re
 from typing import Protocol
 
+from ai_company.privacy import ProviderDataPolicyError, require_provider_safe_texts
+
 from .contracts import (
     GenerationRequest,
     GenerationResponse,
@@ -163,6 +165,13 @@ class SpendGuardedProvider:
         configured_model = self._provider.configured_model
         if request.model is not None and request.model != configured_model:
             raise ProviderError(provider_name, "model_not_allowlisted")
+
+        # Common secret/PII screening is an independent precondition; an exact owner
+        # data-sharing grant does not override this deny rule or classify arbitrary data.
+        try:
+            require_provider_safe_texts([request.system_prompt, request.user_prompt])
+        except (ProviderDataPolicyError, ValueError, TypeError):
+            raise ProviderError(provider_name, "provider_data_policy_blocked") from None
 
         reservation = self._spend_gate.reserve(
             provider_name,
