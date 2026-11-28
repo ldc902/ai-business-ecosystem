@@ -5,7 +5,7 @@
 
 ## 1. The problem is two separate capabilities
 
-A domestic-only NAPAS card can prevent the operator from paying overseas merchants that require an internationally enabled Visa/Mastercard. It does **not**, by itself, prevent an international customer from paying a Vietnamese seller.
+A domestic-only bank card (for example, a NAPAS-only card) can prevent the operator from paying overseas merchants that require an internationally enabled Visa/Mastercard. It does **not**, by itself, prevent an international customer from paying a Vietnamese seller.
 
 Keep these capabilities separate:
 
