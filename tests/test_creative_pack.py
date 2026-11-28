@@ -191,7 +191,7 @@ def test_cli_rejects_invalid_json_without_creating_output(tmp_path: Path, capsys
     assert not output_path.exists()
 
     # Inputs within the byte limit can still exceed Python's JSON parser limits.
-    brief_path.write_text("[" * 1200 + "0" + "]" * 1200, encoding="utf-8")
+    brief_path.write_text("[" * 10000 + "0" + "]" * 10000, encoding="utf-8")
     assert main([str(brief_path), "--output-dir", str(output_path)]) == 2
     assert "JSON parser limits" in capsys.readouterr().err
     assert not output_path.exists()
