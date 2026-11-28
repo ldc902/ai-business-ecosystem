@@ -39,6 +39,10 @@ There is a credible category-level demand signal:
 
 These sources describe marketplace category activity, not buyer demand for this specific service or proof that our account will win a contract. Upwork's data is marketplace-specific and Fiverr's AI videography category expanded from a relatively new base.
 
+Community reports also warn about acquisition friction: one September 2026 video freelancer self-reported 464 proposals, 67 interviews, six hires, and roughly US$1,183 in Connects over the year. This is a single anecdote, not a market-wide conversion benchmark, but it is enough to reject an unbounded paid-bidding strategy for a new seller. A separate editor discussion described low-budget competition and expectations for more complex motion graphics. Therefore, do not buy Connects, ads, or subscriptions to chase the one-week target. Prefer fixed-scope catalog discovery and only a few highly qualified opportunities if the account provides no-cost proposal capacity.
+
+Comparable service listings also show the competitive bar: public Upwork offerings include CSV cleanup with a cleaned deliverable and change report at a US$50 starter tier, and a text-PDF-to-CSV/JSON extraction service at US$350 for a much larger 100-page scope. These are substitutes/adjacent offers, not direct price comparables for recurring schema-drift setup. The differentiator to test is the recurring local schedule, source-preserving behavior, and drift-specific exit codes—not a claim that the tool replaces full data engineering or data-quality platforms.
+
 ### Our actual capability boundary
 
 - Stage 13B `short-video-pack` is a deterministic, standard-library-only brief-to-planning-pack generator. It produces hooks, script, storyboard, SRT, prompt templates, rights register, QC checklist, and manifest. It does not generate media or call an LLM.
@@ -54,6 +58,9 @@ Therefore, **do not publish an AI-generated-video offer or promise generative sc
 - Upwork, September 2026 Monthly Hiring Insights: https://www.upwork.com/research/upwork-monthly-hiring-insights-september-2026
 - Fiverr, 2026 Business Trends Index: https://www.fiverr.com/resources/guides/reports/business-trends-index-june-2026/
 - Fiverr, AI Skills in Demand 2026: https://www.fiverr.com/resources/guides/business/ai-skills-in-demand
+- Community-reported Upwork video acquisition funnel (anecdotal): https://www.reddit.com/r/UpworkOfficial/comments/1wgb7li/6_hires_from_67_interviews_in_a_year_video/
+- Public CSV cleanup service substitute: https://www.upwork.com/services/product/development-it-clean-standardized-csv-excel-or-json-data-with-a-change-report-2120956884215987805
+- Public PDF-to-structured-data adjacent service: https://www.upwork.com/services/product/development-it-structured-json-or-csv-data-extracted-from-your-pdf-documents-2123749010737514670
 
 ## 3. First-week commercial sequence
 
