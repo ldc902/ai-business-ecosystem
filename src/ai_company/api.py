@@ -329,6 +329,9 @@ class OwnerProviderRateCardRequest(BaseModel):
     version: int = Field(ge=1, le=1000000, strict=True)
     input_micro_usd_per_million: int = Field(gt=0, le=1000000000000000, strict=True)
     cached_input_micro_usd_per_million: int = Field(ge=0, le=1000000000000000, strict=True)
+    cache_write_micro_usd_per_million: int = Field(gt=0, le=1000000000000000, strict=True)
+    cache_write_30m_micro_usd_per_million: int = Field(gt=0, le=1000000000000000, strict=True)
+    cache_write_12h_micro_usd_per_million: int = Field(gt=0, le=1000000000000000, strict=True)
     output_micro_usd_per_million: int = Field(gt=0, le=1000000000000000, strict=True)
     pricing_source_url: str = Field(min_length=12, max_length=2048)
     pricing_review_reference: str = Field(min_length=8, max_length=256)
@@ -1116,6 +1119,9 @@ async def create_owner_provider_rate_card(
             version=request.version,
             input_micro_usd_per_million=request.input_micro_usd_per_million,
             cached_input_micro_usd_per_million=request.cached_input_micro_usd_per_million,
+            cache_write_micro_usd_per_million=request.cache_write_micro_usd_per_million,
+            cache_write_30m_micro_usd_per_million=request.cache_write_30m_micro_usd_per_million,
+            cache_write_12h_micro_usd_per_million=request.cache_write_12h_micro_usd_per_million,
             output_micro_usd_per_million=request.output_micro_usd_per_million,
             pricing_source_url=request.pricing_source_url,
             pricing_review_reference=request.pricing_review_reference,
@@ -1136,6 +1142,9 @@ async def create_owner_provider_rate_card(
         "version": card.version,
         "input_micro_usd_per_million": card.input_micro_usd_per_million,
         "cached_input_micro_usd_per_million": card.cached_input_micro_usd_per_million,
+        "cache_write_micro_usd_per_million": card.cache_write_micro_usd_per_million,
+        "cache_write_30m_micro_usd_per_million": card.cache_write_30m_micro_usd_per_million,
+        "cache_write_12h_micro_usd_per_million": card.cache_write_12h_micro_usd_per_million,
         "output_micro_usd_per_million": card.output_micro_usd_per_million,
         "pricing_source_url": card.pricing_source_url,
         "pricing_review_reference": card.pricing_review_reference,
