@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from ..console_io import configure_utf8_stdio
 import argparse
 import hashlib
 import json
 import sys
 from pathlib import Path
+from ..console_io import configure_utf8_stdio
 from ..console_io import configure_utf8_stdio
 
 from .settlement_report import SettlementReportError, render_settlement_markdown
