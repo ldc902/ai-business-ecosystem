@@ -99,16 +99,16 @@ def test_powershell_runner_uses_explicit_virtualenv_cli_and_preserves_exit_code(
     argument_log = tmp_path / "arguments.log"
     fake_cli = tmp_path / "fake csv-schema-guard.cmd"
     fake_cli.write_text(
-        "@echo off\\r\\n"
-        'echo %* > "%ARGUMENT_LOG%"\\r\\n'
-        "exit /b %FAKE_EXIT_CODE%\\r\\n",
+        "@echo off\r\n"
+        'echo %* > "%ARGUMENT_LOG%"\r\n'
+        "exit /b %FAKE_EXIT_CODE%\r\n",
         encoding="utf-8",
     )
 
     input_csv = tmp_path / "latest.csv"
     baseline = tmp_path / "baseline.json"
     report_dir = tmp_path / "private-reports"
-    input_csv.write_text("id,value\\n1,2\\n", encoding="utf-8")
+    input_csv.write_text("id,value\n1,2\n", encoding="utf-8")
     baseline.write_text("{}", encoding="utf-8")
 
     environment = os.environ.copy()
