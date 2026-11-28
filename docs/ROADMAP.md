@@ -439,3 +439,14 @@ The report is derived from the same deterministic validation result. It contains
 Tests cover escaping of malicious header/file-name content, absence of source cell values, truncation disclosure, invalid report shape, CLI requirements, and output collisions. The package workflow builds and installs the wheel, runs synthetic JSON and HTML smoke tests, confirms application/standalone module byte parity, and uploads a private versioned artifact after a main-branch build.
 
 This is a presentation improvement, not a new validation algorithm or evidence of buyer demand. It does not expose observed cell values or produce rejected-row files; competitor differentiation and the US$15 service-price hypothesis remain unvalidated.
+
+
+## Stage 10I — Commercial wedge review and bank/ledger pilot selection
+
+**Status:** research and offer draft prepared on branch stage-10i-commercial-wedge-review; PR/CI pending. **Decision:** pause generic CSV Quality as the main monetization experiment and prioritize a bounded Bank & Ledger Reconciliation review pilot. Rowbench and OpenRefine provide substantial free/local CSV and data-cleaning substitutes; several Upwork CSV services overlap with our feature set and advertise more complete issue/cleaned-file handoffs. By contrast, current Upwork listings show bank/ledger reconciliation demand and pairwise reconciliation services, but the available buyer request is broader than the present workbench.
+
+The existing Bank & Ledger Reconciliation Workbench 0.1.1 is the closer starting asset: two exact-schema UTF-8 CSV exports, conservative unique-reference matching, separate currency/direction control totals, human-review-only amount/date candidates, and an eight-sheet XLSX report. It does not directly accept XLSX input, fuzzy match descriptions, handle split/merged payments, perform FX/fee/reversal logic, or make accounting decisions.
+
+The proposed first pilot is one bank CSV and one ledger CSV, exact documented schemas, one period/currency, up to 1,000 data rows per file, agreed amount/date tolerances, an eight-sheet XLSX review pack and a human handoff note. A US$29 fixed price is only a hypothesis anchored to one listed Upwork pairwise reconciliation service. No listing, proposal, seller account, customer, file transfer, funded contract, revenue or payout is claimed. See docs/STAGE_10I_COMMERCIAL_WEDGE_REVIEW.md, products/bank-ledger-reconciliation/PRODUCT_LISTING.md and products/bank-ledger-reconciliation/UPWORK_PROPOSAL_DRAFT.md.
+
+**Engineering gate:** no fuzzy matching, expanded schemas or additional product features until a qualified buyer accepts a specific rule set and a funded pilot or repeated buyer evidence justifies the work. No customer financial data may be sent to model providers or public repositories; real files require seller authorization, lawful basis, secure transfer, local-only handling and agreed retention/deletion.
