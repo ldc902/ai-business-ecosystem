@@ -41,24 +41,22 @@ Do not process personal/contact lists, bank details, health data, credentials, i
 
 ## Market evidence and limits
 
-As checked on 28 November 2026, visible Upwork Project Catalog offers included:
-- A Python/pandas CSV/Excel cleanup offer with US$20, US$45 and US$90 tiers.
-- A CSV quality/cleanup offer with US$20, US$40 and US$80 tiers.
-- Other visible offers with starter pricing around US$25–US$50 and higher standard/advanced tiers.
+A closer scan on 28 November 2026 found direct competitors, not just generic spreadsheet services:
 
-These are advertised asking prices, not completed sales, transaction volume, buyer conversion, or proof that the same scope is profitable. Several competing offers promise more than this tool can do. Use them only to set an initial comparison range.
+- One Upwork service advertises a **US$35** package for one UTF-8 CSV up to 5,000 rows/20 columns, with up to three agreed rules and a readable quality report: https://www.upwork.com/services/product/development-it-a-cleaned-csv-file-with-duplicate-checks-and-a-clear-data-quality-report-2115435429815691905
+- Another offers a Python validator for up to 50,000 records/20 columns, duplicate detection using one agreed key, up to five required-field checks, record-width validation, and JSON output with affected row numbers: https://www.upwork.com/services/product/development-it-a-python-script-to-validate-csv-files-and-report-duplicate-records-2123156077911001262
+- Other visible service tiers include **US$10 / US$20 / US$35** for small exact-duplicate and missing-data cleanup, and a separate one-file validator/cleanup offer with a row-level issue report: https://www.upwork.com/services/product/admin-customer-support-a-cleaned-csv-file-with-duplicates-removed-and-a-validation-report-2117626092778573869 and https://www.upwork.com/services/product/development-it-a-cleaned-excel-or-csv-file-with-an-issue-report-2121187332067113619
+- A job asking for about 2,000 customer records additionally requires fuzzy duplicate matching across email/phone/name, phone/address standardization, and external email verification: https://www.upwork.com/freelance-jobs/apply/Data-Cleanup-Duplicate-Removal-and-Data-Validation-for-Excel-Customer-List_~022120221523052771400/
 
-A visible job asked for cleaning about 2,000 customer rows, fuzzy duplicate matching across email/phone/name, phone and address standardization, and external email verification. That job is not a capability fit: our tool cannot do fuzzy matching, normalization, or email validation. Do not bid for such a scope as though those features exist.
+These are public asking prices and offer descriptions, not verified orders, sales volume, conversion rates, or proof that the providers have completed the advertised work. Some competing services are materially more capable than this repository's current package.
 
-Sources:
-- https://www.upwork.com/services/product/development-it-clean-validated-csv-excel-data-using-python-pandas-2114942253292702929
-- https://www.upwork.com/services/product/development-it-clean-and-validated-csv-files-ready-for-excel-and-reporting-2117030093543153552
-- https://www.upwork.com/services/product/development-it-clean-and-validate-and-organize-your-excel-or-csv-data-with-python-2114743955615929990
-- https://www.upwork.com/freelance-jobs/apply/Data-Cleanup-Duplicate-Removal-and-Data-Validation-for-Excel-Customer-List_~022120221523052771400/
+**Capability comparison:** the current CSV Quality tool produces aggregate counts and can optionally remove exact duplicate rows or blank rows; it does not support duplicate detection by a user-selected key, required-field rules, row-numbered exception/change reports, XLSX files, field-specific normalization, or fuzzy matching. The Python-validator listing above is therefore a direct feature gap, not a feature match. The customer-record job above is not a fit at all.
+
+**Commercial conclusion:** local processing and non-destructive behavior are useful properties, but they are not unique in this market. The present package is a lightweight utility and a price-discovery candidate, not yet a defensible differentiated service. A stronger offer should wait until row-level review outputs and configurable validation rules are implemented and tested. Do not imply those capabilities are already available.
 
 ## Price experiment
 
-Proposed first pilot: **US$15** for one CSV up to 5,000 rows/30 columns, an aggregate quality report, and an optional agreed cleaned copy. This is a deliberate introductory hypothesis below some public entry-tier offers because the current tool lacks fuzzy matching, XLSX input, row-level transformation logs, and field-specific normalization. It is not a validated price or revenue forecast. Revisit after measuring actual delivery time and buyer feedback.
+Proposed first pilot: **US$15** for one CSV up to 5,000 rows/30 columns, an aggregate quality report, and an optional agreed cleaned copy. This is a narrow introductory hypothesis relative to the observed US$35 five-thousand-row offer, but cheaper competitors exist and some provide richer row-level output. It is not a validated price or revenue forecast. Do not publish the offer as a full validation/cleanup service until the row-level report and configurable rule gaps are addressed.
 
 ## Distribution implementation
 
