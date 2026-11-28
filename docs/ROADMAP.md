@@ -130,7 +130,7 @@ Acceptance criteria:
 - Output paths cannot overwrite the source or rules document.
 - Python 3.11/3.12 CI, standalone wheel/install, sample validation output, and parity checks pass.
 
-Commercial note: several buyer-advertised CSV validator capabilities are now supported, but fuzzy record linkage, field normalization, XLSX, and customer-specific business semantics remain out of scope. Price and buyer demand remain unvalidated; no listing, outreach, paid order, or revenue is claimed.
+Commercial note: Stage 10F supports rule-based pre-import CSV checks and value-free row-numbered issue reports. A validation-only US$15 pilot hypothesis is documented in Stage 10G; rejected-row exports, cleaning by key, fuzzy record linkage, field normalization and XLSX remain out of scope. Price and buyer demand remain unvalidated; no listing, outreach, paid order, or revenue is claimed.
 
 ## Stage 10E — CSV Quality Starter distribution and first-sale offer
 
