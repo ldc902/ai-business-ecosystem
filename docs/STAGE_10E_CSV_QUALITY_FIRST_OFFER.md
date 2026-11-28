@@ -1,7 +1,7 @@
 # Stage 10E — CSV quality distribution and first-sale experiment
 
 **Research checked:** 28 November 2026  
-**Implementation:** merged via PR #84 in commit `305c0a6ce0349cb4fea742685de54d01b3f02b96`. PR CI run `46119693556` passed 547 tests on Python 3.11 and 547 on Python 3.12; standalone build and smoke run `46119693602` passed. The post-merge private artifact upload is being verified separately.  
+**Implementation:** merged via PR #84 in commit `305c0a6ce0349cb4fea742685de54d01b3f02b96`. PR CI run `46119693556` passed 547 tests on Python 3.11 and 547 on Python 3.12; standalone build and smoke run `46119693602` passed. Main-branch CI run `46119754773` passed 547 tests on Python 3.11 and 547 on Python 3.12. Main-branch distribution run `46119754787` created artifact `csv-quality-starter-0.1.0` (artifact ID `15252884086`; created 28 November 2026 and expires 12 December 2026). The downloaded ZIP passed integrity checks; the wheel installed locally and the CLI/synthetic report checks passed.  
 **Commercial status:** no seller account, public listing, proposal, customer contact, paid order, or revenue is claimed.
 
 ## Decision
