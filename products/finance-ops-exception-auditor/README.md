@@ -1,5 +1,7 @@
 # Finance Operations Exception Auditor
 
+**Package version:** 0.2.0
+
 A local-only invoice-to-payment matching tool for bookkeepers and small operations teams. It compares two narrowly scoped CSV exports and produces either a machine-readable JSON report or a three-sheet Excel workbook for human review.
 
 ## Requirements
