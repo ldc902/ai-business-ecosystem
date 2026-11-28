@@ -27,7 +27,7 @@ _ALLOWED_BRIEF_FIELDS = {
 _ALLOWED_ASSET_FIELDS = {
     "asset_id", "description", "asset_type", "source", "owner_or_licensor",
     "license_or_provider_plan", "commercial_use_confirmed",
-    "permission_evidence_reference", "likeness_or_voice_present",
+    "permission_evidence_reference", "file_name", "likeness_or_voice_present",
     "likeness_permission_confirmed", "required_attribution_or_disclosure",
 }
 _SECRET_PATTERNS = (
@@ -156,7 +156,7 @@ def _normalize_brief(payload: dict[str, Any]) -> dict[str, Any]:
         if file_name and (
             "/" in file_name
             or "\\" in file_name
-            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.(?:png|jpe?g|webp)", file_name, re.IGNORECASE)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.(?:png|jpe?g|webp)", file_name, re.IGNORECASE)
         ):
             raise CreativePackError(
                 f"Asset {asset_id} file_name must be a simple PNG, JPEG or WebP filename without a path."
