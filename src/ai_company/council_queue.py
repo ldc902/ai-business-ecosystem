@@ -110,6 +110,7 @@ def enqueue_council_review(
         normalized,
         idempotency_key=idempotency_key,
         max_attempts=1,
+        max_outstanding=10,
     )
 
 
