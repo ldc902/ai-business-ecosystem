@@ -143,11 +143,14 @@ Do not accept a high score when the underlying evidence is weak. A weighted scor
 
 **Stage 05A — synthetic workflow assurance demonstrator:** implementation is in `src/ai_company/workflows/enquiry_workflow.py`; a local example is `examples/run_synthetic_enquiry_workflow.py`; operator boundaries and commands are in `docs/STAGE_05A_SYNTHETIC_WORKFLOW_ASSURANCE_VI.md`. It is an in-memory simulator using synthetic codes only. It tests idempotency, bounded retries, visible exception states, a human-approval gate and a simulated-only completion. It is not a live integration, durable queue, hosted service or proof of demand. No external service, provider, paid plan or customer data is used.
 
-**Independent research checkpoint — Opportunity 002:** docs/OPPORTUNITY_002_VI.md assesses one-process workflow automation assurance for Vietnamese small businesses. This is an evidence-informed candidate, not a validated business. Decision: build only a local synthetic demonstrator with scenario tests; do not start hosted SaaS, purchase subscriptions, contact prospects or change the existing seller-validation gates. Public evidence, scoring assumptions, competitor boundaries and the next low-cost experiment are documented in the report.
+**Independent research checkpoint — Opportunity 002:** `docs/OPPORTUNITY_002_VI.md` and the Da Nang-focused screen `docs/OPPORTUNITY_002_DANANG_WORKFLOW_SCREEN_VI.md` assess narrow workflow-automation hypotheses for Vietnamese small businesses. Both are desk research, not evidence of validated demand. Do not treat an industry, pain point, buyer, or pricing assumption as confirmed.
+
+**Stage 05B — enquiry handoff and follow-up specification:** `docs/STAGE_05B_ENQUIRY_QUEUE_PRODUCT_SPEC_VI.md` defines a candidate flow from enquiry intake to owner assignment, next action, due-time tracking and human-recorded outcome. It sets pseudonymous, code-only data boundaries; defines measurable workflow metrics; compares spreadsheet/inbox/CRM substitutes; and creates explicit walkthrough, alternative-solution and buying-signal gates. This stage is a specification only. It does not authorize product implementation, customer contact, integrations, paid infrastructure or changes to Issue #2. The target segment remains unselected and the pain point remains unvalidated.
 
 Suggested validation gate before a substantial build:
-- Identify one specific customer segment and one recurring, expensive problem.
-- Gather independent evidence from multiple potential buyers.
+- Identify one specific customer segment and one recurring, expensive problem through independent workflow walkthroughs.
+- Confirm that multiple operators independently describe the same failure and quantify its impact.
+- Demonstrate that existing tools cannot solve it adequately at lower total cost.
 - Obtain at least one concrete buying signal, preferably a paid pilot or a signed purchase commitment.
 - Demonstrate a credible acquisition path and positive unit economics at realistic prices.
 
