@@ -32,6 +32,12 @@ from .privacy import (
     validate_review_data_policy,
 )
 from .providers import LLMGateway
+from .llm.spend_ledger import (
+    ProviderSpendAdmin,
+    ProviderSpendError,
+    ProviderSpendLedger,
+    RateCardUnavailable,
+)
 from .storage import Store
 from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
 from .worker_service import WorkerService
@@ -54,6 +60,9 @@ review_semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
 # Privileged owner capability stays in this API module; worker handlers never receive it.
 approval_ledger = ApprovalLedger(settings.database_path)
 approval_admin = ApprovalAdmin(approval_ledger)
+# Provider spend policy is owner-managed and is never passed to agents or workers.
+provider_spend_ledger = ProviderSpendLedger(settings.database_path)
+provider_spend_admin = ProviderSpendAdmin(provider_spend_ledger)
 autonomy_controller = AutonomyController(settings.database_path)
 
 
@@ -302,6 +311,43 @@ class OwnerBudgetLimitRequest(BaseModel):
     period: Literal["daily", "monthly"]
     currency: Literal["VND"] = "VND"
     limit_minor: int = Field(ge=0, strict=True)
+
+
+class OwnerProviderRateCardRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: Literal["openai", "anthropic", "google", "gemini", "google_gemini", "deepseek", "groq"]
+    model: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+    version: int = Field(ge=1, le=1000000, strict=True)
+    input_micro_usd_per_million: int = Field(gt=0, le=1000000000000000, strict=True)
+    cached_input_micro_usd_per_million: int = Field(ge=0, le=1000000000000000, strict=True)
+    output_micro_usd_per_million: int = Field(gt=0, le=1000000000000000, strict=True)
+    pricing_source_url: str = Field(min_length=12, max_length=2048)
+    pricing_review_reference: str = Field(min_length=8, max_length=256)
+    valid_from: datetime
+    expires_at: datetime
+
+    @field_validator("valid_from", "expires_at")
+    @classmethod
+    def require_timezone_aware_rate_card_dates(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Rate-card timestamps must include a timezone offset.")
+        return value
+
+
+class OwnerProviderSpendLimitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scope_type: Literal["global", "provider", "task"]
+    scope_key: str = Field(min_length=1, max_length=128)
+    period: Literal["per_call", "per_task", "daily", "monthly"]
+    limit_micro_usd: int = Field(gt=0, le=1000000000000000, strict=True)
+
+
+class OwnerProviderReservationReleaseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_reference: str = Field(min_length=8, max_length=256)
 
 
 @app.get("/health")
@@ -1012,6 +1058,160 @@ async def list_owner_governance_events(limit: int = 100) -> list[dict[str, Any]]
     if not 1 <= limit <= 500:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 500.")
     return approval_ledger.list_events(limit=limit)
+
+
+@app.get(
+    "/v1/owner/provider-spend/rate-cards",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_provider_rate_cards(
+    limit: int = Query(default=100, ge=1, le=1000),
+) -> dict[str, Any]:
+    """List reviewed provider price records; never contacts a model provider."""
+    cards = provider_spend_admin.list_rate_cards(limit=limit)
+    return {"count": len(cards), "rate_cards": cards}
+
+
+@app.post(
+    "/v1/owner/provider-spend/rate-cards",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_provider_rate_card(
+    request: OwnerProviderRateCardRequest,
+) -> dict[str, Any]:
+    """Record an owner-reviewed, official-source pricing card; does not enable live calls."""
+    try:
+        card = provider_spend_admin.add_rate_card(
+            provider=request.provider,
+            model=request.model,
+            version=request.version,
+            input_micro_usd_per_million=request.input_micro_usd_per_million,
+            cached_input_micro_usd_per_million=request.cached_input_micro_usd_per_million,
+            output_micro_usd_per_million=request.output_micro_usd_per_million,
+            pricing_source_url=request.pricing_source_url,
+            pricing_review_reference=request.pricing_review_reference,
+            pricing_reviewed_by=settings.owner_approver_id,
+            valid_from=request.valid_from,
+            expires_at=request.expires_at,
+            created_by=settings.owner_approver_id,
+        )
+    except (ProviderSpendError, ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Provider rate card failed official-source, review, or pricing validation.",
+        ) from exc
+    return {
+        "rate_card_id": card.rate_card_id,
+        "provider": card.provider,
+        "model": card.model,
+        "version": card.version,
+        "input_micro_usd_per_million": card.input_micro_usd_per_million,
+        "cached_input_micro_usd_per_million": card.cached_input_micro_usd_per_million,
+        "output_micro_usd_per_million": card.output_micro_usd_per_million,
+        "pricing_source_url": card.pricing_source_url,
+        "pricing_review_reference": card.pricing_review_reference,
+        "pricing_reviewed_by": card.pricing_reviewed_by,
+        "pricing_reviewed_at": card.pricing_reviewed_at,
+        "valid_from": card.valid_from,
+        "expires_at": card.expires_at,
+        "created_by": card.created_by,
+        "note": "A rate card is not a spend authorization. No provider call was made.",
+    }
+
+
+@app.post(
+    "/v1/owner/provider-spend/rate-cards/{rate_card_id}/revoke",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def revoke_owner_provider_rate_card(rate_card_id: str) -> dict[str, Any]:
+    try:
+        revoked = provider_spend_admin.revoke_rate_card(
+            rate_card_id,
+            revoked_by=settings.owner_approver_id,
+        )
+    except (ProviderSpendError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail="Rate-card revocation failed validation.") from exc
+    return {"rate_card_id": rate_card_id, "revoked": revoked}
+
+
+@app.put(
+    "/v1/owner/provider-spend/limits",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def set_owner_provider_spend_limit(
+    request: OwnerProviderSpendLimitRequest,
+) -> dict[str, Any]:
+    try:
+        limit = provider_spend_admin.set_limit(
+            scope_type=request.scope_type,
+            scope_key=request.scope_key,
+            period=request.period,
+            limit_micro_usd=request.limit_micro_usd,
+            configured_by=settings.owner_approver_id,
+        )
+    except (ProviderSpendError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail="Provider spend limit failed validation.") from exc
+    return {
+        "scope_type": limit.scope_type,
+        "scope_key": limit.scope_key,
+        "period": limit.period,
+        "limit_micro_usd": limit.limit_micro_usd,
+        "updated_by": limit.updated_by,
+        "updated_at": limit.updated_at,
+        "note": "This is an application reservation limit, not a provider account billing cap.",
+    }
+
+
+@app.get(
+    "/v1/owner/provider-spend/summary",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_provider_spend_summary() -> dict[str, Any]:
+    return {
+        **provider_spend_admin.usage_summary(),
+        "currency": "USD",
+        "unit": "micro_usd",
+        "paid_provider_calls_enabled": False,
+        "note": "No provider call is enabled by these records; live integration remains fail-closed.",
+    }
+
+
+@app.get(
+    "/v1/owner/provider-spend/reservations/unresolved",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_unresolved_provider_reservations(
+    limit: int = Query(default=100, ge=1, le=1000),
+) -> dict[str, Any]:
+    reservations = provider_spend_admin.list_unresolved(limit=limit)
+    return {"count": len(reservations), "reservations": reservations}
+
+
+@app.post(
+    "/v1/owner/provider-spend/reservations/{reservation_id}/release",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def release_owner_provider_reservation(
+    reservation_id: str,
+    request: OwnerProviderReservationReleaseRequest,
+) -> dict[str, Any]:
+    try:
+        released = provider_spend_admin.release_unresolved(
+            reservation_id,
+            released_by=settings.owner_approver_id,
+            evidence_ref=request.evidence_reference,
+        )
+    except (ProviderSpendError, ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Provider reservation release failed validation or state checks.",
+        ) from exc
+    return {
+        "reservation_id": reservation_id,
+        "released": released,
+        "evidence_reference": request.evidence_reference,
+    }
 
 
 @app.post("/v1/governance/check", dependencies=[Depends(require_api_key)])
