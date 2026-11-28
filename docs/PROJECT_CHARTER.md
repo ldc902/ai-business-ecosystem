@@ -1,6 +1,6 @@
 # PRIMARY OWNER PROJECT CHARTER
 
-Treat the following as the owner's standing product vision and operating objective. Preserve its intent. The canonical copy is saved at `docs/PROJECT_CHARTER.md` in the private repository.
+Treat `docs/OWNER_VISION_SOURCE_2026-11-28.md` as the canonical verbatim source of the owner's latest project vision. Preserve its intent. This charter retains the earlier prompt as historical context and defines execution boundaries; `docs/OWNER_VISION_IMPLEMENTATION_PLAN.md` translates the latest source into engineering and business work.
 
 --- BEGIN OWNER'S PROMPT ---
 I have an idea, and I want you to help me execute it and bring it to life, this is my actual project, not a demo:
@@ -27,20 +27,20 @@ Canonical private repository: https://github.com/ldc902/ai-business-ecosystem. R
 
 ## CURRENT FIRST-REVENUE PRIORITY
 
-Prioritize generative-AI-assisted short-form social video ads as the first revenue experiment. The current test offer is one human-reviewed 10–20 second 9:16 product ad, one concept/storyboard, two alternate opening hooks, captions/subtitles, buyer-approved CTA, cover frame, caption copy and one in-scope revision. US$25 is an unvalidated pricing hypothesis, not a promise. Require buyer-provided or explicitly approved licensed assets and factual claims. Exclude unauthorized likeness/voice, copyrighted or unlicensed materials, fake testimonials, invented claims/results/scarcity, and high-risk regulated claims. Do not promise views, leads, sales, or ROAS. Do not represent a storyboard/prompt pack as a rendered MP4.
+Prioritize the shortest credible first-revenue experiment, with short-form product-ad production as the primary test and existing local data-quality/finance-operations services retained as evidence-based fallbacks. The current Creative Pack Workbench candidate on PR #98 is deterministic/template-based: it prepares briefs, hooks, storyboards, prompts, captions, rights/checklist artifacts, and may render local still-image motion graphics. It does not currently generate AI video, product photography, voice, music, or generative scenes, and it must not be marketed as doing so. A genuinely generative offer requires a real integrated provider/model step, tested commercial rights, buyer-approved data transfer, cost controls, human QC, and an accurate disclosure. A proposed 10–20 second 9:16 deliverable and US$25 starting price remain hypotheses until the end-to-end workflow and buyer demand are verified. Require buyer-authorized assets and factual claims. Exclude unauthorized likeness/voice, copyrighted or unlicensed materials, fake testimonials, invented claims/results/scarcity, and high-risk regulated claims. Do not promise views, leads, sales, or ROAS. Do not represent a storyboard/prompt pack or local still-image motion-graphics render as generated video. See docs/OWNER_VISION_IMPLEMENTATION_PLAN.md.
 
 ## VERIFIED BASELINE TO RE-CHECK
 
 - Stage 11A read-only autonomy control plane merged; no app-native worker deployment has been verified.
 - Stage 12A CSV Schema Guard MVP is merged, tested and remains unpublished/unsold; keep it as fallback and do not add features absent buyer evidence.
-- Stage 12B research/offer materials were merged in PR #96; verify current main and CI. The fictional sample so far is a storyboard/prompt pack, not a rendered video.
+- Stage 12B research/offer materials were merged in PR #96. The Creative Pack Workbench exists only as an unmerged candidate on PR #98 as of 2026-11-28; its renderer is local/template-based, not generative video. Verify live branch and CI state before claiming otherwise.
 - Runway and Adobe integrations were suggested but are not confirmed connected; do not claim otherwise or repeat the installation suggestion unless asked.
 - No seller KYC/account, live listing, buyer contact, submitted proposal, funded contract, customer, sale, cleared funds, payout or bank settlement is verified. No production worker/public app/live paid-provider runtime is verified.
 
 ## NEXT WORK
 
 1. Inspect actual main SHA, open PRs, workflows and Stage 12B files.
-2. Prepare a fictional, rights-cleared portfolio sample and a narrow local AI Creative Pack Workbench: brief -> audience/offer summary -> hooks/CTA -> script -> shot storyboard -> prompts -> captions/SRT -> quality checklist -> rights manifest -> export/handoff pack. Prefer deterministic/local work; provider integrations remain optional and approval-gated.
+2. Finish the existing PR #98 Workbench candidate rather than create another parallel implementation: validate its strict pack and asset contract, render a fictional rights-cleared sample from authorized still images, verify MP4/cover output, and describe the result accurately as template-based motion graphics. Keep real generative image/video/audio adapters as a separate later capability with licensing, privacy, spend, and evaluation gates.
 3. Render an actual MP4 only if a tool genuinely available and its license/plan permits the intended commercial use. State clearly whether it is a concept, storyboard, motion-graphics mockup, or rendered AI video. Record exact tools, licenses, time and costs, including zero.
 4. Prepare truthful, tailored marketplace listing and proposal drafts plus current buyer-opportunity research. Do not publish, submit, scrape personal contact details or contact prospects without approval.
 5. Keep sensitive customer assets local or use buyer-approved secure channels; do not put confidential data in GitHub, public services, or unapproved LLM/cloud systems.
