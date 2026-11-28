@@ -256,6 +256,9 @@ def test_rate_card_requires_provider_official_pricing_domain_and_review_referenc
         version=1,
         input_micro_usd_per_million=1000000,
         cached_input_micro_usd_per_million=0,
+        cache_write_micro_usd_per_million=1000000,
+        cache_write_30m_micro_usd_per_million=1250000,
+        cache_write_12h_micro_usd_per_million=2500000,
         output_micro_usd_per_million=1000000,
         pricing_review_reference="pricing-review-2026-001",
         pricing_reviewed_by="configured-owner",
@@ -385,3 +388,45 @@ def test_aggregate_cache_write_usage_uses_generic_write_rate_when_ttl_breakdown_
     assert saved["actual_cost_micro_usd"] == 49
     assert saved["usage"]["cache_write_30m_tokens"] is None
     assert saved["usage"]["cache_write_12h_tokens"] is None
+
+
+def test_generic_cache_write_usage_is_charged_at_the_generic_write_rate(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor)
+    usage = TokenUsage(
+        input_tokens=10,
+        output_tokens=20,
+        total_tokens=30,
+        cached_input_tokens=5,
+        cache_write_input_tokens=2,
+    )
+    executor.settle(held, usage)
+    saved = admin.get_reservation(held.reservation_id)
+    # 3 standard + 5 cached + 2 generic-write + 20 output tokens.
+    assert saved["actual_cost_micro_usd"] == 46
+    assert saved["usage"]["cache_write_30m_tokens"] is None
+    assert saved["usage"]["cache_write_12h_tokens"] is None
+
+
+def test_cache_write_ttl_breakdown_must_match_total_write_tokens():
+    with pytest.raises(ValueError, match="must sum"):
+        TokenUsage(
+            input_tokens=10,
+            output_tokens=1,
+            total_tokens=11,
+            cache_write_input_tokens=5,
+            cache_write_30m_tokens=2,
+            cache_write_12h_tokens=2,
+        )
+
+
+def test_reservation_uses_highest_cache_write_rate_for_every_input_token(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), req=request("short", "payload", 128))
+    prompt_bytes = len("short".encode()) + len("payload".encode())
+    input_ceiling = prompt_bytes + 256
+    expected = (input_ceiling * 2500000 + 128 * 2000000 + 999999) // 1000000
+    assert held.max_cost_micro_usd == expected
