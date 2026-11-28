@@ -358,6 +358,8 @@ async def runtime_status(request: Request) -> dict[str, Any]:
         ),
         "scheduler_error_count": getattr(worker_health, "scheduler_error_count", 0),
         "worker_error_count": getattr(worker_health, "worker_error_count", 0),
+        "worker_backoff_seconds": getattr(worker_health, "worker_backoff_seconds", 0.0),
+        "scheduler_backoff_seconds": getattr(worker_health, "scheduler_backoff_seconds", 0.0),
         "last_error_type": getattr(worker_health, "last_error_type", None),
     }
 
