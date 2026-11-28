@@ -149,6 +149,8 @@ class WorkerService:
             worker_error_count=0,
             last_error_type=None,
         )
+        self._worker_failures: set[int] = set()
+        self._scheduler_failed = False
         self._workers = [
             QueueWorker(
                 self.queue,
@@ -286,14 +288,41 @@ class WorkerService:
         self._emit_health("worker_poll_completed")
         return results
 
+    def _refresh_operational_health(self) -> None:
+        """Reflect current worker/scheduler failures without masking shutdown states."""
+        if self.health.state in {"starting", "stopping", "stopped"}:
+            return
+        self.health.state = (
+            "degraded"
+            if self._worker_failures or self._scheduler_failed
+            else "ready"
+        )
+
     async def _worker_loop(self, index: int, stop_event: asyncio.Event) -> None:
         worker = self._workers[index]
         while not stop_event.is_set():
             self.health.last_poll_at = _utc_now()
-            item = await worker.run_once()
+            poll_failed = False
+            try:
+                item = await worker.run_once()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                # Count infrastructure/poll failures, but never persist exception messages.
+                self.health.worker_error_count += 1
+                self.health.last_error_type = type(exc).__name__
+                self._worker_failures.add(index)
+                self._refresh_operational_health()
+                self._emit_health("worker_poll_error")
+                item = None
+                poll_failed = True
+            else:
+                self._worker_failures.discard(index)
+                self._refresh_operational_health()
+
             if item is not None and item.status == "succeeded":
                 self.health.last_task_completed_at = _utc_now()
-            if item is None:
+            if item is None or poll_failed:
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=worker.poll_interval)
                 except asyncio.TimeoutError:
@@ -304,10 +333,15 @@ class WorkerService:
             try:
                 self._scheduler_tick()
             except Exception as exc:
-                # Preserve the error class only; never log payloads or exception text.
+                # Preserve only the error class; never log exception text or task payloads.
                 self.health.scheduler_error_count += 1
                 self.health.last_error_type = type(exc).__name__
+                self._scheduler_failed = True
+                self._refresh_operational_health()
                 self._emit_health("worker_scheduler_error")
+            else:
+                self._scheduler_failed = False
+                self._refresh_operational_health()
             try:
                 await asyncio.wait_for(
                     stop_event.wait(),
