@@ -17,6 +17,8 @@ Reduce the time required to turn a buyer-approved, non-sensitive creative brief 
 
 The helper is standard-library-only. It accepts bounded UTF-8 JSON and validates a strict field contract: product, audience, campaign objective, one or two approved facts, CTA, duration (10–20 seconds), optional hook variants, avoid-claims and asset-rights metadata.
 
+It rejects duplicate JSON keys and unknown fields, escapes buyer-supplied Markdown and HTML, neutralizes spreadsheet formula-like CSV cells, refuses output-directory overwrites, and marks the entire pack as commercially blocked when any asset's rights or consent status remains unresolved. Human review remains required even when every asset is marked clear.
+
 It creates a new output directory and refuses to overwrite an existing one. The output contains:
 - Two alternate opening hooks.
 - An approved-facts script draft.
