@@ -430,6 +430,8 @@ def _write_minimal_pack_for_renderer(tmp_path: Path) -> Path:
         ("cta", ["not", "text"], "cta"),
         ("product_facts", "a single string", "product_facts"),
         ("product_facts", [None], "product_facts"),
+        ("product_name", "unsafe\\nname", "product_name"),
+        ("product_facts", ["unsafe\\nfact"], "product_facts"),
     ],
 )
 def test_pack_loader_rejects_malformed_renderer_fields(
