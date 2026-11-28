@@ -39,7 +39,7 @@ def test_renders_labelled_mp4_motion_graphics_mockup(tmp_path: Path) -> None:
     )
 
     assert result["status"] == "rendered_procedural_motion_graphics_mockup"
-    assert result["classification"] == "motion_graphics_mockup_not_ai_generated_footage"
+    assert result["classification"] == "procedural_motion_graphics_mockup_not_ai_generated_footage"
     assert result["ai_generated_footage"] is False
     assert result["external_provider_calls"] is False
     assert result["external_cost"] == 0
