@@ -180,8 +180,8 @@ def load_validation_rules(path: str | Path) -> dict[str, Any]:
     required_values = string_list(payload.get("required_values", []), "required_values")
 
     raw_duplicate_keys = payload.get("duplicate_keys", [])
-    if not isinstance(raw_duplicate_keys, list) or len(raw_duplicate_keys) > 50:
-        raise CsvQualityError("duplicate_keys must contain no more than 50 key groups.")
+    if not isinstance(raw_duplicate_keys, list) or len(raw_duplicate_keys) > 10:
+        raise CsvQualityError("duplicate_keys must contain no more than 10 key groups.")
     duplicate_keys: list[list[str]] = []
     for group in raw_duplicate_keys:
         columns = string_list(group, "duplicate key group", maximum=10)
@@ -257,6 +257,7 @@ def load_validation_rules(path: str | Path) -> dict[str, Any]:
             "column": column,
             "values": normalized_values,
             "case_sensitive": case_sensitive,
+            "comparable_values": frozenset(comparable),
         })
 
     return {
@@ -422,10 +423,8 @@ def validate_csv_rules(
                     value = cell(column)
                     if not value:
                         continue
-                    allowed = rule["values"]
                     candidate = value if rule["case_sensitive"] else value.casefold()
-                    comparable = allowed if rule["case_sensitive"] else [item.casefold() for item in allowed]
-                    if candidate not in comparable:
+                    if candidate not in rule["comparable_values"]:
                         add_issue(
                             row_number,
                             "value_not_allowed",
