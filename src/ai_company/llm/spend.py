@@ -160,6 +160,18 @@ class SpendGuardedProvider:
             idempotency_key
         ):
             raise ValueError("idempotency_key must be 1-128 safe ASCII characters")
+        if not isinstance(request, GenerationRequest):
+            raise TypeError("request must be a GenerationRequest")
+
+        # Snapshot even validated dataclass subclasses. A subclass can override
+        # attribute access, so repeatedly reading its fields could make the privacy
+        # scan, spend reservation, consent hash, and outbound request disagree.
+        request = GenerationRequest(
+            system_prompt=request.system_prompt,
+            user_prompt=request.user_prompt,
+            max_output_tokens=request.max_output_tokens,
+            model=request.model,
+        )
 
         provider_name = self._provider.provider_name
         configured_model = self._provider.configured_model
