@@ -95,7 +95,7 @@ No engineering work on fuzzy matching or expanded schemas is authorized by this 
 
 ## 7. Unit economics: measure before setting a tariff
 
-The time-log / price-test template is included in `docs/templates/bank_ledger_pilot_metrics.csv`. Calculate using real platform charges and realized exchange rates at the time of a completed transaction, not generic fee assumptions.
+The discovery and operating-time template is `docs/templates/bank_ledger_pilot_metrics.csv`; the fee, delivery-cost, and settlement template is `docs/templates/bank_ledger_delivery_costs.csv`. Calculate using real platform charges and realized exchange rates at the time of a completed transaction, not generic fee assumptions.
 
 For gross contract value \(P\) USD, actual percentage platform fee \(f\), fixed platform/withdrawal charges \(F\) USD, direct delivery costs \(C\) USD, delivery hours \(h\), actual realized VND-per-USD exchange rate \(r\), and bank-side VND charges \(B\):
 
