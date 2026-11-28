@@ -77,7 +77,7 @@ Acceptance criteria:
 
 ## Stage 09G — Bounded worker and scheduler recovery backoff
 
-**Status:** implementation prepared on branch `stage-09g-bounded-recovery-backoff`; pending pull-request CI. Adds deterministic exponential backoff for repeated worker-poll and scheduler-tick infrastructure failures. Each loop starts at its configured interval, doubles after consecutive failures, and caps at 60 seconds; a successful poll/tick resets its own streak. The authenticated runtime status and owner console expose current backoff durations. Task-level queue retry policy, provider billing safeguards, cancellation, and readiness recovery semantics remain unchanged.
+**Status: merged via PR #79 in commit `12aee6131edb7f824ca217cd71bb75d0d9b4f9d4`.** PR checks passed on Python 3.11 (526 tests), Python 3.12 (526 tests), and Cloudflare Pages; post-merge `main` CI run `46107758525` is tracked separately. Adds deterministic exponential backoff for repeated worker-poll and scheduler-tick infrastructure failures. Each loop starts at its configured interval, doubles after consecutive failures, and caps at 60 seconds; a successful poll/tick resets its own streak. The authenticated runtime status and owner console expose current backoff durations. Task-level queue retry policy, provider billing safeguards, cancellation, and readiness recovery semantics remain unchanged.
 
 Acceptance criteria:
 - Repeated worker and scheduler failures increase delays exponentially without exceeding 60 seconds.
