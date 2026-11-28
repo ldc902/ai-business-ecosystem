@@ -99,6 +99,12 @@ Acceptance criteria:
 - The runtime stops when its configured task-call or budget cap is reached.
 - Research claims can be audited back to sources.
 
+### Stage 06 — Shared persistence and scale readiness
+
+Stage 06A documents the seven SQLite persistence modules, all 14 current tables, foreign-key relationships, and the concurrency invariants that must survive a PostgreSQL migration. It recommends a shared SQLAlchemy Core connection layer and Alembic-managed schema versions while retaining SQLite for local development. This is an architecture/readiness step only; it does not add PostgreSQL dependencies, provision a database, or change runtime behavior. See `docs/STAGE_06A_POSTGRESQL_MIGRATION_READINESS_VI.md`.
+
+Planned sequence: 06B shared database layer; 06C versioned schema; 06D store-by-store migration; 06E real PostgreSQL concurrency tests; 06F offline import/reconciliation/rollback tooling; 06G cost, security, backup, and cutover review. Keep one SQLite-backed instance until these gates pass. No horizontal scaling or paid database deployment is authorized by the design document.
+
 ## Phase 4 — Governed tool execution
 
 Stage 04F is merged into `main` via PR #20, commit `87ca05b8c0df86c42b895e8ae13777ba43b5ea34`; post-merge CI passed on Python 3.11 and 3.12. It adds separate bearer-key authentication for owner-only approval grant, revocation, VND budget-limit, and audit endpoints. `OWNER_ADMIN_API_KEY` is optional, must be 32+ characters when configured, and is separate from `APP_API_KEY`; `OWNER_APPROVER_ID` is server-configured so clients cannot impersonate the actor. The endpoints fail closed while the key is unset, require HTTPS for non-loopback connections, and never execute the approved action. Do not inject the owner key into worker processes. The control plane is not configured or deployed; no approval, spend limit, or external action is active.
