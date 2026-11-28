@@ -50,3 +50,8 @@ The service must remain at one replica while SQLite is authoritative. Before sep
 ## Safety and commercial boundary
 
 The embedded worker's registry is limited to the existing council-review, fixed public-source fetch, and internal health-report task types. Public-source fetches are read-only and exact-URL/host allowlisted. Demo mode prevents provider calls. The console cannot publish, message customers, spend money, access banking, or perform legal/account actions. This runtime is an orchestration prototype, not an autonomous company or proof of customer demand.
+## Platform references
+
+- [Railway Infrastructure as Code reference](https://docs.railway.com/infrastructure-as-code/reference) documents the `volume(name, config)` resource, `volumeMounts`, and that a volume attaches to one service.
+- [Railway regions](https://docs.railway.com/deployments/regions) identifies `asia-southeast1-eqsg3a` as the Singapore deployment region and states that an attached volume follows its service region.
+- [Railway volume backups](https://docs.railway.com/volumes/backups) documents configurable daily, weekly, and monthly backup schedules.
