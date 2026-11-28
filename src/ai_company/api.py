@@ -741,6 +741,18 @@ async def list_owner_autonomy_cycles(
     return {"count": len(cycles), "cycles": cycles}
 
 
+@app.get(
+    "/v1/owner/autonomy/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_autonomy_control_events(
+    limit: int = Query(default=50, ge=1, le=100),
+) -> dict[str, Any]:
+    """Return append-only pause/resume control history."""
+    events = autonomy_controller.list_control_events(limit=limit)
+    return {"count": len(events), "events": events}
+
+
 @app.post(
     "/v1/owner/autonomy/pause",
     dependencies=[Depends(require_owner_admin)],
