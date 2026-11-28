@@ -1,0 +1,21 @@
+{
+  "product_name": "Sunbeam Cold Brew",
+  "audience": "People who enjoy a chilled coffee break",
+  "campaign_goal": "Introduce the fictional bottled cold-brew product",
+  "product_facts": [
+    "Bottled cold-brew coffee",
+    "250 ml bottle"
+  ],
+  "call_to_action": "Find your coffee break",
+  "duration_seconds": 15,
+  "brand_voice": "Calm, tactile, modern and friendly",
+  "avoid_claims": [
+    "Do not claim health or energy benefits",
+    "Do not claim origin, ingredients or performance not supplied in the approved brief"
+  ],
+  "hook_options": [
+    "Coffee break, meet your chill.",
+    "A little pause. A pour of cold brew."
+  ],
+  "assets": []
+}
