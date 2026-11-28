@@ -147,7 +147,7 @@ def _draw_frame(
     brand = str(brief["brand_name"])
     cta = str(brief["cta"])
     facts = brief["product_facts"]
-    fact_line = "  •  ".join(str(value) for value in facts[:2])
+    fact_line = "  /  ".join(str(value) for value in facts[:2])
 
     palettes = [
         ((22, 37, 36), (46, 83, 70)),
@@ -191,9 +191,9 @@ def _draw_frame(
         draw.text(((width - text_width) / 2, y), text, font=selected_font, fill=fill)
 
     badge = (
-        "LOCAL ASSET EDIT  •  HUMAN REVIEW REQUIRED"
+        "LOCAL ASSET EDIT / HUMAN REVIEW REQUIRED"
         if image_assets
-        else "FICTIONAL CONCEPT  •  MOTION-GRAPHICS MOCKUP"
+        else "FICTIONAL CONCEPT / MOTION-GRAPHICS MOCKUP"
     )
     badge_font = small
     badge_box = draw.textbbox((0, 0), badge, font=badge_font)
