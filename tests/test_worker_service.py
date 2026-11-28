@@ -538,3 +538,42 @@ def test_recovery_backoff_doubles_and_is_capped():
 def test_recovery_backoff_rejects_invalid_inputs(base_interval, failure_count):
     with pytest.raises(ValueError):
         _recovery_backoff_seconds(base_interval, failure_count)
+
+
+def test_worker_loop_increases_backoff_for_consecutive_poll_failures():
+    class FlakyWorker:
+        poll_interval = 0.01
+
+        def __init__(self):
+            self.calls = 0
+            self.recovered = asyncio.Event()
+
+        async def run_once(self):
+            self.calls += 1
+            if self.calls <= 3:
+                raise OSError("private database details")
+            self.recovered.set()
+            return None
+
+    service = _worker_service_shell()
+    worker = FlakyWorker()
+    service._workers = [worker]
+    delays = []
+    service._emit_health = lambda _event: delays.append(
+        service.health.worker_backoff_seconds
+    )
+
+    async def scenario():
+        stop = asyncio.Event()
+        task = asyncio.create_task(service._worker_loop(0, stop))
+        try:
+            await asyncio.wait_for(worker.recovered.wait(), timeout=1)
+            assert service.health.worker_backoff_seconds == 0.0
+        finally:
+            stop.set()
+            await asyncio.wait_for(task, timeout=1)
+
+    asyncio.run(scenario())
+    assert delays == pytest.approx([0.01, 0.02, 0.04])
+    assert service.health.worker_error_count == 3
+    assert service.health.state == "ready"
