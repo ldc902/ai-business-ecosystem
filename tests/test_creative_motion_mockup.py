@@ -50,7 +50,7 @@ def test_renders_labelled_mp4_motion_graphics_mockup(tmp_path: Path) -> None:
     assert video_path.read_bytes()[4:8] == b"ftyp"
     cover_path = Path(result["cover_frame_path"])
     assert cover_path.is_file()
-    assert cover_path.read_bytes().startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+    assert cover_path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_renderer_refuses_to_overwrite_existing_video(tmp_path: Path) -> None:
