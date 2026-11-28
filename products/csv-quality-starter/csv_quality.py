@@ -677,7 +677,7 @@ def main(argv: list[str] | None = None) -> int:
             if path
         ]
         if len(requested_outputs) != len(set(requested_outputs)):
-            raise CsvQualityError("Cleaned output and JSON report paths must be different.")
+            raise CsvQualityError("Cleaned output and JSON report must use different paths.")
         protected_inputs = [input_path]
         if args.rules_file:
             protected_inputs.append(args.rules_file.expanduser().resolve())
