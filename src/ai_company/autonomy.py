@@ -150,6 +150,18 @@ class AutonomyController:
 
                 CREATE INDEX IF NOT EXISTS autonomy_cycles_recent_idx
                     ON autonomy_cycles(completed_at DESC, cycle_id);
+
+                CREATE TABLE IF NOT EXISTS autonomy_control_events (
+                    event_id TEXT PRIMARY KEY,
+                    event_type TEXT NOT NULL CHECK (event_type IN ('paused', 'resumed')),
+                    actor TEXT NOT NULL,
+                    reason TEXT,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS autonomy_control_events_recent_idx
+                    ON autonomy_control_events(created_at DESC, event_id);
+
                 """
             )
             now = _timestamp()
@@ -186,6 +198,10 @@ class AutonomyController:
                 """,
                 (reason, approved_actor, now, now),
             )
+            conn.execute(
+                "INSERT INTO autonomy_control_events(event_id, event_type, actor, reason, created_at) VALUES (?, 'paused', ?, ?, ?)",
+                (str(uuid.uuid4()), approved_actor, reason, now),
+            )
             row = self._control_row(conn)
             conn.commit()
         return self._control_payload(row)
@@ -203,6 +219,10 @@ class AutonomyController:
                 """,
                 (approved_actor, now),
             )
+            conn.execute(
+                "INSERT INTO autonomy_control_events(event_id, event_type, actor, reason, created_at) VALUES (?, 'resumed', ?, NULL, ?)",
+                (str(uuid.uuid4()), approved_actor, now),
+            )
             row = self._control_row(conn)
             conn.commit()
         return self._control_payload(row)
@@ -218,6 +238,21 @@ class AutonomyController:
             "paused_at": row["paused_at"],
             "updated_at": row["updated_at"],
         }
+
+    def list_control_events(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise AutonomyError("limit must be between 1 and 100.")
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                """
+                SELECT event_id, event_type, actor, reason, created_at
+                FROM autonomy_control_events
+                ORDER BY created_at DESC, event_id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def status(self) -> dict[str, Any]:
         with closing(self._connect()) as conn:
