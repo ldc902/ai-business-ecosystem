@@ -76,6 +76,13 @@ def test_explicit_hook_options_are_preserved() -> None:
     assert "Meet your new bottle." in files["hooks.md"]
 
 
+def test_caption_text_is_escaped_as_literal_not_srt_markup() -> None:
+    brief = {**SAMPLE_BRIEF, "call_to_action": "<b>Explore</b> & enjoy"}
+    captions = build_pack(brief)["captions.srt"]
+    assert "<b>Explore</b>" not in captions
+    assert "&lt;b&gt;Explore&lt;/b&gt; &amp; enjoy" in captions
+
+
 @pytest.mark.parametrize("duration", [True, False, 9, 21, 15.0, "15"])
 def test_rejects_invalid_duration(duration: object) -> None:
     with pytest.raises(CreativePackError, match="integer from 10 to 20"):

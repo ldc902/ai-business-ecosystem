@@ -235,6 +235,11 @@ def _srt_time(seconds: int) -> str:
     return f"00:00:{seconds:02d},000"
 
 
+def _srt_text(value: str) -> str:
+    """Keep buyer-supplied caption text literal rather than treating it as SRT markup."""
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def _split_middle(total: int) -> tuple[int, int]:
     first = total // 2
     return first, total - first
@@ -336,7 +341,7 @@ def build_pack(brief: dict[str, Any]) -> dict[str, str]:
         (4, scene_three_end, duration, brief["call_to_action"]),
     ]
     srt = "\n\n".join(
-        f"{index}\n{_srt_time(start)} --> {_srt_time(end)}\n{text_value}"
+        f"{index}\n{_srt_time(start)} --> {_srt_time(end)}\n{_srt_text(text_value)}"
         for index, start, end, text_value in srt_rows if end > start and text_value
     ) + "\n"
     prompt_lines = [

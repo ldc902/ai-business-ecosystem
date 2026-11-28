@@ -16,7 +16,7 @@ The output directory must not already exist. The command creates:
 - `hooks.md` — two alternate opening hooks.
 - `script.md` — narration/copy using only the supplied facts and CTA.
 - `storyboard.csv` — four timed scenes.
-- `captions.srt` — timed captions.
+- `captions.srt` — timed captions; buyer-supplied angle brackets and ampersands are escaped so copy is treated as literal text rather than SRT formatting markup.
 - `scene_prompts.md` — prompt templates for a separately licensed generation tool.
 - `rights_register.csv` — asset source/license/consent status.
 - `quality_checklist.md` — human approval, rights and export gates.
