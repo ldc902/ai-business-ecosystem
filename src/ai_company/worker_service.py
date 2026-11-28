@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .console_io import configure_utf8_stdio
 import argparse
 import asyncio
 import json
@@ -597,6 +598,7 @@ async def _run_service(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    configure_utf8_stdio()
     parser = _build_parser()
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
