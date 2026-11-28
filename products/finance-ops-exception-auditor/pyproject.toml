@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "finance-ops-exception-auditor"
+version = "0.1.0"
+description = "Local review-only invoice and payment export exception auditor"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary - pilot candidate" }
+
+[project.scripts]
+finance-ops-audit = "finance_ops_audit:main"
+
+[tool.setuptools]
+py-modules = ["finance_ops_audit"]
