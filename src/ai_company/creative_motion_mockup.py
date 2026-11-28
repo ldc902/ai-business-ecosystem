@@ -57,7 +57,7 @@ def _validate_pack_brief(brief: dict[str, Any]) -> dict[str, Any]:
             not isinstance(fact, str)
             or not fact.strip()
             or len(fact) > MAX_PACK_TEXT_CHARS
-            or any(character in fact for character in ("\\r", "\\n", "\\x00"))
+            or any(character in fact for character in ("\r", "\n", "\x00"))
             for fact in facts
         )
     ):
