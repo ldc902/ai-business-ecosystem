@@ -1,6 +1,6 @@
 # Stage 09E — Worker heartbeat and scheduler observability
 
-**Status:** implementation candidate on branch `stage-09e-worker-observability`.
+**Status:** merged through PR #77 as commit `44b2ed071115446cf3179b144966bc65d52f6774`. PR checks passed on Python 3.11 and 3.12 (509 tests per version) plus Cloudflare Pages; post-merge checks are tracked separately.
 
 ## Objective
 
