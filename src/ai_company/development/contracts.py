@@ -30,6 +30,10 @@ _CONTROL_PLANE_FILES = {
     "src/ai_company/worker.py",
     "src/ai_company/worker_service.py",
 }
+_PROTECTED_PREFIXES = (
+    "src/ai_company/llm/",
+    "src/ai_company/development/",
+)
 _PROTECTED_TEST_FILES = {
     "tests/test_api_security.py",
     "tests/test_approvals.py",
@@ -64,7 +68,11 @@ def _safe_relative_path(path: str) -> str:
     if lower_parts[-1].startswith("requirements") and lower_parts[-1].endswith(".txt"):
         raise DevelopmentContractError("Dependency manifests are owner-managed.")
     normalized = "/".join(lower_parts)
-    if normalized in _CONTROL_PLANE_FILES or normalized in _PROTECTED_TEST_FILES:
+    if (
+        normalized in _CONTROL_PLANE_FILES
+        or normalized in _PROTECTED_TEST_FILES
+        or any(normalized.startswith(prefix) for prefix in _PROTECTED_PREFIXES)
+    ):
         raise DevelopmentContractError("This security/control-plane file requires owner review.")
     return path
 
