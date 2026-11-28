@@ -19,7 +19,7 @@ from .claim_ledger import ClaimLedger
 from .claim_review import ClaimReviewError, ClaimReviewLedger
 from .evidence_context import EvidenceContextError
 from .approvals import ApprovalAdmin, ApprovalError, ApprovalLedger, request_fingerprint
-from .config import get_settings
+from .config import get_settings, validate_live_mode_readiness
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
 from .research_report import render_research_report
 from .privacy import (
@@ -61,6 +61,7 @@ async def lifespan(application: FastAPI):
     application.state.embedded_worker_task = None
 
     try:
+        validate_live_mode_readiness(settings)
         if settings.embedded_worker_enabled:
             # Keep API and queue worker in one process while SQLite is the shared store.
             # The worker starts only after an explicit operator opt-in.
@@ -290,6 +291,7 @@ async def runtime_status(request: Request) -> dict[str, Any]:
     return {
         "environment": settings.app_env,
         "demo_mode": settings.demo_mode,
+        "live_mode_readiness": validate_live_mode_readiness(settings),
         "embedded_worker": {
             "enabled": settings.embedded_worker_enabled,
             "state": worker_state,
