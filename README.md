@@ -79,3 +79,6 @@ The initial opportunity research, direct-competitor comparison, and privacy/lega
 
 
 **Commercial priority update — Stage 10I:** pause generic CSV Quality as the main sales experiment while retaining it as a portfolio asset. The next bounded commercial test is a local Bank & Ledger CSV Reconciliation Review Pack. See `docs/STAGE_10I_COMMERCIAL_WEDGE_REVIEW.md` and the unsent offer/proposal drafts under `products/bank-ledger-reconciliation/`. This is a research prioritization decision, not proof of demand or a claim of revenue.
+
+
+**Commercial validation checkpoint — Stage 10J:** the bank/ledger pilot is provisional. Free local substitutes overlap with the current workbench, so further matching features are paused pending qualified buyer evidence. The buyer-discovery guide, anonymized tracking template and substitute analysis are in `docs/STAGE_10J_BUYER_VALIDATION_KIT.md` and `docs/BANK_LEDGER_BUYER_DISCOVERY_GUIDE.md`. A synthetic sample pack is prepared separately; it is not a customer result.
