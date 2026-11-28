@@ -29,7 +29,7 @@ from .privacy import (
 )
 from .providers import LLMGateway
 from .storage import Store
-from .work_queue import IdempotencyConflict, WorkQueue
+from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
 
 logger = logging.getLogger(__name__)
 
@@ -482,6 +482,12 @@ async def enqueue_council_job(
                 "message": "Review data is not eligible for local persistence or provider sharing.",
                 "finding_categories": list(exc.categories),
             },
+        ) from None
+    except QueueCapacityExceeded:
+        raise HTTPException(
+            status_code=429,
+            detail="The outstanding council-job limit has been reached. Retry after a job completes.",
+            headers={"Retry-After": "30"},
         ) from None
     except IdempotencyConflict:
         raise HTTPException(
