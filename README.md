@@ -7,6 +7,7 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 - Local-only `csv-schema-guard` CLI for comparing recurring CSV exports against a saved schema baseline; see `products/csv-schema-guard/`.
 - Evidence-adjusted cross-sector opportunity catalog; see `docs/STAGE_08A_CROSS_SECTOR_OPPORTUNITY_REVIEW.md`.
 - Local-only `finance-ops-audit` CLI for invoice/payment export exception review; see `products/finance-ops-exception-auditor/`.
+- Private distribution workflow builds an installable Finance Ops wheel and source ZIP; see `docs/STAGE_08C_FINANCE_OPS_PRIVATE_DISTRIBUTION.md`.
 - Private build workflow produces a standalone wheel and source ZIP for CSV Schema Guard after product changes merge to `main`; see `docs/STAGE_07E_CSV_SCHEMA_GUARD_DISTRIBUTION.md`.
 - Five council roles: Primary Research, Secondary Research, Business Strategy, Red-Team Critic, and Executive Director.
 - Configurable OpenAI, DeepSeek, and Groq API routing.
