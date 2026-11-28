@@ -73,7 +73,7 @@ The private repository has not been sent to any external provider. The adapter a
 
 ## Validation state
 
-The branch contains fake-client, development-orchestration, spend-ledger, data-sharing and owner-route regression tests. These tests have not been executed against the complete branch in this environment. No claim is made that they have passed on GitHub Actions or the full repository. A separate earlier scratch prototype passed 40 tests, but it predates the latest official-pricing and exact-data-sharing changes and is not evidence for this branch.
+The branch currently contains 129 test functions across ten focused files covering the OpenAI adapter, development factory/preview/orchestration, task contracts, spend ledger and owner APIs, exact-payload data sharing, and provider-data privacy. This is a source inventory, not a test result: these tests have not been executed against the complete branch in this environment. No claim is made that they have passed on GitHub Actions or the full repository.
 
 The repository's latest recorded Actions runs failed before runner steps were assigned. This implementation is staged on a standalone branch that has no PR, so its commits do not trigger the repository's current PR workflows. Do not open a PR or claim CI acceptance until executable GitHub Actions capacity is available.
 
