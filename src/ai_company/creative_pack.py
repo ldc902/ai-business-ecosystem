@@ -152,8 +152,18 @@ def _normalize_brief(payload: dict[str, Any]) -> dict[str, Any]:
                 f"Asset '{asset_id}' includes a person or voice without confirmed permission; "
                 "exclude it or verify permission first."
             )
+        file_name = _text(raw.get("file_name", ""), f"assets[{index}].file_name", optional=True)
+        if file_name and (
+            "/" in file_name
+            or "\\" in file_name
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.(?:png|jpe?g|webp)", file_name, re.IGNORECASE)
+        ):
+            raise CreativePackError(
+                f"Asset {asset_id} file_name must be a simple PNG, JPEG or WebP filename without a path."
+            )
         assets.append({
             "asset_id": asset_id,
+            "file_name": file_name,
             "description": _text(raw.get("description"), f"assets[{index}].description"),
             "asset_type": _text(raw.get("asset_type", "visual"), f"assets[{index}].asset_type"),
             "source": _text(raw.get("source", "not stated"), f"assets[{index}].source"),
@@ -285,6 +295,7 @@ def build_pack(brief_path: str | Path, output_dir: str | Path) -> dict[str, Any]
     if not brief["assets"]:
         rights_rows.append({
             "asset_id": "no-media-provided",
+            "asset_file_name": "",
             "project_id": brief["project_id"],
             "asset_description": "No media supplied; creative directions and prompt drafts only.",
             "source": "none",
@@ -297,6 +308,7 @@ def build_pack(brief_path: str | Path, output_dir: str | Path) -> dict[str, Any]
     for asset in brief["assets"]:
         rights_rows.append({
             "asset_id": asset["asset_id"],
+            "asset_file_name": asset["file_name"],
             "project_id": brief["project_id"],
             "asset_description": asset["description"],
             "source": asset["source"],
@@ -448,7 +460,7 @@ This local Workbench generated structured creative text only. It made no externa
         _write_csv(
             destination / "rights_manifest.csv",
             rights_rows,
-            ["asset_id", "project_id", "asset_description", "source", "license_or_provider_plan",
+            ["asset_id", "asset_file_name", "project_id", "asset_description", "source", "license_or_provider_plan",
              "commercial_use_status", "permission_evidence_reference", "likeness_or_voice", "decision"],
         )
     except (OSError, UnicodeError):
