@@ -119,7 +119,7 @@ Acceptance criteria:
 
 ## Stage 10C — Conservative bank and ledger CSV reconciliation
 
-**Status:** implementation candidate on branch `stage-10c-bank-ledger-reconciliation`; pending CI and merge. Adds a separate local-only `bank-ledger-reconcile` module/package for bank statement and ledger CSV exports. It accepts only unique one-to-one exact-reference matches that also satisfy currency, debit/credit direction, amount tolerance, and date-window constraints. Amount/date-only matches remain review candidates, never auto-accepted. The workbook includes Summary, Control Totals, Matched, Review Candidates, Exceptions, Unmatched Ledger, Unmatched Bank, and Limitations. Raw IDs and references are omitted from reports.
+**Status: merged via PR #82 in commit `1ba1e6fddd648553763bc675faf1ec237f8f364d`.** Post-merge run `46110951046` passed on Python 3.11 (544 tests), Python 3.12 (544 tests), and Cloudflare Pages; the standalone wheel/XLSX smoke test and private artifact upload passed in run `46110950979`. Adds a separate local-only `bank-ledger-reconcile` module/package for bank statement and ledger CSV exports. It accepts only unique one-to-one exact-reference matches that also satisfy currency, debit/credit direction, amount tolerance, and date-window constraints. Amount/date-only matches remain review candidates, never auto-accepted. The workbook includes Summary, Control Totals, Matched, Review Candidates, Exceptions, Unmatched Ledger, Unmatched Bank, and Limitations. Raw IDs and references are omitted from reports.
 
 Acceptance criteria:
 - Exact unique reference matching, explicit amount tolerance and date window.
