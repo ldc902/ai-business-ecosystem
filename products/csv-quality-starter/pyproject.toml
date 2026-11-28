@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "csv-quality-starter"
-version = "0.2.0"
-description = "Local CSV quality audit and opt-in safe cleanup"
+version = "0.3.0"
+description = "Local CSV quality audit, configurable validation, and offline HTML reports"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Proprietary - pilot candidate" }

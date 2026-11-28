@@ -425,3 +425,17 @@ The organization should optimize for verified customer value and sustainable con
 
 
 **Stage 08B — Finance operations exception auditor:** `src/ai_company/finance_ops_audit.py` and `products/finance-ops-exception-auditor/` provide a local-only invoice-to-payment review CLI with Decimal arithmetic, exact CSV schemas, duplicate/reference/supplier/currency checks, partial/overpayment and overdue-balance flags, and reports that omit raw invoice/payment/supplier identifiers. No bank connection, accounting write, payment approval, or money movement is implemented. See `docs/STAGE_08B_FINANCE_OPS_EXCEPTION_AUDITOR.md`. This is a product hypothesis; no real customer data or revenue is claimed.
+
+
+## Stage 10H — Human-readable offline HTML validation report
+
+**Status:** implementation prepared on branch stage-10h-html-validation-report; PR and CI are pending.  
+**Package:** CSV Quality Starter 0.3.0; ecosystem starter 0.3.4.
+
+Adds the --html-report option as an optional companion to the existing row-numbered JSON validation output. The single-file HTML report presents pass/findings status, records checked, blank records skipped, total issue count, counts by stable rule code, row-numbered details, affected columns, generic messages, duplicate first-occurrence record references, and an explicit warning when issue details are truncated.
+
+The report is derived from the same deterministic validation result. It contains no source cell values, full source rows, duplicate-key values, or configured allowed-value values. Untrusted filenames, header names, rule codes, and messages are HTML-escaped. The file has static inline CSS and a restrictive Content Security Policy; it includes no JavaScript, external resources, network requests, or browser persistence. The HTML file is written exclusively and is subject to the same path-collision checks as every other output. It requires --rules-file; existing JSON formats and exit codes are unchanged.
+
+Tests cover escaping of malicious header/file-name content, absence of source cell values, truncation disclosure, invalid report shape, CLI requirements, and output collisions. The package workflow builds and installs the wheel, runs synthetic JSON and HTML smoke tests, confirms application/standalone module byte parity, and uploads a private versioned artifact after a main-branch build.
+
+This is a presentation improvement, not a new validation algorithm or evidence of buyer demand. It does not expose observed cell values or produce rejected-row files; competitor differentiation and the US$15 service-price hypothesis remain unvalidated.

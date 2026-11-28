@@ -1,7 +1,7 @@
 # Stage 10G — Validation-only CSV pilot operations playbook
 
 **Status:** operational documents prepared on branch `stage-10g-validation-only-pilot-ops`; PR/CI pending.  
-**Product:** CSV Quality Starter 0.2.0.  
+**Product:** CSV Quality Starter 0.3.0.  
 **Commercial status:** no account, listing, buyer contact, proposal submission, contract, customer file, paid order, or revenue is claimed.
 
 ## The offer
@@ -13,6 +13,7 @@ One local validation run for one UTF-8 or UTF-8-BOM CSV export:
 - Up to five agreed rule declarations across required values, duplicate-key groups, numeric ranges, and allowed-value sets. Required headers may be included in the rule configuration.
 - One aggregate quality summary.
 - One JSON issue report with logical CSV record numbers, affected column names, stable rule codes, and generic messages.
+- One static HTML report with the same validation summary and a readable, escaped issue table.
 - One short written interpretation of counts and limitations.
 - One correction/re-run if the output does not match the rules agreed before processing.
 
@@ -87,6 +88,7 @@ The seller records the final rules in the intake template before processing. Do 
 csv-quality input.csv \
   --rules-file rules.json \
   --issues-json validation-issues.json \
+  --html-report validation-report.html \
   --json-report quality-summary.json
 ```
 
@@ -102,7 +104,8 @@ Exit code `0` means no configured findings, `1` means findings were reported, an
 
 - The CLI completed with exit code 0 or 1; exit code 2 is a processing failure.
 - The rule configuration matches the written buyer agreement.
-- The summary and issue report use the expected schema and contain the expected counts.
+- The summary and issue reports use the expected schema and contain the expected counts.
+- The HTML report displays the full count-by-rule summary, row numbers and truncation state; it contains no source cell values and opens without an internet connection.
 - Each issue refers to a valid logical CSV record number; record 1 is the header and the first data record is record 2.
 - The issue report contains no source cell values, full source rows, or duplicate-key values.
 - If more than 10,000 details are found, total counts remain accurate and `issues_truncated=true` is disclosed.
