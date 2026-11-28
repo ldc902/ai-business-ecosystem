@@ -502,7 +502,7 @@ Adds a durable SQLite autonomy control record, idempotent daily cycle ledger, a 
 
 ## Stage 12A — First-week revenue MVP readiness
 
-**Status:** merged via PR #93 into main as commit 0c004fd40cdcfc44e1fc873086dc82c555b5a1db. PR CI passed on Python 3.11 and 3.12; post-merge main CI and the standalone distribution build are being verified. The offer remains unpublished and unsold.
+**Status:** merged via PR #93 into main as commit 0c004fd40cdcfc44e1fc873086dc82c555b5a1db. PR CI run 46134442295 and post-merge main CI run 46134552953 passed on Python 3.11 and 3.12. Standalone distribution run 46134552929 built and smoke-tested the wheel, created the source bundle, and uploaded artifact 15259246677 on 28 November 2026 (expires 12 December 2026). The offer remains unpublished and unsold.
 
 Build the smallest sellable/fulfillable offer before continuing broad autonomous-ecosystem expansion. The first offer is a fixed-scope local CSV export change-guard setup based on the existing csv-schema-guard 0.1.0 utility. It includes one buyer-approved baseline, one daily/weekly local scheduled check, non-overwriting JSON reports, a synthetic drift test, and a handoff guide. New Windows PowerShell and POSIX shell runners preserve exit codes 0 (no drift), 1 (drift; human review), and 2 (invalid input/configuration).
 
