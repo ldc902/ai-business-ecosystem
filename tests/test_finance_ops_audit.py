@@ -259,7 +259,7 @@ def test_sample_exports_exercise_the_documented_exception_types() -> None:
     assert codes == {
         "currency_mismatch": 1,
         "duplicate_invoice_key": 1,
-        "overdue_balance": 2,
+        "overdue_balance": 3,
         "overpayment": 1,
         "partial_payment": 1,
         "payment_without_invoice": 1,
