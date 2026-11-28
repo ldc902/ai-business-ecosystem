@@ -95,3 +95,26 @@ def test_council_job_api_returns_not_found_for_invalid_job_id():
     with TestClient(api.app) as client:
         response = client.get("/v1/council/jobs/not-a-uuid")
     assert response.status_code == 404
+
+
+
+def test_council_job_api_applies_outstanding_job_backpressure(monkeypatch, tmp_path):
+    _configure_queue(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        responses = [
+            client.post(
+                "/v1/council/jobs",
+                json=_payload(objective=f"Evaluate workflow opportunity number {index}."),
+                headers={"Idempotency-Key": f"api:council:capacity:{index:03d}"},
+            )
+            for index in range(10)
+        ]
+        blocked = client.post(
+            "/v1/council/jobs",
+            json=_payload(objective="Evaluate an eleventh workflow opportunity."),
+            headers={"Idempotency-Key": "api:council:capacity:010"},
+        )
+
+    assert all(response.status_code == 202 for response in responses)
+    assert blocked.status_code == 429
+    assert blocked.headers["retry-after"] == "30"
