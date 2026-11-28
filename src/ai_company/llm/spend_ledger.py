@@ -497,8 +497,18 @@ class ProviderSpendLedger:
             if len(cards) != 1:
                 raise RateCardUnavailable('Exactly one current, non-revoked exact-model rate card is required.')
             card = cards[0]
-            reserved = _cost_micro_usd(((input_ceiling, card['input_micro_usd_per_million']),
-                                         (output_ceiling, card['output_micro_usd_per_million'])))
+            # Reserve every input token at the maximum approved input/cache-write
+            # rate because the response's cache-write TTL split is not known pre-call.
+            max_input_rate = max(
+                card['input_micro_usd_per_million'],
+                card['cache_write_micro_usd_per_million'],
+                card['cache_write_30m_micro_usd_per_million'],
+                card['cache_write_12h_micro_usd_per_million'],
+            )
+            reserved = _cost_micro_usd((
+                (input_ceiling, max_input_rate),
+                (output_ceiling, card['output_micro_usd_per_million']),
+            ))
             if reserved <= 0:
                 raise ProviderBudgetExceeded('The conservative per-call reservation must be positive.')
             required = (('global','global','per_call'),('global','global','daily'),
@@ -553,7 +563,9 @@ class ProviderSpendLedger:
         try:
             connection.execute('BEGIN IMMEDIATE')
             row = connection.execute("""SELECT r.*,c.input_micro_usd_per_million,
-                c.cached_input_micro_usd_per_million,c.output_micro_usd_per_million
+                c.cached_input_micro_usd_per_million,c.cache_write_micro_usd_per_million,
+                c.cache_write_30m_micro_usd_per_million,c.cache_write_12h_micro_usd_per_million,
+                c.output_micro_usd_per_million
                 FROM provider_spend_reservations r JOIN provider_rate_cards c
                 ON c.rate_card_id=r.rate_card_id WHERE r.reservation_id=?""",
                 (reservation.reservation_id,)).fetchone()
@@ -573,10 +585,25 @@ class ProviderSpendLedger:
                 raise SpendReservationConflict('A settled reservation cannot be changed.')
             if row['status'] != 'reserved':
                 raise SpendReservationStateError('Only a reserved request can be settled.')
+            cache_write_30m = usage.cache_write_30m_tokens or 0
+            cache_write_12h = usage.cache_write_12h_tokens or 0
+            if usage.cache_write_30m_tokens is None:
+                generic_cache_write = usage.cache_write_input_tokens
+            else:
+                generic_cache_write = 0
+            ordinary_input = (
+                usage.input_tokens
+                - usage.cached_input_tokens
+                - usage.cache_write_input_tokens
+            )
             actual = _cost_micro_usd((
-                (usage.input_tokens-usage.cached_input_tokens,row['input_micro_usd_per_million']),
-                (usage.cached_input_tokens,row['cached_input_micro_usd_per_million']),
-                (usage.output_tokens,row['output_micro_usd_per_million'])))
+                (ordinary_input, row['input_micro_usd_per_million']),
+                (usage.cached_input_tokens, row['cached_input_micro_usd_per_million']),
+                (generic_cache_write, row['cache_write_micro_usd_per_million']),
+                (cache_write_30m, row['cache_write_30m_micro_usd_per_million']),
+                (cache_write_12h, row['cache_write_12h_micro_usd_per_million']),
+                (usage.output_tokens, row['output_micro_usd_per_million']),
+            ))
             overage = (usage.input_tokens > row['input_token_ceiling']
                        or usage.output_tokens > row['output_token_ceiling']
                        or actual > row['reserved_cost_micro_usd'])
