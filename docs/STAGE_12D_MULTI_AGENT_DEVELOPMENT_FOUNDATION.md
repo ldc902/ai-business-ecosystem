@@ -14,7 +14,9 @@ Introduce a separate software-development-agent foundation without changing the 
 - Exact configured model enforcement, HTTPS hostname/port validation, and sanitized provider errors.
 - Strict usage parsing: missing usage is rejected; input/output/total counts must be valid non-negative integers; total must equal input plus output; cached and reasoning details cannot exceed their respective totals.
 - A spend-guard wrapper whose default policy denies paid calls before contacting the provider.
-- A spend reservation protocol. Ambiguous failures do not release reservations or retry automatically.
+- A persistent SQLite spend ledger prototype with exact provider/model rate cards, owner-reviewed official pricing references, atomic USD micro-unit reservations, per-call/task/provider/global limits, usage settlement and overage accounting.
+- An exact-payload data-sharing ledger: task, provider, model, SHA-256 prompt-pair hash, byte ceiling, expiry and bounded use count.
+- A guarded provider wrapper requiring both a spend reservation and a matching owner data-sharing grant before invoking the model adapter. The default spend and data-sharing gates both deny.
 - Development task contracts for architect, implementer, test engineer, and reviewer roles.
 - Deterministic task dependency layers, bounded task counts, explicit path allowlists, patch-size limits, and reserved secret/configuration paths.
 - Regression tests using fake model clients plus a temporary SQLite spend ledger with synthetic test prices.
@@ -38,14 +40,14 @@ Every paid request requires six limits: global per-call, global daily, global mo
 
 The current input-token ceiling is a conservative byte-based estimate, not a provider tokenizer result or a mathematical guarantee of the provider's billable token count. The application ledger is therefore a preflight spending control, not a provider-side billing cap. Provider account-level spending limits must also be configured independently before live use.
 
-The ledger exposes separate `ProviderSpendAdmin` and `ProviderSpendExecutor` capabilities. The executor can only reserve and settle. The admin facade can create/revoke rate cards, set budgets, inspect usage, and release unresolved reservations when supplied with an evidence reference. The API now exposes these operations only behind the existing separate `OWNER_ADMIN_API_KEY` and server-configured `OWNER_APPROVER_ID` control plane; the ordinary application bearer key is not accepted. Remote owner-admin access requires HTTPS. No owner key, rate card, or spending limit is configured by this branch.
+The ledger exposes separate `ProviderSpendAdmin` and `ProviderSpendExecutor` capabilities. The executor can reserve, settle, and cancel a reservation only on a trusted pre-send failure path where the provider adapter has not been invoked. The admin facade can create/revoke rate cards, set budgets, inspect usage, and release unresolved reservations when supplied with an evidence reference. The API now exposes these operations only behind the existing separate `OWNER_ADMIN_API_KEY` and server-configured `OWNER_APPROVER_ID` control plane; the ordinary application bearer key is not accepted. Remote owner-admin access requires HTTPS. No owner key, rate card, or spending limit is configured by this branch.
 
 Each rate card must carry a pricing-source URL on the provider's official domain, a review reference, and the authenticated owner ID and timestamp. The system validates the URL's HTTPS host, credentials, port, query and fragment properties, but **does not fetch or independently verify the pricing page**. The owner review reference is an audit record, not cryptographic proof of source correctness. Rate-card and budget administration is not passed to agents or workers.
-No model may receive the spending-admin capability or create its own approval. The provider request path remains fail-closed; recording rate cards and budget limits does not itself turn on paid calls.
+No model may receive the spending-admin capability or create its own approval. The provider request path remains fail-closed; recording rate cards and budget limits does not itself turn on paid calls. The guarded wrapper also requires exact data-sharing authorization before invoking the provider. An ambiguous failure after the adapter starts retains the reservation and consumes the data-sharing grant; no automatic retry is attempted.
 
 ## Development execution boundary
 
-The included task planner and patch manifest validate task DAGs and writable paths. Write scopes must be anchored below explicit literal directories; repository-wide recursive scopes are rejected. Application configuration, provider routing, approvals, privacy, workers, schedulers, CI configuration, dependencies, secrets, and key security regression tests are protected. The contracts do not yet apply patches, create branches, execute shell commands, run tests, or merge code.
+The included task planner and patch manifest validate task DAGs and writable paths. Write scopes must be anchored below explicit literal directories; repository-wide recursive scopes are rejected. Application configuration, provider routing, approvals, privacy, workers, schedulers, CI configuration, dependencies, secrets, and key security regression tests are protected. The contracts do not yet apply patches, create branches, execute shell commands, run tests, or merge code. The development orchestrator is not yet wired to these contracts or to the guarded model-call wrapper.
 
 Before executing model-generated source:
 1. Add a verifier for the actual complete changed-file set, content digests, base blob SHAs, file modes, and symlinks.
@@ -57,14 +59,16 @@ The integrator must be trusted application code, not another model role. Archite
 
 ## Owner policy administration
 
-Owner-only API routes are available under `/v1/owner/provider-spend/` for reviewed rate cards, limits, usage summary, unresolved reservations, rate-card revocation, and evidence-backed release. They use the existing separate owner-admin credential and server-side approver identity. These routes make no provider calls. The owner credential must remain in the API process secret store; do not expose it to workers or model prompts.
+Owner-only API routes are available under `/v1/owner/provider-spend/` for reviewed rate cards, limits, usage summary, unresolved reservations, rate-card revocation, and evidence-backed release. Exact prompt-sharing grants are administered under `/v1/owner/provider-data-sharing/` for listing, creating, revoking, and auditing grants. Both route groups use the existing separate owner-admin credential and server-side approver identity; the ordinary application bearer key is not accepted. These routes make no provider calls and accept only prompt hashes and bounded metadata—not raw prompts. The owner credential must remain in the API process secret store; do not expose it to workers or model prompts.
+
+The exact data-sharing grant is an explicit consent record, not a privacy classifier or a substitute for provider retention review. It binds only the canonical hash of one system/user prompt pair to a task, provider and model. Any prompt change invalidates the authorization.
 
 ## Data-sharing boundary
 
-The private repository has not been sent to any external provider. The adapter has not been called. A future development task must carry a data-sharing policy decision and minimize the source context sent to the selected provider. `store=False` is a request-storage control, not a substitute for account-level data-retention review or a Zero Data Retention arrangement.
+The private repository has not been sent to any external provider. The adapter and guarded wrapper have not been called against a live provider. The exact-payload grant mechanism is present, but no data-sharing grants have been created. A future development task must receive a specific owner grant for the exact minimized prompt, task, provider and model before any private repository excerpt is transmitted. `store=False` is a request-storage control, not a substitute for account-level data-retention review or a Zero Data Retention arrangement.
 
 ## Validation state
 
-The committed branch includes fake-client and fake-gate regression tests. No claim is made that these tests have passed on GitHub Actions or in the full repository. The extended scratch prototype contains additional uncommitted ledger and coordinator work; its isolated test results are not evidence for this branch.
+The branch contains fake-client, spend-ledger, data-sharing and owner-route regression tests. These tests have not been executed against the complete branch in this environment. No claim is made that they have passed on GitHub Actions or the full repository. A separate earlier scratch prototype passed 40 tests, but it predates the latest official-pricing and exact-data-sharing changes and is not evidence for this branch.
 
 The repository's latest recorded Actions runs failed before runner steps were assigned. This implementation is staged on a standalone branch that has no PR, so its commits do not trigger the repository's current PR workflows. Do not open a PR or claim CI acceptance until executable GitHub Actions capacity is available.
