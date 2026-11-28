@@ -66,7 +66,7 @@ def _text(value: Any, field: str, *, optional: bool = False) -> str:
         raise CreativePackError(f"'{field}' cannot be empty.")
     if len(normalized) > MAX_TEXT_LENGTH:
         raise CreativePackError(f"'{field}' exceeds {MAX_TEXT_LENGTH} characters.")
-    if any(character in normalized for character in ("\\r", "\\n", "\\x00")):
+    if any(character in normalized for character in ("\r", "\n", "\x00")):
         raise CreativePackError(f"'{field}' must be a single line of text without control characters.")
     return normalized
 
