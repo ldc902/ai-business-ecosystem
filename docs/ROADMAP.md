@@ -461,3 +461,17 @@ Adds a buyer-discovery guide for five qualified bookkeepers/finance operators, a
 The only candidate positioning to test is a conservative, reproducible review pack that accepts only unique-reference one-to-one pairs after amount/currency/direction/date checks and leaves amount/date-only candidates for human review. No claims of accounting sign-off or superiority over free tools are permitted. The US$29 pilot price remains an unvalidated hypothesis. Go to a paid pilot only after five qualified conversations, three independently observed recurring pains, two compatible buyer schemas, and at least one funded commitment. No further matching feature work should occur before buyer evidence.
 
 No seller account, listing publication, proposal, outreach, customer file, contract, revenue or payout is claimed. Real financial data remains excluded from initial discovery; real pilot files require authorized handling, secure transfer and local-only processing.
+
+
+## Stage 10K — Vietnam multi-channel e-commerce order-to-cash discovery
+
+**Status:** research-only discovery lane; no product build authorized. Public job descriptions and vendor materials point to operational work across marketplace orders, invoices, fulfilment/3PL, COD, settlement, banks and accounting, but they do not establish demand for this project's software. The existing TikTok settlement analyzer, Finance Operations Exception Auditor and Bank & Ledger Workbench remain separate, limited assets. Do not combine them or add integrations/features before buyer evidence.
+
+Deliverables prepared in the Stage 10K research branch:
+- `docs/STAGE_10K_VIETNAM_ECOMMERCE_ORDER_TO_CASH_RESEARCH.md` — evidence limits, incumbent alternatives, existing-project fit, workflow hypothesis, decision gates and unit-economics framework.
+- `docs/VIETNAM_ECOMMERCE_ORDER_TO_CASH_INTERVIEW_GUIDE_VI.md` — neutral Vietnamese interview guide.
+- `docs/templates/vietnam_ecommerce_o2c_discovery.csv` — pseudonymous, non-identifying research tracker.
+
+**Discovery gate:** ten qualified interviews across at least eight independent organizations; at least four independent reports of the same recurring cross-system exception; at least three quantified recent impacts; at least three compatible sanitized header/schema maps; at least one funded/signed scoped pilot; and an approved local-data handling plan. These are internal experiment thresholds, not statistical market claims.
+
+No feature development, marketplace outreach by automation, seller account creation, public listing, real financial-file ingestion, hosting or paid spend is authorized by this stage. The Bank & Ledger Stage 10J gate remains in force. No customer, contract or revenue is claimed.
