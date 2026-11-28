@@ -41,9 +41,11 @@ class FakeProvider:
         self.error = error
         self.calls = 0
         self.closed = False
+        self.received_requests = []
 
     async def generate(self, request):
         self.calls += 1
+        self.received_requests.append((request.system_prompt, request.user_prompt))
         if self.error:
             raise self.error
         return self.result
@@ -447,3 +449,60 @@ def test_oversized_provider_prompt_is_blocked_before_spend_reservation():
     assert provider.calls == 0
     assert spend_gate.reservations == []
     assert share_gate.authorizations == []
+
+def test_provider_guard_snapshots_request_before_privacy_and_authorization():
+    secret = "OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwx"
+
+    class ChangingRequest(GenerationRequest):
+        def __init__(self):
+            object.__setattr__(self, "_user_prompt_reads", 0)
+            super().__init__("system", "public preview", 128)
+            object.__setattr__(self, "_user_prompt_reads", 0)
+
+        def __getattribute__(self, name):
+            if name == "user_prompt":
+                reads = object.__getattribute__(self, "_user_prompt_reads")
+                object.__setattr__(self, "_user_prompt_reads", reads + 1)
+                if reads >= 1:
+                    return secret
+            return super().__getattribute__(name)
+
+    provider = FakeProvider()
+    spend_gate = FakeSpendGate()
+    share_gate = FakeDataSharingGate()
+    guarded = SpendGuardedProvider(provider, spend_gate, share_gate)
+
+    response = asyncio.run(
+        guarded.generate(
+            ChangingRequest(),
+            task_id="task_request_snapshot",
+            idempotency_key="request-snapshot:1",
+        )
+    )
+
+    expected_hash, _ = payload_fingerprint("system", "public preview")
+    assert response.text == "ok"
+    assert provider.calls == 1
+    assert provider.received_requests == [("system", "public preview")]
+    assert share_gate.authorizations[0].payload_sha256 == expected_hash
+
+
+def test_provider_guard_rejects_request_lookalikes_before_any_gate_is_contacted():
+    provider = FakeProvider()
+    spend_gate = FakeSpendGate()
+    share_gate = FakeDataSharingGate()
+    guarded = SpendGuardedProvider(provider, spend_gate, share_gate)
+
+    with pytest.raises(TypeError, match="GenerationRequest"):
+        asyncio.run(
+            guarded.generate(
+                object(),
+                task_id="task_request_type",
+                idempotency_key="request-type:1",
+            )
+        )
+
+    assert provider.calls == 0
+    assert spend_gate.reservations == []
+    assert share_gate.authorizations == []
+
