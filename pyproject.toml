@@ -28,6 +28,7 @@ ai-ecosystem-reconcile = "ai_company.marketplace.cli:main"
 ai-ecosystem-worker = "ai_company.worker_service:main"
 csv-quality = "ai_company.csv_quality:main"
 csv-schema-guard = "ai_company.csv_schema_guard:main"
+finance-ops-audit = "ai_company.finance_ops_audit:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
