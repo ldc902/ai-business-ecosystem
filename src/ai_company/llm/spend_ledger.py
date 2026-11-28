@@ -61,6 +61,9 @@ class RateCard:
     version: int
     input_micro_usd_per_million: int
     cached_input_micro_usd_per_million: int
+    cache_write_micro_usd_per_million: int
+    cache_write_30m_micro_usd_per_million: int
+    cache_write_12h_micro_usd_per_million: int
     output_micro_usd_per_million: int
     pricing_source_url: str
     pricing_review_reference: str
@@ -186,6 +189,9 @@ class ProviderSpendLedger:
                     version INTEGER NOT NULL CHECK(version >= 1),
                     input_micro_usd_per_million INTEGER NOT NULL CHECK(input_micro_usd_per_million > 0),
                     cached_input_micro_usd_per_million INTEGER NOT NULL CHECK(cached_input_micro_usd_per_million >= 0),
+                    cache_write_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_micro_usd_per_million > 0),
+                    cache_write_30m_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_30m_micro_usd_per_million > 0),
+                    cache_write_12h_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_12h_micro_usd_per_million > 0),
                     output_micro_usd_per_million INTEGER NOT NULL CHECK(output_micro_usd_per_million > 0),
                     pricing_source_url TEXT NOT NULL DEFAULT '',
                     pricing_review_reference TEXT NOT NULL DEFAULT '',
@@ -253,11 +259,19 @@ class ProviderSpendLedger:
                 "pricing_review_reference",
                 "pricing_reviewed_by",
                 "pricing_reviewed_at",
+                "cache_write_micro_usd_per_million",
+                "cache_write_30m_micro_usd_per_million",
+                "cache_write_12h_micro_usd_per_million",
             ):
                 if column not in columns:
-                    connection.execute(
-                        f"ALTER TABLE provider_rate_cards ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
-                    )
+                    if column.startswith("cache_write_"):
+                        connection.execute(
+                            f"ALTER TABLE provider_rate_cards ADD COLUMN {column} INTEGER NOT NULL DEFAULT 1"
+                        )
+                    else:
+                        connection.execute(
+                            f"ALTER TABLE provider_rate_cards ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
+                        )
 
     def _admin_add_rate_card(self, *, provider: str, model: str, version: int, input_micro_usd_per_million: int, cached_input_micro_usd_per_million: int, output_micro_usd_per_million: int, pricing_source_url: str, pricing_review_reference: str, pricing_reviewed_by: str, valid_from: datetime, expires_at: datetime, created_by: str, now: datetime | None=None) -> RateCard:
         if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
