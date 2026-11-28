@@ -1,19 +1,21 @@
-# Stage 13A — AI short-form video pilot launch kit
+# Stage 13A — Short-form creative service pilot launch kit (generative AI gated)
 
 **Prepared:** 29 November 2026  
-**Status:** ready-to-review sales and fulfillment pack; not published, not sold, and not yet backed by a completed portfolio demo.  
-**Parent decision:** Stage 12B — test a narrow AI-assisted short-form ad service before building a general-purpose video generator or SaaS product.
+**Status:** preparatory sales/fulfillment pack only; not published, not sold, and not launch-ready. The Stage 13B planning helper does not generate media or call a model. The motion-graphics renderer is in separate PR #98, remains unmerged, and still needs current-head CI plus visual QC.  
+**Commercial priority:** Stage 12A's released CSV Schema Guard setup service is the primary first-sale experiment because it is already on main and has a previously verified package/CI baseline. Stage 13A is a secondary creative-service lane until its renderer release gate is satisfied. Do not describe the current tools as an AI video generator.
 
 ## 1. First offer to test
 
-**Offer:** One 10–20 second vertical product/service ad for TikTok, Instagram Reels, or YouTube Shorts.
+**Potential offer after PR #98's release gate:** one 10–15 second silent vertical motion-graphics product ad for TikTok, Instagram Reels, or YouTube Shorts, assembled from one to four buyer-supplied still images. This is not AI-generated footage.
 
 **Pilot scope**
 - One product or service, one target audience, one campaign objective.
-- One 9:16 MP4, 1080 × 1920, 10–20 seconds.
-- One concept/storyboard and two alternative opening hooks (first 1–3 seconds).
-- Buyer-approved product facts, message and CTA; burned-in captions plus SRT.
+- One silent 9:16 MP4, target 1080 × 1920, 10–15 seconds, subject to renderer verification.
+- One deterministic motion-graphics concept/storyboard using one to four buyer-supplied still images.
+- Two alternative opening hooks (first 1–3 seconds); one selected hook in the final cut.
+- Buyer-approved product facts, message and CTA; captions plus SRT.
 - One cover frame and one short post caption.
+- No AI-generated footage/images, voice, or soundtrack in this version.
 - One revision limited to the approved brief.
 - Proposed turnaround: three business days after the funded milestone, complete brief, approved assets and any required buyer-supplied licensed generation access are all available.
 
@@ -21,16 +23,16 @@
 
 **Not included:** ad spend, media buying, campaign management, performance guarantees, unlimited revisions, custom actors, voice cloning, claims substantiation, source project files, or paid generation credits. Additional formats, lengths, concepts, languages or versions require a separately agreed milestone.
 
-## 2. Buyer-facing listing draft
+## 2. Buyer-facing listing draft (not publishable until renderer verification)
 
 ### Title
 I will create a short vertical product ad for TikTok, Reels or Shorts
 
 ### Description
-Need a concise product video for social media? I will turn your approved product information and licensed assets into one short vertical ad designed for mobile viewing.
+Need a concise product video for social media? I will turn your approved product information and one to four licensed product stills into a short, silent motion-graphics ad designed for mobile viewing. The current workflow is deterministic and does not generate AI media.
 
 The pilot includes:
-- One 10–20 second 9:16 video.
+- One 10–15 second silent 9:16 motion-graphics video, after renderer release verification.
 - One creative concept and storyboard.
 - Two alternative opening hooks.
 - Clear on-screen captions and your approved call to action.
@@ -49,7 +51,7 @@ The service is a creative production deliverable, not legal review, advertising 
 3. One desired action (for example: visit page, learn more, or contact the business).
 4. Approved product facts and any claims that must be avoided.
 5. Brand colors, fonts and logo files, if applicable.
-6. Buyer-owned/licensed images or video, or confirmation that original generated scenes may be used under the selected tool's commercial terms.
+6. Buyer-owned/licensed images or video, for the initial pilot; AI-generated scenes are not included in the current product.
 7. Written permission for every identifiable person, voice, testimonial or user-generated asset.
 8. Preferred language, caption text and CTA.
 9. Reference style links for inspiration only; no request to copy another creator's protected work.
@@ -82,26 +84,26 @@ Use a fictional, unbranded everyday water bottle as a practice subject. Do not p
 | 9–12 s | Bottle placed beside a notebook and keys; generous negative space | “Simple. Ready. Yours.” | Subtle transition |
 | 12–15 s | Product hero frame with fictional neutral CTA | “Explore the collection” | Music resolves |
 
-**Prompt skeleton for a licensed generator**
+**Future-only prompt template — not part of the current offer**
 
 Create an original, photorealistic vertical product-ad scene featuring the same unbranded [PRODUCT DESCRIPTION] from the supplied rights-cleared reference image. Preserve its exact silhouette, color, cap, proportions and visible details. [SHOT / CAMERA MOVEMENT]. Minimal premium commercial lighting, coherent reflections, realistic materials, uncluttered background, no added text, no logos, no people, no extra accessories, 9:16 composition. Do not add product features or labels not present in the reference.
 
 Generate shots separately, retain the approved reference, and reject outputs that change packaging, invent labels, distort product geometry, or create false features. Add text in the editor rather than asking the video model to render critical copy.
 
-## 5. Production workflow and acceptance checklist
+## 5. Production workflow and acceptance checklist (renderer release gate applies)
 
 1. **Qualify:** confirm one product, one audience, one campaign goal and a funded fixed-price milestone. Decline unclear, regulated or high-risk claims.
 2. **Intake:** receive only the necessary assets and facts through the agreed private channel. Do not put client assets in this repository, public GitHub issues, or this chat.
 3. **Rights check:** log the source, owner/licensor, license tier, commercial-use permission, consent, allowed platform and any disclosure. Verify the current plan/terms before using each tool.
 4. **Script approval:** draft two hooks, the body and one CTA. The buyer approves all factual statements before generation.
 5. **Storyboard:** define shot duration, framing, action, transition, caption and sound.
-6. **Generate/edit:** use only a permitted account/tool; maintain product continuity; edit captions and CTA in the video editor.
+6. **Render/edit:** after PR #98 is merged and verified, use the local deterministic motion-graphics renderer on buyer-supplied stills. This step does not call a media model. A future generator requires separate provider integration, buyer data-transfer consent, license review, and cost controls.
 7. **Human QC:** check every frame, spelling, product fidelity, claims, consent, music, audio level, aspect ratio, duration, export and disclosure.
 8. **Deliver:** provide the MP4, SRT, cover frame and concise usage/asset note via the agreed private channel. Retain only what the contract and law require; delete temporary client assets on the agreed schedule.
 9. **Close:** record buyer acceptance, revisions, platform-cleared funds and actual VND bank credit as separate events.
 
 **Acceptance gate**
-- Duration 10–20 seconds; 9:16; 1080 × 1920; MP4.
+- Duration 10–15 seconds; 9:16; target 1080 × 1920; silent MP4, subject to verified renderer output.
 - One approved concept; two hook versions are clearly identified (not represented as two full videos).
 - Captions are readable on a mobile screen, correctly timed and supplied as SRT.
 - No unapproved factual claim, fake testimonial, unauthorized likeness/voice, protected logo/music, visible generation defect or inconsistent packaging.
@@ -179,4 +181,4 @@ A seven-day sale is possible but not guaranteed. If no funded order arrives, use
 - Upwork — freelancer service fee ranges from 0% to 15% per contract and is shown before accepting: https://support.upwork.com/hc/en-us/articles/211062538-Learn-about-the-Freelancer-Service-Fee
 - Fiverr payout method availability, timings and location restrictions (secondary option): https://help.fiverr.com/hc/en-us/articles/360010530058-Withdrawing-your-earnings-managing-payout-methods
 
-**Current commercial truth:** this pack makes the offer easier to publish and fulfil; it does not mean a video has been rendered, a seller account approved, a listing published, a buyer contacted, or revenue earned.
+**Current commercial truth:** this pack is not a generative-AI video product. Stage 13B creates planning files only. PR #98 contains a separate deterministic still-image motion-graphics renderer and remains unmerged/unverified. Do not publish the creative offer or promise a rendered MP4 until that renderer is integrated, Python 3.11/3.12 tests pass, and a fresh sample is visually approved. This does not mean a seller account is approved, a listing is published, a buyer is contacted, or revenue is earned.
