@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 
@@ -95,7 +96,8 @@ class Database:
         self.engine: Engine = create_engine(url, **engine_options)
 
         if backend == "sqlite":
-            self._install_sqlite_connection_pragmas()
+            busy_timeout_ms = max(1, int(round(float(sqlite_timeout) * 1000)))
+            self._install_sqlite_connection_pragmas(busy_timeout_ms)
 
     @staticmethod
     def _parse_url(database_url: str | URL) -> URL:
@@ -144,7 +146,7 @@ class Database:
         """Open a connection; the caller owns its context/close lifecycle."""
         return self.engine.connect()
 
-    def begin(self):
+    def begin(self) -> AbstractContextManager[Connection]:
         """Open a transaction that commits on success and rolls back on error."""
         return self.engine.begin()
 
@@ -152,13 +154,13 @@ class Database:
         """Release pooled connections; safe to call more than once."""
         self.engine.dispose()
 
-    def _install_sqlite_connection_pragmas(self) -> None:
+    def _install_sqlite_connection_pragmas(self, busy_timeout_ms: int) -> None:
         @event.listens_for(self.engine, "connect")
         def _enable_sqlite_integrity(dbapi_connection: Any, _connection_record: Any) -> None:
             cursor = dbapi_connection.cursor()
             try:
                 cursor.execute("PRAGMA foreign_keys=ON")
-                cursor.execute("PRAGMA busy_timeout=10000")
+                cursor.execute(f"PRAGMA busy_timeout={busy_timeout_ms}")
             finally:
                 cursor.close()
 
