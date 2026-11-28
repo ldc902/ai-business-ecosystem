@@ -125,6 +125,30 @@ def _load_local_images(
     return loaded
 
 
+def _scene_image_index(scene_index: int, asset_count: int) -> int:
+    """Map each of four storyboard scenes to an available local still image."""
+    if asset_count < 1:
+        raise ValueError("asset_count must be positive.")
+    return min(max(scene_index, 0), asset_count - 1)
+
+
+def _scene_copy(brief: dict[str, Any], scene: int) -> tuple[str, str]:
+    """Build neutral scene copy from the buyer-approved brief, never a demo product."""
+    product = str(brief["product_name"])
+    brand = str(brief["brand_name"])
+    facts = brief.get("product_facts", [])
+    if scene == 0:
+        return f"Meet {product}.", brand
+    if scene == 1:
+        return brand, product
+    if scene == 2:
+        first_fact = str(facts[0]).strip() if isinstance(facts, list) and facts else "Product details"
+        if len(first_fact) > 56:
+            first_fact = first_fact[:53].rstrip() + "..."
+        return "Product details", first_fact
+    return product, f"Explore {product}."
+
+
 def _draw_frame(
     brief: dict[str, Any],
     frame_index: int,
@@ -146,9 +170,6 @@ def _draw_frame(
     product = str(brief["product_name"])
     brand = str(brief["brand_name"])
     cta = str(brief["cta"])
-    facts = brief["product_facts"]
-    fact_line = "  /  ".join(str(value) for value in facts[:2])
-
     palettes = [
         ((22, 37, 36), (46, 83, 70)),
         ((244, 228, 197), (215, 175, 125)),
@@ -156,8 +177,9 @@ def _draw_frame(
         ((35, 48, 45), (79, 108, 87)),
     ]
     scene = min(3, int(progress * 4))
+    scene_heading, scene_support = _scene_copy(brief, scene)
     if image_assets:
-        image_index = [0, min(1, len(image_assets) - 1), min(2, len(image_assets) - 1), 0][scene]
+        image_index = _scene_image_index(scene, len(image_assets))
         image = image_assets[image_index].copy()
         overlay_alpha = [125, 58, 52, 130][scene]
         overlay_color = (12, 22, 18, overlay_alpha) if scene in (0, 3) else (255, 245, 224, overlay_alpha)
@@ -209,8 +231,8 @@ def _draw_frame(
     centered(badge, badge_top + round(13 * scale), badge_font, (255, 255, 255, 240))
 
     if scene == 0:
-        centered("A little pause.", round(height * 0.30), headline, (255, 248, 230))
-        centered("A pour of cold brew.", round(height * 0.40), title, (232, 202, 158))
+        centered(scene_heading, round(height * 0.30), headline, (255, 248, 230))
+        centered(scene_support, round(height * 0.40), title, (232, 202, 158))
         if not image_assets:
             drift = round((seconds % 3) / 3 * 24 * scale)
             glass = (width * 0.33, height * 0.57 + drift, width * 0.67, height * 0.83 + drift)
@@ -237,8 +259,8 @@ def _draw_frame(
                     width=max(1, round(2 * scale)),
                 )
     elif scene == 1:
-        centered(brand, round(height * 0.22), body, (70, 70, 56) if not image_assets else (255, 255, 255))
-        centered(product, round(height * 0.29), title, (47, 55, 45) if not image_assets else (255, 255, 255))
+        centered(scene_heading, round(height * 0.22), body, (70, 70, 56) if not image_assets else (255, 255, 255))
+        centered(scene_support, round(height * 0.29), title, (47, 55, 45) if not image_assets else (255, 255, 255))
         if not image_assets:
             bottle_width = width * 0.34
             bottle_height = height * 0.39
@@ -263,8 +285,8 @@ def _draw_frame(
             )
             centered("250 ml", round(by + bottle_height * 0.55), body, (55, 61, 49))
     elif scene == 2:
-        centered("Cold-brew coffee.", round(height * 0.23), title, (37, 65, 53) if not image_assets else (255, 255, 255))
-        centered("A simple coffee break.", round(height * 0.32), body, (52, 78, 64) if not image_assets else (255, 255, 255))
+        centered(scene_heading, round(height * 0.23), title, (37, 65, 53) if not image_assets else (255, 255, 255))
+        centered(scene_support, round(height * 0.32), body, (52, 78, 64) if not image_assets else (255, 255, 255))
         if not image_assets:
             cup = (width * 0.26, height * 0.47, width * 0.72, height * 0.77)
             draw.rounded_rectangle(
@@ -291,10 +313,9 @@ def _draw_frame(
                     fill=(255, 255, 255, 190),
                     width=max(2, round(3 * scale)),
                 )
-        centered(fact_line, round(height * 0.84), small, (37, 65, 53) if not image_assets else (255, 255, 255))
     else:
-        centered(product, round(height * 0.28), title, (255, 247, 230))
-        centered("Find your coffee break.", round(height * 0.39), headline, (237, 205, 158))
+        centered(scene_heading, round(height * 0.28), title, (255, 247, 230))
+        centered(scene_support, round(height * 0.39), headline, (237, 205, 158))
         if not image_assets:
             centered("A fictional product concept", round(height * 0.50), body, (255, 255, 255, 220))
         button = (width * 0.17, height * 0.65, width * 0.83, height * 0.74)
