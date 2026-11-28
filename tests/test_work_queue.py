@@ -196,7 +196,7 @@ def test_queue_bounds_attempts_and_timestamps(tmp_path):
 def test_work_items_survive_queue_reinitialization(tmp_path):
     database = str(tmp_path / "queue.sqlite3")
     first_queue = WorkQueue(database)
-    created = first_enqueue_at_test_time(queue,
+    created = enqueue_at_test_time(first_queue,
         "prepare_report",
         {"period": "week-48"},
         idempotency_key="report:persistent",
