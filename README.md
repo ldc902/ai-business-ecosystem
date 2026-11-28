@@ -85,3 +85,6 @@ The initial opportunity research, direct-competitor comparison, and privacy/lega
 
 
 **Stage 10K — Vietnam multi-channel e-commerce order-to-cash discovery:** a separate research-only lane now examines the hand-offs among marketplace orders, invoices, fulfilment/3PL, COD, platform settlement, banks and accounting. It does not supersede Stage 10J or authorize feature development. See `docs/STAGE_10K_VIETNAM_ECOMMERCE_ORDER_TO_CASH_RESEARCH.md`, the Vietnamese discovery guide at `docs/VIETNAM_ECOMMERCE_ORDER_TO_CASH_INTERVIEW_GUIDE_VI.md`, and the pseudonymous tracker `docs/templates/vietnam_ecommerce_o2c_discovery.csv`. Desk research only; no buyer interviews, outreach, real exports, contracts or revenue are claimed.
+
+
+**Stage 10L — Buyer recruitment and consent pack:** a Vietnamese invitation, screening, scheduling and consent script plus a privacy-minimized recruitment log are prepared for manual, permission-based use. Updated Stage 10K research now explicitly evaluates MISA eShop's documented Shopee/TikTok/Lazada integrations and BOMAX's managed payout-reconciliation service. No messages have been sent and no participants have been recruited. See `docs/STAGE_10L_BUYER_RECRUITMENT_AND_CONSENT_PACK_VI.md` and `docs/templates/stage_10l_recruitment_log.csv`.
