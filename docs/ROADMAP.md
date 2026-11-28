@@ -54,7 +54,7 @@ Acceptance criteria:
 
 ## Stage 09E — Worker heartbeat and scheduler observability
 
-**Status: implementation candidate on branch `stage-09e-worker-observability`.** Extends authenticated `GET /v1/runtime/status` with safe aggregate heartbeat, poll, scheduler, task-completion and error-count fields. The browser console displays the fields. It does not expose task inputs, outputs, prompts, research excerpts, or raw exception details.
+**Status: merged via PR #77 in commit `44b2ed071115446cf3179b144966bc65d52f6774`.** PR checks passed on Python 3.11 (509 tests), Python 3.12 (509 tests), and Cloudflare Pages; post-merge checks are tracked separately. Extends authenticated `GET /v1/runtime/status` with safe aggregate heartbeat, poll, scheduler, task-completion and error-count fields. The browser console displays the fields. It does not expose task inputs, outputs, prompts, research excerpts, or raw exception details.
 
 Acceptance criteria:
 - Disabled workers report empty timestamps and zero counters.
