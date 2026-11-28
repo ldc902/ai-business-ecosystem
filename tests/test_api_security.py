@@ -751,6 +751,10 @@ def test_owner_autonomy_controls_require_separate_owner_key(monkeypatch, tmp_pat
             "/v1/owner/autonomy/resume",
             headers={"Authorization": f"Bearer {owner_key}"},
         )
+        events = client.get(
+            "/v1/owner/autonomy/events",
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
 
     assert app_key_attempt.status_code == 401
     assert pause.status_code == 200
@@ -759,3 +763,5 @@ def test_owner_autonomy_controls_require_separate_owner_key(monkeypatch, tmp_pat
     assert status.json()["state"] == "paused"
     assert resume.status_code == 200
     assert resume.json()["paused"] is False
+    assert events.status_code == 200
+    assert [event["event_type"] for event in events.json()["events"]] == ["resumed", "paused"]
