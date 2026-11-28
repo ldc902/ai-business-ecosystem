@@ -196,6 +196,16 @@ Only after real revenue and repeatable unit economics:
 - Add new products only when the first business has a measurable operating baseline.
 - Reinvest a defined share of realized profit, not uncollected revenue.
 
+## Stage 07B — Multi-channel revenue portfolio and opportunity scoring
+
+**Status:** implementation is prepared in `src/ai_company/opportunity_portfolio.py`; validation is in `tests/test_opportunity_portfolio.py`; platform and execution research is in `docs/STAGE_07B_REVENUE_OPPORTUNITY_PORTFOLIO.md`. This stage expands beyond the initial seller-reconciliation vertical. It defines a deterministic weighted score, confidence discount, evidence references, and explicit hard blockers across independent business sectors. The score is a research-prioritization tool, not evidence of demand or a prediction of revenue.
+
+The current research portfolio includes custom digital services, digital downloads, indie software/games, open-source sponsorship, stock creative assets, and B2B workflow implementation. It separates asset readiness, live offers, paid orders, and settled funds. Platform payout rules are checked against current official documentation and must be rechecked before account setup.
+
+**Current critical boundary:** no marketplace seller identity, customer list, public publishing credential, merchant account, or payout account is connected to the repository. With no owner participation or pre-authorized seller identity, the ecosystem can prepare and test products but cannot create a legally valid seller account, complete KYC, accept platform contracts, publish under the owner's identity, contact customers as the owner, or move money. A guaranteed sale within 48 hours is not supportable under those conditions.
+
+**Next:** Stage 07C prepares original, quality-checked product assets in at least three sectors. Distribution and financial actions remain separate approval gates.
+
 ## Budget policy
 
 The stated 10,000,000 VND is treated as a maximum potential initial capital ceiling, not a command to spend it.
