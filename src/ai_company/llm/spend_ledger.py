@@ -314,6 +314,13 @@ class ProviderSpendLedger:
         _positive_integer(cache_write_micro_usd_per_million, 'cache_write_micro_usd_per_million', _MAX_RATE)
         _positive_integer(cache_write_30m_micro_usd_per_million, 'cache_write_30m_micro_usd_per_million', _MAX_RATE)
         _positive_integer(cache_write_12h_micro_usd_per_million, 'cache_write_12h_micro_usd_per_million', _MAX_RATE)
+        if cache_write_micro_usd_per_million < max(
+            cache_write_30m_micro_usd_per_million,
+            cache_write_12h_micro_usd_per_million,
+        ):
+            raise ValueError(
+                "Generic cache-write rate must be at least the maximum TTL-specific write rate."
+            )
         source_url = _validate_pricing_source(provider, pricing_source_url)
         if not isinstance(pricing_review_reference, str) or not _SHA_REFERENCE.fullmatch(pricing_review_reference):
             raise ValueError('pricing_review_reference must be a durable review reference of 8-256 safe characters.')
