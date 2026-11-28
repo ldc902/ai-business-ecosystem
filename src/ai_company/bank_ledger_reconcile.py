@@ -262,15 +262,20 @@ def reconcile(
 
     valid_bank = [row for row in bank if row.row_number not in invalid_bank_rows]
     bank_by_reference: dict[str, list[Entry]] = defaultdict(list)
+    ledger_by_reference: dict[str, list[Entry]] = defaultdict(list)
     bank_by_amount: dict[tuple[str, str, Decimal], list[Entry]] = defaultdict(list)
     for row in valid_bank:
         if row.reference:
             bank_by_reference[row.reference.casefold()].append(row)
         bank_by_amount[(row.currency, row.direction, row.amount)].append(row)
+    for row in ledger:
+        if row.row_number not in invalid_ledger_rows and row.reference:
+            ledger_by_reference[row.reference.casefold()].append(row)
 
     strong_edges: dict[int, set[int]] = defaultdict(set)
     fallback_edges: dict[int, set[int]] = defaultdict(set)
     mismatch_exceptions: list[dict[str, Any]] = []
+    ambiguous_references_reported: set[str] = set()
     ledger_by_row = {row.row_number: row for row in ledger}
     bank_by_row = {row.row_number: row for row in bank}
 
@@ -283,6 +288,23 @@ def reconcile(
             if left.reference else []
         )
         if reference_candidates:
+            reference_key = left.reference.casefold()
+            ledger_reference_candidates = ledger_by_reference[reference_key]
+            if len(ledger_reference_candidates) != 1 or len(reference_candidates) != 1:
+                if reference_key not in ambiguous_references_reported:
+                    exceptions.append({
+                        "code": "ambiguous_reference_match",
+                        "severity": "high",
+                        "ledger_rows": sorted(row.row_number for row in ledger_reference_candidates),
+                        "bank_rows": sorted(row.row_number for row in reference_candidates),
+                        "description": (
+                            "Reference occurs more than once in one or both inputs; "
+                            "the entire reference group requires human review."
+                        ),
+                    })
+                    ambiguous_references_reported.add(reference_key)
+                continue
+
             reasons: set[str] = set()
             compatible: list[Entry] = []
             for right in reference_candidates:
