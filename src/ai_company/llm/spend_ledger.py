@@ -273,7 +273,7 @@ class ProviderSpendLedger:
                             f"ALTER TABLE provider_rate_cards ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
                         )
 
-    def _admin_add_rate_card(self, *, provider: str, model: str, version: int, input_micro_usd_per_million: int, cached_input_micro_usd_per_million: int, output_micro_usd_per_million: int, pricing_source_url: str, pricing_review_reference: str, pricing_reviewed_by: str, valid_from: datetime, expires_at: datetime, created_by: str, now: datetime | None=None) -> RateCard:
+    def _admin_add_rate_card(self, *, provider: str, model: str, version: int, input_micro_usd_per_million: int, cached_input_micro_usd_per_million: int, cache_write_micro_usd_per_million: int, cache_write_30m_micro_usd_per_million: int, cache_write_12h_micro_usd_per_million: int, output_micro_usd_per_million: int, pricing_source_url: str, pricing_review_reference: str, pricing_reviewed_by: str, valid_from: datetime, expires_at: datetime, created_by: str, now: datetime | None=None) -> RateCard:
         if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
             raise ValueError('provider must be a lowercase provider identifier.')
         if provider != "openai":
@@ -288,6 +288,9 @@ class ProviderSpendLedger:
         _positive_integer(output_micro_usd_per_million, 'output_micro_usd_per_million', _MAX_RATE)
         if isinstance(cached_input_micro_usd_per_million, bool) or not isinstance(cached_input_micro_usd_per_million, int) or not 0 <= cached_input_micro_usd_per_million <= input_micro_usd_per_million:
             raise ValueError('cached input rate must be between zero and the regular input rate.')
+        _positive_integer(cache_write_micro_usd_per_million, 'cache_write_micro_usd_per_million', _MAX_RATE)
+        _positive_integer(cache_write_30m_micro_usd_per_million, 'cache_write_30m_micro_usd_per_million', _MAX_RATE)
+        _positive_integer(cache_write_12h_micro_usd_per_million, 'cache_write_12h_micro_usd_per_million', _MAX_RATE)
         source_url = _validate_pricing_source(provider, pricing_source_url)
         if not isinstance(pricing_review_reference, str) or not _SHA_REFERENCE.fullmatch(pricing_review_reference):
             raise ValueError('pricing_review_reference must be a durable review reference of 8-256 safe characters.')
@@ -307,17 +310,26 @@ class ProviderSpendLedger:
                 raise ProviderSpendError('A non-revoked rate card already overlaps this validity window.')
             connection.execute("""INSERT INTO provider_rate_cards(
                 rate_card_id,provider,model,version,input_micro_usd_per_million,
-                cached_input_micro_usd_per_million,output_micro_usd_per_million,
-                pricing_source_url,pricing_review_reference,pricing_reviewed_by,pricing_reviewed_at,
-                currency,valid_from,expires_at,created_by,created_at
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,'USD',?,?,?,?)""",
+                cached_input_micro_usd_per_million,cache_write_micro_usd_per_million,
+                cache_write_30m_micro_usd_per_million,cache_write_12h_micro_usd_per_million,
+                output_micro_usd_per_million,pricing_source_url,pricing_review_reference,
+                pricing_reviewed_by,pricing_reviewed_at,currency,valid_from,expires_at,
+                created_by,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'USD',?,?,?,?)""",
                 (card_id, provider, model, version, input_micro_usd_per_million,
-                 cached_input_micro_usd_per_million, output_micro_usd_per_million,
-                 source_url, pricing_review_reference, reviewer, created_at,
-                 _iso(start), _iso(end), actor, created_at))
+                 cached_input_micro_usd_per_million, cache_write_micro_usd_per_million,
+                 cache_write_30m_micro_usd_per_million, cache_write_12h_micro_usd_per_million,
+                 output_micro_usd_per_million, source_url, pricing_review_reference,
+                 reviewer, created_at, _iso(start), _iso(end), actor, created_at))
             self._event(connection, None, 'rate_card_created', actor, {
                 'provider': provider, 'model': model, 'version': version,
                 'valid_from': _iso(start), 'expires_at': _iso(end),
+                'input_micro_usd_per_million': input_micro_usd_per_million,
+                'cached_input_micro_usd_per_million': cached_input_micro_usd_per_million,
+                'cache_write_micro_usd_per_million': cache_write_micro_usd_per_million,
+                'cache_write_30m_micro_usd_per_million': cache_write_30m_micro_usd_per_million,
+                'cache_write_12h_micro_usd_per_million': cache_write_12h_micro_usd_per_million,
+                'output_micro_usd_per_million': output_micro_usd_per_million,
                 'pricing_source_url': source_url,
                 'pricing_review_reference': pricing_review_reference,
                 'pricing_reviewed_by': reviewer}, created_at)
