@@ -148,6 +148,6 @@ def test_rejects_invalid_json_and_does_not_create_output(tmp_path: Path) -> None
 
 
 def test_rejects_multiline_text_that_could_break_generated_documents(tmp_path: Path) -> None:
-    brief = write_brief(tmp_path, product_name="Product\\nInjected heading")
+    brief = write_brief(tmp_path, product_name="Product" + chr(10) + "Injected heading")
     with pytest.raises(CreativePackError, match="single line"):
         build_pack(brief, tmp_path / "out")
