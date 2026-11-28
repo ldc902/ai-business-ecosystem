@@ -38,6 +38,7 @@ jobs:
           python -m venv .venv
           source .venv/bin/activate
           python -m pip install dist/*.whl
+          python -c "from importlib.metadata import version; assert version('finance-ops-exception-auditor') == '0.2.0'"
           finance-ops-audit --help
           set +e
           finance-ops-audit \
