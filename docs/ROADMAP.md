@@ -491,10 +491,25 @@ No outreach has been sent, no buyer is recruited, and no participant data is pre
 
 ## Stage 11A — Persistent autopilot control plane (implementation candidate)
 
-**Status:** implemented on feature branch `feature/stage-11a-autonomy-control-plane`; awaiting CI and review. Not merged or deployed.
+**Status:** merged via PR #92 into main as commit a005f50d74874d78af11038bcec9119a46e53e1e; post-merge CI run 46130962531 passed. The application-native worker is still not deployed or running.
 
 Adds a durable SQLite autonomy control record, idempotent daily cycle ledger, a 24-hour `autonomy_cycle` worker schedule, read-only deterministic evidence/claim/queue/schedule triage, owner-only pause/resume/status/cycle-history/control-event endpoints, runtime-status reporting, and console visibility. The cycle records a next-step recommendation and explicitly keeps model-provider calls, external writes, customer contact and financial actions at zero. It does not automatically interpret source prose or establish customer demand.
 
 **Activation boundary:** the cycle runs only when the existing opt-in worker process is actually running. It requires a single-instance deployment with persistent SQLite storage. No deployment or paid infrastructure change is included. The existing daily ChatGPT repository-maintenance automation is separate from this application-native worker.
 
 **Next engineering gates:** pass Python 3.11/3.12 CI; inspect API authorization and idempotency tests; then plan a later provider-consent and enforceable usage-budget layer before any model-driven recurring research is enabled. Never enable live recurring model calls based solely on a broad request for autonomy.
+
+
+## Stage 12A — First-week revenue MVP readiness
+
+**Status:** implementation candidate on feature/stage-12a-first-week-revenue-readiness; not merged, published, or sold.
+
+Build the smallest sellable/fulfillable offer before continuing broad autonomous-ecosystem expansion. The first offer is a fixed-scope local CSV export change-guard setup based on the existing csv-schema-guard 0.1.0 utility. It includes one buyer-approved baseline, one daily/weekly local scheduled check, non-overwriting JSON reports, a synthetic drift test, and a handoff guide. New Windows PowerShell and POSIX shell runners preserve exit codes 0 (no drift), 1 (drift; human review), and 2 (invalid input/configuration).
+
+The initial US$39 setup price is an unvalidated hypothesis. The offer excludes sensitive/customer financial data, source-system API retrieval, cloud uploads, AI-provider processing, alerts to external messaging systems, automatic repairs, and semantic/business correctness claims. The customer retains source data locally.
+
+**Minimum commercial path:** technically verified bundle -> owner-operated seller account/KYC/payout setup -> owner-reviewed public listing -> owner-approved buyer proposals -> funded contract -> bounded fulfilment -> buyer acceptance -> platform-cleared funds -> confirmed VND bank credit. These are separate states. No account, listing, buyer, contract, sale, or payout exists solely because the software or collateral is ready.
+
+The first-seven-day target is a working experiment, not a guaranteed sale or cash-settlement promise. Marketplace onboarding, a buyer response, funded contract, and payout timing remain external. See docs/STAGE_12A_FIRST_WEEK_REVENUE_MVP.md and the product's local scheduled-runner documentation.
+
+Defer new bank/ledger functionality, broad product expansion, autonomous marketplace interactions, live provider usage, public hosting, and paid infrastructure until buyer evidence or an explicit decision supports them. Core reliability and security work remains allowed.
