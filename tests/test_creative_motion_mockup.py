@@ -8,6 +8,7 @@ import pytest
 from ai_company.creative_pack import build_pack
 from ai_company.creative_motion_mockup import (
     MotionMockupError,
+    _fit_font_to_width,
     _load_local_images,
     _publish_artifacts,
     _scene_copy,
@@ -336,3 +337,14 @@ def test_renderer_wraps_long_but_allowed_product_copy_without_clipping() -> None
     }
     frame = _draw_frame(brief, 0, 120, 360, 640, 12, [])
     assert len(frame) == 360 * 640 * 3
+
+
+
+def test_font_is_reduced_until_long_supported_copy_fits_safe_width() -> None:
+    from PIL import Image, ImageDraw, ImageFont
+
+    canvas = Image.new("RGB", (360, 640))
+    draw = ImageDraw.Draw(canvas)
+    text = "Discover the everyday collection today"
+    fitted = _fit_font_to_width(draw, text, ImageFont.load_default(size=68), 360 * 0.84)
+    assert draw.textlength(text, font=fitted) <= 360 * 0.84
