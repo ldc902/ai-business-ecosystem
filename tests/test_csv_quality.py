@@ -297,7 +297,7 @@ def test_validation_caps_issue_details_but_keeps_total_counts(
 ) -> None:
     import ai_company.csv_quality as module
 
-    source = write(tmp_path / "records.csv", "id\n\n\n\n")
+    source = write(tmp_path / "records.csv", "id,note\n,x1\n,x2\n,x3\n")
     rules = write_rules(
         tmp_path / "rules.json",
         {"format": "csv-quality-rules/v1", "required_values": ["id"]},
@@ -306,9 +306,9 @@ def test_validation_caps_issue_details_but_keeps_total_counts(
 
     report = validate_csv_rules(source, rules)
 
-    assert report["issue_count"] == 2
+    assert report["issue_count"] == 3
     assert len(report["issues"]) == 2
-    assert report["issues_truncated"] is False
+    assert report["issues_truncated"] is True
 
 
 def test_validation_truncation_flag_when_details_exceed_limit(
@@ -316,7 +316,7 @@ def test_validation_truncation_flag_when_details_exceed_limit(
 ) -> None:
     import ai_company.csv_quality as module
 
-    source = write(tmp_path / "records.csv", "id\n,\n,\n,\n")
+    source = write(tmp_path / "records.csv", "id,note\n,x1\n,x2\n,x3\n")
     rules = write_rules(
         tmp_path / "rules.json",
         {"format": "csv-quality-rules/v1", "required_values": ["id"]},
