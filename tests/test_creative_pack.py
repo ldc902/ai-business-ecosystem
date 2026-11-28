@@ -10,6 +10,7 @@ from ai_company.creative_pack import (
     CreativePackError,
     build_pack,
     main,
+    load_brief,
     validate_brief,
     write_pack,
 )
@@ -39,6 +40,8 @@ def test_builds_complete_pack_without_provider_or_media_calls() -> None:
     manifest = json.loads(files["pack_manifest.json"])
     assert manifest["provider_calls"] == 0
     assert manifest["media_rendered"] is False
+    assert manifest["commercial_delivery_blocked"] is False
+    assert manifest["human_review_required"] is True
     assert manifest["duration_seconds"] == 15
     assert "Available in a matte blue finish" in files["script.md"]
 
@@ -119,6 +122,7 @@ def test_pending_rights_or_missing_consent_is_flagged() -> None:
     files = build_pack({**SAMPLE_BRIEF, "assets": [asset]})
     manifest = json.loads(files["pack_manifest.json"])
     assert manifest["assets_requiring_rights_review"] == 1
+    assert manifest["commercial_delivery_blocked"] is True
     assert "REVIEW REQUIRED" in files["rights_register.csv"]
     assert "STOP" in files["quality_checklist.md"]
 
@@ -185,3 +189,12 @@ def test_cli_rejects_invalid_json_without_creating_output(tmp_path: Path, capsys
     assert main([str(brief_path), "--output-dir", str(output_path)]) == 2
     assert "not valid JSON" in capsys.readouterr().err
     assert not output_path.exists()
+
+def test_loader_rejects_duplicate_json_keys(tmp_path: Path) -> None:
+    brief_path = tmp_path / "duplicate-keys.json"
+    brief_path.write_text(
+        '{"product_name":"First","product_name":"Second"}',
+        encoding="utf-8",
+    )
+    with pytest.raises(CreativePackError, match="duplicate JSON key"):
+        load_brief(brief_path)
