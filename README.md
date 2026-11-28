@@ -12,6 +12,7 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 - Five council roles: Primary Research, Secondary Research, Business Strategy, Red-Team Critic, and Executive Director.
 - Same-origin browser command console at `/console` for interactive reviews, queued jobs when the worker is running, and runtime/agent inspection; see `docs/STAGE_09A_INTERACTIVE_COMMAND_CONSOLE.md`.
 - Authenticated runtime telemetry for embedded-worker heartbeats, scheduler ticks, task completion, and error counters; displayed in `/console` and documented in `docs/STAGE_09E_WORKER_OBSERVABILITY.md`.
+- Supervised worker and scheduler failure recovery with degraded readiness and automatic health recovery after successful polls; see `docs/STAGE_09F_WORKER_FAILURE_RECOVERY.md`.
 - Unapplied Railway IaC blueprint for a single-replica, persistent-volume API with an embedded worker in demo mode; see `docs/STAGE_09B_PERSISTENT_SINGLE_INSTANCE_RUNTIME.md`.
 - Local-only SQLite backup, verification, and safe restore-to-new-path CLI; see `docs/STAGE_09C_SQLITE_BACKUP_VERIFICATION.md` and `docs/STAGE_09D_SAFE_SQLITE_RESTORE.md`. Backups are sensitive local files and are never uploaded automatically.
 - Configurable OpenAI, DeepSeek, and Groq API routing.
