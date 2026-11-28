@@ -1,0 +1,70 @@
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from ai_company import api
+
+
+def test_console_shell_is_available_without_exposing_api_secrets(monkeypatch):
+    from dataclasses import replace
+
+    secret = "console-api-secret-that-must-not-be-rendered"
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(api.settings, app_env="production", app_api_key=secret),
+    )
+
+    with TestClient(api.app) as client:
+        response = client.get("/console")
+
+    assert response.status_code == 200
+    assert "AI Business Ecosystem" in response.text
+    assert secret not in response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert "default-src 'none'" in response.headers["content-security-policy"]
+    assert "connect-src 'self'" in response.headers["content-security-policy"]
+
+
+def test_console_assets_are_served_from_the_same_origin():
+    with TestClient(api.app) as client:
+        page = client.get("/console/")
+        script = client.get("/console/assets/console.js")
+        styles = client.get("/console/assets/console.css")
+
+    assert page.status_code == 200
+    assert script.status_code == 200
+    assert styles.status_code == 200
+    assert "/console/assets/console.js" in page.text
+    assert "/console/assets/console.css" in page.text
+    assert '/v1/runtime/status' in script.text
+    assert "localStorage" not in script.text
+    assert "sessionStorage" not in script.text
+    assert "innerHTML" not in script.text
+    assert "https://" not in script.text
+    assert "http://" not in script.text
+
+
+def test_console_assets_are_included_in_the_installed_python_package():
+    static_dir = Path(api.__file__).resolve().parent / "static"
+    assert (static_dir / "console.html").is_file()
+    assert (static_dir / "console.js").is_file()
+    assert (static_dir / "console.css").is_file()
+
+
+def test_console_does_not_bypass_production_api_authentication(monkeypatch):
+    from dataclasses import replace
+
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(api.settings, app_env="production", app_api_key="console-api-secret"),
+    )
+    with TestClient(api.app) as client:
+        page = client.get("/console")
+        status = client.get("/v1/runtime/status")
+
+    assert page.status_code == 200
+    assert status.status_code == 401

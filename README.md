@@ -10,6 +10,7 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 - Private distribution workflow builds an installable Finance Ops wheel and source ZIP; see `docs/STAGE_08C_FINANCE_OPS_PRIVATE_DISTRIBUTION.md`.
 - Private build workflow produces a standalone wheel and source ZIP for CSV Schema Guard after product changes merge to `main`; see `docs/STAGE_07E_CSV_SCHEMA_GUARD_DISTRIBUTION.md`.
 - Five council roles: Primary Research, Secondary Research, Business Strategy, Red-Team Critic, and Executive Director.
+- Same-origin browser command console at `/console` for interactive reviews, queued jobs when the worker is running, and runtime/agent inspection; see `docs/STAGE_09A_INTERACTIVE_COMMAND_CONSOLE.md`.
 - Configurable OpenAI, DeepSeek, and Groq API routing.
 - Cross-provider primary/secondary research and strategy run in parallel, followed by a critic and executive synthesis that preserve disagreements.
 - SQLite task history and audit events.
@@ -25,6 +26,12 @@ The system is not yet an unattended business: the queue, allowlisted worker, sup
 
 ## Run locally
 Use Python 3.11 or 3.12. Create a virtual environment, install development dependencies with `python -m pip install -e ".[dev]"`, copy `.env.example` to `.env`, keep DEMO_MODE=true, and run `uvicorn ai_company.api:app --reload` from the project root. Open http://127.0.0.1:8000/docs.
+
+## Interactive command console
+
+Open `/console` on the deployed API origin to communicate with the ecosystem and issue supported commands. Natural-language text runs a bounded strategy/research review. Built-in commands are `/help`, `/status`, `/agents`, `/review <objective>`, `/queue <objective>`, and `/job <uuid>`. Queued work is offered only when runtime status confirms that the embedded worker is running.
+
+The console shell is served publicly, but protected API data still requires `APP_API_KEY` in production. Enter the application bearer key in the page; it remains in page memory only and is not saved to browser storage. Use HTTPS in production. Live-mode prompts require per-command public-business-information and provider-sharing consent. Never submit credentials, OTPs, banking information, buyer records, identity documents, or confidential content. The console does not authorize external writes or financial actions. See `docs/STAGE_09A_INTERACTIVE_COMMAND_CONSOLE.md`.
 
 ## API
 POST /v1/strategy/review accepts an objective and optional constraints. Live mode also requires `data_scope=public_business_information` and the strict boolean `provider_sharing_consent=true`; common PII/credential patterns are blocked before task persistence. GET /v1/data-policy reports this request-level boundary without inspecting content or contacting providers. This pattern screen is not a complete privacy classifier. Protected routes accept an Authorization Bearer token when APP_API_KEY is configured. In production, missing APP_API_KEY causes ordinary protected routes to fail closed. /health remains public for health checks. Owner-only routes under /v1/owner require the separate OWNER_ADMIN_API_KEY (32+ characters) and OWNER_APPROVER_ID; they fail closed when unset and require HTTPS unless accessed over loopback. This secret belongs only in the API process's secret store, never in worker processes.
