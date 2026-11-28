@@ -15,7 +15,9 @@ _PROVIDER = re.compile('^[a-z][a-z0-9_-]{0,63}$')
 _MODEL = re.compile('^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$')
 _TASK = re.compile('^[a-z][a-z0-9_-]{1,63}$')
 _KEY = re.compile('^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')
-_SHA_REFERENCE = re.compile('^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}_MICRO_USD_PER_MILLION = 1000000
+_SHA_REFERENCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$")
+_REASON_CODE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+_MICRO_USD_PER_MILLION = 1000000
 _MAX_RATE = 10 ** 15
 _MAX_LIMIT = 10 ** 15
 _MAX_PROMPT_BYTES = 100000
