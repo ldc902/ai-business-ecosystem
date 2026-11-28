@@ -39,7 +39,7 @@ def grant(admin, req=None, *, task_id="task_code_review", provider="openai",
         max_uses=uses,
         approved_by="configured-owner",
         approval_reference="owner-data-review-2026-001",
-        now=NOW,
+        now=now,
     )
 
 
@@ -61,7 +61,7 @@ def test_exact_owner_grant_authorizes_only_the_bound_task_provider_model_and_pay
     ledger, admin, executor = setup(tmp_path)
     approved = request()
     grant(admin, approved)
-    permit = executor.authorize("openai", "test-model", approved, "task_code_review")
+    permit = executor.authorize("openai", "test-model", approved, "task_code_review", now=NOW)
     assert permit.provider == "openai"
     assert permit.model == "test-model"
     assert permit.task_id == "task_code_review"
@@ -81,9 +81,9 @@ def test_data_sharing_grant_is_consumed_once_and_cannot_be_replayed(tmp_path):
     _ledger, admin, executor = setup(tmp_path)
     approved = request()
     grant(admin, approved, uses=1)
-    executor.authorize("openai", "test-model", approved, "task_code_review")
+    executor.authorize("openai", "test-model", approved, "task_code_review", now=NOW)
     with pytest.raises(DataShareGrantExhausted):
-        executor.authorize("openai", "test-model", approved, "task_code_review")
+        executor.authorize("openai", "test-model", approved, "task_code_review", now=NOW)
 
 
 def test_data_sharing_grant_rejects_payloads_above_approved_byte_limit(tmp_path):
@@ -103,13 +103,13 @@ def test_data_sharing_grant_rejects_payloads_above_approved_byte_limit(tmp_path)
         now=NOW,
     )
     with pytest.raises(DataShareNotAuthorized, match="byte ceiling"):
-        executor.authorize("openai", "test-model", approved, "task_code_review")
+        executor.authorize("openai", "test-model", approved, "task_code_review", now=NOW)
 
 
 def test_expired_and_revoked_grants_cannot_authorize_data_sharing(tmp_path):
     ledger, admin, executor = setup(tmp_path)
     expired = grant(admin, request(system="old", user="expired"),
-                    expiry=NOW - timedelta(seconds=1))
+                    expiry=NOW - timedelta(seconds=1), now=NOW - timedelta(days=2))
     with pytest.raises(DataShareNotAuthorized):
         executor.authorize("openai", "test-model", request("old", "expired"), "task_code_review")
 
@@ -117,7 +117,7 @@ def test_expired_and_revoked_grants_cannot_authorize_data_sharing(tmp_path):
     assert admin.revoke(active.grant_id, revoked_by="configured-owner", now=NOW) is True
     assert admin.revoke(active.grant_id, revoked_by="configured-owner", now=NOW) is False
     with pytest.raises(DataShareNotAuthorized):
-        executor.authorize("openai", "test-model", request("new", "revoke"), "task_code_review")
+        executor.authorize("openai", "test-model", request("new", "revoke"), "task_code_review", now=NOW)
 
 
 def test_duplicate_active_exact_scope_grants_are_rejected(tmp_path):
@@ -147,7 +147,7 @@ def test_prompt_text_is_not_persisted_in_data_sharing_database(tmp_path):
     ledger, admin, executor = setup(tmp_path)
     approved = request("distinct-system-secret-fragment", "distinct-private-source-fragment")
     grant(admin, approved)
-    executor.authorize("openai", "test-model", approved, "task_code_review")
+    executor.authorize("openai", "test-model", approved, "task_code_review", now=NOW)
     with ledger._connect() as connection:
         rows = connection.execute(
             "SELECT details_json FROM provider_data_share_events"
@@ -170,7 +170,7 @@ def test_concurrent_authorization_cannot_exceed_one_use(tmp_path):
     def authorize(_):
         barrier.wait()
         try:
-            return executor.authorize("openai", "test-model", approved, "task_code_review")
+            return executor.authorize("openai", "test-model", approved, "task_code_review", now=NOW)
         except DataShareGrantExhausted:
             return None
 
