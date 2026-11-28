@@ -367,6 +367,7 @@ def render_mockup(
             (width, height),
             fps=fps,
             codec="libx264",
+            macro_block_size=1,
             pix_fmt_in="rgb24",
             output_params=["-crf", "22", "-movflags", "+faststart"],
         )
