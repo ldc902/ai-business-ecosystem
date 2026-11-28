@@ -1,6 +1,6 @@
 # Stage 09B — Persistent single-instance runtime
 
-**Status:** implementation candidate on branch `stage-09b-persistent-single-instance-runtime`. The Railway project currently has no services, volumes, or deployments. This change prepares code and Infrastructure as Code; it does not provision infrastructure, create a domain, or deploy the application.
+**Status:** merged through PR #74 as commit `caadf420bb0af2ad9804b5d6b9fef172a4e87e19`. PR and post-merge checks passed on Python 3.11 and 3.12 (496 tests per version) plus Cloudflare Pages. The Railway project currently has no services, volumes, or deployments. This change prepares code and Infrastructure as Code; it does not provision infrastructure, create a domain, or deploy the application.
 
 ## Objective
 
