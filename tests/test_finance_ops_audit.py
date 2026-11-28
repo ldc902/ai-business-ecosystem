@@ -245,3 +245,25 @@ def test_sample_standalone_module_matches_application_module() -> None:
     app = root / "src" / "ai_company" / "finance_ops_audit.py"
     product = root / "products" / "finance-ops-exception-auditor" / "finance_ops_audit.py"
     assert app.read_bytes() == product.read_bytes()
+
+
+def test_sample_exports_exercise_the_documented_exception_types() -> None:
+    root = Path(__file__).resolve().parents[1]
+    product = root / "products" / "finance-ops-exception-auditor"
+    report = analyze_invoice_payments(
+        product / "sample_invoices.csv",
+        product / "sample_payments.csv",
+        as_of_date="2026-11-28",
+    )
+    codes = report["metrics"]["exception_counts_by_code"]
+    assert codes == {
+        "currency_mismatch": 1,
+        "duplicate_invoice_key": 1,
+        "overdue_balance": 2,
+        "overpayment": 1,
+        "partial_payment": 1,
+        "payment_without_invoice": 1,
+        "supplier_mismatch": 1,
+    }
+    assert report["metrics"]["matched_payment_rows"] == 3
+    assert report["metrics"]["excluded_payment_rows"] == 3
