@@ -123,6 +123,8 @@ def test_owner_preview_reports_sensitive_prompt_without_calling_provider(monkeyp
             headers=headers(),
         )
     assert response.status_code == 200
+    assert response.headers.get("cache-control") == "no-store, private"
+    assert "Authorization" in response.headers.get("vary", "")
     result = response.json()
     assert result["privacy_allowed"] is False
     assert result["privacy_findings"]
