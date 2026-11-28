@@ -1,6 +1,6 @@
 # Stage 09D — Safe SQLite restore to a new path
 
-**Status:** implementation candidate on branch `stage-09d-safe-sqlite-restore`. This is a local recovery utility, not an automatic database cutover.
+**Status:** merged through PR #76 as commit `6d9ff417b0500376063b38f789460e419deae6e8`. PR and post-merge checks passed on Python 3.11 and 3.12 (509 tests per version) plus Cloudflare Pages. This is a local recovery utility, not an automatic database cutover.
 
 ## Objective
 
