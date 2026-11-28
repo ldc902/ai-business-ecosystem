@@ -12,7 +12,7 @@ Introduce a separate software-development-agent foundation without changing the 
 - An OpenAI Responses adapter using `AsyncOpenAI.responses.create`.
 - Stateless requests with `store=False`, no tools, disabled parallel tool calls, and SDK retries disabled.
 - Exact configured model enforcement, HTTPS hostname/port validation, and sanitized provider errors.
-- Strict usage parsing: missing usage is rejected; input/output/total counts must be valid non-negative integers; total must equal input plus output; cached and reasoning details cannot exceed their respective totals.
+- Strict usage parsing: missing usage is rejected; input/output/total counts must be valid non-negative integers; total must equal input plus output; cached input, cache-write input, and reasoning details are validated against their parent token totals. OpenAI cache writes are included in ordinary input-token cost; cache hits use the separate cached-input rate.
 - A spend-guard wrapper whose default policy denies paid calls before contacting the provider.
 - A persistent SQLite spend ledger prototype with exact provider/model rate cards, owner-reviewed official pricing references, atomic USD micro-unit reservations, per-call/task/provider/global limits, usage settlement and overage accounting.
 - An exact-payload data-sharing ledger: task, provider, model, SHA-256 prompt-pair hash, byte ceiling, expiry and bounded use count.
@@ -34,11 +34,11 @@ Official references:
 
 The new `DenyAllProviderSpendGate` is the default. It blocks requests before the OpenAI adapter is called. No production rate card, budget, API key, live mode, or paid usage is configured by this stage. The test suite uses synthetic rates only.
 
-The new `ProviderSpendLedger` is a SQLite reservation-ledger implementation. It uses immutable versioned rate cards for exact provider/model pairs, integer USD micro-units, and atomic `BEGIN IMMEDIATE` reservations. It reserves the full output-token ceiling and a conservative input-token estimate derived from UTF-8 prompt bytes plus framing headroom. Daily and monthly usage is assigned to the UTC period at reservation time, not settlement time.
+The new `ProviderSpendLedger` is a SQLite reservation-ledger implementation. **The v1 price schema is restricted to OpenAI only.** It uses immutable versioned rate cards for exact provider/model pairs, integer USD micro-units, and atomic `BEGIN IMMEDIATE` reservations. Anthropic, Gemini, DeepSeek and Groq spend cards are denied until their provider-specific cache-write, dynamic pricing and usage categories are represented and tested. It reserves the full output-token ceiling and a conservative input-token estimate derived from UTF-8 prompt bytes plus framing headroom. Daily and monthly usage is assigned to the UTC period at reservation time, not settlement time.
 
 Every paid request requires six limits: global per-call, global daily, global monthly, provider daily, provider monthly, and task lifetime. A missing rate card or any missing limit denies the request. Outstanding reservations count against budgets; completed reservations are reconciled using provider-reported usage; ambiguous failures are not automatically released or retried. Actual usage that exceeds its token or cost reservation is recorded as an overage.
 
-The current input-token ceiling is a conservative byte-based estimate, not a provider tokenizer result or a mathematical guarantee of the provider's billable token count. The application ledger is therefore a preflight spending control, not a provider-side billing cap. Provider account-level spending limits must also be configured independently before live use.
+The current input-token ceiling is a conservative UTF-8-byte-based estimate plus framing headroom, not a provider tokenizer result or a mathematical guarantee of the provider's billable token count. The application ledger is therefore a preflight spending control, not a provider-side billing cap. Provider account-level spending limits must also be configured independently before live use.
 
 The ledger exposes separate `ProviderSpendAdmin` and `ProviderSpendExecutor` capabilities. The executor can reserve, settle, and cancel a reservation only on a trusted pre-send failure path where the provider adapter has not been invoked. The admin facade can create/revoke rate cards, set budgets, inspect usage, and release unresolved reservations when supplied with an evidence reference. The API now exposes these operations only behind the existing separate `OWNER_ADMIN_API_KEY` and server-configured `OWNER_APPROVER_ID` control plane; the ordinary application bearer key is not accepted. Remote owner-admin access requires HTTPS. No owner key, rate card, or spending limit is configured by this branch.
 
@@ -72,3 +72,16 @@ The private repository has not been sent to any external provider. The adapter a
 The branch contains fake-client, spend-ledger, data-sharing and owner-route regression tests. These tests have not been executed against the complete branch in this environment. No claim is made that they have passed on GitHub Actions or the full repository. A separate earlier scratch prototype passed 40 tests, but it predates the latest official-pricing and exact-data-sharing changes and is not evidence for this branch.
 
 The repository's latest recorded Actions runs failed before runner steps were assigned. This implementation is staged on a standalone branch that has no PR, so its commits do not trigger the repository's current PR workflows. Do not open a PR or claim CI acceptance until executable GitHub Actions capacity is available.
+
+
+## Provider pricing model boundary
+
+The provider adapters and rate-card schemas must not assume that all vendors price the same categories. The official OpenAI Responses usage schema reports cached input and cache-write input separately; the v1 OpenAI ledger records both, charging cache writes at the standard input-token rate and cache reads at the configured cached-input rate. OpenAI usage also reports output reasoning tokens as part of output tokens.
+
+Future adapters need additional cost categories before they can be enabled:
+- Anthropic distinguishes 5-minute and 1-hour cache writes, cache reads, long-context pricing thresholds, and optional inference-region multipliers.
+- DeepSeek publishes different peak and off-peak rates, including separate cache-hit rates.
+- Gemini pricing can change on a specific effective date and may include separate grounding/tool charges.
+- Groq has its own provider/model pricing and usage rules.
+
+No provider price is hard-coded here. Each approved OpenAI model requires a manually reviewed, expiring rate card and external account-level spend limits. The other providers remain outside the live spend schema until their costs can be bounded and reconciled without undercounting.
