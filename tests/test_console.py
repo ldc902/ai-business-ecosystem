@@ -44,6 +44,10 @@ def test_console_assets_are_served_from_the_same_origin():
     assert 'id="completed-value"' in page.text
     assert 'id="scheduled-value"' in page.text
     assert 'id="errors-value"' in page.text
+    assert 'id="worker-backoff-value"' in page.text
+    assert 'id="scheduler-backoff-value"' in page.text
+    assert "worker_backoff_seconds" in script.text
+    assert "scheduler_backoff_seconds" in script.text
     assert "worker_observability" in script.text
     assert '/v1/runtime/status' in script.text
     assert "localStorage" not in script.text
