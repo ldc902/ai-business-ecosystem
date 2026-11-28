@@ -67,9 +67,9 @@ After creating a baseline from a **known-good export that a human has approved**
 
 **Windows PowerShell**
 
-    powershell.exe -NoProfile -File .\run_csv_schema_guard.ps1 -InputCsv "D:\Exports\latest.csv" -BaselineJson "D:\Config\baseline.json" -ReportDirectory "D:\Reports\csv-schema-guard"
+    powershell.exe -NoProfile -File .\run_csv_schema_guard.ps1 -InputCsv "D:\Exports\latest.csv" -BaselineJson "D:\Config\baseline.json" -ReportDirectory "D:\Reports\csv-schema-guard" -CliPath "D:\Tools\csv-schema-guard\.venv\Scripts\csv-schema-guard.exe"
 
-Use Windows Task Scheduler to run that command daily or weekly under the intended local user account. Follow the machine's existing PowerShell execution policy; do not weaken organization-wide security settings just to run this script.
+Use Windows Task Scheduler to run that command daily or weekly under the intended local user account. The `-CliPath` value must point to the installed `csv-schema-guard.exe` inside the virtual environment; Task Scheduler starts a fresh process and does not inherit an interactive shell's venv activation. Change the example paths to your actual installation. Follow the machine's existing PowerShell execution policy; do not weaken organization-wide security settings just to run this script. If you installed the CLI globally and it is available on the scheduled task's PATH, you may omit `-CliPath`.
 
 **Linux / macOS**
 
