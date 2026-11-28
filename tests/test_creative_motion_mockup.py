@@ -79,7 +79,7 @@ def test_renderer_refuses_to_overwrite_existing_video(tmp_path: Path) -> None:
 
 def test_renderer_rejects_non_vertical_output(tmp_path: Path) -> None:
     with pytest.raises(MotionMockupError, match="9:16"):
-        render_mockup(tmp_path / "missing.json", tmp_path / "out.mp4", width=640, height=360)
+        render_mockup(tmp_path / "missing.json", tmp_path / "out.mp4", width=640, height=1280)
 
 
 def test_renders_local_image_led_draft_without_uploading_source_assets(tmp_path: Path) -> None:
