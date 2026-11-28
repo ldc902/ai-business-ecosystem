@@ -101,7 +101,7 @@ Acceptance criteria:
 
 ### Stage 06 — Shared persistence and scale readiness
 
-Stage 06A documents the seven SQLite persistence modules, all 14 current tables, foreign-key relationships, and the concurrency invariants that must survive a PostgreSQL migration. It recommends a shared SQLAlchemy Core connection layer and Alembic-managed schema versions while retaining SQLite for local development. This is an architecture/readiness step only; it does not add PostgreSQL dependencies, provision a database, or change runtime behavior. See `docs/STAGE_06A_POSTGRESQL_MIGRATION_READINESS_VI.md`.
+Stage 06A documents the seven SQLite persistence modules, all 14 current tables, foreign-key relationships, and the concurrency invariants that must survive a PostgreSQL migration. Stage 06B adds SQLAlchemy Core and psycopg dependencies, a reusable engine/transaction boundary, and migrates task/audit history as the first pilot. The other six stores remain on their existing SQLite connections; PostgreSQL URL construction is not wired to application configuration. See `docs/STAGE_06A_POSTGRESQL_MIGRATION_READINESS_VI.md` and `docs/STAGE_06B_SHARED_DATABASE_FOUNDATION_VI.md`.
 
 Planned sequence: 06B shared database layer; 06C versioned schema; 06D store-by-store migration; 06E real PostgreSQL concurrency tests; 06F offline import/reconciliation/rollback tooling; 06G cost, security, backup, and cutover review. Keep one SQLite-backed instance until these gates pass. No horizontal scaling or paid database deployment is authorized by the design document.
 
