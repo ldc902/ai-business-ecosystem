@@ -1,6 +1,6 @@
 # Stage 10G — Validation-only CSV pilot operations playbook
 
-**Status:** the CSV Quality Starter implementation merged to `main` via PR #86. This playbook remains an unsent operating procedure for a validation-only pilot; no seller account, public listing, buyer contact, funded contract, customer file, paid order, or revenue is verified. The playbook itself is documentation, not evidence that a pilot has been sold or delivered.  
+**Status (29 November 2026):** CSV Quality Starter 0.3.0 merged to `main` via PR #86. This playbook remains an unsent operating procedure; no seller account, public listing, buyer contact, funded contract, customer file, paid order, or revenue is verified. The merged product distribution is not proof that the service has been sold or delivered.  
 **Product:** CSV Quality Starter 0.3.0.  
 **Commercial status:** no account, listing, buyer contact, proposal submission, contract, customer file, paid order, or revenue is claimed.
 
@@ -74,6 +74,15 @@ Before receiving a file, the seller confirms:
 9. The report format, delivery date, one-revision boundary, and agreed file retention/deletion terms.
 
 The seller records the final rules in the intake template before processing. Do not infer missing rules from sample data. Ask the buyer through the marketplace to clarify rules before accepting the milestone.
+
+## Resource limits and output integrity
+
+The runtime enforces aggregate working-set ceilings in addition to the input byte/row/column limits:
+- Profiling retains at most 500,000 distinct (column, value) entries across all columns.
+- Configurable validation retains at most 100,000 unique duplicate-key entries across all duplicate-key groups.
+- Exceeding either ceiling stops the operation with an error; the tool does not return a partial profile or validation summary.
+
+When the CLI is asked to create multiple artifacts (for example, a cleaned copy plus JSON and HTML reports), it computes and writes every artifact into temporary sibling directories first. It then publishes completed files using exclusive same-filesystem hard links; existing paths are never overwritten. If publication fails partway through, files successfully published by that invocation are removed on a best-effort basis. Treat all requested outputs as one delivery set and do not use any file unless the CLI exits with its documented success/findings code (0 or 1).
 
 ## Delivery procedure
 
