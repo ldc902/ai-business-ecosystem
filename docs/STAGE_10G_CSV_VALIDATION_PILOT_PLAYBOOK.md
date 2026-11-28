@@ -20,6 +20,20 @@ One local validation run for one UTF-8 or UTF-8-BOM CSV export:
 
 **Delivery target:** within two business days after the safe input file, rules, and acceptance criteria are complete. This is an operational target, not a guaranteed SLA.
 
+## Market references checked 28 November 2026
+
+The current Upwork Project Catalog crawl provides three useful comparison points:
+
+- A dedicated **product CSV data-quality check** advertises **US$25** for one UTF-8 product CSV up to 500 rows/20 columns, with 10 explicit validation rules, row-level issue CSV (including the observed value), and a PDF checklist. It advertises two-day delivery: https://www.upwork.com/services/product/admin-customer-support-a-product-csv-data-quality-check-before-your-import-2125289862691591979
+- A Python validator advertises up to 50,000 rows/20 columns, one agreed duplicate key, up to five required-field checks, record-width validation, and JSON output with affected record numbers; its price was not shown in the retrieved page excerpt: https://www.upwork.com/services/product/development-it-a-python-script-to-validate-csv-files-and-report-duplicate-records-2123156077911001262
+- A separate cleanup offer advertises **US$15** for one CSV up to 2,000 rows/10 columns and two simple rules, including a cleaned output. Higher tiers advertise rejected-row output: https://www.upwork.com/services/product/development-it-a-cleaned-deduplicated-and-validated-utf-8-csv-file-2119382951229180461
+
+These are asking prices and provider-described scopes, not verified purchases, completed sales, buyer conversion, or provider performance.
+
+**Positioning decision:** our pilot caps one file at 5,000 rows/30 columns and five agreed rule declarations. It returns an aggregate summary and a row-numbered JSON issue report that omits offending values. The current product does not include a PDF checklist, observed cell values, rejected-row CSV, or cleaned-by-key output. Its value proposition is therefore privacy-minimized validation and rule coverage, not a claim to be a full data-cleaning service.
+
+The US$15 pilot price is an experiment, not a validated tariff. It is at the same advertised entry price as one cleanup competitor but provides a different, narrower deliverable. Reassess after the first paid pilot, actual handling time, buyer feedback, and platform fees.
+
 ## Why validation-only
 
 The validator reports missing required values, repeated single/composite keys, values outside configured Decimal ranges, values outside configured allowed sets, and rows with inconsistent field counts. It does not expose source cell values in its issue report.
