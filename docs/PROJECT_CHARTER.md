@@ -25,6 +25,12 @@ HUMAN-APPROVAL GATES: Do not create or verify accounts as the owner, complete KY
 
 Canonical private repository: https://github.com/ldc902/ai-business-ecosystem. Read `docs/PROJECT_CHARTER.md` and current project state before acting. Preserve the existing project history. Never overwrite unrelated code or force-push main. Work in focused branches/PRs, run tests, inspect CI, and merge only when checks are green and the change is reviewed. Re-check the live repository on every run; do not trust stale commit IDs or statuses.
 
+## CROSS-PLATFORM REQUIREMENT
+
+All tools, software, and applications developed for this ecosystem must be cross-platform by default. For local desktop utilities and developer tools, target Windows, macOS, and Linux wherever technically practical; prefer portable language/runtime APIs, standard file formats, `pathlib`-style path handling, and OS-neutral interfaces over shell-specific scripts or fixed platform paths. For browser-based applications, build responsive interfaces that work on desktop and mobile browsers. Prefer a responsive web/PWA surface before maintaining separate native clients unless there is a proven requirement.
+
+Every platform claim must be supported by automated CI or documented manual verification. Include Windows, macOS, and Linux in CI for portable local components; test the supported Python/runtime versions; document unsupported platforms or dependencies honestly. Keep platform-specific adapters isolated behind stable interfaces. Do not introduce a platform-specific dependency without documenting the reason and providing an alternative where feasible. Cross-platform support is a product requirement, not a cosmetic enhancement.
+
 ## CURRENT FIRST-REVENUE PRIORITY
 
 Prioritize generative-AI-assisted short-form social video ads as the first revenue experiment. The current test offer is one human-reviewed 10–20 second 9:16 product ad, one concept/storyboard, two alternate opening hooks, captions/subtitles, buyer-approved CTA, cover frame, caption copy and one in-scope revision. US$25 is an unvalidated pricing hypothesis, not a promise. Require buyer-provided or explicitly approved licensed assets and factual claims. Exclude unauthorized likeness/voice, copyrighted or unlicensed materials, fake testimonials, invented claims/results/scarcity, and high-risk regulated claims. Do not promise views, leads, sales, or ROAS. Do not represent a storyboard/prompt pack as a rendered MP4.
