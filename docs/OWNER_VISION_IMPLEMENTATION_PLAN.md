@@ -108,6 +108,8 @@ Exact pilot boundary:
 
 **Why this is the first experiment:** the CLI and offer are already integrated on `main`, the delivery can run locally without hosting or provider credits, and the scope can be tested without further feature development. This is an operational-risk decision, not a conclusion that CSV validation has an unmet market gap. The repository's Stage 10I/10J competitor review records free/local alternatives and competing paid offers; therefore the experiment must test whether a narrowly scoped, privacy-minimized validation report has a buyer who values its exact workflow. Do not claim superiority over Rowbench, OpenRefine, or any commercial service without comparative evidence.
 
+**Seven-day experiment window:** 29 November–6 December 2026. The target is to complete the offer/sample, finish owner-approved seller setup, attract a qualified buyer, and seek a first funded pilot. A funded escrow/milestone is not the same as cleared earnings, and cleared platform earnings are not the same as a VND bank credit. Platform review, buyer acceptance, security holds, minimum payout thresholds, and transfer schedules can push bank settlement beyond 6 December. Do not promise or imply a bank deposit by that date.
+
 **One-week execution target (not a guaranteed income date):**
 1. Reproduce the merged CLI workflow from a clean environment and prepare a clearly synthetic sample package; verify every report and checksum before showing it as a sample.
 2. Finalize the buyer-facing scope, exclusions, intake instructions, acceptance checklist, and payout-fee caveat. Keep the listing/proposal as drafts until the owner completes the relevant seller identity, terms, KYC, and account checks.
