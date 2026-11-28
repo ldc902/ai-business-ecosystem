@@ -65,7 +65,12 @@ def _nonnegative_count(value: Any, field: str) -> int:
 def _cycle_from_row(row: sqlite3.Row | None) -> AutonomyCycle | None:
     if row is None:
         return None
+    encoded = row["result_json"].encode("utf-8")
+    if hashlib.sha256(encoded).hexdigest() != row["result_sha256"]:
+        raise RuntimeError("Stored autonomy cycle integrity check failed.")
     payload = json.loads(row["result_json"])
+    if not isinstance(payload, dict):
+        raise RuntimeError("Stored autonomy cycle result is invalid.")
     return AutonomyCycle(
         cycle_id=row["cycle_id"],
         cycle_key=row["cycle_key"],
