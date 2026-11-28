@@ -88,7 +88,7 @@ def test_patch_must_match_exact_task_allowlist():
 
 
 def test_patch_cannot_modify_secrets_workflows_or_escape_repository():
-    implementer = task("impl", "implementer", paths=("src/ai_company/llm/**/*.py",))
+    implementer = task("impl", "implementer", paths=("src/ai_company/features/**/*.py",))
     forbidden = (
         ".env",
         ".env.production",
@@ -121,7 +121,7 @@ def test_double_star_path_allowlist_can_cover_nested_directories():
 
 
 def test_nested_env_and_hidden_git_paths_are_blocked():
-    implementer = task("impl", "implementer", paths=("src/ai_company/llm/**/*.py",))
+    implementer = task("impl", "implementer", paths=("src/ai_company/features/**/*.py",))
     for path in ("config/.env", "config/.env.production", "src/.git/config"):
         with pytest.raises(DevelopmentContractError):
             validate_patch_manifest(implementer, (change(path),))
@@ -138,7 +138,7 @@ def test_task_contract_rejects_malformed_collection_types():
 
 
 def test_dependency_and_repository_control_files_are_owner_managed():
-    implementer = task("impl", "implementer", paths=("src/ai_company/llm/**/*.py",))
+    implementer = task("impl", "implementer", paths=("src/ai_company/features/**/*.py",))
     forbidden = (
         "pyproject.toml",
         "products/tool/pyproject.toml",
@@ -188,6 +188,11 @@ def test_control_plane_and_security_regression_files_are_owner_managed():
         "src/ai_company/providers.py",
         "src/ai_company/approvals.py",
         "src/ai_company/privacy.py",
+        "src/ai_company/llm/spend.py",
+        "src/ai_company/llm/spend_ledger.py",
+        "src/ai_company/llm/data_sharing.py",
+        "src/ai_company/development/contracts.py",
+        "src/ai_company/development/orchestrator.py",
         "src/ai_company/worker.py",
         "tests/test_config_security.py",
         "tests/test_provider_data_privacy.py",
