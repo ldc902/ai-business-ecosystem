@@ -542,6 +542,16 @@ class ProviderSpendLedger:
     def _rate_card(row: sqlite3.Row) -> RateCard:
         return RateCard(**{key:row[key] for key in RateCard.__dataclass_fields__})
 
+    def _admin_rate_cards(self, limit: int=100) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise ValueError('limit must be between 1 and 1000.')
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT * FROM provider_rate_cards ORDER BY created_at DESC, provider, model LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def _admin_get_reservation(self, reservation_id: str) -> dict[str, Any] | None:
         with closing(self._connect()) as connection:
             row = connection.execute("""SELECT reservation_id,idempotency_key,task_id,provider,model,
