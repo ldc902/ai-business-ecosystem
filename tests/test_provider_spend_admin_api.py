@@ -1,0 +1,199 @@
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+
+from fastapi.testclient import TestClient
+
+from ai_company import api
+from ai_company.llm.contracts import GenerationRequest
+from ai_company.llm.spend_ledger import ProviderSpendAdmin, ProviderSpendExecutor, ProviderSpendLedger
+
+
+OWNER_KEY = "owner-provider-spend-secret-" + "x" * 40
+NOW = datetime(2026, 11, 29, 1, 0, tzinfo=timezone.utc)
+
+
+def setup_owner(monkeypatch, tmp_path):
+    ledger = ProviderSpendLedger(str(tmp_path / "owner-provider-spend.sqlite3"))
+    monkeypatch.setattr(api, "provider_spend_ledger", ledger)
+    monkeypatch.setattr(api, "provider_spend_admin", ProviderSpendAdmin(ledger))
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            app_env="development",
+            app_api_key="ordinary-app-secret",
+            owner_admin_api_key=OWNER_KEY,
+            owner_approver_id="configured-human-owner",
+            demo_mode=True,
+        ),
+    )
+    return ledger
+
+
+def headers():
+    return {"Authorization": f"Bearer {OWNER_KEY}"}
+
+
+def rate_payload(**overrides):
+    data = {
+        "provider": "openai",
+        "model": "test-model",
+        "version": 1,
+        "input_micro_usd_per_million": 1000000,
+        "cached_input_micro_usd_per_million": 100000,
+        "output_micro_usd_per_million": 2000000,
+        "pricing_source_url": "https://openai.com/api/pricing/",
+        "pricing_review_reference": "pricing-review-2026-001",
+        "valid_from": (NOW - timedelta(minutes=1)).isoformat(),
+        "expires_at": (NOW + timedelta(days=7)).isoformat(),
+    }
+    data.update(overrides)
+    return data
+
+
+def test_provider_spend_admin_rejects_regular_application_key(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        response = client.get(
+            "/v1/owner/provider-spend/rate-cards",
+            headers={"Authorization": "Bearer ordinary-app-secret"},
+        )
+    assert response.status_code == 401
+
+
+def test_owner_rate_card_requires_official_source_and_records_owner_review(monkeypatch, tmp_path):
+    ledger = setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        created = client.post(
+            "/v1/owner/provider-spend/rate-cards",
+            json=rate_payload(),
+            headers=headers(),
+        )
+        listed = client.get(
+            "/v1/owner/provider-spend/rate-cards",
+            headers=headers(),
+        )
+
+    assert created.status_code == 201
+    body = created.json()
+    assert body["provider"] == "openai"
+    assert body["pricing_reviewed_by"] == "configured-human-owner"
+    assert body["pricing_reviewed_at"].startswith("2026-11-29T")
+    assert listed.status_code == 200
+    assert listed.json()["count"] == 1
+    assert listed.json()["rate_cards"][0]["pricing_review_reference"] == "pricing-review-2026-001"
+
+    with ledger._connect() as connection:
+        row = connection.execute("SELECT COUNT(*) AS n FROM provider_spend_events").fetchone()
+    assert row["n"] == 1
+
+
+def test_owner_rate_card_rejects_non_official_or_query_bearing_url(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        wrong_host = client.post(
+            "/v1/owner/provider-spend/rate-cards",
+            json=rate_payload(pricing_source_url="https://openai.com.evil.example/pricing"),
+            headers=headers(),
+        )
+        query_url = client.post(
+            "/v1/owner/provider-spend/rate-cards",
+            json=rate_payload(pricing_source_url="https://openai.com/api/pricing/?token=secret"),
+            headers=headers(),
+        )
+    assert wrong_host.status_code == 422
+    assert query_url.status_code == 422
+
+
+def test_owner_budget_route_records_usd_micro_units_without_enabling_provider_calls(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        response = client.put(
+            "/v1/owner/provider-spend/limits",
+            json={
+                "scope_type": "global",
+                "scope_key": "global",
+                "period": "per_call",
+                "limit_micro_usd": 250000,
+            },
+            headers=headers(),
+        )
+        summary = client.get(
+            "/v1/owner/provider-spend/summary",
+            headers=headers(),
+        )
+
+    assert response.status_code == 200
+    assert response.json()["limit_micro_usd"] == 250000
+    assert response.json()["note"].startswith("This is an application reservation limit")
+    assert summary.status_code == 200
+    assert summary.json()["paid_provider_calls_enabled"] is False
+
+
+def test_owner_can_revoke_rate_card_and_inspect_unresolved_reservations(monkeypatch, tmp_path):
+    ledger = setup_owner(monkeypatch, tmp_path)
+    admin = ProviderSpendAdmin(ledger)
+    card = admin.add_rate_card(
+        provider="openai",
+        model="test-model",
+        version=1,
+        input_micro_usd_per_million=1000000,
+        cached_input_micro_usd_per_million=100000,
+        output_micro_usd_per_million=2000000,
+        pricing_source_url="https://openai.com/api/pricing/",
+        pricing_review_reference="pricing-review-2026-001",
+        pricing_reviewed_by="configured-human-owner",
+        valid_from=NOW - timedelta(minutes=1),
+        expires_at=NOW + timedelta(days=7),
+        created_by="configured-human-owner",
+        now=NOW,
+    )
+    for scope_type, scope_key, period in (
+        ("global", "global", "per_call"),
+        ("global", "global", "daily"),
+        ("global", "global", "monthly"),
+        ("provider", "openai", "daily"),
+        ("provider", "openai", "monthly"),
+        ("task", "task_dev_audit", "per_task"),
+    ):
+        admin.set_limit(
+            scope_type=scope_type,
+            scope_key=scope_key,
+            period=period,
+            limit_micro_usd=1000000,
+            configured_by="configured-human-owner",
+            now=NOW,
+        )
+    held = ProviderSpendExecutor(ledger).reserve(
+        "openai",
+        "test-model",
+        GenerationRequest("system", "review", 128),
+        "task_dev_audit",
+        "owner-release-test",
+        now=NOW,
+    )
+
+    with TestClient(api.app) as client:
+        unresolved = client.get(
+            "/v1/owner/provider-spend/reservations/unresolved",
+            headers=headers(),
+        )
+        released = client.post(
+            f"/v1/owner/provider-spend/reservations/{held.reservation_id}/release",
+            json={"evidence_reference": "provider-console-case-2026-001"},
+            headers=headers(),
+        )
+        revoked = client.post(
+            f"/v1/owner/provider-spend/rate-cards/{card.rate_card_id}/revoke",
+            headers=headers(),
+        )
+
+    assert unresolved.status_code == 200
+    assert unresolved.json()["count"] == 1
+    assert released.status_code == 200
+    assert released.json()["released"] is True
+    assert revoked.status_code == 200
+    assert revoked.json()["revoked"] is True
