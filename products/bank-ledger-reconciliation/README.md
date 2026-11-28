@@ -1,6 +1,6 @@
 # Bank & Ledger Reconciliation Workbench
 
-**Package version:** 0.1.0  
+**Package version:** 0.1.1  
 **Status:** local pilot candidate; no real customer export has been validated and no revenue is claimed.
 
 A local-only Python tool for comparing minimized bank transaction and accounting-ledger CSV exports. It produces a review workbook with conservative matching rules and explicit exception handling.
@@ -54,9 +54,9 @@ Use `--format json` for a machine-readable JSON report. Existing output files ar
 
 ## Matching policy
 
-1. **Accepted match:** reference, currency, direction and amount tolerance must agree; dates must fall inside the configured window; the match must be unique in both directions.
+1. **Accepted match:** the non-empty reference must occur exactly once among eligible rows in each input file. The pair must then agree on currency and direction, stay within amount tolerance and the date window, and be unique one-to-one.
 2. **Review candidate:** exact amount, currency, direction and date-window candidates without a matching reference are shown for human review. They are never auto-accepted.
-3. **Ambiguous:** multiple candidates remain unmatched and are listed as an exception.
+3. **Ambiguous:** repeated references on either side, or multiple candidates, remain unmatched and are listed as an exception; no row in that reference group is automatically accepted.
 4. **Mismatch:** same reference with a different amount, currency, direction or out-of-window date is flagged; no match is forced.
 5. **Control totals:** ledger and bank totals are compared separately by currency and debit/credit direction. Different currencies or directions are never netted.
 
