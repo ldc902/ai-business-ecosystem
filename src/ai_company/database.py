@@ -117,17 +117,17 @@ class Database:
         return url
 
     @classmethod
-    def from_sqlite_path(cls, database_path: str) -> Database:
+    def from_sqlite_path(cls, database_path: str, **kwargs: Any) -> Database:
         """Create a SQLite database from the repository's existing path setting."""
         if not isinstance(database_path, str) or not database_path.strip():
             raise DatabaseConfigurationError("database_path must be a non-empty string.")
 
         if database_path == ":memory:":
-            return cls(URL.create("sqlite+pysqlite", database=":memory:"))
+            return cls(URL.create("sqlite+pysqlite", database=":memory:"), **kwargs)
 
         path = Path(database_path).expanduser()
         path.parent.mkdir(parents=True, exist_ok=True)
-        return cls(URL.create("sqlite+pysqlite", database=str(path.resolve())))
+        return cls(URL.create("sqlite+pysqlite", database=str(path.resolve())), **kwargs)
 
     @classmethod
     def from_url(cls, database_url: str | URL, **kwargs: Any) -> Database:
