@@ -63,6 +63,15 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+# Canonical UUIDs are identifiers, not payment-card candidates. The card pattern
+# accepts hyphens as separators, so a rare Luhn-valid digit subsequence inside a
+# UUID must be excluded explicitly.
+_UUID_IDENTIFIER = re.compile(
+    r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-"
+    r"[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Fa-f])"
+)
+
+
 @dataclass(frozen=True)
 class ProviderDataInspection:
     allowed: bool
@@ -110,8 +119,17 @@ def inspect_provider_texts(texts: Iterable[str]) -> ProviderDataInspection:
             raise ValueError("Inspected text exceeds the 20,000-character policy limit.")
         for name, pattern in _PATTERNS:
             if name == "payment_card_number":
+                uuid_spans = tuple(
+                    match.span() for match in _UUID_IDENTIFIER.finditer(text)
+                )
                 counts[name] += sum(
-                    1 for match in pattern.finditer(text) if _passes_luhn(match.group(0))
+                    1
+                    for match in pattern.finditer(text)
+                    if not any(
+                        match.start() < uuid_end and uuid_start < match.end()
+                        for uuid_start, uuid_end in uuid_spans
+                    )
+                    and _passes_luhn(match.group(0))
                 )
             else:
                 counts[name] += sum(1 for _match in pattern.finditer(text))
