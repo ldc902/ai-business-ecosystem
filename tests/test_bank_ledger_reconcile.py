@@ -303,3 +303,45 @@ def test_same_reference_outside_date_window_is_flagged_not_matched(tmp_path: Pat
         if x["code"] == "same_reference_mismatch"
     )
     assert mismatch["reasons"] == ["date_mismatch"]
+
+
+def test_duplicate_bank_reference_is_not_accepted_when_only_one_row_is_compatible(tmp_path: Path):
+    ledger, bank = pair(
+        tmp_path,
+        [["L-001", "REF-SHARED", "2026-11-01", "100.00", "USD", "DEBIT"]],
+        [
+            ["B-001", "REF-SHARED", "2026-11-02", "100.00", "USD", "DEBIT"],
+            ["B-002", "REF-SHARED", "2026-11-02", "105.00", "USD", "DEBIT"],
+        ],
+    )
+
+    report = reconcile(ledger, bank)
+
+    assert report["metrics"]["matched_rows"] == 0
+    ambiguity = next(
+        item for item in report["exceptions"]
+        if item["code"] == "ambiguous_reference_match"
+    )
+    assert ambiguity["ledger_rows"] == [2]
+    assert ambiguity["bank_rows"] == [2, 3]
+
+
+def test_duplicate_ledger_reference_is_not_accepted_even_if_one_row_fits(tmp_path: Path):
+    ledger, bank = pair(
+        tmp_path,
+        [
+            ["L-001", "REF-SHARED", "2026-11-01", "100.00", "USD", "DEBIT"],
+            ["L-002", "REF-SHARED", "2026-11-01", "200.00", "USD", "DEBIT"],
+        ],
+        [["B-001", "REF-SHARED", "2026-11-02", "100.00", "USD", "DEBIT"]],
+    )
+
+    report = reconcile(ledger, bank)
+
+    assert report["metrics"]["matched_rows"] == 0
+    ambiguity = next(
+        item for item in report["exceptions"]
+        if item["code"] == "ambiguous_reference_match"
+    )
+    assert ambiguity["ledger_rows"] == [2, 3]
+    assert ambiguity["bank_rows"] == [2]
