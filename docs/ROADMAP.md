@@ -475,3 +475,15 @@ Deliverables prepared in the Stage 10K research branch:
 **Discovery gate:** ten qualified interviews across at least eight independent organizations; at least four independent reports of the same recurring cross-system exception; at least three quantified recent impacts; at least three compatible sanitized header/schema maps; at least one funded/signed scoped pilot; and an approved local-data handling plan. These are internal experiment thresholds, not statistical market claims.
 
 No feature development, marketplace outreach by automation, seller account creation, public listing, real financial-file ingestion, hosting or paid spend is authorized by this stage. The Bank & Ledger Stage 10J gate remains in force. No customer, contract or revenue is claimed.
+
+
+## Stage 10L — Buyer recruitment and consent pack
+
+**Status:** documentation-only; prepared for manual owner-led use, not sent.
+
+Deliverables:
+- `docs/STAGE_10L_BUYER_RECRUITMENT_AND_CONSENT_PACK_VI.md` — short invitation, longer email, qualification questions, scheduling/consent language, sampling targets and no-go rules.
+- `docs/templates/stage_10l_recruitment_log.csv` — pseudonymous recruitment/qualification tracker with no contact-detail columns.
+- Stage 10K research memo updated with primary vendor documentation from MISA eShop and BOMAX. The competitive bar is higher: MISA documents native marketplace workflows, and BOMAX markets a managed reconciliation service. Do not claim an unmet market gap until interviews identify one that survives existing tools.
+
+No outreach has been sent, no buyer is recruited, and no participant data is present. The owner may manually send the invitation to a suitable contact using a permitted channel and their real identity. No scraping, mass messaging, automated outreach, or requests for live financial files.

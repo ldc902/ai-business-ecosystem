@@ -364,3 +364,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** Desk research dated 28 November 2026 found Vietnam e-commerce finance job descriptions covering marketplace orders, invoices, fulfilment/3PL, COD, fees/adjustments, returns/refunds, bank settlement and accounting. It also found incumbent accounting and specialist service/product offerings addressing parts of this workflow. This is stronger evidence of an operational workflow than a generic two-file bank match, but job descriptions and vendor pages do not prove software buying intent or an unmet market gap.
 
 **Guardrails:** Conduct ten qualified, neutral interviews and record only pseudonymous observations. Do not request live transaction exports during discovery. A build gate requires repeated independent pain, quantified impact, compatible schema descriptions, at least one funded/signed scoped pilot, and an approved privacy/security handling plan. No buyer or supplier personal data, credentials, account statements, real source files, or customer reports may enter GitHub or LLM providers. Human seller identity, marketplace KYC/terms, outreach, contracts, and payment operations remain owner-controlled. No hosting, paid spend, seller account, external outreach, or revenue is claimed.
+
+
+## ADR-048 — Make buyer discovery executable without automating outreach
+
+**Decision:** Add a Vietnamese recruitment and consent pack plus a privacy-minimized recruitment log. Update the Stage 10K competitor evidence with MISA eShop's documented marketplace integration/reconciliation workflows and BOMAX's managed payout-reconciliation service.
+
+**Reason:** The research hypothesis now faces stronger direct alternatives than the earlier desk review captured. Before any product engineering, interviews must determine whether a recurring, measurable exception remains after existing marketplace integrations, accounting software and managed services. A human-readable invitation and screener make this test practical without giving an AI agent authority to contact people or collect sensitive files.
+
+**Guardrails:** The documents are drafts only. No invitation has been sent and no buyer has been recruited. The owner must use their real identity and a permitted channel. No scraping, bulk/automated messaging, personal contact details in GitHub, transaction files, credentials, or customer financial data. This ADR authorizes no feature development, public listing, paid spend, seller account, contract, or financial operation.
