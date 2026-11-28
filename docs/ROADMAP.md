@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Stage 09A — Interactive owner command console
 
-**Status: implementation candidate on branch `stage-09a-interactive-command-console`.** The goal is to provide an always-available owner interface without making the owner issue routine prompts to keep background work progressing.
+**Status: merged via PR #73 in commit `2cfe03f7a6ec6694f3a47863f7848504fbf6e58f`.** PR checks and post-merge run `46102503936` passed on Python 3.11 (493 tests), Python 3.12 (493 tests), and Cloudflare Pages. The goal is to provide an always-available owner interface without making the owner issue routine prompts to keep background work progressing. The API code is merged; a live service deployment has not been performed.
 
 Deliverables:
 - Same-origin browser console at `/console`, packaged into the API image.
