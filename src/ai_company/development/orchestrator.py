@@ -213,7 +213,7 @@ class DevelopmentOrchestrator:
                 error_code=type(exc).__name__,
             )
 
-        logical_task_id = self._logical_task_id(plan_id, task.task_id)
+        logical_task_id = self._logical_task_id(payload_hash)
         invocation_key = f"dev-{run_id[:32]}-{hashlib.sha256(task.task_id.encode()).hexdigest()[:16]}"
         try:
             async with self._semaphore:
@@ -378,9 +378,11 @@ class DevelopmentOrchestrator:
         )
 
     @staticmethod
-    def _logical_task_id(plan_id: str, task_id: str) -> str:
-        digest = hashlib.sha256(f"{plan_id}:{task_id}".encode("utf-8")).hexdigest()
-        return "devtask-" + digest[:24]
+    def _logical_task_id(payload_sha256: str) -> str:
+        if not isinstance(payload_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", payload_sha256):
+            raise ValueError("payload_sha256 must be a lowercase SHA-256 digest")
+        # The logical task identity is derived from the exact prompt, not a caller-chosen plan ID.
+        return "devtask-" + payload_sha256[:24]
 
     @staticmethod
     def _parse_patch_proposal(
