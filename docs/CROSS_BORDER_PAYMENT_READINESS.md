@@ -1,7 +1,7 @@
 # Cross-border payment readiness for a Vietnam-based operator
 
 **Status:** design and operating guidance only; no payment account, financial credential, payment API, or money-moving action is configured.
-**Research checked:** 28 November 2026.
+**Research checked:** 29 November 2026.
 
 ## 1. The problem is two separate capabilities
 
@@ -27,6 +27,7 @@ The system must use a provider-neutral payment record and allow the operator to 
 | Paddle (Merchant of Record) | Later-stage downloadable software, SaaS, and eligible digital products sold internationally | Hosted global checkout and merchant-of-record handling for eligible software sales | Not the first rail for one-off services. Vietnam is not on Paddle's current published unsupported-supplier list, but that is not a guarantee of acceptance: supplier verification is required. Checkout is published at 5% + $0.50. Bank payouts have a $100 minimum threshold; payout currency, SWIFT, intermediary-bank and FX costs must be checked before relying on it. |
 | Upwork marketplace | Freelance services sold to international clients | Upwork collects client funds and lists Direct to Local Bank in VND for Vietnam | Direct-to-local-bank withdrawal is published at $0.99 and should arrive within four days after withdrawal; a newly added method has a three-day security activation period. Contract review/security holds mean completed work is not instantly withdrawable. |
 | Fiverr marketplace | Productized freelance gigs | Fiverr collects the buyer payment and offers Payoneer bank-transfer payouts to local banks | Seller receives 80% of cleared order payment. Earnings normally clear 14 days after order completion (7 days for specified eligible programs); local-bank transfer via Payoneer is typically 1–3 business days after withdrawal eligibility, subject to a $20 minimum and the fee shown at setup. |
+| Gumroad | Downloadable software, templates, and other eligible digital products | Gumroad's current payout table lists Vietnam with VND local-bank payouts; no international payment card is needed merely to receive the payout | General minimum payout is US$100; weekly/monthly/quarterly payouts hold sales for at least seven days, bank payout can take 2–7 business days, and identity/address verification may be required. Gumroad says it does not pay out through Payoneer or Wise. Verify account approval and settings before listing. |
 
 ### 2.1 PayPal: direct-client service invoices
 
@@ -64,6 +65,12 @@ This solves the *collection and payout rail* problem for eligible freelance work
 Fiverr supports withdrawal by Payoneer bank transfer to a local bank account. Its help page lists local-currency bank transfer at one to three business days after earnings become available, with a $20 minimum. Fiverr's published order process says freelancers receive 80% of the cleared order payment and that standard earnings clear 14 days after order completion (seven days for certain eligible programs). The exact payout fee can vary by route and provider; use the fee shown in the account before selecting a method.
 
 Fiverr can expose productized services internationally without our own card-processing integration, but the clearance period makes it a poor fit for a strict 24–48-hour cash target. Keep all orders, messages, delivery, and payment on the platform and comply with its terms.
+
+### 2.7 Gumroad: candidate payout rail for downloadable products
+
+Gumroad's current payout table explicitly lists Vietnam with VND bank payouts. It pays only to a local bank account in the country's listed payout currency; it does not use Payoneer or Wise as substitutes for this bank route. The general minimum payout is US$100. Weekly, monthly, and quarterly schedules impose a minimum seven-day holding period before a sale is eligible; bank transfers can take 2–7 business days after the scheduled payout is sent. Gumroad also requires legal identity and residence/business-location details and may request government ID, proof of residence, or business-registration evidence through its payment processor.
+
+This makes Gumroad a plausible card-free international storefront candidate for the already packaged CSV Quality Starter download, provided the seller's identity and Vietnamese bank account pass onboarding and the product/content passes current platform review. It is not a 24–48-hour cash route, and listing eligibility, fee impact, tax treatment, refund exposure, and the exact payout settings must be checked before publication. Do not use a Payoneer or Wise account as a substitute for the Vietnamese local bank details.
 
 ## 3. Routes not to rely on as the initial solution
 
@@ -133,11 +140,12 @@ Do not use gross checkout value as realized revenue. Record the exchange rate an
 ## 6. First-revenue operating sequence
 
 1. Keep the first sale independent of paid infrastructure and AI API spend.
-2. For international freelance work, test Upwork Direct to Local Bank (Vietnam/VND) as the clearest card-free payout route; consider Fiverr only for productized offers and account for its clearance period.
-3. For a direct international customer, offer a verified PayPal Business invoice or Payoneer payment request when the account is approved and the customer's country/payment method is supported.
-4. For a larger B2B invoice, offer direct SWIFT only after the customer's acceptance and the bank's exact instructions and fees are confirmed.
-5. Continue to accept domestic bank transfer for domestic customers; this remains a useful fallback rather than a geographic limit.
-6. Record only payment evidence actually visible in the platform/provider account and the corresponding bank settlement. A proposal, contract, completed order, cleared platform balance, and bank credit are different funnel stages.
+2. For international freelance service work, test Upwork Direct to Local Bank (Vietnam/VND) as the clearest card-free payout route; consider Fiverr only for productized offers and account for its clearance period.
+3. For downloadable software sold internationally, assess Gumroad's Vietnam VND bank payout as a separate card-free route; account for identity verification, its US$100 payout threshold, and the seven-day minimum holding period.
+4. For a direct international customer, offer a verified PayPal Business invoice or Payoneer payment request when the account is approved and the customer's country/payment method is supported.
+5. For a larger B2B invoice, offer direct SWIFT only after the customer's acceptance and the bank's exact instructions and fees are confirmed.
+6. Continue to accept domestic bank transfer for domestic customers; this remains a useful fallback rather than a geographic limit.
+7. Record only payment evidence actually visible in the platform/provider account and the corresponding bank settlement. A proposal, contract, completed order, cleared platform balance, and bank credit are different funnel stages.
 
 A 24–48-hour international payment is not guaranteed: account KYC, customer payment choice, holds, payout schedules, bank processing, and intermediary review can all extend the timeline. The card issue is solvable independently, but account approval and the first completed settlement must be demonstrated before we mark the capability ready.
 
@@ -163,6 +171,9 @@ A 24–48-hour international payment is not guaranteed: account KYC, customer pa
 - Upwork payout timing: https://support.upwork.com/hc/en-us/articles/211060918-How-to-get-paid-on-Upwork
 - Fiverr payout methods: https://help.fiverr.com/hc/en-us/articles/360010530058-Withdrawing-your-earnings-managing-payout-methods
 - Fiverr order and earnings clearance: https://help.fiverr.com/hc/en-us/articles/360010639617-A-freelancer-s-guide-to-the-Fiverr-order-process
+- Gumroad creator payouts (includes Vietnam/VND, minimums and payout timing): https://gumroad.com/help/article/13-getting-paid
+- Gumroad payout identity/settings requirements: https://gumroad.com/help/article/260-your-payout-settings-page
+- Gumroad Payoneer/ Wise payout restrictions: https://gumroad.com/help/article/223-payoneer-and-gumroad
 - MSB inbound SWIFT example: https://www.msb.com.vn/en/retail-banking/international-transfers-remittances/inbound-international-remittances-via-swift/
 - Paddle supplier-country eligibility: https://www.paddle.com/help/start/intro-to-paddle/which-countries-are-supported-by-paddle
 - Paddle pricing: https://www.paddle.com/pricing
