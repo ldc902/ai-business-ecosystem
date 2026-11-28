@@ -1247,6 +1247,22 @@ async def revoke_owner_provider_rate_card(rate_card_id: str) -> dict[str, Any]:
     return {"rate_card_id": rate_card_id, "revoked": revoked}
 
 
+@app.get(
+    "/v1/owner/provider-spend/limits",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_provider_spend_limits() -> dict[str, Any]:
+    """List every configured application spend limit without enabling provider calls."""
+    limits = provider_spend_admin.list_limits()
+    return {
+        "count": len(limits),
+        "limits": limits,
+        "currency": "USD",
+        "unit": "micro_usd",
+        "note": "Application reservation limits are not provider account billing caps.",
+    }
+
+
 @app.put(
     "/v1/owner/provider-spend/limits",
     dependencies=[Depends(require_owner_admin)],
