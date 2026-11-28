@@ -169,7 +169,9 @@ class DevelopmentTask:
     def __post_init__(self) -> None:
         if not isinstance(self.task_id, str) or not _TASK_ID.fullmatch(self.task_id):
             raise DevelopmentContractError("task_id must be a safe lowercase identifier.")
-        if self.role not in {"architect", "implementer", "test_engineer", "reviewer"}:
+        if not isinstance(self.role, str) or self.role not in {
+            "architect", "implementer", "test_engineer", "reviewer"
+        }:
             raise DevelopmentContractError("role is not a recognized model-agent role.")
         if not isinstance(self.acceptance_criteria, tuple):
             raise DevelopmentContractError("acceptance_criteria must be a tuple of strings.")
@@ -183,6 +185,10 @@ class DevelopmentTask:
             raise DevelopmentContractError("Each acceptance criterion must contain 1-1000 characters.")
         if len(self.allowed_paths) > 100 or len(self.depends_on) > 100:
             raise DevelopmentContractError("A task cannot contain more than 100 paths or dependencies.")
+        if any(not isinstance(item, str) for item in self.allowed_paths):
+            raise DevelopmentContractError("allowed_paths must contain only string path patterns.")
+        if any(not isinstance(item, str) for item in self.depends_on):
+            raise DevelopmentContractError("depends_on must contain only string task identifiers.")
         if len(set(self.allowed_paths)) != len(self.allowed_paths):
             raise DevelopmentContractError("allowed_paths cannot contain duplicates.")
         if self.role in {"architect", "reviewer"} and self.allowed_paths:
@@ -212,7 +218,7 @@ class ProposedFileChange:
 
     def __post_init__(self) -> None:
         _safe_relative_path(self.path)
-        if self.operation not in {"create", "modify"}:
+        if not isinstance(self.operation, str) or self.operation not in {"create", "modify"}:
             raise DevelopmentContractError("Only create and modify operations are allowed in v1.")
         if not isinstance(self.content_sha256, str) or not _SHA256.fullmatch(self.content_sha256):
             raise DevelopmentContractError("content_sha256 must be a lowercase SHA-256 digest.")
@@ -226,6 +232,8 @@ def topological_layers(tasks: tuple[DevelopmentTask, ...]) -> tuple[tuple[str, .
     """Return deterministic parallelizable layers; reject missing refs and dependency cycles."""
     if not isinstance(tasks, tuple) or len(tasks) > 100:
         raise DevelopmentContractError("A plan must be a tuple containing at most 100 tasks.")
+    if any(not isinstance(task, DevelopmentTask) for task in tasks):
+        raise DevelopmentContractError("A plan may contain only validated DevelopmentTask objects.")
     by_id = {task.task_id: task for task in tasks}
     if len(by_id) != len(tasks):
         raise DevelopmentContractError("Development task identifiers must be unique.")
@@ -249,6 +257,8 @@ def topological_layers(tasks: tuple[DevelopmentTask, ...]) -> tuple[tuple[str, .
 
 def validate_patch_manifest(task: DevelopmentTask, changes: tuple[ProposedFileChange, ...]) -> None:
     """Ensure every model-proposed path is inside the task's explicit write allowlist."""
+    if not isinstance(task, DevelopmentTask):
+        raise DevelopmentContractError("A patch manifest requires a validated DevelopmentTask.")
     if task.role not in {"implementer", "test_engineer"}:
         raise DevelopmentContractError("This role is not permitted to propose writable patches.")
     if not isinstance(changes, tuple) or not changes or len(changes) > 50:

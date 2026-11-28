@@ -137,6 +137,28 @@ def test_task_contract_rejects_malformed_collection_types():
         )
 
 
+def test_task_contract_rejects_unhashable_and_wrong_typed_fields():
+    base = {
+        "task_id": "bad_task",
+        "role": "architect",
+        "objective": "Review architecture.",
+        "acceptance_criteria": ("Review the supplied architecture.",),
+    }
+    for overrides in (
+        {"role": []},
+        {"allowed_paths": ([],)},
+        {"depends_on": ([],)},
+    ):
+        with pytest.raises(DevelopmentContractError):
+            DevelopmentTask(**{**base, **overrides})
+
+    with pytest.raises(DevelopmentContractError, match="only validated"):
+        topological_layers(("not a DevelopmentTask",))
+
+    with pytest.raises(DevelopmentContractError, match="validated DevelopmentTask"):
+        validate_patch_manifest(object(), (change("src/feature.py"),))
+
+
 def test_dependency_and_repository_control_files_are_owner_managed():
     implementer = task("impl", "implementer", paths=("src/ai_company/features/**/*.py",))
     forbidden = (
