@@ -11,6 +11,7 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 - Private build workflow produces a standalone wheel and source ZIP for CSV Schema Guard after product changes merge to `main`; see `docs/STAGE_07E_CSV_SCHEMA_GUARD_DISTRIBUTION.md`.
 - Five council roles: Primary Research, Secondary Research, Business Strategy, Red-Team Critic, and Executive Director.
 - Same-origin browser command console at `/console` for interactive reviews, queued jobs when the worker is running, and runtime/agent inspection; see `docs/STAGE_09A_INTERACTIVE_COMMAND_CONSOLE.md`.
+- Authenticated runtime telemetry for embedded-worker heartbeats, scheduler ticks, task completion, and error counters; displayed in `/console` and documented in `docs/STAGE_09E_WORKER_OBSERVABILITY.md`.
 - Unapplied Railway IaC blueprint for a single-replica, persistent-volume API with an embedded worker in demo mode; see `docs/STAGE_09B_PERSISTENT_SINGLE_INSTANCE_RUNTIME.md`.
 - Local-only SQLite backup, verification, and safe restore-to-new-path CLI; see `docs/STAGE_09C_SQLITE_BACKUP_VERIFICATION.md` and `docs/STAGE_09D_SAFE_SQLITE_RESTORE.md`. Backups are sensitive local files and are never uploaded automatically.
 - Configurable OpenAI, DeepSeek, and Groq API routing.
