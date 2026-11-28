@@ -254,7 +254,7 @@ class ProviderSpendLedger:
                 row["name"]
                 for row in connection.execute("PRAGMA table_info(provider_rate_cards)").fetchall()
             }
-            for column in (
+            required_rate_columns = (
                 "pricing_source_url",
                 "pricing_review_reference",
                 "pricing_reviewed_by",
@@ -262,16 +262,37 @@ class ProviderSpendLedger:
                 "cache_write_micro_usd_per_million",
                 "cache_write_30m_micro_usd_per_million",
                 "cache_write_12h_micro_usd_per_million",
-            ):
-                if column not in columns:
-                    if column.startswith("cache_write_"):
-                        connection.execute(
-                            f"ALTER TABLE provider_rate_cards ADD COLUMN {column} INTEGER NOT NULL DEFAULT 1"
-                        )
-                    else:
-                        connection.execute(
-                            f"ALTER TABLE provider_rate_cards ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
-                        )
+            )
+            missing_rate_columns = [column for column in required_rate_columns if column not in columns]
+            for column in missing_rate_columns:
+                if column.startswith("cache_write_"):
+                    connection.execute(
+                        f"ALTER TABLE provider_rate_cards ADD COLUMN {column} INTEGER NOT NULL DEFAULT 1"
+                    )
+                else:
+                    connection.execute(
+                        f"ALTER TABLE provider_rate_cards ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
+                    )
+            if missing_rate_columns:
+                # A card priced under the previous schema cannot authorize a live call
+                # after cache-write TTL accounting changes. Require explicit owner re-review.
+                timestamp = _iso(_now())
+                legacy = connection.execute(
+                    "SELECT rate_card_id FROM provider_rate_cards WHERE revoked_at IS NULL"
+                ).fetchall()
+                connection.execute(
+                    "UPDATE provider_rate_cards SET revoked_at=? WHERE revoked_at IS NULL",
+                    (timestamp,),
+                )
+                for row in legacy:
+                    self._event(
+                        connection,
+                        None,
+                        "rate_card_revoked_schema_upgrade",
+                        "system_migration",
+                        {"rate_card_id": row["rate_card_id"], "reason": "cache_write_ttl_pricing_schema_changed"},
+                        timestamp,
+                    )
 
     def _admin_add_rate_card(self, *, provider: str, model: str, version: int, input_micro_usd_per_million: int, cached_input_micro_usd_per_million: int, cache_write_micro_usd_per_million: int, cache_write_30m_micro_usd_per_million: int, cache_write_12h_micro_usd_per_million: int, output_micro_usd_per_million: int, pricing_source_url: str, pricing_review_reference: str, pricing_reviewed_by: str, valid_from: datetime, expires_at: datetime, created_by: str, now: datetime | None=None) -> RateCard:
         if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
