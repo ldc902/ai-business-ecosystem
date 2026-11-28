@@ -389,3 +389,60 @@ def test_cli_requires_rules_file_for_issue_output(
     assert result == 2
     assert "--issues-json requires --rules-file" in captured.err
     assert not (tmp_path / "issues.json").exists()
+
+
+
+def test_validation_reports_malformed_row_width_with_record_number(tmp_path: Path) -> None:
+    source = write(tmp_path / "records.csv", "id,note\n1\n")
+    rules = write_rules(
+        tmp_path / "rules.json",
+        {"format": "csv-quality-rules/v1", "required_columns": ["id", "note"]},
+    )
+
+    report = validate_csv_rules(source, rules)
+
+    assert report["issue_count"] == 1
+    assert report["issues"] == [
+        {
+            "row_number": 2,
+            "code": "row_width_mismatch",
+            "columns": [],
+            "message": "Row field count differs from the header field count.",
+        }
+    ]
+
+
+def test_cli_returns_zero_when_configured_validation_has_no_findings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = write(tmp_path / "records.csv", "id,status\n1,ok\n2,closed\n")
+    rules = write_rules(
+        tmp_path / "rules.json",
+        {
+            "format": "csv-quality-rules/v1",
+            "required_columns": ["id", "status"],
+            "required_values": ["id", "status"],
+            "duplicate_keys": [["id"]],
+            "allowed_values": [{"column": "status", "values": ["ok", "closed"]}],
+        },
+    )
+
+    result = main([str(source), "--rules-file", str(rules)])
+    captured = capsys.readouterr()
+
+    assert result == 0
+    assert json.loads(captured.out)["validation"]["status"] == "passed"
+
+
+def test_numeric_rule_must_have_at_least_one_finite_bound(tmp_path: Path) -> None:
+    source = write(tmp_path / "records.csv", "amount\n1\n")
+    rules = write_rules(
+        tmp_path / "rules.json",
+        {
+            "format": "csv-quality-rules/v1",
+            "numeric_ranges": [{"column": "amount", "min": None, "max": None}],
+        },
+    )
+
+    with pytest.raises(CsvQualityError, match="finite minimum or maximum"):
+        validate_csv_rules(source, rules)
