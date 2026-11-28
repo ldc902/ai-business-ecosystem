@@ -95,6 +95,8 @@ class OpenAIResponsesProvider:
         if raw_usage is None:
             # Never interpret missing usage as a free request.
             raise ProviderError(self.provider_name, "usage_missing")
+        input_details = getattr(raw_usage, "input_tokens_details", None)
+        cache_write_details = getattr(input_details, "cache_write_tokens_details", None)
         try:
             usage = TokenUsage(
                 input_tokens=_required_non_negative_int(
@@ -107,13 +109,23 @@ class OpenAIResponsesProvider:
                     getattr(raw_usage, "total_tokens", None)
                 ),
                 cached_input_tokens=_optional_non_negative_int(
-                    getattr(getattr(raw_usage, "input_tokens_details", None), "cached_tokens", 0)
+                    getattr(input_details, "cached_tokens", 0)
                 ),
                 cache_write_input_tokens=_optional_non_negative_int(
-                    getattr(
-                        getattr(raw_usage, "input_tokens_details", None),
-                        "cache_write_tokens",
-                        0,
+                    getattr(input_details, "cache_write_tokens", 0)
+                ),
+                cache_write_30m_tokens=(
+                    None
+                    if cache_write_details is None
+                    else _required_non_negative_int(
+                        getattr(cache_write_details, "ttl_30m_tokens", None)
+                    )
+                ),
+                cache_write_12h_tokens=(
+                    None
+                    if cache_write_details is None
+                    else _required_non_negative_int(
+                        getattr(cache_write_details, "ttl_12h_tokens", None)
                     )
                 ),
                 reasoning_output_tokens=_optional_non_negative_int(
