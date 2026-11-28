@@ -9,6 +9,7 @@ from ai_company.database_backup import (
     DatabaseBackupError,
     create_backup,
     main,
+    restore_backup,
     verify_backup,
 )
 
@@ -153,5 +154,101 @@ def test_cli_creates_and_verifies_an_archive(tmp_path, capsys):
         assert main(["verify", str(archive)]) == 0
         verified = json.loads(capsys.readouterr().out)
         assert verified["status"] == "verified"
+    finally:
+        connection.close()
+
+
+def test_restore_writes_verified_database_to_a_new_path(tmp_path):
+    source = tmp_path / "application.sqlite3"
+    archive = tmp_path / "backup.zip"
+    restored = tmp_path / "recovery" / "restored.sqlite3"
+    connection = _create_source_database(source)
+    try:
+        create_backup(source, archive)
+        result = restore_backup(archive, restored)
+
+        assert result["status"] == "restored_to_new_path"
+        assert result["live_database_overwritten"] is False
+        assert result["sqlite_integrity_check"] == "ok"
+        assert verify_backup(archive)["database_sha256"] == result["database_sha256"]
+
+        recovered = sqlite3.connect(restored)
+        try:
+            assert recovered.execute(
+                "SELECT value FROM sample ORDER BY id"
+            ).fetchall() == [("initial",)]
+            assert recovered.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+        finally:
+            recovered.close()
+    finally:
+        connection.close()
+
+
+def test_restore_refuses_to_overwrite_an_existing_database(tmp_path):
+    source = tmp_path / "application.sqlite3"
+    archive = tmp_path / "backup.zip"
+    restored = tmp_path / "existing.sqlite3"
+    connection = _create_source_database(source)
+    restored.write_bytes(b"keep this file unchanged")
+    try:
+        create_backup(source, archive)
+        with pytest.raises(DatabaseBackupError, match="already exists"):
+            restore_backup(archive, restored)
+        assert restored.read_bytes() == b"keep this file unchanged"
+    finally:
+        connection.close()
+
+
+def test_restore_refuses_destination_that_is_the_archive(tmp_path):
+    source = tmp_path / "application.sqlite3"
+    archive = tmp_path / "backup.zip"
+    connection = _create_source_database(source)
+    try:
+        create_backup(source, archive)
+        with pytest.raises(DatabaseBackupError, match="differ from"):
+            restore_backup(archive, archive)
+    finally:
+        connection.close()
+
+
+def test_restore_rejects_corrupt_archive_without_creating_destination(tmp_path):
+    source = tmp_path / "application.sqlite3"
+    archive = tmp_path / "backup.zip"
+    corrupt = tmp_path / "corrupt.zip"
+    restored = tmp_path / "restored.sqlite3"
+    connection = _create_source_database(source)
+    try:
+        create_backup(source, archive)
+        with zipfile.ZipFile(archive, "r") as original:
+            database_bytes = bytearray(original.read("database.sqlite3"))
+            manifest_bytes = original.read("manifest.json")
+        database_bytes[-1] ^= 0x01
+        with zipfile.ZipFile(corrupt, "w", compression=zipfile.ZIP_DEFLATED) as damaged:
+            damaged.writestr("database.sqlite3", database_bytes)
+            damaged.writestr("manifest.json", manifest_bytes)
+
+        with pytest.raises(DatabaseBackupError, match="SHA-256"):
+            restore_backup(corrupt, restored)
+        assert not restored.exists()
+    finally:
+        connection.close()
+
+
+def test_cli_restores_only_to_an_explicit_new_database_path(tmp_path, capsys):
+    source = tmp_path / "application.sqlite3"
+    archive = tmp_path / "backup.zip"
+    restored = tmp_path / "restored.sqlite3"
+    connection = _create_source_database(source)
+    try:
+        create_backup(source, archive)
+        assert main([
+            "restore",
+            "--archive", str(archive),
+            "--output", str(restored),
+        ]) == 0
+        result = json.loads(capsys.readouterr().out)
+        assert result["status"] == "restored_to_new_path"
+        assert result["database"] == str(restored)
+        assert result["live_database_overwritten"] is False
     finally:
         connection.close()
