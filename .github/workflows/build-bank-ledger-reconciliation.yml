@@ -38,7 +38,7 @@ jobs:
           python -m venv .venv
           source .venv/bin/activate
           python -m pip install dist/*.whl
-          python -c "from importlib.metadata import version; assert version('bank-ledger-reconciliation') == '0.1.0'"
+          python -c "from importlib.metadata import version; assert version('bank-ledger-reconciliation') == '0.1.1'"
           bank-ledger-reconcile --help
           set +e
           bank-ledger-reconcile \
@@ -133,7 +133,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: bank-ledger-reconciliation-0.1.0
+          name: bank-ledger-reconciliation-0.1.1
           path: |
             dist/*.whl
             dist/*.zip
