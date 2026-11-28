@@ -31,7 +31,7 @@ Official references:
 
 ## Alternative payout route to verify: Fiverr / Payoneer
 
-Fiverr currently documents bank transfer through Payoneer in local currency at a US$3 withdrawal fee, a US$20 minimum and an estimated one to three business days. Availability depends on location and Payoneer country coverage. This route requires the owner to complete Payoneer identity/eligibility steps personally.
+Fiverr’s official help pages currently conflict: one lists a US$3 fee for local-currency bank transfer through Payoneer, while the general withdrawal table lists US$1. Both list a US$20 minimum and an estimated one to three business days. Treat the fee as unconfirmed and rely on the exact fee displayed in the owner’s eligible payout screen. Availability depends on location and Payoneer country coverage. This route requires the owner to complete Payoneer identity/eligibility steps personally.
 
 Official references:
 - https://help.fiverr.com/hc/en-us/articles/360010530058-Withdrawing-your-earnings-managing-payout-methods

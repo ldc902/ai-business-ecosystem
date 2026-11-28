@@ -26,7 +26,7 @@ Price is an unvalidated starting hypothesis. The buyer and seller must agree the
 ## Buyer supplies
 
 - Accurate product/service description, one to twelve verified product facts, offer and exact CTA.
-- Audience, platform, language and preferred tone.
+- Audience, platform, preferred tone and English-language copy (the current renderer is English-only).
 - One to four clear PNG, JPEG or WebP product/brand images.
 - Logo/brand artwork only if owned or authorized for this campaign.
 - Confirmation that every supplied asset and factual claim is authorized for intended commercial use.

@@ -20,7 +20,7 @@ Collect only the minimum brief through the marketplace's approved channel:
 - One to twelve precise factual product statements with their source-of-truth reference.
 - Intended audience and platform.
 - Objective, offer (if any), and exact CTA.
-- Desired tone and language.
+- Desired tone. The current Workbench v1 supports English only; decline Vietnamese-language fulfilment until localization and font coverage are implemented and tested.
 - One to four static still images (PNG, JPEG or WebP) and a rights declaration for each.
 - Any required attribution or disclosure.
 
