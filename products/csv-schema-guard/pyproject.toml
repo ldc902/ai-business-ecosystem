@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "csv-schema-guard"
+version = "0.1.0"
+description = "Local schema and quality drift detection for recurring CSV exports"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary - pilot candidate" }
+
+[project.scripts]
+csv-schema-guard = "csv_schema_guard:main"
+
+[tool.setuptools]
+py-modules = ["csv_schema_guard"]

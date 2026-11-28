@@ -1,0 +1,38 @@
+{
+  "format": "csv-schema-guard/v1",
+  "file_name": "sample_baseline.csv",
+  "delimiter": ",",
+  "data_rows": 4,
+  "blank_rows": 0,
+  "malformed_rows": 0,
+  "columns": [
+    {
+      "name": "order_id",
+      "position": 0,
+      "inferred_type": "text",
+      "observed_non_empty": 4,
+      "null_ratio": 0
+    },
+    {
+      "name": "order_date",
+      "position": 1,
+      "inferred_type": "date",
+      "observed_non_empty": 4,
+      "null_ratio": 0
+    },
+    {
+      "name": "amount",
+      "position": 2,
+      "inferred_type": "number",
+      "observed_non_empty": 4,
+      "null_ratio": 0
+    },
+    {
+      "name": "status",
+      "position": 3,
+      "inferred_type": "text",
+      "observed_non_empty": 4,
+      "null_ratio": 0
+    }
+  ]
+}
