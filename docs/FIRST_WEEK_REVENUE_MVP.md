@@ -4,7 +4,7 @@
 
 ## Decision
 
-Pause broad ecosystem expansion and test one narrow service first: a short-form product-ad creative package, with one optional local motion-graphics MP4 path from buyer-supplied still images. AI-assisted scripting, hooks and storyboard planning support the production; any generative-video footage is optional and must use a provider/account whose exact plan permits the intended commercial use.
+Pause broad ecosystem expansion and test one narrow service first: a short-form product-ad creative package, with one optional local motion-graphics MP4 path from buyer-supplied still images. Deterministic template-based scripting, hooks and storyboard planning support the production; the current Workbench does not call an LLM; any generative-video footage is optional and must use a provider/account whose exact plan permits the intended commercial use.
 
 The first price experiment remains **US$25** for one tightly scoped 10–20 second 9:16 ad. It is an unvalidated hypothesis. Do not use it as a market-price claim or revenue forecast. Tool credits, stock, paid music, advertising spend and subscriptions are excluded unless the buyer supplies them or the owner separately approves the cost.
 

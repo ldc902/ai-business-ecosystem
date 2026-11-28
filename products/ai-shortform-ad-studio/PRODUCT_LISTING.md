@@ -8,7 +8,7 @@ I will create a 10–20 second vertical product ad from your approved product im
 
 ## Outcome
 
-A mobile-first 10–20 second 9:16 MP4 using your approved still product images, concise motion graphics, on-screen copy and captions. AI-assisted creative planning supports the hooks, script, storyboard and editing brief. **The current base workflow does not generate AI video footage, voices or music**; it uses buyer-supplied images and local motion graphics. Any future generative-video add-on would be separately scoped, licensed and approved.
+A mobile-first 10–20 second 9:16 MP4 using your approved still product images, concise motion graphics, on-screen copy and captions. A deterministic, template-based Workbench assembles the hooks, script, storyboard, captions and editing brief from the buyer-approved brief; it does not call an LLM or generative-media provider. **The current base workflow does not generate AI video footage, voices or music**; it uses buyer-supplied images and local motion graphics. Any future LLM or generative-video step would be separately scoped, explicitly consented, licensed and approved.
 
 ## First paid pilot — US$25 hypothesis
 

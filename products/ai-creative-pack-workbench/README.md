@@ -1,4 +1,4 @@
-# AI Creative Pack Workbench (local MVP)
+# Creative Pack Workbench (local MVP)
 
 A cross-platform, local-first Python tool that turns a **human-approved, non-sensitive** short-form video brief into a structured creative handoff pack.
 
@@ -83,7 +83,7 @@ Duration is an integer from 10 through 20 seconds; aspect ratio is currently `9:
 
 ## Current boundaries
 
-- Deterministic local generation only; no network calls or model-provider integrations.
+- Deterministic, template-based local generation only; no LLM inference, network calls, or model-provider integrations.
 - The Workbench itself does not generate AI images/audio/video or call a model provider. The optional renderer can produce a procedural vector MP4 mockup or an image-led motion-graphics draft from local buyer-supplied stills. It does not synthesize footage or audio.
 - No accounts, posts, listings, proposals, buyer messages, publishing, or payments are made.
 - No subscription, token, stock, music, or other external costs are incurred.
