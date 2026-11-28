@@ -328,3 +328,12 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Reason:** The portfolio must compare unrelated sectors while keeping market observations, vendor studies, anecdotes, willingness-to-pay statements, and actual purchases distinct. Current candidate review favors a local-first SMB finance-operations exception workflow for further research, while retaining lead-response and e-commerce operations as alternatives.
 
 **Guardrails:** The catalog score is a research-priority heuristic, not a sales forecast or statistical confidence interval. Vendor/customer samples and Reddit anecdotes must be labelled by source type. Financial workflows begin as read-only local exception reports; no bank connection, accounting write, payment approval, or money movement is enabled. No customer or revenue claim is made without independently verifiable evidence.
+
+
+## ADR-043 — Keep the finance-operations exception auditor local and review-only
+
+**Decision:** The Stage 08B finance-operations candidate accepts only two minimized CSV schemas (invoice and payment exports), uses Decimal arithmetic, and emits row-number-based exceptions for human review. It does not connect to banks or accounting systems, write journals, approve invoices, schedule payments, or move money.
+
+**Reason:** Public SMB research points to manual data-entry and cross-platform reconciliation pain, but the product has no validated buyer or paid commitment. A local export-based tool is a reversible way to test the workflow without introducing credentials or hosted financial data.
+
+**Guardrails:** Reject extra CSV columns rather than ingest unnecessary personal or financial fields. Use raw identifiers only in memory for matching and omit them from reports. Duplicate payment IDs are excluded from totals; duplicate invoice IDs make references ambiguous; currency mismatches are never summed. Reports are review signals, not proof of fraud, accounting error, debt, or a required adjustment. Hosted processing requires separate consent, privacy/security review, and customer validation.
