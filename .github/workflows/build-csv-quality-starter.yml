@@ -47,8 +47,6 @@ jobs:
             --drop-duplicates \
             --escape-formulas \
             --json-report dist/sample_quality_report.json
-            dist/sample_validation_issues.json
-            dist/sample_validation_report.json
           python - <<'PY'
           import csv
           import json
