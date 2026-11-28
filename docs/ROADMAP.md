@@ -513,3 +513,14 @@ The initial US$39 setup price is an unvalidated hypothesis. The offer excludes s
 The first-seven-day target is a working experiment, not a guaranteed sale or cash-settlement promise. Marketplace onboarding, a buyer response, funded contract, and payout timing remain external. See docs/STAGE_12A_FIRST_WEEK_REVENUE_MVP.md and the product's local scheduled-runner documentation.
 
 Defer new bank/ledger functionality, broad product expansion, autonomous marketplace interactions, live provider usage, public hosting, and paid infrastructure until buyer evidence or an explicit decision supports them. Core reliability and security work remains allowed.
+
+
+## Stage 12B — Generative AI short-form creative first-revenue experiment
+
+**Status:** research decision recorded; execution assets and synthetic portfolio sample remain to be built. No seller account, listing, proposal, buyer, funded order or revenue is claimed.
+
+Prioritize a productized AI-assisted 10–20 second 9:16 social video ad over a generic AI video generator or broad app-builder clone. Initial pilot hypothesis: one approved product/campaign concept, storyboard, two alternate opening hooks, captions, cover frame, one revision and a quality-checked MP4; start at US$25 as an unvalidated price test. Buyer supplies/licences product assets and paid model credits or explicitly approves their cost. No client uploads, claims, endorsements, likeness/voice cloning, subscriptions, ads or spending without rights and approval.
+
+Market evidence reviewed 28 November 2026: Upwork reports growing AI video/AI ad demand; Fiverr reports completed-order pricing/delivery data for AI video projects. The market also shows intense competition and low-priced jobs. Read docs/STAGE_12B_GENERATIVE_AI_FIRST_REVENUE_REVIEW.md and ADR-049 for citations, constraints, price hypotheses and seven-day execution gates.
+
+Stage 12A CSV Schema Guard stays as a completed fallback product; pause incremental feature work until the AI video offer is tested. The long-term product candidate is an internal AI Creative Pack Workbench (brief -> hooks/scripts/storyboard/prompts/captions/export/QC), to be built only after one funded pilot or repeated independent buyer evidence. Generic generative app development remains a later, scoped service opportunity.
