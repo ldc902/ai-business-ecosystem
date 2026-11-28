@@ -239,3 +239,51 @@ def test_feature_write_scopes_remain_available_without_crossing_into_control_pla
     assert implementer.permits_path("src/ai_company/features/csv/validator.py")
     assert not implementer.permits_path("src/ai_company/llm/spend.py")
     assert not implementer.permits_path("src/ai_company/development/contracts.py")
+
+
+def test_agent_managed_roles_cannot_modify_provider_or_development_security_tests():
+    test_engineer = task("test_engineer_task", "test_engineer", paths=("tests/**/*.py",))
+    protected = (
+        "tests/test_development_contracts.py",
+        "tests/test_development_factory.py",
+        "tests/test_development_orchestrator.py",
+        "tests/test_development_preview_api.py",
+        "tests/test_provider_spend_guard.py",
+        "tests/test_provider_spend_ledger.py",
+        "tests/test_provider_spend_admin_api.py",
+        "tests/test_provider_data_sharing.py",
+        "tests/test_provider_data_sharing_admin_api.py",
+        "tests/test_openai_responses_provider.py",
+        "tests/test_provider_data_privacy.py",
+        "tests/test_api_security.py",
+        "tests/test_approvals.py",
+        "tests/test_governance.py",
+        "tests/test_live_mode_readiness.py",
+        "tests/test_worker_service.py",
+    )
+    for path in protected:
+        with pytest.raises(DevelopmentContractError, match="owner review"):
+            validate_patch_manifest(test_engineer, (change(path),))
+
+
+def test_persistence_and_autonomy_control_modules_are_owner_managed():
+    implementer = task(
+        "impl_control_files",
+        "implementer",
+        paths=("src/ai_company/*.py",),
+    )
+    for path in (
+        "src/ai_company/autonomy.py",
+        "src/ai_company/claim_ledger.py",
+        "src/ai_company/claim_review.py",
+        "src/ai_company/council_queue.py",
+        "src/ai_company/database.py",
+        "src/ai_company/database_backup.py",
+        "src/ai_company/evidence_context.py",
+        "src/ai_company/research_report.py",
+        "src/ai_company/source_evidence.py",
+        "src/ai_company/storage.py",
+        "src/ai_company/structured_outputs.py",
+    ):
+        with pytest.raises(DevelopmentContractError, match="owner review"):
+            validate_patch_manifest(implementer, (change(path),))
