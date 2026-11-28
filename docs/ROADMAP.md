@@ -117,6 +117,19 @@ Acceptance criteria:
 - CI passes on Python 3.11 and 3.12 plus Cloudflare Pages.
 - No public listing, seller-account onboarding, buyer outreach, customer data, provider spend, or financial action is introduced.
 
+## Stage 10E — CSV Quality Starter distribution and first-sale offer
+
+**Status:** implementation and commercial assets prepared on branch `stage-10e-csv-quality-distribution-offer`; PR/CI pending. Packages the existing local `csv-quality` command as a standalone Python wheel/source ZIP, adds a package-parity test and a private GitHub Actions build with synthetic JSON/cleaned-CSV smoke tests. Prepares a bounded one-file CSV quality service offer and honest proposal draft. The first pilot is capped at 5,000 data rows/30 columns and excludes XLSX/PDF, fuzzy or near-duplicate matching, PII enrichment, field-specific normalization, and external integrations. A US$15 introductory price is an unvalidated hypothesis, not a revenue forecast. The current sales state remains no public listing, outreach, contract, or revenue.
+
+Acceptance criteria:
+- The standalone wheel installs in a clean Python 3.11 environment without third-party runtime dependencies.
+- The CLI audits the synthetic input and produces the expected JSON metrics.
+- The optional cleaned copy demonstrates trim, blank-row removal, exact duplicate removal, and formula-like-text escaping without changing the source.
+- Synthetic source values do not appear in the aggregate JSON report.
+- The standalone module remains byte-for-byte identical to the application module.
+- CI passes on Python 3.11/3.12 and the dedicated distribution smoke test passes.
+- No customer files, PII, provider API, marketplace account, public publishing, or financial action is introduced.
+
 ## Stage 10D — Reference uniqueness hardening
 
 **Status: merged via PR #83 in commit `812b4d7d9d3e7620f25c7b5606ea8ca0fd70d19d`.** PR CI run `46119151919` passed with 546 tests on Python 3.11 and 546 tests on Python 3.12; standalone package build/install and JSON/XLSX smoke run `46119151924` passed. Advances the standalone package to version `0.1.1`. Hardens the bank/ledger matcher so a reference is considered unique only when it occurs exactly once among eligible rows in both input files. If either side repeats the reference, the complete reference group is marked as an ambiguity exception and no row in that group is automatically matched—even when only one duplicate happens to satisfy amount/date constraints. Adds regression tests for duplicate bank-side and ledger-side references. The application module and standalone distributable remain byte-for-byte identical.
