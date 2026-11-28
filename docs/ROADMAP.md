@@ -2,6 +2,23 @@
 
 The project advances through evidence gates. A later phase must not be started merely because the earlier software was built; it starts when the earlier phase passes its acceptance criteria.
 
+## Stage 09A — Interactive owner command console
+
+**Status: implementation candidate on branch `stage-09a-interactive-command-console`.** The goal is to provide an always-available owner interface without making the owner issue routine prompts to keep background work progressing.
+
+Deliverables:
+- Same-origin browser console at `/console`, packaged into the API image.
+- Free-text strategy/research reviews and explicit `/help`, `/status`, `/agents`, `/review`, `/queue`, and `/job` commands.
+- Queueing is available only when runtime status reports the embedded worker is running; direct reviews use the existing bounded request path.
+- API bearer key is held in page memory, not browser storage; live reviews require explicit per-command public-data/provider-sharing consent.
+- Protected API routes remain authenticated; the console cannot grant approvals or enable external/financial actions.
+
+Acceptance criteria:
+- CI passes on supported Python versions and the Cloudflare check.
+- Console shell and assets serve from the packaged application.
+- Console security headers, API authentication boundaries, and no-browser-storage behavior are tested.
+- Existing API auth and worker safety behavior remains unchanged.
+
 ## Phase 0 — Foundation (starter 0.3.1)
 
 **Status: starter 0.3.1 and Stages 04A–04V are merged. Stage 04T merged via PR #45, commit `8966b481f0171d158b3f4ada966369c04be6167e`; PR CI run `46080097754` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04U merged via PR #46, commit `b49a4cbdc8232af49d5cc98d6abd1536a65cb3e2`; PR CI run `46083874463` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04V merged via PR #47, commit `5a47c87ae4799a4515a8bffa729da4f3e0cbdfba`; PR CI run `46084474488` passed on Python 3.11/3.12 and Cloudflare Pages. Its post-merge `main` CI run `46084531997` is tracked separately. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**
