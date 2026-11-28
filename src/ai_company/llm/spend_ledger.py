@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 from .contracts import TokenUsage
 from .spend import SpendReservation
 _PROVIDER = re.compile('^[a-z][a-z0-9_-]{0,63}$')
@@ -20,6 +21,15 @@ _MAX_RATE = 10 ** 15
 _MAX_LIMIT = 10 ** 15
 _MAX_PROMPT_BYTES = 100000
 _PROMPT_OVERHEAD_TOKENS = 256
+_OFFICIAL_PRICING_DOMAINS = {
+    "openai": ("openai.com",),
+    "anthropic": ("anthropic.com",),
+    "google": ("google.com",),
+    "gemini": ("google.com",),
+    "google_gemini": ("google.com",),
+    "deepseek": ("deepseek.com",),
+    "groq": ("groq.com",),
+}
 
 class ProviderSpendError(RuntimeError):
     """Base class for fail-closed provider spend governance errors."""
@@ -51,6 +61,10 @@ class RateCard:
     input_micro_usd_per_million: int
     cached_input_micro_usd_per_million: int
     output_micro_usd_per_million: int
+    pricing_source_url: str
+    pricing_review_reference: str
+    pricing_reviewed_by: str
+    pricing_reviewed_at: str
     valid_from: str
     expires_at: str
     created_by: str
@@ -99,6 +113,31 @@ def _prompt_token_ceiling(system_prompt: str, user_prompt: str) -> int:
         raise ValueError(f'Combined prompts cannot exceed {_MAX_PROMPT_BYTES} UTF-8 bytes.')
     return byte_count + _PROMPT_OVERHEAD_TOKENS
 
+def _validate_pricing_source(provider: str, source_url: str) -> str:
+    if not isinstance(source_url, str) or len(source_url) > 2048:
+        raise ValueError('pricing_source_url must be an HTTPS URL from the provider official domain.')
+    try:
+        parsed = urlsplit(source_url)
+        port = parsed.port
+    except ValueError:
+        raise ValueError('pricing_source_url is malformed.') from None
+    domains = _OFFICIAL_PRICING_DOMAINS.get(provider)
+    host = (parsed.hostname or '').lower().rstrip('.')
+    trusted = bool(domains) and any(host == domain or host.endswith('.' + domain) for domain in domains)
+    if (
+        parsed.scheme != 'https'
+        or not trusted
+        or port not in (None, 443)
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+        or not parsed.path.startswith('/')
+    ):
+        raise ValueError('pricing_source_url must be HTTPS on the provider official domain, without credentials, query, or fragment.')
+    return source_url
+
+
 def _usage_payload(usage: TokenUsage) -> str:
     return json.dumps({'input_tokens': usage.input_tokens, 'output_tokens': usage.output_tokens, 'total_tokens': usage.total_tokens, 'cached_input_tokens': usage.cached_input_tokens, 'reasoning_output_tokens': usage.reasoning_output_tokens}, sort_keys=True, separators=(',', ':'))
 
@@ -136,6 +175,10 @@ class ProviderSpendLedger:
                     input_micro_usd_per_million INTEGER NOT NULL CHECK(input_micro_usd_per_million > 0),
                     cached_input_micro_usd_per_million INTEGER NOT NULL CHECK(cached_input_micro_usd_per_million >= 0),
                     output_micro_usd_per_million INTEGER NOT NULL CHECK(output_micro_usd_per_million > 0),
+                    pricing_source_url TEXT NOT NULL DEFAULT '',
+                    pricing_review_reference TEXT NOT NULL DEFAULT '',
+                    pricing_reviewed_by TEXT NOT NULL DEFAULT '',
+                    pricing_reviewed_at TEXT NOT NULL DEFAULT '',
                     currency TEXT NOT NULL CHECK(currency = 'USD'),
                     valid_from TEXT NOT NULL,
                     expires_at TEXT NOT NULL,
@@ -188,8 +231,23 @@ class ProviderSpendLedger:
                     created_at TEXT NOT NULL
                 );
             """)
+            # Additive migration for databases created by earlier development snapshots.
+            columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(provider_rate_cards)").fetchall()
+            }
+            for column in (
+                "pricing_source_url",
+                "pricing_review_reference",
+                "pricing_reviewed_by",
+                "pricing_reviewed_at",
+            ):
+                if column not in columns:
+                    connection.execute(
+                        f"ALTER TABLE provider_rate_cards ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
+                    )
 
-    def _admin_add_rate_card(self, *, provider: str, model: str, version: int, input_micro_usd_per_million: int, cached_input_micro_usd_per_million: int, output_micro_usd_per_million: int, valid_from: datetime, expires_at: datetime, created_by: str, now: datetime | None=None) -> RateCard:
+    def _admin_add_rate_card(self, *, provider: str, model: str, version: int, input_micro_usd_per_million: int, cached_input_micro_usd_per_million: int, output_micro_usd_per_million: int, pricing_source_url: str, pricing_review_reference: str, pricing_reviewed_by: str, valid_from: datetime, expires_at: datetime, created_by: str, now: datetime | None=None) -> RateCard:
         if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
             raise ValueError('provider must be a lowercase provider identifier.')
         if not isinstance(model, str) or not _MODEL.fullmatch(model):
@@ -199,6 +257,10 @@ class ProviderSpendLedger:
         _positive_integer(output_micro_usd_per_million, 'output_micro_usd_per_million', _MAX_RATE)
         if isinstance(cached_input_micro_usd_per_million, bool) or not isinstance(cached_input_micro_usd_per_million, int) or not 0 <= cached_input_micro_usd_per_million <= input_micro_usd_per_million:
             raise ValueError('cached input rate must be between zero and the regular input rate.')
+        source_url = _validate_pricing_source(provider, pricing_source_url)
+        if not isinstance(pricing_review_reference, str) or not _SHA_REFERENCE.fullmatch(pricing_review_reference):
+            raise ValueError('pricing_review_reference must be a durable review reference of 8-256 safe characters.')
+        reviewer = _safe_actor(pricing_reviewed_by)
         start, end = _now(valid_from), _now(expires_at)
         instant = _now(now)
         if end <= start or end <= instant or end - start > timedelta(days=90):
@@ -214,15 +276,20 @@ class ProviderSpendLedger:
                 raise ProviderSpendError('A non-revoked rate card already overlaps this validity window.')
             connection.execute("""INSERT INTO provider_rate_cards(
                 rate_card_id,provider,model,version,input_micro_usd_per_million,
-                cached_input_micro_usd_per_million,output_micro_usd_per_million,currency,
-                valid_from,expires_at,created_by,created_at
-                ) VALUES(?,?,?,?,?,?,?,'USD',?,?,?,?)""",
+                cached_input_micro_usd_per_million,output_micro_usd_per_million,
+                pricing_source_url,pricing_review_reference,pricing_reviewed_by,pricing_reviewed_at,
+                currency,valid_from,expires_at,created_by,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,'USD',?,?,?,?)""",
                 (card_id, provider, model, version, input_micro_usd_per_million,
                  cached_input_micro_usd_per_million, output_micro_usd_per_million,
+                 source_url, pricing_review_reference, reviewer, created_at,
                  _iso(start), _iso(end), actor, created_at))
             self._event(connection, None, 'rate_card_created', actor, {
                 'provider': provider, 'model': model, 'version': version,
-                'valid_from': _iso(start), 'expires_at': _iso(end)}, created_at)
+                'valid_from': _iso(start), 'expires_at': _iso(end),
+                'pricing_source_url': source_url,
+                'pricing_review_reference': pricing_review_reference,
+                'pricing_reviewed_by': reviewer}, created_at)
             row = connection.execute('SELECT * FROM provider_rate_cards WHERE rate_card_id=?',
                                      (card_id,)).fetchone()
             connection.commit()
@@ -349,7 +416,8 @@ class ProviderSpendLedger:
             if existing:
                 raise SpendReservationConflict('Idempotency key already exists; reconcile it, never replay it.')
             cards = connection.execute("""SELECT * FROM provider_rate_cards WHERE provider=? AND model=?
-                AND revoked_at IS NULL AND valid_from<=? AND expires_at>?""",
+                AND revoked_at IS NULL AND pricing_source_url<>'' AND pricing_review_reference<>''
+                AND valid_from<=? AND expires_at>?""",
                 (provider, model, timestamp, timestamp)).fetchall()
             if len(cards) != 1:
                 raise RateCardUnavailable('Exactly one current, non-revoked exact-model rate card is required.')
