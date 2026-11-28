@@ -64,7 +64,7 @@ class WorkerService:
         lease_seconds: int = 30,
         heartbeat_interval: float = 5.0,
         poll_interval: float = 1.0,
-        task_timeout_seconds: float = 120.0,
+        task_timeout_seconds: float | None = None,
         health_interval: float = 30.0,
         scheduler_interval: float = 5.0,
     ) -> None:
@@ -128,6 +128,14 @@ class WorkerService:
             )
         self.health_interval = float(health_interval)
         self.scheduler_interval = float(scheduler_interval)
+        # A council review has three sequential provider phases after parallel specialists:
+        # research/strategy, critic, then executive. Preserve explicit overrides, but derive
+        # the default from the configured per-call timeout so a valid review is not cut short.
+        effective_task_timeout = (
+            max(120.0, float(self.settings.llm_timeout_seconds * 3 + 15))
+            if task_timeout_seconds is None
+            else task_timeout_seconds
+        )
         self.health = WorkerServiceHealth(
             state="starting",
             started_at=None,
@@ -148,7 +156,7 @@ class WorkerService:
                 lease_seconds=lease_seconds,
                 heartbeat_interval=heartbeat_interval,
                 poll_interval=poll_interval,
-                task_timeout_seconds=task_timeout_seconds,
+                task_timeout_seconds=effective_task_timeout,
             )
             for _ in range(worker_count)
         ]
@@ -359,7 +367,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--lease-seconds", type=int, default=30, help="Worker lease (3-3600).")
     parser.add_argument("--heartbeat-interval", type=float, default=5.0)
     parser.add_argument("--poll-interval", type=float, default=1.0)
-    parser.add_argument("--task-timeout-seconds", type=float, default=120.0)
+    parser.add_argument("--task-timeout-seconds", type=float, default=None)
     parser.add_argument("--health-interval", type=float, default=30.0)
     parser.add_argument(
         "--scheduler-interval",
