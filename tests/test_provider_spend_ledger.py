@@ -313,3 +313,24 @@ def test_pre_send_cancel_rejects_wrong_reservation_identity(tmp_path):
     with pytest.raises(SpendReservationConflict):
         executor.cancel_unsent(forged, "data_sharing_not_authorized")
     assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+
+def test_current_spend_ledger_rejects_non_openai_provider_until_pricing_schema_exists(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    with pytest.raises(ValueError, match="supports OpenAI only"):
+        admin.add_rate_card(
+            provider="anthropic",
+            model="test-model",
+            version=1,
+            input_micro_usd_per_million=1000000,
+            cached_input_micro_usd_per_million=100000,
+            output_micro_usd_per_million=2000000,
+            pricing_source_url="https://claude.com/pricing",
+            pricing_review_reference="anthropic-pricing-review-001",
+            pricing_reviewed_by="configured-owner",
+            valid_from=NOW - timedelta(minutes=1),
+            expires_at=NOW + timedelta(days=7),
+            created_by="configured-owner",
+            now=NOW,
+        )
