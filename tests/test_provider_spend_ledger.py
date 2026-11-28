@@ -285,3 +285,31 @@ def test_rate_card_persists_source_and_authenticated_owner_review_metadata(tmp_p
     assert cards[0]["pricing_review_reference"] == "pricing-review-2026-001"
     assert cards[0]["pricing_reviewed_by"] == "configured-owner"
     assert cards[0]["pricing_reviewed_at"] == NOW.isoformat(timespec="microseconds")
+
+
+def test_pre_send_cancel_releases_only_an_uninvoked_reservation(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor)
+    assert executor.cancel_unsent(held, "data_sharing_not_authorized") is True
+    assert executor.cancel_unsent(held, "data_sharing_not_authorized") is False
+    saved = admin.get_reservation(held.reservation_id)
+    assert saved["status"] == "released"
+    assert saved["release_evidence_ref"] == "pre_send:data_sharing_not_authorized"
+    assert admin.usage_summary()["outstanding_micro_usd"] == 0
+    with pytest.raises(SpendReservationStateError):
+        executor.cancel_unsent(held, "different_reason")
+
+
+def test_pre_send_cancel_rejects_wrong_reservation_identity(tmp_path):
+    from dataclasses import replace
+
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor)
+    forged = replace(held, task_id="task_other")
+    with pytest.raises(SpendReservationConflict):
+        executor.cancel_unsent(forged, "data_sharing_not_authorized")
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
