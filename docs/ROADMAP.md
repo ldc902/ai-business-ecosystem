@@ -43,7 +43,7 @@ Acceptance criteria:
 
 ## Stage 09D — Safe SQLite restore to a new path
 
-**Status: implementation candidate on branch `stage-09d-safe-sqlite-restore`.** Extends `ai-ecosystem-db-backup` with a local `restore --archive ... --output ...` command. It validates archive members, SHA-256, ZIP CRC and SQLite integrity, then atomically writes to a new destination only if it does not already exist. No in-place overwrite, live database swap, Railway variable update, or restart is performed.
+**Status: merged via PR #76 in commit `6d9ff417b0500376063b38f789460e419deae6e8`.** PR and post-merge run `46104026420` passed on Python 3.11 (509 tests), Python 3.12 (509 tests), and Cloudflare Pages. Extends `ai-ecosystem-db-backup` with a local `restore --archive ... --output ...` command. It validates archive members, SHA-256, ZIP CRC and SQLite integrity, then atomically writes to a new destination only if it does not already exist. No in-place overwrite, live database swap, Railway variable update, or restart is performed.
 
 Acceptance criteria:
 - Restore reproduces application SQLite tables/data into a new path.
