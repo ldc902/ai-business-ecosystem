@@ -38,7 +38,7 @@ jobs:
           python -m venv .venv
           source .venv/bin/activate
           python -m pip install --no-deps dist/*.whl
-          python -c "from importlib.metadata import version; assert version('csv-quality-starter') == '0.2.0'"
+          python -c "from importlib.metadata import version; assert version('csv-quality-starter') == '0.3.0'"
           csv-quality --help
           csv-quality products/csv-quality-starter/sample_input.csv \
             --output dist/cleaned_sample.csv \
@@ -79,6 +79,7 @@ jobs:
           csv-quality products/csv-quality-starter/sample_input.csv \
             --rules-file products/csv-quality-starter/sample_rules.json \
             --issues-json dist/sample_validation_issues.json \
+            --html-report dist/sample_validation_report.html \
             --json-report dist/sample_validation_report.json
           validation_result=$?
           set -e
@@ -91,6 +92,7 @@ jobs:
           from pathlib import Path
 
           report = json.loads(Path("dist/sample_validation_issues.json").read_text(encoding="utf-8"))
+          html_report = Path("dist/sample_validation_report.html").read_text(encoding="utf-8")
           assert report["status"] == "issues_found"
           assert report["rows_checked"] == 4
           assert report["issue_count"] == 3
@@ -103,7 +105,14 @@ jobs:
           rendered = json.dumps(report)
           for source_value in ("Alice", "Bob", "Cara", "East", "120.50", "75.00"):
               assert source_value not in rendered
-          print("CSV Quality configurable validation smoke test passed.")
+          assert "<!doctype html>" in html_report.lower()
+          assert "required_value_missing" in html_report
+          assert "duplicate_key" in html_report
+          assert "value_not_allowed" in html_report
+          assert "<script" not in html_report.lower()
+          for source_value in ("Alice", "Bob", "Cara", "East", "120.50", "75.00"):
+              assert source_value not in html_report
+          print("CSV Quality configurable JSON and HTML validation smoke tests passed.")
           PY
       - name: Confirm standalone module parity
         run: |
@@ -125,7 +134,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: csv-quality-starter-0.2.0
+          name: csv-quality-starter-0.3.0
           path: |
             dist/*.whl
             dist/*.zip
@@ -133,5 +142,6 @@ jobs:
             dist/sample_quality_report.json
             dist/sample_validation_issues.json
             dist/sample_validation_report.json
+            dist/sample_validation_report.html
           if-no-files-found: error
           retention-days: 14
