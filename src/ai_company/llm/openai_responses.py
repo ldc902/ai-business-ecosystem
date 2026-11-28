@@ -109,6 +109,13 @@ class OpenAIResponsesProvider:
                 cached_input_tokens=_optional_non_negative_int(
                     getattr(getattr(raw_usage, "input_tokens_details", None), "cached_tokens", 0)
                 ),
+                cache_write_input_tokens=_optional_non_negative_int(
+                    getattr(
+                        getattr(raw_usage, "input_tokens_details", None),
+                        "cache_write_tokens",
+                        0,
+                    )
+                ),
                 reasoning_output_tokens=_optional_non_negative_int(
                     getattr(getattr(raw_usage, "output_tokens_details", None), "reasoning_tokens", 0)
                 ),
