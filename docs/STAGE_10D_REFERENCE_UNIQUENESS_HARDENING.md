@@ -1,6 +1,6 @@
 # Stage 10D — Bank/ledger reference uniqueness hardening
 
-**Status:** implementation prepared on branch `stage-10d-reference-uniqueness-hardening`; pull request and CI pending.  
+**Status:** implementation prepared on branch `stage-10d-reference-uniqueness-hardening`; PR #83 open, CI pending. The standalone package version is advanced from 0.1.0 to 0.1.1 for this correctness fix.  
 **Scope:** correctness hardening only. No new external service, account, publishing, payment, cloud deployment, or customer-data processing.
 
 ## Issue addressed
