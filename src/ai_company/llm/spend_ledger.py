@@ -140,7 +140,18 @@ def _validate_pricing_source(provider: str, source_url: str) -> str:
 
 
 def _usage_payload(usage: TokenUsage) -> str:
-    return json.dumps({'input_tokens': usage.input_tokens, 'output_tokens': usage.output_tokens, 'total_tokens': usage.total_tokens, 'cached_input_tokens': usage.cached_input_tokens, 'reasoning_output_tokens': usage.reasoning_output_tokens}, sort_keys=True, separators=(',', ':'))
+    return json.dumps(
+        {
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+            "total_tokens": usage.total_tokens,
+            "cached_input_tokens": usage.cached_input_tokens,
+            "cache_write_input_tokens": usage.cache_write_input_tokens,
+            "reasoning_output_tokens": usage.reasoning_output_tokens,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
 
 class ProviderSpendLedger:
     """SQLite ledger for immutable provider rate cards and atomic USD reservations.
@@ -251,6 +262,11 @@ class ProviderSpendLedger:
     def _admin_add_rate_card(self, *, provider: str, model: str, version: int, input_micro_usd_per_million: int, cached_input_micro_usd_per_million: int, output_micro_usd_per_million: int, pricing_source_url: str, pricing_review_reference: str, pricing_reviewed_by: str, valid_from: datetime, expires_at: datetime, created_by: str, now: datetime | None=None) -> RateCard:
         if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
             raise ValueError('provider must be a lowercase provider identifier.')
+        if provider != "openai":
+            raise ValueError(
+                "The current provider spend schema supports OpenAI only; "
+                "other providers need their own pricing categories and usage adapter."
+            )
         if not isinstance(model, str) or not _MODEL.fullmatch(model):
             raise ValueError('model must be an exact, safe model identifier.')
         _positive_integer(version, 'version', 1000000)
