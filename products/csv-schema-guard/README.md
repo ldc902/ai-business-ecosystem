@@ -45,3 +45,17 @@ Added or removed fields, reordering, likely type changes, increased missing-valu
 - Drift is a review signal, not proof that an export is wrong.
 
 See `PRODUCT_LISTING.md` for draft positioning and limitations.
+
+## Run the included example
+
+From this directory, after installation:
+
+```bash
+csv-schema-guard compare sample_changed.csv --baseline sample_baseline.schema.json
+```
+
+This example intentionally exits with code 1 because it contains known drift: an added `currency` column, reordered fields, and an increased missing-value ratio for `amount`. It is a test fixture, not a live customer export.
+
+## Downloadable build artifacts
+
+After a change to this product is merged into `main`, the private workflow **Build CSV Schema Guard distribution** builds a wheel and a source ZIP. Repository users with Actions access can download the artifact from the workflow run under **Artifacts**. The artifact is retained for 14 days; it is not a public product listing.
