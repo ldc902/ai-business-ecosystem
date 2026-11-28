@@ -83,9 +83,19 @@ The command returns exit code **0** when there are no findings, **1** when valid
 
 Rules support required header columns, required non-empty values, up to 10 single/composite duplicate-key groups, decimal numeric minimum/maximum ranges, and allowed-value sets. Numeric bounds are best supplied as strings to preserve decimal precision. Incomplete duplicate keys are skipped; list those key fields in `required_values` when blanks should also be reported. Every finding is a review signal, not an automatic correction or proof of a business error.
 
+## Human-readable HTML report (0.3.0)
+
+Add --html-report validation-report.html alongside --rules-file rules.json to create a standalone HTML view of the configured validation result. It shows the pass/findings status, row counts, full issue counts by rule code, logical CSV record numbers, affected column names, generic explanations, and whether the detailed list was truncated. It does not include source cell values, full rows, duplicate-key values, or the configured allowed-value sets.
+
+All untrusted filenames, column names, rule codes, and messages are HTML-escaped before rendering. The file contains inline static CSS only: no JavaScript, external fonts, scripts, images, network requests, or browser storage. The JSON output remains available and machine-readable.
+
+Example command:
+
+    csv-quality input.csv --rules-file rules.json --issues-json validation-issues.json --html-report validation-report.html
+
 ## Standalone distribution
 
-Package version 0.2.0. The folder includes its own CLI module and build metadata. A private GitHub Actions workflow builds and smoke-tests a wheel and source ZIP after a matching change is merged into `main`; artifacts are retained for 14 days and are not public listings.
+Package version 0.3.0. The folder includes its own CLI module and build metadata. A private GitHub Actions workflow builds and smoke-tests a wheel and source ZIP after a matching change is merged into `main`; artifacts are retained for 14 days and are not public listings.
 
 ## Sample
 
