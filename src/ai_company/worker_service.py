@@ -264,10 +264,22 @@ class WorkerService:
 
     def _emit_health(self, event: str) -> None:
         self.health.last_heartbeat_at = _utc_now()
+        try:
+            snapshot = self.health_snapshot()
+        except Exception as exc:
+            # A database outage must not prevent worker/scheduler supervision from recording
+            # a safe heartbeat. Preserve only the exception class and omit queue contents.
+            snapshot = {
+                **asdict(self.health),
+                "worker_count": self.worker_count,
+                "registered_task_types": list(self.registry.task_types),
+                "queue": None,
+                "queue_error_type": type(exc).__name__,
+            }
         LOGGER.info(
             "%s",
             json.dumps(
-                {"event": event, **self.health_snapshot()},
+                {"event": event, **snapshot},
                 ensure_ascii=False,
                 sort_keys=True,
                 separators=(",", ":"),
