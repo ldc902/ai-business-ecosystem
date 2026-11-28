@@ -515,12 +515,54 @@ The first-seven-day target is a working experiment, not a guaranteed sale or cas
 Defer new bank/ledger functionality, broad product expansion, autonomous marketplace interactions, live provider usage, public hosting, and paid infrastructure until buyer evidence or an explicit decision supports them. Core reliability and security work remains allowed.
 
 
-## Stage 12B — Generative AI short-form creative first-revenue experiment
+## Stage 12B — Short-form creative first-revenue experiment
 
-**Status:** research decision recorded; execution assets and synthetic portfolio sample remain to be built. No seller account, listing, proposal, buyer, funded order or revenue is claimed.
+**Status as of 2026-11-28:** the commercial hypothesis and research are documented; a Workbench candidate has been developed on PR #98 but is not merged, CI is not green, and no live seller account, listing, proposal, buyer, funded order, or revenue is verified.
 
-Prioritize a productized AI-assisted 10–20 second 9:16 social video ad over a generic AI video generator or broad app-builder clone. Initial pilot hypothesis: one approved product/campaign concept, storyboard, two alternate opening hooks, captions, cover frame, one revision and a quality-checked MP4; start at US$25 as an unvalidated price test. Buyer supplies/licences product assets and paid model credits or explicitly approves their cost. No client uploads, claims, endorsements, likeness/voice cloning, subscriptions, ads or spending without rights and approval.
+Keep the initial revenue experiment narrow: a human-reviewed 10–20 second, 9:16 product-ad production service with an approved concept, two opening-hook options, storyboard, captions, buyer-approved CTA, cover, rights checklist, and one bounded revision. US$25 is an unvalidated price hypothesis, not a forecast or promise. A one-week first-revenue target is an experiment, not a guaranteed outcome. External marketplace approval, buyer demand, trust, order funding, delivery acceptance, platform clearing, and payout timing are separate dependencies.
 
-Market evidence reviewed 28 November 2026: Upwork reports growing AI video/AI ad demand; Fiverr reports completed-order pricing/delivery data for AI video projects. The market also shows intense competition and low-priced jobs. Read docs/STAGE_12B_GENERATIVE_AI_FIRST_REVENUE_REVIEW.md and ADR-049 for citations, constraints, price hypotheses and seven-day execution gates.
+**Capability truth:** the current PR #98 Workbench candidate is deterministic/template-based. It creates structured creative planning artifacts and can render local still-image motion graphics from buyer-authorized static images. It does not currently perform generative video, text-to-image product photography, generative voice/music, or provider-based scene generation. Until a genuinely generative model step is integrated, tested, commercially licensed, cost-controlled, and disclosed, do not describe this offer as AI-generated video or AI-assisted generation. Do not claim an MP4 has been rendered unless a real output file has passed visual QC.
 
-Stage 12A CSV Schema Guard stays as a completed fallback product; pause incremental feature work until the AI video offer is tested. The long-term product candidate is an internal AI Creative Pack Workbench (brief -> hooks/scripts/storyboard/prompts/captions/export/QC), to be built only after one funded pilot or repeated independent buyer evidence. Generic generative app development remains a later, scoped service opportunity.
+Stage 12A's local CSV Schema Guard and the finance/data-quality utilities remain possible fallback service offers; do not expand them without buyer evidence. Compare actual delivery speed, trust, competition, fees, and contribution margin before choosing the fastest credible first sale. Implementation requirements and the longer-term ecosystem architecture are in docs/OWNER_VISION_IMPLEMENTATION_PLAN.md.
+
+## Stage 12C — Local Creative Pack Workbench integration
+
+**Status:** candidate on PR #98, not merged into main as of 2026-11-28. The PR must be rechecked before each action. Candidate hardening ZIPs are not repository commits and must not be counted as integrated source code.
+
+Complete the existing Workbench implementation: strict untrusted-pack and brief validation; fail-closed asset-row checks; decoded image-format/suffix consistency; rejection of animated or multi-frame inputs; a defensible per-image decoded-pixel ceiling; sequential processing of up to four authorized static images; readable text-fit failure behavior; deterministic MP4/cover rendering; rights manifest; and honest limitation disclosures.
+
+Acceptance gates:
+- Apply changes to a clean checkout of the current PR head and inspect the complete diff.
+- Run focused integration tests and the full repository test suite on supported Python/platform combinations.
+- Obtain actual GitHub Actions runner execution and green required checks; pre-runner quota failures are not test results.
+- Manually inspect representative output MP4 and cover PNG for layout, spelling, product fidelity, cropping, text overflow, and playback.
+- Keep all review threads unresolved until their actual fixes are committed and verified.
+- Merge only after CI and owner review gates pass.
+
+## Stage 12D — First-revenue operating workflow
+
+**Status:** not operational. No verified production service, seller account, published listing, buyer, order, or revenue exists as of the date above.
+
+Prepare one repeatable customer workflow:
+1. Market and competitor evidence -> chosen segment and bounded offer.
+2. Accurate draft listing and portfolio sample -> owner review -> owner-authorized publication.
+3. Lead qualification -> tailored proposal draft -> owner-authorized submission/contact.
+4. Funded order -> approved brief/assets/claims -> local production -> human QC.
+5. Buyer review -> bounded revision -> acceptance.
+6. Platform-cleared funds -> lawful withdrawal method -> separately verified VND bank credit.
+7. Record gross order value, platform fees, taxes, provider/asset costs, refunds, net proceeds, and contribution margin.
+
+Owner-only gates remain in force for KYC, account creation, terms, public publication, buyer messages/proposals, client-data transfer, paid providers/assets/ads/subscriptions, deployment, and financial actions. Research lawful international marketplace payout options for Vietnam; do not assume an international payment card is required for every inbound-payment route, and do not bypass platform eligibility or verification.
+
+Acceptance criteria:
+- An end-to-end customer-equivalent order is processed from intake to approved deliverables.
+- Rights, privacy, data-transfer, claims, and security checks are recorded.
+- Costs and gross/net economics can be reconstructed from evidence.
+- A real funded order and accepted delivery are demonstrated before claiming first revenue.
+- Bank credit is recorded only after verifiable confirmation; repeatable revenue requires repeat customers and positive contribution margin.
+
+## Stage 13 — Generative media and broader multi-product ecosystem
+
+Begin only after the narrow first-revenue workflow is reliable or evidence supports a parallel validated product. Compare current commercial generative video/image/software providers and products; integrate only where quality, rights, privacy, geographic availability, reliability, and actual unit economics justify it. Add provider adapters, evaluations, per-call monetary reservation, hard aggregate caps, provenance, buyer consent, and human QC before using generative outputs commercially.
+
+Expand in evidence-backed increments into product R&D, software/services, websites, games, digital media, business operations, commerce, CRM, sales, fulfilment, support, finance, analytics, lawful cross-border payouts, and additional marketplace channels. The target is a modular multi-provider, multi-agent business ecosystem, not an uncontrolled agent swarm. Each new product must have a customer problem, competitor comparison, acceptance criteria, support plan, security review, and unit-economics gate.
