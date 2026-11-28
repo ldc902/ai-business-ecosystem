@@ -11,7 +11,6 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Iterator
 
-
 MAX_INPUT_BYTES = 25 * 1024 * 1024
 MAX_DATA_ROWS = 250_000
 MAX_COLUMNS = 500
