@@ -110,13 +110,15 @@ def test_cli_keeps_json_as_default_and_supports_markdown_output(tmp_path):
         [*command, str(source)],
         check=False,
         capture_output=True,
-        text=True,\n        encoding="utf-8",
+        text=True,
+        encoding="utf-8",
     )
     markdown_result = subprocess.run(
         [*command, str(source), "--format", "markdown"],
         check=False,
         capture_output=True,
-        text=True,\n        encoding="utf-8",
+        text=True,
+        encoding="utf-8",
     )
 
     assert json_result.returncode == 0, json_result.stderr
@@ -148,7 +150,8 @@ def test_cli_writes_markdown_to_explicit_output_path(tmp_path):
         ],
         check=False,
         capture_output=True,
-        text=True,\n        encoding="utf-8",
+        text=True,
+        encoding="utf-8",
     )
 
     assert result.returncode == 0, result.stderr
