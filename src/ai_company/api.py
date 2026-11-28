@@ -501,7 +501,6 @@ async def enqueue_council_job(
         "max_attempts": item.max_attempts,
         "created_at": item.created_at,
         "updated_at": item.updated_at,
-        "idempotent_replay": item.attempts > 0 or item.status != "pending",
         "worker_required": True,
         "demo_mode": settings.demo_mode,
     }
