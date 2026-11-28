@@ -59,6 +59,9 @@ def test_builds_cross_platform_text_pack_without_media_or_provider_calls(tmp_pat
     assert len(pack["storyboard"]) == 4
     assert pack["storyboard"][-1]["end_ms"] == 15_000
     assert "Find your coffee break." in (out / "captions.srt").read_text(encoding="utf-8")
+    assert (out / "caption_copy.md").read_text(encoding="utf-8").splitlines()[0] == "# Suggested post caption — Sunbeam Cold Brew"
+    assert (out / "cover_frame.md").read_text(encoding="utf-8").splitlines()[0] == "# Cover-frame copy — Sunbeam Cold Brew"
+
 
 
 def test_does_not_overwrite_existing_output_directory(tmp_path: Path) -> None:
@@ -142,3 +145,9 @@ def test_rejects_invalid_json_and_does_not_create_output(tmp_path: Path) -> None
         build_pack(brief, out)
 
     assert not out.exists()
+
+
+def test_rejects_multiline_text_that_could_break_generated_documents(tmp_path: Path) -> None:
+    brief = write_brief(tmp_path, product_name="Product\\nInjected heading")
+    with pytest.raises(CreativePackError, match="single line"):
+        build_pack(brief, tmp_path / "out")
