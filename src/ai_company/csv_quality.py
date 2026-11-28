@@ -5,7 +5,9 @@ import csv
 import hashlib
 from html import escape as html_escape
 import json
+import os
 import sys
+import tempfile
 from dataclasses import asdict, dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -14,6 +16,9 @@ from typing import Any, Iterator
 MAX_INPUT_BYTES = 25 * 1024 * 1024
 MAX_DATA_ROWS = 250_000
 MAX_COLUMNS = 500
+# Aggregate ceilings bound the in-memory dictionaries/sets used for profile and key checks.
+MAX_PROFILE_DISTINCT_ENTRIES = 500_000
+MAX_DUPLICATE_KEY_ENTRIES = 100_000
 SAMPLE_CHARACTERS = 65_536
 _ALLOWED_DELIMITERS = (",", ";", "\t", "|")
 
@@ -104,9 +109,9 @@ def _is_blank_row(row: list[str]) -> bool:
     return not row or all(not cell.strip() for cell in row)
 
 
-def _row_fingerprint(row: list[str]) -> str:
+def _row_fingerprint(row: list[str]) -> bytes:
     canonical = json.dumps([cell.strip() for cell in row], ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return hashlib.sha256(canonical.encode("utf-8")).digest()
 
 
 def _is_numeric(value: str) -> bool:
@@ -342,6 +347,7 @@ def validate_csv_rules(
             seen_keys: list[dict[tuple[str, ...], int]] = [
                 {} for _ in rules["duplicate_keys"]
             ]
+            tracked_duplicate_keys = 0
             for row_number, row in enumerate(reader, start=2):
                 if _is_blank_row(row):
                     blank_rows_skipped += 1
@@ -379,7 +385,13 @@ def validate_csv_rules(
                         continue
                     first_row = seen_keys[group_index].get(key)
                     if first_row is None:
+                        if tracked_duplicate_keys >= MAX_DUPLICATE_KEY_ENTRIES:
+                            raise CsvQualityError(
+                                "Validation exceeds the aggregate 100,000 unique duplicate-key entry limit; "
+                                "reduce the number of rows or duplicate-key groups."
+                            )
                         seen_keys[group_index][key] = row_number
+                        tracked_duplicate_keys += 1
                     else:
                         add_issue(
                             row_number,
@@ -480,11 +492,12 @@ def audit_csv(input_path: str | Path, *, delimiter: str | None = None) -> CsvAud
         raise CsvQualityError("Header names must be unique after trimming whitespace.")
 
     unique_values: list[set[str]] = [set() for _ in header]
+    tracked_distinct_values = 0
     non_empty = [0 for _ in header]
     missing = [0 for _ in header]
     numeric = [0 for _ in header]
     maximum_length = [0 for _ in header]
-    seen_rows: set[str] = set()
+    seen_rows: set[bytes] = set()
     data_rows = blank_rows = duplicate_rows = malformed_rows = formula_like_cells = 0
 
     try:
@@ -503,6 +516,10 @@ def audit_csv(input_path: str | Path, *, delimiter: str | None = None) -> CsvAud
             else:
                 seen_rows.add(fingerprint)
 
+            # Count formula-like values across the complete logical row, including overflow
+            # cells beyond the header width. The separate malformed-row counter still flags them.
+            formula_like_cells += sum(1 for value in row if _is_formula_like(value))
+
             for index in range(len(header)):
                 value = row[index] if index < len(row) else ""
                 normalized = value.strip()
@@ -510,12 +527,17 @@ def audit_csv(input_path: str | Path, *, delimiter: str | None = None) -> CsvAud
                     missing[index] += 1
                     continue
                 non_empty[index] += 1
-                unique_values[index].add(normalized)
+                if normalized not in unique_values[index]:
+                    if tracked_distinct_values >= MAX_PROFILE_DISTINCT_ENTRIES:
+                        raise CsvQualityError(
+                            "CSV exceeds the aggregate 500,000 distinct-value profile limit; "
+                            "split the file or reduce the number of unique values."
+                        )
+                    unique_values[index].add(normalized)
+                    tracked_distinct_values += 1
                 maximum_length[index] = max(maximum_length[index], len(normalized))
                 if _is_numeric(normalized):
                     numeric[index] += 1
-                if _is_formula_like(normalized):
-                    formula_like_cells += 1
     except csv.Error as exc:
         raise CsvQualityError("Input contains invalid CSV quoting or escaping.") from exc
 
@@ -576,7 +598,7 @@ def clean_csv(
     if len({cell.strip() for cell in header}) != len(header):
         raise CsvQualityError("Header names must be unique after trimming whitespace.")
 
-    seen_rows: set[str] = set()
+    seen_rows: set[bytes] = set()
     rows_written = blank_rows_removed = duplicate_rows_removed = formula_cells_escaped = 0
     data_rows_seen = 0
     output_created = False
@@ -825,6 +847,24 @@ def _write_json_exclusive(path: Path, data: dict[str, Any]) -> None:
         raise
 
 
+def _publish_staged_outputs(outputs: list[tuple[Path, Path]]) -> None:
+    """Publish a complete set of staged files without overwriting or leaving partial sets."""
+    published: list[Path] = []
+    try:
+        for staged_path, destination in outputs:
+            # Stage files are created in sibling temporary directories on the same filesystem.
+            # A hard link publishes each complete file atomically and refuses existing paths.
+            os.link(staged_path, destination)
+            published.append(destination)
+    except OSError:
+        for destination in reversed(published):
+            try:
+                destination.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="csv-quality",
@@ -835,19 +875,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--json-report", type=Path, help="Write a JSON report without source cell values; existing files are never overwritten.")
     parser.add_argument("--rules-file", type=Path, help="Apply a strict JSON validation-rules file (csv-quality-rules/v1).")
     parser.add_argument("--issues-json", type=Path, help="Write a separate row-numbered JSON validation report; requires --rules-file.")
-    parser.add_argument("--html-report", type=Path, help="Write a standalone, offline HTML validation report; requires --rules-file.")
-    parser.add_argument("--output", type=Path, help="Write a cleaned copy; the source is never modified and existing files are never overwritten.")
-    parser.add_argument("--trim-whitespace", action="store_true", help="Trim leading/trailing whitespace in headers and cells.")
-    parser.add_argument("--drop-blank-rows", action="store_true", help="Remove rows whose cells are all blank.")
-    parser.add_argument("--drop-duplicates", action="store_true", help="Keep the first row and remove later duplicate rows.")
-    parser.add_argument("--escape-formulas", action="store_true", help="Prefix formula-like text with an apostrophe in the output copy.")
-    return parser
-
-
-def main(argv: list[str] | None = None) -> int:
+    parser.add_argument("--html-report", type=Path, help="Write a standalonedef main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     delimiter = "\t" if args.delimiter == "TAB" else args.delimiter
+    staging_directories: list[tempfile.TemporaryDirectory] = []
     try:
         input_path = args.input.expanduser().resolve()
         if args.issues_json and not args.rules_file:
@@ -868,20 +900,73 @@ def main(argv: list[str] | None = None) -> int:
             raise CsvQualityError("Output paths must differ from the input and rules files.")
         if any(path.exists() for path in requested_outputs):
             raise CsvQualityError("An output path already exists; choose new paths to avoid overwriting data.")
+
+        # Prepare every requested artifact in a temporary directory beside its destination.
+        # No final output is visible until all computations and writes have succeeded.
+        staged_paths: dict[Path, Path] = {}
+        for destination in requested_outputs:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            temporary_directory = tempfile.TemporaryDirectory(
+                prefix=".csv-quality-stage-",
+                dir=destination.parent,
+            )
+            staging_directories.append(temporary_directory)
+            staged_paths[destination] = Path(temporary_directory.name) / destination.name
+
         report = audit_csv(args.input, delimiter=delimiter).to_dict()
         validation = None
         if args.rules_file:
             validation = validate_csv_rules(args.input, args.rules_file, delimiter=delimiter)
             report["validation"] = validation
+
+        staged_outputs: list[tuple[Path, Path]] = []
         if args.output:
-            report["cleaning"] = clean_csv(
+            destination = args.output.expanduser().resolve()
+            staged_output = staged_paths[destination]
+            cleaning_result = clean_csv(
                 args.input,
-                args.output,
+                staged_output,
                 delimiter=delimiter,
                 trim_whitespace=args.trim_whitespace,
                 drop_blank_rows=args.drop_blank_rows,
                 drop_duplicates=args.drop_duplicates,
                 escape_formulas=args.escape_formulas,
+            )
+            cleaning_result["output_file"] = destination.name
+            report["cleaning"] = cleaning_result
+            staged_outputs.append((staged_output, destination))
+
+        if args.json_report:
+            destination = args.json_report.expanduser().resolve()
+            staged_report = staged_paths[destination]
+            _write_json_exclusive(staged_report, report)
+            staged_outputs.append((staged_report, destination))
+
+        if args.issues_json and validation is not None:
+            destination = args.issues_json.expanduser().resolve()
+            staged_issues = staged_paths[destination]
+            _write_json_exclusive(staged_issues, validation)
+            staged_outputs.append((staged_issues, destination))
+
+        if args.html_report and validation is not None:
+            destination = args.html_report.expanduser().resolve()
+            staged_html = staged_paths[destination]
+            _write_text_exclusive(
+                staged_html,
+                render_validation_html(validation, file_name=input_path.name),
+            )
+            staged_outputs.append((staged_html, destination))
+
+        _publish_staged_outputs(staged_outputs)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 1 if validation is not None and validation["issue_count"] else 0
+    except (CsvQualityError, OSError) as exc:
+        print(f"csv-quality: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        for temporary_directory in reversed(staging_directories):
+            temporary_directory.cleanup()
+formulas=args.escape_formulas,
             )
         if args.json_report:
             _write_json_exclusive(args.json_report, report)
