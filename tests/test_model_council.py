@@ -5,11 +5,23 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 import pytest
+from sqlalchemy import text
 
 from ai_company.agents import BusinessOrchestrator
 from ai_company.config import ProviderConfig, get_settings
 from ai_company.providers import ModelResult
 from ai_company.storage import Store
+
+
+
+
+def _store_query(store, statement, parameters=None, *, many=False, scalar=False):
+    with store.database.connect() as connection:
+        result = connection.execute(text(statement), parameters or {})
+        if scalar:
+            return result.scalar_one()
+        rows = result.mappings()
+        return rows.all() if many else rows.first()
 
 
 class FakeCouncilGateway:
@@ -215,11 +227,12 @@ def test_secondary_provider_failure_is_isolated_and_audited(tmp_path):
     saved = store.get_task(result["task_id"])
     assert saved is not None and saved["status"] == "completed"
     assert "private provider response body" not in str(saved)
-    with store._connect() as conn:
-        events = conn.execute(
-            "SELECT event_type, actor, details_json FROM audit_events WHERE task_id=?",
-            (result["task_id"],),
-        ).fetchall()
+    events = _store_query(
+        store,
+        "SELECT event_type, actor, details_json FROM audit_events WHERE task_id=:task_id",
+        {"task_id": result["task_id"]},
+        many=True,
+    )
     failed = [row for row in events if row["event_type"] == "agent_call_failed"]
     assert len(failed) == 1
     assert failed[0]["actor"] == "research_secondary"
@@ -253,11 +266,12 @@ def test_invalid_secondary_schema_is_dropped_and_audited_without_retry(tmp_path)
     saved = store.get_task(result["task_id"])
     assert saved is not None and saved["status"] == "completed"
     assert "not in schema" not in str(saved)
-    with store._connect() as conn:
-        events = conn.execute(
-            "SELECT event_type, details_json FROM audit_events WHERE task_id=?",
-            (result["task_id"],),
-        ).fetchall()
+    events = _store_query(
+        store,
+        "SELECT event_type, details_json FROM audit_events WHERE task_id=:task_id",
+        {"task_id": result["task_id"]},
+        many=True,
+    )
     rejected = [row for row in events if row["event_type"] == "agent_output_rejected"]
     assert len(rejected) == 1
     assert "schema_validation_failed" in rejected[0]["details_json"]
@@ -287,13 +301,12 @@ def test_invalid_required_schema_fails_closed_without_retry_or_cross_handoff(tmp
     roles = {call["role"] for call in gateway.calls}
     assert roles == {"research", "strategy", "research_secondary"}
     assert len(gateway.calls) == 3
-    with store._connect() as conn:
-        row = conn.execute(
-            "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
-        ).fetchone()
-        events = conn.execute(
-            "SELECT event_type, details_json FROM audit_events ORDER BY id"
-        ).fetchall()
+    row = _store_query(
+        store, "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
+    )
+    events = _store_query(
+        store, "SELECT event_type, details_json FROM audit_events ORDER BY id", many=True
+    )
     assert row["status"] == "failed"
     assert row["error_text"] == "StructuredOutputError"
     rejected = [event for event in events if event["event_type"] == "agent_output_rejected"]
@@ -421,10 +434,9 @@ def test_required_provider_failure_fails_the_review_without_leaking_error_text(t
     else:
         raise AssertionError("A missing primary research result must fail the review.")
 
-    with store._connect() as conn:
-        rows = conn.execute(
-            "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
-        ).fetchone()
+    rows = _store_query(
+        store, "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
+    )
     assert rows["status"] == "failed"
     assert rows["error_text"] == "RuntimeError"
 
@@ -483,8 +495,7 @@ def test_orchestrator_rejects_live_review_without_attestation_before_creating_ta
         )
 
     assert gateway.calls == []
-    with store._connect() as conn:
-        count = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+    count = _store_query(store, "SELECT COUNT(*) FROM tasks", scalar=True)
     assert count == 0
 
 
@@ -507,8 +518,7 @@ def test_orchestrator_blocks_detected_input_pii_before_task_persistence(tmp_path
         )
 
     assert gateway.calls == []
-    with store._connect() as conn:
-        count = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+    count = _store_query(store, "SELECT COUNT(*) FROM tasks", scalar=True)
     assert count == 0
 
 
@@ -632,13 +642,12 @@ def test_fabricated_evidence_citation_stops_required_role_before_critic_handoff(
     roles = {call["role"] for call in gateway.calls}
     assert "critic" not in roles
     assert "executive" not in roles
-    with store._connect() as conn:
-        row = conn.execute(
-            "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
-        ).fetchone()
-        events = conn.execute(
-            "SELECT event_type, details_json FROM audit_events ORDER BY id"
-        ).fetchall()
+    row = _store_query(
+        store, "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
+    )
+    events = _store_query(
+        store, "SELECT event_type, details_json FROM audit_events ORDER BY id", many=True
+    )
     assert row["status"] == "failed"
     assert row["error_text"] == "EvidenceContextError"
     rejected = [event for event in events if event["event_type"] == "agent_output_rejected"]
@@ -668,8 +677,7 @@ def test_sensitive_public_excerpt_is_blocked_before_task_persistence_or_provider
         )
 
     assert gateway.calls == []
-    with store._connect() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0
+    assert _store_query(store, "SELECT COUNT(*) FROM tasks", scalar=True) == 0
 
 
 def test_secondary_provider_output_with_detected_pii_is_not_forwarded(tmp_path):
@@ -700,11 +708,12 @@ def test_secondary_provider_output_with_detected_pii_is_not_forwarded(tmp_path):
     saved = store.get_task(result["task_id"])
     assert saved is not None
     assert "seller@example.com" not in str(saved["result"])
-    with store._connect() as conn:
-        events = conn.execute(
-            "SELECT event_type, details_json FROM audit_events WHERE task_id=?",
-            (result["task_id"],),
-        ).fetchall()
+    events = _store_query(
+        store,
+        "SELECT event_type, details_json FROM audit_events WHERE task_id=:task_id",
+        {"task_id": result["task_id"]},
+        many=True,
+    )
     blocked = [row for row in events if row["event_type"] == "agent_call_output_blocked"]
     assert len(blocked) == 1
     assert "email_address" in blocked[0]["details_json"]
@@ -736,10 +745,9 @@ def test_required_research_output_with_detected_pii_stops_cross_provider_flow(tm
     roles = {call["role"] for call in gateway.calls}
     assert "critic" not in roles
     assert "executive" not in roles
-    with store._connect() as conn:
-        row = conn.execute(
-            "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
-        ).fetchone()
+    row = _store_query(
+        store, "SELECT status, error_text FROM tasks ORDER BY created_at DESC LIMIT 1"
+    )
     assert row["status"] == "failed"
     assert row["error_text"] == "ProviderDataPolicyError"
 
