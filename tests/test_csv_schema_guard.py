@@ -124,3 +124,9 @@ def test_rejects_duplicate_headers(tmp_path: Path) -> None:
     source = write(tmp_path / "bad.csv", "id,id\n1,2\n")
     with pytest.raises(SchemaGuardError, match="unique"):
         build_manifest(source)
+
+def test_standalone_product_copy_matches_tested_module() -> None:
+    repository_root = Path(__file__).resolve().parents[1]
+    main_module = repository_root / "src" / "ai_company" / "csv_schema_guard.py"
+    product_module = repository_root / "products" / "csv-schema-guard" / "csv_schema_guard.py"
+    assert product_module.read_bytes() == main_module.read_bytes()
