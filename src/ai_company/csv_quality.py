@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+from html import escape as html_escape
 import json
 import sys
 from dataclasses import asdict, dataclass
@@ -627,6 +628,185 @@ def clean_csv(
     }
 
 
+
+def render_validation_html(
+    validation: dict[str, Any],
+    *,
+    file_name: str | None = None,
+) -> str:
+    """Render a standalone, escaped HTML view of a privacy-minimized validation result."""
+    if not isinstance(validation, dict):
+        raise CsvQualityError("Validation result must be an object.")
+
+    status = validation.get("status")
+    if status not in {"passed", "issues_found"}:
+        raise CsvQualityError("Validation result has an unsupported status.")
+
+    def count_value(value: Any, label: str) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise CsvQualityError(f"Validation result has an invalid {label}.")
+        return value
+
+    issue_count = count_value(validation.get("issue_count"), "issue count")
+    rows_checked = count_value(validation.get("rows_checked"), "row count")
+    blank_rows_skipped = count_value(validation.get("blank_rows_skipped"), "blank-row count")
+    issue_counts = validation.get("issue_counts")
+    issues = validation.get("issues")
+    if not isinstance(issue_counts, dict) or not isinstance(issues, list):
+        raise CsvQualityError("Validation result has an invalid issue summary.")
+
+    def escaped(value: Any) -> str:
+        return html_escape(str(value), quote=True)
+
+    count_rows: list[str] = []
+    for code, count in sorted(issue_counts.items()):
+        if not isinstance(code, str):
+            raise CsvQualityError("Validation result contains an invalid issue code.")
+        normalized_count = count_value(count, "issue-category count")
+        count_rows.append(
+            f"<tr><th scope=\"row\">{escaped(code)}</th><td>{normalized_count:,}</td></tr>"
+        )
+    if not count_rows:
+        count_rows.append('<tr><td colspan="2">No configured findings.</td></tr>')
+
+    detail_rows: list[str] = []
+    for issue in issues:
+        if not isinstance(issue, dict):
+            raise CsvQualityError("Validation result contains an invalid issue detail.")
+        row_number = count_value(issue.get("row_number"), "record number")
+        code = issue.get("code")
+        columns = issue.get("columns")
+        message = issue.get("message")
+        related_rows = issue.get("related_rows", [])
+        if not isinstance(code, str) or not isinstance(message, str):
+            raise CsvQualityError("Validation result contains invalid issue text.")
+        if not isinstance(columns, list) or any(not isinstance(column, str) for column in columns):
+            raise CsvQualityError("Validation result contains invalid column names.")
+        if not isinstance(related_rows, list):
+            raise CsvQualityError("Validation result contains invalid related record numbers.")
+        related_values = [
+            count_value(value, "related record number") for value in related_rows
+        ]
+        column_text = ", ".join(escaped(column) for column in columns) if columns else "Row structure"
+        related_text = (
+            "First occurrence: record " + ", ".join(f"{value:,}" for value in related_values)
+            if related_values else "—"
+        )
+        detail_rows.append(
+            "<tr>"
+            f"<td>{row_number:,}</td>"
+            f"<td><code>{escaped(code)}</code></td>"
+            f"<td>{column_text}</td>"
+            f"<td>{escaped(message)}<br><small>{escaped(related_text)}</small></td>"
+            "</tr>"
+        )
+    if not detail_rows:
+        detail_rows.append('<tr><td colspan="4">No issue details to review.</td></tr>')
+
+    shown_count = len(issues)
+    truncated = validation.get("issues_truncated") is True or shown_count < issue_count
+    if truncated:
+        detail_notice = (
+            '<p class="notice">This report displays '
+            f"{shown_count:,} of {issue_count:,} findings. "
+            "The detailed issue list is truncated; use the total counts above and do not treat "
+            "the displayed rows as a complete list.</p>"
+        )
+    else:
+        detail_notice = (
+            f'<p class="muted">All {shown_count:,} reported issue details are displayed.</p>'
+        )
+
+    status_label = "Validation passed" if status == "passed" else "Issues found"
+    status_class = "passed" if status == "passed" else "issues-found"
+    source_line = (
+        f'<p class="source">Source file: <code>{escaped(file_name)}</code></p>'
+        if file_name else ""
+    )
+    limitation = validation.get("limitations", "")
+    if not isinstance(limitation, str):
+        raise CsvQualityError("Validation result has an invalid limitation message.")
+
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>CSV validation report</title>
+<style>
+:root {{ color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }}
+body {{ margin: 0; padding: 2rem; background: #f5f7fa; color: #17212b; line-height: 1.5; }}
+main {{ max-width: 1000px; margin: 0 auto; background: #fff; padding: 2rem; border: 1px solid #dce3ea; border-radius: 12px; }}
+h1, h2 {{ line-height: 1.2; }} h1 {{ margin-top: 0; }}
+.status {{ display: inline-block; padding: .35rem .7rem; border-radius: 5px; font-weight: 700; }}
+.passed {{ background: #e7f6ed; color: #17643a; }}
+.issues-found {{ background: #fff0dc; color: #8b4d08; }}
+.summary {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .8rem; margin: 1.3rem 0; }}
+.metric {{ border: 1px solid #dce3ea; border-radius: 8px; padding: .9rem; }}
+.metric strong {{ display: block; font-size: 1.5rem; }}
+table {{ width: 100%; border-collapse: collapse; margin: .8rem 0 1.5rem; }}
+th, td {{ text-align: left; vertical-align: top; border-bottom: 1px solid #e4e9ee; padding: .65rem; }}
+thead th {{ background: #f0f3f6; }}
+code {{ overflow-wrap: anywhere; }}
+.notice {{ border-left: 4px solid #b66a13; padding: .65rem .9rem; background: #fff7eb; }}
+.muted, small {{ color: #5b6671; }}
+.source {{ color: #46515c; }}
+footer {{ margin-top: 2rem; border-top: 1px solid #e4e9ee; padding-top: 1rem; }}
+@media (max-width: 600px) {{ body {{ padding: .5rem; }} main {{ padding: 1rem; }} }}
+</style>
+</head>
+<body>
+<main>
+<h1>CSV validation report</h1>
+<p><span class="status {status_class}">{status_label}</span></p>
+{source_line}
+<section class="summary" aria-label="Validation summary">
+<div class="metric"><span>Records checked</span><strong>{rows_checked:,}</strong></div>
+<div class="metric"><span>Blank records skipped</span><strong>{blank_rows_skipped:,}</strong></div>
+<div class="metric"><span>Total findings</span><strong>{issue_count:,}</strong></div>
+<div class="metric"><span>Details displayed</span><strong>{shown_count:,}</strong></div>
+</section>
+<h2>Findings by rule</h2>
+<table>
+<thead><tr><th scope="col">Rule code</th><th scope="col">Findings</th></tr></thead>
+<tbody>{''.join(count_rows)}</tbody>
+</table>
+<h2>Record-level details</h2>
+{detail_notice}
+<table>
+<thead><tr><th scope="col">CSV record</th><th scope="col">Rule</th><th scope="col">Column</th><th scope="col">Explanation</th></tr></thead>
+<tbody>{''.join(detail_rows)}</tbody>
+</table>
+<footer>
+<p>Source cell values, complete source rows, duplicate-key values, and configured allowed values are intentionally omitted.</p>
+<p>Rows are logical CSV records: the header is record 1 and the first data record is record 2. Findings are rule-based review signals, not proof of business error or a certification of data correctness.</p>
+<p class="muted">{escaped(limitation)}</p>
+</footer>
+</main>
+</body>
+</html>
+"""
+
+
+def _write_text_exclusive(path: Path, content: str) -> None:
+    destination = path.expanduser().resolve()
+    if destination.exists():
+        raise CsvQualityError("HTML report already exists; choose a new path to avoid overwriting data.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    report_created = False
+    try:
+        handle = destination.open("x", encoding="utf-8", newline="\n")
+        report_created = True
+        with handle:
+            handle.write(content)
+            handle.write("\n")
+    except Exception:
+        if report_created:
+            destination.unlink(missing_ok=True)
+        raise
+
+
 def _write_json_exclusive(path: Path, data: dict[str, Any]) -> None:
     destination = path.expanduser().resolve()
     if destination.exists():
@@ -654,7 +834,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--delimiter", choices=(",", ";", "TAB", "|"), help="Override automatic delimiter detection.")
     parser.add_argument("--json-report", type=Path, help="Write a JSON report without source cell values; existing files are never overwritten.")
     parser.add_argument("--rules-file", type=Path, help="Apply a strict JSON validation-rules file (csv-quality-rules/v1).")
-    parser.add_argument("--issues-json", type=Path, help="Write a separate row-numbered validation report; requires --rules-file.")
+    parser.add_argument("--issues-json", type=Path, help="Write a separate row-numbered JSON validation report; requires --rules-file.")
+    parser.add_argument("--html-report", type=Path, help="Write a standalone, offline HTML validation report; requires --rules-file.")
     parser.add_argument("--output", type=Path, help="Write a cleaned copy; the source is never modified and existing files are never overwritten.")
     parser.add_argument("--trim-whitespace", action="store_true", help="Trim leading/trailing whitespace in headers and cells.")
     parser.add_argument("--drop-blank-rows", action="store_true", help="Remove rows whose cells are all blank.")
@@ -671,13 +852,15 @@ def main(argv: list[str] | None = None) -> int:
         input_path = args.input.expanduser().resolve()
         if args.issues_json and not args.rules_file:
             raise CsvQualityError("--issues-json requires --rules-file.")
+        if args.html_report and not args.rules_file:
+            raise CsvQualityError("--html-report requires --rules-file.")
         requested_outputs = [
             path.expanduser().resolve()
-            for path in (args.output, args.json_report, args.issues_json)
+            for path in (args.output, args.json_report, args.issues_json, args.html_report)
             if path
         ]
         if len(requested_outputs) != len(set(requested_outputs)):
-            raise CsvQualityError("Cleaned output and JSON report must use different paths.")
+            raise CsvQualityError("All output files must use different paths.")
         protected_inputs = [input_path]
         if args.rules_file:
             protected_inputs.append(args.rules_file.expanduser().resolve())
@@ -704,6 +887,11 @@ def main(argv: list[str] | None = None) -> int:
             _write_json_exclusive(args.json_report, report)
         if args.issues_json and validation is not None:
             _write_json_exclusive(args.issues_json, validation)
+        if args.html_report and validation is not None:
+            _write_text_exclusive(
+                args.html_report,
+                render_validation_html(validation, file_name=input_path.name),
+            )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 1 if validation is not None and validation["issue_count"] else 0
     except (CsvQualityError, OSError) as exc:
