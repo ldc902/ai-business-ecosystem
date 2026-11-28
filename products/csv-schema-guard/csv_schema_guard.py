@@ -150,6 +150,13 @@ def build_manifest(input_path: str | Path, *, delimiter: str | None = None) -> d
 def validate_manifest(manifest: Any) -> dict[str, Any]:
     if not isinstance(manifest, dict) or manifest.get("format") != MANIFEST_FORMAT:
         raise SchemaGuardError("Baseline format is unsupported or invalid.")
+    file_name = manifest.get("file_name")
+    if not isinstance(file_name, str) or not file_name.strip() or len(file_name) > 255:
+        raise SchemaGuardError("Baseline file_name must be a non-empty filename.")
+    for counter_name in ("data_rows", "blank_rows", "malformed_rows"):
+        counter = manifest.get(counter_name)
+        if isinstance(counter, bool) or not isinstance(counter, int) or counter < 0:
+            raise SchemaGuardError(f"Baseline {counter_name} must be a non-negative integer.")
     columns = manifest.get("columns")
     if not isinstance(columns, list) or not 1 <= len(columns) <= MAX_COLUMNS:
         raise SchemaGuardError("Baseline columns must be a non-empty bounded list.")
@@ -160,6 +167,9 @@ def validate_manifest(manifest: Any) -> dict[str, Any]:
             raise SchemaGuardError("Baseline contains an invalid column record.")
         name, position = column.get("name"), column.get("position")
         inferred_type, null_ratio = column.get("inferred_type"), column.get("null_ratio")
+        observed_non_empty = column.get("observed_non_empty")
+        if isinstance(observed_non_empty, bool) or not isinstance(observed_non_empty, int) or observed_non_empty < 0:
+            raise SchemaGuardError("Baseline observed_non_empty must be a non-negative integer.")
         if not isinstance(name, str) or not name.strip() or len(name) > 256:
             raise SchemaGuardError("Baseline contains an invalid column name.")
         if isinstance(position, bool) or position != index:
