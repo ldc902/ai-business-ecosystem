@@ -45,7 +45,7 @@ _ALLOWED_ASSET_KEYS = {
     "consent_required",
     "consent_confirmed",
 }
-_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 _MARKDOWN_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+.!|>])")
 
 
@@ -98,7 +98,7 @@ def validate_brief(value: Any) -> dict[str, Any]:
         raise CreativePackError("duration_seconds must be an integer from 10 to 20.")
 
     product_facts = _text_list(
-        value["product_facts"], "product_facts", minimum=1, maximum=5, item_limit=220
+        value["product_facts"], "product_facts", minimum=1, maximum=2, item_limit=220
     )
     avoid_claims_value = value.get("avoid_claims", [])
     if not isinstance(avoid_claims_value, list) or len(avoid_claims_value) > 12:
@@ -135,7 +135,7 @@ def validate_brief(value: Any) -> dict[str, Any]:
             raise CreativePackError("Asset IDs must be unique.")
         seen_asset_ids.add(asset_id.casefold())
         rights_status = asset["rights_status"]
-        if rights_status not in allowed_rights_status:
+        if not isinstance(rights_status, str) or rights_status not in allowed_rights_status:
             raise CreativePackError(f"{prefix}.rights_status is invalid.")
         flags = {}
         for flag in ("commercial_use_confirmed", "consent_required", "consent_confirmed"):
@@ -308,8 +308,14 @@ def build_pack(brief: dict[str, Any]) -> dict[str, str]:
     ]
     srt_rows = [
         (1, 0, 2, hooks[0]),
-        (2, 2, scene_three_end, " ".join(facts[:2])),
-        (3, scene_three_end, duration, brief["call_to_action"]),
+        (2, 2, scene_two_end, facts[0]),
+        (
+            3,
+            scene_two_end,
+            scene_three_end,
+            facts[1] if len(facts) > 1 else f"For {brief['audience']}.",
+        ),
+        (4, scene_three_end, duration, brief["call_to_action"]),
     ]
     srt = "\n\n".join(
         f"{index}\n{_srt_time(start)} --> {_srt_time(end)}\n{text_value}"
