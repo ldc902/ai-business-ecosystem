@@ -1,6 +1,7 @@
 # Stage 10A — International reconciliation service offer and first-sale experiment
 
 **Research checked:** 28 November 2026  
+**Standalone package:** `finance-ops-exception-auditor` version `0.2.0`, including JSON and XLSX report formats.  
 **Implementation status:** merged via PR #80 as commit `10c2885326c4460ac4040e7063987a519c62988d`. Post-merge CI passed on Python 3.11 and 3.12 (529 tests per version) plus Cloudflare Pages; the private standalone wheel/XLSX smoke test and artifact upload passed. **Commercial status:** no seller account has been onboarded, no listing/proposal has been published or sent, no customer has been contacted, and no revenue is claimed.
 
 ## Executive decision
