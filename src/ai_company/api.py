@@ -324,7 +324,7 @@ class OwnerBudgetLimitRequest(BaseModel):
 class OwnerProviderRateCardRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    provider: Literal["openai", "anthropic", "google", "gemini", "google_gemini", "deepseek", "groq"]
+    provider: Literal["openai"]
     model: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
     version: int = Field(ge=1, le=1000000, strict=True)
     input_micro_usd_per_million: int = Field(gt=0, le=1000000000000000, strict=True)
