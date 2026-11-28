@@ -42,7 +42,7 @@ def _validate_pack_brief(brief: dict[str, Any]) -> dict[str, Any]:
             not isinstance(value, str)
             or not value.strip()
             or len(value) > MAX_PACK_TEXT_CHARS
-            or any(character in value for character in ("\\r", "\\n", "\\x00"))
+            or any(character in value for character in ("\r", "\n", "\x00"))
         ):
             raise MotionMockupError(
                 f"Creative pack field '{key}' must be non-empty single-line text "
