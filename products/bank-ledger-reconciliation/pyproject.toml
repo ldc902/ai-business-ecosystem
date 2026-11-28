@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bank-ledger-reconciliation"
-version = "0.1.0"
+version = "0.1.1"
 description = "Conservative local bank and ledger CSV reconciliation review"
 readme = "README.md"
 requires-python = ">=3.11"
