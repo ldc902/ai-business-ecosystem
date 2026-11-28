@@ -32,10 +32,10 @@ class FakeClient:
         self.closed = True
 
 
-def config(*, api_key="test-key", model="test-model"):
+def config(*, api_key="test-key", model="test-model", base_url="https://api.openai.com/v1"):
     return ProviderConfig(
         name="openai",
-        base_url="https://api.openai.com/v1",
+        base_url=base_url,
         api_key=api_key,
         model=model,
     )
@@ -168,14 +168,18 @@ def test_invalid_request_limits_are_rejected_before_provider_execution():
 
 
 def test_non_openai_base_urls_cannot_receive_openai_credentials():
-    unsafe = ProviderConfig(
-        name="openai",
-        base_url="https://attacker.example/v1",
-        api_key="test-key",
-        model="test-model",
-    )
+    unsafe = config(base_url="https://attacker.example/v1")
     with pytest.raises(ValueError, match="base_url"):
         OpenAIResponsesProvider(unsafe)
+
+
+def test_nonstandard_or_malformed_ports_are_rejected():
+    for url in (
+        "https://api.openai.com:8443/v1",
+        "https://api.openai.com:not-a-port/v1",
+    ):
+        with pytest.raises(ValueError):
+            OpenAIResponsesProvider(config(base_url=url))
 
 
 def test_factory_failure_is_sanitized():
@@ -190,7 +194,7 @@ def test_factory_failure_is_sanitized():
     assert "credential leaked" not in str(exc.value)
 
 
-def test_missing_usage_is_normalized_to_zero_counts():
+def test_missing_usage_is_rejected_instead_of_being_counted_as_zero():
     bare = SimpleNamespace(
         id="resp_without_usage",
         status="completed",
@@ -198,10 +202,36 @@ def test_missing_usage_is_normalized_to_zero_counts():
         model="test-model",
         usage=None,
     )
-    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=bare))
+    client = FakeClient(response=bare)
+    provider = OpenAIResponsesProvider(config(), client=client)
 
-    result = asyncio.run(provider.generate(request()))
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
 
-    assert result.usage.input_tokens == 0
-    assert result.usage.output_tokens == 0
-    assert result.usage.total_tokens == 0
+    assert exc.value.code == "usage_missing"
+    assert "zero" not in str(exc.value)
+    assert len(client.responses.calls) == 1
+
+
+def test_inconsistent_total_token_count_is_rejected():
+    invalid = response()
+    invalid.usage.total_tokens = 156
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=invalid))
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "usage_invalid"
+
+
+def test_cached_and_reasoning_token_counts_cannot_exceed_their_totals():
+    cached_invalid = response()
+    cached_invalid.usage.input_tokens_details.cached_tokens = 121
+    reasoning_invalid = response()
+    reasoning_invalid.usage.output_tokens_details.reasoning_tokens = 36
+
+    for invalid in (cached_invalid, reasoning_invalid):
+        provider = OpenAIResponsesProvider(config(), client=FakeClient(response=invalid))
+        with pytest.raises(ProviderError) as exc:
+            asyncio.run(provider.generate(request()))
+        assert exc.value.code == "usage_invalid"
