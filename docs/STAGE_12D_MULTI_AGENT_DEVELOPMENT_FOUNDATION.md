@@ -17,7 +17,7 @@ Introduce a separate software-development-agent foundation without changing the 
 - A spend reservation protocol. Ambiguous failures do not release reservations or retry automatically.
 - Development task contracts for architect, implementer, test engineer, and reviewer roles.
 - Deterministic task dependency layers, bounded task counts, explicit path allowlists, patch-size limits, and reserved secret/configuration paths.
-- Regression tests using fake clients and fake reservation gates only.
+- Regression tests using fake model clients plus a temporary SQLite spend ledger with synthetic test prices.
 
 ## OpenAI SDK compatibility
 
@@ -30,22 +30,20 @@ Official references:
 
 ## Paid-use safety
 
-The new `DenyAllProviderSpendGate` is the default. It blocks requests before the OpenAI adapter is called. No rate card, budget, API key, live mode, or paid usage is configured by this stage.
+The new `DenyAllProviderSpendGate` is the default. It blocks requests before the OpenAI adapter is called. No production rate card, budget, API key, live mode, or paid usage is configured by this stage. The test suite uses synthetic rates only.
 
-The new `ProviderSpendLedger` is a SQLite reservation ledger prototype. It uses versioned exact-provider/model rate cards, integer USD micro-units, and atomic `BEGIN IMMEDIATE` reservations. Every paid request requires all of the following configured limits: global per-call, global daily, global monthly, provider daily, provider monthly, and task lifetime. Missing limits deny the call. The rate-card and limit administration facade must remain inside a trusted owner-authenticated control plane; that authenticated interface is not yet implemented. The current ledger must not be treated as a provider-side billing cap. Its prompt-token ceiling is a conservative byte-based estimate with fixed framing headroom, not an independently verified tokenizer result. Configure independent provider account spending limits as well. The ledger requires further review and complete-repository tests before it may authorize any live request. Future requirements include:
-- immutable and versioned exact-model USD rate cards;
-- per-call, per-task, per-provider, daily, and monthly caps;
-- conservative input/output token ceilings;
-- atomic idempotent reservations before API calls;
-- reconciliation against actual provider usage;
-- unresolved reservations held after ambiguous failures;
-- privileged administration separated from agent/worker capabilities.
+The new `ProviderSpendLedger` is a SQLite reservation-ledger implementation. It uses immutable versioned rate cards for exact provider/model pairs, integer USD micro-units, and atomic `BEGIN IMMEDIATE` reservations. It reserves the full output-token ceiling and a conservative input-token estimate derived from UTF-8 prompt bytes plus framing headroom. Daily and monthly usage is assigned to the UTC period at reservation time, not settlement time.
 
+Every paid request requires six limits: global per-call, global daily, global monthly, provider daily, provider monthly, and task lifetime. A missing rate card or any missing limit denies the request. Outstanding reservations count against budgets; completed reservations are reconciled using provider-reported usage; ambiguous failures are not automatically released or retried. Actual usage that exceeds its token or cost reservation is recorded as an overage.
+
+The current input-token ceiling is a conservative byte-based estimate, not a provider tokenizer result or a mathematical guarantee of the provider's billable token count. The application ledger is therefore a preflight spending control, not a provider-side billing cap. Provider account-level spending limits must also be configured independently before live use.
+
+The ledger exposes separate `ProviderSpendAdmin` and `ProviderSpendExecutor` capabilities. The executor can only reserve and settle. The admin facade can create/revoke rate cards, set budgets, and release unresolved reservations when supplied with an evidence reference. **The authenticated owner control plane that is allowed to hold the admin facade is not implemented yet.** The current actor/evidence fields are audit assertions, not proof of human authentication or independently verified evidence. Rate-card provenance and explicit owner review of each model's pricing must also be completed before live use.
 No model may receive the spending-admin capability or create its own approval.
 
 ## Development execution boundary
 
-The included task planner and patch manifest validate task DAGs and writable paths. They do not yet apply patches, create branches, execute shell commands, run tests, or merge code.
+The included task planner and patch manifest validate task DAGs and writable paths. Write scopes must be anchored below explicit literal directories; repository-wide recursive scopes are rejected. Application configuration, provider routing, approvals, privacy, workers, schedulers, CI configuration, dependencies, secrets, and key security regression tests are protected. The contracts do not yet apply patches, create branches, execute shell commands, run tests, or merge code.
 
 Before executing model-generated source:
 1. Add a verifier for the actual complete changed-file set, content digests, base blob SHAs, file modes, and symlinks.
