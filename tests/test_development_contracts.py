@@ -194,3 +194,10 @@ def test_control_plane_and_security_regression_files_are_owner_managed():
     ):
         with pytest.raises(DevelopmentContractError):
             validate_patch_manifest(implementer, (change(path),))
+
+
+def test_terminal_recursive_scope_matches_nested_descendants():
+    implementer = task("impl", "implementer", paths=("src/ai_company/llm/**",))
+    assert implementer.permits_path("src/ai_company/llm/provider.py")
+    assert implementer.permits_path("src/ai_company/llm/native/openai.py")
+    assert not implementer.permits_path("src/ai_company/development/contracts.py")
