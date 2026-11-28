@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from .console_io import configure_utf8_stdio
 import argparse
 import csv
 import json
@@ -10,6 +9,8 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
+
+from .console_io import configure_utf8_stdio
 
 MAX_INPUT_BYTES = 25 * 1024 * 1024
 MAX_DATA_ROWS = 250_000
