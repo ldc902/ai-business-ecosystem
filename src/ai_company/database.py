@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy import URL, create_engine, event, make_url
 from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.exc import ArgumentError
 from sqlalchemy.pool import StaticPool
 
 
@@ -103,7 +104,7 @@ class Database:
         elif isinstance(database_url, str) and database_url.strip():
             try:
                 url = make_url(database_url.strip())
-            except (TypeError, ValueError):
+            except (ArgumentError, TypeError, ValueError):
                 raise DatabaseConfigurationError(
                     "database_url must be a valid SQLAlchemy URL."
                 ) from None
