@@ -46,10 +46,18 @@ class TokenUsage:
     total_tokens: int = 0
     cached_input_tokens: int = 0
     cache_write_input_tokens: int = 0
+    cache_write_30m_tokens: int | None = None
+    cache_write_12h_tokens: int | None = None
     reasoning_output_tokens: int = 0
 
     def __post_init__(self) -> None:
         for name, value in vars(self).items():
+            if name in {"cache_write_30m_tokens", "cache_write_12h_tokens"}:
+                if value is not None and (
+                    isinstance(value, bool) or not isinstance(value, int) or value < 0
+                ):
+                    raise ValueError(f"{name} must be None or a non-negative integer")
+                continue
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise ValueError(f"{name} must be a non-negative integer")
         if self.total_tokens != self.input_tokens + self.output_tokens:
@@ -58,6 +66,19 @@ class TokenUsage:
             raise ValueError("cached_input_tokens cannot exceed input_tokens")
         if self.cache_write_input_tokens > self.input_tokens - self.cached_input_tokens:
             raise ValueError("cache_write_input_tokens cannot exceed non-cached input_tokens")
+        ttl_breakdown_present = (
+            self.cache_write_30m_tokens is not None
+            or self.cache_write_12h_tokens is not None
+        )
+        if ttl_breakdown_present and (
+            self.cache_write_30m_tokens is None or self.cache_write_12h_tokens is None
+        ):
+            raise ValueError("Both cache-write TTL counts must be present together")
+        if ttl_breakdown_present and (
+            self.cache_write_30m_tokens + self.cache_write_12h_tokens
+            != self.cache_write_input_tokens
+        ):
+            raise ValueError("30-minute and 12-hour cache-write counts must sum to cache_write_input_tokens")
         if self.reasoning_output_tokens > self.output_tokens:
             raise ValueError("reasoning_output_tokens cannot exceed output_tokens")
 
