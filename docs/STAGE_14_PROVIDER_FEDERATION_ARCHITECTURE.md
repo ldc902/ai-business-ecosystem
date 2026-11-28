@@ -1,0 +1,141 @@
+# Stage 14 — Multi-provider agent federation architecture and release gates
+
+**Prepared:** 29 November 2026  
+**Status:** architecture assessment and integration plan. No new live provider, model account, API key, network call, external action executor, or deployment is activated by this document.
+
+## 1. What already exists
+
+The default-branch application is not starting from zero:
+
+- `src/ai_company/providers.py` implements an OpenAI-compatible asynchronous chat-completions gateway. Its provider configuration supports OpenAI, DeepSeek, and Groq base URLs and model IDs through one client interface.
+- `src/ai_company/config.py` maps council roles to providers. The default routing is DeepSeek for primary research and business strategy, Groq for red-team critique, and OpenAI for executive synthesis. A secondary researcher can be assigned to a different provider.
+- `src/ai_company/agents.py` runs primary research and strategy concurrently, optionally obtains an independent second research response, then passes those structured outputs to a critic and executive synthesizer. It records provider/model labels, token counts, disagreements, failures, and collaboration metadata.
+- Role outputs are parsed against strict schemas. Evidence claim IDs and exact source excerpts can be attached from the claim ledger, and citation tuples are validated deterministically. Exact excerpt matching establishes traceability, not semantic correctness.
+- The application has a SQLite task store, audit events, bounded work queue, owner approval primitives, common-pattern PII/secret screening, and a separate owner-control plane.
+- `DEMO_MODE=true` is the default and prevents all model-provider network calls even when credentials are present. No provider credentials or provider-side spending caps are configured in the inspected project state.
+
+This is a real foundation for multi-provider deliberation: separate model calls are routed by role and exchange bounded, structured outputs through the orchestrator. It is not unrestricted agent-to-agent chat, and the models are software services rather than conscious people.
+
+## 2. Critical integration gap — no provider-neutral monetary guard on the existing council
+
+The current mainline `LLMGateway.complete()`:
+- bounds each output through `MAX_OUTPUT_TOKENS_PER_AGENT`;
+- bounds a review to four required calls and at most one optional secondary call;
+- has a request timeout and disables SDK automatic retries;
+- records prompt/completion token counts after the call.
+
+These are useful operational limits, but they are **not a monetary budget**. The gateway has no pre-call reservation against a provider/model-specific price card, no aggregate daily/monthly provider-cost ledger, and no atomic reservation that prevents concurrent requests from exceeding a spend cap. Token usage recorded after a call cannot prevent the cost of that call.
+
+The readiness check currently requires at least two configured provider routes and operator attestations that provider billing limits and data-sharing/retention have been reviewed. Those attestations are not an independently verified or enforced provider-side budget. This is explicitly not sufficient to turn on paid multi-provider operation.
+
+PR #101 adds a separate software-development-agent foundation with a guarded OpenAI Responses adapter, exact-prompt data-sharing grants, and an SQLite spend ledger. That ledger's current rate-card contract is OpenAI-specific and is not yet wired into the main `LLMGateway` or the DeepSeek/Groq routes. It does not yet close the multi-provider monetary-control gap.
+
+**Release decision:** keep live provider use disabled until the business council and development agents share a provider-neutral cost reservation/reconciliation layer, or each route is protected by an equivalently strict independently verified control. Unknown model pricing, unsupported usage categories, missing provider-side limits, or ambiguous usage must fail closed.
+
+## 3. Target federation model
+
+### Provider adapters and capability registry
+
+Implement a common provider contract with:
+- provider ID, model ID, API/version, endpoint region, and adapter version;
+- supported input/output modalities and structured-output capability;
+- context and output limits, tool-call capability, streaming support, and known limitations;
+- timeout, rate-limit behavior, usage reporting, and cancellation semantics;
+- data-retention/training terms, available residency options, and approval status;
+- current effective-dated pricing with currency, input/output/cached-input categories, and other billable dimensions.
+
+Do not assume all OpenAI-compatible endpoints implement identical parameters, content types, usage details, or semantics. Keep a compatibility test per provider/model family. Never substitute a model silently when a route fails.
+
+### Agent contract and communication protocol
+
+Each agent receives:
+- a role and versioned system contract;
+- a bounded objective, constraints, and allowed evidence IDs;
+- a task ID, deadline, call/round limit, token ceiling, and cancellation signal;
+- an explicit data classification and provider-sharing grant;
+- a typed input envelope and required output schema.
+
+Each result returns:
+- provider/model and adapter version;
+- validated structured output plus raw-output digest;
+- token/usage metrics and a normalized cost estimate;
+- evidence citations and deterministic validation outcome;
+- failure/retry/timeout status;
+- disagreements, assumptions, and unresolved evidence gaps.
+
+Use the orchestrator's event log as the shared communication channel. Agents may critique or request bounded revisions, but must not enter unbounded loops. The protocol should preserve minority opinions and source provenance; consensus is never a substitute for evidence.
+
+### Shared memory
+
+Store task state, decisions, approved project facts, model outputs, evaluations, and audit events separately. Each memory record must contain provenance, sensitivity, retention, access scope, expiry, and deletion policy. Do not share customer-confidential or regulated data across providers merely because they are connected to the same council.
+
+### Cost and usage control
+
+Before every paid call:
+1. Resolve the exact provider and model ID; reject unknown aliases.
+2. Resolve the exact, current rate card and all billable usage dimensions.
+3. Estimate a conservative worst-case cost from bounded input and output; include cache-write, image/audio/video, tool, regional, and other provider-specific charges where relevant.
+4. Atomically reserve against global, provider, model, project, and logical-task daily/monthly limits.
+5. Require a provider-side spending limit or equivalent account control, independently checked by the owner.
+6. Require a data-sharing grant for the exact provider, model, task, data scope, prompt/content hash, and expiry.
+7. Dispatch with automatic retries disabled unless a safe idempotency strategy is documented.
+8. Reconcile reported usage and price after the response; retain ambiguous reservations until reconciled.
+9. Halt when pricing, usage, currency conversion, account cap, or response accounting is ambiguous.
+
+Do not treat a prompt-token limit, per-review call count, or application ledger as a provider billing cap. Do not enable auto top-up or paid subscriptions without explicit owner authorization.
+
+### Tool permissions and real-world execution
+
+Use separate capability tiers:
+- Tier 0: read-only research and local analysis.
+- Tier 1: draft a proposed change, message, listing, or financial record.
+- Tier 2: stage a reversible local action for approval.
+- Tier 3: execute an allowlisted external action after the relevant owner approval and policy checks.
+- Tier 4: financial, legal, identity, account, public publishing, or money-movement actions remain owner-only unless a legally valid delegated authorization and auditable control system are later established.
+
+Model prompts cannot grant themselves permissions. A reviewer/critic cannot approve its own work. Provider keys and owner-admin credentials must never enter agent context. The software-development agent remains proposal-only until a hermetic verifier and isolated executor are independently reviewed.
+
+## 4. Evaluation before claims of superiority
+
+Measure each provider/model on a fixed, versioned task set:
+- task-specific quality and schema validity;
+- grounded factuality and citation support;
+- privacy/safety violations and refusal correctness;
+- latency percentiles, timeout rate, and availability;
+- actual cost per accepted task, not only cost per token;
+- retry rate, output repair burden, and human override rate;
+- disagreement quality and whether critique finds meaningful failure modes.
+
+Benchmark against named competitors and simpler baselines. Do not claim the ecosystem is globally superior based on agent count, self-reported model confidence, or consensus.
+
+## 5. Delivery phases
+
+### Phase A — preserve the current safe baseline
+Keep `DEMO_MODE=true`, maintain existing provider routing metadata, retain the no-retry behavior, and do not configure live keys or budgets.
+
+### Phase B — shared provider-neutral policy layer
+Define the adapter/capability contract, effective-dated rate-card schema, atomic reservation interface, usage reconciliation contract, and provider-specific data-sharing grant. Add provider contract tests for OpenAI, DeepSeek, and Groq using fakes/mocks only. Unknown or incomplete price cards must block dispatch.
+
+### Phase C — integrate and validate
+Wire the same guarded gateway into the business council and development-agent roles. Verify that every live call passes privacy screening, exact grant validation, spend reservation, and post-call settlement. Test concurrency, provider timeout, partial usage responses, rate-card expiry, model alias drift, repeated requests, and ambiguous failures. Do not use real provider credits for unit tests.
+
+### Phase D — controlled live pilot
+Only after the owner independently verifies provider account spend limits, data-retention terms, keys, model IDs, and approval settings may one low-risk public-business-information task be called. Set a tiny bounded ceiling, monitor real invoices/usage, and stop after the first successful controlled evaluation. No customer confidential data is used in this pilot.
+
+### Phase E — bounded business operations
+Connect the agent council to approved product, CRM, fulfilment, support, and finance workflows one at a time. Keep account identity/KYC, platform terms, customer outreach, public listing publication, contracts, purchases, refunds, and fund transfers behind human authorization.
+
+## 6. Current release gates
+
+- [x] Three provider identifiers configured in mainline: OpenAI, DeepSeek, Groq.
+- [x] Role-based routing and bounded multi-role critique protocol.
+- [x] Demo mode is default and no-network.
+- [x] Structured schemas, bounded task queue, privacy pattern screening, evidence provenance, and audit events exist.
+- [ ] No live provider credentials or provider-side spend limits are configured.
+- [ ] Provider-neutral rate cards and cost reservations are not yet integrated into the main council gateway.
+- [ ] PR #101's OpenAI-only development-agent spend ledger is not a multi-provider council spend control.
+- [ ] No independent lineage attestation or third-party provider/model identity verification.
+- [ ] No deployed worker/runtime or external action executor is connected.
+- [ ] No live cross-provider evaluation benchmark or real customer evidence has been recorded.
+
+**Bottom line:** the system already has a multi-provider council architecture. The next hard engineering milestone is not adding more agent personalities; it is safely unifying provider adapters, monetary budgets, privacy grants, provenance, evaluation, and auditable execution. Keep the short-term revenue path separate from this long-term foundation.
