@@ -14,7 +14,7 @@ MAX_INPUT_BYTES = 25 * 1024 * 1024
 MAX_DATA_ROWS = 250_000
 MAX_COLUMNS = 500
 SAMPLE_CHARACTERS = 65_536
-_ALLOWED_DELIMITERS = (",", ";", "\\t", "|")
+_ALLOWED_DELIMITERS = (",", ";", "\t", "|")
 
 
 class CsvQualityError(ValueError):
@@ -48,7 +48,7 @@ class CsvAudit:
         return {
             "report_version": self.report_version,
             "file_name": self.file_name,
-            "delimiter": "TAB" if self.delimiter == "\\t" else self.delimiter,
+            "delimiter": "TAB" if self.delimiter == "\t" else self.delimiter,
             "header": list(self.header),
             "data_rows": self.data_rows,
             "blank_rows": self.blank_rows,
@@ -119,7 +119,7 @@ def _is_numeric(value: str) -> bool:
 
 
 def _is_formula_like(value: str) -> bool:
-    candidate = value.lstrip(" \\t\\r\\n")
+    candidate = value.lstrip(" \t\r\n")
     if not candidate:
         return False
     if candidate[0] in "=+@":
@@ -255,7 +255,7 @@ def clean_csv(
         handle = destination.open("x", encoding="utf-8-sig", newline="")
         output_created = True
         with handle:
-            writer = csv.writer(handle, delimiter=detected, lineterminator="\\n")
+            writer = csv.writer(handle, delimiter=detected, lineterminator="\n")
             writer.writerow(normalized_header)
             for original_row in rows:
                 if _is_blank_row(original_row):
@@ -306,11 +306,11 @@ def _write_json_exclusive(path: Path, data: dict[str, Any]) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     report_created = False
     try:
-        handle = destination.open("x", encoding="utf-8", newline="\\n")
+        handle = destination.open("x", encoding="utf-8", newline="\n")
         report_created = True
         with handle:
             json.dump(data, handle, ensure_ascii=False, indent=2)
-            handle.write("\\n")
+            handle.write("\n")
     except Exception:
         if report_created:
             destination.unlink(missing_ok=True)
@@ -336,7 +336,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    delimiter = "\\t" if args.delimiter == "TAB" else args.delimiter
+    delimiter = "\t" if args.delimiter == "TAB" else args.delimiter
     try:
         input_path = args.input.expanduser().resolve()
         requested_outputs = [path.expanduser().resolve() for path in (args.output, args.json_report) if path]
