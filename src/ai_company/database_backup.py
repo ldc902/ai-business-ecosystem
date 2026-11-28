@@ -378,6 +378,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Verify archive contents, SHA-256 digest, and SQLite integrity.",
     )
     verify_parser.add_argument("archive", help="Backup ZIP archive path.")
+
+    restore_parser = subparsers.add_parser(
+        "restore",
+        help="Restore a verified backup to a new database path without overwriting files.",
+    )
+    restore_parser.add_argument("--archive", required=True, help="Verified backup ZIP archive path.")
+    restore_parser.add_argument("--output", required=True, help="New database path; must not already exist.")
     return parser
 
 
@@ -389,6 +396,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = create_backup(args.source, args.output, overwrite=args.force)
         elif args.command == "verify":
             result = verify_backup(args.archive)
+        elif args.command == "restore":
+            result = restore_backup(args.archive, args.output)
         else:  # pragma: no cover - argparse rejects unknown commands
             parser.error("Unsupported command.")
             return 2
