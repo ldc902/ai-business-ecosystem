@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import html
 import io
 import json
 import re
@@ -203,7 +204,8 @@ def load_brief(path: str | Path) -> dict[str, Any]:
 
 
 def _md(value: str) -> str:
-    return _MARKDOWN_SPECIAL.sub(r"\\\1", value)
+    html_safe = html.escape(value, quote=False)
+    return _MARKDOWN_SPECIAL.sub(r"\\\1", html_safe)
 
 
 def _csv_cell(value: Any) -> str:
