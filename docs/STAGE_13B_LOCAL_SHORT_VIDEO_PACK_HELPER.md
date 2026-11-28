@@ -17,7 +17,7 @@ Reduce the time required to turn a buyer-approved, non-sensitive creative brief 
 
 The helper is standard-library-only. It accepts bounded UTF-8 JSON and validates a strict field contract: product, audience, campaign objective, one or two approved facts, CTA, duration (10–20 seconds), optional hook variants, avoid-claims and asset-rights metadata.
 
-It rejects duplicate JSON keys and unknown fields, converts malformed/deep/parser-limit JSON into controlled CLI errors, escapes buyer-supplied Markdown/HTML and SRT caption markup, neutralizes spreadsheet formula-like CSV cells, refuses output-directory overwrites, and marks the entire pack as commercially blocked when any asset's rights or consent status remains unresolved. Human review remains required even when every asset is marked clear.
+It rejects duplicate JSON keys and unknown fields, converts malformed/deep/parser-limit JSON into controlled CLI errors, escapes buyer-supplied Markdown/HTML and SRT caption markup, neutralizes spreadsheet formula-like CSV cells, refuses output-directory overwrites, and marks the entire pack as commercially blocked unless every supplied asset is explicitly marked `confirmed`, has commercial-use confirmation, and has any required consent recorded; `not_required` is not treated as evidence of clearance. Human review remains required even when every asset is marked clear.
 
 It creates a new output directory and refuses to overwrite an existing one. The output contains:
 - Two alternate opening hooks.
@@ -52,7 +52,7 @@ The sample describes a fictional cold-brew coffee product and is only a planning
 
 ## Test and release status
 
-The test module defines 20 test functions including validation, output safety, rights flags, script/caption generation and CLI behavior. This is a source inventory only, not a passing-test count. GitHub Actions jobs on the feature branch have exited before runner assignment (runner ID 0 and no test steps). Full test execution, packaging and a rendered video sample remain release blockers.
+The test module defines 21 test functions including validation, output safety, rights flags, script/caption generation and CLI behavior. This is a source inventory only, not a passing-test count. GitHub Actions jobs on the feature branch have exited before runner assignment (runner ID 0 and no test steps). Full test execution, packaging and a rendered video sample remain release blockers.
 
 ## Next gates
 

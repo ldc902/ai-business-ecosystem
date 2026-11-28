@@ -116,6 +116,19 @@ def test_asset_confirmation_requires_commercial_use_evidence() -> None:
         validate_brief({**SAMPLE_BRIEF, "assets": [asset]})
 
 
+def test_not_required_rights_status_does_not_clear_commercial_gate() -> None:
+    asset = {
+        "asset_id": "ASSET_1",
+        "description": "Asset whose operator marked rights as not required",
+        "source": "Operator assessment",
+        "rights_status": "not_required",
+        "commercial_use_confirmed": True,
+    }
+    manifest = json.loads(build_pack({**SAMPLE_BRIEF, "assets": [asset]})["pack_manifest.json"])
+    assert manifest["assets_requiring_rights_review"] == 1
+    assert manifest["commercial_delivery_blocked"] is True
+
+
 def test_pending_rights_or_missing_consent_is_flagged() -> None:
     asset = {
         "asset_id": "MODEL_1",

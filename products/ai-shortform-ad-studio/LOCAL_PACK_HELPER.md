@@ -30,7 +30,7 @@ Required fields: `product_name`, `audience`, `campaign_goal`, `product_facts` (o
 
 Optional fields: `brand_voice`, `avoid_claims`, exactly two `hook_options`, and up to 30 `assets`. Each asset records an ID, description, source, rights status (`confirmed`, `pending`, `not_required`, or `rejected`), commercial-use confirmation and any consent requirement/confirmation. Never put credentials, customer data, private analytics, bank data or identity information in a brief.
 
-For an asset to be marked `confirmed`, set `commercial_use_confirmed` to true and retain the actual license/consent evidence outside the generated pack in the owner's approved records. An asset with unresolved rights or required consent is flagged and blocks commercial delivery.
+For an asset to be marked `confirmed`, set `commercial_use_confirmed` to true and retain the actual license/consent evidence outside the generated pack in the owner's approved records. The values `pending`, `not_required` and `rejected` do not clear the commercial gate; `not_required` is only an operator note, not proof of permission. An asset with unresolved rights or required consent is flagged and blocks commercial delivery.
 
 ## Test
 
