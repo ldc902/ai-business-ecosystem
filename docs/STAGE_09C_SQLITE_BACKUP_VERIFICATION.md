@@ -1,6 +1,6 @@
 # Stage 09C — Local SQLite backup and verification
 
-**Status:** implementation candidate on branch `stage-09c-sqlite-backup-verification`. The command is local-only and does not upload, publish, or schedule backups.
+**Status:** merged through PR #75 as commit `c62114e5ce41bf888555445e5f05fa5c1069795a`. PR and post-merge checks passed on Python 3.11 and 3.12 (504 tests per version) plus Cloudflare Pages. The command is local-only and does not upload, publish, or schedule backups.
 
 ## Objective
 
