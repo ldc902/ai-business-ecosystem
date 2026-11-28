@@ -1,0 +1,34 @@
+{
+  "report_format": "csv-schema-guard/report-v1",
+  "status": "drift_detected",
+  "has_drift": true,
+  "baseline_file": "sample_baseline.csv",
+  "current_file": "sample_changed.csv",
+  "baseline_rows": 4,
+  "current_rows": 4,
+  "drift": {
+    "added_columns": [
+      "currency"
+    ],
+    "removed_columns": [],
+    "columns_reordered": true,
+    "type_changes": [],
+    "null_rate_increases": [
+      {
+        "column": "amount",
+        "before": 0,
+        "after": 0.5,
+        "increase": 0.5
+      }
+    ],
+    "row_count_change_ratio": 0.0,
+    "row_count_changed": false,
+    "delimiter_changed": false,
+    "malformed_rows": 0
+  },
+  "thresholds": {
+    "null_increase_tolerance": 0.15,
+    "row_count_change_tolerance": 0.5
+  },
+  "limitations": "A detected change is a review signal, not proof of data corruption or business impact. Validate expected changes with the source-system owner."
+}

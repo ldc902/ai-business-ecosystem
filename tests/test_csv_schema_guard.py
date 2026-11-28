@@ -141,3 +141,12 @@ def test_manifest_rejects_missing_or_invalid_counters(tmp_path: Path) -> None:
     broken["malformed_rows"] = -1
     with pytest.raises(SchemaGuardError, match="malformed_rows"):
         compare_manifests(broken, base)
+
+def test_checked_in_sample_report_matches_actual_sample_drift() -> None:
+    repository_root = Path(__file__).resolve().parents[1]
+    product = repository_root / "products" / "csv-schema-guard"
+    baseline = build_manifest(product / "sample_baseline.csv")
+    current = build_manifest(product / "sample_changed.csv")
+    actual = compare_manifests(baseline, current)
+    expected = json.loads((product / "sample_drift_report.json").read_text(encoding="utf-8"))
+    assert actual == expected
