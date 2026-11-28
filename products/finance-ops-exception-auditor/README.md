@@ -1,0 +1,66 @@
+# Finance Operations Exception Auditor
+
+A local-only invoice-to-payment matching tool for bookkeepers and small operations teams. It compares two narrow CSV exports and produces an exception report for human review.
+
+## Requirements
+
+- Python 3.11 or later.
+- No third-party runtime packages.
+- UTF-8 or UTF-8-with-BOM CSV.
+- Up to 25 MiB and 100,000 nonblank rows per input.
+
+## Input schemas
+
+Create a minimized invoice CSV with exactly these headers:
+
+```csv
+invoice_id,supplier_id,invoice_number,invoice_date,due_date,amount,currency
+INV-001,SUP-01,A-001,2026-10-01,2026-10-30,100.00,USD
+```
+
+Create a minimized payment CSV with exactly these headers:
+
+```csv
+payment_id,invoice_id,supplier_id,payment_date,amount,currency
+PAY-001,INV-001,SUP-01,2026-10-12,100.00,USD
+```
+
+The schema is intentionally strict. Extra columns are rejected to avoid accidentally processing contact details, bank details, or unrelated customer/vendor information. IDs and invoice numbers are used only in memory for matching and are omitted from the output report.
+
+## Install from this folder
+
+```bash
+python -m venv .venv
+# Windows PowerShell
+.venv\\Scripts\\Activate.ps1
+# macOS / Linux
+source .venv/bin/activate
+python -m pip install .
+```
+
+## Run
+
+```bash
+finance-ops-audit --invoices invoices.csv --payments payments.csv --as-of 2026-10-31 --out review.json
+```
+
+Exit codes: 0 = no exceptions detected; 1 = one or more review exceptions; 2 = invalid input or output path.
+
+## What it flags
+
+- Duplicate invoice IDs and duplicate supplier/invoice-number combinations.
+- Duplicate payment IDs.
+- Payments that refer to no invoice or an ambiguous invoice ID.
+- Supplier and currency mismatches.
+- Partial payments, overpayments, and overdue open balances.
+
+## Privacy and safety
+
+- Runs locally and makes no network calls.
+- Reports contain source row numbers, codes, currencies, and amounts; they omit invoice IDs, supplier IDs, payment IDs, and invoice numbers.
+- Inputs must be minimized to the exact schema above. Do not include names, emails, phone numbers, addresses, bank account details, tax IDs, or buyer/customer records.
+- The tool never contacts a bank, accounting system, supplier, or customer.
+- It does not post journal entries, approve invoices, schedule payments, move money, calculate tax, or decide that fraud occurred.
+- Every flagged item requires human review against source documents.
+
+This is an early product candidate, not an accounting system, legal/tax advice, or proof of financial error. Customer demand and pricing have not been validated.
