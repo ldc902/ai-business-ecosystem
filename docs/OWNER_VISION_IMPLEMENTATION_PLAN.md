@@ -93,29 +93,42 @@ Initially these are internal tools and draft workflows. Public listings, custome
 
 **Acceptance:** the source prompt is present verbatim; documentation links resolve; every capability statement is backed by repository or runtime evidence.
 
-### Phase 1 — First revenue experiment (shortest credible path)
+### Phase 1 — First-week revenue experiment (lowest integration risk)
 
-Primary experiment: a narrowly scoped short-form product-ad production service, using a local/template-based Workbench while it is the verified implementation. The initial scope is one 10–20 second, 9:16 deliverable assembled from buyer-authorized static assets, with a concept, two hook options, storyboard, captions, CTA, cover, rights checklist, and one bounded revision.
+**Primary experiment: a validation-only CSV Quality Starter service**, using the already merged local CLI in `main` rather than starting with an unmerged creative renderer or a new generative-media integration. The initial offer is the Pre-import CSV Validation Report described in `docs/STAGE_10G_CSV_VALIDATION_PILOT_PLAYBOOK.md`.
 
-Important capability truth:
-- The current candidate renderer is deterministic/template-based and uses locally supplied still images for motion graphics.
-- It is **not** generative video, AI product photography, AI voice, or proof of an LLM-generated creative workflow.
-- Do not market it as generative-AI video until a real provider generation or other genuinely generative step has been integrated, tested, licensed for commercial use, and disclosed accurately.
-- Do not call the deliverable "AI-assisted" solely because an AI model helped write internal code or documentation.
-- If a real generative step is added later, isolate it behind a provider adapter, require buyer authorization before transmitting assets, record model/provider/plan/rights/cost, and run human QC.
+Exact pilot boundary:
+- One UTF-8 or UTF-8-BOM CSV file, no more than 5,000 nonblank data rows and 30 columns.
+- Up to five rules agreed before processing: required values, duplicate-key groups, numeric ranges, and/or allowed-value sets.
+- One aggregate quality summary, a JSON issue report, a static offline HTML report, and a short interpretation.
+- Local processing only. The source file is not uploaded to an AI provider, committed to GitHub, or altered by the validation-only workflow.
+- Exclude personal data, financial/account information, health data, credentials, confidential records, and any file whose owner has not authorized this processing.
+- Target delivery within two business days after the file, rules, and acceptance criteria are complete. This is a target, not a guaranteed SLA.
+- **US$15 is an unvalidated pilot-price hypothesis**, not a market rate, forecast, or promise of net payout.
 
-Fallback/parallel low-cost experiment: use an already implemented local data-quality or finance-operations CLI to offer a narrowly defined file validation/reporting service, if competitor and buyer evidence suggests a shorter sales cycle. Do not add product features before a buyer problem or funded pilot validates the need.
+**Why this is the first experiment:** the CLI and offer are already integrated on `main`, the delivery can run locally without hosting or provider credits, and the scope can be tested without further feature development. This is an operational-risk decision, not a conclusion that CSV validation has an unmet market gap. The repository's Stage 10I/10J competitor review records free/local alternatives and competing paid offers; therefore the experiment must test whether a narrowly scoped, privacy-minimized validation report has a buyer who values its exact workflow. Do not claim superiority over Rowbench, OpenRefine, or any commercial service without comparative evidence.
 
-Commercial gates:
-1. Create a rights-cleared, clearly fictional sample with no invented client or performance claims.
-2. Verify end-to-end local intake -> processing -> preview -> deliverable -> QC -> revision -> handoff.
-3. Confirm exact supported file formats, size limits, failure behavior, and repeatability.
-4. Validate pricing, delivery time, platform fees, taxes, payment eligibility, and refund exposure.
-5. Prepare (but do not publish) accurate listing/proposal drafts and a lead-research process.
-6. Owner approves account/KYC, terms, publication, buyer communication, funded work, and any data transfer or spend.
-7. Track funnel states separately: draft-ready, sample-ready, listing-published, lead, buyer response, proposal submitted, funded order, work delivered, buyer accepted, platform funds cleared, withdrawal initiated, and VND bank credit verified.
+**One-week execution target (not a guaranteed income date):**
+1. Reproduce the merged CLI workflow from a clean environment and prepare a clearly synthetic sample package; verify every report and checksum before showing it as a sample.
+2. Finalize the buyer-facing scope, exclusions, intake instructions, acceptance checklist, and payout-fee caveat. Keep the listing/proposal as drafts until the owner completes the relevant seller identity, terms, KYC, and account checks.
+3. After owner-authorized publication/outreach, measure qualified views, replies, scoped requests, funded orders, completed delivery, buyer acceptance, platform-cleared funds, and VND bank credit as separate states.
+4. Stop rather than adding features when qualified demand is absent. Record objections and competing substitutes; only change scope after a recurring problem and funded buying signal are evidenced.
 
-The one-week revenue objective in the owner's prompt is a target for an experiment, not a guarantee. A first paid order depends on external marketplace approval, real buyer demand, trust, pricing, timing, and customer response. Never represent listing readiness, a proposal, or an unpaid order as revenue.
+**Secondary candidate: Creative Pack Workbench (PR #98).** Continue hardening its unmerged branch, but do not count it as an available production offer until the renderer changes pass executable CI on supported platforms, a clean install and manual visual QC pass, packaging is verified, and the PR is safely merged. Its current capability is deterministic, template-based creative planning and local motion graphics using buyer-supplied still images. It makes no LLM or generative-media calls and does not generate AI video footage, product photography, voice, or music. Do not advertise it as generative AI or AI-assisted production. Reassess it as a second product after the current test gate.
+
+**Bank & Ledger Reconciliation Workbench:** keep it frozen as a conditional pilot candidate under the Stage 10J buyer-evidence gate. Do not resume matching-feature work merely because the code exists.
+
+**Generative-media strategy:** a real generative-video/image/software offer is a strategic objective, but not the first-week revenue shortcut while provider spend reservation/settlement and live billing controls are not wired into the application. Do not send buyer assets to providers or make paid generation calls until provider/model price tables, provider-currency reservations, per-call/day/month hard limits, consent, licensing, and human approval are implemented and verified.
+
+Commercial and owner-action gates:
+1. Verify clean local install, sample integrity, format/size/rule limits, deterministic outputs, privacy behavior, and error handling.
+2. Confirm the precise buyer data scope and obtain explicit authorization before receiving or processing any real file.
+3. Compare the offer honestly with free/local and paid substitutes; disclose its limits and do not promise automated repair, accounting sign-off, compliance certification, or outcomes it does not provide.
+4. Prepare (but do not automatically publish) accurate marketplace listing and proposal drafts; confirm country eligibility, platform fees, payout route, tax obligations, refund exposure, and net proceeds on current official/account screens.
+5. Owner-only actions include seller account creation, identity/KYC, acceptance of marketplace terms, payout setup, publication, buyer communication, proposal submission, contracts, and any paid spend. No blanket authority is inferred from the owner's non-interference preference or proposed VND 10,000,000 ceiling.
+6. Track the funnel separately: draft-ready, sample-ready, listing-published, qualified lead, buyer response, proposal submitted, funded order, work delivered, buyer accepted, platform funds cleared, withdrawal initiated, and VND bank credit verified.
+
+The owner's one-week income objective is a target for this experiment, not a guarantee. A first paid order depends on marketplace approval, real buyer demand, trust, pricing, timing, and customer response. Never represent a listing, proposal, unpaid order, pending withdrawal, or unsettled platform balance as revenue.
 
 ### Phase 2 — Actual generative media capability
 
@@ -178,13 +191,13 @@ As of the repository inspection on 2026-11-28:
 
 ## 11. Immediate next actions
 
-1. Finish and validate PR #98 without assuming candidate ZIPs are already integrated.
-2. Reconcile main-branch Stage 12B/12C/12D language with the actual unmerged Workbench implementation and current first-revenue choice.
-3. Establish a CI path that can actually allocate runners; do not mistake pre-runner quota failures for failed tests.
-4. Complete end-to-end product packaging, manual visual QC, installation documentation, and one complete sample.
-5. Complete current platform, payout, tax, competitor, and commercial licensing research before committing to a market/channel or price.
-6. Prepare a precise owner-only action checklist for seller onboarding, any account verification, listing publication, buyer communication, payment setup, and any expenditure.
-7. After one paid pilot or repeated buyer evidence, decide which generation providers and commerce capabilities merit investment.
+1. Run the first-week validation-only CSV pilot experiment using the merged `csv-quality-starter` product and the exact Stage 10G limits; do not add features before buyer evidence.
+2. Prepare and verify a clearly synthetic sample plus the local intake -> validation -> JSON/HTML report -> QC -> handoff workflow.
+3. Keep marketplace publication, seller identity/KYC, terms, buyer contact, proposals, contracts, payout setup, and any spend on the owner-only checklist; no account or message is created automatically.
+4. Recheck GitHub Actions budget/runner availability after the billing-period boundary; then execute PR #98's tests on a real runner. Keep the PR unmerged until all required checks and manual visual review pass.
+5. Keep Bank & Ledger feature work frozen until the Stage 10J buyer-evidence gate is satisfied; keep Vietnam order-to-cash as research-only.
+6. Compare current generative providers and commercial terms, but implement paid generation only after provider-currency cost reservation/settlement, hard limits, data consent, licensing, and human review are enforceable.
+7. Expand to additional products/channels only after funded-pilot evidence and measured contribution margin.
 
 ## 12. Reporting standard
 
