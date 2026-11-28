@@ -9,7 +9,11 @@ import pytest
 from ai_company.research_catalog import SOURCE_CATALOG
 from ai_company.source_evidence import SourceDocument, SourceIngestionError, UNTRUSTED_SOURCE_LABEL
 from ai_company.config import get_settings
-from ai_company.worker_service import WorkerService, WorkerServiceHealth
+from ai_company.worker_service import (
+    WorkerService,
+    WorkerServiceHealth,
+    _recovery_backoff_seconds,
+)
 
 
 def _document(url):
@@ -72,6 +76,8 @@ def test_health_snapshot_contains_aggregate_metadata_only(tmp_path):
     ]
     assert snapshot["queue"]["pending"] == 1
     assert snapshot["scheduler_error_count"] == 0
+    assert snapshot["worker_backoff_seconds"] == 0.0
+    assert snapshot["scheduler_backoff_seconds"] == 0.0
     assert snapshot["scheduled_occurrences_enqueued"] == 0
     serialized = json.dumps(snapshot)
     assert "payload" not in serialized
@@ -324,9 +330,14 @@ def _worker_service_shell():
         scheduled_occurrences_enqueued=0,
         scheduler_error_count=0,
         worker_error_count=0,
+        worker_backoff_seconds=0.0,
+        scheduler_backoff_seconds=0.0,
         last_error_type=None,
     )
     service._worker_failures = set()
+    service._worker_failure_streaks = [0, 0, 0, 0]
+    service._worker_backoff_by_index = {}
+    service._scheduler_failure_streak = 0
     service._scheduler_failed = False
     service._workers = []
     service.scheduler_interval = 0.01
@@ -369,9 +380,11 @@ def test_worker_poll_failure_is_counted_and_readiness_recovers_after_success():
             assert service.health.state == "degraded"
             assert service.health.worker_error_count == 1
             assert service.health.last_error_type == "RuntimeError"
+            assert service.health.worker_backoff_seconds == pytest.approx(0.01)
             await asyncio.wait_for(worker.recovered.wait(), timeout=1)
             assert service.health.state == "ready"
             assert service.health.worker_error_count == 1
+            assert service.health.worker_backoff_seconds == 0.0
             assert service.health.last_error_type == "RuntimeError"
         finally:
             stop.set()
@@ -439,6 +452,7 @@ def test_scheduler_failure_is_counted_and_readiness_recovers_after_success():
             assert service.health.state == "degraded"
             assert service.health.scheduler_error_count == 1
             assert service.health.last_error_type == "OSError"
+            assert service.health.scheduler_backoff_seconds == pytest.approx(0.01)
             await asyncio.wait_for(recovered.wait(), timeout=1)
             for _ in range(20):
                 if service.health.state == "ready":
@@ -446,6 +460,7 @@ def test_scheduler_failure_is_counted_and_readiness_recovers_after_success():
                 await asyncio.sleep(0.001)
             assert service.health.state == "ready"
             assert service.health.scheduler_error_count == 1
+            assert service.health.scheduler_backoff_seconds == 0.0
         finally:
             stop.set()
             await asyncio.wait_for(task, timeout=1)
@@ -494,3 +509,71 @@ def test_health_logging_survives_queue_database_failure_without_exception_text(c
     assert record["queue_error_type"] == "RuntimeError"
     assert "secret-value" not in caplog.records[0].getMessage()
     assert "DATABASE_URL" not in caplog.records[0].getMessage()
+
+
+
+def test_recovery_backoff_doubles_and_is_capped():
+    assert [
+        _recovery_backoff_seconds(0.05, failure)
+        for failure in range(1, 5)
+    ] == [0.05, 0.1, 0.2, 0.4]
+    assert _recovery_backoff_seconds(0.05, 1000) == 60.0
+    assert _recovery_backoff_seconds(60.0, 1) == 60.0
+
+
+@pytest.mark.parametrize(
+    ("base_interval", "failure_count"),
+    [
+        (0, 1),
+        (-1, 1),
+        (float("inf"), 1),
+        (float("nan"), 1),
+        (True, 1),
+        (0.5, 0),
+        (0.5, -1),
+        (0.5, True),
+        (0.5, 1.5),
+    ],
+)
+def test_recovery_backoff_rejects_invalid_inputs(base_interval, failure_count):
+    with pytest.raises(ValueError):
+        _recovery_backoff_seconds(base_interval, failure_count)
+
+
+def test_worker_loop_increases_backoff_for_consecutive_poll_failures():
+    class FlakyWorker:
+        poll_interval = 0.01
+
+        def __init__(self):
+            self.calls = 0
+            self.recovered = asyncio.Event()
+
+        async def run_once(self):
+            self.calls += 1
+            if self.calls <= 3:
+                raise OSError("private database details")
+            self.recovered.set()
+            return None
+
+    service = _worker_service_shell()
+    worker = FlakyWorker()
+    service._workers = [worker]
+    delays = []
+    service._emit_health = lambda _event: delays.append(
+        service.health.worker_backoff_seconds
+    )
+
+    async def scenario():
+        stop = asyncio.Event()
+        task = asyncio.create_task(service._worker_loop(0, stop))
+        try:
+            await asyncio.wait_for(worker.recovered.wait(), timeout=1)
+            assert service.health.worker_backoff_seconds == 0.0
+        finally:
+            stop.set()
+            await asyncio.wait_for(task, timeout=1)
+
+    asyncio.run(scenario())
+    assert delays == pytest.approx([0.01, 0.02, 0.04])
+    assert service.health.worker_error_count == 3
+    assert service.health.state == "ready"

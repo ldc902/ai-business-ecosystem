@@ -673,3 +673,55 @@ def test_provider_data_policy_endpoint_requires_api_authentication_in_production
         response = client.get("/v1/data-policy")
 
     assert response.status_code == 401
+
+
+def test_runtime_status_exposes_recovery_backoff_without_exception_details(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from starlette.requests import Request
+
+    health = SimpleNamespace(
+        started_at="2026-11-28T03:00:00+00:00",
+        last_heartbeat_at="2026-11-28T03:01:00+00:00",
+        last_poll_at="2026-11-28T03:00:59+00:00",
+        last_task_completed_at=None,
+        last_scheduler_tick_at="2026-11-28T03:00:58+00:00",
+        scheduled_occurrences_enqueued=2,
+        scheduler_error_count=4,
+        worker_error_count=3,
+        worker_backoff_seconds=12.0,
+        scheduler_backoff_seconds=24.0,
+        last_error_type="OSError",
+    )
+    service = SimpleNamespace(
+        worker_count=2,
+        health=health,
+        registry=SimpleNamespace(task_types=("system_health_report",)),
+    )
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(api.settings, app_env="development", app_api_key=""),
+    )
+    monkeypatch.setattr(api.app.state, "embedded_worker_service", service, raising=False)
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/v1/runtime/status",
+        "raw_path": b"/v1/runtime/status",
+        "query_string": b"",
+        "headers": [],
+        "server": ("testserver", 80),
+        "client": ("testclient", 50000),
+        "app": api.app,
+    }
+
+    result = asyncio.run(api.runtime_status(Request(scope)))
+    telemetry = result["worker_observability"]
+    assert telemetry["worker_backoff_seconds"] == 12.0
+    assert telemetry["scheduler_backoff_seconds"] == 24.0
+    assert telemetry["last_error_type"] == "OSError"
+    assert "private database details" not in str(telemetry)

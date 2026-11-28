@@ -22,6 +22,8 @@
     completedValue: document.getElementById("completed-value"),
     scheduledValue: document.getElementById("scheduled-value"),
     errorsValue: document.getElementById("errors-value"),
+    workerBackoffValue: document.getElementById("worker-backoff-value"),
+    schedulerBackoffValue: document.getElementById("scheduler-backoff-value"),
     queueValue: document.getElementById("queue-value"),
     writesValue: document.getElementById("writes-value"),
     financeValue: document.getElementById("finance-value"),
@@ -90,6 +92,11 @@
     return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
   }
 
+  function formatBackoff(value) {
+    const seconds = Number(value);
+    return Number.isFinite(seconds) && seconds >= 0 ? seconds.toFixed(2) + " s" : "—";
+  }
+
   function renderRuntime(runtime) {
     state.runtime = runtime;
     const worker = runtime.embedded_worker || {};
@@ -103,6 +110,8 @@
     elements.completedValue.textContent = formatTimestamp(telemetry.last_task_completed_at);
     elements.scheduledValue.textContent = String(telemetry.scheduled_occurrences_enqueued || 0);
     elements.errorsValue.textContent = String(telemetry.worker_error_count || 0) + " / " + String(telemetry.scheduler_error_count || 0);
+    elements.workerBackoffValue.textContent = formatBackoff(telemetry.worker_backoff_seconds);
+    elements.schedulerBackoffValue.textContent = formatBackoff(telemetry.scheduler_backoff_seconds);
     elements.queueValue.textContent = Object.keys(queue).length ? pretty(queue) : "No counters";
     elements.writesValue.textContent = runtime.capabilities && runtime.capabilities.external_writes_enabled ? "Enabled" : "Disabled";
     elements.financeValue.textContent = runtime.capabilities && runtime.capabilities.financial_actions_enabled ? "Enabled" : "Disabled";
@@ -314,6 +323,8 @@
     elements.runtimeMode.textContent = "Unknown";
     elements.workerState.textContent = "Worker status unavailable";
     elements.workerValue.textContent = "Unknown";
+    elements.workerBackoffValue.textContent = "Unknown";
+    elements.schedulerBackoffValue.textContent = "Unknown";
     elements.queueValue.textContent = "Unknown";
     elements.writesValue.textContent = "Unknown";
     elements.financeValue.textContent = "Unknown";

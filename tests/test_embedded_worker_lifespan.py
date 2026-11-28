@@ -23,6 +23,8 @@ class FakeWorkerService:
             scheduled_occurrences_enqueued=7,
             scheduler_error_count=2,
             worker_error_count=1,
+            worker_backoff_seconds=0.0,
+            scheduler_backoff_seconds=0.0,
             last_error_type="ExampleTransientError",
         )
         self.registry = SimpleNamespace(
@@ -76,6 +78,8 @@ def test_embedded_worker_does_not_start_by_default(monkeypatch):
         "scheduled_occurrences_enqueued": 0,
         "scheduler_error_count": 0,
         "worker_error_count": 0,
+        "worker_backoff_seconds": 0.0,
+        "scheduler_backoff_seconds": 0.0,
         "last_error_type": None,
     }
 
@@ -115,6 +119,8 @@ def test_embedded_worker_starts_and_stops_with_api_lifespan(monkeypatch):
             "scheduled_occurrences_enqueued": 7,
             "scheduler_error_count": 2,
             "worker_error_count": 1,
+            "worker_backoff_seconds": 0.0,
+            "scheduler_backoff_seconds": 0.0,
             "last_error_type": "ExampleTransientError",
         }
         assert body["capabilities"]["external_writes_enabled"] is False

@@ -74,6 +74,19 @@ Acceptance criteria:
 - A failed queue-counter query does not break heartbeat supervision or leak exception text.
 - CI passes on Python 3.11 and 3.12 plus Cloudflare Pages.
 
+
+## Stage 09G — Bounded worker and scheduler recovery backoff
+
+**Status:** implementation prepared on branch `stage-09g-bounded-recovery-backoff`; pending pull-request CI. Adds deterministic exponential backoff for repeated worker-poll and scheduler-tick infrastructure failures. Each loop starts at its configured interval, doubles after consecutive failures, and caps at 60 seconds; a successful poll/tick resets its own streak. The authenticated runtime status and owner console expose current backoff durations. Task-level queue retry policy, provider billing safeguards, cancellation, and readiness recovery semantics remain unchanged.
+
+Acceptance criteria:
+- Repeated worker and scheduler failures increase delays exponentially without exceeding 60 seconds.
+- Independent worker loops retain independent backoff state; reported worker delay is the maximum active delay.
+- A successful poll/tick resets only its own backoff and active failure marker.
+- Normal task failures do not enter the infrastructure backoff path.
+- Runtime status and console expose only numeric delays and existing safe error metadata.
+- CI passes on Python 3.11 and 3.12 plus Cloudflare Pages.
+
 ## Phase 0 — Foundation (starter 0.3.1)
 
 **Status: starter 0.3.1 and Stages 04A–04V are merged. Stage 04T merged via PR #45, commit `8966b481f0171d158b3f4ada966369c04be6167e`; PR CI run `46080097754` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04U merged via PR #46, commit `b49a4cbdc8232af49d5cc98d6abd1536a65cb3e2`; PR CI run `46083874463` passed on Python 3.11/3.12 and Cloudflare Pages. Stage 04V merged via PR #47, commit `5a47c87ae4799a4515a8bffa729da4f3e0cbdfba`; PR CI run `46084474488` passed on Python 3.11/3.12 and Cloudflare Pages. Its post-merge `main` CI run `46084531997` is tracked separately. Demo mode remains on, provider credentials are absent, owner-admin credentials remain unset, and the worker/scheduler process is not deployed or running.**

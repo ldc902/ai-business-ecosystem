@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import logging
+import math
 import os
 import signal
 import sys
@@ -26,6 +27,32 @@ from .work_queue import WorkItem, WorkQueue
 LOGGER = logging.getLogger("ai_company.worker_service")
 _MAX_WORKERS = 4
 _HEALTH_SCHEDULE_INTERVAL_SECONDS = 900
+_MAX_RECOVERY_BACKOFF_SECONDS = 60.0
+
+
+def _recovery_backoff_seconds(base_interval: float, consecutive_failures: int) -> float:
+    """Return a bounded deterministic delay for consecutive loop-level failures."""
+    if (
+        isinstance(base_interval, bool)
+        or not isinstance(base_interval, (int, float))
+        or not math.isfinite(float(base_interval))
+        or base_interval <= 0
+    ):
+        raise ValueError("base_interval must be a positive finite number.")
+    if (
+        isinstance(consecutive_failures, bool)
+        or not isinstance(consecutive_failures, int)
+        or consecutive_failures < 1
+    ):
+        raise ValueError("consecutive_failures must be a positive integer.")
+
+    # Worker/scheduler intervals are at least 0.05 seconds. Capping the exponent
+    # avoids unbounded integer growth while still reaching the 60-second ceiling.
+    exponent = min(consecutive_failures - 1, 16)
+    return min(
+        _MAX_RECOVERY_BACKOFF_SECONDS,
+        float(base_interval) * (2.0 ** exponent),
+    )
 
 
 def _utc_now() -> str:
@@ -43,6 +70,8 @@ class WorkerServiceHealth:
     scheduled_occurrences_enqueued: int
     scheduler_error_count: int
     worker_error_count: int
+    worker_backoff_seconds: float
+    scheduler_backoff_seconds: float
     last_error_type: str | None
 
 
@@ -147,9 +176,14 @@ class WorkerService:
             scheduled_occurrences_enqueued=0,
             scheduler_error_count=0,
             worker_error_count=0,
+            worker_backoff_seconds=0.0,
+            scheduler_backoff_seconds=0.0,
             last_error_type=None,
         )
         self._worker_failures: set[int] = set()
+        self._worker_failure_streaks = [0 for _ in range(worker_count)]
+        self._worker_backoff_by_index: dict[int, float] = {}
+        self._scheduler_failure_streak = 0
         self._scheduler_failed = False
         self._workers = [
             QueueWorker(
@@ -324,19 +358,39 @@ class WorkerService:
                 self.health.worker_error_count += 1
                 self.health.last_error_type = type(exc).__name__
                 self._worker_failures.add(index)
+                self._worker_failure_streaks[index] += 1
+                self._worker_backoff_by_index[index] = _recovery_backoff_seconds(
+                    worker.poll_interval,
+                    self._worker_failure_streaks[index],
+                )
+                self.health.worker_backoff_seconds = max(
+                    self._worker_backoff_by_index.values(),
+                    default=0.0,
+                )
                 self._refresh_operational_health()
                 self._emit_health("worker_poll_error")
                 item = None
                 poll_failed = True
             else:
                 self._worker_failures.discard(index)
+                self._worker_failure_streaks[index] = 0
+                self._worker_backoff_by_index.pop(index, None)
+                self.health.worker_backoff_seconds = max(
+                    self._worker_backoff_by_index.values(),
+                    default=0.0,
+                )
                 self._refresh_operational_health()
 
             if item is not None and item.status == "succeeded":
                 self.health.last_task_completed_at = _utc_now()
             if item is None or poll_failed:
+                delay = (
+                    self._worker_backoff_by_index[index]
+                    if poll_failed
+                    else worker.poll_interval
+                )
                 try:
-                    await asyncio.wait_for(stop_event.wait(), timeout=worker.poll_interval)
+                    await asyncio.wait_for(stop_event.wait(), timeout=delay)
                 except asyncio.TimeoutError:
                     pass
 
@@ -348,16 +402,28 @@ class WorkerService:
                 # Preserve only the error class; never log exception text or task payloads.
                 self.health.scheduler_error_count += 1
                 self.health.last_error_type = type(exc).__name__
+                self._scheduler_failure_streak += 1
+                self.health.scheduler_backoff_seconds = _recovery_backoff_seconds(
+                    self.scheduler_interval,
+                    self._scheduler_failure_streak,
+                )
                 self._scheduler_failed = True
                 self._refresh_operational_health()
                 self._emit_health("worker_scheduler_error")
             else:
+                self._scheduler_failure_streak = 0
+                self.health.scheduler_backoff_seconds = 0.0
                 self._scheduler_failed = False
                 self._refresh_operational_health()
+            delay = (
+                self.health.scheduler_backoff_seconds
+                if self._scheduler_failed
+                else self.scheduler_interval
+            )
             try:
                 await asyncio.wait_for(
                     stop_event.wait(),
-                    timeout=self.scheduler_interval,
+                    timeout=delay,
                 )
             except asyncio.TimeoutError:
                 pass
