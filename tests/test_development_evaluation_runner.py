@@ -249,6 +249,11 @@ def test_guarded_execution_uses_shared_spend_and_exact_payload_gates():
     assert result.evaluation is not None
     assert result.evaluation.results[0].accepted is True
     assert result.evaluation.results[0].latency_ms == 15
+    assert result.provider_summaries[0].planned_dispatches == 1
+    assert result.provider_summaries[0].completed_dispatches == 1
+    assert result.provider_summaries[0].failed_dispatches == 0
+    assert result.provider_summaries[0].dispatch_success_rate_bps == 10_000
+    assert result.provider_summaries[0].failure_codes == ()
     assert len(adapter.calls) == 1
     assert len(spend.reservations) == 1
     assert len(spend.settlements) == 1
@@ -280,6 +285,10 @@ def test_multiple_provider_routes_dispatch_in_sorted_order_without_adapter_fallb
     assert result.completed_dispatches == 2
     assert len(openai_adapter.calls) == 1
     assert len(groq_adapter.calls) == 1
+    assert {
+        (item.provider, item.dispatch_success_rate_bps)
+        for item in result.provider_summaries
+    } == {("openai", 10_000), ("groq", 10_000)}
     identities = {
         (summary.provider, summary.model)
         for summary in result.evaluation.summaries
@@ -307,6 +316,13 @@ def test_missing_exact_data_sharing_grant_is_cancelled_before_provider_io():
     assert result.evaluation is None
     assert len(result.failures) == 1
     assert result.failures[0].error_code == "data_sharing_not_authorized"
+    assert result.provider_summaries[0].planned_dispatches == 1
+    assert result.provider_summaries[0].completed_dispatches == 0
+    assert result.provider_summaries[0].failed_dispatches == 1
+    assert result.provider_summaries[0].dispatch_success_rate_bps == 0
+    assert result.provider_summaries[0].failure_codes == (
+        ("data_sharing_not_authorized", 1),
+    )
     assert len(spend.reservations) == 1
     assert spend.settlements == []
     assert spend.cancelled[0][1] == "data_sharing_not_authorized"
@@ -328,6 +344,8 @@ def test_provider_failure_is_not_retried_and_reservation_is_not_released():
 
     assert result.completed_dispatches == 0
     assert result.failures[0].error_code == "request_failed"
+    assert result.provider_summaries[0].dispatch_success_rate_bps == 0
+    assert result.provider_summaries[0].failure_codes == (("request_failed", 1),)
     assert len(adapter.calls) == 1
     assert len(spend.reservations) == 1
     assert spend.settlements == []
