@@ -1418,7 +1418,7 @@ class ProviderUsageObservationJournal:
             payload = json.loads(row["payload_json"])
             if not isinstance(payload, dict):
                 raise ValueError("Aggregate observation payload must be an object.")
-            legacy_fields = set(fields(ProviderUsageAggregateObservation)) - set(payload)
+            legacy_fields = {field.name for field in fields(ProviderUsageAggregateObservation)} - set(payload)
             observation = _observation_from_payload(payload)
             canonical_payload = observation.canonical_payload()
             for legacy_field in legacy_fields:
