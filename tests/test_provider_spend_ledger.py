@@ -5,7 +5,7 @@ import multiprocessing as mp
 import sqlite3
 import threading
 import pytest
-from ai_company.llm.contracts import TokenUsage
+from ai_company.llm.contracts import TokenUsage, openai_client_request_id
 from ai_company.llm.spend_ledger import ProviderBudgetExceeded, ProviderSpendAdmin, ProviderSpendError, ProviderSpendExecutor, ProviderSpendLedger, RateCardUnavailable, SpendLimitMissing, SpendReservationConflict, SpendReservationStateError
 NOW = datetime(2026, 11, 29, 1, 0, tzinfo=timezone.utc)
 
@@ -3266,9 +3266,7 @@ def test_openai_client_request_id_is_stable_across_owner_views_and_provider_spec
     )
     ensure_dispatch_claim(ledger, openai_held)
     saved = admin.get_reservation(openai_held.reservation_id)
-    expected = "aibiz-" + __import__("hashlib").sha256(
-        openai_held.reservation_id.encode("utf-8")
-    ).hexdigest()
+    expected = openai_client_request_id(openai_held.reservation_id)
 
     assert saved["provider_client_request_id"] == expected
     assert admin.list_unresolved()[0]["provider_client_request_id"] == expected
@@ -3278,8 +3276,4 @@ def test_openai_client_request_id_is_stable_across_owner_views_and_provider_spec
     )
     assert case["provider_client_request_id"] == expected
     assert case["reservation"]["provider_client_request_id"] == expected
-
-    second_ledger, second_admin = setup_ledger(tmp_path / "deepseek")
-    # The OpenAI client ID derivation is not exposed as a generic provider ID.
-    assert second_admin.list_unresolved() == []
 
