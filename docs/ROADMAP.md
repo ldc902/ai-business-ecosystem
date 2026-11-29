@@ -566,7 +566,7 @@ The focused tests are source-level definitions, not verified passes. The latest 
 
 Every observation remains \`aggregate_metric_series\` with sampled \`Decimal\` rates and \`settlement_eligible=false\`. Rates are not multiplied by 300 or converted into billable token/request totals. The code has no HTTP client, credential loader, retry, network call or journal write. Groq Enterprise entitlement and API-key permissions remain owner-verification gates.
 
-Twenty-one focused tests are authored but unexecuted; GitHub Actions still fails before runner allocation. No live metric has been retrieved and no test pass is claimed. See \`docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md\`. Next: Stage 17D3, a separate DeepSeek balance snapshot contract/journal.
+Twenty-one focused tests are authored but unexecuted; GitHub Actions still fails before runner allocation. No live metric has been retrieved and no test pass is claimed. The Stage 17D3 balance snapshot contract/journal is now implemented separately below. See \`docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md\`.
 
 
 ## Stage 17D3 — DeepSeek account-balance snapshot contract and journal (2026-11-29)
@@ -576,3 +576,22 @@ Twenty-one focused tests are authored but unexecuted; GitHub Actions still fails
 The dedicated \`deepseek_account_balance_observations\` journal uses canonical content IDs/digests, idempotent writes, immutable update/delete triggers and integrity-checked reads. It is isolated from aggregate usage, token/cost receipts, reservation and per-request evidence journals. Its records are classified as \`account_balance\`, with \`usage_evidence=false\` and \`settlement_eligible=false\`; no balance delta is treated as expenditure or request disposition.
 
 The 20 focused tests are authored but not executed; runner allocation remains blocked. No provider key, account access, HTTP client, polling schedule, live read, migration or public API was added. See \`docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md\` for the schema, parser bounds and limitations. Next gate: recover executable CI and complete an independent review before any authorized read connector is considered.
+
+
+## 10. Validate the provider-observation additions (Stages 17B–17D3)
+
+The following group is completely offline. It must use only synthetic fixtures and temporary SQLite paths:
+
+\`\`\`bash
+pytest -q \\
+  tests/test_provider_observations.py \\
+  tests/test_groq_metrics.py \\
+  tests/test_deepseek_balance.py
+\`\`\`
+
+The group covers:
+- append-only aggregate usage observations and their separation from request-level settlement;
+- Groq's fixed metric-name allowlist, bounded project-scoped query construction, Prometheus matrix parsing, Decimal rate preservation and non-settlement classification;
+- DeepSeek's current-balance schema, separate CNY/USD Decimal values, immutable content identity, account-balance journal integrity and no-usage/no-settlement flags.
+
+Neither Stage 17D2 nor Stage 17D3 includes a provider HTTP client, credential loader, polling schedule, or live API call. A pass of this group would verify only the local contract/parser/journal code; it would not verify Groq Enterprise entitlement, DeepSeek account access, provider billing, or live endpoint behavior. These tests are source definitions until run against the exact commit under review.
