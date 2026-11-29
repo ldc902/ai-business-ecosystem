@@ -954,6 +954,7 @@ def test_aggregate_journal_round_trips_source_query_fingerprint(tmp_path):
     assert loaded is not None
     assert loaded["integrity_status"] == "valid"
     assert loaded["observation"]["source_query_sha256"] == "b" * 64
+    assert loaded["observation"]["source_filter_sha256"] == "f" * 64
 
     changed = observation(
         observation_id=item.observation_id,
@@ -995,7 +996,6 @@ def test_aggregate_journal_reads_legacy_payload_without_group_dimensions(tmp_pat
     legacy_payload = item.canonical_payload()
     legacy_payload.pop("group_dimensions")
     legacy_payload.pop("source_query_sha256")
-    legacy_payload.pop("source_filter_sha256")
     legacy_payload.pop("source_filter_sha256")
     payload_json = json.dumps(
         legacy_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
@@ -1054,6 +1054,7 @@ def test_aggregate_journal_reads_intermediate_payload_without_query_fingerprint(
     )
     legacy_payload = item.canonical_payload()
     legacy_payload.pop("source_query_sha256")
+    legacy_payload.pop("source_filter_sha256")
     payload_json = json.dumps(
         legacy_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
     )
@@ -1245,6 +1246,37 @@ def test_aggregate_observation_journal_orders_subsecond_record_times_exactly(tmp
     assert latest[0]["observation"]["observation_id"] == "openai-aggregate-record-later-001"
     assert latest[0]["recorded_at"].endswith(".000001Z")
 
+
+
+def test_collection_requires_known_identical_source_filter_provenance():
+    first = comparable_usage_observation(
+        observation_id="openai-collection-filter-a-001",
+        source_filter_sha256="a" * 64,
+    )
+    different_filter = comparable_usage_observation(
+        observation_id="openai-collection-filter-b-001",
+        source_filter_sha256="b" * 64,
+        window_start=NOW,
+        window_end=NOW + timedelta(minutes=1),
+        observed_at=NOW + timedelta(minutes=2),
+    )
+    unknown_filter = comparable_usage_observation(
+        observation_id="openai-collection-filter-unknown-001",
+        source_filter_sha256=None,
+    )
+
+    with pytest.raises(ValueError, match="same semantic reporting cell"):
+        assess_provider_observation_collection(
+            (first, different_filter),
+            target_window_start=NOW - timedelta(minutes=1),
+            target_window_end=NOW + timedelta(minutes=1),
+        )
+    with pytest.raises(ValueError, match="known source_filter_sha256"):
+        assess_provider_observation_collection(
+            (unknown_filter,),
+            target_window_start=NOW - timedelta(minutes=1),
+            target_window_end=NOW,
+        )
 
 
 def test_collection_scan_reports_all_pairs_and_duplicate_candidate_groups():
