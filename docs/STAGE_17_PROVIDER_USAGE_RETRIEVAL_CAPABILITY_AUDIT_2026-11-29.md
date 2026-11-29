@@ -71,7 +71,7 @@ Only validated `request_level` records may be considered for per-reservation set
 | 17A | Capability audit and evidence taxonomy (this document) | Official source reviewed; no secret/account access |
 | 17B | Provider-neutral observation contracts and a separate aggregate-observation journal | Unit tests with synthetic records; no network client |
 | 17C | OpenAI aggregate Usage/Costs reader behind explicit opt-in, using read-only Admin credentials | Pagination, time-window, scope, redaction, partial-result and no-settlement tests |
-| 17D1 | Re-audit Groq Enterprise Prometheus metrics and DeepSeek balance/inline usage; update the capability registry | Official schemas and explicit limitations recorded; no account access |
+| 17D1 | Re-audit Groq Enterprise Prometheus metrics and DeepSeek balance/inline usage; update the capability registry | **Completed 2026-11-29:** official schemas rechecked and exact capability boundaries/regression assertions recorded; no account access |
 | 17D2 | Build a Groq Enterprise MetricsQL/query-range contract and series observation type | Enterprise entitlement and API-key scope must be owner-verified; rate-series values remain aggregate-only |
 | 17D3 | Add a separate DeepSeek account-balance snapshot contract/journal | Never map balances to usage/spend; opt-in and synthetic tests only |
 | 17E | Request-level evidence connector where a provider documents a suitable API/export | Independent correlation and authenticity validation; explicit owner authorization before credential use |
@@ -190,3 +190,36 @@ Groq's Projects documentation separately describes project-specific usage data, 
 DeepSeek's Balance endpoint exposes current \`is_available\` and \`balance_infos\` fields (currency, total, granted and topped-up balances). These are account-balance snapshots and do not establish historical charges. The Responses API supplies inline per-response usage when received, including input/cache/output/reasoning fields and optional server-tool counts; streaming usage appears in terminal response events. The capability registry intentionally retains only \`ACCOUNT_BALANCE_API\` and \`INLINE_RESPONSE_USAGE\` for DeepSeek, not aggregate usage/cost or request-history retrieval.
 
 Synthetic capability regressions were added. No Groq Enterprise account, DeepSeek account, API key, endpoint, or Console was accessed; no HTTP requests or billing changes were made. Groq series-rate values and DeepSeek balance snapshots remain ineligible for per-reservation settlement/release.
+
+
+## 17D1 — Official provider capability revalidation (2026-11-29)
+
+**Status: capability-audit and registry scope complete in this draft branch.** This is a documentation/contract verification milestone only. No provider credential was loaded, no account was inspected, no HTTP request was sent to a provider, and no balance or usage data was retrieved.
+
+### Groq Enterprise Prometheus metrics
+
+The current official Groq guide confirms that the Prometheus-compatible endpoint is an Enterprise-only feature, uses the fixed base URL `https://api.groq.com/v1/metrics/prometheus`, accepts a Groq API key as a Bearer credential, and supports VictoriaMetrics-compatible query paths including `/api/v1/query` and `/api/v1/query_range`. Queries use MetricsQL. The documented series are labelled by model and project and exposed as five-minute rates, including request, input/output token, prompt-cache and latency series.
+
+The rate suffix is part of the source semantics: these are sampled rates over a five-minute window, not provider-supplied raw usage buckets or per-request receipts. The reviewed page does not document a monetary-cost series or a request-level usage lookup. The capability registry therefore grants Groq `PROMETHEUS_METRICS_API` and existing console-log capability, but not `AGGREGATE_USAGE_API`, `AGGREGATE_COST_API`, or `REQUEST_LEVEL_USAGE_API`. A future connector must remain Enterprise-gated and owner-authorized; the documentation does not establish that a bearer API key is permission-scoped to read-only metrics.
+
+### DeepSeek account balance and inline response usage
+
+The current DeepSeek `GET /user/balance` schema returns an `is_available` boolean and a `balance_infos` array. Each currency entry reports `currency` (`CNY` or `USD`), `total_balance`, `granted_balance`, and `topped_up_balance` as decimal strings. The total is available balance including grants and top-ups; the granted amount is the not-expired granted balance. This is a current account snapshot, not historical spend, an invoice, a token-usage aggregate, or evidence about one reservation. Multiple currency entries must remain separate; do not sum or convert them without a documented exchange-rate source. Future parsing should use `Decimal`, not binary floating point.
+
+The Responses API's completed response carries token usage: input/output/total tokens, cached input tokens, and reasoning output tokens. When the high safety setting is enabled, `safety_tokens` is already included in `output_tokens`; it must not be added a second time. `server_tool_use` reports successful server-side search/fetch counts separately from tokens, and streaming clients must read usage from the terminal response event rather than initial events where usage is null. The current chat-usage normalizer already treats DeepSeek `safety_tokens` as a sub-count rather than additive output usage.
+
+The registry therefore grants DeepSeek `INLINE_RESPONSE_USAGE` and `ACCOUNT_BALANCE_API`, but not `AGGREGATE_USAGE_API`, `AGGREGATE_COST_API`, or `REQUEST_LEVEL_USAGE_API`. Balance observations must be implemented later as a separate append-only account-balance journal, with currency and all three decimal balance components preserved independently. They must never be written to the aggregate-usage/cost journal or linked to reservation settlement/release.
+
+### Regression and next stage
+
+The capability-matrix regression now explicitly asserts that Groq Prometheus metrics do not imply aggregate usage/cost or DeepSeek balance capability, and that DeepSeek balance does not imply aggregate usage/cost or Groq Prometheus capability. Existing DeepSeek usage-normalizer tests also prove that `safety_tokens` are not added to `output_tokens` twice.
+
+Source-level tests are defined but remain unexecuted because the latest GitHub Actions run failed before runner allocation (`runner_id=0`, no job steps). No passing test count is claimed for this branch. No provider integration or live data read is authorized by this milestone.
+
+**Next:** Stage 17D2 may design the Groq MetricsQL/query-range observation contract; Stage 17D3 may add the separate DeepSeek balance snapshot contract/journal. Both remain opt-in, synthetic-test-first and isolated from request-level settlement.
+
+Official references rechecked on 2026-11-29:
+- Groq Prometheus Metrics: https://console.groq.com/docs/prometheus-metrics
+- DeepSeek Get User Balance: https://api-docs.deepseek.com/api/get-user-balance/
+- DeepSeek Responses API: https://api-docs.deepseek.com/api/create-response/
+- DeepSeek Responses API guide: https://api-docs.deepseek.com/guides/responses_api/
