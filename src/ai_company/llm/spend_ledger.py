@@ -1310,6 +1310,7 @@ class ProviderSpendLedger:
         usage: TokenUsage,
         *,
         settled_by: str = "provider_executor",
+        reconciliation_reference: str | None = None,
         now: datetime | None = None,
     ) -> None:
         if not isinstance(usage, TokenUsage):
@@ -1405,10 +1406,22 @@ class ProviderSpendLedger:
                 actual_cost_micro_usd=?,usage_json=?,settled_at=?
                 WHERE reservation_id=? AND status='reserved'""",
                 (status,actual,usage_json,timestamp,reservation.reservation_id))
-            self._event(connection,reservation.reservation_id,'reservation_settled',_safe_actor(settled_by),{
-                'status':status,'actual_cost_micro_usd':actual,
+            settlement_details = {
+                'status':status,
+                'actual_cost_micro_usd':actual,
                 'reserved_cost_micro_usd':row['reserved_cost_micro_usd'],
-                'usage':json.loads(usage_json)},timestamp)
+                'usage':json.loads(usage_json),
+            }
+            if reconciliation_reference is not None:
+                settlement_details["reconciliation_reference"] = reconciliation_reference
+            self._event(
+                connection,
+                reservation.reservation_id,
+                'reservation_settled',
+                _safe_actor(settled_by),
+                settlement_details,
+                timestamp,
+            )
             connection.commit()
         except Exception:
             if connection.in_transaction:
@@ -1424,9 +1437,15 @@ class ProviderSpendLedger:
         reservation_id: str,
         *,
         reconciled_by: str,
+        reconciliation_reference: str | None = None,
     ) -> dict[str, Any]:
         """Settle a persisted receipt without provider I/O or another consent grant."""
         actor = _safe_actor(reconciled_by)
+        if reconciliation_reference is not None and (
+            not isinstance(reconciliation_reference, str)
+            or not _SHA_REFERENCE.fullmatch(reconciliation_reference)
+        ):
+            raise ValueError("reconciliation_reference must be a durable 8-256 character reference.")
         with closing(self._connect()) as connection:
             row = connection.execute(
                 "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
@@ -1469,7 +1488,12 @@ class ProviderSpendLedger:
             idempotency_key=row["idempotency_key"],
             max_cost_micro_usd=row["reserved_cost_micro_usd"],
         )
-        self._settle_recorded_usage(reservation, usage, settled_by=actor)
+        self._settle_recorded_usage(
+            reservation,
+            usage,
+            settled_by=actor,
+            reconciliation_reference=reconciliation_reference,
+        )
         result = self._admin_get_reservation(reservation_id)
         if result is None:
             raise SpendReservationNotFound("Spend reservation was not found after reconciliation.")
@@ -1706,10 +1730,16 @@ class ProviderSpendAdmin:
     def list_pending_usage_receipts(self, limit: int = 100) -> list[dict[str, Any]]:
         return self._ledger._admin_pending_usage_receipts(limit)
     def reconcile_usage_receipt(
-        self, reservation_id: str, *, reconciled_by: str
+        self,
+        reservation_id: str,
+        *,
+        reconciled_by: str,
+        reconciliation_reference: str | None = None,
     ) -> dict[str, Any]:
         return self._ledger._admin_reconcile_usage_receipt(
-            reservation_id, reconciled_by=reconciled_by
+            reservation_id,
+            reconciled_by=reconciled_by,
+            reconciliation_reference=reconciliation_reference,
         )
 
 class ProviderSpendExecutor:
