@@ -15,7 +15,7 @@ For an initial fixed-scope test, I suggest:
 5. Deliver the MP4, SRT captions, PNG cover frame and short handoff note after your approval.
 6. Include one in-scope revision.
 
-The first pilot price hypothesis is US$25, subject to confirming scope and usable source assets. The current base workflow does not generate AI footage, voices or music; AI assists creative planning and the edit uses your still images with local motion graphics. I will not silently add tool subscriptions, stock/music fees or ad spend.
+The first pilot price hypothesis is US$25, subject to confirming scope and usable source assets. The current workflow is deterministic and template-based: it prepares the creative plan from your approved brief, and the edit uses your still images with local motion graphics. It does not call an LLM or media-generation provider and does not generate AI footage, voices or music. I will not silently add tool subscriptions, stock/music fees or ad spend.
 
 I do not need access to your social accounts, passwords, ad accounts or customer data. Please provide only assets you own or are authorized to use for this campaign. Any real person's image or voice requires explicit permission. I will not invent product facts, endorsements or performance claims.
 
