@@ -28,6 +28,14 @@ if ($LASTEXITCODE -ne 0) {
     exit 2
 }
 
+$manifest = Join-Path $root 'BUILD_MANIFEST.txt'
+$verifier = Join-Path $PSScriptRoot 'verify_wheel.py'
+& $pythonExe @pythonArgs $verifier $manifest $wheel.FullName
+if ($LASTEXITCODE -ne 0) {
+    [Console]::Error.WriteLine('Bundled wheel integrity verification failed. Installation stopped.')
+    exit 2
+}
+
 $venv = Join-Path $root '.venv'
 & $pythonExe @pythonArgs -m venv $venv
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
