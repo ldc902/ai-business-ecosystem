@@ -3433,6 +3433,9 @@ def test_conflicting_usage_and_not_billed_evidence_cannot_be_overridden_by_newer
     assert case["external_evidence_conflict_reasons"] == [
         "usage_and_not_billed_disagree"
     ]
+    assert set(case["external_evidence_conflict_evidence_ids"]) == {
+        usage_evidence["evidence_id"], not_billed_evidence["evidence_id"]
+    }
     assert case["external_match_status"] == "provider_evidence_conflict"
     assert case["latest_valid_external_evidence_id"] is None
 
@@ -3594,9 +3597,7 @@ def test_older_invalid_evidence_cannot_be_hidden_by_newer_valid_not_billed_entry
     case = admin.reconciliation_cases()[0]
     assert case["external_match_status"] == "provider_evidence_integrity_hold"
     assert case["external_evidence_consistency_status"] == "integrity_hold"
-    assert damaged["evidence_id"] in case["external_evidence_conflict_reasons"] or (
-        case["external_evidence_conflict_reasons"] == ["invalid_evidence_record"]
-    )
+    assert damaged["evidence_id"] in case["external_evidence_invalid_ids"]
     with pytest.raises(SpendReservationStateError, match="integrity-valid"):
         admin.release_unresolved(
             held.reservation_id,
@@ -3605,4 +3606,49 @@ def test_older_invalid_evidence_cannot_be_hidden_by_newer_valid_not_billed_entry
             provider_evidence_id=newer["evidence_id"],
         )
     assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+
+
+def test_matching_provider_evidence_can_be_verified_after_reservation_is_settled(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(
+        ProviderSpendExecutor(ledger),
+        key="owner-evidence-after-settlement-match:1",
+    )
+    ensure_dispatch_claim(ledger, held)
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    provider_request_id = "provider-request-after-settlement-001"
+    ProviderSpendExecutor(ledger).settle(
+        held,
+        usage,
+        provider_request_id=provider_request_id,
+    )
+    assert admin.get_reservation(held.reservation_id)["status"] == "committed"
+
+    evidence = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-usage-after-settlement-001",
+        provider_request_id=provider_request_id,
+        usage=usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=1),
+    )
+    assert evidence["integrity_status"] == "valid"
+
+    replayed = admin.reconcile_provider_usage_evidence(
+        held.reservation_id,
+        evidence_id=evidence["evidence_id"],
+        reconciled_by="configured-owner",
+    )
+    assert replayed["status"] == "committed"
+    receipt = admin.get_usage_receipt(held.reservation_id)
+    assert receipt["integrity_status"] == "valid"
+    assert receipt["usage"]["input_tokens"] == 2
+    assert receipt["usage"]["output_tokens"] == 2
+    assert receipt["usage"]["total_tokens"] == 4
+    assert receipt["provider_request_id"] == provider_request_id
 

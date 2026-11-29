@@ -506,11 +506,14 @@ Official provider references:
 
 The external evidence journal is append-only through ordinary application SQL triggers. A person with unrestricted SQLite file/DDL access can bypass triggers; its SHA-256 digest is not a cryptographic signature. Restrict the database and backups as trusted financial records.
 
+Evidence may also be appended to a committed or overage reservation for post-settlement verification. The owner can compare later provider records with the immutable local receipt; exact usage counters and request IDs (when both sides have them) must match. This creates no new reservation, does not redispatch a request, and does not alter the settled receipt. Released reservations remain closed to new evidence. The reconciliation queue covers unresolved reservations; use the reservation's owner evidence inspection/reconciliation operation to verify a settled record.
+
 Focused regression definitions:
 - `test_owner_provider_evidence_imports_missing_receipt_and_settles_without_provider_replay`
 - `test_reconciliation_case_reports_matching_local_receipt_and_provider_evidence`
 - `test_external_provider_usage_mismatch_blocks_reconciliation`
 - `test_repeated_provider_evidence_must_match_even_after_reservation_is_settled`
+- `test_matching_provider_evidence_can_be_verified_after_reservation_is_settled`
 - `test_dispatch_claimed_reservation_requires_not_billed_provider_evidence_to_release`
 - `test_provider_external_evidence_is_immutable_and_owner_view_detects_digest_tampering`
 - `test_provider_evidence_checked_after_reservation_but_before_dispatch_is_rejected`

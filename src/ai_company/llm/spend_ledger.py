@@ -2586,9 +2586,9 @@ class ProviderSpendLedger:
             ).fetchone()
             if reservation is None:
                 raise SpendReservationNotFound("Spend reservation was not found.")
-            if reservation["status"] != "reserved":
+            if reservation["status"] not in {"reserved", "committed", "overage"}:
                 raise SpendReservationStateError(
-                    "External evidence can only be attached to an unresolved reservation."
+                    "External evidence can only be attached to unresolved or settled, non-released reservations."
                 )
             reservation_time = datetime.fromisoformat(reservation["reserved_at"])
             if _now(checked_at) < _now(reservation_time):
@@ -2773,16 +2773,23 @@ class ProviderSpendLedger:
         ]
         conflict_reasons: list[str] = []
 
+        conflicting_evidence_ids: set[str] = set()
         if usage_confirmed and not_billed_confirmed:
             conflict_reasons.append("usage_and_not_billed_disagree")
+            conflicting_evidence_ids.update(
+                item["evidence_id"] for item in usage_confirmed + not_billed_confirmed
+            )
 
-        request_ids = {
-            item["provider_request_id"]
-            for item in evidence
+        request_id_evidence = [
+            item for item in evidence
             if item.get("provider_request_id") is not None
-        }
+        ]
+        request_ids = {item["provider_request_id"] for item in request_id_evidence}
         if len(request_ids) > 1:
             conflict_reasons.append("provider_request_id_mismatch")
+            conflicting_evidence_ids.update(
+                item["evidence_id"] for item in request_id_evidence
+            )
 
         usage_signatures = {
             json.dumps(item["usage"], sort_keys=True, separators=(",", ":"))
@@ -2790,6 +2797,9 @@ class ProviderSpendLedger:
         }
         if len(usage_signatures) > 1:
             conflict_reasons.append("provider_usage_mismatch")
+            conflicting_evidence_ids.update(
+                item["evidence_id"] for item in usage_confirmed
+            )
 
         if conflict_reasons:
             return {
@@ -2797,6 +2807,7 @@ class ProviderSpendLedger:
                 "disposition": None,
                 "selected_evidence": None,
                 "conflict_reasons": conflict_reasons,
+                "conflicting_evidence_ids": sorted(conflicting_evidence_ids),
             }
 
         if usage_confirmed:
@@ -2909,6 +2920,12 @@ class ProviderSpendLedger:
                 "external_evidence": evidence,
                 "external_evidence_consistency_status": evidence_summary["status"],
                 "external_evidence_conflict_reasons": evidence_summary["conflict_reasons"],
+                "external_evidence_conflict_evidence_ids": evidence_summary.get(
+                    "conflicting_evidence_ids", []
+                ),
+                "external_evidence_invalid_ids": evidence_summary.get(
+                    "invalid_evidence_ids", []
+                ),
                 "latest_valid_external_evidence_id": (
                     selected_evidence["evidence_id"]
                     if evidence_summary["status"] == "consistent"
