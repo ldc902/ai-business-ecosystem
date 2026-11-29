@@ -421,3 +421,38 @@ def test_wrong_cursor_page_is_not_counted_as_part_of_the_chain():
 
     assert parsed.pages_retrieved == 1
     assert parsed.retrieval_complete is False
+
+
+def test_observation_identity_binds_scope_and_query_filters():
+    original = parse_openai_aggregate_pages(
+        (OpenAIAggregatePage(
+            requested_cursor=None,
+            payload={
+                "object": "page",
+                "data": [usage_bucket(START)],
+                "has_more": False,
+                "next_page": None,
+            },
+        ),),
+        usage_query(),
+        observed_at=OBSERVED,
+    ).observations[0]
+    scoped = parse_openai_aggregate_pages(
+        (OpenAIAggregatePage(
+            requested_cursor=None,
+            payload={
+                "object": "page",
+                "data": [usage_bucket(START)],
+                "has_more": False,
+                "next_page": None,
+            },
+        ),),
+        usage_query(
+            scope=ProviderObservationScope.PROJECT,
+            scope_reference="proj_example_001",
+            project_ids=("proj_example_001",),
+        ),
+        observed_at=OBSERVED,
+    ).observations[0]
+
+    assert original.observation_id != scoped.observation_id

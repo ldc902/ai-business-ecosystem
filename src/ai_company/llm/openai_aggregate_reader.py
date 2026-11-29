@@ -176,6 +176,7 @@ class OpenAIAggregateQuery:
             or not 1 <= self.limit <= max_limit
         ):
             raise OpenAIAggregateReadError(f"limit must be between 1 and {max_limit}.")
+
     @property
     def source_endpoint(self) -> str:
         if self.metric == OpenAIAggregateMetric.COMPLETIONS_USAGE:
@@ -306,8 +307,18 @@ def _observation_id(
         {
             "query_reference": query.query_reference,
             "metric": query.metric.value,
+            "scope": query.scope.value,
+            "scope_reference": query.scope_reference,
             "start": start.isoformat(),
             "end": end.isoformat(),
+            "bucket_width": query.bucket_width,
+            "group_by": query.group_by,
+            "project_ids": query.project_ids,
+            "api_key_ids": query.api_key_ids,
+            "user_ids": query.user_ids,
+            "models": query.models,
+            "line_items": query.line_items,
+            "batch": query.batch,
             "group_dimensions": dimensions,
         },
         sort_keys=True,
