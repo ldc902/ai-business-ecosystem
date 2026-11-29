@@ -638,3 +638,15 @@ Added regressions for exact decimal JSON decoding, non-standard numeric constant
 
 Official schema: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
 
+
+
+## Stage 17D9 — Bind aggregate metrics to endpoint semantics (2026-11-29)
+
+**Status:** endpoint-to-field validation and synthetic test definitions committed on draft PR #101; not merged and not test-executed. The shared aggregate-observation model now binds OpenAI API source paths to one semantic family: Completions Usage accepts usage metrics only, while Costs accepts cost metrics only. Unknown API paths are rejected, and no one observation may mix usage and cost fields, including console-export records. The API-vs-console capability separation from Stage 17D4 remains in force.
+
+Added two test functions for mismatched and unknown endpoints, the valid cost-only shape, and mixed usage/cost rejection. These tests are authored but unexecuted; current Actions runner allocation remains blocked. This guard validates the claimed contract shape, not source authenticity. Groq Prometheus rates and DeepSeek balance observations remain distinct from OpenAI aggregate usage/cost and are not converted or merged. No credentials, provider calls, console exports, currency conversion, persistence changes, or settlement operations were introduced by this stage.
+
+Official references:
+- https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
+- https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+- https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
