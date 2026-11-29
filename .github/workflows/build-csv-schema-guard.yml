@@ -101,9 +101,15 @@ jobs:
                   raise SystemExit(f"Corrupt customer kit member: {bad_member}")
               bundle.extractall(destination)
           PY
+          BUNDLED_WHEEL="$(find dist/customer-kit-check/wheel -maxdepth 1 -type f -name 'csv_schema_guard-0.1.0-*.whl' -print -quit)"
+          if [ -z "$BUNDLED_WHEEL" ]; then
+            echo "The customer kit did not contain its CSV Schema Guard wheel."
+            exit 1
+          fi
+          python dist/customer-kit-check/scripts/verify_wheel.py \
+            dist/customer-kit-check/BUILD_MANIFEST.txt "$BUNDLED_WHEEL"
           python -m venv dist/customer-kit-check/.venv
-          dist/customer-kit-check/.venv/bin/python -m pip install --no-index \
-            dist/customer-kit-check/wheel/csv_schema_guard-0.1.0-*.whl
+          dist/customer-kit-check/.venv/bin/python -m pip install --no-index "$BUNDLED_WHEEL"
           dist/customer-kit-check/.venv/bin/python \
             dist/customer-kit-check/scripts/smoke_test.py
       - name: Upload private workflow artifact
