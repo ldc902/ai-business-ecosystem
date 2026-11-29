@@ -20,6 +20,29 @@ from .llm.spend import (
 from .llm.usage_normalizers import UsageNormalizationError, normalize_chat_completion_usage
 
 
+def _optional_provider_request_id(response: Any, provider_name: str) -> str | None:
+    """Prefer vendor request-log identifiers; fall back to the SDK's HTTP request ID."""
+    if provider_name == "groq":
+        groq_metadata = getattr(response, "x_groq", None)
+        if groq_metadata is None:
+            extra = getattr(response, "model_extra", None)
+            if isinstance(extra, dict):
+                groq_metadata = extra.get("x_groq")
+        if isinstance(groq_metadata, dict):
+            candidate = groq_metadata.get("id")
+        else:
+            candidate = getattr(groq_metadata, "id", None)
+        if isinstance(candidate, str) and candidate:
+            return candidate
+
+    # The OpenAI SDK exposes the server's x-request-id as _request_id on responses.
+    candidate = getattr(response, "_request_id", None)
+    if isinstance(candidate, str) and candidate:
+        return candidate
+    candidate = getattr(response, "id", None)
+    return candidate if isinstance(candidate, str) and candidate else None
+
+
 @dataclass
 class ModelResult:
     text: str
@@ -110,6 +133,10 @@ class OpenAICompatibleChatProvider:
                 # Do not inherit a Project-level auto tier: that can change billing.
                 # The spend ledger's OpenAI card is for standard/default processing.
                 request_arguments["service_tier"] = "default"
+                if request.client_request_id is not None:
+                    request_arguments["extra_headers"] = {
+                        "X-Client-Request-Id": request.client_request_id
+                    }
             response = await client.chat.completions.create(**request_arguments)
         except ProviderError:
             raise
@@ -151,13 +178,13 @@ class OpenAICompatibleChatProvider:
                 error_type=type(exc).__name__,
             ) from None
 
-        request_id = getattr(response, "id", None)
+        request_id = _optional_provider_request_id(response, self.provider_name)
         return GenerationResponse(
             provider=self.provider_name,
             model=self.configured_model,
             text=text,
             usage=usage,
-            request_id=request_id if isinstance(request_id, str) else None,
+            request_id=request_id,
         )
 
     def _get_client(self) -> Any:
