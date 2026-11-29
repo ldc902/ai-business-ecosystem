@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
-from .contracts import TokenUsage
+from .contracts import TokenUsage, openai_client_request_id
 from .deepseek_pricing import classify_deepseek_pricing_period
 from .spend import SpendReservation
 _PROVIDER = re.compile('^[a-z][a-z0-9_-]{0,63}$')
@@ -1802,7 +1802,14 @@ class ProviderSpendLedger:
                     reservation.reservation_id,
                     "reservation_dispatch_claimed",
                     "provider_executor",
-                    {"provider": row["provider"], "model": row["model"]},
+                    {
+                        "provider": row["provider"],
+                        "model": row["model"],
+                        "provider_client_request_id": (
+                            openai_client_request_id(reservation.reservation_id)
+                            if row["provider"] == "openai" else None
+                        ),
+                    },
                     timestamp,
                 )
                 connection.commit()
@@ -1857,7 +1864,14 @@ class ProviderSpendLedger:
                 reservation.reservation_id,
                 "reservation_dispatch_claimed",
                 "provider_executor",
-                {"provider": row["provider"], "model": row["model"]},
+                {
+                    "provider": row["provider"],
+                    "model": row["model"],
+                    "provider_client_request_id": (
+                        openai_client_request_id(reservation.reservation_id)
+                        if row["provider"] == "openai" else None
+                    ),
+                },
                 timestamp,
             )
             self._event(
@@ -2260,6 +2274,13 @@ class ProviderSpendLedger:
         result = dict(receipt_row)
         usage_json = result.pop("usage_json")
         pricing_snapshot_json = result.pop("pricing_snapshot_json")
+        result["provider_client_request_id"] = (
+            openai_client_request_id(reservation_row["reservation_id"])
+            if reservation_row is not None
+            and reservation_row["provider"] == "openai"
+            and reservation_row["dispatch_claimed_at"] is not None
+            else None
+        )
         candidate_request_id = result.get("provider_request_id")
         result["provider_request_id"] = None
         result["usage"] = None
@@ -2372,6 +2393,13 @@ class ProviderSpendLedger:
         """Decode and integrity-check owner-recorded provider evidence without trusting it."""
         result = dict(evidence_row)
         usage_json = result.pop("usage_json")
+        result["provider_client_request_id"] = (
+            openai_client_request_id(reservation_row["reservation_id"])
+            if reservation_row is not None
+            and reservation_row["provider"] == "openai"
+            and reservation_row["dispatch_claimed_at"] is not None
+            else None
+        )
         candidate_request_id = result.get("provider_request_id")
         result["provider_request_id"] = None
         result["usage"] = None
@@ -2695,6 +2723,13 @@ class ProviderSpendLedger:
                         "matched" if same_usage and same_id else "mismatch"
                     )
 
+            provider_client_request_id = (
+                openai_client_request_id(reservation_id)
+                if reservation["provider"] == "openai"
+                and reservation["dispatch_claimed_at"] is not None
+                else None
+            )
+            reservation["provider_client_request_id"] = provider_client_request_id
             cases.append({
                 "reservation": reservation,
                 "receipt": receipt,
@@ -2706,6 +2741,7 @@ class ProviderSpendLedger:
                 ),
                 "reconciliation_state": reconciliation_state,
                 "external_match_status": external_match,
+                "provider_client_request_id": provider_client_request_id,
                 "provider_request_id": (
                     receipt["provider_request_id"]
                     if receipt and receipt["integrity_status"] == "valid"
@@ -2953,6 +2989,11 @@ class ProviderSpendLedger:
             return None
         result = dict(row)
         result['usage'] = json.loads(result.pop('usage_json')) if result['usage_json'] else None
+        result["provider_client_request_id"] = (
+            openai_client_request_id(result["reservation_id"])
+            if result["provider"] == "openai" and result["dispatch_claimed_at"] is not None
+            else None
+        )
         return result
 
     def _admin_unresolved(self, limit: int=100) -> list[dict[str, Any]]:
@@ -2966,7 +3007,16 @@ class ProviderSpendLedger:
                 pricing_output_micro_usd_per_million
                 FROM provider_spend_reservations WHERE status='reserved'
                 ORDER BY reserved_at LIMIT ?""",(limit,)).fetchall()
-        return [dict(row) for row in rows]
+        results = []
+        for row in rows:
+            item = dict(row)
+            item["provider_client_request_id"] = (
+                openai_client_request_id(item["reservation_id"])
+                if item["provider"] == "openai" and item["dispatch_claimed_at"] is not None
+                else None
+            )
+            results.append(item)
+        return results
 
     def _admin_usage_summary(self) -> dict[str,int]:
         with closing(self._connect()) as connection:
