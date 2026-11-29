@@ -295,3 +295,15 @@ The following tests have been defined but are not yet verified by pytest:
 - `test_dispatch_claim_capability_is_required_for_all_provider_calls`
 
 Never release a dispatch-claimed hold merely because the worker process disappeared or a local timeout occurred. First obtain durable provider-side evidence that the request was not billed or accepted. The local SQLite budget remains an application-level guard, not a provider-side hard cap.
+
+## 16. Receipt and settlement dispatch-claim invariant
+
+The ledger requires `dispatch_claimed_at` to be set before it will accept a durable provider-usage receipt. The same invariant is checked again when applying settlement. This applies even when a caller bypasses `SpendGuardedProvider` and attempts to use the ledger executor directly. A missing claim leaves the reservation unresolved and no receipt is created.
+
+This is distinct from `pricing_dispatched_at`, which is only a pricing timestamp: static pricing is frozen at reservation time for OpenAI/Groq and DeepSeek's tier is frozen at dispatch time. Neither timestamp alone is enough to authorize usage settlement; the dedicated dispatch claim must exist.
+
+Legacy active reservations are conservatively marked claimed during schema upgrade because the previous schema cannot prove whether their provider request crossed the network boundary. That migration keeps old receipts eligible for owner reconciliation while preventing an old unresolved request from being sent again.
+
+The regression `test_usage_receipt_and_settlement_require_a_dispatch_claim` verifies that both direct receipt creation and direct settlement are rejected before dispatch claim. Other receipt tests now claim the reservation before simulating normalized provider usage. Test definitions are committed but await a functioning pytest runner.
+
+Remember that the receipt only closes the accounting gap after it has been committed locally. A provider may have returned successfully immediately before a process dies, leaving no local receipt. In that case, use provider-side request/usage evidence and do not automatically replay the request.
