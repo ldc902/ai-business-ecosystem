@@ -47,7 +47,7 @@ Checked 29 November 2026. Prices and descriptions were visible on the following 
 - [Clean CSV data with a validation report and reproducible Python script — US$45](https://www.upwork.com/services/product/development-it-a-cleaned-transformed-and-validated-csv-or-excel-dataset-with-python-2091391652728295556)
 - [Clean, validated Excel or CSV data with quality checks — US$39 / US$89 / US$169](https://www.upwork.com/services/product/development-it-a-cleaned-and-standardized-excel-or-csv-dataset-with-quality-checks-2115011384385251969)
 - [Clean and validated CSV files — US$20 / US$40 / US$80](https://www.upwork.com/services/product/development-it-clean-and-validated-csv-files-ready-for-excel-and-reporting-2117030093543153552)
-- [Python ETL pipeline — US$19 / US$29 / US$99](https://www.upwork.com/services/product/development-it-a-python-etl-pipeline-to-clean-and-automate-your-data-212168255088285?utm_source=chatgpt.com)
+- [Python ETL pipeline — US$19 / US$29 / US$99](https://www.upwork.com/services/product/development-it-a-python-etl-pipeline-to-clean-and-automate-your-data-2121682550884712857)
 - [CSV automation and reporting — US$75 / US$175 / US$350](https://www.upwork.com/services/product/development-it-your-csv-automated-data-cleaning-and-reporting-with-python-2113238157475274125)
 
 The examples are a small, non-exhaustive sample selected for scope similarity. They do not establish the whole market, seller quality, realized prices, demand, or conversion. Recheck the live pages before changing the offer.
