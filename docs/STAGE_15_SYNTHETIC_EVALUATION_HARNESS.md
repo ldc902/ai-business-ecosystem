@@ -100,6 +100,14 @@ Each hash-only result records:
 
 The evaluator's quality acceptance rate is conditional on a response having completed. It must not be interpreted as availability: failed calls are not part of that quality denominator. The runner therefore produces a separate per-provider execution summary over **all planned dispatches**, including failures, with planned/completed/failed counts, dispatch-success rate, and failure-code counts.
 
+For one provider/model/adapter route, the dispatch-success rate is:
+
+\[
+D_{bps} = \left\lfloor \frac{10{,}000C + \lfloor N/2 \rfloor}{N} \right\rfloor
+\]
+
+where (C) is completed dispatches and (N) is all planned dispatches for that route. The rate is specific to this benchmark run; it is not a long-term uptime/SLA measure.
+
 The provider/model/adapter quality summary reports:
 
 - number of observations and distinct cases covered;
