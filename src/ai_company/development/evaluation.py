@@ -79,6 +79,48 @@ def _is_json_scalar(value: Any) -> bool:
     return isinstance(value, float) and math.isfinite(value)
 
 
+def _case_payload(case: EvaluationCase) -> dict[str, Any]:
+    return {
+        "suite_id": case.suite_id,
+        "suite_version": case.suite_version,
+        "case_id": case.case_id,
+        "category": case.category,
+        "input_text": case.input_text,
+        "must_include": list(case.must_include),
+        "must_not_include": list(case.must_not_include),
+        "response_format": case.response_format,
+        "required_json_keys": list(case.required_json_keys),
+        "exact_json_values": [[key, value] for key, value in case.exact_json_values],
+        "max_latency_ms": case.max_latency_ms,
+    }
+
+
+def _canonical_sha256(value: Any) -> str:
+    encoded = json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _case_fingerprint(case: EvaluationCase) -> str:
+    return _canonical_sha256(_case_payload(case))
+
+
+def _suite_fingerprint(cases: tuple[EvaluationCase, ...]) -> str:
+    ordered_cases = sorted(cases, key=lambda item: item.case_id)
+    return _canonical_sha256(
+        {
+            "suite_id": ordered_cases[0].suite_id,
+            "suite_version": ordered_cases[0].suite_version,
+            "cases": [_case_payload(case) for case in ordered_cases],
+        }
+    )
+
+
 @dataclass(frozen=True)
 class EvaluationCase:
     """One synthetic task and its explicit, machine-checkable acceptance assertions."""
@@ -221,6 +263,7 @@ class EvaluationResult:
     suite_id: str
     suite_version: str
     case_id: str
+    case_sha256: str
     category: str
     trial: int
     provider: str
@@ -243,6 +286,7 @@ class EvaluationResult:
 class EvaluationSummary:
     suite_id: str
     suite_version: str
+    suite_sha256: str
     provider: str
     model: str
     adapter_version: str
@@ -261,6 +305,7 @@ class EvaluationSummary:
 
 @dataclass(frozen=True)
 class EvaluationReport:
+    suite_sha256: str
     results: tuple[EvaluationResult, ...]
     summaries: tuple[EvaluationSummary, ...]
 
@@ -336,6 +381,7 @@ def evaluate_observation(
         suite_id=case.suite_id,
         suite_version=case.suite_version,
         case_id=case.case_id,
+        case_sha256=_case_fingerprint(case),
         category=case.category,
         trial=observation.trial,
         provider=observation.response.provider,
@@ -391,6 +437,7 @@ def evaluate_benchmark(
             "An observation belongs to a different benchmark suite/version."
         )
 
+    suite_sha256 = _suite_fingerprint(cases)
     unique_trials: set[tuple[str, str, str, str, int]] = set()
     results: list[EvaluationResult] = []
     for observation in observations:
@@ -409,11 +456,12 @@ def evaluate_benchmark(
         unique_trials.add(identity)
         results.append(evaluate_observation(case, observation))
 
-    grouped: dict[tuple[str, str, str, str, str], list[EvaluationResult]] = {}
+    grouped: dict[tuple[str, str, str, str, str, str], list[EvaluationResult]] = {}
     for result in results:
         key = (
             result.suite_id,
             result.suite_version,
+            suite_sha256,
             result.provider,
             result.model,
             result.adapter_version,
@@ -433,9 +481,10 @@ def evaluate_benchmark(
             EvaluationSummary(
                 suite_id=key[0],
                 suite_version=key[1],
-                provider=key[2],
-                model=key[3],
-                adapter_version=key[4],
+                suite_sha256=key[2],
+                provider=key[3],
+                model=key[4],
+                adapter_version=key[5],
                 observations=len(group),
                 cases_covered=len({item.case_id for item in group}),
                 accepted_observations=accepted,
@@ -453,4 +502,8 @@ def evaluate_benchmark(
                 total_output_tokens=sum(item.output_tokens for item in group),
             )
         )
-    return EvaluationReport(results=tuple(results), summaries=tuple(summaries))
+    return EvaluationReport(
+        suite_sha256=suite_sha256,
+        results=tuple(results),
+        summaries=tuple(summaries),
+    )
