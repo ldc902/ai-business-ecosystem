@@ -106,42 +106,54 @@ class OpenAIResponsesProvider:
             # Hosted-tool usage is separate from base model tokens. This adapter has no
             # enabled tools or matching tool-price ledger, so positive tool usage blocks.
             raise ProviderError(self.provider_name, "usage_unrecognized")
-        input_details = getattr(raw_usage, "input_tokens_details", None)
-        cache_write_details = getattr(input_details, "cache_write_tokens_details", None)
         try:
             _validate_response_usage_fields(raw_usage)
+            input_details = _usage_field(raw_usage, "input_tokens_details", None)
+            output_details = _usage_field(raw_usage, "output_tokens_details", None)
+            for details_name, details in (
+                ("input_tokens_details", input_details),
+                ("output_tokens_details", output_details),
+            ):
+                if details is not None and not _is_usage_object(details):
+                    raise ValueError(f"{details_name} must be an object.")
+            cache_write_details = _usage_field(
+                input_details, "cache_write_tokens_details", None
+            )
+            if cache_write_details is not None and not _is_usage_object(cache_write_details):
+                raise ValueError("cache_write_tokens_details must be an object.")
+
             usage = TokenUsage(
                 input_tokens=_required_non_negative_int(
-                    getattr(raw_usage, "input_tokens", None)
+                    _usage_field(raw_usage, "input_tokens", None)
                 ),
                 output_tokens=_required_non_negative_int(
-                    getattr(raw_usage, "output_tokens", None)
+                    _usage_field(raw_usage, "output_tokens", None)
                 ),
                 total_tokens=_required_non_negative_int(
-                    getattr(raw_usage, "total_tokens", None)
+                    _usage_field(raw_usage, "total_tokens", None)
                 ),
                 cached_input_tokens=_optional_non_negative_int(
-                    getattr(input_details, "cached_tokens", 0)
+                    _usage_field(input_details, "cached_tokens", 0)
                 ),
                 cache_write_input_tokens=_optional_non_negative_int(
-                    getattr(input_details, "cache_write_tokens", 0)
+                    _usage_field(input_details, "cache_write_tokens", 0)
                 ),
                 cache_write_30m_tokens=(
                     None
                     if cache_write_details is None
                     else _required_non_negative_int(
-                        getattr(cache_write_details, "ttl_30m_tokens", None)
+                        _usage_field(cache_write_details, "ttl_30m_tokens", None)
                     )
                 ),
                 cache_write_12h_tokens=(
                     None
                     if cache_write_details is None
                     else _required_non_negative_int(
-                        getattr(cache_write_details, "ttl_12h_tokens", None)
+                        _usage_field(cache_write_details, "ttl_12h_tokens", None)
                     )
                 ),
                 reasoning_output_tokens=_optional_non_negative_int(
-                    getattr(getattr(raw_usage, "output_tokens_details", None), "reasoning_tokens", 0)
+                    _usage_field(output_details, "reasoning_tokens", 0)
                 ),
             )
         except ValueError:
@@ -208,6 +220,16 @@ _ALLOWED_RESPONSE_USAGE_TOKEN_FIELDS = {
 }
 
 
+def _usage_field(value: Any, name: str, default: Any = None) -> Any:
+    if isinstance(value, Mapping):
+        return value.get(name, default)
+    return getattr(value, name, default)
+
+
+def _is_usage_object(value: Any) -> bool:
+    return isinstance(value, Mapping) or hasattr(value, "__dict__")
+
+
 def _usage_pairs(value: Any) -> list[tuple[str, Any]]:
     if isinstance(value, Mapping):
         return [(str(key), item) for key, item in value.items()]
@@ -259,8 +281,8 @@ def _required_non_negative_int(value: Any) -> int:
 
 
 def _optional_non_negative_int(value: Any) -> int:
-    if value is None:
-        return 0
+    # Call sites provide zero only when a field is genuinely absent. An explicit null
+    # is malformed/unknown usage and must not be silently converted into free tokens.
     return _required_non_negative_int(value)
 
 
