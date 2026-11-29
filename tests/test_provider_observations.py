@@ -23,6 +23,7 @@ from ai_company.llm.provider_observations import (
     assess_provider_observation_collection,
     assess_provider_observation_comparability,
     assess_provider_observation_overlap,
+    assess_provider_observation_partition,
     provider_observation_capabilities,
 )
 
