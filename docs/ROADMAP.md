@@ -672,3 +672,14 @@ The result contains only the two observation IDs, a boolean and stable reason co
 Added eleven regression functions covering source-different but otherwise identical snapshots, window/scope/granularity mismatches, grouping-value completeness, endpoint-specific group allowlists, grouped identity consistency, incomplete retrieval, metric/currency mismatches and invalid function inputs. The focused shared observation test inventory is now 40 functions. Tests remain authored but unexecuted because Actions still terminates before runner allocation. No live provider access, credentials, billing, conversion or settlement was used.
 
 A future reporting/aggregation layer still requires separate duplicate detection, overlapping-window/partition rules, source precedence, metric semantics and currency policies; comparability alone is not aggregation authorization.
+
+
+## Stage 17D12 — Official aggregate bucket-width and UTC-window contract (2026-11-29)
+
+**Status:** source-level guard and one synthetic regression function committed on draft PR #101; not merged or test-executed. The shared observation model now enforces the documented OpenAI aggregate bucket sizes: Completions Usage accepts minute/hour/day, while Costs accepts daily only. Both UTC window boundaries must be whole-second timestamps aligned to the declared bucket width; daily Costs therefore requires UTC midnight boundaries. This protects direct construction/journal writes in addition to the parser's existing query alignment checks.
+
+The guard is limited to official API observations. Console exports remain a separate input source until an explicit export schema defines equivalent bucket constraints. The new regression covers start/end misalignment, unsupported custom Usage granularity, hourly Costs rejection and valid daily Costs. The focused shared observation test inventory is now 41 functions; tests are authored but unexecuted while Actions fails before runner allocation.
+
+Official references:
+- https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
+- https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
