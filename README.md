@@ -2,7 +2,7 @@
 
 A governed multi-provider AI business orchestration prototype. It is not an autonomous company and is not production-ready.
 
-- Owner's latest project vision is preserved verbatim in docs/OWNER_VISION_SOURCE_2026-11-28.md; its implementation sequence, capability boundaries, acceptance criteria, and revenue-first plan are in docs/OWNER_VISION_IMPLEMENTATION_PLAN.md.
+- Owner's original and latest project visions are preserved verbatim in [docs/OWNER_VISION_SOURCE_2026-11-28.md](docs/OWNER_VISION_SOURCE_2026-11-28.md) and [docs/OWNER_VISION_SOURCE_2026-11-29.md](docs/OWNER_VISION_SOURCE_2026-11-29.md); the latest statement is authoritative for current intent. Its implementation sequence, capability boundaries, acceptance criteria, and revenue-first plan are in [docs/OWNER_VISION_IMPLEMENTATION_PLAN.md](docs/OWNER_VISION_IMPLEMENTATION_PLAN.md).
 
 ## Included
 - Local-only `csv-quality` CLI for privacy-conscious CSV profiling, non-destructive cleanup, configurable required-value/composite-key/Decimal-range/allowed-value validation, row-numbered privacy-minimized exception reports, and standalone escaped HTML validation reports; standalone package `csv-quality-starter` 0.3.0 is in `products/csv-quality-starter/`. The validation-only pilot offer, runbook, intake, and pipeline ledger are documented in `docs/STAGE_10G_CSV_VALIDATION_PILOT_PLAYBOOK.md`.
