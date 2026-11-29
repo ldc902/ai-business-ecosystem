@@ -644,3 +644,195 @@ def test_legacy_rate_cards_are_revoked_when_cache_write_ttl_schema_is_added(tmp_
         ).fetchone()
     assert event is not None
     assert "legacy-card-001" in event["details_json"]
+
+
+
+@pytest.mark.parametrize(
+    ("provider", "pricing_url"),
+    [
+        ("deepseek", "https://api-docs.deepseek.com/quick_start/pricing/"),
+        ("groq", "https://groq.com/pricing/"),
+    ],
+)
+def test_provider_without_cache_write_dimension_can_use_zero_write_rates(
+    tmp_path, provider, pricing_url
+):
+    ledger = ProviderSpendLedger(str(tmp_path / f"{provider}-zero-write.sqlite3"))
+    admin = ProviderSpendAdmin(ledger)
+    admin.add_rate_card(
+        provider=provider,
+        model=f"{provider}-model",
+        version=1,
+        input_micro_usd_per_million=1000000,
+        cached_input_micro_usd_per_million=500000,
+        cache_write_micro_usd_per_million=0,
+        cache_write_30m_micro_usd_per_million=0,
+        cache_write_12h_micro_usd_per_million=0,
+        output_micro_usd_per_million=2000000,
+        pricing_source_url=pricing_url,
+        pricing_review_reference=f"{provider}-zero-write-review-001",
+        pricing_reviewed_by="configured-owner",
+        valid_from=NOW - timedelta(minutes=1),
+        expires_at=NOW + timedelta(days=7),
+        created_by="owner-control-plane",
+        now=NOW,
+    )
+    for period, limit in (("per_call", 1000000), ("daily", 10000000), ("monthly", 100000000)):
+        admin.set_limit(
+            scope_type="global", scope_key="global", period=period,
+            limit_micro_usd=limit, configured_by="owner-control-plane", now=NOW,
+        )
+    for period in ("daily", "monthly"):
+        admin.set_limit(
+            scope_type="provider", scope_key=provider, period=period,
+            limit_micro_usd=10000000, configured_by="owner-control-plane", now=NOW,
+        )
+    task_limit(admin, "task_alpha")
+    reservation = ProviderSpendExecutor(ledger).reserve(
+        provider, f"{provider}-model", request(), "task_alpha",
+        f"{provider}:zero-write", now=NOW,
+    )
+    assert reservation.provider == provider
+
+
+def test_positive_cache_write_usage_without_approved_price_fails_closed(tmp_path):
+    ledger = ProviderSpendLedger(str(tmp_path / "missing-write-price.sqlite3"))
+    admin = ProviderSpendAdmin(ledger)
+    admin.add_rate_card(
+        provider="deepseek",
+        model="deepseek-model",
+        version=1,
+        input_micro_usd_per_million=1000000,
+        cached_input_micro_usd_per_million=500000,
+        cache_write_micro_usd_per_million=0,
+        cache_write_30m_micro_usd_per_million=0,
+        cache_write_12h_micro_usd_per_million=0,
+        output_micro_usd_per_million=2000000,
+        pricing_source_url="https://api-docs.deepseek.com/quick_start/pricing/",
+        pricing_review_reference="deepseek-zero-write-review-001",
+        pricing_reviewed_by="configured-owner",
+        valid_from=NOW - timedelta(minutes=1),
+        expires_at=NOW + timedelta(days=7),
+        created_by="owner-control-plane",
+        now=NOW,
+    )
+    for period, limit in (("per_call", 1000000), ("daily", 10000000), ("monthly", 100000000)):
+        admin.set_limit(
+            scope_type="global", scope_key="global", period=period,
+            limit_micro_usd=limit, configured_by="owner-control-plane", now=NOW,
+        )
+    for period in ("daily", "monthly"):
+        admin.set_limit(
+            scope_type="provider", scope_key="deepseek", period=period,
+            limit_micro_usd=10000000, configured_by="owner-control-plane", now=NOW,
+        )
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    reservation = executor.reserve(
+        "deepseek", "deepseek-model", request(), "task_alpha", "deepseek:write-mismatch", now=NOW
+    )
+
+    with pytest.raises(RateCardUnavailable, match="generic cache-write usage count"):
+        executor.settle(
+            reservation,
+            TokenUsage(
+                input_tokens=10,
+                output_tokens=10,
+                total_tokens=20,
+                cache_write_input_tokens=1,
+            ),
+        )
+
+    assert admin.get_reservation(reservation.reservation_id)["status"] == "reserved"
+    assert admin.usage_summary()["unresolved_count"] == 1
+
+
+def test_old_positive_cache_write_schema_migrates_without_losing_rate_cards_or_reservations(
+    tmp_path,
+):
+    path = tmp_path / "legacy-cache-write-schema.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA foreign_keys=ON")
+    connection.executescript(
+        """
+        CREATE TABLE provider_rate_cards (
+            rate_card_id TEXT PRIMARY KEY,
+            provider TEXT NOT NULL,
+            model TEXT NOT NULL,
+            version INTEGER NOT NULL CHECK(version >= 1),
+            input_micro_usd_per_million INTEGER NOT NULL CHECK(input_micro_usd_per_million > 0),
+            cached_input_micro_usd_per_million INTEGER NOT NULL CHECK(cached_input_micro_usd_per_million >= 0),
+            cache_write_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_micro_usd_per_million > 0),
+            cache_write_30m_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_30m_micro_usd_per_million > 0),
+            cache_write_12h_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_12h_micro_usd_per_million > 0),
+            output_micro_usd_per_million INTEGER NOT NULL CHECK(output_micro_usd_per_million > 0),
+            pricing_source_url TEXT NOT NULL DEFAULT '',
+            pricing_review_reference TEXT NOT NULL DEFAULT '',
+            pricing_reviewed_by TEXT NOT NULL DEFAULT '',
+            pricing_reviewed_at TEXT NOT NULL DEFAULT '',
+            currency TEXT NOT NULL CHECK(currency='USD'),
+            valid_from TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            revoked_at TEXT,
+            UNIQUE(provider,model,version),
+            CHECK(cached_input_micro_usd_per_million <= input_micro_usd_per_million),
+            CHECK(valid_from < expires_at)
+        );
+        CREATE TABLE provider_spend_reservations (
+            reservation_id TEXT PRIMARY KEY,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            task_id TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            model TEXT NOT NULL,
+            rate_card_id TEXT NOT NULL REFERENCES provider_rate_cards(rate_card_id),
+            input_token_ceiling INTEGER NOT NULL CHECK(input_token_ceiling > 0),
+            output_token_ceiling INTEGER NOT NULL CHECK(output_token_ceiling > 0),
+            reserved_cost_micro_usd INTEGER NOT NULL CHECK(reserved_cost_micro_usd > 0),
+            actual_cost_micro_usd INTEGER CHECK(actual_cost_micro_usd IS NULL OR actual_cost_micro_usd >= 0),
+            status TEXT NOT NULL CHECK(status IN ('reserved','committed','overage','released')),
+            usage_json TEXT,
+            reserved_at TEXT NOT NULL,
+            period_day TEXT NOT NULL,
+            period_month TEXT NOT NULL,
+            settled_at TEXT,
+            released_at TEXT,
+            release_evidence_ref TEXT
+        );
+        INSERT INTO provider_rate_cards VALUES(
+            'legacy-card','openai','legacy-model',1,1000000,100000,2500000,1250000,2500000,
+            2000000,'https://openai.com/api/pricing/','legacy-review-0001',
+            'legacy-owner','2026-11-29T01:00:00+00:00','USD',
+            '2026-11-28T00:00:00+00:00','2026-12-01T00:00:00+00:00',
+            'legacy-owner','2026-11-29T01:00:00+00:00',NULL
+        );
+        INSERT INTO provider_spend_reservations VALUES(
+            'legacy-reservation','legacy-idempotency','task_alpha','openai','legacy-model',
+            'legacy-card',100,50,100, NULL,'reserved',NULL,
+            '2026-11-29T01:00:00+00:00','2026-11-29','2026-11',NULL,NULL,NULL
+        );
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    migrated = ProviderSpendLedger(str(path))
+    with migrated._connect() as connection:
+        card = connection.execute(
+            "SELECT * FROM provider_rate_cards WHERE rate_card_id='legacy-card'"
+        ).fetchone()
+        reservation = connection.execute(
+            "SELECT * FROM provider_spend_reservations WHERE reservation_id='legacy-reservation'"
+        ).fetchone()
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+        schema = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='provider_rate_cards'"
+        ).fetchone()["sql"]
+
+    assert card["model"] == "legacy-model"
+    assert reservation["rate_card_id"] == "legacy-card"
+    assert reservation["status"] == "reserved"
+    assert not violations
+    assert "cache_write_micro_usd_per_million >= 0" in schema
+    assert "cache_write_micro_usd_per_million > 0" not in schema
