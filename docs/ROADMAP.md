@@ -575,7 +575,7 @@ Twenty-one focused tests are authored but unexecuted; GitHub Actions still fails
 
 The dedicated \`deepseek_account_balance_observations\` journal uses canonical content IDs/digests, idempotent writes, immutable update/delete triggers and integrity-checked reads. It is isolated from aggregate usage, token/cost receipts, reservation and per-request evidence journals. Its records are classified as \`account_balance\`, with \`usage_evidence=false\` and \`settlement_eligible=false\`; no balance delta is treated as expenditure or request disposition.
 
-The 20 focused tests are authored but not executed; runner allocation remains blocked. No provider key, account access, HTTP client, polling schedule, live read, migration or public API was added. See \`docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md\` for the schema, parser bounds and limitations. Next gate: recover executable CI and complete an independent review before any authorized read connector is considered.
+The 22 focused tests are authored but not executed; runner allocation remains blocked. No provider key, account access, HTTP client, polling schedule, live read, migration or public API was added. See \`docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md\` for the schema, parser bounds and limitations. Next gate: recover executable CI and complete an independent review before any authorized read connector is considered.
 
 
 ## 10. Validate the provider-observation additions (Stages 17B–17D3)
