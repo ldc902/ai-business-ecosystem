@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from dataclasses import dataclass
 import re
 from typing import Protocol
@@ -225,6 +226,9 @@ class SpendGuardedProvider:
             max_output_tokens=request.max_output_tokens,
             model=request.model,
             project_id=requested_project_id or self._default_project_id,
+            # Caller-supplied correlation IDs are discarded; the spend reservation
+            # is the trusted source for the provider-visible OpenAI client request ID.
+            client_request_id=None,
         )
 
         provider_name = self._provider.provider_name
@@ -307,8 +311,23 @@ class SpendGuardedProvider:
             # release that reservation: its provider request may be in flight.
             raise ProviderError(provider_name, "dispatch_already_claimed")
 
+        provider_client_request_id = None
+        if provider_name == "openai":
+            reservation_fingerprint = hashlib.sha256(
+                reservation.reservation_id.encode("utf-8")
+            ).hexdigest()
+            provider_client_request_id = f"aibiz-{reservation_fingerprint}"
+        provider_request = GenerationRequest(
+            system_prompt=request.system_prompt,
+            user_prompt=request.user_prompt,
+            max_output_tokens=request.max_output_tokens,
+            model=request.model,
+            project_id=request.project_id,
+            client_request_id=provider_client_request_id,
+        )
+
         try:
-            response = await self._provider.generate(request)
+            response = await self._provider.generate(provider_request)
         except asyncio.CancelledError:
             # Cancellation does not prove the provider did not process or bill the request.
             raise
