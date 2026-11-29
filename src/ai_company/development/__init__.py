@@ -23,6 +23,7 @@ from .evaluation_runner import (
     EvaluationDispatchFailure,
     EvaluationDispatchPreview,
     EvaluationExecutionReport,
+    EvaluationProviderExecutionSummary,
     GuardedEvaluationRunner,
 )
 from .orchestrator import (
@@ -50,6 +51,7 @@ __all__ = [
     "EvaluationDispatchFailure",
     "EvaluationDispatchPreview",
     "EvaluationExecutionReport",
+    "EvaluationProviderExecutionSummary",
     "GuardedEvaluationRunner",
     "ProposedChange",
     "ProposedFileChange",
