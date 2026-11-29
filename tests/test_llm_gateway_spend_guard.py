@@ -148,7 +148,7 @@ def test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalize
     assert len(FakeAsyncOpenAI.instances) == 1
     call = FakeAsyncOpenAI.instances[0].calls[0]
     assert call["model"] == "openai-test-model"
-    assert call["max_tokens"] == 256
+    assert call["max_completion_tokens"] == 256
     assert spend.settlements[0][1] == TokenUsage(
         input_tokens=20,
         output_tokens=10,
