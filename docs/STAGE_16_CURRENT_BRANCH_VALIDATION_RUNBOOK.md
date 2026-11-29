@@ -232,6 +232,7 @@ Focused offline regressions:
 pytest -q tests/test_openai_compatible_chat_provider.py -k service_tier
 pytest -q tests/test_openai_responses_provider.py -k service_tier
 pytest -q tests/test_llm_gateway_spend_guard.py -k all_supported_gateway_routes
+pytest -q tests/test_llm_gateway_spend_guard.py -k non_default_actual_service_tier
 ```
 
 A separate pricing-schema gap remains open: the official OpenAI pricing page presents distinct short-context and long-context prices for some model families, while the current rate-card schema is keyed only by provider/model/version and has no context-tier dimension. The current prompt ceiling is 100,000 UTF-8 bytes plus a conservative token allowance; this runbook does not assume that byte cap is below every model's current short/long pricing boundary. Before an OpenAI model is authorized, the owner must verify its official model-specific context-pricing boundary against the enforced input ceiling and review the exact model price. If that cannot be established, the card must not authorize that model until the ledger supports the applicable context pricing tier or uses a reviewed conservative upper-rate card. Do not infer a threshold from another model family.
