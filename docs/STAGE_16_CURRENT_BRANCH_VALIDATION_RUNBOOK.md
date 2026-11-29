@@ -145,19 +145,15 @@ Run it without provider credentials or network access:
 
 ```bash
 pytest -q tests/test_provider_spend_guard.py -k cancellation
+pytest -q tests/test_provider_spend_admin_api.py -k durable_usage_receipt
 ```
 
 A cancellation after entering the provider adapter is ambiguous, not proof of a no-send outcome. The test must not release the reservation or return the grant use. A human reconciliation process may release a hold only with durable evidence that the provider did not process the request. This regression is a test definition until executed by an available runner; it does not establish a pass.
 
 
-## Known recovery boundary: response received, settlement not committed
+## Irreducible pre-receipt recovery boundary
 
-The current guard calls the provider, receives `GenerationResponse.usage`, and then writes the settlement. The reservation and settlement transaction are atomic, but there is no separate durable usage-receipt journal between the provider response and that transaction.
-
-Therefore, if the process terminates in that narrow interval—or the settlement write fails before commit—the conservative reservation remains outstanding, but the response usage may be lost with the process. The system does not retry the provider call, infer usage, or release the hold. Recovery requires checking the provider's authoritative usage/billing records and reconciling the outstanding reservation using verified evidence; do not release it merely because the caller saw an error.
-
-A separate durable, idempotent usage-receipt journal plus a controlled replay/reconciliation operation is a follow-on reliability change. It must preserve the current invariants: one provider dispatch per idempotency key, no release after ambiguous dispatch, exact provider/model identity, the frozen dispatch-time price snapshot, and atomic final settlement. This is a known limitation, not a completed capability.
-
+A process can still terminate after the HTTP response is received but before the usage-receipt transaction commits. In that case no durable usage receipt exists; the reservation remains held and requires authoritative provider-side usage evidence. Never infer usage, retry the provider, or release the hold because the local process disappeared. The durable journal covers the interval *after receipt commit and before settlement commit*; it cannot make receipt persistence atomic with the remote provider's response.
 
 ## Durable provider usage receipts and controlled crash recovery
 
@@ -169,6 +165,13 @@ Each successful provider response's normalized `TokenUsage` is persisted to `pro
 The receipt SHA-256 covers those identity, usage, and pricing values. An identical receipt is idempotent; a different receipt for the same reservation is rejected. The settlement transaction re-reads and validates that receipt against the reservation before applying cost, usage JSON, final state, and settlement event atomically.
 
 Only the trusted owner-side `ProviderSpendAdmin` exposes receipt inspection and `reconcile_usage_receipt(reservation_id, reconciled_by=...)`. This operation settles the already-recorded receipt; it has no provider adapter, does not reserve again, and does not contact or consume another data-sharing grant. Pending receipts can be inspected with `list_pending_usage_receipts()`. The worker-facing `ProviderSpendExecutor` does not expose these admin methods.
+
+The owner-only HTTP control-plane operations are:
+- `GET /v1/owner/provider-spend/usage-receipts/pending` — list receipts whose reservation remains unsettled.
+- `GET /v1/owner/provider-spend/reservations/{reservation_id}/usage-receipt` — inspect one persisted receipt.
+- `POST /v1/owner/provider-spend/reservations/{reservation_id}/reconcile-usage` with a required `reconciliation_reference` — request local settlement.
+
+All three require the separate owner-admin bearer credential and HTTPS or loopback. The ordinary application API key is rejected. The reconciliation reference and configured owner identity are persisted in the settlement event. A reservation with a durable usage receipt can no longer be released by the generic owner release endpoint or cancelled as unsent; it must be reconciled or investigated as a pricing/receipt integrity exception.
 
 Offline regression commands:
 
