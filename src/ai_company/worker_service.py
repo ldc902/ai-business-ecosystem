@@ -136,6 +136,7 @@ class WorkerService:
             timeout_seconds=self.settings.llm_timeout_seconds,
             spend_gate=self.provider_spend_executor,
             data_sharing_gate=self.review_sharing_executor,
+            spend_project_id=self.settings.provider_spend_project_id,
         )
         self.store = Store(database_path)
         self.autonomy = AutonomyController(database_path)
