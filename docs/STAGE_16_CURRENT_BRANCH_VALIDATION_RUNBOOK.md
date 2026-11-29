@@ -440,3 +440,28 @@ pytest -q tests/test_provider_spend_ledger.py -k 'usage_receipt_and_settlement_r
 ```
 
 The new regression definition is committed but has not been executed by pytest. A durable receipt proves the application recorded normalized usage after dispatch authorization; it does not close the unavoidable interval between the remote provider response and local receipt commit.
+
+## Provider request IDs in durable usage receipts
+
+The OpenAI-compatible Chat Completions adapter and the OpenAI Responses adapter already expose the provider response ID on `GenerationResponse.request_id`. The spend guard now forwards that opaque identifier to `ProviderSpendExecutor.settle()`, and the receipt stores it as nullable `provider_request_id`. The value is bounded to 256 safe ASCII identifier characters; malformed or unexpected values are omitted instead of persisting arbitrary provider response data. No prompt, completion text, API key, or other response payload is stored.
+
+For receipts created with a request ID, the SHA-256 consistency digest includes that ID, so owner inspection, settlement and reconciliation detect an ordinary metadata alteration. A null value is deliberately omitted from the digest payload to preserve the exact digest format of pre-existing receipts. The migration adds the nullable field atomically with the initial additive schema migration, and the zero-cache-write table rebuild copies the field when present while retaining compatibility with older receipt tables.
+
+The owner-only receipt inspection view exposes the provider request ID when available. It is a reconciliation locator that may help an owner search the provider console or supply a request identifier to provider support; it is **not** proof of billing, acceptance, or successful completion, and provider dashboards may not expose every ID. Continue to compare the local record with authoritative provider usage and invoice evidence. Never replay a request solely because a local receipt is missing.
+
+Focused regression definitions:
+- `test_reserved_call_requires_data_grant_and_settles_actual_token_usage` in the spend-guard tests now asserts the provider ID crosses the wrapper boundary.
+- `test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalized_usage` and `test_live_gateway_routes_openai_deepseek_and_groq_through_the_common_guard` assert request IDs are propagated for all three Chat Completions routes.
+- `test_provider_request_id_is_persisted_and_bound_to_the_immutable_receipt_digest` checks owner visibility, immutable triggers and digest tamper detection.
+- `test_untrusted_provider_request_id_is_not_persisted` verifies malformed IDs are omitted without discarding otherwise valid usage.
+
+Run with:
+
+```bash
+pytest -q tests/test_provider_spend_guard.py -k reserved_call_requires_data_grant
+pytest -q tests/test_llm_gateway_spend_guard.py -k 'live_gateway_reserves or live_gateway_routes'
+pytest -q tests/test_provider_spend_ledger.py -k provider_request_id
+```
+
+These are committed regression definitions, not a test pass. The hosted Actions runner allocation was previously unavailable and no repository pytest execution is claimed here.
+
