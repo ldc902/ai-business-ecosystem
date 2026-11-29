@@ -145,7 +145,6 @@ Run it without provider credentials or network access:
 
 ```bash
 pytest -q tests/test_provider_spend_guard.py -k cancellation
-pytest -q tests/test_provider_spend_admin_api.py -k durable_usage_receipt
 ```
 
 A cancellation after entering the provider adapter is ambiguous, not proof of a no-send outcome. The test must not release the reservation or return the grant use. A human reconciliation process may release a hold only with durable evidence that the provider did not process the request. This regression is a test definition until executed by an available runner; it does not establish a pass.
@@ -180,8 +179,8 @@ pytest -q tests/test_provider_spend_ledger.py -k usage_receipt
 pytest -q tests/test_provider_spend_ledger.py -k reconciliation
 pytest -q tests/test_provider_spend_guard.py -k receipt_recovers
 pytest -q tests/test_provider_spend_guard.py -k cancellation
+pytest -q tests/test_provider_spend_admin_api.py -k durable_usage_receipt
 ```
 
 The regressions cover durable receipt persistence before settlement, restart/reconciliation, identical and conflicting receipts, forged reservation identity, altered pricing snapshot, absent receipt, settlement commit with lost acknowledgement, owner-only recovery capability, and the existing cancellation/no-replay boundary. The DeepSeek regression also checks that the receipt carries the exact frozen off-peak snapshot.
 
-**Recovery boundary:** a process can still terminate after the HTTP response is received but before the receipt transaction commits. In that case no durable usage receipt exists; the reservation remains held and requires authoritative provider-side usage evidence. Never infer usage, retry the provider, or release the hold because the local process disappeared. This receipt journal closes the larger interval *after its commit and before settlement commit*, not the irreducible pre-receipt interval.
