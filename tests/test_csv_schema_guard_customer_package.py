@@ -522,7 +522,6 @@ def test_packaged_smoke_test_checks_sample_and_baseline_immutability(
     def fake_run(command, **kwargs):
         nonlocal mutated
         args = command[1:]
-        input_path = Path(args[1])
         report_path = Path(args[args.index("--report") + 1])
         if report_path.name == "clean.json":
             report_path.write_text("clean report\\n", encoding="utf-8")
