@@ -286,10 +286,11 @@ def test_provider_failure_is_not_retried_and_reservation_is_not_released():
 
 def test_runner_rejects_unbounded_or_malformed_batch_before_preview():
     wrapper, adapter, spend, sharing = guarded()
-    evaluator = runner({"openai": (wrapper,)})
+    other_wrapper, other_adapter, other_spend, other_sharing = guarded("groq", "groq-model")
+    evaluator = runner({"openai": (wrapper,), "groq": (other_wrapper,)})
     too_many = tuple(benchmark_case(f"case_{index:02d}") for index in range(16))
 
-    with pytest.raises(EvaluationDispatchError, match="maximum three provider routes"):
+    with pytest.raises(EvaluationDispatchError, match="30 provider dispatches"):
         evaluator.preview(too_many, run_id="too_many_001")
 
     with pytest.raises(EvaluationDispatchError, match="trials"):
