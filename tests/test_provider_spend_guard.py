@@ -468,6 +468,72 @@ def test_real_sqlite_guard_retains_ambiguous_post_dispatch_failure_and_blocks_sa
     assert data_admin.list_grants()[0]["use_count"] == 1
 
 
+def test_guard_settlement_receipt_recovers_after_restart_without_provider_replay(
+    tmp_path, monkeypatch
+):
+    request_payload = GenerationRequest(
+        "bounded system prompt", "exact approved work", 128
+    )
+    provider = FakeProvider()
+    guarded, spend_admin, data_admin, task_id = _configured_real_sqlite_guard(
+        tmp_path, request_payload, provider
+    )
+    spend_ledger = guarded._spend_gate._ledger
+
+    def simulated_crash_after_receipt(reservation, usage):
+        raise RuntimeError("simulated worker termination after receipt commit")
+
+    monkeypatch.setattr(
+        spend_ledger, "_settle_recorded_usage", simulated_crash_after_receipt
+    )
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(
+            guarded.generate(
+                request_payload,
+                task_id=task_id,
+                idempotency_key="guard-receipt-recovery:1",
+            )
+        )
+
+    assert exc.value.code == "usage_settlement_failed"
+    assert provider.calls == 1
+    unresolved = spend_admin.list_unresolved()
+    assert len(unresolved) == 1
+    reservation_id = unresolved[0]["reservation_id"]
+    receipt = spend_admin.get_usage_receipt(reservation_id)
+    assert receipt is not None
+    assert spend_admin.get_reservation(reservation_id)["status"] == "reserved"
+    assert data_admin.list_grants()[0]["use_count"] == 1
+
+    # Restart the control plane from the durable databases, then reconcile only
+    # the saved receipt. This path has no provider object and no data-share executor.
+    restarted_spend = ProviderSpendLedger(str(tmp_path / "spend.sqlite3"))
+    restarted_admin = ProviderSpendAdmin(restarted_spend)
+    recovered = restarted_admin.reconcile_usage_receipt(
+        reservation_id, reconciled_by="owner-recovery-test"
+    )
+    assert recovered["status"] == "committed"
+    assert provider.calls == 1
+    assert restarted_admin.usage_summary()["unresolved_count"] == 0
+
+    restarted_data = ProviderDataSharingLedger(str(tmp_path / "data-share.sqlite3"))
+    replay_guard = SpendGuardedProvider(
+        provider,
+        ProviderSpendExecutor(restarted_spend),
+        ProviderDataSharingExecutor(restarted_data),
+    )
+    with pytest.raises(SpendReservationConflict, match="Idempotency key already exists"):
+        asyncio.run(
+            replay_guard.generate(
+                request_payload,
+                task_id=task_id,
+                idempotency_key="guard-receipt-recovery:1",
+            )
+        )
+    assert provider.calls == 1
+    assert ProviderDataSharingAdmin(restarted_data).list_grants()[0]["use_count"] == 1
+
+
 def test_common_sensitive_data_is_blocked_before_spend_or_data_share_authorization():
     provider = FakeProvider()
     spend_gate = FakeSpendGate()
