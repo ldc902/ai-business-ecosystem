@@ -374,6 +374,15 @@ def test_owner_can_inspect_and_reconcile_durable_usage_receipt_without_provider_
     assert len(events) == 1
     assert events[0]["actor"] == "configured-human-owner"
     assert "incident-2026-11-29-001" in events[0]["details_json"]
+    with ledger._connect() as connection:
+        replay_events = connection.execute(
+            "SELECT actor,details_json FROM provider_spend_events "
+            "WHERE reservation_id=? AND event_type='usage_receipt_reconciliation_replayed'",
+            (held.reservation_id,),
+        ).fetchall()
+    assert len(replay_events) == 1
+    assert replay_events[0]["actor"] == "configured-human-owner"
+    assert "incident-2026-11-29-001" in replay_events[0]["details_json"]
 
 
 def test_owner_can_revoke_rate_card_and_inspect_unresolved_reservations(monkeypatch, tmp_path):
