@@ -2,6 +2,7 @@
 
 Run this checklist on synthetic samples before configuring a real feed.
 
+- [ ] Confirm the installer verifies the bundled wheel SHA-256 against `BUILD_MANIFEST.txt` before installation.
 - [ ] Install the bundled wheel inside a project-local virtual environment.
 - [ ] Run the no-drift sample and confirm exit code `0`.
 - [ ] Run the changed sample and confirm exit code `1`.
