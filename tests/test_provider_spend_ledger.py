@@ -852,3 +852,232 @@ def test_old_positive_cache_write_schema_migrates_without_losing_rate_cards_or_r
     assert not violations
     assert "cache_write_micro_usd_per_million >= 0" in schema
     assert "cache_write_micro_usd_per_million > 0" not in schema
+
+
+def setup_deepseek_pricing_ledger(tmp_path, model="deepseek-flash"):
+    """Create a test-only DeepSeek rate card using the current official model rows."""
+    prices = {
+        "deepseek-flash": {
+            "peak_input": 300000,
+            "peak_cached": 6000,
+            "peak_output": 1200000,
+            "off_peak_input": 150000,
+            "off_peak_cached": 3000,
+            "off_peak_output": 600000,
+        },
+        "deepseek-v4-pro": {
+            "peak_input": 1320000,
+            "peak_cached": 44000,
+            "peak_output": 3960000,
+            "off_peak_input": 660000,
+            "off_peak_cached": 22000,
+            "off_peak_output": 1980000,
+        },
+    }
+    rate = prices[model]
+    ledger = ProviderSpendLedger(str(tmp_path / f"{model}-time-tier.sqlite3"))
+    admin = ProviderSpendAdmin(ledger)
+    admin.add_rate_card(
+        provider="deepseek",
+        model=model,
+        version=1,
+        input_micro_usd_per_million=rate["peak_input"],
+        cached_input_micro_usd_per_million=rate["peak_cached"],
+        cache_write_micro_usd_per_million=0,
+        cache_write_30m_micro_usd_per_million=0,
+        cache_write_12h_micro_usd_per_million=0,
+        output_micro_usd_per_million=rate["peak_output"],
+        off_peak_input_micro_usd_per_million=rate["off_peak_input"],
+        off_peak_cached_input_micro_usd_per_million=rate["off_peak_cached"],
+        off_peak_output_micro_usd_per_million=rate["off_peak_output"],
+        pricing_source_url="https://api-docs.deepseek.com/quick_start/pricing/",
+        pricing_review_reference="deepseek-official-pricing-2026-11-29",
+        pricing_reviewed_by="configured-owner",
+        valid_from=NOW - timedelta(minutes=1),
+        expires_at=NOW + timedelta(days=7),
+        created_by="owner-control-plane",
+        now=NOW,
+    )
+    for period, limit in (
+        ("per_call", 1000000),
+        ("daily", 10000000),
+        ("monthly", 100000000),
+    ):
+        admin.set_limit(
+            scope_type="global",
+            scope_key="global",
+            period=period,
+            limit_micro_usd=limit,
+            configured_by="owner-control-plane",
+            now=NOW,
+        )
+    for period in ("daily", "monthly"):
+        admin.set_limit(
+            scope_type="provider",
+            scope_key="deepseek",
+            period=period,
+            limit_micro_usd=10000000,
+            configured_by="owner-control-plane",
+            now=NOW,
+        )
+    task_limit(admin, "task_alpha")
+    return ledger, admin, ProviderSpendExecutor(ledger), rate
+
+
+@pytest.mark.parametrize(
+    ("model", "expected_peak", "expected_off_peak"),
+    [
+        ("deepseek-flash", 37, 19),
+        ("deepseek-v4-pro", 161, 81),
+    ],
+)
+def test_deepseek_settlement_uses_model_specific_dispatch_tier(
+    tmp_path, model, expected_peak, expected_off_peak
+):
+    ledger, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path, model)
+    reservation = executor.reserve(
+        "deepseek", model, request(), "task_alpha", f"{model}:dispatch", now=NOW
+    )
+    # NOW is Sunday, so dispatch is off-peak regardless of the UTC hour.
+    assert executor.mark_dispatched(reservation, now=NOW) is True
+    saved_before_settlement = admin.get_reservation(reservation.reservation_id)
+    assert saved_before_settlement["pricing_period"] == "off_peak"
+    assert saved_before_settlement["pricing_input_micro_usd_per_million"] == (
+        150000 if model == "deepseek-flash" else 660000
+    )
+    assert executor.mark_dispatched(
+        reservation, now=datetime(2026, 11, 30, 2, 0, tzinfo=timezone.utc)
+    ) is False
+
+    executor.settle(
+        reservation,
+        TokenUsage(
+            input_tokens=100,
+            output_tokens=10,
+            total_tokens=110,
+            cached_input_tokens=20,
+        ),
+    )
+    saved = admin.get_reservation(reservation.reservation_id)
+    assert saved["actual_cost_micro_usd"] == expected_off_peak
+    assert saved["pricing_period"] == "off_peak"
+    assert saved["status"] == "committed"
+
+
+def test_deepseek_dispatch_time_crossing_into_peak_uses_peak_rates(tmp_path):
+    _, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
+    reserve_at = datetime(2026, 11, 30, 0, 59, tzinfo=timezone.utc)
+    dispatch_at = datetime(2026, 11, 30, 1, 1, tzinfo=timezone.utc)
+    reservation = executor.reserve(
+        "deepseek",
+        "deepseek-flash",
+        request(),
+        "task_alpha",
+        "deepseek:cross-peak-boundary",
+        now=reserve_at,
+    )
+    reserved_peak_hold = reservation.max_cost_micro_usd
+    assert executor.mark_dispatched(reservation, now=dispatch_at) is True
+
+    executor.settle(
+        reservation,
+        TokenUsage(
+            input_tokens=100,
+            output_tokens=10,
+            total_tokens=110,
+            cached_input_tokens=20,
+        ),
+    )
+    saved = admin.get_reservation(reservation.reservation_id)
+    assert saved["pricing_period"] == "peak"
+    assert saved["pricing_dispatched_at"] == dispatch_at.isoformat(timespec="microseconds")
+    assert saved["pricing_input_micro_usd_per_million"] == 300000
+    assert saved["actual_cost_micro_usd"] == 37
+    assert reserved_peak_hold >= saved["actual_cost_micro_usd"]
+
+
+def test_deepseek_settlement_without_dispatch_snapshot_fails_closed(tmp_path):
+    _, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
+    reservation = executor.reserve(
+        "deepseek", "deepseek-flash", request(), "task_alpha",
+        "deepseek:missing-dispatch", now=NOW,
+    )
+    with pytest.raises(RateCardUnavailable, match="dispatch-time pricing snapshot"):
+        executor.settle(
+            reservation,
+            TokenUsage(input_tokens=1, output_tokens=1, total_tokens=2),
+        )
+    saved = admin.get_reservation(reservation.reservation_id)
+    assert saved["status"] == "reserved"
+    assert saved["pricing_dispatched_at"] is None
+
+
+def test_deepseek_incomplete_legacy_rate_card_cannot_authorize_new_reservation(tmp_path):
+    ledger, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
+    with ledger._connect() as connection:
+        connection.execute(
+            """
+            UPDATE provider_rate_cards
+            SET off_peak_input_micro_usd_per_million=NULL,
+                off_peak_cached_input_micro_usd_per_million=NULL,
+                off_peak_output_micro_usd_per_million=NULL
+            WHERE provider='deepseek' AND model='deepseek-flash'
+            """
+        )
+    with pytest.raises(RateCardUnavailable, match="peak and off-peak"):
+        executor.reserve(
+            "deepseek", "deepseek-flash", request(), "task_alpha",
+            "deepseek:missing-offpeak-rates", now=NOW,
+        )
+    assert admin.usage_summary()["unresolved_count"] == 0
+
+
+def test_deepseek_rate_card_requires_all_off_peak_prices(tmp_path):
+    ledger = ProviderSpendLedger(str(tmp_path / "incomplete-deepseek-ratecard.sqlite3"))
+    admin = ProviderSpendAdmin(ledger)
+    with pytest.raises(ValueError, match="all three reviewed off-peak rates"):
+        admin.add_rate_card(
+            provider="deepseek",
+            model="deepseek-flash",
+            version=1,
+            input_micro_usd_per_million=300000,
+            cached_input_micro_usd_per_million=6000,
+            cache_write_micro_usd_per_million=0,
+            cache_write_30m_micro_usd_per_million=0,
+            cache_write_12h_micro_usd_per_million=0,
+            output_micro_usd_per_million=1200000,
+            pricing_source_url="https://api-docs.deepseek.com/quick_start/pricing/",
+            pricing_review_reference="deepseek-review-2026-001",
+            pricing_reviewed_by="configured-owner",
+            valid_from=NOW - timedelta(minutes=1),
+            expires_at=NOW + timedelta(days=7),
+            created_by="owner-control-plane",
+            now=NOW,
+        )
+
+
+def test_deepseek_off_peak_rates_cannot_exceed_peak_rates(tmp_path):
+    ledger = ProviderSpendLedger(str(tmp_path / "invalid-deepseek-ratecard.sqlite3"))
+    admin = ProviderSpendAdmin(ledger)
+    with pytest.raises(ValueError, match="cannot exceed"):
+        admin.add_rate_card(
+            provider="deepseek",
+            model="deepseek-flash",
+            version=1,
+            input_micro_usd_per_million=300000,
+            cached_input_micro_usd_per_million=6000,
+            cache_write_micro_usd_per_million=0,
+            cache_write_30m_micro_usd_per_million=0,
+            cache_write_12h_micro_usd_per_million=0,
+            output_micro_usd_per_million=1200000,
+            off_peak_input_micro_usd_per_million=150000,
+            off_peak_cached_input_micro_usd_per_million=7000,
+            off_peak_output_micro_usd_per_million=600000,
+            pricing_source_url="https://api-docs.deepseek.com/quick_start/pricing/",
+            pricing_review_reference="deepseek-review-2026-001",
+            pricing_reviewed_by="configured-owner",
+            valid_from=NOW - timedelta(minutes=1),
+            expires_at=NOW + timedelta(days=7),
+            created_by="owner-control-plane",
+            now=NOW,
+        )
