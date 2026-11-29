@@ -173,3 +173,19 @@ A static source review of PR #100 confirmed the application and standalone packa
 The review found one test-fixture defect in the new `test_clean_csv_does_not_retain_row_fingerprints_when_deduplication_is_disabled`: its CSV input and expected output strings used double-escaped newline literals. The fixture was corrected on the PR branch. Current PR #100 head: `4e697c845746793d1ec51bb4c9939906875e4879`.
 
 **Verification status:** this was static review and a test-source correction only. CI run [46297391154](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297391154) and distribution run [46297391155](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297391155) again failed before runner allocation: Python 3.11/3.12 and package jobs show `runner_id=0` and zero executed steps. No test or artifact pass is claimed. Keep #100 draft and unmerged pending runner-backed tests, package parity, and release checks.
+
+
+## 11. Product work log — Creative Pack commercial-claim alignment (30 November 2026)
+
+A static consistency review of PR #98 found one proposal sentence that said “AI assists creative planning,” while the current Workbench README and implementation describe deterministic template-based planning with no LLM or media-provider calls. The listing had already disclosed this limitation; the proposal and related checklist language were inconsistent.
+
+Aligned the existing product documents:
+
+- `products/ai-shortform-ad-studio/UPWORK_PROPOSAL_DRAFT.md` now states that current planning is deterministic/template-based and no LLM or media-generation provider is called.
+- `products/ai-shortform-ad-studio/FULFILLMENT_PLAYBOOK.md` now distinguishes template planning, operator edits and any separately authorized future generative-media element.
+- `docs/FIRST_WEEK_REVENUE_MVP.md` uses the same distinction in its handoff requirements.
+- Read-back confirmed the stale “AI assists creative planning” / “AI-assisted elements” claims are no longer present in these files; the Workbench README continues to state no LLM inference and no provider integration.
+
+Current PR #98 head at review: `29220d43bc0bc60550a3e84da63fc2152360ca9a`. The commit-status endpoint returned an empty status list and no PR-triggered workflow run was returned for this new head. Therefore no current-head test, renderer, media, or CI pass is claimed. The earlier workflow attempt on the prior head still failed before runner allocation; use issue #102 as the billing-capacity record.
+
+PR #98 remains unmerged. Release gates still include actual tests on the current head, cross-platform renderer verification, genuine MP4/cover artifact inspection, and human visual QC. The current procedural/vector or still-image motion-graphics output must never be described as AI-generated footage.
