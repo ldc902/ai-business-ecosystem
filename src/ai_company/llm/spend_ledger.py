@@ -2502,6 +2502,9 @@ class ProviderSpendLedger:
                 raise SpendReservationStateError(
                     "External evidence can only be attached to an unresolved reservation."
                 )
+            reservation_time = datetime.fromisoformat(reservation["reserved_at"])
+            if _now(checked_at) < _now(reservation_time):
+                raise ValueError("checked_at cannot predate the provider reservation.")
             if disposition == "usage_confirmed" and reservation["dispatch_claimed_at"] is None:
                 raise SpendReservationStateError(
                     "Provider usage evidence requires a committed dispatch claim."
