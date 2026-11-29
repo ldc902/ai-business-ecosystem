@@ -742,6 +742,334 @@ def assess_provider_observation_overlap(
     )
 
 
+_MAX_PROVIDER_OBSERVATIONS_PER_COLLECTION = 100
+
+
+@dataclass(frozen=True)
+class ProviderObservationCoverageGap:
+    """A target interval not covered by any fully retrieved observation."""
+
+    window_start: datetime
+    window_end: datetime
+
+    def __post_init__(self) -> None:
+        start = _utc_datetime(self.window_start, "window_start")
+        end = _utc_datetime(self.window_end, "window_end")
+        if end <= start:
+            raise ValueError("coverage-gap window_end must be later than window_start.")
+        object.__setattr__(self, "window_start", start)
+        object.__setattr__(self, "window_end", end)
+
+
+@dataclass(frozen=True)
+class ProviderObservationCollectionAssessment:
+    """Bounded collection scan; reports candidate groups and temporal gaps only."""
+
+    observation_ids: tuple[str, ...]
+    target_window_start: datetime
+    target_window_end: datetime
+    pair_assessments: tuple[ProviderObservationOverlapAssessment, ...]
+    coverage_gaps: tuple[ProviderObservationCoverageGap, ...]
+    incomplete_observation_ids: tuple[str, ...]
+    automatic_resolution_permitted: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.observation_ids, tuple):
+            raise ValueError("observation_ids must be an immutable tuple.")
+        if not 1 <= len(self.observation_ids) <= _MAX_PROVIDER_OBSERVATIONS_PER_COLLECTION:
+            raise ValueError(
+                f"observation_ids must contain 1-{_MAX_PROVIDER_OBSERVATIONS_PER_COLLECTION} unique IDs."
+            )
+        if any(
+            not isinstance(item, str) or not _SAFE_REFERENCE.fullmatch(item)
+            for item in self.observation_ids
+        ):
+            raise ValueError("observation_ids must contain safe observation references.")
+        if len(set(self.observation_ids)) != len(self.observation_ids):
+            raise ValueError("observation_ids must not contain duplicates.")
+
+        target_start = _utc_datetime(self.target_window_start, "target_window_start")
+        target_end = _utc_datetime(self.target_window_end, "target_window_end")
+        if target_end <= target_start:
+            raise ValueError("target_window_end must be later than target_window_start.")
+        object.__setattr__(self, "target_window_start", target_start)
+        object.__setattr__(self, "target_window_end", target_end)
+
+        if not isinstance(self.pair_assessments, tuple) or any(
+            not isinstance(item, ProviderObservationOverlapAssessment)
+            for item in self.pair_assessments
+        ):
+            raise ValueError(
+                "pair_assessments must be an immutable tuple of overlap assessments."
+            )
+        expected_pairs = {
+            frozenset((self.observation_ids[left], self.observation_ids[right]))
+            for left in range(len(self.observation_ids))
+            for right in range(left + 1, len(self.observation_ids))
+        }
+        actual_pairs = [
+            frozenset((item.left_observation_id, item.right_observation_id))
+            for item in self.pair_assessments
+        ]
+        if (
+            any(len(pair) != 2 for pair in actual_pairs)
+            or len(actual_pairs) != len(expected_pairs)
+            or set(actual_pairs) != expected_pairs
+        ):
+            raise ValueError(
+                "pair_assessments must contain exactly one assessment for every distinct observation pair."
+            )
+        if any(item.automatic_resolution_permitted for item in self.pair_assessments):
+            raise ValueError("Collection assessments cannot permit automatic resolution.")
+
+        if not isinstance(self.coverage_gaps, tuple) or any(
+            not isinstance(item, ProviderObservationCoverageGap)
+            for item in self.coverage_gaps
+        ):
+            raise ValueError(
+                "coverage_gaps must be an immutable tuple of ProviderObservationCoverageGap values."
+            )
+        previous_gap_end: datetime | None = None
+        for gap in self.coverage_gaps:
+            if (
+                gap.window_start < target_start
+                or gap.window_end > target_end
+                or (
+                    previous_gap_end is not None
+                    and gap.window_start <= previous_gap_end
+                )
+            ):
+                raise ValueError(
+                    "coverage_gaps must be ordered, non-overlapping, non-adjacent, and inside the target window."
+                )
+            previous_gap_end = gap.window_end
+
+        if not isinstance(self.incomplete_observation_ids, tuple) or any(
+            not isinstance(item, str) for item in self.incomplete_observation_ids
+        ):
+            raise ValueError("incomplete_observation_ids must be an immutable tuple.")
+        if (
+            len(set(self.incomplete_observation_ids))
+            != len(self.incomplete_observation_ids)
+            or not set(self.incomplete_observation_ids).issubset(self.observation_ids)
+        ):
+            raise ValueError(
+                "incomplete_observation_ids must be unique members of observation_ids."
+            )
+        if type(self.automatic_resolution_permitted) is not bool:
+            raise ValueError("automatic_resolution_permitted must be a boolean.")
+        if self.automatic_resolution_permitted:
+            raise ValueError("Automatic collection resolution is not permitted.")
+
+    @property
+    def pair_count(self) -> int:
+        return len(self.pair_assessments)
+
+    @property
+    def coverage_complete(self) -> bool:
+        """True only when fully retrieved observations cover the target interval."""
+        return not self.coverage_gaps
+
+    @property
+    def duplicate_candidate_pairs(
+        self,
+    ) -> tuple[ProviderObservationOverlapAssessment, ...]:
+        return tuple(
+            item
+            for item in self.pair_assessments
+            if item.relationship == ProviderObservationOverlapKind.EXACT_DUPLICATE_CANDIDATE
+        )
+
+    @property
+    def duplicate_candidate_groups(self) -> tuple[tuple[str, ...], ...]:
+        """Connected candidate groups; every source observation remains retained."""
+        adjacency: dict[str, set[str]] = {}
+        for item in self.duplicate_candidate_pairs:
+            adjacency.setdefault(item.left_observation_id, set()).add(
+                item.right_observation_id
+            )
+            adjacency.setdefault(item.right_observation_id, set()).add(
+                item.left_observation_id
+            )
+
+        visited: set[str] = set()
+        groups: list[tuple[str, ...]] = []
+        for observation_id in self.observation_ids:
+            if observation_id not in adjacency or observation_id in visited:
+                continue
+            pending = [observation_id]
+            members: set[str] = set()
+            while pending:
+                current_id = pending.pop()
+                if current_id in visited:
+                    continue
+                visited.add(current_id)
+                members.add(current_id)
+                pending.extend(adjacency.get(current_id, ()))
+            if len(members) > 1:
+                groups.append(tuple(sorted(members)))
+        return tuple(sorted(groups))
+
+    @property
+    def conflict_pairs(self) -> tuple[ProviderObservationOverlapAssessment, ...]:
+        return tuple(
+            item
+            for item in self.pair_assessments
+            if item.relationship == ProviderObservationOverlapKind.SAME_WINDOW_CONFLICT
+        )
+
+    @property
+    def partial_overlap_pairs(self) -> tuple[ProviderObservationOverlapAssessment, ...]:
+        return tuple(
+            item
+            for item in self.pair_assessments
+            if item.relationship == ProviderObservationOverlapKind.PARTIAL_OVERLAP
+        )
+
+    @property
+    def source_precedence_review_pairs(
+        self,
+    ) -> tuple[ProviderObservationOverlapAssessment, ...]:
+        return tuple(
+            item
+            for item in self.pair_assessments
+            if item.requires_source_precedence_review
+        )
+
+    @property
+    def incomplete_retrieval_pairs(
+        self,
+    ) -> tuple[ProviderObservationOverlapAssessment, ...]:
+        return tuple(
+            item
+            for item in self.pair_assessments
+            if item.relationship == ProviderObservationOverlapKind.INCOMPLETE_RETRIEVAL
+        )
+
+
+def _provider_observation_collection_cell(
+    observation: ProviderUsageAggregateObservation,
+) -> tuple[object, ...]:
+    """Identity dimensions that must match before a collection can be partitioned."""
+    metric_coverage = tuple(
+        name for name in _COMPARISON_METRIC_FIELDS if getattr(observation, name) is not None
+    )
+    return (
+        observation.provider,
+        metric_coverage,
+        observation.currency,
+        observation.scope,
+        observation.scope_reference,
+        observation.granularity,
+        observation.group_by,
+        observation.group_dimensions,
+        observation.model,
+    )
+
+
+def _require_complete_collection_grouping(
+    observation: ProviderUsageAggregateObservation,
+) -> None:
+    dimension_names = {name for name, _ in observation.group_dimensions}
+    dimension_values = dict(observation.group_dimensions)
+    if (
+        dimension_names != set(observation.group_by)
+        or any(value is None for value in dimension_values.values())
+    ):
+        raise ValueError(
+            "collection analysis requires every declared grouping dimension to have a non-null returned value."
+        )
+
+
+def assess_provider_observation_collection(
+    observations: tuple[ProviderUsageAggregateObservation, ...],
+    *,
+    target_window_start: datetime,
+    target_window_end: datetime,
+) -> ProviderObservationCollectionAssessment:
+    """Scan one bounded semantic cell and report pair relationships and time gaps.
+
+    The collection must contain 1-100 unique observation IDs from one exact
+    provider/metric/currency/scope/granularity/group/model cell. Acquisition
+    sources, time windows, retrieval completeness, and metric values may differ.
+    Only fully retrieved windows contribute temporal coverage. Coverage uses
+    interval union only; it never adds metric values or combines source records.
+    Duplicate groups are review candidates, not instructions to delete or merge.
+    """
+    if not isinstance(observations, tuple):
+        raise ValueError("observations must be supplied as an immutable tuple.")
+    if not 1 <= len(observations) <= _MAX_PROVIDER_OBSERVATIONS_PER_COLLECTION:
+        raise ValueError(
+            f"observations must contain 1-{_MAX_PROVIDER_OBSERVATIONS_PER_COLLECTION} items."
+        )
+    if any(
+        not isinstance(item, ProviderUsageAggregateObservation)
+        for item in observations
+    ):
+        raise ValueError(
+            "observations must contain only ProviderUsageAggregateObservation instances."
+        )
+
+    observation_ids = tuple(item.observation_id for item in observations)
+    if len(set(observation_ids)) != len(observation_ids):
+        raise ValueError("observation IDs must be unique within a collection.")
+
+    for item in observations:
+        _require_complete_collection_grouping(item)
+    cell = _provider_observation_collection_cell(observations[0])
+    if any(_provider_observation_collection_cell(item) != cell for item in observations[1:]):
+        raise ValueError(
+            "all observations in a collection must describe the same semantic reporting cell."
+        )
+
+    target_start = _utc_datetime(target_window_start, "target_window_start")
+    target_end = _utc_datetime(target_window_end, "target_window_end")
+    if target_end <= target_start:
+        raise ValueError("target_window_end must be later than target_window_start.")
+
+    pair_assessments = tuple(
+        assess_provider_observation_overlap(observations[left], observations[right])
+        for left in range(len(observations))
+        for right in range(left + 1, len(observations))
+    )
+
+    # Build temporal coverage from complete retrievals only. This is a set-union
+    # operation over intervals, not arithmetic over the underlying metric values.
+    complete_windows: list[tuple[datetime, datetime]] = []
+    incomplete_ids: list[str] = []
+    for item in observations:
+        if not item.retrieval_complete:
+            incomplete_ids.append(item.observation_id)
+            continue
+        clipped_start = max(item.window_start, target_start)
+        clipped_end = min(item.window_end, target_end)
+        if clipped_start < clipped_end:
+            complete_windows.append((clipped_start, clipped_end))
+    complete_windows.sort()
+
+    coverage_gaps: list[ProviderObservationCoverageGap] = []
+    cursor = target_start
+    for window_start, window_end in complete_windows:
+        if window_start > cursor:
+            coverage_gaps.append(
+                ProviderObservationCoverageGap(cursor, window_start)
+            )
+        if window_end > cursor:
+            cursor = window_end
+    if cursor < target_end:
+        coverage_gaps.append(ProviderObservationCoverageGap(cursor, target_end))
+
+    return ProviderObservationCollectionAssessment(
+        observation_ids=observation_ids,
+        target_window_start=target_start,
+        target_window_end=target_end,
+        pair_assessments=pair_assessments,
+        coverage_gaps=tuple(coverage_gaps),
+        incomplete_observation_ids=tuple(incomplete_ids),
+        automatic_resolution_permitted=False,
+    )
+
+
 class ProviderUsageObservationError(RuntimeError):
     """Base class for aggregate-observation journal errors."""
 
