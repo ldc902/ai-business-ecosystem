@@ -187,6 +187,55 @@ def test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalize
     assert result.completion_tokens == 10
 
 
+@pytest.mark.parametrize("provider_name", ["openai", "deepseek", "groq"])
+def test_all_supported_gateway_routes_share_spend_and_review_sharing_gates(
+    provider_name, monkeypatch
+):
+    reset_provider_fake()
+    install_fake_sdk(monkeypatch)
+    FakeAsyncOpenAI.next_model = f"{provider_name}-test-model"
+    spend = FakeSpendGate()
+    # DeepSeek's dynamic rate tier must be frozen immediately before dispatch.
+    # The fake confirms that boundary without consulting a clock or external service.
+    spend.mark_dispatched = lambda reservation: True
+    sharing = FakeReviewGate()
+    gateway = LLMGateway(
+        {provider_name: provider_config(provider_name)},
+        demo_mode=False,
+        spend_gate=spend,
+        data_sharing_gate=sharing,
+    )
+
+    result = asyncio.run(
+        gateway.complete(
+            provider_name, "research", "system instructions", "public task", 256,
+            task_id=TASK,
+        )
+    )
+
+    assert result.provider == provider_name
+    assert result.model == f"{provider_name}-test-model"
+    assert len(spend.reservations) == 1
+    assert spend.reservations[0].provider == provider_name
+    assert len(sharing.roles) == 1
+    assert sharing.roles[0][:4] == (
+        "research", provider_name, f"{provider_name}-test-model", TASK
+    )
+    assert len(FakeAsyncOpenAI.instances) == 1
+    call = FakeAsyncOpenAI.instances[0].calls[0]
+    expected_token_limit = "max_tokens" if provider_name == "deepseek" else "max_completion_tokens"
+    assert call[expected_token_limit] == 256
+    assert spend.settlements[0][0] == spend.reservations[0]
+    assert spend.settlements[0][1] == TokenUsage(
+        input_tokens=20,
+        output_tokens=10,
+        total_tokens=30,
+        cached_input_tokens=5,
+        reasoning_output_tokens=2,
+    )
+    asyncio.run(gateway.close())
+
+
 def test_deepseek_gateway_requires_dispatch_pricing_capability_before_provider_call(monkeypatch):
     reset_provider_fake()
     install_fake_sdk(monkeypatch)
