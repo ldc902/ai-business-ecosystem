@@ -246,3 +246,22 @@ The migration therefore renames the receipt child first, then the reservation an
 Do not manually rename or drop any of these tables while the service is running. Back up the SQLite database before an application upgrade and verify the backup is recoverable. The migration is transactional, but the SQLite file and its backups remain trusted deployment assets; SQLite triggers are not protection against unrestricted file/DDL access.
 
 The focused regression is `tests/test_provider_spend_ledger.py::test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_keys`. It has been added but has not yet run successfully under the currently unavailable Actions runner.
+
+
+## 13. Trigger schema drift and append-only accounting events
+
+SQLite does not rewrite a pre-existing trigger when a later migration adds columns. A rate-card immutability trigger created before DeepSeek off-peak fields existed could leave those new price columns outside its protected set. On ledger startup, the application now compares the installed trigger body with the current `provider_rate_cards` columns and recreates it under a SQLite write lock whenever a column is missing from the trigger. The update and its one-way revocation condition are preserved.
+
+The `provider_spend_events` table now has append-only UPDATE/DELETE guards. Normal application behavior creates events but does not edit or delete prior accounting/audit events. The owner should preserve database-file and backup access controls: SQLite triggers are not tamper-proof against someone with unrestricted DDL or file-level access.
+
+New regression definitions:
+- `test_rate_card_immutability_trigger_refreshes_after_new_pricing_columns_are_added`
+- `test_provider_spend_audit_events_cannot_be_updated_or_deleted`
+
+Focused command:
+
+```bash
+pytest -q tests/test_provider_spend_ledger.py -k 'immutability_trigger_refreshes or audit_events_cannot'
+```
+
+Neither test has been executed by a local or hosted pytest runner yet. Actions has previously failed before job steps because no included runner was available; do not treat these definitions as a passing test result.
