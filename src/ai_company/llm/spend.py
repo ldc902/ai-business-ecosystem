@@ -142,6 +142,16 @@ class SpendGuardedProvider:
         self._data_sharing_gate = data_sharing_gate or DenyAllProviderDataSharingGate()
         self._default_project_id = default_project_id
 
+    @property
+    def provider_name(self) -> str:
+        """Expose immutable route identity without leaking provider credentials."""
+        return self._provider.provider_name
+
+    @property
+    def configured_model(self) -> str:
+        """Expose the exact configured model used by preview and audit metadata."""
+        return self._provider.configured_model
+
     def _cancel_unsent(self, reservation: SpendReservation, reason_code: str) -> None:
         cancel = getattr(self._spend_gate, "cancel_unsent", None)
         if not callable(cancel):
