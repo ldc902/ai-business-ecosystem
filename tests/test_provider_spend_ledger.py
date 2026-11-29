@@ -1496,7 +1496,9 @@ def test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_ke
     """A cache-write table rebuild must not orphan durable receipts from reservations."""
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
-    held = reserve(ProviderSpendExecutor(ledger), key="receipt-schema-migration:1")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="receipt-schema-migration:1")
+    assert executor.mark_dispatched(held, now=NOW) is True
     usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
     ledger._record_usage_receipt(held, usage, now=NOW)
     receipt_before = admin.get_usage_receipt(held.reservation_id)
@@ -1541,6 +1543,9 @@ def test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_ke
     )
     assert reservation_after["pricing_cached_input_micro_usd_per_million"] == (
         reservation_before["pricing_cached_input_micro_usd_per_million"]
+    )
+    assert reservation_after["dispatch_claimed_at"] == (
+        reservation_before["dispatch_claimed_at"]
     )
     assert restarted_admin.list_pending_usage_receipts()[0]["integrity_status"] == "valid"
 
