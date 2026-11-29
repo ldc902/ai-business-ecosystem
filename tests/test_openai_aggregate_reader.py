@@ -149,6 +149,27 @@ def test_usage_parser_preserves_group_dimensions_and_aggregate_metrics():
     assert observation.settlement_eligible is False
 
 
+def test_usage_parser_rejects_unknown_api_source_label():
+    bucket = usage_bucket(START)
+    bucket["results"][0]["api_source"] = "direct_api"
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={
+            "object": "page",
+            "data": [bucket],
+            "has_more": False,
+            "next_page": None,
+        },
+    )
+
+    with pytest.raises(OpenAIAggregateReadError, match="api_source must be agents_api or unlabeled"):
+        parse_openai_aggregate_pages(
+            (page,),
+            usage_query(group_by=("api_source",)),
+            observed_at=OBSERVED,
+        )
+
+
 def test_pagination_cursor_chain_is_followed_and_all_pages_mark_complete():
     first = OpenAIAggregatePage(
         requested_cursor=None,
