@@ -40,6 +40,7 @@ The period classifier accepts explicitly supplied Chinese public-holiday dates. 
 - A reservation created before a peak boundary but dispatched after it uses the dispatch-time peak rate.
 - Repeated dispatch marking does not mutate an already-frozen snapshot.
 - A rate card revoked after reservation cannot authorize dispatch.
+- A rate card that expires after reservation but before dispatch cannot authorize dispatch.
 - A second ledger startup preserves a pending DeepSeek dispatch snapshot.
 - Settlement without a dispatch-time snapshot fails closed.
 - Missing off-peak rates cannot authorize a new DeepSeek request.
@@ -47,6 +48,7 @@ The period classifier accepts explicitly supplied Chinese public-holiday dates. 
 - Legacy spend rows retain fixed price snapshots through the schema migration.
 - The guarded provider refuses a DeepSeek call when its spend gate lacks dispatch-time pricing support or returns no confirmation.
 - The owner-only rate-card API accepts complete DeepSeek time-tier pricing and rejects missing off-peak fields.
+- The owner-only rate-card API also accepts Groq cards with zero-priced, non-applicable cache-write dimensions.
 
 These tests have been added to the repository but have not been run as part of the full project test suite. No Actions pass is claimed.
 
