@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 
 from ai_company import api
-from ai_company.llm.contracts import GenerationRequest
+from ai_company.llm.contracts import GenerationRequest, TokenUsage
 from ai_company.llm.spend_ledger import ProviderSpendAdmin, ProviderSpendExecutor, ProviderSpendLedger
 
 
@@ -262,6 +262,118 @@ def test_owner_model_budget_api_accepts_exact_provider_model_scope_and_rejects_b
     assert created.json()["scope_type"] == "model"
     assert created.json()["scope_key"] == "openai|gpt-test-model"
     assert invalid.status_code == 422
+
+
+def test_owner_can_inspect_and_reconcile_durable_usage_receipt_without_provider_call(
+    monkeypatch, tmp_path
+):
+    ledger = setup_owner(monkeypatch, tmp_path)
+    admin = ProviderSpendAdmin(ledger)
+    admin.add_rate_card(
+        provider="openai",
+        model="test-model",
+        version=1,
+        input_micro_usd_per_million=1000000,
+        cached_input_micro_usd_per_million=100000,
+        cache_write_micro_usd_per_million=2500000,
+        cache_write_30m_micro_usd_per_million=1250000,
+        cache_write_12h_micro_usd_per_million=2500000,
+        output_micro_usd_per_million=2000000,
+        pricing_source_url="https://openai.com/api/pricing/",
+        pricing_review_reference="pricing-review-receipt-api-001",
+        pricing_reviewed_by="configured-human-owner",
+        valid_from=NOW - timedelta(minutes=1),
+        expires_at=NOW + timedelta(days=7),
+        created_by="configured-human-owner",
+        now=NOW,
+    )
+    for scope_type, scope_key, period in (
+        ("global", "global", "per_call"),
+        ("global", "global", "daily"),
+        ("global", "global", "monthly"),
+        ("provider", "openai", "daily"),
+        ("provider", "openai", "monthly"),
+        ("model", "openai|test-model", "daily"),
+        ("model", "openai|test-model", "monthly"),
+        ("task", "task_receipt_api", "per_task"),
+    ):
+        admin.set_limit(
+            scope_type=scope_type,
+            scope_key=scope_key,
+            period=period,
+            limit_micro_usd=1000000,
+            configured_by="configured-human-owner",
+            now=NOW,
+        )
+    held = ProviderSpendExecutor(ledger).reserve(
+        "openai",
+        "test-model",
+        GenerationRequest("bounded system", "approved task payload", 128),
+        "task_receipt_api",
+        "receipt-api:1",
+        now=NOW,
+    )
+    ledger._record_usage_receipt(
+        held,
+        TokenUsage(input_tokens=2, output_tokens=1, total_tokens=3),
+        now=NOW,
+    )
+
+    with TestClient(api.app) as client:
+        missing_auth = client.get("/v1/owner/provider-spend/usage-receipts/pending")
+        ordinary_key = client.get(
+            "/v1/owner/provider-spend/usage-receipts/pending",
+            headers={"Authorization": "Bearer ordinary-app-secret"},
+        )
+        pending = client.get(
+            "/v1/owner/provider-spend/usage-receipts/pending",
+            headers=headers(),
+        )
+        receipt = client.get(
+            f"/v1/owner/provider-spend/reservations/{held.reservation_id}/usage-receipt",
+            headers=headers(),
+        )
+        invalid_reference = client.post(
+            f"/v1/owner/provider-spend/reservations/{held.reservation_id}/reconcile-usage",
+            json={"reconciliation_reference": "short"},
+            headers=headers(),
+        )
+        reconciled = client.post(
+            f"/v1/owner/provider-spend/reservations/{held.reservation_id}/reconcile-usage",
+            json={"reconciliation_reference": "incident-2026-11-29-001"},
+            headers=headers(),
+        )
+        replay = client.post(
+            f"/v1/owner/provider-spend/reservations/{held.reservation_id}/reconcile-usage",
+            json={"reconciliation_reference": "incident-2026-11-29-001"},
+            headers=headers(),
+        )
+
+    assert missing_auth.status_code == 401
+    assert ordinary_key.status_code == 401
+    assert pending.status_code == 200
+    assert pending.json()["count"] == 1
+    assert pending.json()["receipts"][0]["reservation_id"] == held.reservation_id
+    assert receipt.status_code == 200
+    assert receipt.json()["receipt"]["usage"]["input_tokens"] == 2
+    assert receipt.json()["receipt"]["pricing_snapshot"]["rate_card_id"]
+    assert invalid_reference.status_code == 422
+    assert reconciled.status_code == 200
+    assert reconciled.json()["status"] == "committed"
+    assert reconciled.json()["actual_cost_micro_usd"] == 4
+    assert reconciled.json()["provider_call_made"] is False
+    assert replay.status_code == 200
+    assert replay.json()["status"] == "committed"
+    assert admin.get_reservation(held.reservation_id)["status"] == "committed"
+    with ledger._connect() as connection:
+        events = connection.execute(
+            "SELECT actor,details_json FROM provider_spend_events "
+            "WHERE reservation_id=? AND event_type='reservation_settled'",
+            (held.reservation_id,),
+        ).fetchall()
+    assert len(events) == 1
+    assert events[0]["actor"] == "configured-human-owner"
+    assert "incident-2026-11-29-001" in events[0]["details_json"]
 
 
 def test_owner_can_revoke_rate_card_and_inspect_unresolved_reservations(monkeypatch, tmp_path):
