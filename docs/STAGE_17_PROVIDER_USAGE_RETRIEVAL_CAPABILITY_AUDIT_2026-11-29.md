@@ -73,7 +73,7 @@ Only validated `request_level` records may be considered for per-reservation set
 | 17C | OpenAI aggregate Usage/Costs reader behind explicit opt-in, using read-only Admin credentials | Pagination, time-window, scope, redaction, partial-result and no-settlement tests |
 | 17D1 | Re-audit Groq Enterprise Prometheus metrics and DeepSeek balance/inline usage; update the capability registry | **Completed 2026-11-29:** official schemas rechecked and exact capability boundaries/regression assertions recorded; no account access |
 | 17D2 | Build a Groq Enterprise MetricsQL/query-range contract and series observation type | **Implemented offline in draft PR #101:** fixed metrics, project scope, bounded range, strict matrix parser, Decimal rates; no credential or HTTP client |
-| 17D3 | Add a separate DeepSeek account-balance snapshot contract/journal | Never map balances to usage/spend; opt-in and synthetic tests only |
+| 17D3 | Add a separate DeepSeek account-balance snapshot contract/journal | **Implemented offline in draft PR #101:** strict schema parser, CNY/USD Decimal contract and append-only SQLite journal; no credentials or provider GET |
 | 17E | Request-level evidence connector where a provider documents a suitable API/export | Independent correlation and authenticity validation; explicit owner authorization before credential use |
 | 17E | Request-level evidence connector where a provider documents a suitable API/export | Independent correlation and authenticity validation; explicit owner authorization before credential use |
 
@@ -260,3 +260,42 @@ Official references checked 2026-11-29:
 - Groq Prometheus Metrics: https://console.groq.com/docs/prometheus-metrics
 - Groq Projects and usage scope: https://console.groq.com/docs/projects
 - Prometheus HTTP API — range queries and matrix result format: https://prometheus.io/docs/prometheus/latest/querying/api/
+
+
+## 17D3 — DeepSeek account-balance snapshot contract and journal (2026-11-29)
+
+**Status: offline parser, immutable snapshot contract, append-only SQLite journal and synthetic regression definitions implemented in draft PR #101.** No DeepSeek account, API key, live endpoint, provider balance, or billing console was accessed. There is no HTTP client, background poller, scheduled job, API route, or automatic retrieval path in this stage.
+
+### Provider schema and normalization
+
+The current official \`GET https://api.deepseek.com/user/balance\` schema returns:
+- \`is_available\`: a boolean describing whether the provider considers the current balance sufficient for API calls;
+- \`balance_infos\`: one entry per currency, with \`currency\` (\`CNY\` or \`USD\`), \`total_balance\`, \`granted_balance\` and \`topped_up_balance\` as decimal strings.
+
+The parser requires the documented top-level and entry fields and rejects unknown fields, absent/empty arrays, duplicate currencies, unsupported currencies and malformed numeric strings. It preserves multiple currencies independently; it never adds CNY to USD or applies an implicit FX rate. Monetary values are parsed as \`Decimal\`, not binary float. The current local policy accepts non-negative base-10 strings with at most 30 integer digits and 18 fractional digits; unsupported formatting fails closed. The parser does not infer that \`is_available=true\` is a hard budget cap or spending authorization.
+
+\`DeepSeekBalanceInfo.components_match_total\` is a data-quality indicator comparing the reported total with the sum of granted and topped-up components. A mismatch is preserved and flagged, not rewritten or converted to a spend amount. It is not an accounting assertion that money was spent.
+
+### Snapshot identity and journal
+
+New source: \`src/ai_company/llm/deepseek_balance.py\`. It defines:
+- \`DeepSeekBalanceInfo\` — one immutable CNY or USD component record;
+- \`DeepSeekAccountBalanceObservation\` — an immutable current account snapshot with an opaque, non-secret account label, UTC observation time, availability flag and sorted currency entries;
+- \`parse_deepseek_balance_response\` — an offline schema parser;
+- \`DeepSeekAccountBalanceJournal\` — a dedicated append-only SQLite table, \`deepseek_account_balance_observations\`.
+
+The observation's SHA-256 identifier covers the canonical payload. The journal preserves each currency and all three balance components, plus a retrieval/record timestamp and content/record digests. Identical observations are idempotent. Ordinary SQL UPDATE/DELETE operations are blocked with triggers; reads revalidate the canonical payload, indexed fields and digests and report invalid integrity rather than silently repairing data.
+
+The contract intentionally contains no API key, authorization header, customer content, provider request ID, reservation ID, spend amount, cost currency conversion, or usage-receipt field. It declares evidence class \`account_balance\`, \`usage_evidence=false\` and \`settlement_eligible=false\`. It is deliberately separate from \`provider_usage_aggregate_observations\`, token usage receipts, reservations and the provider evidence journal. A balance delta, including a change in granted/topped-up components, cannot establish API usage, spend, whether a specific request was billed, or whether a reservation may be released.
+
+### Test and operational boundary
+
+Twenty focused synthetic test functions are authored in \`tests/test_deepseek_balance.py\`. They cover exact Decimal parsing, CNY/USD separation, false availability, component mismatch visibility, unknown/malformed schema fields, numeric precision, duplicate currencies, UTC identity, immutability, idempotent journal writes, update/delete blocking, tamper detection, safe account labels and filtered reads.
+
+These tests are **authored but not executed**. GitHub Actions runner allocation remains unavailable for the current branch; no test pass is claimed. No production database migration, API integration, credentials, live balance retrieval, scheduler, alert, or financial action was added. A future read connector requires explicit owner authorization, a verified least-authority DeepSeek credential and bounded fixed-host GET transport. An automated periodic poller is a separate operational approval gate.
+
+Official source checked 2026-11-29:
+- DeepSeek Get User Balance: https://api-docs.deepseek.com/api/get-user-balance/
+- DeepSeek API error codes (including insufficient-balance response behavior): https://api-docs.deepseek.com/quick_start/error_codes/
+
+Next work should validate the whole branch through an available runner and independent review. Only after that should a separate owner-authorized read adapter or alerting integration be considered.
