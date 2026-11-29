@@ -143,3 +143,42 @@ Track separately:
 After the first service is validated: complete the governed provider federation; add persistent shared business memory with provenance and retention rules; build role-evaluated specialists; develop a safe isolated software agent; connect CRM, product catalogue, billing and fulfilment systems behind explicit permission scopes; then deploy multiple cross-platform products and business models when supported by buyer evidence and positive contribution margins.
 
 The charter remains the source of direction. This implementation plan is a living engineering translation; deviations must be logged with the reason and evidence, not silently substituted.
+
+## 11. Autonomous operating protocol derived from the founding vision
+
+This section turns the user's request to avoid routine prompting into an operating rule. It does not imply that the current software can already execute every external action.
+
+### Default decision rule
+
+- Continue the highest-priority safe task without asking the owner to choose between routine engineering, research, testing, documentation, or product decisions.
+- Use the current repository, recorded decisions, available integrations, and public evidence as the working context. Do not repeatedly ask for facts already present in the project records.
+- When information is uncertain, choose a reversible, low-cost path; record the assumption, evidence, and next verification step.
+- Use multi-provider review only where the required providers and permissions are actually configured. A council vote is evidence for a decision, not proof of correctness; preserve dissent and source citations.
+- Keep short-term revenue experiments and long-term platform engineering as separate workstreams with explicit resource allocation. A first-week target is a deadline for an experiment, never a promise that a buyer or payout will materialize.
+- Prefer reusable services and recurring revenue where buyer demand, ongoing value, support capacity, and positive contribution margin are demonstrated. Do not create artificial lock-in or misrepresent product capabilities.
+
+### Action authority levels
+
+| Level | Examples | Default handling |
+|---|---|---|
+| A — autonomous, reversible | Public research, market comparisons, code, tests, local synthetic fixtures, documentation, draft listings, internal architecture and issue tracking | Proceed and record evidence |
+| B — connected but bounded | Read-only repository/account inspection, approved integrations, local builds, sandbox workflows | Proceed only within the connected permission scope; never infer broader access |
+| C — owner approval required | Purchases, subscriptions, paid API calls, marketplace Connects/ads, production deployment, public publication, customer outreach, accepting platform terms, contracts, refunds, financial transfers, account creation/KYC, payout setup | Prepare the exact action, cost/risk and expected result; stop before committing and request the specific owner action |
+| D — prohibited workaround | False identity/residence, borrowed or nominee accounts, bypassing KYC, evading platform restrictions, storing passwords/OTP/bank secrets in chat or GitHub | Do not attempt; identify a lawful alternative |
+
+The user's offer of up to 10 million VND is a potential funding source, not a standing instruction to spend it. The default acquisition and provider-spend budget remains zero until the owner approves a specific transaction and the project has a verified cost ceiling, expected return, and stop condition. Never request bank-card numbers, passwords, OTPs, identity documents, or other secrets in chat or repository files.
+
+### Human-intervention notification format
+
+When a Level C action becomes the next real blocker, provide one concise request containing:
+1. The exact platform and action that must be performed by the account owner.
+2. Why the action is required and what has already been prepared.
+3. The exact displayed price, fee, tax, renewal, or financial exposure, if any; if unknown, say so.
+4. The expected outcome, reversibility, and failure/stop condition.
+5. A safe path to complete it in the platform's own secure interface.
+
+Do not ask the owner for general project direction when the next safe step is already clear. Ask only for the specific approval or manual action that cannot lawfully or technically be completed by the connected tools.
+
+### Execution record and truthfulness
+
+For every meaningful milestone, record the branch/commit or artifact, validation command and actual result, external dependencies, owner-only blocker, and next action. Distinguish code written from code executed, a workflow queued from a runner-assigned job, a listing drafted from a published listing, a proposal from a funded contract, and pending marketplace balance from cleared funds received by the bank. Never report an external action or revenue as complete without evidence.
