@@ -150,3 +150,30 @@ def test_checked_in_sample_report_matches_actual_sample_drift() -> None:
     actual = compare_manifests(baseline, current)
     expected = json.loads((product / "sample_drift_report.json").read_text(encoding="utf-8"))
     assert actual == expected
+
+
+
+def test_manifest_aggregates_column_types_without_retaining_rows(tmp_path: Path) -> None:
+    source = write(
+        tmp_path / "streamed.csv",
+        "id,active,optional,mixed\\n"
+        "001,true,,1\\n"
+        "002,false,x,word\\n"
+        "003,true,,2\\n"
+        "004,false,y,word2\\n"
+        "005,true,,3\\n"
+        "006,false,z\\n",
+    )
+
+    manifest = build_manifest(source)
+    columns = {column["name"]: column for column in manifest["columns"]}
+
+    assert manifest["data_rows"] == 6
+    assert manifest["malformed_rows"] == 1
+    assert columns["id"]["inferred_type"] == "text"
+    assert columns["active"]["inferred_type"] == "boolean"
+    assert columns["optional"]["observed_non_empty"] == 3
+    assert columns["optional"]["null_ratio"] == 0.5
+    assert columns["mixed"]["inferred_type"] == "mixed"
+    assert columns["mixed"]["observed_non_empty"] == 5
+    assert columns["mixed"]["null_ratio"] == pytest.approx(1 / 6, abs=0.000001)
