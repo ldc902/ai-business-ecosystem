@@ -283,3 +283,17 @@ PR #108's executable customer-kit components were fetched from the current produ
 **Limitations:** this is focused local Linux evidence, not the official setuptools wheel build, full repository pytest suite, Windows PowerShell install/smoke test, Windows Task Scheduler test, or a release certification. The local wheel was assembled manually, and no Windows host was used. Current PR #108 head: `aa0dff45990074e78b2a9b60f38ac8c7c6eb7621`. Hosted CI run [46299914379](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46299914379) has zero steps in both Python jobs; distribution run [46299914432](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46299914432) has zero build steps and the Windows validation job was skipped. Keep #108 draft and unmerged until the official build and supported-host gates pass.
 
 No billing, payment method, spend limit, public listing, buyer communication, purchase, or deployment action was taken.
+
+## 20. Product work log — Creative Pack renderer syntax and procedural visual-QC corrections (30 November 2026)
+
+Review of PR #98's current `creative_motion_mockup.py` found an unmatched nested `try:` around temporary cover creation. The block had no corresponding `except` or `finally`, making the Python module unparseable. Removed the inner `try` and dedented the cover-generation/publication statements under the already-existing outer `try/except/finally`, retaining the renderer's error and temporary-file cleanup behavior.
+
+Visual review of a procedural sample also found that the disclaimer badge lost contrast on light palettes and steam arcs crossed the product-fact caption. Updated the badge to use the dark translucent fill on every scene and moved the steam arcs lower. Added a pixel-level regression test, `test_procedural_disclaimer_badge_has_contrast_on_light_scenes`.
+
+Current PR #98 head: `5193f05afddafcc5f06a734e296b096c645f8b89`. GitHub read-back confirms the syntax correction, dark badge fill, lower steam coordinate, and added test are present.
+
+**Focused local verification:** the exact current `creative_pack.py` Git blob was executed to build the sample 10-file concept pack. A locally reconstructed renderer using the fetched branch logic (the local file is not byte-identical to the Git blob because formatting differs) encoded a procedural sample MP4; FFprobe reported H.264, 540×960, 24 fps, 360 frames, 15.000 seconds, and no audio stream. The cover PNG is 540×960. A timeline contact sheet at 0.5s, 4s, 8s and 12s was visually reviewed; the two contrast/overlap issues were corrected, and the focused pixel-level badge check passed.
+
+**Release limitation:** local renderer execution is not a byte-identical run of the current Git blob, and no full pytest/platform matrix has passed. Current CI run [46301201714](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46301201714) again had zero executed steps across its six Linux/macOS/Windows Python jobs due runner allocation. Keep #98 open/unmerged pending exact-source executable CI, real platform checks, artifact inspection, and human QC.
+
+No generative-media provider, paid credit, external cost, listing, buyer contact, or deployment was used. Do not describe the procedural preview as AI-generated footage.
