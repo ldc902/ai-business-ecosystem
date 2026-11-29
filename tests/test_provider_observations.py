@@ -253,6 +253,18 @@ def test_capability_registry_rejects_unknown_providers():
         provider_observation_capabilities("unknown-provider")
 
 
+def comparable_usage_observation(**overrides):
+    values = {
+        "group_dimensions": (
+            ("project_id", "proj_example_001"),
+            ("api_key_id", "key_example_001"),
+            ("model", "gpt-test-model"),
+        )
+    }
+    values.update(overrides)
+    return observation(**values)
+
+
 def cost_observation(**overrides):
     values = {
         "request_count": None,
@@ -261,6 +273,13 @@ def cost_observation(**overrides):
         "cached_input_tokens": None,
         "cache_write_input_tokens": None,
         "source_endpoint": "/v1/organization/costs",
+        "group_by": ("project_id", "api_key_id", "line_item"),
+        "group_dimensions": (
+            ("project_id", "proj_example_001"),
+            ("api_key_id", "key_example_001"),
+            ("line_item", "completions"),
+        ),
+        "model": None,
         "cost_microunits": 1250,
         "currency": "USD",
     }
@@ -269,18 +288,16 @@ def cost_observation(**overrides):
 
 
 def test_provider_observations_compare_across_sources_only_for_the_same_cell():
-    left = observation(
+    left = comparable_usage_observation(
         observation_id="openai-aggregate-api-usage-001",
         observed_at=NOW + timedelta(seconds=2),
     )
-    right = observation(
+    right = comparable_usage_observation(
         observation_id="openai-aggregate-export-usage-001",
         source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
         source_reference="openai-console-export-20261129-001",
         source_endpoint="/dashboard/usage/activity.csv",
         observed_at=NOW + timedelta(minutes=5),
-        input_tokens=100,
-        output_tokens=50,
     )
 
     result = assess_provider_observation_comparability(left, right)
@@ -295,8 +312,10 @@ def test_provider_observations_compare_across_sources_only_for_the_same_cell():
 
 
 def test_provider_observation_window_mismatch_blocks_comparison():
-    left = observation(observation_id="openai-observation-window-left-001")
-    right = observation(
+    left = comparable_usage_observation(
+        observation_id="openai-observation-window-left-001"
+    )
+    right = comparable_usage_observation(
         observation_id="openai-observation-window-right-001",
         window_start=NOW - timedelta(minutes=2),
     )
@@ -310,17 +329,24 @@ def test_provider_observation_window_mismatch_blocks_comparison():
 
 
 def test_provider_observation_scope_and_granularity_mismatch_block_comparison():
-    baseline = observation(observation_id="openai-observation-scope-base-001")
-    different_scope = observation(
+    baseline = comparable_usage_observation(
+        observation_id="openai-observation-scope-base-001"
+    )
+    different_scope = comparable_usage_observation(
         observation_id="openai-observation-scope-other-001",
         scope=ProviderObservationScope.ORGANIZATION,
         scope_reference="org_example_001",
     )
-    different_reference = observation(
+    different_reference = comparable_usage_observation(
         observation_id="openai-observation-scope-ref-001",
         scope_reference="proj_another_001",
+        group_dimensions=(
+            ("project_id", "proj_another_001"),
+            ("api_key_id", "key_example_001"),
+            ("model", "gpt-test-model"),
+        ),
     )
-    different_granularity = observation(
+    different_granularity = comparable_usage_observation(
         observation_id="openai-observation-granularity-001",
         granularity=ProviderObservationGranularity.HOUR,
     )
@@ -337,14 +363,25 @@ def test_provider_observation_scope_and_granularity_mismatch_block_comparison():
 
 
 def test_provider_observation_grouping_and_model_mismatch_block_comparison():
-    baseline = observation(observation_id="openai-observation-group-base-001")
-    different_groups = observation(
+    baseline = comparable_usage_observation(
+        observation_id="openai-observation-group-base-001"
+    )
+    different_groups = comparable_usage_observation(
         observation_id="openai-observation-group-other-001",
         group_by=("project_id", "model"),
+        group_dimensions=(
+            ("project_id", "proj_example_001"),
+            ("model", "gpt-test-model"),
+        ),
     )
-    different_model = observation(
+    different_model = comparable_usage_observation(
         observation_id="openai-observation-model-other-001",
         model="gpt-other-model",
+        group_dimensions=(
+            ("project_id", "proj_example_001"),
+            ("api_key_id", "key_example_001"),
+            ("model", "gpt-other-model"),
+        ),
     )
 
     assert ProviderObservationComparisonReason.GROUPING_MISMATCH in (
@@ -356,8 +393,10 @@ def test_provider_observation_grouping_and_model_mismatch_block_comparison():
 
 
 def test_incomplete_provider_observation_cannot_be_compared_as_a_complete_snapshot():
-    complete = observation(observation_id="openai-observation-complete-001")
-    incomplete = observation(
+    complete = comparable_usage_observation(
+        observation_id="openai-observation-complete-001"
+    )
+    incomplete = comparable_usage_observation(
         observation_id="openai-observation-partial-001",
         retrieval_complete=False,
     )
@@ -371,16 +410,18 @@ def test_incomplete_provider_observation_cannot_be_compared_as_a_complete_snapsh
 
 
 def test_provider_observation_metric_family_and_coverage_must_match():
-    usage = observation(observation_id="openai-observation-usage-001")
+    usage = comparable_usage_observation(
+        observation_id="openai-observation-usage-001"
+    )
     cost = cost_observation(observation_id="openai-observation-cost-001")
-    reduced_usage = observation(
+    reduced_usage = comparable_usage_observation(
         observation_id="openai-observation-usage-partial-fields-001",
         request_count=None,
     )
 
     kind_result = assess_provider_observation_comparability(usage, cost)
     coverage_result = assess_provider_observation_comparability(usage, reduced_usage)
-    explicit_zero = observation(
+    explicit_zero = comparable_usage_observation(
         observation_id="openai-observation-request-zero-001",
         request_count=0,
     )
@@ -411,6 +452,18 @@ def test_cost_observation_currency_must_match_before_comparison():
     assert result.comparable is False
     assert result.reason_codes == (
         ProviderObservationComparisonReason.CURRENCY_MISMATCH,
+    )
+
+
+def test_comparison_rejects_missing_values_for_declared_group_dimensions():
+    left = observation(observation_id="openai-observation-group-values-left-001")
+    right = observation(observation_id="openai-observation-group-values-right-001")
+
+    result = assess_provider_observation_comparability(left, right)
+
+    assert result.comparable is False
+    assert result.reason_codes == (
+        ProviderObservationComparisonReason.GROUPING_VALUES_INCOMPLETE,
     )
 
 
