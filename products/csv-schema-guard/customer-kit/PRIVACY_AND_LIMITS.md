@@ -10,7 +10,7 @@ The initial setup service is designed so the buyer does not send the real CSV, r
 
 ## Data minimization
 
-The baseline and reports do not contain customer row values by design. They can contain filenames, column names, aggregate counts, and structural metadata. Column names themselves may disclose business context. Store them with the same access controls as the source export.
+The baseline and reports do not contain customer row values by design. Type inference retains aggregate per-column category counters, not the full set of source cell values. The tool still reads each current CSV record and enforces the documented file, row, and column limits. Baselines and reports can contain filenames, column names, aggregate counts, and structural metadata. Column names themselves may disclose business context. Store them with the same access controls as the source export.
 
 ## Out-of-scope data for the initial pilot
 
