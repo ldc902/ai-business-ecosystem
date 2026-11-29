@@ -566,7 +566,7 @@ pytest -q \\
 \`\`\`
 
 The group covers:
-- append-only aggregate usage observations, distinct API/console-export capabilities, endpoint-to-metric consistency, strict OpenAI api_source attribution labels, exact sub-second journal ordering, reason-coded comparability across exact windows/scopes/groupings/metric coverage, and separation from request-level settlement;
+- append-only aggregate usage observations, distinct API/console-export capabilities, endpoint-to-metric and endpoint-specific group consistency, strict OpenAI api_source attribution labels, grouped scope/model identity checks, exact sub-second journal ordering, reason-coded comparability across exact windows/scopes/complete group values/metric coverage, and separation from request-level settlement;
 - Groq's fixed metric-name allowlist, bounded project-scoped query construction, strict quoted-string matrix sample parsing, fixed-selector/hash binding, rejection of unsupported mixed histogram payloads, Decimal rate preservation and non-settlement classification;
 - DeepSeek's current-balance schema, separate CNY/USD Decimal values, immutable content identity, account-balance journal integrity and no-usage/no-settlement flags.
 
@@ -574,7 +574,7 @@ Neither Stage 17D2 nor Stage 17D3 includes a provider HTTP client, credential lo
 
 
 
-Aggregate comparability is also covered by `tests/test_provider_observations.py`. Its pure helper requires the same provider, exact UTC window, granularity, scope identity, metric family and field coverage, currency, grouping values and model, and complete retrieval on both sides. A positive result allows side-by-side review only; it never merges or sums observations. Source identity must remain visible. No comparison helper accepts Groq rate-series or DeepSeek balance records.
+Aggregate comparability is also covered by `tests/test_provider_observations.py`. Its pure helper requires the same provider, exact UTC window, granularity, scope identity, metric family and field coverage, currency, endpoint-valid and complete grouping values, grouped identity consistent with scope/model, and complete retrieval on both sides. A positive result allows side-by-side review only; it never merges or sums observations. Source identity must remain visible. No comparison helper accepts Groq rate-series or DeepSeek balance records.
 
 ### OpenAI aggregate reader and transport validation
 
