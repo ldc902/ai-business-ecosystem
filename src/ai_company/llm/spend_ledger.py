@@ -1364,6 +1364,18 @@ class ProviderSpendLedger:
             if row['status'] in {'committed','overage'}:
                 if row['usage_json'] == usage_json:
                     overage = row['status'] == 'overage'
+                    if settled_by != "provider_executor":
+                        replay_details = {"receipt_sha256": receipt["receipt_sha256"]}
+                        if reconciliation_reference is not None:
+                            replay_details["reconciliation_reference"] = reconciliation_reference
+                        self._event(
+                            connection,
+                            reservation.reservation_id,
+                            "usage_receipt_reconciliation_replayed",
+                            _safe_actor(settled_by),
+                            replay_details,
+                            timestamp,
+                        )
                     connection.commit()
                     if overage:
                         raise ProviderBudgetExceeded('Reported usage exceeded its reserved maximum.')
