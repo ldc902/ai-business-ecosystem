@@ -23,6 +23,7 @@ class GenerationRequest:
     max_output_tokens: int
     model: str | None = None
     project_id: str | None = None
+    client_request_id: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.system_prompt, str) or not self.system_prompt.strip():
@@ -44,6 +45,11 @@ class GenerationRequest:
             or not re.fullmatch(r"^[a-z][a-z0-9_-]{1,63}$", self.project_id)
         ):
             raise ValueError("project_id must be None or a safe lowercase project identifier")
+        if self.client_request_id is not None and (
+            not isinstance(self.client_request_id, str)
+            or not re.fullmatch(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$", self.client_request_id)
+        ):
+            raise ValueError("client_request_id must be None or a bounded safe ASCII identifier")
 
 
 @dataclass(frozen=True)
