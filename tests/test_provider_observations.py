@@ -132,6 +132,7 @@ def test_observation_provenance_modes_are_explicit_and_never_authenticated():
     assert legacy.provenance == ProviderObservationProvenance.LEGACY_UNKNOWN
     for item in (owner, parser_input, connector_capture, legacy):
         assert item.source_authenticated is False
+        assert item.independently_verified is False
         assert item.request_level_evidence is False
         assert item.settlement_eligible is False
 
