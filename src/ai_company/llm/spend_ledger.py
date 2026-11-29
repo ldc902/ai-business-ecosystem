@@ -364,6 +364,45 @@ class ProviderSpendLedger:
                 BEGIN
                     SELECT RAISE(ABORT, 'provider usage receipts are immutable');
                 END;
+                CREATE TABLE IF NOT EXISTS provider_spend_external_evidence (
+                    evidence_id TEXT PRIMARY KEY,
+                    reservation_id TEXT NOT NULL
+                        REFERENCES provider_spend_reservations(reservation_id) ON DELETE RESTRICT,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    evidence_source TEXT NOT NULL
+                        CHECK(evidence_source IN (
+                            'provider_console', 'provider_usage_export',
+                            'provider_support_case', 'provider_invoice'
+                        )),
+                    disposition TEXT NOT NULL
+                        CHECK(disposition IN (
+                            'usage_confirmed', 'not_billed_confirmed', 'inconclusive'
+                        )),
+                    evidence_reference TEXT NOT NULL,
+                    provider_request_id TEXT,
+                    usage_json TEXT,
+                    checked_at TEXT NOT NULL,
+                    recorded_by TEXT NOT NULL,
+                    recorded_at TEXT NOT NULL,
+                    evidence_sha256 TEXT NOT NULL CHECK(length(evidence_sha256) = 64),
+                    CHECK(
+                        (disposition = 'usage_confirmed' AND usage_json IS NOT NULL)
+                        OR (disposition <> 'usage_confirmed' AND usage_json IS NULL)
+                    )
+                );
+                CREATE INDEX IF NOT EXISTS provider_spend_external_evidence_idx
+                    ON provider_spend_external_evidence(reservation_id, recorded_at);
+                CREATE TRIGGER IF NOT EXISTS provider_spend_external_evidence_no_update
+                BEFORE UPDATE ON provider_spend_external_evidence
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider external evidence is immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS provider_spend_external_evidence_no_delete
+                BEFORE DELETE ON provider_spend_external_evidence
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider external evidence is immutable');
+                END;
                 CREATE INDEX IF NOT EXISTS provider_spend_usage_idx
                     ON provider_spend_reservations(status, period_day, period_month, provider, task_id);
                 CREATE TABLE IF NOT EXISTS provider_spend_events (
@@ -827,6 +866,16 @@ class ProviderSpendLedger:
                     "PRAGMA table_info(provider_spend_usage_receipts)"
                 ).fetchall()
             }
+            evidence_columns_before = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(provider_spend_external_evidence)"
+                ).fetchall()
+            }
+            if not evidence_columns_before:
+                raise ProviderSpendError(
+                    "The provider external evidence table is missing during spend migration."
+                )
             if not receipt_columns_before:
                 raise ProviderSpendError(
                     "The durable provider usage receipt table is missing during spend migration."
@@ -836,10 +885,14 @@ class ProviderSpendLedger:
             connection.execute("DROP INDEX IF EXISTS provider_spend_usage_idx")
             connection.execute("DROP INDEX IF EXISTS provider_spend_project_usage_idx")
             connection.execute("DROP INDEX IF EXISTS provider_spend_receipt_recorded_idx")
+            connection.execute("DROP INDEX IF EXISTS provider_spend_external_evidence_idx")
 
-            # Rename the child first; the subsequent parent rename will update this
-            # legacy FK to provider_spend_reservations_legacy. We copy the rows into a
-            # newly-created child table whose FK targets the rebuilt parent.
+            # Rename both child tables before the reservation parent. SQLite rewrites
+            # both child FKs to the legacy parent, so both must be rebuilt atomically.
+            connection.execute(
+                "ALTER TABLE provider_spend_external_evidence "
+                "RENAME TO provider_spend_external_evidence_legacy"
+            )
             connection.execute(
                 "ALTER TABLE provider_spend_usage_receipts "
                 "RENAME TO provider_spend_usage_receipts_legacy"
@@ -1019,9 +1072,55 @@ class ProviderSpendLedger:
                 f"SELECT {receipt_copy_csv} FROM provider_spend_usage_receipts_legacy"
             )
 
-            # Drop child before parent. This also removes receipt triggers that followed
-            # the old table rename, allowing the immutable triggers to be reinstalled on
-            # the rebuilt receipt table below.
+            connection.execute(
+                """
+                CREATE TABLE provider_spend_external_evidence (
+                    evidence_id TEXT PRIMARY KEY,
+                    reservation_id TEXT NOT NULL
+                        REFERENCES provider_spend_reservations(reservation_id) ON DELETE RESTRICT,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    evidence_source TEXT NOT NULL
+                        CHECK(evidence_source IN (
+                            'provider_console', 'provider_usage_export',
+                            'provider_support_case', 'provider_invoice'
+                        )),
+                    disposition TEXT NOT NULL
+                        CHECK(disposition IN (
+                            'usage_confirmed', 'not_billed_confirmed', 'inconclusive'
+                        )),
+                    evidence_reference TEXT NOT NULL,
+                    provider_request_id TEXT,
+                    usage_json TEXT,
+                    checked_at TEXT NOT NULL,
+                    recorded_by TEXT NOT NULL,
+                    recorded_at TEXT NOT NULL,
+                    evidence_sha256 TEXT NOT NULL CHECK(length(evidence_sha256) = 64),
+                    CHECK(
+                        (disposition = 'usage_confirmed' AND usage_json IS NOT NULL)
+                        OR (disposition <> 'usage_confirmed' AND usage_json IS NULL)
+                    )
+                )
+                """
+            )
+            evidence_column_order = (
+                "evidence_id,reservation_id,provider,model,evidence_source,disposition,"
+                "evidence_reference,provider_request_id,usage_json,checked_at,recorded_by,"
+                "recorded_at,evidence_sha256"
+            ).split(",")
+            if not set(evidence_column_order).issubset(evidence_columns_before):
+                raise ProviderSpendError(
+                    "The provider external evidence schema is incomplete during spend migration."
+                )
+            evidence_copy_csv = ",".join(evidence_column_order)
+            connection.execute(
+                f"INSERT INTO provider_spend_external_evidence({evidence_copy_csv}) "
+                f"SELECT {evidence_copy_csv} FROM provider_spend_external_evidence_legacy"
+            )
+
+            # Drop both child tables before the parent; their renamed triggers are
+            # removed and reinstalled on the rebuilt tables below.
+            connection.execute("DROP TABLE provider_spend_external_evidence_legacy")
             connection.execute("DROP TABLE provider_spend_usage_receipts_legacy")
             connection.execute("DROP TABLE provider_spend_reservations_legacy")
             connection.execute("DROP TABLE provider_rate_cards_legacy")
@@ -1048,6 +1147,30 @@ class ProviderSpendLedger:
                 """
                 CREATE INDEX provider_spend_receipt_recorded_idx
                 ON provider_spend_usage_receipts(recorded_at)
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX provider_spend_external_evidence_idx
+                ON provider_spend_external_evidence(reservation_id, recorded_at)
+                """
+            )
+            connection.execute(
+                """
+                CREATE TRIGGER provider_spend_external_evidence_no_update
+                BEFORE UPDATE ON provider_spend_external_evidence
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider external evidence is immutable');
+                END
+                """
+            )
+            connection.execute(
+                """
+                CREATE TRIGGER provider_spend_external_evidence_no_delete
+                BEFORE DELETE ON provider_spend_external_evidence
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider external evidence is immutable');
+                END
                 """
             )
             connection.execute(
