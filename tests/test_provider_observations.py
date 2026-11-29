@@ -13,7 +13,11 @@ from ai_company.llm.provider_observations import (
     ProviderObservationSource,
     ProviderUsageAggregateObservation,
     ProviderObservationComparisonReason,
+    ProviderObservationOverlapKind,
+    ProviderObservationSourceRelation,
+    ProviderObservationWindowRelation,
     assess_provider_observation_comparability,
+    assess_provider_observation_overlap,
     provider_observation_capabilities,
 )
 
@@ -556,6 +560,165 @@ def test_comparability_assessment_rejects_non_observation_inputs():
     valid = observation()
     with pytest.raises(ValueError, match="must both be ProviderUsageAggregateObservation"):
         assess_provider_observation_comparability(valid, object())
+
+
+def test_exact_same_window_same_values_are_duplicate_candidates_without_resolution():
+    left = comparable_usage_observation(
+        observation_id="openai-duplicate-candidate-left-001",
+        observed_at=NOW + timedelta(minutes=2),
+    )
+    right = comparable_usage_observation(
+        observation_id="openai-duplicate-candidate-right-001",
+        source_reference="openai-usage-query-20261129-002",
+        observed_at=NOW + timedelta(minutes=3),
+    )
+
+    result = assess_provider_observation_overlap(left, right)
+
+    assert result.window_relation == ProviderObservationWindowRelation.EXACT
+    assert result.relationship == ProviderObservationOverlapKind.EXACT_DUPLICATE_CANDIDATE
+    assert result.source_relation == ProviderObservationSourceRelation.SAME_SOURCE
+    assert result.requires_source_precedence_review is False
+    assert result.automatic_resolution_permitted is False
+
+
+def test_identical_cross_source_observations_require_precedence_review():
+    left = comparable_usage_observation(
+        observation_id="openai-api-duplicate-left-001",
+    )
+    right = comparable_usage_observation(
+        observation_id="openai-export-duplicate-right-001",
+        source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
+        source_reference="openai-console-export-20261129-002",
+        source_endpoint="/dashboard/usage/activity.csv",
+    )
+
+    result = assess_provider_observation_overlap(left, right)
+
+    assert result.relationship == ProviderObservationOverlapKind.EXACT_DUPLICATE_CANDIDATE
+    assert result.source_relation == ProviderObservationSourceRelation.DIFFERENT_SOURCE_UNCONFIGURED
+    assert result.requires_source_precedence_review is True
+    assert result.automatic_resolution_permitted is False
+
+
+def test_partially_overlapping_windows_are_not_disjoint_or_additive():
+    left = comparable_usage_observation(
+        observation_id="openai-overlap-left-001",
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW + timedelta(minutes=1),
+        observed_at=NOW + timedelta(minutes=2),
+    )
+    right = comparable_usage_observation(
+        observation_id="openai-overlap-right-001",
+        window_start=NOW,
+        window_end=NOW + timedelta(minutes=2),
+        observed_at=NOW + timedelta(minutes=3),
+    )
+
+    result = assess_provider_observation_overlap(left, right)
+
+    assert result.window_relation == ProviderObservationWindowRelation.PARTIAL_OVERLAP
+    assert result.relationship == ProviderObservationOverlapKind.PARTIAL_OVERLAP
+    assert result.automatic_resolution_permitted is False
+
+
+def test_partial_cross_source_overlap_requires_precedence_review():
+    left = comparable_usage_observation(
+        observation_id="openai-cross-overlap-left-001",
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW + timedelta(minutes=1),
+        observed_at=NOW + timedelta(minutes=2),
+    )
+    right = comparable_usage_observation(
+        observation_id="openai-cross-overlap-right-001",
+        source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
+        source_reference="openai-console-export-overlap-001",
+        source_endpoint="/dashboard/usage/activity.csv",
+        window_start=NOW,
+        window_end=NOW + timedelta(minutes=2),
+        observed_at=NOW + timedelta(minutes=3),
+    )
+
+    result = assess_provider_observation_overlap(left, right)
+
+    assert result.relationship == ProviderObservationOverlapKind.PARTIAL_OVERLAP
+    assert result.requires_source_precedence_review is True
+    assert result.source_relation == ProviderObservationSourceRelation.DIFFERENT_SOURCE_UNCONFIGURED
+
+
+def test_same_window_different_values_are_a_conflict_not_a_duplicate():
+    left = comparable_usage_observation(
+        observation_id="openai-window-conflict-left-001",
+    )
+    right = comparable_usage_observation(
+        observation_id="openai-window-conflict-right-001",
+        request_count=9,
+    )
+
+    result = assess_provider_observation_overlap(left, right)
+
+    assert result.window_relation == ProviderObservationWindowRelation.EXACT
+    assert result.relationship == ProviderObservationOverlapKind.SAME_WINDOW_CONFLICT
+    assert result.automatic_resolution_permitted is False
+
+
+def test_adjacent_half_open_windows_are_disjoint():
+    left = comparable_usage_observation(
+        observation_id="openai-adjacent-left-001",
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW,
+        observed_at=NOW + timedelta(seconds=1),
+    )
+    right = comparable_usage_observation(
+        observation_id="openai-adjacent-right-001",
+        window_start=NOW,
+        window_end=NOW + timedelta(minutes=1),
+        observed_at=NOW + timedelta(minutes=2),
+    )
+
+    result = assess_provider_observation_overlap(left, right)
+
+    assert result.window_relation == ProviderObservationWindowRelation.DISJOINT
+    assert result.relationship == ProviderObservationOverlapKind.DISJOINT
+    assert result.requires_source_precedence_review is False
+
+
+def test_incomplete_overlap_is_never_classified_as_duplicate():
+    left = comparable_usage_observation(
+        observation_id="openai-incomplete-overlap-left-001",
+        retrieval_complete=False,
+    )
+    right = comparable_usage_observation(
+        observation_id="openai-incomplete-overlap-right-001",
+    )
+
+    result = assess_provider_observation_overlap(left, right)
+
+    assert result.relationship == ProviderObservationOverlapKind.INCOMPLETE_RETRIEVAL
+    assert result.window_relation == ProviderObservationWindowRelation.EXACT
+    assert result.automatic_resolution_permitted is False
+
+
+def test_overlap_assessment_does_not_compare_different_cells_or_invalid_inputs():
+    left = comparable_usage_observation(
+        observation_id="openai-different-cell-left-001",
+    )
+    other_project = comparable_usage_observation(
+        observation_id="openai-different-cell-right-001",
+        scope_reference="proj_other_001",
+        group_dimensions=(
+            ("project_id", "proj_other_001"),
+            ("api_key_id", "key_example_001"),
+            ("model", "gpt-test-model"),
+        ),
+    )
+
+    assert (
+        assess_provider_observation_overlap(left, other_project).relationship
+        == ProviderObservationOverlapKind.DIFFERENT_CELL
+    )
+    with pytest.raises(ValueError, match="must both be ProviderUsageAggregateObservation"):
+        assess_provider_observation_overlap(left, object())
 
 
 def test_aggregate_observation_journal_round_trips_after_reopen(tmp_path):
