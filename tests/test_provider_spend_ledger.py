@@ -3744,3 +3744,65 @@ def test_settlement_boundary_rechecks_complete_provider_evidence_history(tmp_pat
     assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
     assert admin.get_usage_receipt(held.reservation_id)["integrity_status"] == "valid"
 
+
+
+def test_provider_response_receipt_is_held_when_not_billed_evidence_exists(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="provider-response-vs-not-billed-evidence:1")
+    ensure_dispatch_claim(ledger, held)
+    admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_support_case",
+        disposition="not_billed_confirmed",
+        evidence_reference="provider-not-billed-before-response-001",
+        provider_request_id="provider-not-billed-before-response-id-001",
+        usage=None,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+
+    with pytest.raises(SpendReservationConflict, match="not-billed evidence conflicts"):
+        executor.settle(
+            held,
+            TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
+            provider_request_id="provider-response-received-id-001",
+        )
+    receipt = admin.get_usage_receipt(held.reservation_id)
+    assert receipt["integrity_status"] == "valid"
+    assert receipt["usage"]["total_tokens"] == 4
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+
+def test_provider_response_settlement_is_held_when_external_usage_or_id_mismatches(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="provider-response-vs-external-usage:1")
+    ensure_dispatch_claim(ledger, held)
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-usage-response-mismatch-001",
+        provider_request_id="external-provider-request-id-001",
+        usage=usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+
+    with pytest.raises(SpendReservationConflict, match="request ID evidence changed"):
+        executor.settle(
+            held,
+            usage,
+            provider_request_id="local-provider-response-request-id-001",
+        )
+    receipt = admin.get_usage_receipt(held.reservation_id)
+    assert receipt["integrity_status"] == "valid"
+    assert receipt["provider_request_id"] == "local-provider-response-request-id-001"
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
