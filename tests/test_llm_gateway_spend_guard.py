@@ -12,6 +12,16 @@ from ai_company.llm.data_sharing import DataSharePermit, payload_fingerprint
 from ai_company.llm.spend import SpendReservation
 from ai_company.providers import LLMGateway
 
+from ai_company.llm.review_sharing import (
+    BusinessReviewSharingAdmin,
+    BusinessReviewSharingExecutor,
+    BusinessReviewSharingLedger,
+)
+from ai_company.llm.spend_ledger import (
+    ProviderSpendAdmin,
+    ProviderSpendExecutor,
+    ProviderSpendLedger,
+)
 
 TASK = "123e4567-e89b-12d3-a456-426614174000"
 
@@ -233,3 +243,92 @@ def test_demo_gateway_never_constructs_live_provider_client(monkeypatch):
 
     assert result.demo is True
     assert FakeAsyncOpenAI.instances == []
+
+
+def test_live_gateway_settles_real_sqlite_spend_and_consumes_real_review_grant(
+    tmp_path, monkeypatch
+):
+    from datetime import datetime, timedelta, timezone
+
+    reset_provider_fake()
+    install_fake_sdk(monkeypatch)
+    database = str(tmp_path / "governed-gateway.sqlite3")
+    now = datetime.now(timezone.utc)
+
+    spend_ledger = ProviderSpendLedger(database)
+    spend_admin = ProviderSpendAdmin(spend_ledger)
+    spend_admin.add_rate_card(
+        provider="openai",
+        model="openai-test-model",
+        version=1,
+        input_micro_usd_per_million=1000000,
+        cached_input_micro_usd_per_million=100000,
+        cache_write_micro_usd_per_million=2500000,
+        cache_write_30m_micro_usd_per_million=1250000,
+        cache_write_12h_micro_usd_per_million=2500000,
+        output_micro_usd_per_million=2000000,
+        pricing_source_url="https://openai.com/api/pricing/",
+        pricing_review_reference="gateway-integration-review-001",
+        pricing_reviewed_by="test-owner",
+        valid_from=now - timedelta(minutes=1),
+        expires_at=now + timedelta(days=7),
+        created_by="test-owner",
+        now=now,
+    )
+    for period, amount in (
+        ("per_call", 100000),
+        ("daily", 1000000),
+        ("monthly", 5000000),
+    ):
+        spend_admin.set_limit(
+            scope_type="global", scope_key="global", period=period,
+            limit_micro_usd=amount, configured_by="test-owner", now=now,
+        )
+    for period in ("daily", "monthly"):
+        spend_admin.set_limit(
+            scope_type="provider", scope_key="openai", period=period,
+            limit_micro_usd=1000000, configured_by="test-owner", now=now,
+        )
+    spend_admin.set_limit(
+        scope_type="task", scope_key=TASK, period="per_task",
+        limit_micro_usd=100000, configured_by="test-owner", now=now,
+    )
+
+    share_ledger = BusinessReviewSharingLedger(database)
+    share_admin = BusinessReviewSharingAdmin(share_ledger)
+    share_admin.create_review_grant(
+        task_id=TASK,
+        routes={
+            role: {"provider": "openai", "model": "openai-test-model"}
+            for role in ("research", "strategy", "critic", "executive")
+        },
+        data_scope="public_business_information",
+        max_payload_bytes=100000,
+        expires_at=now + timedelta(minutes=30),
+        approved_by="request-consent",
+        approval_reference="review-consent-gateway-001",
+        now=now,
+    )
+
+    gateway = LLMGateway(
+        {"openai": provider_config()},
+        demo_mode=False,
+        spend_gate=ProviderSpendExecutor(spend_ledger),
+        data_sharing_gate=BusinessReviewSharingExecutor(share_ledger),
+    )
+    result = asyncio.run(
+        gateway.complete(
+            "openai", "research", "system instructions", "public task", 256,
+            task_id=TASK,
+        )
+    )
+
+    summary = spend_admin.usage_summary()
+    grant = share_admin.get_grant(TASK)
+    assert result.text == "provider answer"
+    assert summary["committed_count"] == 1
+    assert summary["unresolved_count"] == 0
+    assert summary["committed_micro_usd"] > 0
+    assert grant["use_count"] == 1
+    events = share_admin.list_events()
+    assert any(event["event_type"] == "review_prompt_authorized" for event in events)
