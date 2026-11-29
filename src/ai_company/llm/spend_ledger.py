@@ -1158,7 +1158,11 @@ class ProviderSpendLedger:
             row = connection.execute("""SELECT reservation_id,idempotency_key,task_id,provider,model,
                 rate_card_id,input_token_ceiling,output_token_ceiling,reserved_cost_micro_usd,
                 actual_cost_micro_usd,status,usage_json,reserved_at,period_day,period_month,
-                settled_at,released_at,release_evidence_ref FROM provider_spend_reservations
+                settled_at,released_at,release_evidence_ref,pricing_period,pricing_dispatched_at,
+                pricing_input_micro_usd_per_million,pricing_cached_input_micro_usd_per_million,
+                pricing_cache_write_micro_usd_per_million,pricing_cache_write_30m_micro_usd_per_million,
+                pricing_cache_write_12h_micro_usd_per_million,pricing_output_micro_usd_per_million
+                FROM provider_spend_reservations
                 WHERE reservation_id=?""",(reservation_id,)).fetchone()
         if row is None:
             return None
@@ -1171,7 +1175,9 @@ class ProviderSpendLedger:
             raise ValueError('limit must be between 1 and 1000.')
         with closing(self._connect()) as connection:
             rows = connection.execute("""SELECT reservation_id,idempotency_key,task_id,provider,model,
-                reserved_cost_micro_usd,reserved_at,period_day,period_month
+                reserved_cost_micro_usd,reserved_at,period_day,period_month,pricing_period,
+                pricing_dispatched_at,pricing_input_micro_usd_per_million,
+                pricing_cached_input_micro_usd_per_million,pricing_output_micro_usd_per_million
                 FROM provider_spend_reservations WHERE status='reserved'
                 ORDER BY reserved_at LIMIT ?""",(limit,)).fetchall()
         return [dict(row) for row in rows]
@@ -1216,6 +1222,13 @@ class ProviderSpendExecutor:
     def reserve(self, provider: str, model: str, request: Any, task_id: str,
                 idempotency_key: str, *, now: datetime | None=None) -> SpendReservation:
         return self._ledger._reserve(provider,model,request,task_id,idempotency_key,now=now)
+    def mark_dispatched(
+        self,
+        reservation: SpendReservation,
+        *,
+        now: datetime | None = None,
+    ) -> bool:
+        return self._ledger._mark_dispatched(reservation, now=now)
     def settle(self, reservation: SpendReservation, usage: TokenUsage) -> None:
         self._ledger._settle(reservation,usage)
     def cancel_unsent(self, reservation: SpendReservation, reason_code: str) -> bool:
