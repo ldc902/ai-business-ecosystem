@@ -1544,26 +1544,90 @@ class ProviderSpendLedger:
             raise SpendReservationNotFound("Spend reservation was not found after reconciliation.")
         return result
 
+    def _admin_usage_receipt_view(
+        self,
+        receipt_row: sqlite3.Row,
+        reservation_row: sqlite3.Row | None,
+    ) -> dict[str, Any]:
+        """Return an owner-safe receipt view without treating stored JSON as trusted."""
+        result = dict(receipt_row)
+        usage_json = result.pop("usage_json")
+        pricing_snapshot_json = result.pop("pricing_snapshot_json")
+        result["usage"] = None
+        result["pricing_snapshot"] = None
+        result["integrity_status"] = "invalid"
+
+        if reservation_row is None:
+            result["integrity_error"] = "reservation_missing"
+            return result
+        if (
+            result["reservation_id"] != reservation_row["reservation_id"]
+            or result["provider"] != reservation_row["provider"]
+            or result["model"] != reservation_row["model"]
+            or result["idempotency_key"] != reservation_row["idempotency_key"]
+        ):
+            result["integrity_error"] = "reservation_identity_mismatch"
+            return result
+
+        try:
+            usage_data = json.loads(usage_json)
+            if (
+                not isinstance(usage_data, dict)
+                or set(usage_data) != set(TokenUsage.__dataclass_fields__)
+            ):
+                raise ValueError("Unexpected usage receipt fields.")
+            usage = TokenUsage(**usage_data)
+            # Require the exact canonical representation. This rejects duplicate keys,
+            # non-canonical numeric forms, and other ambiguous serialized receipts.
+            if _usage_payload(usage) != usage_json:
+                raise ValueError("Non-canonical usage receipt.")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            result["integrity_error"] = "malformed_usage_json"
+            return result
+
+        expected_snapshot = _pricing_snapshot_payload(reservation_row)
+        if pricing_snapshot_json != expected_snapshot:
+            result["integrity_error"] = "pricing_snapshot_mismatch"
+            return result
+
+        expected_digest = _usage_receipt_digest(
+            result["reservation_id"],
+            result["provider"],
+            result["model"],
+            result["idempotency_key"],
+            usage_json,
+            expected_snapshot,
+        )
+        if result["receipt_sha256"] != expected_digest:
+            result["integrity_error"] = "receipt_digest_mismatch"
+            return result
+
+        result["usage"] = usage_data
+        result["pricing_snapshot"] = json.loads(expected_snapshot)
+        result["integrity_status"] = "valid"
+        result["integrity_error"] = None
+        return result
+
     def _admin_get_usage_receipt(self, reservation_id: str) -> dict[str, Any] | None:
         with closing(self._connect()) as connection:
-            row = connection.execute(
+            receipt_row = connection.execute(
                 "SELECT * FROM provider_spend_usage_receipts WHERE reservation_id=?",
                 (reservation_id,),
             ).fetchone()
-        if row is None:
-            return None
-        result = dict(row)
-        result["usage"] = json.loads(result.pop("usage_json"))
-        result["pricing_snapshot"] = json.loads(result.pop("pricing_snapshot_json"))
-        return result
+            if receipt_row is None:
+                return None
+            reservation_row = connection.execute(
+                "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+        return self._admin_usage_receipt_view(receipt_row, reservation_row)
 
     def _admin_pending_usage_receipts(self, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000.")
         with closing(self._connect()) as connection:
-            rows = connection.execute(
-                """SELECT r.reservation_id,r.provider,r.model,r.idempotency_key,
-                    r.status,u.receipt_sha256,u.recorded_at,u.usage_json,u.pricing_snapshot_json
+            receipt_rows = connection.execute(
+                """SELECT u.*
                 FROM provider_spend_usage_receipts u
                 JOIN provider_spend_reservations r USING(reservation_id)
                 WHERE r.status='reserved'
@@ -1571,12 +1635,15 @@ class ProviderSpendLedger:
                 LIMIT ?""",
                 (limit,),
             ).fetchall()
-        results = []
-        for row in rows:
-            item = dict(row)
-            item["usage"] = json.loads(item.pop("usage_json"))
-            item["pricing_snapshot"] = json.loads(item.pop("pricing_snapshot_json"))
-            results.append(item)
+            results = []
+            for receipt_row in receipt_rows:
+                reservation_row = connection.execute(
+                    "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
+                    (receipt_row["reservation_id"],),
+                ).fetchone()
+                item = self._admin_usage_receipt_view(receipt_row, reservation_row)
+                item["status"] = reservation_row["status"] if reservation_row is not None else "unknown"
+                results.append(item)
         return results
 
     @staticmethod
