@@ -18,7 +18,7 @@ The first price experiment remains **US$25** for one tightly scoped 10–20 seco
 - Readable subtitles and an SRT file.
 - Buyer-approved call to action, caption-copy draft and cover-frame design.
 - One revision limited to the approved brief.
-- Short handoff note identifying supplied assets, AI-assisted elements and any required disclosures.
+- Short handoff note identifying supplied assets, template-based planning and operator edits, any separately authorized generative-media elements, and required disclosures.
 
 ### Production modes
 
