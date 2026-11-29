@@ -37,6 +37,25 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
     assert completed.returncode == 0, completed.stderr
     assert output.is_file()
 
+    repeated_output = tmp_path / "csv-schema-guard-customer-kit-repeat.zip"
+    repeated = subprocess.run(
+        [
+            sys.executable,
+            str(PRODUCT / "package_customer_kit.py"),
+            "--product-dir",
+            str(PRODUCT),
+            "--wheel",
+            str(wheel),
+            "--output",
+            str(repeated_output),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert repeated.returncode == 0, repeated.stderr
+    assert output.read_bytes() == repeated_output.read_bytes()
+
     expected = {
         "README.md",
         "PRIVACY_AND_LIMITS.md",
@@ -52,6 +71,12 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
     with ZipFile(output) as archive:
         assert archive.testzip() is None
         assert expected.issubset(set(archive.namelist()))
+        assert all(
+            item.date_time == (2020, 1, 1, 0, 0, 0)
+            and item.create_system == 3
+            and item.external_attr == (0o100644 << 16)
+            for item in archive.infolist()
+        )
         intake = archive.read("BUYER_INTAKE_TEMPLATE.md").decode("utf-8")
         handoff = archive.read("DELIVERY_HANDOFF_TEMPLATE.md").decode("utf-8")
         manifest = archive.read("BUILD_MANIFEST.txt").decode("utf-8")
