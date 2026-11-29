@@ -2458,8 +2458,12 @@ class ProviderSpendLedger:
         try:
             checked_time = datetime.fromisoformat(result["checked_at"])
             minimum_time = datetime.fromisoformat(minimum_evidence_time)
+            recorded_time = datetime.fromisoformat(result["recorded_at"])
             if _now(checked_time) < _now(minimum_time):
                 result["integrity_error"] = "provider_evidence_predates_dispatch"
+                return result
+            if _now(checked_time) > _now(recorded_time):
+                result["integrity_error"] = "provider_evidence_from_future"
                 return result
         except (TypeError, ValueError):
             result["integrity_error"] = "invalid_evidence_timestamp"
@@ -2560,6 +2564,10 @@ class ProviderSpendLedger:
         checked_timestamp = _iso(_now(checked_at))
         actor = _safe_actor(recorded_by)
         timestamp = _iso(_now(now))
+        if _now(datetime.fromisoformat(checked_timestamp)) > _now(
+            datetime.fromisoformat(timestamp)
+        ):
+            raise ValueError("checked_at cannot be later than the evidence recording time.")
         evidence_id = uuid.uuid4().hex
         usage_json = _usage_payload(usage) if usage is not None else None
 
@@ -2795,6 +2803,7 @@ class ProviderSpendLedger:
                 "provider_request_id": (
                     receipt["provider_request_id"]
                     if receipt and receipt["integrity_status"] == "valid"
+                    and receipt["provider_request_id"]
                     else (
                         latest_evidence["provider_request_id"]
                         if latest_evidence and latest_evidence_valid else None
