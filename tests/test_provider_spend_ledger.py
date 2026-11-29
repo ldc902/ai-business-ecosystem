@@ -662,6 +662,59 @@ def test_rate_card_prices_and_provenance_are_immutable_after_creation(tmp_path):
     assert admin.revoke_rate_card(card_id, revoked_by="owner-review") is False
 
 
+def test_rate_card_immutability_trigger_refreshes_after_new_pricing_columns_are_added(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    card_id = admin.list_rate_cards()[0]["rate_card_id"]
+    additive_columns = {
+        "off_peak_input_micro_usd_per_million",
+        "off_peak_cached_input_micro_usd_per_million",
+        "off_peak_output_micro_usd_per_million",
+    }
+
+    # Simulate a database whose immutable trigger predates the additive DeepSeek
+    # pricing columns. ALTER TABLE leaves an existing SQLite trigger unchanged.
+    with ledger._connect() as connection:
+        columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(provider_rate_cards)"
+            ).fetchall()
+        }
+        legacy_immutable_columns = sorted(
+            columns - {"revoked_at"} - additive_columns
+        )
+        unchanged = " AND ".join(
+            f"NEW.{column} IS OLD.{column}"
+            for column in legacy_immutable_columns
+        )
+        connection.execute("DROP TRIGGER provider_rate_cards_immutable")
+        connection.execute(
+            f"""
+            CREATE TRIGGER provider_rate_cards_immutable
+            BEFORE UPDATE ON provider_rate_cards
+            WHEN NOT (({unchanged}) AND
+                (NEW.revoked_at IS OLD.revoked_at OR
+                 (OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL)))
+            BEGIN
+                SELECT RAISE(
+                    ABORT,
+                    'provider rate cards are immutable except one-way revocation'
+                );
+            END
+            """
+        )
+
+    # Startup must detect the stale trigger definition and atomically rebuild it.
+    restarted = ProviderSpendLedger(ledger.database_path)
+    for column in sorted(additive_columns):
+        with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+            with restarted._connect() as connection:
+                connection.execute(
+                    f"UPDATE provider_rate_cards SET {column}=123 WHERE rate_card_id=?",
+                    (card_id,),
+                )
+
+
 def test_rate_card_revocation_stops_new_reservations_but_keeps_history(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, 'task_alpha')
@@ -1214,6 +1267,37 @@ def test_usage_receipt_rows_cannot_be_updated_or_deleted_directly(tmp_path):
     after = admin.get_usage_receipt(held.reservation_id)
     assert after == before
     assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+
+def test_provider_spend_audit_events_cannot_be_updated_or_deleted(tmp_path):
+    ledger, _admin = setup_ledger(tmp_path)
+    with ledger._connect() as connection:
+        before = connection.execute(
+            "SELECT event_id, event_type, actor, details_json, created_at "
+            "FROM provider_spend_events ORDER BY event_id LIMIT 1"
+        ).fetchone()
+    assert before is not None
+
+    with pytest.raises(sqlite3.IntegrityError, match="audit events are immutable"):
+        with ledger._connect() as connection:
+            connection.execute(
+                "UPDATE provider_spend_events SET details_json='{}' WHERE event_id=?",
+                (before["event_id"],),
+            )
+    with pytest.raises(sqlite3.IntegrityError, match="audit events are immutable"):
+        with ledger._connect() as connection:
+            connection.execute(
+                "DELETE FROM provider_spend_events WHERE event_id=?",
+                (before["event_id"],),
+            )
+
+    with ledger._connect() as connection:
+        after = connection.execute(
+            "SELECT event_id, event_type, actor, details_json, created_at "
+            "FROM provider_spend_events WHERE event_id=?",
+            (before["event_id"],),
+        ).fetchone()
+    assert dict(after) == dict(before)
 
 
 def test_usage_receipt_reconciliation_fails_closed_when_receipt_is_absent(tmp_path):
