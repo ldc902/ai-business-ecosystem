@@ -62,3 +62,17 @@ def test_embedded_worker_flag_rejects_invalid_values(monkeypatch):
     monkeypatch.setenv("EMBEDDED_WORKER_ENABLED", "sometimes")
     with pytest.raises(ValueError, match="EMBEDDED_WORKER_ENABLED"):
         get_settings()
+
+
+
+def test_provider_spend_project_id_is_server_configured_and_validated(monkeypatch):
+    monkeypatch.delenv("PROVIDER_SPEND_PROJECT_ID", raising=False)
+    settings = get_settings()
+    assert settings.provider_spend_project_id == "ai-business-ecosystem"
+
+    monkeypatch.setenv("PROVIDER_SPEND_PROJECT_ID", "CSV Project")
+    with pytest.raises(ValueError, match="PROVIDER_SPEND_PROJECT_ID"):
+        get_settings()
+
+    monkeypatch.setenv("PROVIDER_SPEND_PROJECT_ID", "customer-project-1")
+    assert get_settings().provider_spend_project_id == "customer-project-1"
