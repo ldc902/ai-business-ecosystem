@@ -590,8 +590,8 @@ The tests cover bounded query construction, exact project/API-key scope, UTC buc
 
 The Stage 17D14 focused collection checks are included in the same offline module:
 
-\`\`\`bash
+~~~bash
 pytest -q tests/test_provider_observations.py
-\`\`\`
+~~~
 
 D14 adds bounded collection size (1–100), unique IDs, complete non-null grouping identity, same-cell enforcement, explicit timezone-aware target intervals, complete pair-matrix validation, duplicate-candidate connected groups, and interval-union coverage gaps. Incomplete retrievals are flagged and excluded from coverage. The gap calculation is temporal only and must not be interpreted as permission to aggregate, deduplicate, select a source or settle spend. These test definitions remain unexecuted until a runner validates the exact branch head.
