@@ -849,6 +849,11 @@ def test_old_positive_cache_write_schema_migrates_without_losing_rate_cards_or_r
     assert card["model"] == "legacy-model"
     assert reservation["rate_card_id"] == "legacy-card"
     assert reservation["status"] == "reserved"
+    assert reservation["pricing_period"] == "static"
+    assert reservation["pricing_dispatched_at"] == reservation["reserved_at"]
+    assert reservation["pricing_input_micro_usd_per_million"] == 1000000
+    assert reservation["pricing_cached_input_micro_usd_per_million"] == 100000
+    assert reservation["pricing_output_micro_usd_per_million"] == 2000000
     assert not violations
     assert "cache_write_micro_usd_per_million >= 0" in schema
     assert "cache_write_micro_usd_per_million > 0" not in schema
@@ -928,7 +933,7 @@ def setup_deepseek_pricing_ledger(tmp_path, model="deepseek-flash"):
     ("model", "expected_peak", "expected_off_peak"),
     [
         ("deepseek-flash", 37, 19),
-        ("deepseek-v4-pro", 161, 81),
+        ("deepseek-v4-pro", 147, 74),
     ],
 )
 def test_deepseek_settlement_uses_model_specific_dispatch_tier(
