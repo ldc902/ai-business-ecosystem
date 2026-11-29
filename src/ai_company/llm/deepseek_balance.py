@@ -409,7 +409,11 @@ class DeepSeekAccountBalanceJournal:
                 "integrity_error": None,
                 "is_available": observation.is_available,
                 "balance_infos": [
-                    item.canonical_payload() for item in observation.balance_infos
+                    {
+                        **item.canonical_payload(),
+                        "components_match_total": item.components_match_total,
+                    }
+                    for item in observation.balance_infos
                 ],
             }
         )
