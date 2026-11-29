@@ -27,7 +27,7 @@ def main() -> int:
         print("Install the wheel first using scripts/install_windows.ps1 or scripts/install_posix.sh.", file=sys.stderr)
         return 2
 
-    with tempfill.TemporaryDirectory(prefix="csv-schema-guard-smoke-") as temp:
+    with tempfile.TemporaryDirectory(prefix="csv-schema-guard-smoke-") as temp:
         out = Path(temp)
         clean_report = out / "clean.json"
         drift_report = out / "drift.json"
