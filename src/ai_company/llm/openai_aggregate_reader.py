@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from enum import Enum
 import hashlib
 import json
@@ -266,20 +266,41 @@ def _optional_metric(result: Mapping[str, object], field: str) -> int | None:
 
 
 def _cost_microunits(value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, (int, float, str, Decimal)):
-        raise OpenAIAggregateReadError("Costs amount.value must be a finite number.")
+    # The standard transport decodes JSON fractional numbers directly as Decimal.
+    # Reject float inputs from injected transports: Decimal(str(float)) cannot
+    # recover precision lost during JSON's binary-float decoding.
+    if isinstance(value, bool) or isinstance(value, float) or not isinstance(
+        value, (int, str, Decimal)
+    ):
+        raise OpenAIAggregateReadError(
+            "Costs amount.value must be an exact integer, decimal string, or Decimal."
+        )
+    if isinstance(value, str) and (not value or len(value) > 128):
+        raise OpenAIAggregateReadError("Costs amount.value exceeds the decimal input bound.")
     try:
-        amount = Decimal(str(value))
+        amount = value if isinstance(value, Decimal) else Decimal(str(value))
     except (InvalidOperation, ValueError):
         raise OpenAIAggregateReadError("Costs amount.value is not a valid decimal.") from None
     if not amount.is_finite() or amount < 0:
         raise OpenAIAggregateReadError("Costs amount.value must be finite and non-negative.")
-    scaled = amount * Decimal(1_000_000)
-    if scaled != scaled.to_integral_value():
-        raise OpenAIAggregateReadError(
-            "Costs amount.value has more than six decimal places and cannot be stored exactly."
-        )
-    return int(scaled)
+
+    parts = amount.as_tuple()
+    if len(parts.digits) > 64 or abs(parts.exponent) > 64:
+        raise OpenAIAggregateReadError("Costs amount.value exceeds the decimal precision bound.")
+    integer_digits = max(0, len(parts.digits) + parts.exponent)
+    if amount != 0 and integer_digits > 30:
+        raise OpenAIAggregateReadError("Costs amount.value exceeds the 30-digit integer bound.")
+
+    # Multiplication uses a bounded, sufficient local precision so large valid
+    # values are not silently rounded by Decimal's default 28-digit context.
+    with localcontext() as context:
+        context.prec = 80
+        scaled = amount * Decimal(1_000_000)
+        if scaled != scaled.to_integral_value():
+            raise OpenAIAggregateReadError(
+                "Costs amount.value has more than six decimal places and cannot be stored exactly."
+            )
+        return int(scaled)
 
 
 def _dimension_values(
