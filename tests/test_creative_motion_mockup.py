@@ -639,3 +639,24 @@ def test_font_fit_fails_when_text_cannot_fit_at_minimum_size() -> None:
     with pytest.raises(MotionMockupError, match="minimum readable font size"):
         _fit_font_to_width(draw, "Very long product text " * 100, ImageFont.load_default(size=12), 100)
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("brand_name", "Café Company"),
+        ("product_name", "München Mug"),
+        ("cta", "Discover crème brûlée"),
+        ("product_facts", ["Made in Đà Nẵng"]),
+    ],
+)
+def test_pack_loader_rejects_non_ascii_display_copy_for_preview_font(
+    tmp_path: Path,
+    field: str,
+    value: object,
+) -> None:
+    pack_path = _write_minimal_pack_for_renderer(tmp_path)
+    payload = json.loads(pack_path.read_text(encoding="utf-8"))
+    payload["brief"][field] = value
+    pack_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    with pytest.raises(MotionMockupError, match="printable basic ASCII"):
+        _load_pack(pack_path)
