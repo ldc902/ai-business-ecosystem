@@ -336,6 +336,10 @@ pytest -q tests/test_openai_responses_provider.py -k client_correlation_id
 
 These regression definitions are source-level until executed by a working test runner; they do not authorize live provider calls or change the current `DEMO_MODE=true` release lock.
 
+## 18. Provider usage retrieval capability audit
+
+Before adding automated provider readers, use the current capability matrix and evidence-classification rules in [Stage 17A — provider usage retrieval capability audit](STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md). Aggregate usage buckets and account balances must never be submitted as request-level evidence for a single reservation.
+
 ## 18. Joined provider reconciliation: operational procedure
 
 Use the unified owner-only queue:

@@ -1,0 +1,84 @@
+# Stage 17 — provider usage retrieval capability audit
+
+**Checked:** 2026-11-29  
+**Branch:** `feat/multi-agent-openai-foundation`  
+**Status:** official documentation review only; no provider credentials, account access, HTTP requests, paid usage, or dashboard inspections were performed.
+
+## 1. Purpose and decision
+
+This stage determines which provider records can be retrieved programmatically and what level of evidence each source can support.
+
+**Decision:** provider integrations must distinguish request-level evidence from aggregate observations. Aggregate usage, spend totals, request counts, or balance changes may raise an alert or corroborate a time window, but they must never be converted into `usage_confirmed` or `not_billed_confirmed` evidence for one reservation.
+
+The existing reservation settlement/release endpoints remain request-level operations. No aggregate provider response is allowed to create a durable per-reservation usage receipt or release a dispatch-claimed hold.
+
+## 2. Audited capabilities
+
+| Provider | Officially documented source | Granularity found | Safe interpretation |
+|---|---|---|---|
+| OpenAI | Organization Usage API `GET /v1/organization/usage/completions` and organization Costs API. Authentication example uses an Admin API key. | Usage API returns time buckets (1 minute, 1 hour, 1 day), token totals and model-request counts. Optional grouping/filtering includes project, user, API key, model, batch and service tier. | Aggregate reconciliation signal only. It cannot identify the usage counters belonging to one reservation or prove one specific request was billed/not billed. |
+| Groq | Project dashboard pages for Usage, Metrics and Logs. The public API reference audited lists inference, batches, files, models and fine-tuning endpoints; a usage/log export API was not located in that published endpoint reference. | Project-scoped console metrics and request logs are documented. | Console inspection or an owner-supplied request-level record remains the supported recovery path in this implementation. Do not invent an API endpoint or scrape undocumented console internals. |
+| DeepSeek | Inference responses return an ID and usage; the Responses API is documented as stateless. `GET /user/balance` returns availability and balances by currency. | Per-response usage when the process receives the response; current account balance for the balance endpoint. | The audited public docs do not establish a historical per-request usage retrieval endpoint. A balance delta is aggregate/account-level, not request-level evidence. |
+
+### OpenAI detail
+
+The Completions Usage API supports bucket widths `1m`, `1h`, and `1d`; the documented response contains bucket start/end times, aggregate token dimensions, `num_model_requests`, and optional grouping identifiers. Pagination uses `has_more` and `next_page`. Even one-minute buckets remain aggregates: do not equate a bucket, key, model or request count with one specific local reservation.
+
+An automated reader, when separately authorized, must use a least-privilege read-only Admin credential, exact organization/project scope, bounded UTC windows, pagination through every page, and a durable record of query filters and retrieval time. A partial page set must be marked incomplete. Never place an Admin key in source control, a prompt, a GitHub issue, a client application, or a returned evidence object.
+
+### Groq detail
+
+The Projects documentation describes project-isolated usage, metrics and request logs in the Console. The public API reference reviewed here documents inference and related product APIs but does not describe an endpoint for querying Console request logs or historical usage. This is a documentation finding, not proof that no private, beta, or future endpoint exists. Re-audit official documentation before implementing a connector.
+
+### DeepSeek detail
+
+The Responses API documents a stateless request model and returns response ID plus usage in the response. The balance endpoint reports `is_available`, `total_balance`, `granted_balance`, and `topped_up_balance`. None of these balance values identifies the charge for one reservation. The adapter must continue persisting response usage and ID locally when it receives them; missing local receipts require request-level provider records or support confirmation, not inference from account balance.
+
+## 3. Evidence taxonomy required for future ingestion
+
+Every retrieved/loaded record must declare one of these evidence classes:
+
+- `request_level`: a source explicitly identifies one provider request and its usage or its not-billed disposition.
+- `aggregate_bucket`: provider usage/cost totals over a time bucket, optionally partitioned by project/key/model.
+- `account_balance`: current or historical account balance with no per-request identity.
+- `console_export_unverified`: owner-downloaded data whose provider source and scope are recorded but whose provenance has not been cryptographically verified.
+- `provider_support_case`: a provider support response that explicitly addresses the request or client correlation ID.
+
+Only validated `request_level` records may be considered for per-reservation settlement or release. A `provider_support_case` qualifies only when it explicitly identifies the affected request and confirms the corresponding disposition. Aggregate/balance/export observations remain separate and never enter the per-request evidence apply operation.
+
+## 4. Safe architecture for the next implementation stage
+
+1. Introduce a read-only provider-observation interface with explicit capabilities: `request_level_lookup`, `aggregate_usage`, `account_balance`, and `console_only`. Provider support must be `unknown` until verified from current official documentation.
+2. Keep provider transport, normalization, and evidence classification separate. A provider response must not be trusted merely because it arrived over HTTPS; verify the provider identity, response schema, account/project scope, requested time range, pagination completeness and source semantics.
+3. Persist aggregate observations in a separate append-only journal/table. Do not reuse `provider_spend_external_evidence`, since that table is intentionally tied to one reservation and can drive settlement/release.
+4. For aggregate observations, record provider, account/project (non-secret identifiers), model, UTC window, granularity, filters, request/token/cost totals, pagination-complete flag, fetched-at time, source endpoint/version and a content digest. Never store API keys, raw authorization headers, prompts, completions, or customer payloads.
+5. Make retrieval opt-in and read-only. Missing credentials, insufficient scope, unsupported endpoints, malformed data, partial pagination, stale observations, rate limits or provider errors must fail closed as `unavailable`/ `incomplete`; they must not create a synthetic zero-usage record.
+6. Use aggregates for drift detection and monthly/account reconciliation only. Keep the existing owner-attested request-level workflow for reservation recovery until a provider offers a documented request-level lookup or signed/exportable per-request record.
+
+## 5. Proposed stages
+
+| Stage | Deliverable | Gate |
+|---|---|---|
+| 17A | Capability audit and evidence taxonomy (this document) | Official source reviewed; no secret/account access |
+| 17B | Provider-neutral observation contracts and a separate aggregate-observation journal | Unit tests with synthetic records; no network client |
+| 17C | OpenAI aggregate Usage/Costs reader behind explicit opt-in, using read-only Admin credentials | Pagination, time-window, scope, redaction, partial-result and no-settlement tests |
+| 17D | Groq capability re-audit and DeepSeek capability re-audit | Implement only documented read-only sources |
+| 17E | Request-level evidence connector where a provider documents a suitable API/export | Independent correlation and authenticity validation; explicit owner authorization before credential use |
+
+## 6. Non-goals and safety boundary
+
+- No credential creation, key inspection, account login, project changes, provider calls, or billing changes.
+- No live data-sharing, customer data transfer, model inference, or deployment.
+- No automatic release of a dispatch-claimed reservation from aggregate evidence.
+- No assumption that request logs are immediately complete or that dashboard absence proves non-billing.
+- A SHA-256 digest provides consistency/tamper detection only; it is not provider authentication or a digital signature.
+
+## 7. Official documentation reviewed
+
+- OpenAI Completions Usage API: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
+- OpenAI API request IDs and Admin API authentication overview: https://developers.openai.com/api/reference/overview
+- OpenAI reviewing API usage and costs: https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs
+- Groq Projects (usage, metrics and request logs): https://console.groq.com/docs/projects
+- Groq public API reference: https://console.groq.com/docs/api-reference
+- DeepSeek Responses API: https://api-docs.deepseek.com/api/create-response/
+- DeepSeek Get User Balance: https://api-docs.deepseek.com/api/get-user-balance/

@@ -465,6 +465,10 @@ pytest -q tests/test_provider_spend_ledger.py -k provider_request_id
 
 These are committed regression definitions, not a test pass. The hosted Actions runner allocation was previously unavailable and no repository pytest execution is claimed here.
 
+## Provider usage retrieval capability audit
+
+Stage 17A records the documented provider interfaces and separates request-level settlement evidence from aggregate usage/balance observations: [Stage 17 provider usage retrieval capability audit](STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md).
+
 ## Owner reconciliation queue: local receipts, provider records and unresolved reservations
 
 The owner control plane now exposes one joined view at `GET /v1/owner/provider-spend/reconciliation-cases`. It joins each unresolved reservation with its local durable receipt (if present) and the newest owner-recorded external provider evidence. This prevents the operator from having to infer state by comparing separate lists.
