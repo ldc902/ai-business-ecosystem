@@ -18,6 +18,12 @@ def setup_owner(monkeypatch, tmp_path):
     ledger = ProviderSpendLedger(str(tmp_path / "owner-provider-spend.sqlite3"))
     monkeypatch.setattr(api, "provider_spend_ledger", ledger)
     monkeypatch.setattr(api, "provider_spend_admin", ProviderSpendAdmin(ledger))
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+    monkeypatch.setattr(
+        api,
+        "provider_usage_observation_journal",
+        ProviderUsageObservationJournal(str(tmp_path / "owner-provider-observations.sqlite3")),
+    )
     monkeypatch.setattr(
         api,
         "settings",
@@ -737,4 +743,135 @@ def test_owner_release_of_dispatch_claimed_reservation_requires_not_billed_evide
     assert released.json()["released"] is True
     assert released.json()["provider_evidence_id"] == recorded.json()["evidence"]["evidence_id"]
     assert admin.get_reservation(held.reservation_id)["status"] == "released"
+
+
+
+def aggregate_observation_payload(**overrides):
+    data = {
+        "observation_id": "openai-owner-aggregate-observation-001",
+        "provider": "openai",
+        "source": "official_api",
+        "source_reference": "openai-owner-usage-query-001",
+        "source_endpoint": "/v1/organization/usage/completions",
+        "scope": "project",
+        "scope_reference": "proj_example_001",
+        "granularity": "minute",
+        "window_start": (NOW - timedelta(minutes=1)).isoformat(),
+        "window_end": NOW.isoformat(),
+        "observed_at": (NOW + timedelta(seconds=2)).isoformat(),
+        "pages_retrieved": 1,
+        "retrieval_complete": True,
+        "group_by": ["project_id", "api_key_id", "model"],
+        "model": "gpt-test-model",
+        "request_count": 4,
+        "input_tokens": 100,
+        "output_tokens": 50,
+        "cached_input_tokens": 20,
+        "cache_write_input_tokens": 10,
+        "cost_microunits": 1250,
+        "currency": "USD",
+    }
+    data.update(overrides)
+    return data
+
+
+def test_owner_aggregate_observation_api_records_separate_non_settlement_data(monkeypatch, tmp_path):
+    ledger = setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        created = client.post(
+            "/v1/owner/provider-spend/aggregate-observations",
+            json=aggregate_observation_payload(),
+            headers=headers(),
+        )
+        listed = client.get(
+            "/v1/owner/provider-spend/aggregate-observations?provider=openai",
+            headers=headers(),
+        )
+
+    assert created.status_code == 200
+    body = created.json()
+    assert body["provider_call_made"] is False
+    assert body["settlement_eligible"] is False
+    assert body["observation"]["integrity_status"] == "valid"
+    assert body["observation"]["observation"]["request_count"] == 4
+    assert listed.status_code == 200
+    assert listed.json()["count"] == 1
+    assert listed.json()["settlement_eligible"] is False
+
+    with ledger._connect() as connection:
+        reservations = connection.execute(
+            "SELECT COUNT(*) AS n FROM provider_spend_reservations"
+        ).fetchone()["n"]
+        receipts = connection.execute(
+            "SELECT COUNT(*) AS n FROM provider_spend_usage_receipts"
+        ).fetchone()["n"]
+    assert reservations == 0
+    assert receipts == 0
+
+
+def test_owner_aggregate_observation_api_rejects_normal_app_key(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        response = client.get(
+            "/v1/owner/provider-spend/aggregate-observations",
+            headers={"Authorization": "Bearer ordinary-app-secret"},
+        )
+    assert response.status_code == 401
+
+
+def test_owner_aggregate_observation_api_rejects_unsupported_deepseek_usage_api(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    payload = aggregate_observation_payload(
+        observation_id="deepseek-owner-aggregate-observation-001",
+        provider="deepseek",
+        source="official_api",
+        source_reference="deepseek-owner-usage-query-001",
+        source_endpoint="/v1/user/balance",
+        scope="account",
+        scope_reference="deepseek-account-scope-001",
+    )
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/aggregate-observations",
+            json=payload,
+            headers=headers(),
+        )
+    assert response.status_code == 422
+
+
+def test_owner_aggregate_observation_api_preserves_partial_pagination(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    payload = aggregate_observation_payload(
+        observation_id="openai-owner-aggregate-partial-001",
+        request_count=None,
+        input_tokens=None,
+        output_tokens=None,
+        cached_input_tokens=None,
+        cache_write_input_tokens=None,
+        cost_microunits=0,
+        pages_retrieved=1,
+        retrieval_complete=False,
+    )
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/aggregate-observations",
+            json=payload,
+            headers=headers(),
+        )
+    assert response.status_code == 200
+    observation = response.json()["observation"]
+    assert observation["retrieval_complete"] is False
+    assert observation["settlement_eligible"] is False
+
+
+def test_owner_aggregate_observation_api_rejects_reservation_linkage_fields(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    payload = aggregate_observation_payload(reservation_id="reservation-001")
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/aggregate-observations",
+            json=payload,
+            headers=headers(),
+        )
+    assert response.status_code == 422
 

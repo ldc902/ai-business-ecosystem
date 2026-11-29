@@ -33,6 +33,14 @@ from .privacy import (
 )
 from .providers import LLMGateway
 from .llm.contracts import TokenUsage
+from .llm.provider_observations import (
+    ProviderObservationGranularity,
+    ProviderObservationScope,
+    ProviderObservationSource,
+    ProviderUsageAggregateObservation,
+    ProviderUsageObservationConflict,
+    ProviderUsageObservationJournal,
+)
 from .llm.spend_ledger import (
     ProviderSpendAdmin,
     ProviderSpendError,
@@ -68,6 +76,9 @@ claim_review_ledger = ClaimReviewLedger(settings.database_path)
 provider_spend_ledger = ProviderSpendLedger(settings.database_path)
 provider_spend_admin = ProviderSpendAdmin(provider_spend_ledger)
 provider_spend_executor = ProviderSpendExecutor(provider_spend_ledger)
+# Aggregate provider observations are stored separately from per-reservation evidence.
+# This journal has no settlement, release, or provider-network capability.
+provider_usage_observation_journal = ProviderUsageObservationJournal(settings.database_path)
 business_review_sharing_ledger = BusinessReviewSharingLedger(settings.database_path)
 business_review_sharing_admin = BusinessReviewSharingAdmin(business_review_sharing_ledger)
 business_review_sharing_executor = BusinessReviewSharingExecutor(business_review_sharing_ledger)
@@ -455,6 +466,69 @@ class OwnerProviderUsageEvidenceApplyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     evidence_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+class OwnerProviderAggregateObservationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    observation_id: str = Field(
+        min_length=8,
+        max_length=256,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$",
+    )
+    provider: Literal["openai", "groq", "deepseek"]
+    source: Literal["official_api", "official_console_export"]
+    source_reference: str = Field(
+        min_length=8,
+        max_length=256,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$",
+    )
+    source_endpoint: str = Field(
+        min_length=2,
+        max_length=256,
+        pattern=r"^/[A-Za-z0-9/_-]{1,255}$",
+    )
+    scope: Literal["organization", "project", "api_key", "account"]
+    scope_reference: str = Field(
+        min_length=8,
+        max_length=256,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$",
+    )
+    granularity: Literal["minute", "hour", "day", "custom"]
+    window_start: datetime
+    window_end: datetime
+    observed_at: datetime
+    pages_retrieved: int = Field(ge=1, strict=True)
+    retrieval_complete: bool = Field(strict=True)
+    group_by: list[
+        Literal["project_id", "user_id", "api_key_id", "model", "batch", "service_tier", "api_source"]
+    ] = Field(default_factory=list, max_length=7)
+    model: str | None = Field(
+        default=None,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$",
+    )
+    request_count: int | None = Field(default=None, ge=0, strict=True)
+    input_tokens: int | None = Field(default=None, ge=0, strict=True)
+    output_tokens: int | None = Field(default=None, ge=0, strict=True)
+    cached_input_tokens: int | None = Field(default=None, ge=0, strict=True)
+    cache_write_input_tokens: int | None = Field(default=None, ge=0, strict=True)
+    cost_microunits: int | None = Field(default=None, ge=0, strict=True)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+
+    @field_validator("window_start", "window_end", "observed_at")
+    @classmethod
+    def require_timezone_aware_observation_times(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Aggregate observation timestamps must include a timezone offset.")
+        return value
+
+    @field_validator("group_by")
+    @classmethod
+    def require_unique_group_dimensions(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("group_by must not contain duplicate dimensions.")
+        return value
 
 
 class OwnerProviderUsageReceiptReconcileRequest(BaseModel):
@@ -1541,6 +1615,68 @@ async def reconcile_owner_provider_usage_evidence(
         "provider_client_request_id": reservation.get("provider_client_request_id"),
         "provider_call_made": False,
         "note": "Usage was imported from owner-recorded provider evidence; no provider call or data-sharing grant was used.",
+    }
+
+
+@app.post(
+    "/v1/owner/provider-spend/aggregate-observations",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def record_owner_provider_aggregate_observation(
+    request: OwnerProviderAggregateObservationRequest,
+) -> dict[str, Any]:
+    """Record aggregate provider monitoring data without touching request accounting."""
+    payload = request.model_dump()
+    try:
+        payload["source"] = ProviderObservationSource(payload["source"])
+        payload["scope"] = ProviderObservationScope(payload["scope"])
+        payload["granularity"] = ProviderObservationGranularity(payload["granularity"])
+        payload["group_by"] = tuple(payload["group_by"])
+        observation = ProviderUsageAggregateObservation(**payload)
+        saved = provider_usage_observation_journal.record(
+            observation,
+            recorded_by=settings.owner_approver_id,
+        )
+    except ProviderUsageObservationConflict as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Aggregate observation ID already exists with different or invalid content.",
+        ) from exc
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Aggregate provider observation failed validation.",
+        ) from exc
+    return {
+        "observation": saved,
+        "provider_call_made": False,
+        "settlement_eligible": False,
+        "note": (
+            "This is an aggregate monitoring observation only. It cannot settle or release "
+            "any provider reservation and is not a provider-authenticated signature."
+        ),
+    }
+
+
+@app.get(
+    "/v1/owner/provider-spend/aggregate-observations",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_provider_aggregate_observations(
+    provider: Literal["openai", "groq", "deepseek"] | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=1000),
+) -> dict[str, Any]:
+    """Inspect aggregate provider observations; no provider call is made."""
+    observations = provider_usage_observation_journal.list(
+        provider=provider,
+        limit=limit,
+    )
+    return {
+        "count": len(observations),
+        "observations": observations,
+        "provider_call_made": False,
+        "settlement_eligible": False,
+        "note": "Aggregate observations are kept separate from request-level provider evidence.",
     }
 
 

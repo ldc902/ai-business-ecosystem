@@ -96,3 +96,10 @@ Synthetic regression definitions are in `tests/test_provider_observations.py`. T
 Added `ProviderUsageObservationJournal` and a separate `provider_usage_aggregate_observations` SQLite table. The journal stores canonical aggregate payloads, the non-secret observation scope, retrieval completeness, owner/recorded-at metadata, and content/record digests. Ordinary SQL update/delete operations are blocked by triggers; owner reads revalidate the payload, indexed columns and digest before returning it. Identical IDs/content replay idempotently; a changed payload under an existing ID is rejected. It is intentionally not linked to reservations, receipts or per-request evidence. Incomplete pagination remains explicitly incomplete and cannot be interpreted as zero usage. The source capability registry also blocks use of an undocumented aggregate Usage API for DeepSeek.
 
 Eight synthetic SQLite/contract regression definitions cover persistence across reopen, idempotency, conflicting IDs, ordinary immutability, digest tampering, incomplete results, actor/filter validation, and provider capability enforcement. They are committed but not executed by pytest.
+
+
+## 17B3 — owner-only aggregate observation API
+
+Added owner-admin-only `POST /v1/owner/provider-spend/aggregate-observations` and `GET /v1/owner/provider-spend/aggregate-observations`. The POST endpoint validates the provider capability and writes only to the aggregate observation journal; the GET endpoint reads only from that journal. Both responses explicitly set `provider_call_made=false` and `settlement_eligible=false`. Extra reservation/request linkage fields are rejected, and the API does not invoke provider clients or expose a settlement/release action.
+
+Five API regression definitions cover owner-key authentication, separate storage (zero spend reservations/receipts created), unsupported DeepSeek aggregate usage, incomplete pagination, and rejection of reservation linkage. These definitions are committed but have not been run.
