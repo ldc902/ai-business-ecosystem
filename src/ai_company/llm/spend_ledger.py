@@ -1,4 +1,5 @@
 from __future__ import annotations
+import hashlib
 import json
 import re
 import sqlite3
@@ -168,6 +169,47 @@ def _usage_payload(usage: TokenUsage) -> str:
         separators=(",", ":"),
     )
 
+
+_RECEIPT_PRICING_FIELDS = (
+    "pricing_period",
+    "pricing_dispatched_at",
+    "pricing_input_micro_usd_per_million",
+    "pricing_cached_input_micro_usd_per_million",
+    "pricing_cache_write_micro_usd_per_million",
+    "pricing_cache_write_30m_micro_usd_per_million",
+    "pricing_cache_write_12h_micro_usd_per_million",
+    "pricing_output_micro_usd_per_million",
+)
+
+
+def _pricing_snapshot_payload(row: sqlite3.Row) -> str:
+    snapshot = {"rate_card_id": row["rate_card_id"]}
+    snapshot.update({name: row[name] for name in _RECEIPT_PRICING_FIELDS})
+    return json.dumps(snapshot, sort_keys=True, separators=(",", ":"))
+
+
+def _usage_receipt_digest(
+    reservation_id: str,
+    provider: str,
+    model: str,
+    idempotency_key: str,
+    usage_json: str,
+    pricing_snapshot_json: str,
+) -> str:
+    payload = json.dumps(
+        {
+            "reservation_id": reservation_id,
+            "provider": provider,
+            "model": model,
+            "idempotency_key": idempotency_key,
+            "usage_json": usage_json,
+            "pricing_snapshot_json": pricing_snapshot_json,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
 class ProviderSpendLedger:
     """SQLite ledger for immutable provider rate cards and atomic USD reservations.
 
@@ -251,6 +293,19 @@ class ProviderSpendLedger:
                     released_at TEXT,
                     release_evidence_ref TEXT
                 );
+                CREATE TABLE IF NOT EXISTS provider_spend_usage_receipts (
+                    reservation_id TEXT PRIMARY KEY
+                        REFERENCES provider_spend_reservations(reservation_id) ON DELETE RESTRICT,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    usage_json TEXT NOT NULL,
+                    pricing_snapshot_json TEXT NOT NULL,
+                    receipt_sha256 TEXT NOT NULL CHECK(length(receipt_sha256) = 64),
+                    recorded_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS provider_spend_receipt_recorded_idx
+                    ON provider_spend_usage_receipts(recorded_at);
                 CREATE INDEX IF NOT EXISTS provider_spend_usage_idx
                     ON provider_spend_reservations(status, period_day, period_month, provider, task_id);
                 CREATE TABLE IF NOT EXISTS provider_spend_events (
@@ -1138,8 +1193,125 @@ class ProviderSpendLedger:
         finally:
             connection.close()
 
-    def _settle(self, reservation: SpendReservation, usage: TokenUsage,
-                *, now: datetime | None=None) -> None:
+    def _record_usage_receipt(
+        self,
+        reservation: SpendReservation,
+        usage: TokenUsage,
+        *,
+        now: datetime | None = None,
+    ) -> bool:
+        """Durably record normalized usage and its immutable pricing snapshot before settlement."""
+        if not isinstance(reservation, SpendReservation):
+            raise ValueError("reservation must be a SpendReservation.")
+        if not isinstance(usage, TokenUsage):
+            raise ValueError("usage must be a validated TokenUsage object.")
+        timestamp = _iso(_now(now))
+        usage_json = _usage_payload(usage)
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
+                (reservation.reservation_id,),
+            ).fetchone()
+            if row is None:
+                raise SpendReservationNotFound("Spend reservation was not found.")
+            identity = (
+                row["provider"], row["model"], row["task_id"], row["idempotency_key"],
+                row["reserved_cost_micro_usd"],
+            )
+            expected = (
+                reservation.provider, reservation.model, reservation.task_id,
+                reservation.idempotency_key, reservation.max_cost_micro_usd,
+            )
+            if identity != expected:
+                raise SpendReservationConflict("Reservation identity does not match the ledger.")
+            if row["status"] == "released":
+                raise SpendReservationStateError("A released reservation cannot receive a usage receipt.")
+            if row["status"] in {"committed", "overage"} and row["usage_json"] != usage_json:
+                raise SpendReservationConflict("A settled reservation cannot accept different usage.")
+            if row["provider"] == "deepseek" and row["pricing_dispatched_at"] is None:
+                raise RateCardUnavailable(
+                    "DeepSeek usage receipt requires a dispatch-time pricing snapshot."
+                )
+
+            pricing_snapshot_json = _pricing_snapshot_payload(row)
+            digest = _usage_receipt_digest(
+                row["reservation_id"], row["provider"], row["model"],
+                row["idempotency_key"], usage_json, pricing_snapshot_json,
+            )
+            existing = connection.execute(
+                "SELECT * FROM provider_spend_usage_receipts WHERE reservation_id=?",
+                (reservation.reservation_id,),
+            ).fetchone()
+            if existing is not None:
+                if (
+                    existing["provider"] != row["provider"]
+                    or existing["model"] != row["model"]
+                    or existing["idempotency_key"] != row["idempotency_key"]
+                    or existing["usage_json"] != usage_json
+                    or existing["pricing_snapshot_json"] != pricing_snapshot_json
+                    or existing["receipt_sha256"] != digest
+                ):
+                    raise SpendReservationConflict(
+                        "A different usage receipt is already recorded for this reservation."
+                    )
+                connection.commit()
+                return False
+
+            connection.execute(
+                """INSERT INTO provider_spend_usage_receipts(
+                    reservation_id,provider,model,idempotency_key,usage_json,
+                    pricing_snapshot_json,receipt_sha256,recorded_at
+                ) VALUES(?,?,?,?,?,?,?,?)""",
+                (
+                    row["reservation_id"], row["provider"], row["model"],
+                    row["idempotency_key"], usage_json, pricing_snapshot_json,
+                    digest, timestamp,
+                ),
+            )
+            self._event(
+                connection,
+                reservation.reservation_id,
+                "usage_receipt_recorded",
+                "provider_executor",
+                {
+                    "receipt_sha256": digest,
+                    "usage_sha256": hashlib.sha256(usage_json.encode("utf-8")).hexdigest(),
+                    "pricing_period": row["pricing_period"],
+                },
+                timestamp,
+            )
+            connection.commit()
+            return True
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def _settle(
+        self,
+        reservation: SpendReservation,
+        usage: TokenUsage,
+        *,
+        now: datetime | None = None,
+    ) -> None:
+        # This first commit is deliberately separate from settlement. If the process
+        # dies after the receipt commit, the trusted owner control plane can reconcile
+        # the exact normalized usage without dispatching the provider again.
+        self._record_usage_receipt(reservation, usage, now=now)
+        self._settle_recorded_usage(reservation, usage)
+
+    def _settle_recorded_usage(
+        self,
+        reservation: SpendReservation,
+        usage: TokenUsage,
+        *,
+        settled_by: str = "provider_executor",
+        now: datetime | None = None,
+    ) -> None:
         if not isinstance(usage, TokenUsage):
             raise ValueError('usage must be a validated TokenUsage object.')
         timestamp, usage_json = _iso(_now(now)), _usage_payload(usage)
@@ -1156,6 +1328,30 @@ class ProviderSpendLedger:
                 row['reserved_cost_micro_usd']) != (reservation.provider,reservation.model,
                 reservation.task_id,reservation.idempotency_key,reservation.max_cost_micro_usd):
                 raise SpendReservationConflict('Reservation identity does not match the ledger.')
+            receipt = connection.execute(
+                "SELECT * FROM provider_spend_usage_receipts WHERE reservation_id=?",
+                (reservation.reservation_id,),
+            ).fetchone()
+            if receipt is None:
+                raise SpendReservationStateError(
+                    "Settlement requires a previously committed durable usage receipt."
+                )
+            expected_snapshot = _pricing_snapshot_payload(row)
+            expected_digest = _usage_receipt_digest(
+                row["reservation_id"], row["provider"], row["model"],
+                row["idempotency_key"], usage_json, expected_snapshot,
+            )
+            if (
+                receipt["provider"] != row["provider"]
+                or receipt["model"] != row["model"]
+                or receipt["idempotency_key"] != row["idempotency_key"]
+                or receipt["usage_json"] != usage_json
+                or receipt["pricing_snapshot_json"] != expected_snapshot
+                or receipt["receipt_sha256"] != expected_digest
+            ):
+                raise SpendReservationConflict(
+                    "The durable usage receipt does not match reservation identity, usage, or pricing."
+                )
             if row['status'] in {'committed','overage'}:
                 if row['usage_json'] == usage_json:
                     overage = row['status'] == 'overage'
@@ -1209,7 +1405,7 @@ class ProviderSpendLedger:
                 actual_cost_micro_usd=?,usage_json=?,settled_at=?
                 WHERE reservation_id=? AND status='reserved'""",
                 (status,actual,usage_json,timestamp,reservation.reservation_id))
-            self._event(connection,reservation.reservation_id,'reservation_settled','provider_executor',{
+            self._event(connection,reservation.reservation_id,'reservation_settled',_safe_actor(settled_by),{
                 'status':status,'actual_cost_micro_usd':actual,
                 'reserved_cost_micro_usd':row['reserved_cost_micro_usd'],
                 'usage':json.loads(usage_json)},timestamp)
@@ -1222,6 +1418,97 @@ class ProviderSpendLedger:
             connection.close()
         if overage:
             raise ProviderBudgetExceeded('Reported usage exceeded its reserved maximum.')
+
+    def _admin_reconcile_usage_receipt(
+        self,
+        reservation_id: str,
+        *,
+        reconciled_by: str,
+    ) -> dict[str, Any]:
+        """Settle a persisted receipt without provider I/O or another consent grant."""
+        actor = _safe_actor(reconciled_by)
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            if row is None:
+                raise SpendReservationNotFound("Spend reservation was not found.")
+            receipt = connection.execute(
+                "SELECT * FROM provider_spend_usage_receipts WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+        if receipt is None:
+            raise SpendReservationStateError(
+                "No durable usage receipt exists; the reservation remains unresolved."
+            )
+        if (
+            receipt["provider"] != row["provider"]
+            or receipt["model"] != row["model"]
+            or receipt["idempotency_key"] != row["idempotency_key"]
+            or receipt["pricing_snapshot_json"] != _pricing_snapshot_payload(row)
+            or receipt["receipt_sha256"] != _usage_receipt_digest(
+                row["reservation_id"], row["provider"], row["model"],
+                row["idempotency_key"], receipt["usage_json"],
+                receipt["pricing_snapshot_json"],
+            )
+        ):
+            raise SpendReservationConflict("The stored usage receipt failed integrity validation.")
+        try:
+            usage_data = json.loads(receipt["usage_json"])
+            if not isinstance(usage_data, dict) or set(usage_data) != set(TokenUsage.__dataclass_fields__):
+                raise ValueError("Unexpected usage fields.")
+            usage = TokenUsage(**usage_data)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            raise SpendReservationStateError("The stored usage receipt is malformed.") from None
+        reservation = SpendReservation(
+            reservation_id=row["reservation_id"],
+            provider=row["provider"],
+            model=row["model"],
+            task_id=row["task_id"],
+            idempotency_key=row["idempotency_key"],
+            max_cost_micro_usd=row["reserved_cost_micro_usd"],
+        )
+        self._settle_recorded_usage(reservation, usage, settled_by=actor)
+        result = self._admin_get_reservation(reservation_id)
+        if result is None:
+            raise SpendReservationNotFound("Spend reservation was not found after reconciliation.")
+        return result
+
+    def _admin_get_usage_receipt(self, reservation_id: str) -> dict[str, Any] | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM provider_spend_usage_receipts WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        result = dict(row)
+        result["usage"] = json.loads(result.pop("usage_json"))
+        result["pricing_snapshot"] = json.loads(result.pop("pricing_snapshot_json"))
+        return result
+
+    def _admin_pending_usage_receipts(self, limit: int = 100) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000.")
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """SELECT r.reservation_id,r.provider,r.model,r.idempotency_key,
+                    r.status,u.receipt_sha256,u.recorded_at,u.usage_json,u.pricing_snapshot_json
+                FROM provider_spend_usage_receipts u
+                JOIN provider_spend_reservations r USING(reservation_id)
+                WHERE r.status='reserved'
+                ORDER BY u.recorded_at
+                LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        results = []
+        for row in rows:
+            item = dict(row)
+            item["usage"] = json.loads(item.pop("usage_json"))
+            item["pricing_snapshot"] = json.loads(item.pop("pricing_snapshot_json"))
+            results.append(item)
+        return results
 
     @staticmethod
     def _scope_where(scope_type: str, scope_key: str) -> tuple[str, list[Any]]:
@@ -1414,6 +1701,16 @@ class ProviderSpendAdmin:
         return self._ledger._admin_limits()
     def usage_summary(self) -> dict[str,int]:
         return self._ledger._admin_usage_summary()
+    def get_usage_receipt(self, reservation_id: str) -> dict[str, Any] | None:
+        return self._ledger._admin_get_usage_receipt(reservation_id)
+    def list_pending_usage_receipts(self, limit: int = 100) -> list[dict[str, Any]]:
+        return self._ledger._admin_pending_usage_receipts(limit)
+    def reconcile_usage_receipt(
+        self, reservation_id: str, *, reconciled_by: str
+    ) -> dict[str, Any]:
+        return self._ledger._admin_reconcile_usage_receipt(
+            reservation_id, reconciled_by=reconciled_by
+        )
 
 class ProviderSpendExecutor:
     """Narrow agent/worker capability: reserve and settle only; never administer policy."""
