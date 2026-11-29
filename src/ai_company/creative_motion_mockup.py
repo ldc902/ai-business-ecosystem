@@ -48,6 +48,11 @@ def _validate_pack_brief(brief: dict[str, Any]) -> dict[str, Any]:
                 f"Creative pack field '{key}' must be non-empty single-line text "
                 f"of at most {MAX_PACK_TEXT_CHARS} characters."
             )
+        if any(not 0x20 <= ord(character) <= 0x7E for character in value):
+            raise MotionMockupError(
+                f"Creative pack field '{key}' contains characters unsupported by the built-in "
+                "preview font; use printable basic ASCII text for this renderer."
+            )
 
     facts = brief.get("product_facts")
     if (
@@ -65,6 +70,13 @@ def _validate_pack_brief(brief: dict[str, Any]) -> dict[str, Any]:
             "Creative pack 'product_facts' must be a list of 1-12 non-empty single-line strings "
             f"of at most {MAX_PACK_TEXT_CHARS} characters each."
         )
+
+    for index, fact in enumerate(facts, start=1):
+        if any(not 0x20 <= ord(character) <= 0x7E for character in fact):
+            raise MotionMockupError(
+                f"Creative pack product fact {index} contains characters unsupported by the built-in "
+                "preview font; use printable basic ASCII text for this renderer."
+            )
 
     duration = brief.get("duration_seconds", 15)
     if isinstance(duration, bool) or not isinstance(duration, int) or not 10 <= duration <= 20:
