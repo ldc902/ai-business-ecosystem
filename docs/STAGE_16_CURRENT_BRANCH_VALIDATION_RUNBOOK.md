@@ -330,3 +330,28 @@ pytest -q tests/test_provider_spend_ledger.py -k 'revoked_deepseek_rate_card or 
 ```
 
 The receipt's immutable `rate_card_id` resolves to the rate card's immutable model/version, official price source and owner-review fields. A receipt digest remains a consistency checksum, not a keyed signature; unrestricted SQLite file or DDL access can bypass triggers, so the database and backups remain trusted assets. These new regression definitions have not been executed by a runner.
+
+## Durable receipt preservation during the zero-cache-write schema migration
+
+A migration audit found that rebuilding `provider_spend_reservations` alone can leave `provider_spend_usage_receipts` pointing at the renamed `provider_spend_reservations_legacy` table. SQLite rewrites a child foreign-key target when the parent is renamed, even while foreign-key enforcement is temporarily disabled. Dropping the legacy parent then leaves a dangling FK; the final `PRAGMA foreign_key_check` correctly rejects startup.
+
+The migration now rebuilds the complete relationship in one `BEGIN IMMEDIATE` transaction with foreign-key enforcement disabled only for the table rebuild:
+1. Capture the existing columns so newer fields are preserved when they exist.
+2. Drop the old receipt index and rename the receipt child first.
+3. Rename the reservation parent and rate-card parent.
+4. Create the current rate-card schema, preserving DeepSeek off-peak rate columns where present.
+5. Create the current reservation schema, preserving dispatch-price snapshots and project attribution where present.
+6. Create a new receipt table whose foreign key targets the new reservation table; copy all receipt rows unchanged.
+7. Drop the legacy child before the legacy reservation and rate-card parents.
+8. Recreate indexes and immutable receipt triggers. The normal initialization path reinstalls rate-card immutability triggers.
+9. Re-enable foreign keys and require an empty `PRAGMA foreign_key_check`.
+
+The focused regression `test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_keys` creates an actual reservation and durable receipt, simulates the older positive-only cache-write CHECK in the SQLite schema, restarts the ledger, and verifies the receipt digest/snapshot remains valid, the FK targets the new reservation table, the indexes/triggers exist, and owner reconciliation can settle the preserved receipt without provider I/O.
+
+Run it with:
+
+```bash
+pytest -q tests/test_provider_spend_ledger.py -k cache_write_schema_migration_preserves_receipts
+```
+
+This is a new regression definition and has not yet been executed by the repository CI or a local test runner. The separate SQLite DDL reproduction used during the audit verified the renamed-child FK behavior and the repaired table-rebuild sequence, but is not a substitute for pytest.
