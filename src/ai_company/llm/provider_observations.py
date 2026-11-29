@@ -778,7 +778,8 @@ class ProviderObservationCollectionAssessment:
             raise ValueError("observation_ids must be an immutable tuple.")
         if not 1 <= len(self.observation_ids) <= _MAX_PROVIDER_OBSERVATIONS_PER_COLLECTION:
             raise ValueError(
-                f"observation_ids must contain 1-{_MAX_PROVIDER_OBSERVATIONS_PER_COLLECTION} unique IDs."
+                f"observation_ids must contain 1-{_MAX_PROVIDER_OBSERVATIONS_PER_COLLECTION} "
+                "unique IDs."
             )
         if any(
             not isinstance(item, str) or not _SAFE_REFERENCE.fullmatch(item)
@@ -817,7 +818,8 @@ class ProviderObservationCollectionAssessment:
             or set(actual_pairs) != expected_pairs
         ):
             raise ValueError(
-                "pair_assessments must contain exactly one assessment for every distinct observation pair."
+                "pair_assessments must contain exactly one assessment for every "
+                "distinct observation pair."
             )
         if any(item.automatic_resolution_permitted for item in self.pair_assessments):
             raise ValueError("Collection assessments cannot permit automatic resolution.")
@@ -840,7 +842,8 @@ class ProviderObservationCollectionAssessment:
                 )
             ):
                 raise ValueError(
-                    "coverage_gaps must be ordered, non-overlapping, non-adjacent, and inside the target window."
+                    "coverage_gaps must be ordered, non-overlapping, non-adjacent, "
+                    "and inside the target window."
                 )
             previous_gap_end = gap.window_end
 
@@ -977,7 +980,8 @@ def _require_complete_collection_grouping(
         or any(value is None for value in dimension_values.values())
     ):
         raise ValueError(
-            "collection analysis requires every declared grouping dimension to have a non-null returned value."
+            "collection analysis requires every declared grouping dimension to "
+            "have a non-null returned value."
         )
 
 
