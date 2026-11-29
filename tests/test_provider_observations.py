@@ -21,6 +21,10 @@ from ai_company.llm.provider_observations import (
 NOW = datetime(2026, 11, 29, 1, 0, tzinfo=timezone.utc)
 
 
+DAY_START = datetime(2026, 11, 29, 0, 0, tzinfo=timezone.utc)
+DAY_END = DAY_START + timedelta(days=1)
+
+
 def observation(**overrides):
     values = {
         "observation_id": "openai-aggregate-observation-001",
@@ -149,6 +153,9 @@ def test_aggregate_observation_requires_a_metric_and_currency_pair():
             cached_input_tokens=None,
             cache_write_input_tokens=None,
             source_endpoint="/v1/organization/costs",
+            window_start=DAY_START,
+            window_end=DAY_END,
+            granularity=ProviderObservationGranularity.DAY,
             group_by=("project_id", "api_key_id", "line_item"),
             model=None,
             cost_microunits=250,
@@ -181,6 +188,9 @@ def test_aggregate_observation_requires_endpoint_matching_metric_kind():
 
     cost_only = observation(
         source_endpoint="/v1/organization/costs",
+        window_start=DAY_START,
+        window_end=DAY_END,
+        granularity=ProviderObservationGranularity.DAY,
         group_by=("project_id", "api_key_id", "line_item"),
         model=None,
         request_count=None,
@@ -319,6 +329,9 @@ def cost_observation(**overrides):
         "cached_input_tokens": None,
         "cache_write_input_tokens": None,
         "source_endpoint": "/v1/organization/costs",
+        "window_start": DAY_START,
+        "window_end": DAY_END,
+        "granularity": ProviderObservationGranularity.DAY,
         "group_by": ("project_id", "api_key_id", "line_item"),
         "group_dimensions": (
             ("project_id", "proj_example_001"),
@@ -331,6 +344,30 @@ def cost_observation(**overrides):
     }
     values.update(overrides)
     return observation(**values)
+
+
+def test_official_openai_aggregate_windows_match_declared_utc_bucket_width():
+    with pytest.raises(ValueError, match="must align to complete UTC buckets"):
+        observation(
+            window_start=NOW - timedelta(minutes=1) + timedelta(seconds=5),
+        )
+
+    with pytest.raises(ValueError, match="must align to complete UTC buckets"):
+        observation(
+            window_end=NOW + timedelta(seconds=1),
+            observed_at=NOW + timedelta(seconds=2),
+        )
+
+    with pytest.raises(ValueError, match="requires minute, hour, or day granularity"):
+        observation(granularity=ProviderObservationGranularity.CUSTOM)
+
+    with pytest.raises(ValueError, match="requires daily granularity"):
+        cost_observation(granularity=ProviderObservationGranularity.HOUR)
+
+    valid_daily_cost = cost_observation()
+    assert valid_daily_cost.window_start == DAY_START
+    assert valid_daily_cost.window_end == DAY_END
+    assert valid_daily_cost.granularity == ProviderObservationGranularity.DAY
 
 
 def test_provider_observations_compare_across_sources_only_for_the_same_cell():
@@ -395,6 +432,8 @@ def test_provider_observation_scope_and_granularity_mismatch_block_comparison():
     different_granularity = comparable_usage_observation(
         observation_id="openai-observation-granularity-001",
         granularity=ProviderObservationGranularity.HOUR,
+        window_start=NOW - timedelta(hours=1),
+        window_end=NOW,
     )
 
     assert ProviderObservationComparisonReason.SCOPE_MISMATCH in (
@@ -623,6 +662,9 @@ def test_incomplete_aggregate_pages_are_preserved_as_incomplete_not_zero_usage(t
         cached_input_tokens=None,
         cache_write_input_tokens=None,
         source_endpoint="/v1/organization/costs",
+        window_start=DAY_START,
+        window_end=DAY_END,
+        granularity=ProviderObservationGranularity.DAY,
         group_by=("project_id", "api_key_id", "line_item"),
         model=None,
         cost_microunits=0,
