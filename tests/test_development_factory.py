@@ -185,6 +185,11 @@ def test_missing_exact_data_share_grant_cancels_spend_hold_before_openai_client_
         ("global", "global", "monthly"),
         ("provider", "openai", "daily"),
         ("provider", "openai", "monthly"),
+        ("model", "openai|test-only-model", "daily"),
+        ("model", "openai|test-only-model", "monthly"),
+        ("project", settings.provider_spend_project_id, "per_call"),
+        ("project", settings.provider_spend_project_id, "daily"),
+        ("project", settings.provider_spend_project_id, "monthly"),
         ("task", logical_id, "per_task"),
     ):
         admin.set_limit(
