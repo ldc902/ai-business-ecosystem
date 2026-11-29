@@ -541,6 +541,7 @@ class ProviderSpendLedger:
                 return
             connection.execute("DROP INDEX IF EXISTS provider_rate_lookup_idx")
             connection.execute("DROP INDEX IF EXISTS provider_spend_usage_idx")
+            connection.execute("DROP INDEX IF EXISTS provider_spend_project_usage_idx")
             connection.execute(
                 "ALTER TABLE provider_spend_reservations RENAME TO provider_spend_reservations_legacy"
             )
