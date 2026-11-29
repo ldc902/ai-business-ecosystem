@@ -451,7 +451,7 @@ def test_openai_responses_pins_default_service_tier_and_rejects_mismatch():
     assert fake.responses.calls[0]["service_tier"] == "default"
 
 
-@pytest.mark.parametrize("actual_tier", ["priority", "flex", "scale", "auto", None])
+@pytest.mark.parametrize("actual_tier", ["priority", "flex", "scale", "auto", "ultrafast", None])
 def test_openai_responses_rejects_non_default_or_missing_service_tier(actual_tier):
     fake = FakeClient(response(service_tier=actual_tier))
     provider = OpenAIResponsesProvider(config(), client=fake)
