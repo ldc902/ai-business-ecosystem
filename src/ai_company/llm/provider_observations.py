@@ -554,6 +554,151 @@ def assess_provider_observation_comparability(
     )
 
 
+class ProviderObservationWindowRelation(str, Enum):
+    """Relationship between two UTC half-open intervals [start, end)."""
+
+    EXACT = "exact"
+    PARTIAL_OVERLAP = "partial_overlap"
+    DISJOINT = "disjoint"
+
+
+class ProviderObservationOverlapKind(str, Enum):
+    """Conservative pairwise classification; never a deduplication command."""
+
+    DIFFERENT_CELL = "different_cell"
+    INCOMPLETE_RETRIEVAL = "incomplete_retrieval"
+    DISJOINT = "disjoint"
+    EXACT_DUPLICATE_CANDIDATE = "exact_duplicate_candidate"
+    SAME_WINDOW_CONFLICT = "same_window_conflict"
+    PARTIAL_OVERLAP = "partial_overlap"
+
+
+class ProviderObservationSourceRelation(str, Enum):
+    """Whether an acquisition-source precedence policy would be needed."""
+
+    SAME_SOURCE = "same_source"
+    DIFFERENT_SOURCE_UNCONFIGURED = "different_source_unconfigured"
+
+
+@dataclass(frozen=True)
+class ProviderObservationOverlapAssessment:
+    """Pairwise overlap/duplicate classification without automatic resolution."""
+
+    left_observation_id: str
+    right_observation_id: str
+    window_relation: ProviderObservationWindowRelation
+    relationship: ProviderObservationOverlapKind
+    source_relation: ProviderObservationSourceRelation
+    requires_source_precedence_review: bool
+    automatic_resolution_permitted: bool = False
+
+    def __post_init__(self) -> None:
+        for name in ("left_observation_id", "right_observation_id"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not _SAFE_REFERENCE.fullmatch(value):
+                raise ValueError(f"{name} must be a safe observation reference.")
+        if not isinstance(self.window_relation, ProviderObservationWindowRelation):
+            raise ValueError("window_relation must be a ProviderObservationWindowRelation.")
+        if not isinstance(self.relationship, ProviderObservationOverlapKind):
+            raise ValueError("relationship must be a ProviderObservationOverlapKind.")
+        if not isinstance(self.source_relation, ProviderObservationSourceRelation):
+            raise ValueError("source_relation must be a ProviderObservationSourceRelation.")
+        if type(self.requires_source_precedence_review) is not bool:
+            raise ValueError("requires_source_precedence_review must be a boolean.")
+        if type(self.automatic_resolution_permitted) is not bool:
+            raise ValueError("automatic_resolution_permitted must be a boolean.")
+        if self.automatic_resolution_permitted:
+            raise ValueError("Automatic duplicate or overlap resolution is not permitted.")
+
+
+def assess_provider_observation_overlap(
+    left: ProviderUsageAggregateObservation,
+    right: ProviderUsageAggregateObservation,
+) -> ProviderObservationOverlapAssessment:
+    """Classify overlap/duplicates while leaving source precedence unresolved.
+
+    Intervals are half-open: [window_start, window_end). Adjacent buckets whose
+    boundary touches are disjoint. Exact same-window/same-value records are only
+    duplicate candidates; different-source precedence is never inferred. Partial
+    overlaps and same-window value conflicts are retained for owner review.
+    No record is selected, removed, merged, summed, or settled.
+    """
+    if not isinstance(left, ProviderUsageAggregateObservation) or not isinstance(
+        right, ProviderUsageAggregateObservation
+    ):
+        raise ValueError(
+            "left and right must both be ProviderUsageAggregateObservation instances."
+        )
+
+    if (
+        left.window_start == right.window_start
+        and left.window_end == right.window_end
+    ):
+        window_relation = ProviderObservationWindowRelation.EXACT
+    elif max(left.window_start, right.window_start) < min(
+        left.window_end, right.window_end
+    ):
+        window_relation = ProviderObservationWindowRelation.PARTIAL_OVERLAP
+    else:
+        window_relation = ProviderObservationWindowRelation.DISJOINT
+
+    same_source = left.source == right.source
+    source_relation = (
+        ProviderObservationSourceRelation.SAME_SOURCE
+        if same_source
+        else ProviderObservationSourceRelation.DIFFERENT_SOURCE_UNCONFIGURED
+    )
+
+    left_metric_coverage = tuple(
+        name for name in _COMPARISON_METRIC_FIELDS if getattr(left, name) is not None
+    )
+    right_metric_coverage = tuple(
+        name for name in _COMPARISON_METRIC_FIELDS if getattr(right, name) is not None
+    )
+    same_comparison_cell = (
+        left.provider == right.provider
+        and left_metric_coverage == right_metric_coverage
+        and left.currency == right.currency
+        and left.scope == right.scope
+        and left.scope_reference == right.scope_reference
+        and left.granularity == right.granularity
+        and left.group_by == right.group_by
+        and left.group_dimensions == right.group_dimensions
+        and left.model == right.model
+    )
+    overlapping = window_relation != ProviderObservationWindowRelation.DISJOINT
+    requires_precedence_review = (
+        same_comparison_cell and overlapping and not same_source
+    )
+
+    if not same_comparison_cell:
+        relationship = ProviderObservationOverlapKind.DIFFERENT_CELL
+    elif not left.retrieval_complete or not right.retrieval_complete:
+        relationship = ProviderObservationOverlapKind.INCOMPLETE_RETRIEVAL
+    elif window_relation == ProviderObservationWindowRelation.DISJOINT:
+        relationship = ProviderObservationOverlapKind.DISJOINT
+    elif window_relation == ProviderObservationWindowRelation.PARTIAL_OVERLAP:
+        relationship = ProviderObservationOverlapKind.PARTIAL_OVERLAP
+    else:
+        left_values = tuple(getattr(left, name) for name in _COMPARISON_METRIC_FIELDS)
+        right_values = tuple(getattr(right, name) for name in _COMPARISON_METRIC_FIELDS)
+        relationship = (
+            ProviderObservationOverlapKind.EXACT_DUPLICATE_CANDIDATE
+            if left_values == right_values
+            else ProviderObservationOverlapKind.SAME_WINDOW_CONFLICT
+        )
+
+    return ProviderObservationOverlapAssessment(
+        left_observation_id=left.observation_id,
+        right_observation_id=right.observation_id,
+        window_relation=window_relation,
+        relationship=relationship,
+        source_relation=source_relation,
+        requires_source_precedence_review=requires_precedence_review,
+        automatic_resolution_permitted=False,
+    )
+
+
 class ProviderUsageObservationError(RuntimeError):
     """Base class for aggregate-observation journal errors."""
 
