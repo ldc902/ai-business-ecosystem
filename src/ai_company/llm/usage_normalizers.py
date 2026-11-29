@@ -50,11 +50,14 @@ def _pairs(value: Any) -> list[tuple[str, Any]]:
 
 def _validate_token_fields(value: Any, provider: str, path: str = "usage") -> None:
     """Reject token counters outside the provider's documented usage-object location."""
-    allowed = _ALLOWED_TOKEN_FIELDS_BY_PATH[path].get(provider, set()) if path in {
-        "usage.prompt_tokens_details", "usage.completion_tokens_details"
-    } else _ALLOWED_TOKEN_FIELDS_BY_PATH.get(path, set())
-    if path in {"usage.prompt_tokens_details", "usage.completion_tokens_details"}:
-        allowed = _ALLOWED_TOKEN_FIELDS_BY_PATH[path][provider]
+    if path == "usage":
+        allowed = _TOP_LEVEL_TOKEN_FIELDS
+    elif path == "usage.prompt_tokens_details":
+        allowed = _PROMPT_DETAIL_FIELDS[provider]
+    elif path == "usage.completion_tokens_details":
+        allowed = _COMPLETION_DETAIL_FIELDS[provider]
+    else:
+        allowed = set()
     for name, item in _pairs(value):
         current = f"{path}.{name}"
         if name.endswith("_tokens") and name not in allowed:
