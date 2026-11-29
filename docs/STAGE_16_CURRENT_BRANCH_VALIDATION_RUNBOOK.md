@@ -291,3 +291,22 @@ This section is an implementation/pricing-scope boundary, not proof that any par
 The current FastAPI source exposes `POST /v1/owner/development/preview` as the development-agent HTTP entrypoint. The route constructs the orchestrator and calls only `preview()`; it returns the exact prompt/hash and marks `provider_call_made=false` and `paid_usage_authorized=false`. The current request model rejects extra fields such as `execute=true`. The corresponding `tests/test_development_preview_api.py` verifies owner-admin authentication, no spend reservation, no data-sharing grant consumption, and no provider call. No HTTP endpoint that invokes `DevelopmentOrchestrator.run()` was found in the current API source.
 
 The library's `DevelopmentOrchestrator` accepts only `SpendGuardedProvider` instances for its role map, and `GuardedEvaluationRunner` also dispatches only through those wrappers. These are source-level capability boundaries, not a secure sandbox for arbitrary Python code that imports the package. Adding any future execution endpoint requires a separate API route audit, owner approval policy, guarded provider construction, exact-payload grant, budget and idempotency tests, plus an isolated executor if filesystem/shell/test actions are ever introduced.
+
+## Provider pricing/usage documentation refresh — 2026-11-29
+
+A fresh review of the official DeepSeek and Groq references identified the following details relevant to the existing text-only ledger:
+
+- DeepSeek's current canonical text model IDs are `deepseek-flash` and `deepseek-v4-pro`. The price page now explicitly separates cache-hit and cache-miss input prices and keeps peak/off-peak prices; the ledger's regular/cached and off-peak rate fields can represent those dimensions without adding a cache-write price. Legacy V4-Flash aliases are still accepted by the provider but should not be used for new configuration.
+- DeepSeek's current Chat Completions schema says the prompt cache hit/miss counters sum to `prompt_tokens`, and `safety_tokens` is a sub-count already included in `completion_tokens`. The existing normalizer does not add safety tokens a second time; `tests/test_llm_usage_normalizers.py` now explicitly asserts that output and total counts remain the top-level billable values.
+- DeepSeek model-triggered server-side web search/page fetch stopped incurring a separate Search/Fetch tool charge from 2026-11-18 12:00 Beijing time; returned content is billed as model input tokens. Direct standalone Search/Fetch API requests remain charged per successful request. Neither route is implemented in the current adapters. File/OCR and speech APIs also use non-token units and remain outside the ledger.
+- Groq's current caching guide lists only `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, and `openai/gpt-oss-safeguard-20b` as cache-enabled models, with a 50% discount for successful cache hits. Generic `cached_tokens` normalization does not itself prove that a particular model qualifies. The owner runbook records that the current generic rate-card schema does not enforce this model-specific eligibility rule; do not configure a discount for other Groq model IDs without an explicit code-reviewed eligibility update.
+- Groq's model catalogue distinguishes production and preview models, and some production enterprise entries have no public numeric token rate. Do not infer their rates from another model or use preview availability as production approval.
+
+Official sources:
+- [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing/)
+- [DeepSeek Chat Completions usage schema](https://api-docs.deepseek.com/api/create-chat-completion/)
+- [DeepSeek safety billing semantics](https://api-docs.deepseek.com/guides/safety/)
+- [Groq supported models](https://console.groq.com/docs/models)
+- [Groq prompt caching](https://console.groq.com/docs/prompt-caching)
+
+This refresh changes no runtime provider behavior, rate cards, budgets, credentials, or live-mode settings. It is documentation plus an offline regression assertion only. The updated test definition has not been executed: the previously observed Actions quota/runner-allocation blocker remains, and no local test result is claimed.
