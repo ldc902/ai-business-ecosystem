@@ -289,6 +289,20 @@ def test_development_roles_route_to_explicit_openai_deepseek_and_groq_adapters(t
         OpenAICompatibleChatProvider,
     )
 
+    distinct_guarded_providers = (
+        orchestrator._providers["architect"],
+        orchestrator._providers["implementer"],
+        orchestrator._providers["test_engineer"],
+    )
+    assert all(
+        guarded._spend_gate is distinct_guarded_providers[0]._spend_gate
+        for guarded in distinct_guarded_providers
+    )
+    assert all(
+        guarded._data_sharing_gate is distinct_guarded_providers[0]._data_sharing_gate
+        for guarded in distinct_guarded_providers
+    )
+
     tasks = {
         "architect": DevelopmentTask(
             task_id="architecture",
