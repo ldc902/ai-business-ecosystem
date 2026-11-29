@@ -728,6 +728,30 @@ def test_missing_group_dimensions_cannot_be_classified_as_duplicate():
     assert result.automatic_resolution_permitted is False
 
 
+def test_pairwise_overlap_requires_matching_known_query_filter_provenance():
+    first = comparable_usage_observation(
+        observation_id="openai-overlap-filter-a-001",
+        source_filter_sha256="a" * 64,
+    )
+    changed_filter = comparable_usage_observation(
+        observation_id="openai-overlap-filter-b-001",
+        source_filter_sha256="b" * 64,
+    )
+    unknown_filter = comparable_usage_observation(
+        observation_id="openai-overlap-filter-c-001",
+        source_filter_sha256=None,
+    )
+
+    changed = assess_provider_observation_overlap(first, changed_filter)
+    unknown = assess_provider_observation_overlap(first, unknown_filter)
+
+    assert changed.relationship == ProviderObservationOverlapKind.DIFFERENT_CELL
+    assert changed.requires_source_precedence_review is False
+    assert unknown.relationship == ProviderObservationOverlapKind.INCOMPLETE_QUERY_FILTER_PROVENANCE
+    assert unknown.requires_source_precedence_review is False
+    assert unknown.automatic_resolution_permitted is False
+
+
 def test_overlap_assessment_does_not_compare_different_cells_or_invalid_inputs():
     left = comparable_usage_observation(
         observation_id="openai-different-cell-left-001",
@@ -1093,6 +1117,7 @@ def test_aggregate_journal_reads_intermediate_payload_without_query_fingerprint(
         ["model", "gpt-test-model"],
     ]
     assert loaded["observation"]["source_query_sha256"] is None
+    assert loaded["observation"]["source_filter_sha256"] is None
 
 
 def test_aggregate_journal_round_trips_group_dimension_values(tmp_path):
