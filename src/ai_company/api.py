@@ -1538,6 +1538,7 @@ async def reconcile_owner_provider_usage_evidence(
         "actual_cost_micro_usd": reservation["actual_cost_micro_usd"],
         "provider_evidence_id": request.evidence_id,
         "provider_request_id": receipt["provider_request_id"] if receipt else None,
+        "provider_client_request_id": reservation.get("provider_client_request_id"),
         "provider_call_made": False,
         "note": "Usage was imported from owner-recorded provider evidence; no provider call or data-sharing grant was used.",
     }
