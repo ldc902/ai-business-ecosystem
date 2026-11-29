@@ -1457,11 +1457,11 @@ class ProviderSpendLedger:
         reservation_id: str,
         *,
         reconciled_by: str,
-        reconciliation_reference: str | None = None,
+        reconciliation_reference: str,
     ) -> dict[str, Any]:
         """Settle a persisted receipt without provider I/O or another consent grant."""
         actor = _safe_actor(reconciled_by)
-        if reconciliation_reference is not None and (
+        if (
             not isinstance(reconciliation_reference, str)
             or not _SHA_REFERENCE.fullmatch(reconciliation_reference)
         ):
@@ -1767,7 +1767,7 @@ class ProviderSpendAdmin:
         reservation_id: str,
         *,
         reconciled_by: str,
-        reconciliation_reference: str | None = None,
+        reconciliation_reference: str,
     ) -> dict[str, Any]:
         return self._ledger._admin_reconcile_usage_receipt(
             reservation_id,
