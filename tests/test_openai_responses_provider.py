@@ -122,6 +122,94 @@ def test_model_override_cannot_escape_configured_allowlist():
     assert client.responses.calls == []
 
 
+@pytest.mark.parametrize("returned_model", ["different-model", "", None])
+def test_provider_returned_model_must_match_the_exact_rate_card_model(returned_model):
+    client = FakeClient(response=model_response(returned_model))
+    provider = OpenAIResponsesProvider(config(), client=client)
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "response_model_mismatch"
+
+
+def model_response(model):
+    return response(model=model)
+
+
+def test_missing_provider_returned_model_is_not_replaced_with_configured_model():
+    invalid = response()
+    del invalid.model
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=invalid))
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "response_model_mismatch"
+
+
+@pytest.mark.parametrize(
+    ("details_field", "counter_field"),
+    [
+        ("input_tokens_details", "image_tokens"),
+        ("input_tokens_details", "audio_tokens"),
+        ("output_tokens_details", "audio_tokens"),
+    ],
+)
+def test_positive_unpriced_usage_categories_fail_closed(details_field, counter_field):
+    invalid = response()
+    setattr(getattr(invalid.usage, details_field), counter_field, 7)
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=invalid))
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "usage_invalid"
+
+
+def test_nested_list_with_unpriced_token_counter_fails_closed():
+    invalid = response()
+    invalid.usage.other_usage_details = [
+        {"future_multimodal_tokens": 4}
+    ]
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=invalid))
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "usage_invalid"
+
+
+def test_positive_hosted_tool_usage_fails_closed_when_no_tool_budget_exists():
+    invalid = response()
+    invalid.tool_usage = SimpleNamespace(
+        web_search=SimpleNamespace(num_requests=1)
+    )
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=invalid))
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "usage_unrecognized"
+
+
+def test_zero_hosted_tool_usage_does_not_block_text_only_response():
+    valid = response()
+    valid.tool_usage = SimpleNamespace(
+        web_search=SimpleNamespace(num_requests=0),
+        image_gen=SimpleNamespace(
+            input_tokens=0,
+            output_tokens=0,
+            total_tokens=0,
+        ),
+    )
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=valid))
+
+    result = asyncio.run(provider.generate(request()))
+
+    assert result.usage.input_tokens == 120
+
+
 def test_non_completed_response_is_rejected_without_exposing_response_body():
     client = FakeClient(response=response(status="incomplete", text="partial private output"))
     provider = OpenAIResponsesProvider(config(), client=client)
