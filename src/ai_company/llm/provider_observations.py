@@ -18,6 +18,8 @@ class ProviderObservationCapability(str, Enum):
     INLINE_RESPONSE_USAGE = "inline_response_usage"
     AGGREGATE_USAGE_API = "aggregate_usage_api"
     AGGREGATE_COST_API = "aggregate_cost_api"
+    AGGREGATE_USAGE_CONSOLE_EXPORT = "aggregate_usage_console_export"
+    AGGREGATE_COST_CONSOLE_EXPORT = "aggregate_cost_console_export"
     CONSOLE_REQUEST_LOGS = "console_request_logs"
     PROMETHEUS_METRICS_API = "prometheus_metrics_api"
     ACCOUNT_BALANCE_API = "account_balance_api"
@@ -53,6 +55,8 @@ _PROVIDER_CAPABILITIES: Mapping[str, frozenset[ProviderObservationCapability]] =
                     ProviderObservationCapability.INLINE_RESPONSE_USAGE,
                     ProviderObservationCapability.AGGREGATE_USAGE_API,
                     ProviderObservationCapability.AGGREGATE_COST_API,
+                    ProviderObservationCapability.AGGREGATE_USAGE_CONSOLE_EXPORT,
+                    ProviderObservationCapability.AGGREGATE_COST_CONSOLE_EXPORT,
                 }
             ),
             "groq": frozenset(
@@ -247,22 +251,21 @@ class ProviderUsageAggregateObservation:
                 "cached_input_tokens", "cache_write_input_tokens",
             )
         )
-        # Source labels describe provenance; they must never bypass provider
-        # capability checks. API and console-export observations are both held
-        # to the same evidence requirements before entering this aggregate type.
-        if (
-            usage_metrics_present
-            and ProviderObservationCapability.AGGREGATE_USAGE_API not in capabilities
-        ):
+        # API and console exports are separate provider capabilities. One source
+        # type must never inherit accounting authority from the other.
+        if self.source == ProviderObservationSource.OFFICIAL_API:
+            usage_capability = ProviderObservationCapability.AGGREGATE_USAGE_API
+            cost_capability = ProviderObservationCapability.AGGREGATE_COST_API
+        else:
+            usage_capability = ProviderObservationCapability.AGGREGATE_USAGE_CONSOLE_EXPORT
+            cost_capability = ProviderObservationCapability.AGGREGATE_COST_CONSOLE_EXPORT
+        if usage_metrics_present and usage_capability not in capabilities:
             raise ValueError(
-                "This provider has no documented aggregate usage API in the current capability registry."
+                "This provider has no documented aggregate usage API or console-export capability in the current capability registry."
             )
-        if (
-            self.cost_microunits is not None
-            and ProviderObservationCapability.AGGREGATE_COST_API not in capabilities
-        ):
+        if self.cost_microunits is not None and cost_capability not in capabilities:
             raise ValueError(
-                "This provider has no documented aggregate cost API in the current capability registry."
+                "This provider has no documented aggregate cost API or console-export capability in the current capability registry."
             )
         if self.cached_input_tokens is not None and self.input_tokens is None:
             raise ValueError("cached_input_tokens requires input_tokens.")
