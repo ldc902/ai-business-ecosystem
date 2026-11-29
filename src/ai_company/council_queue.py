@@ -10,6 +10,8 @@ from .privacy import ProviderDataPolicyError, validate_review_data_policy
 from .providers import LLMGateway
 from .storage import Store
 from .worker import SafeTaskError
+from .llm.review_sharing import BusinessReviewSharingAdmin
+from .llm.spend_ledger import ProviderSpendAdmin
 from .work_queue import WorkItem, WorkQueue
 
 
@@ -122,9 +124,18 @@ class CouncilReviewTaskHandler:
         settings: Settings,
         gateway: LLMGateway,
         store: Store,
+        *,
+        provider_spend_admin: ProviderSpendAdmin | None = None,
+        review_sharing_admin: BusinessReviewSharingAdmin | None = None,
     ) -> None:
         self.settings = settings
-        self.orchestrator = BusinessOrchestrator(settings, gateway, store)
+        self.orchestrator = BusinessOrchestrator(
+            settings,
+            gateway,
+            store,
+            provider_spend_admin=provider_spend_admin,
+            review_sharing_admin=review_sharing_admin,
+        )
         self._semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
 
     async def handle(self, item: WorkItem) -> dict[str, Any]:
