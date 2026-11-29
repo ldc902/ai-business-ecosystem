@@ -1271,6 +1271,68 @@ def _observation_from_payload(payload: dict[str, object]) -> ProviderUsageAggreg
     return ProviderUsageAggregateObservation(**data)
 
 
+@dataclass(frozen=True)
+class ProviderUsageObservationIntegrityAudit:
+    """Bounded read-only integrity scan; not source authentication or settlement evidence."""
+
+    provider: str | None
+    scanned_count: int
+    valid_count: int
+    invalid_count: int
+    invalid_observation_ids: tuple[str, ...]
+    scan_truncated: bool
+    invalid_reference_list_truncated: bool
+
+    def __post_init__(self) -> None:
+        if self.provider is not None and (
+            not isinstance(self.provider, str) or self.provider not in _PROVIDER_CAPABILITIES
+        ):
+            raise ValueError("provider must be None or one of openai, groq, or deepseek.")
+        for name in ("scanned_count", "valid_count", "invalid_count"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer.")
+        if self.valid_count + self.invalid_count != self.scanned_count:
+            raise ValueError("valid_count plus invalid_count must equal scanned_count.")
+        if not isinstance(self.invalid_observation_ids, tuple) or any(
+            not isinstance(item, str) or len(item) > 256
+            for item in self.invalid_observation_ids
+        ):
+            raise ValueError("invalid_observation_ids must be an immutable tuple of bounded strings.")
+        if len(self.invalid_observation_ids) > self.invalid_count:
+            raise ValueError("invalid_observation_ids cannot exceed invalid_count.")
+        if len(set(self.invalid_observation_ids)) != len(self.invalid_observation_ids):
+            raise ValueError("invalid_observation_ids must be unique.")
+        if type(self.scan_truncated) is not bool:
+            raise ValueError("scan_truncated must be a boolean.")
+        if type(self.invalid_reference_list_truncated) is not bool:
+            raise ValueError("invalid_reference_list_truncated must be a boolean.")
+        if self.invalid_reference_list_truncated != (
+            len(self.invalid_observation_ids) < self.invalid_count
+        ):
+            raise ValueError("invalid_reference_list_truncated is inconsistent with invalid_count.")
+
+    @property
+    def all_scanned_records_valid(self) -> bool:
+        """True only for the rows actually inspected, even when the scan is truncated."""
+        return self.invalid_count == 0
+
+    @property
+    def journal_integrity_verified(self) -> bool:
+        """True only after a complete scan with no detected invalid rows."""
+        return not self.scan_truncated and self.invalid_count == 0
+
+    @property
+    def source_authenticated(self) -> bool:
+        """Row digests detect inconsistency, not who supplied the underlying data."""
+        return False
+
+    @property
+    def settlement_eligible(self) -> bool:
+        """Aggregate-observation integrity never settles a request reservation."""
+        return False
+
+
 class ProviderUsageObservationJournal:
     """Append-only store for aggregate observations, isolated from reservation accounting.
 
