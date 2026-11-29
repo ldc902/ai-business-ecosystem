@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 from dataclasses import dataclass
 import re
 from typing import Protocol
@@ -14,6 +13,7 @@ from .contracts import (
     ModelProvider,
     ProviderError,
     TokenUsage,
+    openai_client_request_id,
 )
 from .data_sharing import (
     DataSharePermit,
@@ -313,10 +313,9 @@ class SpendGuardedProvider:
 
         provider_client_request_id = None
         if provider_name == "openai":
-            reservation_fingerprint = hashlib.sha256(
-                reservation.reservation_id.encode("utf-8")
-            ).hexdigest()
-            provider_client_request_id = f"aibiz-{reservation_fingerprint}"
+            provider_client_request_id = openai_client_request_id(
+                reservation.reservation_id
+            )
         provider_request = GenerationRequest(
             system_prompt=request.system_prompt,
             user_prompt=request.user_prompt,
