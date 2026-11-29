@@ -57,7 +57,7 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
         manifest = archive.read("BUILD_MANIFEST.txt").decode("utf-8")
 
     assert "Do not attach the buyer's real CSV" in intake
-    assert "buyer keeps the real export locally" in intake
+    assert "source file will stay on the buyer's device" in intake
     assert "the real file and generated baseline remain under the buyer's control" in intake.lower()
     assert "The buyer selects a known-good export" in handoff
     assert "Windows Task Scheduler automation is not included" in handoff
