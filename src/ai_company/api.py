@@ -381,8 +381,8 @@ class OwnerProviderRateCardRequest(BaseModel):
 class OwnerProviderSpendLimitRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    scope_type: Literal["global", "provider", "task"]
-    scope_key: str = Field(min_length=1, max_length=128)
+    scope_type: Literal["global", "provider", "model", "task"]
+    scope_key: str = Field(min_length=1, max_length=200)
     period: Literal["per_call", "per_task", "daily", "monthly"]
     limit_micro_usd: int = Field(gt=0, le=1000000000000000, strict=True)
 
