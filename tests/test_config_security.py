@@ -76,3 +76,38 @@ def test_provider_spend_project_id_is_server_configured_and_validated(monkeypatc
 
     monkeypatch.setenv("PROVIDER_SPEND_PROJECT_ID", "customer-project-1")
     assert get_settings().provider_spend_project_id == "customer-project-1"
+
+
+def test_development_role_provider_routes_default_to_openai_and_validate(monkeypatch):
+    route_env = {
+        "DEVELOPMENT_ARCHITECT_PROVIDER": "architect",
+        "DEVELOPMENT_IMPLEMENTER_PROVIDER": "implementer",
+        "DEVELOPMENT_TEST_ENGINEER_PROVIDER": "test_engineer",
+        "DEVELOPMENT_REVIEWER_PROVIDER": "reviewer",
+    }
+    for name in route_env:
+        monkeypatch.delenv(name, raising=False)
+
+    settings = get_settings()
+    assert settings.development_role_provider == {
+        "architect": "openai",
+        "implementer": "openai",
+        "test_engineer": "openai",
+        "reviewer": "openai",
+    }
+
+    monkeypatch.setenv("DEVELOPMENT_ARCHITECT_PROVIDER", " DeepSeek ")
+    monkeypatch.setenv("DEVELOPMENT_IMPLEMENTER_PROVIDER", "openai")
+    monkeypatch.setenv("DEVELOPMENT_TEST_ENGINEER_PROVIDER", "groq")
+    monkeypatch.setenv("DEVELOPMENT_REVIEWER_PROVIDER", "deepseek")
+    settings = get_settings()
+    assert settings.development_role_provider == {
+        "architect": "deepseek",
+        "implementer": "openai",
+        "test_engineer": "groq",
+        "reviewer": "deepseek",
+    }
+
+    monkeypatch.setenv("DEVELOPMENT_REVIEWER_PROVIDER", "meta")
+    with pytest.raises(ValueError, match="Unknown provider.*development role routing"):
+        get_settings()
