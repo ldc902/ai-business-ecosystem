@@ -54,6 +54,12 @@ def test_capability_matrix_contains_only_documented_provider_surfaces():
 
     assert ProviderObservationCapability.AGGREGATE_USAGE_API in openai
     assert ProviderObservationCapability.AGGREGATE_COST_API in openai
+    assert ProviderObservationCapability.AGGREGATE_USAGE_CONSOLE_EXPORT in openai
+    assert ProviderObservationCapability.AGGREGATE_COST_CONSOLE_EXPORT in openai
+    assert ProviderObservationCapability.AGGREGATE_USAGE_CONSOLE_EXPORT not in groq
+    assert ProviderObservationCapability.AGGREGATE_COST_CONSOLE_EXPORT not in groq
+    assert ProviderObservationCapability.AGGREGATE_USAGE_CONSOLE_EXPORT not in deepseek
+    assert ProviderObservationCapability.AGGREGATE_COST_CONSOLE_EXPORT not in deepseek
     assert ProviderObservationCapability.CONSOLE_REQUEST_LOGS in groq
     assert ProviderObservationCapability.PROMETHEUS_METRICS_API in groq
     assert ProviderObservationCapability.AGGREGATE_USAGE_API not in groq
@@ -440,7 +446,7 @@ def test_deepseek_balance_api_does_not_authorize_aggregate_spend_or_usage():
         (
             "groq",
             {"request_count": 4, "cost_microunits": None, "currency": None},
-            "no documented aggregate usage API",
+            "no documented aggregate usage API or console-export capability",
         ),
         (
             "groq",
@@ -453,12 +459,12 @@ def test_deepseek_balance_api_does_not_authorize_aggregate_spend_or_usage():
                 "cost_microunits": 1250,
                 "currency": "USD",
             },
-            "no documented aggregate cost API",
+            "no documented aggregate cost API or console-export capability",
         ),
         (
             "deepseek",
             {"request_count": 4, "cost_microunits": None, "currency": None},
-            "no documented aggregate usage API",
+            "no documented aggregate usage API or console-export capability",
         ),
         (
             "deepseek",
@@ -471,7 +477,7 @@ def test_deepseek_balance_api_does_not_authorize_aggregate_spend_or_usage():
                 "cost_microunits": 1250,
                 "currency": "USD",
             },
-            "no documented aggregate cost API",
+            "no documented aggregate cost API or console-export capability",
         ),
     ],
 )
