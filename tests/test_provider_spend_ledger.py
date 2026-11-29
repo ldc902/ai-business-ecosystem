@@ -1140,6 +1140,7 @@ def test_usage_receipt_is_idempotent_for_identical_usage_and_rejects_conflicts(t
     executor = ProviderSpendExecutor(ledger)
     held = reserve(executor, key="receipt-idempotency:1")
     usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    ensure_dispatch_claim(ledger, held)
 
     assert ledger._record_usage_receipt(held, usage, now=NOW) is True
     assert ledger._record_usage_receipt(held, usage, now=NOW) is False
@@ -1159,6 +1160,7 @@ def test_usage_receipt_rejects_forged_reservation_identity(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
     held = reserve(ProviderSpendExecutor(ledger), key="receipt-identity:1")
+    ensure_dispatch_claim(ledger, held)
     forged = replace(held, model="different-model")
 
     with pytest.raises(SpendReservationConflict, match="identity"):
