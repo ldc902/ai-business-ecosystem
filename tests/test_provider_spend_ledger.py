@@ -1770,12 +1770,32 @@ def test_legacy_unresolved_reservation_is_claimed_conservatively_on_schema_upgra
     assert event is not None
     assert "legacy_dispatch_state_unknown" in event["details_json"]
 
-    # Ordinary subsequent restarts must not classify newly-created reservations
-    # as legacy dispatches merely because their claim is still NULL.
+    # Insert a new pending reservation after the migration. A later ordinary
+    # restart must not classify it as legacy merely because its claim is still NULL.
+    with ledger._connect() as connection:
+        connection.execute(
+            """
+            INSERT INTO provider_spend_reservations(
+                reservation_id, idempotency_key, task_id, provider, model, rate_card_id,
+                input_token_ceiling, output_token_ceiling, reserved_cost_micro_usd,
+                status, reserved_at, period_day, period_month
+            ) VALUES (
+                'new-pending-reservation-001', 'new-pending:1', 'task_alpha',
+                'openai', 'legacy-model', 'legacy-dispatch-card-001',
+                100, 100, 1000, 'reserved',
+                '2026-11-29T01:00:00+00:00', '2026-11-29', '2026-11'
+            )
+            """
+        )
+
     restarted = ProviderSpendLedger(str(database_path))
-    assert ProviderSpendAdmin(restarted).get_reservation(
+    restarted_admin = ProviderSpendAdmin(restarted)
+    assert restarted_admin.get_reservation(
         "legacy-dispatch-reservation-001"
     )["dispatch_claimed_at"] == "2026-11-29T00:30:00+00:00"
+    assert restarted_admin.get_reservation(
+        "new-pending-reservation-001"
+    )["dispatch_claimed_at"] is None
 
 
 def test_legacy_rate_cards_are_migrated_and_revoked_until_owner_rereview(tmp_path):
