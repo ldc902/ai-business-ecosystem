@@ -37,6 +37,7 @@ class FakeProvider:
             model="test-model",
             text="ok",
             usage=TokenUsage(input_tokens=40, output_tokens=12, total_tokens=52),
+            request_id="chatcmpl-guard-test-001",
         )
         self.error = error
         self.calls = 0
@@ -64,6 +65,7 @@ class FakeSpendGate:
     ):
         self.reservations = []
         self.settlements = []
+        self.settlement_request_ids = []
         self.cancelled = []
         self.dispatch_calls = []
         self.fail_settle = fail_settle
@@ -86,10 +88,11 @@ class FakeSpendGate:
         self.dispatch_calls.append(reservation)
         return self.dispatch_result
 
-    def settle(self, reservation, usage):
+    def settle(self, reservation, usage, *, provider_request_id=None):
         if self.fail_settle:
             raise RuntimeError("private cost ledger metadata")
         self.settlements.append((reservation, usage))
+        self.settlement_request_ids.append(provider_request_id)
 
     def cancel_unsent(self, reservation, reason_code):
         if self.fail_cancel:
@@ -161,6 +164,7 @@ def test_reserved_call_requires_data_grant_and_settles_actual_token_usage():
     assert len(share_gate.authorizations) == 1
     assert len(spend_gate.settlements) == 1
     assert spend_gate.settlements[0][1] == response.usage
+    assert spend_gate.settlement_request_ids == ["chatcmpl-guard-test-001"]
 
 
 def test_already_claimed_dispatch_is_not_sent_or_cancelled():
