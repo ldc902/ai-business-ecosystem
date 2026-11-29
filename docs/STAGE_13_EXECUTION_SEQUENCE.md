@@ -319,3 +319,18 @@ Performed a read-only review of PR #100's current head, `42f7cc553af6beb6de1745f
 **Execution limitation:** the exact-head CI run [46298975119](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46298975119) and distribution run [46298975141](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46298975141) both have `steps: null`; no pytest, official package build, install, or smoke-test command ran. No test pass or package artifact is claimed. The findings were recorded in PR #100's conversation (comment 7261455699).
 
 Keep PR #100 draft and unmerged pending runner-backed Python 3.11/3.12 tests, official package build/install, and supported-platform validation. No billing, payment, budget, public listing, buyer contact, purchase, or deployment action was taken.
+
+## 23. Product work log — CSV Schema Guard generated-directory archive exclusions (30 November 2026)
+
+A cross-platform review of PR #108's recursive source-bundle builder found that file exclusions and `.env` components were normalized case-insensitively, but generated-directory names and the `.egg-info` suffix were compared case-sensitively. Uppercase variants such as `.GIT`, `.VENV`, `BUILD`, `DIST`, `__PYCACHE__`, and `artifact.EGG-INFO` could therefore appear in the archive.
+
+Updated `products/csv-schema-guard/package_source_bundle.py` to lowercase each relative path component before checking the generated-directory set and `.egg-info` suffix. Added `test_source_bundle_excludes_case_variants_of_generated_directories`, which verifies uppercase directory variants are omitted while a normal source file remains in the ZIP. Updated the product README to disclose case-insensitive generated-directory exclusions.
+
+Current PR #108 head: `574908cb1a0ecec83ba613f8fd18350bdfcdf009`. GitHub read-back verifies:
+- Source-builder blob `551da28ee75a508701feb0e6ec52a93f2a638233`.
+- Customer-package test blob `0d59e35e7e8a92c52d2af7f12181c40a63948aec`, now with 12 test function definitions.
+- README blob `96f20224e914ab174cfd7a56f8faeb8fa530a5a8`.
+
+**Verification limitation:** this is source/test/documentation read-back only. The new regression test and changed builder have not been executed in this turn. The latest previously known hosted workflow pair [46299914379](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46299914379) / [46299914432](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46299914432) had zero executed steps due runner allocation; do not treat them as test evidence for this new head. Keep PR #108 draft/unmerged pending exact-head CI, official build, local install/smoke, and Windows installer validation.
+
+No billing, payment, budget, purchase, public listing, buyer contact, or deployment action was taken.
