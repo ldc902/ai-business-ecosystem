@@ -78,6 +78,7 @@ def build_openai_development_orchestrator(
         provider,
         spend_gate,
         data_sharing_gate,
+        default_project_id=settings.provider_spend_project_id,
     )
     return DevelopmentOrchestrator(
         {
