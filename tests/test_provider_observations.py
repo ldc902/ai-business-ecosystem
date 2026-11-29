@@ -1138,7 +1138,12 @@ def test_collection_scan_reports_all_pairs_and_duplicate_candidate_groups():
     )
 
     expected_group = tuple(sorted((first.observation_id, second.observation_id, third.observation_id)))
-    assert result.observation_ids == (first.observation_id, second.observation_id, third.observation_id)
+    assert result.observation_ids == (
+        first.observation_id,
+        second.observation_id,
+        third.observation_id,
+        conflict.observation_id,
+    )
     assert result.pair_count == 6
     assert len(result.duplicate_candidate_pairs) == 3
     assert len(result.conflict_pairs) == 3
