@@ -1509,6 +1509,9 @@ class ProviderSpendLedger:
                     or provider_evidence["usage_json"] is not None
                     or _normalize_provider_request_id(provider_evidence["provider_request_id"])
                         != provider_evidence["provider_request_id"]
+                    or _now(evidence_checked_at) < _now(
+                        datetime.fromisoformat(row["reserved_at"])
+                    )
                     or (
                         dispatch_time is not None
                         and _now(evidence_checked_at) < _now(dispatch_time)
@@ -2422,6 +2425,19 @@ class ProviderSpendLedger:
             result["integrity_error"] = "reservation_missing"
             return result
         if (
+            result["evidence_source"] not in {
+                "provider_console",
+                "provider_usage_export",
+                "provider_support_case",
+                "provider_invoice",
+            }
+            or result["disposition"] not in {
+                "usage_confirmed", "not_billed_confirmed", "inconclusive"
+            }
+        ):
+            result["integrity_error"] = "unsupported_evidence_type"
+            return result
+        if (
             result["reservation_id"] != reservation_row["reservation_id"]
             or result["provider"] != reservation_row["provider"]
             or result["model"] != reservation_row["model"]
@@ -2439,10 +2455,14 @@ class ProviderSpendLedger:
             if reservation_row["dispatch_claimed_at"] is not None
             else reservation_row["reserved_at"]
         )
-        if _now(datetime.fromisoformat(result["checked_at"])) < _now(
-            datetime.fromisoformat(minimum_evidence_time)
-        ):
-            result["integrity_error"] = "provider_evidence_predates_dispatch"
+        try:
+            checked_time = datetime.fromisoformat(result["checked_at"])
+            minimum_time = datetime.fromisoformat(minimum_evidence_time)
+            if _now(checked_time) < _now(minimum_time):
+                result["integrity_error"] = "provider_evidence_predates_dispatch"
+                return result
+        except (TypeError, ValueError):
+            result["integrity_error"] = "invalid_evidence_timestamp"
             return result
 
         usage_data = None
@@ -2559,9 +2579,7 @@ class ProviderSpendLedger:
             reservation_time = datetime.fromisoformat(reservation["reserved_at"])
             if _now(checked_at) < _now(reservation_time):
                 raise ValueError("checked_at cannot predate the provider reservation.")
-            if reservation["dispatch_claimed_at"] is not None and disposition in {
-                "usage_confirmed", "not_billed_confirmed"
-            }:
+            if reservation["dispatch_claimed_at"] is not None:
                 dispatch_time = datetime.fromisoformat(reservation["dispatch_claimed_at"])
                 if _now(checked_at) < _now(dispatch_time):
                     raise ValueError("checked_at cannot predate the provider dispatch claim.")
