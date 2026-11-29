@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 import http.client
 import json
 import ssl
+from decimal import Decimal
 from typing import Mapping
 from urllib.parse import urlencode, urlsplit
 
@@ -20,7 +21,8 @@ class BufferedOpenAIResponse:
     _body: bytes = field(repr=False)
 
     def json(self) -> object:
-        return json.loads(self._body.decode("utf-8"))
+        # Preserve JSON fractional numbers exactly for downstream accounting.
+        return json.loads(self._body.decode("utf-8"), parse_float=Decimal)
 
 
 class OpenAIAggregateHTTPSConnectionTransport:
