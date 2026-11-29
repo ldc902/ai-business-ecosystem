@@ -78,8 +78,14 @@ class ProviderSpendGate(Protocol):
     ) -> SpendReservation:
         """Atomically reserve a hard upper bound before sending a billable request."""
 
-    def settle(self, reservation: SpendReservation, usage: TokenUsage) -> None:
-        """Reconcile actual usage without ever exceeding the reserved amount."""
+    def settle(
+        self,
+        reservation: SpendReservation,
+        usage: TokenUsage,
+        *,
+        provider_request_id: str | None = None,
+    ) -> None:
+        """Reconcile usage and the optional provider request identity."""
 
     def cancel_unsent(self, reservation: SpendReservation, reason_code: str) -> bool:
         """Release a reservation only when the provider adapter was definitely not called."""
@@ -114,7 +120,13 @@ class DenyAllProviderSpendGate:
     def mark_dispatched(self, reservation: SpendReservation) -> bool:
         raise ProviderError(reservation.provider, "spend_gate_not_configured")
 
-    def settle(self, reservation: SpendReservation, usage: TokenUsage) -> None:
+    def settle(
+        self,
+        reservation: SpendReservation,
+        usage: TokenUsage,
+        *,
+        provider_request_id: str | None = None,
+    ) -> None:
         raise ProviderError(reservation.provider, "spend_gate_not_configured")
 
     def cancel_unsent(self, reservation: SpendReservation, reason_code: str) -> bool:
@@ -310,7 +322,11 @@ class SpendGuardedProvider:
             raise ProviderError(provider_name, "reservation_identity_mismatch")
 
         try:
-            self._spend_gate.settle(reservation, response.usage)
+            self._spend_gate.settle(
+                reservation,
+                response.usage,
+                provider_request_id=response.request_id,
+            )
         except Exception as exc:
             raise ProviderError(
                 response.provider,
