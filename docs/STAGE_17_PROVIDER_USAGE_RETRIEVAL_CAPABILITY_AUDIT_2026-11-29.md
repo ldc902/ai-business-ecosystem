@@ -394,3 +394,26 @@ The focused inventories now contain 34 functions in `tests/test_openai_aggregate
 
 Official OpenAI Costs schema checked 2026-11-29: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
 
+
+
+## 17D9 — Bind OpenAI aggregate metrics to their source endpoint (2026-11-29)
+
+**Status: validation guard and synthetic regressions committed on draft PR #101; not test-executed.**
+
+A review of the shared `ProviderUsageAggregateObservation` constructor found that the provider capability check proved only that OpenAI supports aggregate usage and aggregate costs. It did not bind the declared API endpoint to the type of metrics in the observation. Consequently, a manually constructed observation could label usage metrics as coming from the Costs endpoint, label cost metrics as coming from the Completions Usage endpoint, or combine both classes in one record.
+
+The contract now enforces the exact API mapping:
+- `/v1/organization/usage/completions` accepts usage metrics only;
+- `/v1/organization/costs` accepts cost metrics only;
+- other official API paths are rejected by this aggregate reader contract.
+
+Usage and cost metrics cannot be mixed in a single observation regardless of source, including console-export observations. API and console-export capability checks remain separate; this change does not make an API capability authorize a console import or vice versa.
+
+Two synthetic test functions cover endpoint mismatch, unknown API endpoint, valid cost-only shape, and mixed-metric rejection for both API and console sources. The test definitions have been committed but not executed because current GitHub Actions runs still terminate before runner steps. No live OpenAI data, console export, credential, provider request, currency conversion, or settlement operation was used.
+
+This is a structural contract check, not source authentication: caller-supplied references and consistency hashes do not prove that a file or observation genuinely originated from OpenAI. Groq Prometheus `rate5m` series and DeepSeek account-balance observations remain separate evidence types and are not converted into OpenAI-style usage/cost buckets.
+
+Official endpoint references checked 2026-11-29:
+- OpenAI Completions Usage: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
+- OpenAI Costs: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+- OpenAI Activity-data and Cost-data CSV exports: https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
