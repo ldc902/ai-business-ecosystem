@@ -42,6 +42,37 @@ class ProviderObservationProvenance(str, Enum):
     APPLICATION_CONNECTOR_CAPTURED = "application_connector_captured_unverified"
 
 
+class ProviderObservationVerificationBlocker(str, Enum):
+    """Why the current aggregate contract cannot independently verify provider evidence."""
+
+    PROVIDER_CONTROLLED_PROOF_NOT_ATTACHED = "provider_controlled_proof_not_attached"
+    ORGANIZATION_SCOPE_NOT_AUTHENTICATED = "organization_scope_not_authenticated"
+    TRUST_ANCHOR_NOT_CONFIGURED = "trust_anchor_not_configured"
+    PROVIDER_SIGNATURE_VERIFIER_UNAVAILABLE = "provider_signature_verifier_unavailable"
+    PROOF_NOT_BOUND_TO_METRIC_WINDOW_AND_FILTERS = "proof_not_bound_to_metric_window_and_filters"
+    INGESTION_PROVENANCE_UNKNOWN = "ingestion_provenance_unknown"
+
+
+_COMMON_PROVIDER_OBSERVATION_VERIFICATION_BLOCKERS = (
+    ProviderObservationVerificationBlocker.PROVIDER_CONTROLLED_PROOF_NOT_ATTACHED,
+    ProviderObservationVerificationBlocker.ORGANIZATION_SCOPE_NOT_AUTHENTICATED,
+    ProviderObservationVerificationBlocker.TRUST_ANCHOR_NOT_CONFIGURED,
+    ProviderObservationVerificationBlocker.PROVIDER_SIGNATURE_VERIFIER_UNAVAILABLE,
+    ProviderObservationVerificationBlocker.PROOF_NOT_BOUND_TO_METRIC_WINDOW_AND_FILTERS,
+)
+
+
+def _provider_observation_verification_blockers(
+    provenance: ProviderObservationProvenance,
+) -> tuple[ProviderObservationVerificationBlocker, ...]:
+    if not isinstance(provenance, ProviderObservationProvenance):
+        raise ValueError("provenance must be a ProviderObservationProvenance.")
+    blockers = _COMMON_PROVIDER_OBSERVATION_VERIFICATION_BLOCKERS
+    if provenance == ProviderObservationProvenance.LEGACY_UNKNOWN:
+        blockers += (ProviderObservationVerificationBlocker.INGESTION_PROVENANCE_UNKNOWN,)
+    return blockers
+
+
 class OpenAIAPISource(str, Enum):
     """Exact source-attribution labels documented by OpenAI aggregate endpoints."""
 
@@ -414,6 +445,11 @@ class ProviderUsageAggregateObservation:
             raise ValueError("cost_microunits requires a three-letter uppercase currency.")
 
     @property
+    def verification_assessment(self) -> ProviderObservationVerificationAssessment:
+        """Return the read-only fail-closed explanation for this observation."""
+        return assess_provider_observation_verification(self)
+
+    @property
     def source_authenticated(self) -> bool:
         """None of the current aggregate ingestion paths independently authenticates source data."""
         return False
@@ -461,6 +497,103 @@ class ProviderUsageAggregateObservation:
             ensure_ascii=True,
         ).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
+
+
+@dataclass(frozen=True)
+class ProviderObservationVerificationAssessment:
+    """Read-only explanation of why one aggregate snapshot is not independently verified.
+
+    This is a blocker assessment, not a verifier. The current observation schema carries
+    no provider-controlled proof envelope, provider trust anchor, verified organization
+    binding, or provider-specific signature-verification result. No constructor path can
+    produce a verified assessment.
+    """
+
+    observation_id: str
+    provider: str
+    provenance: ProviderObservationProvenance
+    blockers: tuple[ProviderObservationVerificationBlocker, ...]
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.observation_id, str)
+            or not _SAFE_REFERENCE.fullmatch(self.observation_id)
+        ):
+            raise ValueError("observation_id must be a safe 8-256 character reference.")
+        if not isinstance(self.provider, str) or self.provider not in _PROVIDER_CAPABILITIES:
+            raise ValueError("provider must be one of openai, groq, or deepseek.")
+        if not isinstance(self.provenance, ProviderObservationProvenance):
+            raise ValueError("provenance must be a ProviderObservationProvenance.")
+        if not isinstance(self.blockers, tuple) or any(
+            not isinstance(item, ProviderObservationVerificationBlocker)
+            for item in self.blockers
+        ):
+            raise ValueError("blockers must be an immutable tuple of verification blockers.")
+        if self.blockers != _provider_observation_verification_blockers(self.provenance):
+            raise ValueError("blockers must exactly match the fail-closed verification policy.")
+
+    @property
+    def verification_status(self) -> str:
+        """The current aggregate evidence contract can only return a blocked status."""
+        return "blocked"
+
+    @property
+    def source_authenticated(self) -> bool:
+        return False
+
+    @property
+    def independently_verified(self) -> bool:
+        return False
+
+    @property
+    def request_level_evidence(self) -> bool:
+        return False
+
+    @property
+    def settlement_eligible(self) -> bool:
+        return False
+
+    @property
+    def automatic_rollup_permitted(self) -> bool:
+        return False
+
+    def as_dict(self) -> dict[str, object]:
+        """Return the bounded, machine-readable blocker report for read-only views."""
+        return {
+            "observation_id": self.observation_id,
+            "provider": self.provider,
+            "provenance": self.provenance.value,
+            "verification_status": self.verification_status,
+            "blocking_reasons": [item.value for item in self.blockers],
+            "source_authenticated": self.source_authenticated,
+            "independently_verified": self.independently_verified,
+            "request_level_evidence": self.request_level_evidence,
+            "settlement_eligible": self.settlement_eligible,
+            "automatic_rollup_permitted": self.automatic_rollup_permitted,
+        }
+
+
+def assess_provider_observation_verification(
+    observation: ProviderUsageAggregateObservation,
+) -> ProviderObservationVerificationAssessment:
+    """Explain the proof gaps that block independent verification of this snapshot.
+
+    Provider API access over authenticated HTTPS and local content hashes are useful
+    controls, but this aggregate contract has no provider-controlled signed evidence,
+    independently verified organization binding, trusted provider signing key, or
+    provider-specific signature verifier. The result is always blocked; this function
+    never promotes provenance or changes settlement/roll-up permissions.
+    """
+    if not isinstance(observation, ProviderUsageAggregateObservation):
+        raise ValueError(
+            "observation must be a ProviderUsageAggregateObservation instance."
+        )
+    return ProviderObservationVerificationAssessment(
+        observation_id=observation.observation_id,
+        provider=observation.provider,
+        provenance=observation.provenance,
+        blockers=_provider_observation_verification_blockers(observation.provenance),
+    )
 
 
 class ProviderObservationComparisonReason(str, Enum):
@@ -1507,6 +1640,7 @@ class ProviderUsageObservationJournal:
             "independently_verified": False,
             "request_level_evidence": False,
             "settlement_eligible": False,
+            "verification_assessment": None,
         }
         try:
             payload = json.loads(row["payload_json"])
@@ -1568,6 +1702,7 @@ class ProviderUsageObservationJournal:
                 "integrity_status": "valid",
                 "integrity_error": None,
                 "retrieval_complete": observation.retrieval_complete,
+                "verification_assessment": assess_provider_observation_verification(observation).as_dict(),
             }
         )
         return result
