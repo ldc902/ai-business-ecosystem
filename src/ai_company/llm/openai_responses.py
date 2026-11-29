@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
@@ -91,13 +92,24 @@ class OpenAIResponsesProvider:
         if not isinstance(output_text, str) or not output_text:
             raise ProviderError(self.provider_name, "empty_text_output")
 
+        actual_model = getattr(response, "model", None)
+        if not isinstance(actual_model, str) or actual_model != self._config.model:
+            # Never substitute the requested model for missing/aliased provider identity:
+            # the exact returned model is what must match the reviewed rate card.
+            raise ProviderError(self.provider_name, "response_model_mismatch")
+
         raw_usage = getattr(response, "usage", None)
         if raw_usage is None:
             # Never interpret missing usage as a free request.
             raise ProviderError(self.provider_name, "usage_missing")
+        if _has_nonzero_usage(getattr(response, "tool_usage", None)):
+            # Hosted-tool usage is separate from base model tokens. This adapter has no
+            # enabled tools or matching tool-price ledger, so positive tool usage blocks.
+            raise ProviderError(self.provider_name, "usage_unrecognized")
         input_details = getattr(raw_usage, "input_tokens_details", None)
         cache_write_details = getattr(input_details, "cache_write_tokens_details", None)
         try:
+            _validate_response_usage_fields(raw_usage)
             usage = TokenUsage(
                 input_tokens=_required_non_negative_int(
                     getattr(raw_usage, "input_tokens", None)
@@ -137,7 +149,7 @@ class OpenAIResponsesProvider:
 
         return GenerationResponse(
             provider=self.provider_name,
-            model=str(getattr(response, "model", None) or self._config.model),
+            model=actual_model,
             text=output_text,
             usage=usage,
             request_id=_optional_string(getattr(response, "id", None)),
@@ -183,6 +195,61 @@ class OpenAIResponsesProvider:
             ) from None
         finally:
             self._client = None
+
+
+_ALLOWED_RESPONSE_USAGE_TOKEN_FIELDS = {
+    "usage": {"input_tokens", "output_tokens", "total_tokens"},
+    "usage.input_tokens_details": {"cached_tokens", "cache_write_tokens"},
+    "usage.input_tokens_details.cache_write_tokens_details": {
+        "ttl_30m_tokens",
+        "ttl_12h_tokens",
+    },
+    "usage.output_tokens_details": {"reasoning_tokens"},
+}
+
+
+def _usage_pairs(value: Any) -> list[tuple[str, Any]]:
+    if isinstance(value, Mapping):
+        return [(str(key), item) for key, item in value.items()]
+    try:
+        return [(str(key), item) for key, item in vars(value).items()]
+    except (TypeError, AttributeError):
+        return []
+
+
+def _validate_response_usage_fields(value: Any, path: str = "usage") -> None:
+    """Reject positive token dimensions that the text spend ledger cannot price."""
+    if isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            _validate_response_usage_fields(item, f"{path}[{index}]")
+        return
+
+    allowed = _ALLOWED_RESPONSE_USAGE_TOKEN_FIELDS.get(path, set())
+    for name, item in _usage_pairs(value):
+        current = f"{path}.{name}"
+        if name.endswith("_tokens") and name not in allowed:
+            if item is not None and item != 0:
+                raise ValueError("Provider returned an unsupported token usage category.")
+        if (
+            isinstance(item, (Mapping, list, tuple))
+            or hasattr(item, "__dict__")
+        ):
+            _validate_response_usage_fields(item, current)
+
+
+def _has_nonzero_usage(value: Any) -> bool:
+    """Check separate hosted-tool usage without assuming it is priced by TokenUsage."""
+    if isinstance(value, Mapping):
+        return any(_has_nonzero_usage(item) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_has_nonzero_usage(item) for item in value)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    if hasattr(value, "__dict__"):
+        return _has_nonzero_usage(vars(value))
+    return False
 
 
 def _required_non_negative_int(value: Any) -> int:
