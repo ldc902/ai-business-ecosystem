@@ -1134,6 +1134,41 @@ def test_usage_receipt_and_settlement_require_a_dispatch_claim(tmp_path):
     assert admin.get_reservation(held.reservation_id)["dispatch_claimed_at"] is None
 
 
+def test_owner_reconciliation_rechecks_dispatch_claim_before_settlement(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="receipt-claim-recheck:1")
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    ensure_dispatch_claim(ledger, held)
+    ledger._record_usage_receipt(held, usage, now=NOW)
+
+    # Simulate damaged reservation state below the ordinary application boundary.
+    # The receipt itself remains valid, but a settlement must not proceed without
+    # the durable claim that authorizes the provider handoff.
+    with ledger._connect() as connection:
+        connection.execute(
+            "UPDATE provider_spend_reservations SET dispatch_claimed_at=NULL "
+            "WHERE reservation_id=?",
+            (held.reservation_id,),
+        )
+
+    with pytest.raises(
+        SpendReservationStateError, match="requires a committed provider dispatch claim"
+    ):
+        admin.reconcile_usage_receipt(
+            held.reservation_id,
+            reconciled_by="owner-recovery-test",
+            reconciliation_reference="incident-dispatch-claim-missing-001",
+        )
+
+    assert admin.get_usage_receipt(held.reservation_id)["integrity_status"] == "valid"
+    saved = admin.get_reservation(held.reservation_id)
+    assert saved["status"] == "reserved"
+    assert saved["dispatch_claimed_at"] is None
+    assert admin.usage_summary()["unresolved_count"] == 1
+
+
 def test_usage_receipt_is_idempotent_for_identical_usage_and_rejects_conflicts(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
