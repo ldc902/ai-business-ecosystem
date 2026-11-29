@@ -207,3 +207,16 @@ pytest -q tests/test_provider_spend_ledger.py -k independent_process_reservation
 ```
 
 This is a source-level regression definition until an actual Python 3.11/3.12 runner executes it. The guarantee depends on every API and worker process using the same SQLite database file on storage that correctly implements SQLite locking; separate database files do not share a budget, and a 15-second lock timeout fails the attempted reservation rather than authorizing it. This accounting ledger remains an application-side guard, not a provider billing hard cap.
+
+
+## Live-mode lock and provider billing-cap boundary
+
+The council's live-mode preflight in `src/ai_company/config.py` has an unconditional `business_council_live_mode_locked_pending_validation` failure. Supplying fake-valid provider routes, strong application credentials, a positive per-review ceiling, and both boolean operator attestations still cannot make `validate_live_mode_readiness()` return live-ready. The readiness function explicitly describes those billing/data-retention flags as attestations, not machine verification. `.env.example` keeps `DEMO_MODE=true`, both attestations false, and `MAX_REVIEW_SPEND_MICRO_USD=0`.
+
+The development-agent factory separately fails closed unless demo mode is disabled and application/owner credentials, every selected provider credential/model, and both attestations are configured; it then uses the shared spend executor and exact-prompt sharing executor. Those flags still do not prove vendor-side hard caps. Any independent use of that factory must continue to preserve the same owner-only gate and should not be treated as an authorization to dispatch.
+
+The current rate-card/usage contract is **text-token only**: input, cached input, cache-write categories, and output, with DeepSeek peak/off-peak text-token fields. Positive unpriced image/audio/video/hosted-tool or other unknown usage categories are rejected by the normalizers. No such prices or billing dimensions are implemented in this ledger. This is a deliberate fail-closed boundary, not an omission to bypass by ignoring usage fields.
+
+Before any paid pilot, the owner must independently verify provider-account hard spending limits for each actual account/project and the exact model billing identity, then compare the provider invoice/usage dashboard against the local reservation/receipt settlement. The application ledger cannot enforce a vendor billing limit when the vendor processes a request outside this application. No production provider-side caps or production rate cards have been provisioned by this work.
+
+These findings are source/configuration audit only. They do not establish that live provider accounts have caps, that any model has been contacted, or that tests passed.
