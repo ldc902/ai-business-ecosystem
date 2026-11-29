@@ -353,6 +353,7 @@ def test_incomplete_aggregate_pages_are_preserved_as_incomplete_not_zero_usage(t
         output_tokens=None,
         cached_input_tokens=None,
         cache_write_input_tokens=None,
+        source_endpoint="/v1/organization/costs",
         cost_microunits=0,
         currency="USD",
         pages_retrieved=1,
