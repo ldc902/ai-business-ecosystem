@@ -240,3 +240,13 @@ Current PR #100 head: `42f7cc553af6beb6de1745f4277d0c6ce015e10a`.
 
 **Verification status:** GitHub read-back confirms the README contains these limits and the filesystem requirement. This update is documentation-only. The current PR #100 test suite and distribution workflow have not executed on this head; no test pass, package build, or release artifact is claimed. Keep #100 draft and unmerged pending runner-backed validation and platform checks.
 
+
+
+## 16. Product work log — Windows scheduled-runner package boundary (30 November 2026)
+
+Static review confirmed that PR #105 adds optional `-CliPath` support to the repository-level PowerShell scheduled-runner script, but PR #108's downloadable customer starter kit does not package that PowerShell wrapper. The current #107 commercial offer correctly limits Windows to manual CLI use. Therefore, merging #105 by itself would not enable Task Scheduler automation for customers receiving the #108 ZIP.
+
+Clarified PR #105's title and description: it is an optional repository-level enhancement, not an already released customer capability. Any future Windows scheduled-runner offer requires a separate package change that includes the PowerShell wrapper, customer instructions, and executed Windows install/scheduled-runner smoke tests.
+
+Current PR #105 head remains `91c7a5da92d9703c60f22dd8095190f2b92db024`; it remains draft. The script and test were statically reviewed, but no Windows/PowerShell runtime test was run. Issue #102 continues to block GitHub-hosted runner allocation. No test pass is claimed.
+
