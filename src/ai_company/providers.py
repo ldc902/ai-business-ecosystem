@@ -56,13 +56,16 @@ class OpenAICompatibleChatProvider:
                     timeout=self._timeout_seconds,
                     max_retries=0,
                 )
+            token_limit_field = (
+                "max_tokens" if self.provider_name == "deepseek" else "max_completion_tokens"
+            )
             response = await self._client.chat.completions.create(
                 model=self.configured_model,
                 messages=[
                     {"role": "system", "content": request.system_prompt},
                     {"role": "user", "content": request.user_prompt},
                 ],
-                max_tokens=request.max_output_tokens,
+                **{token_limit_field: request.max_output_tokens},
             )
         except ProviderError:
             raise
