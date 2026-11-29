@@ -149,6 +149,8 @@ def test_aggregate_observation_requires_a_metric_and_currency_pair():
             cached_input_tokens=None,
             cache_write_input_tokens=None,
             source_endpoint="/v1/organization/costs",
+            group_by=("project_id", "api_key_id", "line_item"),
+            model=None,
             cost_microunits=250,
             currency=None,
         )
@@ -179,6 +181,8 @@ def test_aggregate_observation_requires_endpoint_matching_metric_kind():
 
     cost_only = observation(
         source_endpoint="/v1/organization/costs",
+        group_by=("project_id", "api_key_id", "line_item"),
+        model=None,
         request_count=None,
         input_tokens=None,
         output_tokens=None,
@@ -190,6 +194,45 @@ def test_aggregate_observation_requires_endpoint_matching_metric_kind():
     assert cost_only.cost_microunits == 250
     assert cost_only.request_count is None
     assert cost_only.input_tokens is None
+
+
+def test_aggregate_api_grouping_is_specific_to_its_endpoint():
+    with pytest.raises(ValueError, match="dimensions unsupported by the declared OpenAI aggregate endpoint"):
+        cost_observation(group_by=("project_id", "model"))
+
+    with pytest.raises(ValueError, match="dimensions unsupported by the declared OpenAI aggregate endpoint"):
+        observation(group_by=("line_item",))
+
+
+def test_grouped_project_api_key_and_model_values_match_observation_identity():
+    with pytest.raises(ValueError, match="Grouped project_id must match"):
+        observation(
+            group_dimensions=(
+                ("project_id", "proj_different_001"),
+                ("api_key_id", "key_example_001"),
+                ("model", "gpt-test-model"),
+            )
+        )
+
+    with pytest.raises(ValueError, match="Grouped api_key_id must match"):
+        observation(
+            scope=ProviderObservationScope.API_KEY,
+            scope_reference="key_example_001",
+            group_dimensions=(
+                ("project_id", "proj_example_001"),
+                ("api_key_id", "key_different_001"),
+                ("model", "gpt-test-model"),
+            )
+        )
+
+    with pytest.raises(ValueError, match="Top-level model must match"):
+        observation(
+            group_dimensions=(
+                ("project_id", "proj_example_001"),
+                ("api_key_id", "key_example_001"),
+                ("model", "gpt-other-model"),
+            )
+        )
 
 
 def test_console_export_observation_cannot_mix_activity_and_cost_metrics():
@@ -577,6 +620,8 @@ def test_incomplete_aggregate_pages_are_preserved_as_incomplete_not_zero_usage(t
         cached_input_tokens=None,
         cache_write_input_tokens=None,
         source_endpoint="/v1/organization/costs",
+        group_by=("project_id", "api_key_id", "line_item"),
+        model=None,
         cost_microunits=0,
         currency="USD",
         pages_retrieved=1,
