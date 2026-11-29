@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -42,6 +43,7 @@ class Settings:
     live_provider_billing_limits_confirmed: bool = False
     live_data_sharing_review_confirmed: bool = False
     max_review_spend_micro_usd: int = 0
+    provider_spend_project_id: str = "ai-business-ecosystem"
 
 
 def _int_env(name: str, default: int) -> int:
@@ -122,6 +124,14 @@ def get_settings() -> Settings:
 
     demo_mode = _bool_env("DEMO_MODE", True)
     embedded_worker_enabled = _bool_env("EMBEDDED_WORKER_ENABLED", False)
+    provider_spend_project_id = os.getenv(
+        "PROVIDER_SPEND_PROJECT_ID",
+        "ai-business-ecosystem",
+    ).strip()
+    if not re.fullmatch(r"^[a-z][a-z0-9_-]{1,63}$", provider_spend_project_id):
+        raise ValueError(
+            "PROVIDER_SPEND_PROJECT_ID must be a safe lowercase project identifier"
+        )
     live_provider_billing_limits_confirmed = _bool_env(
         "LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED", False
     )
@@ -176,6 +186,7 @@ def get_settings() -> Settings:
         live_provider_billing_limits_confirmed=live_provider_billing_limits_confirmed,
         live_data_sharing_review_confirmed=live_data_sharing_review_confirmed,
         max_review_spend_micro_usd=_nonnegative_int_env("MAX_REVIEW_SPEND_MICRO_USD", 0),
+        provider_spend_project_id=provider_spend_project_id,
     )
 
 
@@ -244,6 +255,11 @@ def validate_live_mode_readiness(settings: Settings) -> dict[str, object]:
         or settings.max_review_spend_micro_usd <= 0
     ):
         failures.append("positive_review_spend_cap_required")
+    if (
+        not isinstance(settings.provider_spend_project_id, str)
+        or not re.fullmatch(r"^[a-z][a-z0-9_-]{1,63}$", settings.provider_spend_project_id)
+    ):
+        failures.append("valid_provider_spend_project_id_required")
 
     # Controls are wired into API and worker gateways, but live mode remains locked
     # until end-to-end tests and owner-side provider billing limits are independently verified.
