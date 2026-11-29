@@ -26,7 +26,7 @@ Price is an unvalidated starting hypothesis. The buyer and seller must agree the
 ## Buyer supplies
 
 - Accurate product/service description, one to twelve verified product facts, offer and exact CTA.
-- Audience, platform, preferred tone and English-language copy (the current renderer is English-only).
+- Audience, platform, preferred tone and English-language copy. Rendered brand/product names, CTA and product facts must use printable basic ASCII; accented letters and non-ASCII punctuation are currently unsupported by the preview font.
 - One to four clear PNG, JPEG or WebP product/brand images, each no larger than 12 megapixels (resize larger originals before intake).
 - Logo/brand artwork only if owned or authorized for this campaign.
 - Confirmation that every supplied asset and factual claim is authorized for intended commercial use.
