@@ -51,6 +51,16 @@ def reserve(executor, task_id='task_alpha', key='request:1', req=None, project_i
         task_id, key, now=NOW,
     )
 
+
+def ensure_dispatch_claim(ledger, reservation):
+    """Make direct ledger tests model the guard's mandatory pre-I/O claim."""
+    saved = ProviderSpendAdmin(ledger).get_reservation(reservation.reservation_id)
+    if saved["dispatch_claimed_at"] is None:
+        assert ProviderSpendExecutor(ledger).mark_dispatched(
+            reservation, now=NOW
+        ) is True
+
+
 def test_model_daily_and_monthly_budgets_are_required_and_scoped_to_the_exact_provider_model(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
@@ -211,6 +221,7 @@ def test_cached_input_is_settled_at_cached_rate_and_output_usage_is_recorded(tmp
     executor = ProviderSpendExecutor(ledger)
     held = reserve(executor)
     usage = TokenUsage(input_tokens=10, output_tokens=20, total_tokens=30, cached_input_tokens=5, cache_write_input_tokens=5, cache_write_30m_tokens=2, cache_write_12h_tokens=3, reasoning_output_tokens=3)
+    ensure_dispatch_claim(ledger, held)
     executor.settle(held, usage)
     saved = admin.get_reservation(held.reservation_id)
     assert saved['actual_cost_micro_usd'] == 51
@@ -225,9 +236,12 @@ def test_settlement_is_idempotent_for_identical_usage_but_not_mutable(tmp_path):
     executor = ProviderSpendExecutor(ledger)
     held = reserve(executor)
     usage = TokenUsage(input_tokens=10, output_tokens=10, total_tokens=20)
+    ensure_dispatch_claim(ledger, held)
     executor.settle(held, usage)
+    ensure_dispatch_claim(ledger, held)
     executor.settle(held, usage)
     with pytest.raises(SpendReservationConflict):
+        ensure_dispatch_claim(ledger, held)
         executor.settle(held, TokenUsage(input_tokens=11, output_tokens=10, total_tokens=21))
 
 def test_settled_usage_cannot_exceed_reserved_token_ceiling(tmp_path):
@@ -236,6 +250,7 @@ def test_settled_usage_cannot_exceed_reserved_token_ceiling(tmp_path):
     executor = ProviderSpendExecutor(ledger)
     held = reserve(executor, req=request('x', 'y', 16))
     with pytest.raises(ProviderBudgetExceeded):
+        ensure_dispatch_claim(ledger, held)
         executor.settle(held, TokenUsage(input_tokens=10000, output_tokens=16, total_tokens=10016))
     saved = admin.get_reservation(held.reservation_id)
     assert saved['status'] == 'overage'
@@ -261,6 +276,7 @@ def test_daily_budget_counts_outstanding_and_committed_reservations(tmp_path):
     first = reserve(executor, 'task_alpha', 'day:1')
     with pytest.raises(ProviderBudgetExceeded):
         reserve(executor, 'task_beta', 'day:2')
+    ensure_dispatch_claim(ledger, first)
     executor.settle(first, TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4))
     assert admin.usage_summary()['outstanding_micro_usd'] == 0
     assert admin.usage_summary()['committed_micro_usd'] == 6
@@ -301,6 +317,7 @@ def test_admin_cannot_release_committed_reservation(tmp_path):
     task_limit(admin, 'task_alpha')
     executor = ProviderSpendExecutor(ledger)
     held = reserve(executor)
+    ensure_dispatch_claim(ledger, held)
     executor.settle(held, TokenUsage(input_tokens=1, output_tokens=1, total_tokens=2))
     with pytest.raises(SpendReservationStateError):
         admin.release_unresolved(held.reservation_id, released_by='owner', evidence_ref='provider-receipt-123')
@@ -1055,6 +1072,7 @@ def test_usage_receipt_survives_worker_restart_and_owner_reconciles_without_disp
 
     monkeypatch.setattr(ledger, "_settle_recorded_usage", simulated_crash_after_receipt)
     with pytest.raises(RuntimeError, match="simulated process termination"):
+        ensure_dispatch_claim(ledger, held)
         executor.settle(held, usage)
 
     receipt = admin.get_usage_receipt(held.reservation_id)
@@ -1095,6 +1113,27 @@ def test_usage_receipt_survives_worker_restart_and_owner_reconciles_without_disp
     )
 
 
+def test_usage_receipt_and_settlement_require_a_dispatch_claim(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="receipt-without-claim:1")
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+
+    with pytest.raises(
+        SpendReservationStateError, match="requires a committed provider dispatch claim"
+    ):
+        ledger._record_usage_receipt(held, usage, now=NOW)
+    with pytest.raises(
+        SpendReservationStateError, match="requires a committed provider dispatch claim"
+    ):
+        executor.settle(held, usage)
+
+    assert admin.get_usage_receipt(held.reservation_id) is None
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+    assert admin.get_reservation(held.reservation_id)["dispatch_claimed_at"] is None
+
+
 def test_usage_receipt_is_idempotent_for_identical_usage_and_rejects_conflicts(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
@@ -1106,6 +1145,7 @@ def test_usage_receipt_is_idempotent_for_identical_usage_and_rejects_conflicts(t
     assert ledger._record_usage_receipt(held, usage, now=NOW) is False
     changed_usage = TokenUsage(input_tokens=3, output_tokens=2, total_tokens=5)
     with pytest.raises(SpendReservationConflict, match="different usage receipt"):
+        ensure_dispatch_claim(ledger, held)
         ledger._record_usage_receipt(held, changed_usage, now=NOW)
 
     saved = admin.get_usage_receipt(held.reservation_id)
@@ -1147,6 +1187,7 @@ def test_usage_receipt_reconciliation_rejects_settlement_snapshot_tampering(
     task_limit(admin, "task_alpha")
     held = reserve(ProviderSpendExecutor(ledger), key=f"receipt-snapshot:{column}")
     usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    ensure_dispatch_claim(ledger, held)
     ledger._record_usage_receipt(held, usage, now=NOW)
 
     with ledger._connect() as connection:
@@ -1181,6 +1222,7 @@ def test_usage_receipt_reconciliation_rejects_budget_attribution_tampering(
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
     held = reserve(ProviderSpendExecutor(ledger), key=f"receipt-budget:{column}")
+    ensure_dispatch_claim(ledger, held)
     ledger._record_usage_receipt(
         held,
         TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
@@ -1210,6 +1252,7 @@ def test_reservation_with_durable_usage_receipt_cannot_be_released_or_cancelled(
     task_limit(admin, "task_alpha")
     executor = ProviderSpendExecutor(ledger)
     held = reserve(executor, key="receipt-not-releasable:1")
+    ensure_dispatch_claim(ledger, held)
     ledger._record_usage_receipt(
         held,
         TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
@@ -1235,6 +1278,7 @@ def test_owner_reconciliation_returns_committed_overage_instead_of_false_failure
     task_limit(admin, "task_alpha")
     held = reserve(ProviderSpendExecutor(ledger), key="receipt-overage:1")
     usage = TokenUsage(input_tokens=10000, output_tokens=1, total_tokens=10001)
+    ensure_dispatch_claim(ledger, held)
     ledger._record_usage_receipt(held, usage, now=NOW)
 
     recovered = admin.reconcile_usage_receipt(
@@ -1253,6 +1297,7 @@ def test_owner_receipt_inspection_reports_malformed_json_without_exposing_payloa
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
     held = reserve(ProviderSpendExecutor(ledger), key="receipt-inspection-invalid:1")
+    ensure_dispatch_claim(ledger, held)
     ledger._record_usage_receipt(
         held,
         TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
@@ -1295,6 +1340,7 @@ def test_usage_receipt_rows_cannot_be_updated_or_deleted_directly(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
     held = reserve(ProviderSpendExecutor(ledger), key="receipt-immutable:1")
+    ensure_dispatch_claim(ledger, held)
     ledger._record_usage_receipt(
         held,
         TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
@@ -1383,6 +1429,7 @@ def test_reconciliation_is_idempotent_after_settlement_commit_acknowledgement_lo
 
     monkeypatch.setattr(ledger, "_settle_recorded_usage", commit_then_lose_ack)
     with pytest.raises(RuntimeError, match="lost settlement acknowledgement"):
+        ensure_dispatch_claim(ledger, held)
         executor.settle(held, usage)
 
     monkeypatch.setattr(ledger, "_settle_recorded_usage", commit)
@@ -1407,6 +1454,7 @@ def test_settled_review_can_reserve_its_next_distinct_role_call(tmp_path):
     task_limit(admin, "task_alpha")
     executor = ProviderSpendExecutor(ledger)
     held = reserve(executor, key="committed-task:research")
+    ensure_dispatch_claim(ledger, held)
     executor.settle(
         held,
         TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
@@ -1442,6 +1490,7 @@ def test_aggregate_cache_write_usage_uses_generic_write_rate_when_ttl_breakdown_
         cached_input_tokens=2,
         cache_write_input_tokens=3,
     )
+    ensure_dispatch_claim(ledger, held)
     executor.settle(held, usage)
     saved = admin.get_reservation(held.reservation_id)
     assert saved["actual_cost_micro_usd"] == 53
@@ -1461,6 +1510,7 @@ def test_generic_cache_write_usage_is_charged_at_the_generic_write_rate(tmp_path
         cached_input_tokens=5,
         cache_write_input_tokens=2,
     )
+    ensure_dispatch_claim(ledger, held)
     executor.settle(held, usage)
     saved = admin.get_reservation(held.reservation_id)
     # 3 standard + 5 cached + 2 generic-write + 20 output tokens.
@@ -1500,6 +1550,7 @@ def test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_ke
     held = reserve(executor, key="receipt-schema-migration:1")
     assert executor.mark_dispatched(held, now=NOW) is True
     usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    ensure_dispatch_claim(ledger, held)
     ledger._record_usage_receipt(held, usage, now=NOW)
     receipt_before = admin.get_usage_receipt(held.reservation_id)
     reservation_before = admin.get_reservation(held.reservation_id)
@@ -2056,6 +2107,7 @@ def test_positive_cache_write_usage_without_approved_price_fails_closed(tmp_path
 
     assert executor.mark_dispatched(reservation, now=NOW) is True
     with pytest.raises(RateCardUnavailable, match="generic cache-write usage count"):
+        ensure_dispatch_claim(ledger, reservation)
         executor.settle(
             reservation,
             TokenUsage(
@@ -2263,6 +2315,7 @@ def test_deepseek_settlement_uses_model_specific_dispatch_tier(
         reservation, now=datetime(2026, 11, 30, 2, 0, tzinfo=timezone.utc)
     ) is False
 
+    ensure_dispatch_claim(ledger, reservation)
     executor.settle(
         reservation,
         TokenUsage(
@@ -2308,6 +2361,7 @@ def test_deepseek_peak_settlement_uses_model_specific_rates(
     )
     assert admin.get_reservation(reservation.reservation_id)["pricing_period"] == "pending"
     assert executor.mark_dispatched(reservation, now=peak_at) is True
+    ensure_dispatch_claim(ledger, reservation)
     executor.settle(
         reservation,
         TokenUsage(
@@ -2338,6 +2392,7 @@ def test_deepseek_dispatch_time_crossing_into_peak_uses_peak_rates(tmp_path):
     reserved_peak_hold = reservation.max_cost_micro_usd
     assert executor.mark_dispatched(reservation, now=dispatch_at) is True
 
+    ensure_dispatch_claim(ledger, reservation)
     executor.settle(
         reservation,
         TokenUsage(
@@ -2432,7 +2487,7 @@ def test_deepseek_settlement_without_dispatch_snapshot_fails_closed(tmp_path):
         "deepseek", "deepseek-flash", request(), "task_alpha",
         "deepseek:missing-dispatch", now=NOW,
     )
-    with pytest.raises(RateCardUnavailable, match="dispatch-time pricing snapshot"):
+    with pytest.raises(SpendReservationStateError, match="dispatch claim"):
         executor.settle(
             reservation,
             TokenUsage(input_tokens=1, output_tokens=1, total_tokens=2),
