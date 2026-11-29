@@ -527,3 +527,14 @@ Nine new synthetic test functions cover same-source exact duplicate candidates, 
 This pairwise assessment is intentionally not a collection-level reconciliation engine. Before any future roll-up, an independently reviewed layer must handle all candidate pairs, interval partitions, duplicate groups, source-precedence policy authorization, source authenticity and metric-specific summation rules. Pairwise labels alone do not authorize financial aggregation.
 
 Tests remain unexecuted because GitHub Actions jobs still fail before runner allocation. No live data, provider request, credentials, export import, spending, source suppression, record deletion, currency conversion, settlement or deployment was used.
+
+
+### Stage 17D14 — Bounded collection overlap, duplicate groups and coverage gaps (2026-11-29)
+
+- Added assess_provider_observation_collection with immutable ProviderObservationCollectionAssessment and ProviderObservationCoverageGap result types, exported from ai_company.llm.
+- Each scan accepts an immutable tuple of 1–100 unique observation IDs, one explicit timezone-aware target interval, and one exact semantic reporting cell: provider, metric-field coverage, currency, scope/reference, granularity, complete non-null grouping values, and model. Source identity, retrieval completeness, interval boundaries and reported metric values remain independently visible rather than being folded into the cell identity.
+- The scan evaluates every unordered pair with the D13 classifier. duplicate_candidate_groups returns connected sets of candidate IDs for human review; it does not delete, deduplicate, select or merge source records. Conflict, partial-overlap and cross-source precedence-review pairs remain available independently.
+- Coverage gaps are calculated from the interval union of fully retrieved observations clipped to the explicit target interval. Incomplete retrievals are listed separately and never close a coverage gap. This interval-union calculation is temporal coverage only: it does not add, average, resample, currency-convert or otherwise roll up metric values.
+- Collection construction rejects duplicate IDs, mixed semantic cells, unknown/missing grouping values, oversized or mutable input collections, invalid target intervals, incomplete pair matrices, and any attempt to enable automatic resolution. No source-precedence policy is established.
+- Added eight synthetic regression functions. tests/test_provider_observations.py now contains 58 test functions total (source inventory only; tests are not reported as executed).
+- Tests remain unexecuted while GitHub Actions is unable to allocate a runner. No provider access, credentials, live export import, spending, record deletion, financial aggregation, settlement or deployment was used.
