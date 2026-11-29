@@ -250,14 +250,6 @@ The focused regression is `tests/test_provider_spend_ledger.py::test_cache_write
 
 ## 13. Trigger schema drift and append-only accounting events
 
-## 14. Atomic legacy schema upgrade and rate-card revocation
-
-The initial additive migration is now protected by a single SQLite `BEGIN IMMEDIATE` transaction. Project attribution columns, pricing provenance/cache-write fields, legacy rate-card revocation and migration audit events commit together. If any step fails, SQLite rolls all of those changes back and the next service startup can retry from the old schema. This closes a failure mode where columns could be committed before rate cards were revoked and audited.
-
-The regression `test_legacy_rate_card_schema_upgrade_rolls_back_all_changes_when_audit_write_fails` simulates a failure while appending the migration audit event. It checks the DDL and revocation were rolled back, then reopens the ledger and confirms the migration can complete normally. This test definition has been added but is not yet verified by pytest.
-
-Before deploying any future schema migration, preserve a recoverable database backup and validate the upgrade with an available test runner. This specific transaction boundary is atomic; the entire sequence of all ledger initialization migrations is not yet one global transaction.
-
 
 SQLite does not rewrite a pre-existing trigger when a later migration adds columns. A rate-card immutability trigger created before DeepSeek off-peak fields existed could leave those new price columns outside its protected set. On ledger startup, the application now compares the installed trigger body with the current `provider_rate_cards` columns and recreates it under a SQLite write lock whenever a column is missing from the trigger. The update and its one-way revocation condition are preserved.
 
@@ -274,3 +266,11 @@ pytest -q tests/test_provider_spend_ledger.py -k 'immutability_trigger_refreshes
 ```
 
 Neither test has been executed by a local or hosted pytest runner yet. Actions has previously failed before job steps because no included runner was available; do not treat these definitions as a passing test result.
+
+## 14. Atomic legacy schema upgrade and rate-card revocation
+
+The initial additive migration is now protected by a single SQLite `BEGIN IMMEDIATE` transaction. Project attribution columns, pricing provenance/cache-write fields, legacy rate-card revocation and migration audit events commit together. If any step fails, SQLite rolls all of those changes back and the next service startup can retry from the old schema. This closes a failure mode where columns could be committed before rate cards were revoked and audited.
+
+The regression `test_legacy_rate_card_schema_upgrade_rolls_back_all_changes_when_audit_write_fails` simulates a failure while appending the migration audit event. It checks the DDL and revocation were rolled back, then reopens the ledger and confirms the migration can complete normally. This test definition has been added but is not yet verified by pytest.
+
+Before deploying any future schema migration, preserve a recoverable database backup and validate the upgrade with an available test runner. This specific transaction boundary is atomic; the entire sequence of all ledger initialization migrations is not yet one global transaction.
