@@ -1,7 +1,7 @@
 # Founding charter implementation plan
 
 **Prepared:** 29 November 2026 (Asia/Ho_Chi_Minh)  
-**Source of intent:** [Exact original user statement, preserved verbatim](FOUNDING_VISION_USER_ORIGINAL.md). The earlier translated/condensed charter remains only as historical context and is not authoritative where wording differs.  
+**Source of intent:** [Latest exact user restatement, preserved verbatim](FOUNDING_VISION_USER_RESTATEMENT_2026-11-29.md). The earlier [original user statement](FOUNDING_VISION_USER_ORIGINAL.md) is retained as historical context; neither source may be silently rewritten.  
 **Status:** active engineering plan on draft PR #101. It does not authorize account creation, publishing, contracts, payments, subscriptions, provider spend, or other external financial actions.
 
 ## 1. Mission translated into an executable system
