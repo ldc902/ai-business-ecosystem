@@ -16,6 +16,8 @@ from ai_company.llm.provider_observations import (
     ProviderObservationCoverageGap,
     ProviderObservationComparisonReason,
     ProviderObservationOverlapKind,
+    ProviderObservationPartitionAssessment,
+    ProviderObservationPartitionBlocker,
     ProviderObservationSourceRelation,
     ProviderObservationWindowRelation,
     assess_provider_observation_collection,
@@ -1359,4 +1361,211 @@ def test_collection_assessment_constructor_rejects_automatic_resolution():
             coverage_gaps=result.coverage_gaps,
             incomplete_observation_ids=result.incomplete_observation_ids,
             automatic_resolution_permitted=True,
+        )
+
+
+
+def test_single_observation_can_be_a_structural_partition_without_authorizing_rollup():
+    item = comparable_usage_observation(
+        observation_id="openai-partition-single-001",
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW,
+    )
+
+    result = assess_provider_observation_partition(
+        (item,),
+        target_window_start=NOW - timedelta(minutes=1),
+        target_window_end=NOW,
+    )
+
+    assert result.partition_structure_complete is True
+    assert result.blockers == ()
+    assert result.source_authenticated is False
+    assert result.automatic_rollup_permitted is False
+
+
+def test_adjacent_complete_windows_form_a_gap_free_half_open_partition():
+    first = comparable_usage_observation(
+        observation_id="openai-partition-adjacent-a-001",
+        source_reference="openai-partition-query-a-001",
+        window_start=NOW - timedelta(minutes=2),
+        window_end=NOW - timedelta(minutes=1),
+        observed_at=NOW + timedelta(seconds=2),
+    )
+    second = comparable_usage_observation(
+        observation_id="openai-partition-adjacent-b-001",
+        source_reference="openai-partition-query-b-001",
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW,
+        observed_at=NOW + timedelta(seconds=2),
+    )
+
+    result = assess_provider_observation_partition(
+        (first, second),
+        target_window_start=NOW - timedelta(minutes=2),
+        target_window_end=NOW,
+    )
+
+    assert result.partition_structure_complete is True
+    assert result.collection.coverage_complete is True
+    assert result.collection.pair_assessments[0].relationship == ProviderObservationOverlapKind.DISJOINT
+    assert result.automatic_rollup_permitted is False
+
+
+def test_partition_reports_incomplete_retrieval_and_its_resulting_coverage_gap():
+    complete = comparable_usage_observation(
+        observation_id="openai-partition-complete-001",
+        window_start=NOW - timedelta(minutes=2),
+        window_end=NOW - timedelta(minutes=1),
+        observed_at=NOW + timedelta(seconds=2),
+    )
+    incomplete = comparable_usage_observation(
+        observation_id="openai-partition-incomplete-001",
+        source_reference="openai-partition-incomplete-query-001",
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW,
+        observed_at=NOW + timedelta(seconds=2),
+        retrieval_complete=False,
+    )
+
+    result = assess_provider_observation_partition(
+        (complete, incomplete),
+        target_window_start=NOW - timedelta(minutes=2),
+        target_window_end=NOW,
+    )
+
+    assert result.partition_structure_complete is False
+    assert ProviderObservationPartitionBlocker.INCOMPLETE_RETRIEVAL in result.blockers
+    assert ProviderObservationPartitionBlocker.COVERAGE_GAP in result.blockers
+    assert result.collection.incomplete_observation_ids == (incomplete.observation_id,)
+
+
+def test_partition_rejects_duplicate_conflict_and_partial_overlap_candidates():
+    exact_start = NOW - timedelta(minutes=1)
+    exact_end = NOW
+    base = comparable_usage_observation(
+        observation_id="openai-partition-classify-a-001",
+        window_start=exact_start,
+        window_end=exact_end,
+    )
+    cases = (
+        (
+            comparable_usage_observation(
+                observation_id="openai-partition-duplicate-b-001",
+                source_reference="openai-partition-duplicate-query-001",
+                window_start=exact_start,
+                window_end=exact_end,
+            ),
+            ProviderObservationPartitionBlocker.DUPLICATE_CANDIDATE,
+        ),
+        (
+            comparable_usage_observation(
+                observation_id="openai-partition-conflict-b-001",
+                source_reference="openai-partition-conflict-query-001",
+                window_start=exact_start,
+                window_end=exact_end,
+                request_count=9,
+            ),
+            ProviderObservationPartitionBlocker.SAME_WINDOW_CONFLICT,
+        ),
+        (
+            comparable_usage_observation(
+                observation_id="openai-partition-overlap-b-001",
+                source_reference="openai-partition-overlap-query-001",
+                window_start=NOW - timedelta(seconds=30),
+                window_end=NOW + timedelta(seconds=30),
+                observed_at=NOW + timedelta(seconds=31),
+            ),
+            ProviderObservationPartitionBlocker.PARTIAL_OVERLAP,
+        ),
+    )
+
+    for candidate, expected_blocker in cases:
+        target_start = min(base.window_start, candidate.window_start)
+        target_end = max(base.window_end, candidate.window_end)
+        result = assess_provider_observation_partition(
+            (base, candidate),
+            target_window_start=target_start,
+            target_window_end=target_end,
+        )
+        assert result.partition_structure_complete is False
+        assert expected_blocker in result.blockers
+        assert result.automatic_rollup_permitted is False
+
+
+def test_partition_rejects_mixed_acquisition_sources_or_endpoints():
+    first = comparable_usage_observation(
+        observation_id="openai-partition-source-a-001",
+        source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
+        source_reference="openai-partition-console-a-001",
+        source_endpoint="/dashboard/usage/activity-export",
+        window_start=NOW - timedelta(minutes=2),
+        window_end=NOW - timedelta(minutes=1),
+        observed_at=NOW + timedelta(seconds=2),
+    )
+    mixed_source = comparable_usage_observation(
+        observation_id="openai-partition-source-b-001",
+        source_reference="openai-partition-api-b-001",
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW,
+        observed_at=NOW + timedelta(seconds=2),
+    )
+    mixed_endpoint = comparable_usage_observation(
+        observation_id="openai-partition-endpoint-b-001",
+        source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
+        source_reference="openai-partition-console-b-001",
+        source_endpoint="/dashboard/usage/another-export",
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW,
+        observed_at=NOW + timedelta(seconds=2),
+    )
+
+    for candidate in (mixed_source, mixed_endpoint):
+        result = assess_provider_observation_partition(
+            (first, candidate),
+            target_window_start=NOW - timedelta(minutes=2),
+            target_window_end=NOW,
+        )
+        assert ProviderObservationPartitionBlocker.SOURCE_PATH_MISMATCH in result.blockers
+        assert result.partition_structure_complete is False
+
+
+def test_partition_rejects_windows_that_extend_outside_the_explicit_target():
+    item = comparable_usage_observation(
+        observation_id="openai-partition-outside-001",
+        window_start=NOW - timedelta(minutes=2),
+        window_end=NOW,
+    )
+
+    result = assess_provider_observation_partition(
+        (item,),
+        target_window_start=NOW - timedelta(minutes=1),
+        target_window_end=NOW,
+    )
+
+    assert result.collection.coverage_complete is True
+    assert ProviderObservationPartitionBlocker.WINDOW_OUTSIDE_TARGET in result.blockers
+    assert result.partition_structure_complete is False
+
+
+def test_partition_assessment_rejects_mutable_or_noncanonical_blockers():
+    item = comparable_usage_observation(
+        observation_id="openai-partition-constructor-001",
+    )
+    collection = assess_provider_observation_collection(
+        (item,),
+        target_window_start=NOW - timedelta(minutes=1),
+        target_window_end=NOW,
+    )
+
+    with pytest.raises(ValueError, match="immutable tuple"):
+        ProviderObservationPartitionAssessment(collection=collection, blockers=[])
+
+    with pytest.raises(ValueError, match="canonical enum order"):
+        ProviderObservationPartitionAssessment(
+            collection=collection,
+            blockers=(
+                ProviderObservationPartitionBlocker.COVERAGE_GAP,
+                ProviderObservationPartitionBlocker.INCOMPLETE_RETRIEVAL,
+            ),
         )
