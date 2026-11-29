@@ -41,7 +41,8 @@ This group covers:
 - exact official endpoint allowlists and rejection of custom hosts, insecure transport, unexpected paths, ports, URL credentials, query strings, and fragments;
 - provider-specific token-limit parameters and normalized usage, including recursive rejection of positive unknown token counters inside nested list/object payloads;
 - exact returned-model identity for both Chat Completions and Responses; missing or aliased response model identifiers are rejected rather than replaced with the requested model;
-- OpenAI Responses usage rejects positive image/audio or other unpriced token dimensions and positive hosted-tool usage (the adapter has no hosted-tool pricing or budget path);
+- OpenAI Responses usage rejects positive image/audio or other unpriced token dimensions, positive hosted-tool usage, malformed detail containers, and explicit null counters; absent optional counters retain only the documented zero default;
+- Responses usage is normalized from either SDK objects or mapping-shaped objects, with cache-write TTL fields checked against the aggregate write count;
 - returned model identity, empty/non-text responses, error sanitization, client cleanup, and no automatic retries;
 - gateway demo behavior, required task identity, spend reservation, exact review-sharing authorization, settlement, and fail-closed defaults.
 
