@@ -223,7 +223,7 @@ These are test definitions only. CI run [46237594039](https://github.com/ldc902/
 
 ## 11. Synthetic evaluation contract — 29 November 2026
 
-The development-agent package now contains an offline evaluation contract for a versioned synthetic task suite. It accepts completed `GenerationResponse` values as input and does not make provider calls. Explicit phrase and JSON assertions produce a reproducible basis-point score; latency is measured separately. Results retain output SHA-256 digests and normalized token counts, not raw prompts or model output. Aggregates remain separated by exact provider, model and adapter version.
+The development-agent package now contains an offline evaluation contract for a versioned synthetic task suite. It accepts completed `GenerationResponse` values as input and does not make provider calls. Explicit phrase and JSON assertions produce a reproducible basis-point score; latency is measured separately. Results retain canonical case/suite SHA-256 fingerprints, output SHA-256 digests and normalized token counts, not raw prompts or model output. Aggregates remain separated by exact provider, model and adapter version.
 
 This is an auditable scoring primitive, not a semantic factuality detector or proof of provider superiority. It does not estimate cost: future cost analysis must use the exact effective provider/model rate card and settlement snapshot already enforced by the spend ledger. A future runner, if separately approved and reviewed, must invoke only the shared `SpendGuardedProvider` and exact-payload authorization path. No raw provider adapter path, live runner, or alternate budget/consent mechanism is introduced here.
 
