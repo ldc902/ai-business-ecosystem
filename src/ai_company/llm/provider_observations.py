@@ -1539,6 +1539,76 @@ class ProviderUsageObservationJournal:
                     connection.rollback()
                 raise
 
+    def audit_integrity(
+        self,
+        *,
+        provider: str | None = None,
+        scan_limit: int = 10_000,
+        invalid_reference_limit: int = 100,
+    ) -> ProviderUsageObservationIntegrityAudit:
+        """Inspect a bounded journal snapshot without mutating or settling anything.
+
+        Rows are checked with the same canonical-payload, indexed-column, content
+        digest, actor, timestamp and record-digest verifier used by get/list.
+        When more than scan_limit rows match, the result is explicitly truncated
+        and cannot report the journal as fully verified.
+        """
+        if provider is not None and (
+            not isinstance(provider, str) or provider not in _PROVIDER_CAPABILITIES
+        ):
+            raise ValueError("provider must be None or one of openai, groq, or deepseek.")
+        if (
+            isinstance(scan_limit, bool)
+            or not isinstance(scan_limit, int)
+            or not 1 <= scan_limit <= 100_000
+        ):
+            raise ValueError("scan_limit must be an integer between 1 and 100000.")
+        if (
+            isinstance(invalid_reference_limit, bool)
+            or not isinstance(invalid_reference_limit, int)
+            or not 1 <= invalid_reference_limit <= 1000
+        ):
+            raise ValueError("invalid_reference_limit must be an integer between 1 and 1000.")
+
+        with closing(self._connect()) as connection:
+            if provider is None:
+                rows = connection.execute(
+                    """SELECT * FROM provider_usage_aggregate_observations
+                    ORDER BY rowid ASC LIMIT ?""",
+                    (scan_limit + 1,),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """SELECT * FROM provider_usage_aggregate_observations
+                    WHERE provider=? ORDER BY rowid ASC LIMIT ?""",
+                    (provider, scan_limit + 1),
+                ).fetchall()
+
+        scan_truncated = len(rows) > scan_limit
+        selected_rows = rows[:scan_limit]
+        valid_count = 0
+        invalid_count = 0
+        invalid_ids: list[str] = []
+        for row in selected_rows:
+            view = self._view(row)
+            if view["integrity_status"] == "valid":
+                valid_count += 1
+                continue
+            invalid_count += 1
+            if len(invalid_ids) < invalid_reference_limit:
+                value = row["observation_id"]
+                invalid_ids.append(value if isinstance(value, str) else str(value))
+
+        return ProviderUsageObservationIntegrityAudit(
+            provider=provider,
+            scanned_count=len(selected_rows),
+            valid_count=valid_count,
+            invalid_count=invalid_count,
+            invalid_observation_ids=tuple(invalid_ids),
+            scan_truncated=scan_truncated,
+            invalid_reference_list_truncated=len(invalid_ids) < invalid_count,
+        )
+
     def get(self, observation_id: str) -> dict[str, object] | None:
         if not isinstance(observation_id, str) or not _OBSERVATION_ID.fullmatch(observation_id):
             raise ValueError("observation_id must be a safe 8-256 character reference.")
