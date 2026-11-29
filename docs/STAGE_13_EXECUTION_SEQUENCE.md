@@ -305,3 +305,17 @@ The exact current PR #98 `src/ai_company/creative_pack.py` blob (`8f88505b555703
 **Verification boundary:** the local test file was reconstructed rather than byte-identically materialized, so this is focused local evidence, not a full repository pytest run or a runner-backed pass. Renderer regression tests and the six-platform matrix remain unexecuted on GitHub. Current PR #98 head: `5193f05afddafcc5f06a734e296b096c645f8b89`; CI run [46301201714](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46301201714) again contains zero steps across all six OS/Python jobs. Keep #98 unmerged pending exact-source CI and platform validation.
 
 No generative media provider, paid credit, external cost, public listing, buyer contact, or deployment was used.
+
+## 22. Product work log — CSV Quality runtime-integrity static review (30 November 2026)
+
+Performed a read-only review of PR #100's current head, `42f7cc553af6beb6de1745f4277d0c6ce015e10a`.
+
+- GitHub read-back confirms `src/ai_company/csv_quality.py` and `products/csv-quality-starter/csv_quality.py` are byte-identical (blob SHA `847d5beafebcd62f2b6db40132fe19697b03a16d`). The current test module blob is `0a70cb79024fc881f5783dbafd88f894584325e6`, containing 37 test function definitions.
+- Static review confirms the 500,000 distinct (column, value) profile-entry limit uses one aggregate counter across columns. Duplicate-key dictionaries across up to 10 groups share one aggregate 100,000-entry counter. The input is also bounded to 25 MiB and 250,000 data rows; row-fingerprint storage for duplicate-row reporting therefore has a separate fixed upper bound.
+- The cleaning path computes row fingerprints only when duplicate removal is enabled. Audit formula counting evaluates every field in the logical CSV record, including malformed overflow fields beyond the header width.
+- The CLI prepares requested output files in temporary sibling directories before publication. It then uses exclusive hard-link creation so existing destination paths are not overwritten. A later publication error triggers best-effort removal of files published earlier in the same invocation. This is not a simultaneous atomic transaction across multiple paths; each destination filesystem must support hard links.
+- No additional source patch was justified by this static review.
+
+**Execution limitation:** the exact-head CI run [46298975119](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46298975119) and distribution run [46298975141](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46298975141) both have `steps: null`; no pytest, official package build, install, or smoke-test command ran. No test pass or package artifact is claimed. The findings were recorded in PR #100's conversation (comment 7261455699).
+
+Keep PR #100 draft and unmerged pending runner-backed Python 3.11/3.12 tests, official package build/install, and supported-platform validation. No billing, payment, budget, public listing, buyer contact, purchase, or deployment action was taken.
