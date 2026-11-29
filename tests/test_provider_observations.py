@@ -12,6 +12,8 @@ from ai_company.llm.provider_observations import (
     ProviderObservationScope,
     ProviderObservationSource,
     ProviderUsageAggregateObservation,
+    ProviderObservationComparisonReason,
+    assess_provider_observation_comparability,
     provider_observation_capabilities,
 )
 
@@ -249,6 +251,163 @@ def test_aggregate_observation_cannot_accept_request_level_identifiers():
 def test_capability_registry_rejects_unknown_providers():
     with pytest.raises(ValueError, match="openai, groq, or deepseek"):
         provider_observation_capabilities("unknown-provider")
+
+
+def cost_observation(**overrides):
+    values = {
+        "request_count": None,
+        "input_tokens": None,
+        "output_tokens": None,
+        "cached_input_tokens": None,
+        "cache_write_input_tokens": None,
+        "source_endpoint": "/v1/organization/costs",
+        "cost_microunits": 1250,
+        "currency": "USD",
+    }
+    values.update(overrides)
+    return observation(**values)
+
+
+def test_provider_observations_compare_across_sources_only_for_the_same_cell():
+    left = observation(
+        observation_id="openai-aggregate-api-usage-001",
+        observed_at=NOW + timedelta(seconds=2),
+    )
+    right = observation(
+        observation_id="openai-aggregate-export-usage-001",
+        source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
+        source_reference="openai-console-export-20261129-001",
+        source_endpoint="/dashboard/usage/activity.csv",
+        observed_at=NOW + timedelta(minutes=5),
+        input_tokens=100,
+        output_tokens=50,
+    )
+
+    result = assess_provider_observation_comparability(left, right)
+
+    assert result.comparable is True
+    assert result.reason_codes == ()
+    assert result.left_observation_id == left.observation_id
+    assert result.right_observation_id == right.observation_id
+    # This is a comparison gate, not a merged total or a settlement receipt.
+    assert not hasattr(result, "combined_metrics")
+    assert not hasattr(result, "cost_microunits")
+
+
+def test_provider_observation_window_mismatch_blocks_comparison():
+    left = observation(observation_id="openai-observation-window-left-001")
+    right = observation(
+        observation_id="openai-observation-window-right-001",
+        window_start=NOW - timedelta(minutes=2),
+    )
+
+    result = assess_provider_observation_comparability(left, right)
+
+    assert result.comparable is False
+    assert result.reason_codes == (
+        ProviderObservationComparisonReason.WINDOW_MISMATCH,
+    )
+
+
+def test_provider_observation_scope_and_granularity_mismatch_block_comparison():
+    baseline = observation(observation_id="openai-observation-scope-base-001")
+    different_scope = observation(
+        observation_id="openai-observation-scope-other-001",
+        scope=ProviderObservationScope.ORGANIZATION,
+        scope_reference="org_example_001",
+    )
+    different_reference = observation(
+        observation_id="openai-observation-scope-ref-001",
+        scope_reference="proj_another_001",
+    )
+    different_granularity = observation(
+        observation_id="openai-observation-granularity-001",
+        granularity=ProviderObservationGranularity.HOUR,
+    )
+
+    assert ProviderObservationComparisonReason.SCOPE_MISMATCH in (
+        assess_provider_observation_comparability(baseline, different_scope).reason_codes
+    )
+    assert ProviderObservationComparisonReason.SCOPE_REFERENCE_MISMATCH in (
+        assess_provider_observation_comparability(baseline, different_reference).reason_codes
+    )
+    assert ProviderObservationComparisonReason.GRANULARITY_MISMATCH in (
+        assess_provider_observation_comparability(baseline, different_granularity).reason_codes
+    )
+
+
+def test_provider_observation_grouping_and_model_mismatch_block_comparison():
+    baseline = observation(observation_id="openai-observation-group-base-001")
+    different_groups = observation(
+        observation_id="openai-observation-group-other-001",
+        group_by=("project_id", "model"),
+    )
+    different_model = observation(
+        observation_id="openai-observation-model-other-001",
+        model="gpt-other-model",
+    )
+
+    assert ProviderObservationComparisonReason.GROUPING_MISMATCH in (
+        assess_provider_observation_comparability(baseline, different_groups).reason_codes
+    )
+    assert ProviderObservationComparisonReason.MODEL_MISMATCH in (
+        assess_provider_observation_comparability(baseline, different_model).reason_codes
+    )
+
+
+def test_incomplete_provider_observation_cannot_be_compared_as_a_complete_snapshot():
+    complete = observation(observation_id="openai-observation-complete-001")
+    incomplete = observation(
+        observation_id="openai-observation-partial-001",
+        retrieval_complete=False,
+    )
+
+    result = assess_provider_observation_comparability(complete, incomplete)
+
+    assert result.comparable is False
+    assert result.reason_codes == (
+        ProviderObservationComparisonReason.INCOMPLETE_RETRIEVAL,
+    )
+
+
+def test_provider_observation_metric_family_and_coverage_must_match():
+    usage = observation(observation_id="openai-observation-usage-001")
+    cost = cost_observation(observation_id="openai-observation-cost-001")
+    reduced_usage = observation(
+        observation_id="openai-observation-usage-partial-fields-001",
+        request_count=None,
+    )
+
+    kind_result = assess_provider_observation_comparability(usage, cost)
+    coverage_result = assess_provider_observation_comparability(usage, reduced_usage)
+
+    assert ProviderObservationComparisonReason.METRIC_KIND_MISMATCH in kind_result.reason_codes
+    assert ProviderObservationComparisonReason.METRIC_COVERAGE_MISMATCH in kind_result.reason_codes
+    assert coverage_result.comparable is False
+    assert coverage_result.reason_codes == (
+        ProviderObservationComparisonReason.METRIC_COVERAGE_MISMATCH,
+    )
+
+
+def test_cost_observation_currency_must_match_before_comparison():
+    usd = cost_observation(observation_id="openai-observation-usd-001")
+    eur = cost_observation(
+        observation_id="openai-observation-eur-001",
+        currency="EUR",
+    )
+
+    result = assess_provider_observation_comparability(usd, eur)
+
+    assert result.comparable is False
+    assert result.reason_codes == (
+        ProviderObservationComparisonReason.CURRENCY_MISMATCH,
+    )
+
+
+def test_comparability_assessment_rejects_non_observation_inputs():
+    valid = observation()
+    with pytest.raises(ValueError, match="must both be ProviderUsageAggregateObservation"):
+        assess_provider_observation_comparability(valid, object())
 
 
 def test_aggregate_observation_journal_round_trips_after_reopen(tmp_path):
