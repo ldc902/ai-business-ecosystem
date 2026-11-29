@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
 from zipfile import ZipFile
+
+import pytest
 
 
 PRODUCT = (
@@ -94,3 +97,51 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
     assert "Windows Task Scheduler automation is not included" in handoff
     assert "Network/API use: none" in manifest
     assert "Windows Task Scheduler: not supported by this kit; manual CLI use only" in manifest
+
+
+def test_failed_rebuild_preserves_previous_customer_kit(tmp_path, monkeypatch):
+    wheel = tmp_path / "csv_schema_guard-0.1.0-py3-none-any.whl"
+    wheel.write_bytes(b"synthetic package-builder fixture")
+    output = tmp_path / "csv-schema-guard-customer-kit.zip"
+    previous_artifact = b"previous-known-good-artifact"
+    output.write_bytes(previous_artifact)
+
+    monkeypatch.syspath_prepend(str(PRODUCT))
+    spec = importlib.util.spec_from_file_location(
+        "csv_schema_guard_customer_package",
+        PRODUCT / "package_customer_kit.py",
+    )
+    assert spec is not None and spec.loader is not None
+    package_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(package_module)
+
+    real_write = package_module.write_archive_entry
+    write_count = 0
+
+    def interrupt_archive_write(bundle, arcname, data):
+        nonlocal write_count
+        write_count += 1
+        if write_count == 2:
+            raise OSError("simulated interrupted archive write")
+        real_write(bundle, arcname, data)
+
+    monkeypatch.setattr(package_module, "write_archive_entry", interrupt_archive_write)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "package_customer_kit.py",
+            "--product-dir",
+            str(PRODUCT),
+            "--wheel",
+            str(wheel),
+            "--output",
+            str(output),
+        ],
+    )
+
+    with pytest.raises(OSError, match="simulated interrupted archive write"):
+        package_module.main()
+
+    assert output.read_bytes() == previous_artifact
+    assert list(tmp_path.glob(f".{output.name}.*.tmp")) == []
