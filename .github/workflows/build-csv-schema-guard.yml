@@ -58,23 +58,11 @@ jobs:
               raise SystemExit("Generated sample drift report differs from the checked-in golden report.")
           print("Sample drift report matches the checked-in golden report.")
           PY
-      - name: Create source bundle
+      - name: Create complete recursive source bundle
         run: |
-          python - <<'PY'
-          import sys
-          from pathlib import Path
-          from zipfile import ZIP_DEFLATED, ZipFile
-
-          product = Path("products/csv-schema-guard")
-          sys.path.insert(0, str(product.resolve()))
-          from archive_utils import write_archive_entry
-
-          archive = Path("dist/csv-schema-guard-source.zip")
-          with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
-              for path in sorted(product.iterdir()):
-                  if path.is_file():
-                      write_archive_entry(bundle, path.name, path.read_bytes())
-          PY
+          python products/csv-schema-guard/package_source_bundle.py \
+            --product-dir products/csv-schema-guard \
+            --output dist/csv-schema-guard-source.zip
       - name: Build customer-ready starter kit
         run: |
           WHEEL="$(find dist -maxdepth 1 -type f -name 'csv_schema_guard-0.1.0-*.whl' -print -quit)"
