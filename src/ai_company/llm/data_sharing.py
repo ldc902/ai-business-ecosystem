@@ -14,7 +14,7 @@ from typing import Any
 
 _PROVIDER = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 _MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
-_TASK = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
+_TASK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _REFERENCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$")
 _MAX_PAYLOAD_BYTES = 100_000
