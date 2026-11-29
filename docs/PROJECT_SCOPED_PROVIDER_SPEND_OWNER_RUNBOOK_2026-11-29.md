@@ -327,8 +327,11 @@ The request ID is supporting correlation metadata. The local checksum is not a k
 Focused offline test command:
 
 ```bash
-pytest -q tests/test_provider_spend_ledger.py -k provider_request_id
-pytest -q tests/test_llm_gateway_spend_guard.py -k 'live_gateway_reserves or live_gateway_routes'
+pytest -q tests/test_provider_spend_ledger.py -k 'provider_request_id or owner_provider_evidence or reconciliation_case or provider_evidence_checked_after_reservation or aggregate_invoice_cannot'
+pytest -q tests/test_provider_spend_admin_api.py -k 'owner_reconciliation_case_api or owner_release_of_dispatch_claimed'
+pytest -q tests/test_provider_spend_guard.py -k client_request_id
+pytest -q tests/test_openai_compatible_chat_provider.py -k 'client_request_id or groq_prefers'
+pytest -q tests/test_openai_responses_provider.py -k client_correlation_id
 ```
 
 These regression definitions are source-level until executed by a working test runner; they do not authorize live provider calls or change the current `DEMO_MODE=true` release lock.
@@ -395,7 +398,7 @@ A dispatch-claimed reservation may no longer be released based on a free-text in
 
 `POST /v1/owner/provider-spend/reservations/{reservation_id}/release`
 
-A `usage_confirmed` or `inconclusive` evidence record cannot release the hold. Any reservation that already has a durable usage receipt must be settled/reconciled or investigated; it cannot be released. A monthly aggregate invoice, unchanged account balance, missing dashboard line or local timeout is not enough to establish that a particular request was not billed. Where provider records are not sufficiently granular, keep the reservation unresolved and request clarification from provider support.
+A `usage_confirmed` or `inconclusive` evidence record cannot release the hold. The evidence check time must be at or after the dispatch claim. An aggregate `provider_invoice` source is rejected for `not_billed_confirmed`; any reservation that already has a durable usage receipt must be settled/reconciled or investigated and cannot be released. A monthly aggregate invoice, unchanged account balance, missing dashboard line or local timeout is not enough to establish that a particular request was not billed. Where provider records are not sufficiently granular, keep the reservation unresolved and request clarification from provider support.
 
 This evidence process records owner findings; it does not convert them into provider-signed proof. Hashes and ordinary SQLite immutability triggers provide tamper detection against normal application operations but do not protect against unrestricted database-file or DDL access. Treat the ledger and backups as sensitive accounting assets.
 
