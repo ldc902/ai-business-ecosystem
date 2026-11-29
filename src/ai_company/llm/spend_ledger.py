@@ -35,6 +35,14 @@ _OFFICIAL_PRICING_DOMAINS = {
     "groq": ("groq.com",),
 }
 
+# Groq documents a 50% prompt-cache price discount only for these exact model IDs.
+# Unknown/future models fail closed until the official eligibility list is reviewed.
+_GROQ_PROMPT_CACHE_DISCOUNT_MODELS = frozenset({
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-safeguard-20b",
+})
+
 class ProviderSpendError(RuntimeError):
     """Base class for fail-closed provider spend governance errors."""
 
@@ -744,6 +752,17 @@ class ProviderSpendLedger:
         _positive_integer(output_micro_usd_per_million, 'output_micro_usd_per_million', _MAX_RATE)
         if isinstance(cached_input_micro_usd_per_million, bool) or not isinstance(cached_input_micro_usd_per_million, int) or not 0 <= cached_input_micro_usd_per_million <= input_micro_usd_per_million:
             raise ValueError('cached input rate must be between zero and the regular input rate.')
+        if provider == "groq" and cached_input_micro_usd_per_million < input_micro_usd_per_million:
+            if model not in _GROQ_PROMPT_CACHE_DISCOUNT_MODELS:
+                raise ValueError(
+                    "Groq cached-input discounts are restricted to the currently documented "
+                    "GPT-OSS cache-enabled model IDs."
+                )
+            expected_cached_rate = (input_micro_usd_per_million + 1) // 2
+            if cached_input_micro_usd_per_million != expected_cached_rate:
+                raise ValueError(
+                    "Groq cached-input rate must equal the documented 50% discount rate."
+                )
         _nonnegative_rate(cache_write_micro_usd_per_million, 'cache_write_micro_usd_per_million')
         _nonnegative_rate(cache_write_30m_micro_usd_per_million, 'cache_write_30m_micro_usd_per_million')
         _nonnegative_rate(cache_write_12h_micro_usd_per_million, 'cache_write_12h_micro_usd_per_million')
