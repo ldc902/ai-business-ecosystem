@@ -800,8 +800,13 @@ def test_owner_aggregate_observation_api_records_separate_non_settlement_data(mo
     assert created.status_code == 200
     body = created.json()
     assert body["provider_call_made"] is False
+    assert body["source_authenticated"] is False
+    assert body["independently_verified"] is False
+    assert body["request_level_evidence"] is False
     assert body["settlement_eligible"] is False
     assert body["observation"]["integrity_status"] == "valid"
+    assert body["observation"]["source_authenticated"] is False
+    assert body["observation"]["independently_verified"] is False
     assert body["observation"]["observation"]["request_count"] == 4
     assert body["observation"]["observation"]["source_query_sha256"] == "a" * 64
     assert body["observation"]["observation"]["source_filter_sha256"] == "b" * 64
@@ -813,6 +818,9 @@ def test_owner_aggregate_observation_api_records_separate_non_settlement_data(mo
     ]
     assert listed.status_code == 200
     assert listed.json()["count"] == 1
+    assert listed.json()["source_authenticated"] is False
+    assert listed.json()["independently_verified"] is False
+    assert listed.json()["request_level_evidence"] is False
     assert listed.json()["settlement_eligible"] is False
 
     with ledger._connect() as connection:
@@ -1084,12 +1092,17 @@ def test_owner_openai_aggregate_retrieval_fetches_and_persists_only_aggregate_ro
     assert body["provider_call_made"] is True
     assert body["settlement_eligible"] is False
     assert body["request_level_evidence"] is False
+    assert body["source_authenticated"] is False
+    assert body["independently_verified"] is False
     assert body["retrieval_complete"] is True
     assert body["observation_count"] == 1
     assert body["observations"][0]["integrity_status"] == "valid"
     observation = body["observations"][0]["observation"]
     assert observation["observation"]["input_tokens"] == 123
     assert observation["observation"]["provenance"] == "application_connector_captured_unverified"
+    assert observation["source_authenticated"] is False
+    assert observation["independently_verified"] is False
+    assert observation["request_level_evidence"] is False
     assert observation["observation"]["group_dimensions"] == [
         ["project_id", "proj_example_001"],
         ["api_key_id", "key_example_001"],
