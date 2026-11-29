@@ -59,15 +59,19 @@ jobs:
       - name: Create source bundle
         run: |
           python - <<'PY'
+          import sys
           from pathlib import Path
           from zipfile import ZIP_DEFLATED, ZipFile
 
           product = Path("products/csv-schema-guard")
+          sys.path.insert(0, str(product.resolve()))
+          from archive_utils import write_archive_entry
+
           archive = Path("dist/csv-schema-guard-source.zip")
-          with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
+          with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
               for path in sorted(product.iterdir()):
                   if path.is_file():
-                      bundle.write(path, arcname=path.name)
+                      write_archive_entry(bundle, path.name, path.read_bytes())
           PY
       - name: Build customer-ready starter kit
         run: |
