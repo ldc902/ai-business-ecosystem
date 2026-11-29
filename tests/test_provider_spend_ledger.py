@@ -35,15 +35,20 @@ def model_limit(admin, provider, model, *, daily=10000000, monthly=100000000):
 
 
 
-def request(system='system', user='hello', output=100):
+def request(system='system', user='hello', output=100, project_id=None):
     class Request:
         system_prompt = system
         user_prompt = user
         max_output_tokens = output
-    return Request()
+    result = Request()
+    result.project_id = project_id
+    return result
 
-def reserve(executor, task_id='task_alpha', key='request:1', req=None):
-    return executor.reserve('openai', 'unit-test-model', req or request(), task_id, key, now=NOW)
+def reserve(executor, task_id='task_alpha', key='request:1', req=None, project_id=None):
+    return executor.reserve(
+        'openai', 'unit-test-model', req or request(project_id=project_id),
+        task_id, key, now=NOW,
+    )
 
 def test_model_daily_and_monthly_budgets_are_required_and_scoped_to_the_exact_provider_model(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
@@ -1331,3 +1336,140 @@ def test_deepseek_off_peak_rates_cannot_exceed_peak_rates(tmp_path):
             created_by="owner-control-plane",
             now=NOW,
         )
+
+
+def project_limit(admin, project_id, *, per_call=1000000, daily=10000000, monthly=100000000):
+    for period, limit in (
+        ("per_call", per_call),
+        ("daily", daily),
+        ("monthly", monthly),
+    ):
+        admin.set_limit(
+            scope_type="project",
+            scope_key=project_id,
+            period=period,
+            limit_micro_usd=limit,
+            configured_by="owner-control-plane",
+            now=NOW,
+        )
+
+
+def test_project_budgets_are_required_and_isolated_between_projects(tmp_path):
+    ledger, admin = setup_ledger(tmp_path, daily=10000000, monthly=100000000)
+    task_limit(admin, "task_alpha")
+    task_limit(admin, "task_beta")
+    project_limit(admin, "project_alpha", per_call=1000, daily=1000, monthly=1000)
+    project_limit(admin, "project_beta")
+
+    executor = ProviderSpendExecutor(ledger)
+    first = reserve(executor, task_id="task_alpha", key="project-alpha:1", project_id="project_alpha")
+    assert first.task_id == "task_alpha"
+
+    with pytest.raises(ProviderBudgetExceeded, match="project:project_alpha daily"):
+        reserve(executor, task_id="task_alpha", key="project-alpha:2", project_id="project_alpha")
+
+    other = reserve(executor, task_id="task_beta", key="project-beta:1", project_id="project_beta")
+    assert other.task_id == "task_beta"
+
+    with ledger._connect() as connection:
+        rows = connection.execute(
+            "SELECT project_id FROM provider_spend_reservations ORDER BY reserved_at, reservation_id"
+        ).fetchall()
+    assert {row["project_id"] for row in rows} == {"project_alpha", "project_beta"}
+
+
+def test_project_budget_is_fail_closed_when_missing_or_identifier_is_invalid(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+
+    with pytest.raises(SpendLimitMissing, match="project:project_alpha per_call"):
+        reserve(executor, key="project-missing:1", project_id="project_alpha")
+
+    with pytest.raises(ValueError, match="project_id"):
+        reserve(executor, key="project-invalid:1", project_id="../outside")
+
+
+def test_project_scope_migration_preserves_existing_budget_rows(tmp_path):
+    path = tmp_path / "legacy-project-budget.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.execute(
+        """
+        CREATE TABLE provider_spend_limits (
+            scope_type TEXT NOT NULL CHECK(scope_type IN ('global', 'provider', 'model', 'task')),
+            scope_key TEXT NOT NULL,
+            period TEXT NOT NULL CHECK(period IN ('per_call', 'per_task', 'daily', 'monthly')),
+            limit_micro_usd INTEGER NOT NULL CHECK(limit_micro_usd > 0),
+            updated_by TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY(scope_type, scope_key, period)
+        )
+        """
+    )
+    old_rows = [
+        ("global", "global", "daily", 1000, "old-owner", NOW.isoformat()),
+        ("provider", "openai", "monthly", 2000, "old-owner", NOW.isoformat()),
+        ("model", "openai|unit-test-model", "daily", 3000, "old-owner", NOW.isoformat()),
+        ("task", "task_alpha", "per_task", 4000, "old-owner", NOW.isoformat()),
+    ]
+    connection.executemany("INSERT INTO provider_spend_limits VALUES(?,?,?,?,?,?)", old_rows)
+    connection.commit()
+    connection.close()
+
+    ledger = ProviderSpendLedger(str(path))
+    admin = ProviderSpendAdmin(ledger)
+    with ledger._connect() as migrated:
+        schema = migrated.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='provider_spend_limits'"
+        ).fetchone()["sql"]
+        rows = migrated.execute(
+            "SELECT scope_type, scope_key, period, limit_micro_usd, updated_by, updated_at "
+            "FROM provider_spend_limits ORDER BY scope_type, scope_key, period"
+        ).fetchall()
+    assert "'project'" in schema
+    assert [tuple(row) for row in rows] == sorted(old_rows)
+
+    project_limit(admin, "project_alpha")
+    assert any(
+        item["scope_type"] == "project" and item["scope_key"] == "project_alpha"
+        for item in admin.list_limits()
+    )
+
+
+def test_legacy_reservation_schema_gets_nullable_project_id_without_guessing(tmp_path):
+    path = tmp_path / "legacy-reservations-project-id.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.execute(
+        """
+        CREATE TABLE provider_spend_reservations (
+            reservation_id TEXT PRIMARY KEY,
+            idempotency_key TEXT NOT NULL UNIQUE,
+            task_id TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            model TEXT NOT NULL,
+            rate_card_id TEXT NOT NULL,
+            input_token_ceiling INTEGER NOT NULL,
+            output_token_ceiling INTEGER NOT NULL,
+            reserved_cost_micro_usd INTEGER NOT NULL,
+            actual_cost_micro_usd INTEGER,
+            status TEXT NOT NULL,
+            usage_json TEXT,
+            reserved_at TEXT NOT NULL,
+            period_day TEXT NOT NULL,
+            period_month TEXT NOT NULL,
+            settled_at TEXT,
+            released_at TEXT,
+            release_evidence_ref TEXT
+        )
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    ledger = ProviderSpendLedger(str(path))
+    with ledger._connect() as migrated:
+        columns = {
+            row["name"]
+            for row in migrated.execute("PRAGMA table_info(provider_spend_reservations)").fetchall()
+        }
+    assert "project_id" in columns
