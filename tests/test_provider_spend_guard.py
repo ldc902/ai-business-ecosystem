@@ -351,6 +351,8 @@ def test_real_sqlite_ledgers_block_replaying_a_completed_logical_task(tmp_path):
         ("global", "global", "monthly"),
         ("provider", "openai", "daily"),
         ("provider", "openai", "monthly"),
+        ("model", "openai|test-model", "daily"),
+        ("model", "openai|test-model", "monthly"),
         ("task", logical_task_id, "per_task"),
     ):
         spend_admin.set_limit(
