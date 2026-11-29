@@ -589,7 +589,7 @@ def test_clean_csv_does_not_retain_row_fingerprints_when_deduplication_is_disabl
 ) -> None:
     import ai_company.csv_quality as module
 
-    source = write(tmp_path / "records.csv", "id,note\\n1,first\\n2,second\\n")
+    source = write(tmp_path / "records.csv", "id,note\n1,first\n2,second\n")
     output = tmp_path / "cleaned.csv"
 
     def unexpected_fingerprint(row: list[str]) -> bytes:
@@ -599,7 +599,7 @@ def test_clean_csv_does_not_retain_row_fingerprints_when_deduplication_is_disabl
     result = module.clean_csv(source, output)
 
     assert result["rows_written"] == 2
-    assert output.read_text(encoding="utf-8-sig") == "id,note\\n1,first\\n2,second\\n"
+    assert output.read_text(encoding="utf-8-sig") == "id,note\n1,first\n2,second\n"
 
 
 def test_audit_counts_formula_like_cells_in_overflow_fields(tmp_path: Path) -> None:
