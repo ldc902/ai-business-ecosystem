@@ -131,7 +131,9 @@ def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(t
     (product / "config" / ".env.local").write_text("PASSWORD=do-not-archive\n", encoding="utf-8")
     (product / "config" / ".ENV.production").write_text("PASSWORD=uppercase-do-not-archive\n", encoding="utf-8")
     (product / "config" / "credentials.json").write_text("{}", encoding="utf-8")
+    (product / "config" / "CREDENTIALS.JSON").write_text("{}", encoding="utf-8")
     (product / "config" / "private-key.pem").write_text("PRIVATE KEY", encoding="utf-8")
+    (product / "config" / "private-key.PEM").write_text("PRIVATE KEY", encoding="utf-8")
 
     builder = PRODUCT / "package_source_bundle.py"
     first = tmp_path / "source-one.zip"
@@ -168,7 +170,9 @@ def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(t
         assert "config/.env.local" not in names
         assert "config/.ENV.production" not in names
         assert "config/credentials.json" not in names
+        assert "config/CREDENTIALS.JSON" not in names
         assert "config/private-key.pem" not in names
+        assert "config/private-key.PEM" not in names
         manifest = archive.read("SOURCE_MANIFEST.txt").decode("utf-8")
         expected_digest = hashlib.sha256(
             (product / "customer-kit" / "scripts" / "verify_wheel.py").read_bytes()
