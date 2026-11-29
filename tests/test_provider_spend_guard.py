@@ -804,3 +804,20 @@ def test_real_sqlite_guard_cancellation_keeps_reservation_and_grant_consumption_
     grants = restarted_data_admin.list_grants()
     assert len(grants) == 1
     assert grants[0]["use_count"] == 1
+
+def test_guard_does_not_forward_malformed_provider_request_ids_to_spend_gate():
+    result = GenerationResponse(
+        provider="openai",
+        model="test-model",
+        text="ok",
+        usage=TokenUsage(input_tokens=40, output_tokens=12, total_tokens=52),
+        request_id="request id with whitespace",
+    )
+    provider = FakeProvider(result=result)
+    spend_gate = FakeSpendGate()
+    guarded = SpendGuardedProvider(provider, spend_gate, FakeDataSharingGate())
+
+    run(guarded, "provider-request-id-filter:1")
+
+    assert spend_gate.settlement_request_ids == [None]
+
