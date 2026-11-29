@@ -58,7 +58,7 @@ This example intentionally exits with code 1 because it contains known drift: an
 
 ## Downloadable build artifacts
 
-After a change to this product is merged into `main`, the private workflow **Build CSV Schema Guard distribution** builds a wheel, a recursively assembled source ZIP, and the customer starter ZIP. The source ZIP preserves nested product paths (including the customer-kit source files), excludes caches/build outputs, and includes a SHA-256 manifest. Repository users with Actions access can download the artifact from the workflow run under **Artifacts**. The artifact is retained for 14 days; it is not a public product listing.
+After a change to this product is merged into `main`, the private workflow **Build CSV Schema Guard distribution** builds a wheel, a recursively assembled source ZIP, and the customer starter ZIP. The source ZIP preserves nested product paths (including the customer-kit source files), excludes caches/build outputs, local environment files, common credential files and private-key files, and includes a SHA-256 manifest. Repository users with Actions access can download the artifact from the workflow run under **Artifacts**. The artifact is retained for 14 days; it is not a public product listing.
 
 
 ## Run it on a schedule
