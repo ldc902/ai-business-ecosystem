@@ -552,3 +552,22 @@ pytest -q tests/test_provider_spend_guard.py -k 'client_request_id'
 
 These regression definitions are committed source, not a test pass. The repository's current Actions runner limitation remains separate from whether the code passes pytest. No live provider account lookup, API call, billing, deployment or data-sharing action was performed by this stage.
 
+
+
+## 10. Validate the provider-observation additions (Stages 17B–17D3)
+
+The following group is completely offline. It must use only synthetic fixtures and temporary SQLite paths:
+
+\`\`\`bash
+pytest -q \\
+  tests/test_provider_observations.py \\
+  tests/test_groq_metrics.py \\
+  tests/test_deepseek_balance.py
+\`\`\`
+
+The group covers:
+- append-only aggregate usage observations and their separation from request-level settlement;
+- Groq's fixed metric-name allowlist, bounded project-scoped query construction, Prometheus matrix parsing, Decimal rate preservation and non-settlement classification;
+- DeepSeek's current-balance schema, separate CNY/USD Decimal values, immutable content identity, account-balance journal integrity and no-usage/no-settlement flags.
+
+Neither Stage 17D2 nor Stage 17D3 includes a provider HTTP client, credential loader, polling schedule, or live API call. A pass of this group would verify only the local contract/parser/journal code; it would not verify Groq Enterprise entitlement, DeepSeek account access, provider billing, or live endpoint behavior. These tests are source definitions until run against the exact commit under review.
