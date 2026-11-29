@@ -111,3 +111,54 @@ def test_development_role_provider_routes_default_to_openai_and_validate(monkeyp
     monkeypatch.setenv("DEVELOPMENT_REVIEWER_PROVIDER", "meta")
     with pytest.raises(ValueError, match="Unknown provider.*development role routing"):
         get_settings()
+
+
+def test_openai_aggregate_reads_are_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("OPENAI_AGGREGATE_READS_ENABLED", raising=False)
+    monkeypatch.delenv("OPENAI_ADMIN_API_KEY", raising=False)
+    settings = get_settings()
+    assert settings.openai_aggregate_reads_enabled is False
+    assert settings.openai_admin_api_key == ""
+
+
+def test_openai_admin_key_is_not_exposed_in_settings_repr_when_disabled(monkeypatch):
+    admin_key = "sk-admin-test-secret-" + "z" * 48
+    monkeypatch.setenv("OPENAI_ADMIN_API_KEY", admin_key)
+    monkeypatch.setenv("OPENAI_AGGREGATE_READS_ENABLED", "false")
+    settings = get_settings()
+    assert settings.openai_aggregate_reads_enabled is False
+    assert admin_key not in repr(settings)
+
+
+def test_openai_aggregate_read_opt_in_requires_a_strong_admin_key(monkeypatch):
+    monkeypatch.setenv("OPENAI_AGGREGATE_READS_ENABLED", "true")
+    monkeypatch.setenv("OPENAI_ADMIN_API_KEY", "short")
+    monkeypatch.setenv("OWNER_ADMIN_API_KEY", "o" * 48)
+    monkeypatch.setenv("OWNER_APPROVER_ID", "primary-owner")
+    with pytest.raises(ValueError, match="OPENAI_ADMIN_API_KEY.*32"):
+        get_settings()
+
+
+def test_openai_aggregate_read_opt_in_requires_owner_control_plane(monkeypatch):
+    monkeypatch.setenv("OPENAI_AGGREGATE_READS_ENABLED", "true")
+    monkeypatch.setenv("OPENAI_ADMIN_API_KEY", "sk-admin-test-secret-" + "z" * 48)
+    monkeypatch.delenv("OWNER_ADMIN_API_KEY", raising=False)
+    monkeypatch.delenv("OWNER_APPROVER_ID", raising=False)
+    with pytest.raises(ValueError, match="requires OWNER_ADMIN_API_KEY"):
+        get_settings()
+
+
+def test_openai_aggregate_read_opt_in_accepts_separate_admin_key_and_owner_controls(monkeypatch):
+    admin_key = "sk-admin-test-secret-" + "z" * 48
+    owner_key = "owner-control-secret-" + "o" * 48
+    monkeypatch.setenv("OPENAI_AGGREGATE_READS_ENABLED", "true")
+    monkeypatch.setenv("OPENAI_ADMIN_API_KEY", admin_key)
+    monkeypatch.setenv("OWNER_ADMIN_API_KEY", owner_key)
+    monkeypatch.setenv("OWNER_APPROVER_ID", "primary-owner")
+
+    settings = get_settings()
+
+    assert settings.openai_aggregate_reads_enabled is True
+    assert settings.openai_admin_api_key == admin_key
+    assert admin_key not in repr(settings)
+    assert owner_key not in repr(settings)

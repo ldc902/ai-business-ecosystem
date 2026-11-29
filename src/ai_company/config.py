@@ -52,6 +52,8 @@ class Settings:
     live_data_sharing_review_confirmed: bool = False
     max_review_spend_micro_usd: int = 0
     provider_spend_project_id: str = "ai-business-ecosystem"
+    openai_aggregate_reads_enabled: bool = False
+    openai_admin_api_key: str = field(default="", repr=False)
 
 
 def _int_env(name: str, default: int) -> int:
@@ -177,6 +179,21 @@ def get_settings() -> Settings:
 
     owner_admin_api_key = os.getenv("OWNER_ADMIN_API_KEY", "").strip()
     owner_approver_id = os.getenv("OWNER_APPROVER_ID", "").strip()
+    openai_aggregate_reads_enabled = _bool_env("OPENAI_AGGREGATE_READS_ENABLED", False)
+    openai_admin_api_key = os.getenv("OPENAI_ADMIN_API_KEY", "").strip()
+    if openai_admin_api_key and any(
+        ord(char) < 32 or ord(char) == 127 for char in openai_admin_api_key
+    ):
+        raise ValueError("OPENAI_ADMIN_API_KEY cannot contain control characters.")
+    if openai_aggregate_reads_enabled:
+        if len(openai_admin_api_key) < 32:
+            raise ValueError(
+                "OPENAI_ADMIN_API_KEY must contain at least 32 characters when aggregate reads are enabled."
+            )
+        if not owner_admin_api_key or not owner_approver_id:
+            raise ValueError(
+                "OPENAI_AGGREGATE_READS_ENABLED requires OWNER_ADMIN_API_KEY and OWNER_APPROVER_ID."
+            )
     if owner_admin_api_key:
         if len(owner_admin_api_key) < 32:
             raise ValueError("OWNER_ADMIN_API_KEY must contain at least 32 characters.")
@@ -209,6 +226,8 @@ def get_settings() -> Settings:
         live_data_sharing_review_confirmed=live_data_sharing_review_confirmed,
         max_review_spend_micro_usd=_nonnegative_int_env("MAX_REVIEW_SPEND_MICRO_USD", 0),
         provider_spend_project_id=provider_spend_project_id,
+        openai_aggregate_reads_enabled=openai_aggregate_reads_enabled,
+        openai_admin_api_key=openai_admin_api_key,
     )
 
 
