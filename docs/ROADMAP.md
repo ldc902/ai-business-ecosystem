@@ -683,3 +683,14 @@ The guard is limited to official API observations. Console exports remain a sepa
 Official references:
 - https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
 - https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+
+
+## Stage 17D13 — Duplicate candidates, overlapping windows and source-precedence review (2026-11-29)
+
+**Status:** pure pairwise overlap classifier, public package exports and nine synthetic regression functions committed on draft PR #101; not merged or test-executed. Added `assess_provider_observation_overlap(left, right)` with immutable result and enum types. It applies half-open UTC interval semantics: exact windows, partial overlaps, and touching/disjoint intervals are distinct. It classifies exact same-window/same-value records as duplicate candidates, same-window/different-value records as conflicts, partial intersections as overlaps, and separate windows as disjoint. Incomplete retrieval and incomplete group identity fail closed; different semantic cells are not treated as duplicates.
+
+Different acquisition-source enums on an overlapping same-cell pair return `DIFFERENT_SOURCE_UNCONFIGURED` and require source-precedence review. The implementation deliberately does not rank API versus console export or choose a winning record; no source-precedence policy is currently established. Same-source repeats also remain retained candidates/conflicts. Every result prohibits automatic resolution.
+
+The helper has no delete, update, merge, sum, currency-conversion or settlement path. It does not establish source authenticity. A later collection-level reporting layer still needs an explicitly authorized source policy and rules for partitioning windows, duplicate groups, conflicts, authenticity and metric-specific roll-ups. The focused shared observation test inventory is now 50 functions; tests are authored but unexecuted because Actions has not allocated a runner.
+
+No live provider access, credentials, exports, spending, suppression, currency conversion or settlement was used.
