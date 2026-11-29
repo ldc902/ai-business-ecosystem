@@ -1,6 +1,7 @@
 from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import multiprocessing as mp
 import sqlite3
 import threading
 import pytest
@@ -1864,3 +1865,148 @@ def test_legacy_reservation_schema_gets_nullable_project_id_without_guessing(tmp
             for row in migrated.execute("PRAGMA table_info(provider_spend_reservations)").fetchall()
         }
     assert "project_id" in columns
+
+
+def _reserve_from_independent_process(
+    database_path, task_id, project_id, idempotency_key, barrier, result_queue
+):
+    """Model an API/worker process with its own ledger and SQLite connection."""
+    try:
+        ledger = ProviderSpendLedger(database_path)
+        executor = ProviderSpendExecutor(ledger)
+        barrier.wait(timeout=20)
+        reservation = executor.reserve(
+            "openai",
+            "unit-test-model",
+            request(project_id=project_id),
+            task_id,
+            idempotency_key,
+            now=NOW,
+        )
+        result_queue.put(("reserved", reservation.reservation_id))
+    except ProviderBudgetExceeded:
+        result_queue.put(("blocked", None))
+    except BaseException as exc:
+        result_queue.put(("error", f"{type(exc).__name__}: {exc}"))
+
+
+@pytest.mark.parametrize(
+    ("scope_type", "period"),
+    [
+        ("global", "daily"),
+        ("global", "monthly"),
+        ("provider", "daily"),
+        ("provider", "monthly"),
+        ("model", "daily"),
+        ("model", "monthly"),
+        ("project", "daily"),
+        ("project", "monthly"),
+        ("task", "per_task"),
+    ],
+)
+def test_independent_process_reservations_cannot_exceed_any_shared_budget(
+    tmp_path, scope_type, period
+):
+    """Separate API/worker-like processes must serialize on the same SQLite ledger."""
+    ledger, admin = setup_ledger(
+        tmp_path,
+        daily=100_000_000,
+        monthly=1_000_000_000,
+        per_call=10_000_000,
+    )
+    database_path = str(tmp_path / "provider-spend.sqlite3")
+    project_id = "project_shared" if scope_type == "project" else None
+    task_ids = (
+        ("task_alpha", "task_alpha")
+        if scope_type == "task"
+        else ("task_alpha", "task_beta")
+    )
+    for task_id in set(task_ids):
+        task_limit(admin, task_id, limit=10_000)
+
+    # Each reservation is approximately 868 micro-USD. A 1,000 micro-USD
+    # shared cap admits either contender, but never both.
+    admin.set_limit(
+        scope_type=scope_type,
+        scope_key={
+            "global": "global",
+            "provider": "openai",
+            "model": "openai|unit-test-model",
+            "project": project_id or "",
+            "task": "task_alpha",
+        }[scope_type],
+        period=period,
+        limit_micro_usd=1_000,
+        configured_by="owner-control-plane",
+        now=NOW,
+    )
+    if scope_type == "project":
+        # Keep the per-call guard independent of the daily/monthly contention.
+        admin.set_limit(
+            scope_type="project",
+            scope_key=project_id,
+            period="per_call",
+            limit_micro_usd=10_000,
+            configured_by="owner-control-plane",
+            now=NOW,
+        )
+        other_period = "monthly" if period == "daily" else "daily"
+        admin.set_limit(
+            scope_type="project",
+            scope_key=project_id,
+            period=other_period,
+            limit_micro_usd=10_000,
+            configured_by="owner-control-plane",
+            now=NOW,
+        )
+
+    # Force two independent interpreters/connections to contend at the same point.
+    context = mp.get_context("spawn")
+    barrier = context.Barrier(2)
+    result_queue = context.Queue()
+    processes = [
+        context.Process(
+            target=_reserve_from_independent_process,
+            args=(
+                database_path,
+                task_id,
+                project_id,
+                f"multiprocess:{scope_type}:{period}:{index}",
+                barrier,
+                result_queue,
+            ),
+        )
+        for index, task_id in enumerate(task_ids)
+    ]
+    try:
+        for process in processes:
+            process.start()
+        results = [result_queue.get(timeout=45) for _ in processes]
+    finally:
+        for process in processes:
+            process.join(timeout=10)
+            if process.is_alive():
+                process.terminate()
+                process.join(timeout=5)
+        result_queue.close()
+        result_queue.join_thread()
+
+    assert all(process.exitcode == 0 for process in processes)
+    assert sorted(status for status, _ in results) == ["blocked", "reserved"]
+    assert admin.usage_summary()["unresolved_count"] == 1
+    saved_limits = {
+        (row["scope_type"], row["scope_key"], row["period"]): row["limit_micro_usd"]
+        for row in admin.list_limits()
+    }
+    key = (
+        scope_type,
+        {
+            "global": "global",
+            "provider": "openai",
+            "model": "openai|unit-test-model",
+            "project": project_id or "",
+            "task": "task_alpha",
+        }[scope_type],
+        period,
+    )
+    assert saved_limits[key] == 1_000
