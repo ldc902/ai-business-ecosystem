@@ -18,6 +18,13 @@ from .evaluation import (
     evaluate_benchmark,
     evaluate_observation,
 )
+from .evaluation_runner import (
+    EvaluationDispatchError,
+    EvaluationDispatchFailure,
+    EvaluationDispatchPreview,
+    EvaluationExecutionReport,
+    GuardedEvaluationRunner,
+)
 from .orchestrator import (
     DevelopmentOrchestrator,
     DevelopmentPlanResult,
@@ -39,6 +46,11 @@ __all__ = [
     "EvaluationReport",
     "EvaluationResult",
     "EvaluationSummary",
+    "EvaluationDispatchError",
+    "EvaluationDispatchFailure",
+    "EvaluationDispatchPreview",
+    "EvaluationExecutionReport",
+    "GuardedEvaluationRunner",
     "ProposedChange",
     "ProposedFileChange",
     "build_openai_development_orchestrator",
