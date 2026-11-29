@@ -192,3 +192,18 @@ pytest -q tests/test_provider_spend_admin_api.py -k durable_usage_receipt
 
 The regressions cover durable receipt persistence before settlement, restart/reconciliation, identical and conflicting receipts, forged reservation identity, altered pricing, reservation-ceiling, or budget-attribution snapshot, direct receipt update/delete denial, absent receipt, settlement commit with lost acknowledgement, committed-overage recovery semantics, owner-only recovery capability, and the existing cancellation/no-replay boundary. The DeepSeek regression also checks that the receipt carries the exact frozen off-peak snapshot.
 
+
+
+## Cross-process budget serialization regression
+
+The reservation path executes `BEGIN IMMEDIATE` before it reads the configured limits or aggregates outstanding/committed usage. The exact same transaction then inserts the reservation and its audit event before commit. This makes competing reservation writers against the same SQLite database serialize their budget check and write, rather than allowing two processes to both observe the same old balance. Every connection configures a 15-second SQLite busy timeout; the database is initialized in WAL mode.
+
+The new regression starts two independent Python interpreters with the `spawn` multiprocessing context. Each process opens its own `ProviderSpendLedger` and `ProviderSpendExecutor`, synchronizes at a barrier, then attempts a reservation against the same database. The parameter matrix covers global daily/monthly, provider daily/monthly, exact provider-model daily/monthly, project daily/monthly, and logical-task lifetime limits. Each case configures a cap that admits one reservation but not two and requires exactly one process to reserve successfully while the other is denied.
+
+Run the focused process-level contention tests with:
+
+```bash
+pytest -q tests/test_provider_spend_ledger.py -k independent_process_reservations
+```
+
+This is a source-level regression definition until an actual Python 3.11/3.12 runner executes it. The guarantee depends on every API and worker process using the same SQLite database file on storage that correctly implements SQLite locking; separate database files do not share a budget, and a 15-second lock timeout fails the attempted reservation rather than authorizing it. This accounting ledger remains an application-side guard, not a provider billing hard cap.
