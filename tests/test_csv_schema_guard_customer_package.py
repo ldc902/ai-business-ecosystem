@@ -114,16 +114,16 @@ def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(t
     product = tmp_path / "product"
     (product / "customer-kit" / "scripts").mkdir(parents=True)
     (product / "customer-kit" / "scripts" / "verify_wheel.py").write_text(
-        "print('verify')\\n",
+        "print('verify')\n",
         encoding="utf-8",
     )
-    (product / "module.py").write_text("VALUE = 1\\n", encoding="utf-8")
+    (product / "module.py").write_text("VALUE = 1\n", encoding="utf-8")
     (product / ".venv" / "lib").mkdir(parents=True)
-    (product / ".venv" / "lib" / "private.py").write_text("SECRET = True\\n", encoding="utf-8")
+    (product / ".venv" / "lib" / "private.py").write_text("SECRET = True\n", encoding="utf-8")
     (product / "__pycache__").mkdir()
     (product / "__pycache__" / "module.cpython-311.pyc").write_bytes(b"cache")
     (product / "sample.egg-info").mkdir()
-    (product / "sample.egg-info" / "PKG-INFO").write_text("generated\\n", encoding="utf-8")
+    (product / "sample.egg-info" / "PKG-INFO").write_text("generated\n", encoding="utf-8")
     (product / ".DS_Store").write_bytes(b"metadata")
 
     builder = PRODUCT / "package_source_bundle.py"
@@ -166,7 +166,7 @@ def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(t
 def test_source_bundle_builder_rejects_output_inside_source_tree(tmp_path):
     product = tmp_path / "product"
     product.mkdir()
-    (product / "module.py").write_text("VALUE = 1\\n", encoding="utf-8")
+    (product / "module.py").write_text("VALUE = 1\n", encoding="utf-8")
     output = product / "source.zip"
     completed = subprocess.run(
         [
