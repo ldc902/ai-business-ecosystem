@@ -2260,6 +2260,8 @@ class ProviderSpendLedger:
         result = dict(receipt_row)
         usage_json = result.pop("usage_json")
         pricing_snapshot_json = result.pop("pricing_snapshot_json")
+        candidate_request_id = result.get("provider_request_id")
+        result["provider_request_id"] = None
         result["usage"] = None
         result["pricing_snapshot"] = None
         result["integrity_status"] = "invalid"
@@ -2277,8 +2279,8 @@ class ProviderSpendLedger:
             return result
 
         if (
-            _normalize_provider_request_id(result.get("provider_request_id"))
-            != result.get("provider_request_id")
+            _normalize_provider_request_id(candidate_request_id)
+            != candidate_request_id
         ):
             result["integrity_error"] = "invalid_provider_request_id"
             return result
@@ -2311,12 +2313,13 @@ class ProviderSpendLedger:
             result["idempotency_key"],
             usage_json,
             expected_snapshot,
-            result["provider_request_id"],
+            candidate_request_id,
         )
         if result["receipt_sha256"] != expected_digest:
             result["integrity_error"] = "receipt_digest_mismatch"
             return result
 
+        result["provider_request_id"] = candidate_request_id
         result["usage"] = usage_data
         result["pricing_snapshot"] = json.loads(expected_snapshot)
         result["integrity_status"] = "valid"
@@ -2369,6 +2372,8 @@ class ProviderSpendLedger:
         """Decode and integrity-check owner-recorded provider evidence without trusting it."""
         result = dict(evidence_row)
         usage_json = result.pop("usage_json")
+        candidate_request_id = result.get("provider_request_id")
+        result["provider_request_id"] = None
         result["usage"] = None
         result["integrity_status"] = "invalid"
         result["authenticity"] = "owner_attested_not_provider_signed"
@@ -2384,8 +2389,8 @@ class ProviderSpendLedger:
             result["integrity_error"] = "reservation_identity_mismatch"
             return result
         if (
-            _normalize_provider_request_id(result["provider_request_id"])
-            != result["provider_request_id"]
+            _normalize_provider_request_id(candidate_request_id)
+            != candidate_request_id
         ):
             result["integrity_error"] = "invalid_provider_request_id"
             return result
@@ -2417,7 +2422,7 @@ class ProviderSpendLedger:
             result["evidence_source"],
             result["disposition"],
             result["evidence_reference"],
-            result["provider_request_id"],
+            candidate_request_id,
             usage_json,
             result["checked_at"],
             result["recorded_by"],
@@ -2427,6 +2432,7 @@ class ProviderSpendLedger:
             result["integrity_error"] = "evidence_digest_mismatch"
             return result
 
+        result["provider_request_id"] = candidate_request_id
         result["usage"] = usage_data
         result["integrity_status"] = "valid"
         result["integrity_error"] = None
@@ -2604,7 +2610,7 @@ class ProviderSpendLedger:
                 raise SpendReservationNotFound("Spend reservation was not found.")
             rows = connection.execute(
                 """SELECT * FROM provider_spend_external_evidence
-                WHERE reservation_id=? ORDER BY recorded_at DESC LIMIT ?""",
+                WHERE reservation_id=? ORDER BY recorded_at DESC, rowid DESC LIMIT ?""",
                 (reservation_id, limit),
             ).fetchall()
         return [
@@ -2620,13 +2626,31 @@ class ProviderSpendLedger:
             reservation_id = reservation["reservation_id"]
             receipt = self._admin_get_usage_receipt(reservation_id)
             evidence = self._admin_list_provider_usage_evidence(reservation_id, limit=20)
-            valid_evidence = [
-                item for item in evidence
-                if item["integrity_status"] == "valid"
-            ]
-            latest_evidence = valid_evidence[0] if valid_evidence else None
+            latest_evidence = evidence[0] if evidence else None
+            latest_evidence_valid = (
+                latest_evidence is not None
+                and latest_evidence["integrity_status"] == "valid"
+            )
 
-            if receipt is None:
+            if latest_evidence is not None and not latest_evidence_valid:
+                if receipt is None:
+                    receipt_state = "missing"
+                    reconciliation_state = (
+                        "dispatch_claimed_without_receipt"
+                        if reservation["dispatch_claimed_at"] is not None
+                        else "not_dispatch_claimed"
+                    )
+                else:
+                    receipt_state = (
+                        "valid" if receipt["integrity_status"] == "valid" else "invalid"
+                    )
+                    reconciliation_state = (
+                        "receipt_pending_settlement"
+                        if receipt["integrity_status"] == "valid"
+                        else "receipt_integrity_hold"
+                    )
+                external_match = "provider_evidence_integrity_hold"
+            elif receipt is None:
                 receipt_state = "missing"
                 reconciliation_state = (
                     "dispatch_claimed_without_receipt"
@@ -2674,13 +2698,18 @@ class ProviderSpendLedger:
                 "receipt_state": receipt_state,
                 "external_evidence": evidence,
                 "latest_valid_external_evidence_id": (
-                    latest_evidence["evidence_id"] if latest_evidence else None
+                    latest_evidence["evidence_id"]
+                    if latest_evidence and latest_evidence_valid else None
                 ),
                 "reconciliation_state": reconciliation_state,
                 "external_match_status": external_match,
                 "provider_request_id": (
-                    receipt["provider_request_id"] if receipt
-                    else (latest_evidence["provider_request_id"] if latest_evidence else None)
+                    receipt["provider_request_id"]
+                    if receipt and receipt["integrity_status"] == "valid"
+                    else (
+                        latest_evidence["provider_request_id"]
+                        if latest_evidence and latest_evidence_valid else None
+                    )
                 ),
                 "next_action": {
                     "receipt_pending_settlement": "Compare provider evidence, then reconcile the existing receipt.",
