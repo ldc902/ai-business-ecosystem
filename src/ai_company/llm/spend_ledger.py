@@ -221,7 +221,7 @@ class ProviderSpendLedger:
                 CREATE INDEX IF NOT EXISTS provider_rate_lookup_idx
                     ON provider_rate_cards(provider, model, valid_from, expires_at, revoked_at);
                 CREATE TABLE IF NOT EXISTS provider_spend_limits (
-                    scope_type TEXT NOT NULL CHECK(scope_type IN ('global', 'provider', 'task')),
+                    scope_type TEXT NOT NULL CHECK(scope_type IN ('global', 'provider', 'model', 'task')),
                     scope_key TEXT NOT NULL,
                     period TEXT NOT NULL CHECK(period IN ('per_call', 'per_task', 'daily', 'monthly')),
                     limit_micro_usd INTEGER NOT NULL CHECK(limit_micro_usd > 0),
@@ -307,6 +307,7 @@ class ProviderSpendLedger:
 
             self._rebuild_zero_cache_write_rate_schema(connection)
             self._ensure_deepseek_pricing_schema(connection)
+            self._ensure_model_budget_scope(connection)
 
     @staticmethod
     def _ensure_deepseek_pricing_schema(connection: sqlite3.Connection) -> None:
@@ -382,6 +383,60 @@ class ProviderSpendLedger:
                 WHERE pricing_input_micro_usd_per_million=0
                 """
             )
+            connection.commit()
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+
+    @staticmethod
+    def _ensure_model_budget_scope(connection: sqlite3.Connection) -> None:
+        """Add model-specific daily/monthly budgets while preserving existing limit rows.
+
+        SQLite cannot extend a CHECK constraint in place. Rebuild only the small limits
+        table under a write lock; the migration is transactional and copies all prior
+        global, provider, and task limits unchanged.
+        """
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            row = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='provider_spend_limits'"
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("provider_spend_limits table is missing during migration.")
+            schema_sql = " ".join((row["sql"] or "").lower().split())
+            if "'model'" in schema_sql:
+                connection.commit()
+                return
+
+            connection.execute(
+                "ALTER TABLE provider_spend_limits RENAME TO provider_spend_limits_legacy"
+            )
+            connection.execute(
+                """
+                CREATE TABLE provider_spend_limits (
+                    scope_type TEXT NOT NULL
+                        CHECK(scope_type IN ('global', 'provider', 'model', 'task')),
+                    scope_key TEXT NOT NULL,
+                    period TEXT NOT NULL
+                        CHECK(period IN ('per_call', 'per_task', 'daily', 'monthly')),
+                    limit_micro_usd INTEGER NOT NULL CHECK(limit_micro_usd > 0),
+                    updated_by TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(scope_type, scope_key, period)
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO provider_spend_limits(
+                    scope_type, scope_key, period, limit_micro_usd, updated_by, updated_at
+                )
+                SELECT scope_type, scope_key, period, limit_micro_usd, updated_by, updated_at
+                FROM provider_spend_limits_legacy
+                """
+            )
+            connection.execute("DROP TABLE provider_spend_limits_legacy")
             connection.commit()
         except Exception:
             if connection.in_transaction:
@@ -626,15 +681,30 @@ class ProviderSpendLedger:
             connection.close()
 
     def _admin_set_limit(self, *, scope_type: str, scope_key: str, period: str, limit_micro_usd: int, configured_by: str, now: datetime | None=None) -> SpendBudget:
-        if scope_type not in {'global', 'provider', 'task'} or period not in {'per_call', 'per_task', 'daily', 'monthly'}:
+        if scope_type not in {'global', 'provider', 'model', 'task'} or period not in {'per_call', 'per_task', 'daily', 'monthly'}:
             raise ValueError('Unsupported spend limit scope or period.')
+        if not isinstance(scope_key, str):
+            raise ValueError('scope_key must be a string.')
         if scope_type == 'global' and scope_key != 'global':
             raise ValueError("The global scope key must be 'global'.")
-        if scope_type == 'provider' and (not isinstance(scope_key, str) or not _PROVIDER.fullmatch(scope_key)):
+        if scope_type == 'provider' and not _PROVIDER.fullmatch(scope_key):
             raise ValueError('Provider scope key must be a provider identifier.')
-        if scope_type == 'task' and (not isinstance(scope_key, str) or not _TASK.fullmatch(scope_key)):
+        if scope_type == 'model':
+            provider_key, separator, model_key = scope_key.partition('|')
+            if (
+                not separator
+                or '|' in model_key
+                or not _PROVIDER.fullmatch(provider_key)
+                or not _MODEL.fullmatch(model_key)
+            ):
+                raise ValueError("Model scope key must use the exact '<provider>|<model>' format.")
+        if scope_type == 'task' and not _TASK.fullmatch(scope_key):
             raise ValueError('Task scope key must be a safe task identifier.')
-        if (scope_type == 'global' and period == 'per_task') or (scope_type == 'task' and period != 'per_task') or (scope_type == 'provider' and period not in {'daily', 'monthly'}):
+        if (
+            (scope_type == 'global' and period == 'per_task')
+            or (scope_type == 'task' and period != 'per_task')
+            or (scope_type in {'provider', 'model'} and period not in {'daily', 'monthly'})
+        ):
             raise ValueError('This scope cannot configure the requested budget period.')
         _positive_integer(limit_micro_usd, 'limit_micro_usd', _MAX_LIMIT)
         actor, timestamp = _safe_actor(configured_by), _iso(_now(now))
@@ -796,9 +866,17 @@ class ProviderSpendLedger:
             ))
             if reserved <= 0:
                 raise ProviderBudgetExceeded('The conservative per-call reservation must be positive.')
-            required = (('global','global','per_call'),('global','global','daily'),
-                        ('global','global','monthly'),('provider',provider,'daily'),
-                        ('provider',provider,'monthly'),('task',task_id,'per_task'))
+            model_scope_key = f"{provider}|{model}"
+            required = (
+                ('global','global','per_call'),
+                ('global','global','daily'),
+                ('global','global','monthly'),
+                ('provider',provider,'daily'),
+                ('provider',provider,'monthly'),
+                ('model',model_scope_key,'daily'),
+                ('model',model_scope_key,'monthly'),
+                ('task',task_id,'per_task'),
+            )
             for scope_type, scope_key, period in required:
                 limit = connection.execute("""SELECT limit_micro_usd FROM provider_spend_limits
                     WHERE scope_type=? AND scope_key=? AND period=?""",
@@ -1057,6 +1135,11 @@ class ProviderSpendLedger:
             return ('1=1', [])
         if scope_type == 'provider':
             return ('provider=?', [scope_key])
+        if scope_type == 'model':
+            provider, separator, model = scope_key.partition('|')
+            if not separator or '|' in model:
+                raise ValueError('Model scope key must use the exact provider|model format.')
+            return ('provider=? AND model=?', [provider, model])
         return ('task_id=?', [scope_key])
 
     @staticmethod
