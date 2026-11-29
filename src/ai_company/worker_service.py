@@ -18,6 +18,16 @@ from .autonomy import AutonomyController
 from .config import get_settings, validate_live_mode_readiness
 from .council_queue import CouncilReviewTaskHandler, enqueue_council_review
 from .providers import LLMGateway
+from .llm.review_sharing import (
+    BusinessReviewSharingAdmin,
+    BusinessReviewSharingExecutor,
+    BusinessReviewSharingLedger,
+)
+from .llm.spend_ledger import (
+    ProviderSpendAdmin,
+    ProviderSpendExecutor,
+    ProviderSpendLedger,
+)
 from .storage import Store
 from .scheduler import DurableScheduler
 from .source_evidence import EvidenceStore, PublicSourceFetcher, SourceIngestionError, SourcePolicy
@@ -114,10 +124,18 @@ class WorkerService:
         self.settings = replace(get_settings(), database_path=database_path)
         validate_live_mode_readiness(self.settings)
         self.queue = WorkQueue(database_path)
+        self.provider_spend_ledger = ProviderSpendLedger(database_path)
+        self.provider_spend_admin = ProviderSpendAdmin(self.provider_spend_ledger)
+        self.provider_spend_executor = ProviderSpendExecutor(self.provider_spend_ledger)
+        self.review_sharing_ledger = BusinessReviewSharingLedger(database_path)
+        self.review_sharing_admin = BusinessReviewSharingAdmin(self.review_sharing_ledger)
+        self.review_sharing_executor = BusinessReviewSharingExecutor(self.review_sharing_ledger)
         self.gateway = LLMGateway(
             self.settings.providers,
             self.settings.demo_mode,
             timeout_seconds=self.settings.llm_timeout_seconds,
+            spend_gate=self.provider_spend_executor,
+            data_sharing_gate=self.review_sharing_executor,
         )
         self.store = Store(database_path)
         self.autonomy = AutonomyController(database_path)
@@ -125,6 +143,8 @@ class WorkerService:
             self.settings,
             self.gateway,
             self.store,
+            provider_spend_admin=self.provider_spend_admin,
+            review_sharing_admin=self.review_sharing_admin,
         )
         self.evidence_store = EvidenceStore(database_path)
         self.source_policy = SourcePolicy(
