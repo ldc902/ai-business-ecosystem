@@ -128,6 +128,7 @@ class LLMGateway:
         *,
         spend_gate: ProviderSpendGate | None = None,
         data_sharing_gate: ProviderDataSharingGate | None = None,
+        spend_project_id: str | None = None,
     ) -> None:
         self.providers = providers
         self.demo_mode = demo_mode
@@ -141,7 +142,10 @@ class LLMGateway:
                     config, timeout_seconds=timeout_seconds
                 )
                 self._guarded_providers[provider_name] = SpendGuardedProvider(
-                    adapter, spend_gate, data_sharing_gate
+                    adapter,
+                    spend_gate,
+                    data_sharing_gate,
+                    default_project_id=spend_project_id,
                 )
 
     async def complete(
