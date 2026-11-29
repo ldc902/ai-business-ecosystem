@@ -34,6 +34,7 @@ def _valid_live_settings():
         },
         live_provider_billing_limits_confirmed=True,
         live_data_sharing_review_confirmed=True,
+        max_review_spend_micro_usd=100000,
     )
 
 
@@ -58,6 +59,14 @@ def test_live_mode_requires_strong_api_key_and_provider_operator_attestations():
     assert "provider_billing_limits_operator_confirmation_required" in checks
     assert "data_sharing_and_retention_review_confirmation_required" in checks
     assert "provider-secret" not in checks
+
+
+def test_live_mode_requires_positive_review_spend_cap():
+    settings = replace(_valid_live_settings(), max_review_spend_micro_usd=0)
+    with pytest.raises(LiveModeConfigurationError) as captured:
+        validate_live_mode_readiness(settings)
+
+    assert "positive_review_spend_cap_required" in captured.value.checks
 
 
 def test_live_mode_stays_blocked_until_business_council_spend_guard_is_integrated():
