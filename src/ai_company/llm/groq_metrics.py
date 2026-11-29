@@ -16,7 +16,7 @@ GROQ_RATE_WINDOW_SECONDS = 300
 MAX_QUERY_WINDOW_SECONDS = 24 * 60 * 60
 MAX_QUERY_STEP_SECONDS = 60 * 60
 MAX_SERIES_PER_RESPONSE = 20
-MAX_SAMPLES_PER_RESPONSE = 10_000
+MAX_SAMPLES_PER_RESPONSE = 5_000
 
 
 class GroqMetricsError(ValueError):
@@ -274,8 +274,8 @@ class GroqMetricSeriesObservation:
         label_map = dict(normalized_labels)
         if label_map.get("project_id") != self.project_id or label_map.get("model") != self.model:
             raise GroqMetricsError("series labels must match the project and model observation scope.")
-        if "__name__" in label_map and label_map["__name__"] != self.metric.value:
-            raise GroqMetricsError("series __name__ label does not match the requested metric.")
+        if label_map.get("__name__") != self.metric.value:
+            raise GroqMetricsError("series __name__ label is missing or does not match the requested metric.")
         if self.metric == GroqMetricName.REQUESTS:
             if "le" in label_map:
                 raise GroqMetricsError("request series cannot contain a histogram le label.")
@@ -335,6 +335,10 @@ class GroqMetricSeriesObservation:
         object.__setattr__(self, "window_start", start)
         object.__setattr__(self, "window_end", end)
         object.__setattr__(self, "retrieved_at", retrieved)
+
+    @property
+    def metric_kind(self) -> GroqMetricKind:
+        return _METRIC_KINDS[self.metric]
 
     @property
     def provider(self) -> str:
@@ -429,8 +433,8 @@ def parse_groq_query_range_response(
             raise GroqMetricsError("Prometheus series must identify a valid model label.")
         if query.model is not None and model != query.model:
             raise GroqMetricsError("Prometheus response model does not match the requested model filter.")
-        if "__name__" in labels and labels["__name__"] != query.metric.value:
-            raise GroqMetricsError("Prometheus response contains a different metric name.")
+        if labels.get("__name__") != query.metric.value:
+            raise GroqMetricsError("Prometheus response is missing the requested metric name or contains a different metric.")
         if query.status_code is not None and labels.get("status_code") != query.status_code:
             raise GroqMetricsError("Prometheus response does not match the requested status_code filter.")
         if query.le is not None and labels.get("le") != query.le:
