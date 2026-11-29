@@ -1441,7 +1441,7 @@ def test_partition_reports_incomplete_retrieval_and_its_resulting_coverage_gap()
 
 
 def test_partition_rejects_duplicate_conflict_and_partial_overlap_candidates():
-    exact_start = NOW - timedelta(minutes=1)
+    exact_start = NOW - timedelta(minutes=2)
     exact_end = NOW
     base = comparable_usage_observation(
         observation_id="openai-partition-classify-a-001",
@@ -1472,9 +1472,9 @@ def test_partition_rejects_duplicate_conflict_and_partial_overlap_candidates():
             comparable_usage_observation(
                 observation_id="openai-partition-overlap-b-001",
                 source_reference="openai-partition-overlap-query-001",
-                window_start=NOW - timedelta(seconds=30),
-                window_end=NOW + timedelta(seconds=30),
-                observed_at=NOW + timedelta(seconds=31),
+                window_start=NOW - timedelta(minutes=1),
+                window_end=NOW + timedelta(minutes=1),
+                observed_at=NOW + timedelta(minutes=1, seconds=1),
             ),
             ProviderObservationPartitionBlocker.PARTIAL_OVERLAP,
         ),
