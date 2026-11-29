@@ -691,17 +691,27 @@ def test_usage_receipt_rejects_forged_reservation_identity(tmp_path):
     assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
 
 
-def test_usage_receipt_reconciliation_rejects_pricing_snapshot_tampering(tmp_path):
+@pytest.mark.parametrize(
+    "column",
+    [
+        "pricing_input_micro_usd_per_million",
+        "reserved_cost_micro_usd",
+        "input_token_ceiling",
+        "output_token_ceiling",
+    ],
+)
+def test_usage_receipt_reconciliation_rejects_settlement_snapshot_tampering(
+    tmp_path, column
+):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
-    held = reserve(ProviderSpendExecutor(ledger), key="receipt-pricing:1")
+    held = reserve(ProviderSpendExecutor(ledger), key=f"receipt-snapshot:{column}")
     usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
     ledger._record_usage_receipt(held, usage, now=NOW)
 
     with ledger._connect() as connection:
         connection.execute(
-            "UPDATE provider_spend_reservations "
-            "SET pricing_input_micro_usd_per_million=pricing_input_micro_usd_per_million+1 "
+            f"UPDATE provider_spend_reservations SET {column}={column}+1 "
             "WHERE reservation_id=?",
             (held.reservation_id,),
         )
@@ -710,7 +720,7 @@ def test_usage_receipt_reconciliation_rejects_pricing_snapshot_tampering(tmp_pat
         admin.reconcile_usage_receipt(
             held.reservation_id,
             reconciled_by="owner-recovery-test",
-            reconciliation_reference="incident-invalid-pricing-2026-001",
+            reconciliation_reference="incident-snapshot-tamper-2026-001",
         )
     assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
     assert admin.usage_summary()["unresolved_count"] == 1
