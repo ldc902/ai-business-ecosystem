@@ -1496,11 +1496,23 @@ class ProviderSpendLedger:
                     provider_evidence["recorded_by"],
                     provider_evidence["recorded_at"],
                 )
+                dispatch_time = (
+                    datetime.fromisoformat(row["dispatch_claimed_at"])
+                    if row["dispatch_claimed_at"] is not None else None
+                )
+                evidence_checked_at = datetime.fromisoformat(provider_evidence["checked_at"])
                 if (
                     provider_evidence["provider"] != row["provider"]
                     or provider_evidence["model"] != row["model"]
                     or provider_evidence["disposition"] != "not_billed_confirmed"
+                    or provider_evidence["evidence_source"] == "provider_invoice"
                     or provider_evidence["usage_json"] is not None
+                    or _normalize_provider_request_id(provider_evidence["provider_request_id"])
+                        != provider_evidence["provider_request_id"]
+                    or (
+                        dispatch_time is not None
+                        and _now(evidence_checked_at) < _now(dispatch_time)
+                    )
                     or provider_evidence["evidence_sha256"] != evidence_digest
                     or provider_evidence["evidence_reference"] != evidence_ref
                 ):
