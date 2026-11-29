@@ -117,7 +117,7 @@ def test_customer_kit_wheel_verifier_rejects_tampering(tmp_path):
     manifest = tmp_path / "BUILD_MANIFEST.txt"
     digest = hashlib.sha256(original_wheel).hexdigest()
     manifest.write_text(
-        f"Wheel: {wheel.name}\\nWheel SHA-256: {digest}\\n",
+        f"Wheel: {wheel.name}\nWheel SHA-256: {digest}\n",
         encoding="utf-8",
     )
     verifier = PRODUCT / "customer-kit" / "scripts" / "verify_wheel.py"
@@ -140,6 +140,7 @@ def test_customer_kit_wheel_verifier_rejects_tampering(tmp_path):
     )
     assert tampered.returncode == 2
     assert "SHA-256 does not match" in tampered.stderr
+
 
 def test_failed_rebuild_preserves_previous_customer_kit(tmp_path, monkeypatch):
     wheel = tmp_path / "csv_schema_guard-0.1.0-py3-none-any.whl"
