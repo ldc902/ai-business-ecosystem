@@ -22,7 +22,7 @@ The buyer installs the kit locally and runs the bundled synthetic smoke test.
 
 **Windows PowerShell**
 ```powershell
-.\.\scripts\install_windows.ps1
+.\scripts\install_windows.ps1
 .\.venv\Scripts\python.exe .\scripts\smoke_test.py
 ```
 
