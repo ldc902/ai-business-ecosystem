@@ -28,8 +28,9 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def source_files(product: Path) -> list[tuple[Path, str]]:
-    files: list[tuple[Path, str]] = []
+def source_files(product: Path) -> list[tuple[str, bytes]]:
+    """Snapshot a sorted recursive source tree, excluding generated/cache content."""
+    files: list[tuple[str, bytes]] = []
     for path in sorted(product.rglob("*")):
         relative = path.relative_to(product)
         if path.is_symlink() or not path.is_file():
@@ -41,7 +42,7 @@ def source_files(product: Path) -> list[tuple[Path, str]]:
             continue
         if path.suffix.lower() in EXCLUDED_SUFFIXES or path.name in EXCLUDED_FILENAMES:
             continue
-        files.append((path, relative.as_posix()))
+        files.append((relative.as_posix(), path.read_bytes()))
     return files
 
 
@@ -69,8 +70,8 @@ def main() -> int:
         f"Source commit: {os.environ.get('GITHUB_SHA', 'local-build')}",
         "Files:",
     ]
-    for source, arcname in files:
-        rows.append(f"{sha256(source.read_bytes())}  {arcname}")
+    for arcname, data in files:
+        rows.append(f"{sha256(data)}  {arcname}")
     manifest = ("\n".join(rows) + "\n").encode("utf-8")
 
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -90,8 +91,8 @@ def main() -> int:
             compression=ZIP_DEFLATED,
             compresslevel=9,
         ) as bundle:
-            for source, arcname in files:
-                write_archive_entry(bundle, arcname, source.read_bytes())
+            for arcname, data in files:
+                write_archive_entry(bundle, arcname, data)
             write_archive_entry(bundle, "SOURCE_MANIFEST.txt", manifest)
 
         os.replace(temporary_path, output)
