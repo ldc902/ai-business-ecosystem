@@ -6,6 +6,10 @@ on:
     paths:
       - "products/csv-schema-guard/**"
       - "src/ai_company/csv_schema_guard.py"
+  pull_request:
+    paths:
+      - "products/csv-schema-guard/**"
+      - "src/ai_company/csv_schema_guard.py"
   workflow_dispatch:
 
 permissions:
