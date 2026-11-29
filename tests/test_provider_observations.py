@@ -580,6 +580,16 @@ def test_exact_same_window_same_values_are_duplicate_candidates_without_resoluti
     assert result.source_relation == ProviderObservationSourceRelation.SAME_SOURCE
     assert result.requires_source_precedence_review is False
     assert result.automatic_resolution_permitted is False
+    with pytest.raises(ValueError, match="Automatic duplicate or overlap resolution is not permitted"):
+        ProviderObservationOverlapAssessment(
+            left_observation_id=result.left_observation_id,
+            right_observation_id=result.right_observation_id,
+            window_relation=result.window_relation,
+            relationship=result.relationship,
+            source_relation=result.source_relation,
+            requires_source_precedence_review=False,
+            automatic_resolution_permitted=True,
+        )
 
 
 def test_identical_cross_source_observations_require_precedence_review():
