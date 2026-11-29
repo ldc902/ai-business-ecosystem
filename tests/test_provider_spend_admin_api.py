@@ -313,9 +313,11 @@ def test_owner_can_inspect_and_reconcile_durable_usage_receipt_without_provider_
         "receipt-api:1",
         now=NOW,
     )
+    assert ProviderSpendExecutor(ledger).mark_dispatched(held, now=NOW) is True
     ledger._record_usage_receipt(
         held,
         TokenUsage(input_tokens=2, output_tokens=1, total_tokens=3),
+        provider_request_id="req_owner_api_receipt_001",
         now=NOW,
     )
 
@@ -378,6 +380,8 @@ def test_owner_can_inspect_and_reconcile_durable_usage_receipt_without_provider_
     assert receipt.status_code == 200
     assert receipt.json()["receipt"]["integrity_status"] == "valid"
     assert receipt.json()["receipt"]["usage"]["input_tokens"] == 2
+    assert receipt.json()["receipt"]["provider_request_id"] == "req_owner_api_receipt_001"
+    assert receipt.json()["receipt"]["provider_client_request_id"].startswith("aibiz-")
     assert receipt.json()["receipt"]["pricing_snapshot"]["rate_card_id"]
     assert invalid_reference.status_code == 422
     assert reconciled.status_code == 200
@@ -671,6 +675,7 @@ def test_owner_reconciliation_case_api_imports_provider_confirmed_usage_without_
     assert cases.json()["cases"][0]["reconciliation_state"] == (
         "dispatch_claimed_without_receipt"
     )
+    assert cases.json()["cases"][0]["provider_client_request_id"].startswith("aibiz-")
     assert recorded.status_code == 200
     assert recorded.json()["evidence"]["integrity_status"] == "valid"
     assert recorded.json()["evidence"]["authenticity"] == "owner_attested_not_provider_signed"
@@ -678,6 +683,7 @@ def test_owner_reconciliation_case_api_imports_provider_confirmed_usage_without_
     assert applied.json()["status"] == "committed"
     assert applied.json()["provider_call_made"] is False
     assert applied.json()["provider_request_id"] == "chatcmpl-api-evidence-001"
+    assert admin.get_reservation(held.reservation_id)["provider_client_request_id"].startswith("aibiz-")
     assert remaining.status_code == 200
     assert remaining.json()["count"] == 0
     saved = admin.get_usage_receipt(held.reservation_id)
