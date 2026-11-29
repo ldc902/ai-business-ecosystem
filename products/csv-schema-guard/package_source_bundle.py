@@ -49,8 +49,8 @@ def source_files(product: Path) -> list[tuple[str, bytes]]:
         if any(
             part in EXCLUDED_DIRECTORY_NAMES
             or part.endswith(".egg-info")
-            or part == ".env"
-            or part.startswith(".env.")
+            or part.lower() == ".env"
+            or part.lower().startswith(".env.")
             for part in relative.parts
         ):
             continue
