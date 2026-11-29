@@ -247,21 +247,23 @@ class ProviderUsageAggregateObservation:
                 "cached_input_tokens", "cache_write_input_tokens",
             )
         )
-        if self.source == ProviderObservationSource.OFFICIAL_API:
-            if (
-                usage_metrics_present
-                and ProviderObservationCapability.AGGREGATE_USAGE_API not in capabilities
-            ):
-                raise ValueError(
-                    "This provider has no documented aggregate usage API in the current capability registry."
-                )
-            if (
-                self.cost_microunits is not None
-                and ProviderObservationCapability.AGGREGATE_COST_API not in capabilities
-            ):
-                raise ValueError(
-                    "This provider has no documented aggregate cost API in the current capability registry."
-                )
+        # Source labels describe provenance; they must never bypass provider
+        # capability checks. API and console-export observations are both held
+        # to the same evidence requirements before entering this aggregate type.
+        if (
+            usage_metrics_present
+            and ProviderObservationCapability.AGGREGATE_USAGE_API not in capabilities
+        ):
+            raise ValueError(
+                "This provider has no documented aggregate usage API in the current capability registry."
+            )
+        if (
+            self.cost_microunits is not None
+            and ProviderObservationCapability.AGGREGATE_COST_API not in capabilities
+        ):
+            raise ValueError(
+                "This provider has no documented aggregate cost API in the current capability registry."
+            )
         if self.cached_input_tokens is not None and self.input_tokens is None:
             raise ValueError("cached_input_tokens requires input_tokens.")
         if (
