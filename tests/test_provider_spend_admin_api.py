@@ -34,6 +34,8 @@ def setup_owner(monkeypatch, tmp_path):
             owner_admin_api_key=OWNER_KEY,
             owner_approver_id="configured-human-owner",
             demo_mode=True,
+            openai_aggregate_reads_enabled=False,
+            openai_admin_api_key="",
         ),
     )
     return ledger

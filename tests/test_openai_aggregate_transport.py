@@ -193,3 +193,28 @@ def test_https_transport_rejects_bad_params_credentials_and_redirect_mode(monkey
     ):
         with pytest.raises(OpenAIAggregateTransportError, match=message):
             transport.get(**(base | changes))
+
+
+def test_https_transport_rejects_wrong_parameter_types_and_malformed_url(monkeypatch):
+    monkeypatch.setattr(
+        transport_module.http.client,
+        "HTTPSConnection",
+        lambda *args, **kwargs: pytest.fail("must reject before connection"),
+    )
+    transport = OpenAIAggregateHTTPSConnectionTransport()
+    base = {
+        "url": "https://api.openai.com/v1/organization/costs",
+        "params": {"start_time": 10},
+        "bearer_token": "synthetic-admin-token",
+        "timeout_seconds": 10,
+        "follow_redirects": False,
+    }
+    for changes, message in (
+        ({"params": {"start_time": True}}, "integer parameter"),
+        ({"params": {"batch": 1}}, "batch parameter"),
+        ({"params": {"group_by": "model"}}, "list parameter shape"),
+        ({"params": {"page": ""}}, "scalar parameter"),
+        ({"url": "https://[invalid/v1/organization/costs"}, "endpoint URL is invalid"),
+    ):
+        with pytest.raises(OpenAIAggregateTransportError, match=message):
+            transport.get(**(base | changes))

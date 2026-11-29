@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import http.client
-import jsonimport ssl
+import json
+import ssl
 from typing import Mapping
 from urllib.parse import urlencode, urlsplit
 
@@ -59,21 +60,37 @@ class OpenAIAggregateHTTPSConnectionTransport:
         if not isinstance(params, Mapping):
             raise OpenAIAggregateTransportError("Aggregate query parameters must be a mapping.")
         normalized: dict[str, object] = {}
+        list_parameters = {
+            "group_by", "project_ids", "api_key_ids", "user_ids", "models", "line_items"
+        }
+        integer_parameters = {"start_time", "end_time", "limit"}
         for name, value in params.items():
-            if name not in OpenAIAggregateHTTPSConnectionTransport._ALLOWED_PARAMS:
-                raise OpenAIAggregateTransportError("Aggregate query contains an unsupported parameter.")
-            values = value if isinstance(value, list) else [value]
-            if not values or any(
-                isinstance(item, bool) and name not in {"batch"}
-                or not isinstance(item, (str, int, bool))
-                or isinstance(item, str) and (
-                    len(item) > 512 or any(ord(character) < 32 for character in item)
-                )
-                for item in values
+            if (
+                not isinstance(name, str)
+                or name not in OpenAIAggregateHTTPSConnectionTransport._ALLOWED_PARAMS
             ):
-                raise OpenAIAggregateTransportError("Aggregate query parameter value is invalid.")
-            if isinstance(value, tuple) or isinstance(value, dict):
-                raise OpenAIAggregateTransportError("Aggregate query parameter shape is invalid.")
+                raise OpenAIAggregateTransportError("Aggregate query contains an unsupported parameter.")
+            if name in list_parameters:
+                if not isinstance(value, list) or not 1 <= len(value) <= 100:
+                    raise OpenAIAggregateTransportError("Aggregate list parameter shape is invalid.")
+                if any(
+                    not isinstance(item, str)
+                    or not item
+                    or len(item) > 512
+                    or any(ord(character) < 32 for character in item)
+                    for item in value
+                ):
+                    raise OpenAIAggregateTransportError("Aggregate list parameter value is invalid.")
+            elif name in integer_parameters:
+                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                    raise OpenAIAggregateTransportError("Aggregate integer parameter value is invalid.")
+            elif name == "batch":
+                if type(value) is not bool:
+                    raise OpenAIAggregateTransportError("Aggregate batch parameter must be boolean.")
+            elif not isinstance(value, str) or not value or len(value) > 1024 or any(
+                ord(character) < 32 for character in value
+            ):
+                raise OpenAIAggregateTransportError("Aggregate scalar parameter value is invalid.")
             normalized[name] = value
         return normalized
 
@@ -105,8 +122,8 @@ class OpenAIAggregateHTTPSConnectionTransport:
         if not isinstance(url, str) or len(url) > 512:
             raise OpenAIAggregateTransportError("Aggregate endpoint URL is invalid.")
 
-        parsed = urlsplit(url)
         try:
+            parsed = urlsplit(url)
             port = parsed.port
         except ValueError:
             raise OpenAIAggregateTransportError("Aggregate endpoint URL is invalid.") from None
