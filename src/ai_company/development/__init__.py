@@ -8,6 +8,16 @@ from .contracts import (
     validate_patch_manifest,
 )
 from .factory import build_openai_development_orchestrator
+from .evaluation import (
+    EvaluationCase,
+    EvaluationContractError,
+    EvaluationObservation,
+    EvaluationReport,
+    EvaluationResult,
+    EvaluationSummary,
+    evaluate_benchmark,
+    evaluate_observation,
+)
 from .orchestrator import (
     DevelopmentOrchestrator,
     DevelopmentPlanResult,
@@ -23,9 +33,17 @@ __all__ = [
     "DevelopmentTask",
     "DevelopmentTaskResult",
     "DevelopmentTaskPreview",
+    "EvaluationCase",
+    "EvaluationContractError",
+    "EvaluationObservation",
+    "EvaluationReport",
+    "EvaluationResult",
+    "EvaluationSummary",
     "ProposedChange",
     "ProposedFileChange",
     "build_openai_development_orchestrator",
     "topological_layers",
     "validate_patch_manifest",
+    "evaluate_benchmark",
+    "evaluate_observation",
 ]
