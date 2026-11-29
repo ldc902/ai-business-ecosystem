@@ -559,3 +559,176 @@ def test_owner_project_budget_api_accepts_safe_project_scope_and_rejects_invalid
     assert created.json()["scope_key"] == "ai-business-ecosystem"
     assert invalid_key.status_code == 422
     assert invalid_period.status_code == 422
+
+def prepare_dispatch_claimed_reservation(ledger, admin, *, task_id, idempotency_key):
+    admin.add_rate_card(
+        provider="openai",
+        model="test-model",
+        version=1,
+        input_micro_usd_per_million=1_000_000,
+        cached_input_micro_usd_per_million=100_000,
+        cache_write_micro_usd_per_million=2_500_000,
+        cache_write_30m_micro_usd_per_million=1_250_000,
+        cache_write_12h_micro_usd_per_million=2_500_000,
+        output_micro_usd_per_million=2_000_000,
+        pricing_source_url="https://openai.com/api/pricing/",
+        pricing_review_reference="owner-reconcile-api-pricing-001",
+        pricing_reviewed_by="configured-human-owner",
+        valid_from=NOW - timedelta(minutes=1),
+        expires_at=NOW + timedelta(days=7),
+        created_by="configured-human-owner",
+        now=NOW,
+    )
+    for scope_type, scope_key, period in (
+        ("global", "global", "per_call"),
+        ("global", "global", "daily"),
+        ("global", "global", "monthly"),
+        ("provider", "openai", "daily"),
+        ("provider", "openai", "monthly"),
+        ("model", "openai|test-model", "daily"),
+        ("model", "openai|test-model", "monthly"),
+        ("task", task_id, "per_task"),
+    ):
+        admin.set_limit(
+            scope_type=scope_type,
+            scope_key=scope_key,
+            period=period,
+            limit_micro_usd=1_000_000,
+            configured_by="configured-human-owner",
+            now=NOW,
+        )
+    executor = ProviderSpendExecutor(ledger)
+    held = executor.reserve(
+        "openai",
+        "test-model",
+        GenerationRequest("bounded system", "public approved task", 128),
+        task_id,
+        idempotency_key,
+        now=NOW,
+    )
+    assert executor.mark_dispatched(held, now=NOW) is True
+    return held
+
+
+def test_owner_reconciliation_case_api_imports_provider_confirmed_usage_without_provider_io(
+    monkeypatch, tmp_path
+):
+    ledger = setup_owner(monkeypatch, tmp_path)
+    admin = ProviderSpendAdmin(ledger)
+    held = prepare_dispatch_claimed_reservation(
+        ledger,
+        admin,
+        task_id="task_reconcile_api",
+        idempotency_key="owner-reconcile-api:usage",
+    )
+    evidence_payload = {
+        "evidence_source": "provider_usage_export",
+        "disposition": "usage_confirmed",
+        "evidence_reference": "provider-export-api-usage-001",
+        "provider_request_id": "chatcmpl-api-evidence-001",
+        "checked_at": NOW.isoformat(),
+        "usage": {
+            "input_tokens": 2,
+            "output_tokens": 2,
+            "total_tokens": 4,
+            "cached_input_tokens": 0,
+            "cache_write_input_tokens": 0,
+            "cache_write_30m_tokens": None,
+            "cache_write_12h_tokens": None,
+            "reasoning_output_tokens": 0,
+        },
+    }
+
+    with TestClient(api.app) as client:
+        denied = client.get("/v1/owner/provider-spend/reconciliation-cases")
+        ordinary_key = client.get(
+            "/v1/owner/provider-spend/reconciliation-cases",
+            headers={"Authorization": "Bearer ordinary-app-secret"},
+        )
+        cases = client.get(
+            "/v1/owner/provider-spend/reconciliation-cases",
+            headers=headers(),
+        )
+        recorded = client.post(
+            f"/v1/owner/provider-spend/reservations/{held.reservation_id}/provider-evidence",
+            json=evidence_payload,
+            headers=headers(),
+        )
+        applied = client.post(
+            f"/v1/owner/provider-spend/reservations/{held.reservation_id}/reconcile-provider-evidence",
+            json={"evidence_id": recorded.json()["evidence"]["evidence_id"]},
+            headers=headers(),
+        )
+        remaining = client.get(
+            "/v1/owner/provider-spend/reconciliation-cases",
+            headers=headers(),
+        )
+
+    assert denied.status_code == 401
+    assert ordinary_key.status_code == 401
+    assert cases.status_code == 200
+    assert cases.json()["provider_call_made"] is False
+    assert cases.json()["cases"][0]["reconciliation_state"] == (
+        "dispatch_claimed_without_receipt"
+    )
+    assert recorded.status_code == 200
+    assert recorded.json()["evidence"]["integrity_status"] == "valid"
+    assert recorded.json()["evidence"]["authenticity"] == "owner_attested_not_provider_signed"
+    assert applied.status_code == 200
+    assert applied.json()["status"] == "committed"
+    assert applied.json()["provider_call_made"] is False
+    assert applied.json()["provider_request_id"] == "chatcmpl-api-evidence-001"
+    assert remaining.status_code == 200
+    assert remaining.json()["count"] == 0
+    saved = admin.get_usage_receipt(held.reservation_id)
+    assert saved["integrity_status"] == "valid"
+    assert saved["provider_request_id"] == "chatcmpl-api-evidence-001"
+
+
+def test_owner_release_of_dispatch_claimed_reservation_requires_not_billed_evidence(
+    monkeypatch, tmp_path
+):
+    ledger = setup_owner(monkeypatch, tmp_path)
+    admin = ProviderSpendAdmin(ledger)
+    held = prepare_dispatch_claimed_reservation(
+        ledger,
+        admin,
+        task_id="task_release_api",
+        idempotency_key="owner-reconcile-api:release",
+    )
+    payload = {
+        "evidence_source": "provider_support_case",
+        "disposition": "not_billed_confirmed",
+        "evidence_reference": "provider-case-not-billed-001",
+        "provider_request_id": "chatcmpl-api-not-billed-001",
+        "checked_at": NOW.isoformat(),
+        "usage": None,
+    }
+
+    with TestClient(api.app) as client:
+        denied_release = client.post(
+            f"/v1/owner/provider-spend/reservations/{held.reservation_id}/release",
+            json={"evidence_reference": "provider-case-not-billed-001"},
+            headers=headers(),
+        )
+        recorded = client.post(
+            f"/v1/owner/provider-spend/reservations/{held.reservation_id}/provider-evidence",
+            json=payload,
+            headers=headers(),
+        )
+        released = client.post(
+            f"/v1/owner/provider-spend/reservations/{held.reservation_id}/release",
+            json={
+                "evidence_reference": "provider-case-not-billed-001",
+                "provider_evidence_id": recorded.json()["evidence"]["evidence_id"],
+            },
+            headers=headers(),
+        )
+
+    assert denied_release.status_code == 422
+    assert recorded.status_code == 200
+    assert released.status_code == 200
+    assert released.json()["released"] is True
+    assert released.json()["provider_evidence_id"] == recorded.json()["evidence"]["evidence_id"]
+    assert admin.get_reservation(held.reservation_id)["status"] == "released"
+
