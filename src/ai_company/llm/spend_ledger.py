@@ -15,6 +15,7 @@ from .spend import SpendReservation
 _PROVIDER = re.compile('^[a-z][a-z0-9_-]{0,63}$')
 _MODEL = re.compile('^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$')
 _TASK = re.compile('^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')
+_PROJECT = re.compile('^[a-z][a-z0-9_-]{1,63}$')
 _KEY = re.compile('^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')
 _SHA_REFERENCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$")
 _REASON_CODE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -221,7 +222,7 @@ class ProviderSpendLedger:
                 CREATE INDEX IF NOT EXISTS provider_rate_lookup_idx
                     ON provider_rate_cards(provider, model, valid_from, expires_at, revoked_at);
                 CREATE TABLE IF NOT EXISTS provider_spend_limits (
-                    scope_type TEXT NOT NULL CHECK(scope_type IN ('global', 'provider', 'model', 'task')),
+                    scope_type TEXT NOT NULL CHECK(scope_type IN ('global', 'provider', 'model', 'project', 'task')),
                     scope_key TEXT NOT NULL,
                     period TEXT NOT NULL CHECK(period IN ('per_call', 'per_task', 'daily', 'monthly')),
                     limit_micro_usd INTEGER NOT NULL CHECK(limit_micro_usd > 0),
@@ -233,6 +234,7 @@ class ProviderSpendLedger:
                     reservation_id TEXT PRIMARY KEY,
                     idempotency_key TEXT NOT NULL UNIQUE,
                     task_id TEXT NOT NULL,
+                    project_id TEXT,
                     provider TEXT NOT NULL,
                     model TEXT NOT NULL,
                     rate_card_id TEXT NOT NULL REFERENCES provider_rate_cards(rate_card_id),
@@ -261,6 +263,21 @@ class ProviderSpendLedger:
                 );
             """)
             # Additive migration for databases created by earlier development snapshots.
+            reservation_columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(provider_spend_reservations)"
+                ).fetchall()
+            }
+            if "project_id" not in reservation_columns:
+                # Historical reservations remain unattributed; never guess their project.
+                connection.execute(
+                    "ALTER TABLE provider_spend_reservations ADD COLUMN project_id TEXT"
+                )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS provider_spend_project_usage_idx "
+                "ON provider_spend_reservations(project_id, status, period_day, period_month)"
+            )
             columns = {
                 row["name"]
                 for row in connection.execute("PRAGMA table_info(provider_rate_cards)").fetchall()
@@ -308,6 +325,7 @@ class ProviderSpendLedger:
             self._rebuild_zero_cache_write_rate_schema(connection)
             self._ensure_deepseek_pricing_schema(connection)
             self._ensure_model_budget_scope(connection)
+            self._ensure_project_budget_scope(connection)
 
     @staticmethod
     def _ensure_deepseek_pricing_schema(connection: sqlite3.Connection) -> None:
@@ -416,7 +434,60 @@ class ProviderSpendLedger:
                 """
                 CREATE TABLE provider_spend_limits (
                     scope_type TEXT NOT NULL
-                        CHECK(scope_type IN ('global', 'provider', 'model', 'task')),
+                        CHECK(scope_type IN ('global', 'provider', 'model', 'project', 'task')),
+                    scope_key TEXT NOT NULL,
+                    period TEXT NOT NULL
+                        CHECK(period IN ('per_call', 'per_task', 'daily', 'monthly')),
+                    limit_micro_usd INTEGER NOT NULL CHECK(limit_micro_usd > 0),
+                    updated_by TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(scope_type, scope_key, period)
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO provider_spend_limits(
+                    scope_type, scope_key, period, limit_micro_usd, updated_by, updated_at
+                )
+                SELECT scope_type, scope_key, period, limit_micro_usd, updated_by, updated_at
+                FROM provider_spend_limits_legacy
+                """
+            )
+            connection.execute("DROP TABLE provider_spend_limits_legacy")
+            connection.commit()
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+
+    @staticmethod
+    def _ensure_project_budget_scope(connection: sqlite3.Connection) -> None:
+        """Add project-wide budgets while preserving all existing limit rows.
+
+        Historical reservations remain unattributed (project_id=NULL); migration never
+        guesses which project should own spend that predates project-aware routing.
+        """
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            row = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='provider_spend_limits'"
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("provider_spend_limits table is missing during migration.")
+            schema_sql = " ".join((row["sql"] or "").lower().split())
+            if "'project'" in schema_sql:
+                connection.commit()
+                return
+
+            connection.execute(
+                "ALTER TABLE provider_spend_limits RENAME TO provider_spend_limits_legacy"
+            )
+            connection.execute(
+                """
+                CREATE TABLE provider_spend_limits (
+                    scope_type TEXT NOT NULL
+                        CHECK(scope_type IN ('global', 'provider', 'model', 'project', 'task')),
                     scope_key TEXT NOT NULL,
                     period TEXT NOT NULL
                         CHECK(period IN ('per_call', 'per_task', 'daily', 'monthly')),
@@ -521,6 +592,7 @@ class ProviderSpendLedger:
                     reservation_id TEXT PRIMARY KEY,
                     idempotency_key TEXT NOT NULL UNIQUE,
                     task_id TEXT NOT NULL,
+                    project_id TEXT,
                     provider TEXT NOT NULL,
                     model TEXT NOT NULL,
                     rate_card_id TEXT NOT NULL REFERENCES provider_rate_cards(rate_card_id),
@@ -540,7 +612,7 @@ class ProviderSpendLedger:
                 """
             )
             reservation_columns = (
-                "reservation_id,idempotency_key,task_id,provider,model,rate_card_id,"
+                "reservation_id,idempotency_key,task_id,project_id,provider,model,rate_card_id,"
                 "input_token_ceiling,output_token_ceiling,reserved_cost_micro_usd,"
                 "actual_cost_micro_usd,status,usage_json,reserved_at,period_day,period_month,"
                 "settled_at,released_at,release_evidence_ref"
@@ -561,6 +633,12 @@ class ProviderSpendLedger:
                 """
                 CREATE INDEX provider_spend_usage_idx
                 ON provider_spend_reservations(status, period_day, period_month, provider, task_id)
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX provider_spend_project_usage_idx
+                ON provider_spend_reservations(project_id, status, period_day, period_month)
                 """
             )
             connection.commit()
@@ -681,7 +759,7 @@ class ProviderSpendLedger:
             connection.close()
 
     def _admin_set_limit(self, *, scope_type: str, scope_key: str, period: str, limit_micro_usd: int, configured_by: str, now: datetime | None=None) -> SpendBudget:
-        if scope_type not in {'global', 'provider', 'model', 'task'} or period not in {'per_call', 'per_task', 'daily', 'monthly'}:
+        if scope_type not in {'global', 'provider', 'model', 'project', 'task'} or period not in {'per_call', 'per_task', 'daily', 'monthly'}:
             raise ValueError('Unsupported spend limit scope or period.')
         if not isinstance(scope_key, str):
             raise ValueError('scope_key must be a string.')
@@ -698,12 +776,15 @@ class ProviderSpendLedger:
                 or not _MODEL.fullmatch(model_key)
             ):
                 raise ValueError("Model scope key must use the exact '<provider>|<model>' format.")
+        if scope_type == 'project' and not _PROJECT.fullmatch(scope_key):
+            raise ValueError('Project scope key must be a safe lowercase project identifier.')
         if scope_type == 'task' and not _TASK.fullmatch(scope_key):
             raise ValueError('Task scope key must be a safe task identifier.')
         if (
             (scope_type == 'global' and period == 'per_task')
             or (scope_type == 'task' and period != 'per_task')
             or (scope_type in {'provider', 'model'} and period not in {'daily', 'monthly'})
+            or (scope_type == 'project' and period not in {'per_call', 'daily', 'monthly'})
         ):
             raise ValueError('This scope cannot configure the requested budget period.')
         _positive_integer(limit_micro_usd, 'limit_micro_usd', _MAX_LIMIT)
@@ -798,6 +879,11 @@ class ProviderSpendLedger:
             raise ValueError('idempotency_key must be 1-128 safe ASCII characters.')
         if not hasattr(request, 'system_prompt') or not hasattr(request, 'user_prompt'):
             raise ValueError('A valid generation request is required.')
+        project_id = getattr(request, "project_id", None)
+        if project_id is not None and (
+            not isinstance(project_id, str) or not _PROJECT.fullmatch(project_id)
+        ):
+            raise ValueError("project_id must be None or a safe lowercase project identifier.")
         input_ceiling = _prompt_token_ceiling(request.system_prompt, request.user_prompt)
         output_ceiling = request.max_output_tokens
         _positive_integer(output_ceiling, 'max_output_tokens', 4096)
@@ -867,7 +953,7 @@ class ProviderSpendLedger:
             if reserved <= 0:
                 raise ProviderBudgetExceeded('The conservative per-call reservation must be positive.')
             model_scope_key = f"{provider}|{model}"
-            required = (
+            required = [
                 ('global','global','per_call'),
                 ('global','global','daily'),
                 ('global','global','monthly'),
@@ -875,8 +961,14 @@ class ProviderSpendLedger:
                 ('provider',provider,'monthly'),
                 ('model',model_scope_key,'daily'),
                 ('model',model_scope_key,'monthly'),
-                ('task',task_id,'per_task'),
-            )
+            ]
+            if project_id is not None:
+                required.extend((
+                    ('project', project_id, 'per_call'),
+                    ('project', project_id, 'daily'),
+                    ('project', project_id, 'monthly'),
+                ))
+            required.append(('task',task_id,'per_task'))
             for scope_type, scope_key, period in required:
                 limit = connection.execute("""SELECT limit_micro_usd FROM provider_spend_limits
                     WHERE scope_type=? AND scope_key=? AND period=?""",
@@ -900,20 +992,21 @@ class ProviderSpendLedger:
                 if used + reserved > limit['limit_micro_usd']:
                     raise ProviderBudgetExceeded(f'The {scope_type}:{scope_key} {period} budget would be exceeded.')
             connection.execute("""INSERT INTO provider_spend_reservations(
-                reservation_id,idempotency_key,task_id,provider,model,rate_card_id,input_token_ceiling,
+                reservation_id,idempotency_key,task_id,project_id,provider,model,rate_card_id,input_token_ceiling,
                 output_token_ceiling,reserved_cost_micro_usd,status,reserved_at,period_day,period_month,
                 pricing_period,pricing_dispatched_at,pricing_input_micro_usd_per_million,
                 pricing_cached_input_micro_usd_per_million,pricing_cache_write_micro_usd_per_million,
                 pricing_cache_write_30m_micro_usd_per_million,pricing_cache_write_12h_micro_usd_per_million,
                 pricing_output_micro_usd_per_million)
-                VALUES(?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?,?,?,?,?,?,?,?)""",
-                (reservation_id,idempotency_key,task_id,provider,model,card['rate_card_id'],
+                VALUES(?,?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?,?,?,?,?,?,?,?)""",
+                (reservation_id,idempotency_key,task_id,project_id,provider,model,card['rate_card_id'],
                  input_ceiling,output_ceiling,reserved,timestamp,day,month,pricing_period,
                  pricing_dispatched_at,pricing_input_rate,pricing_cached_rate,
                  card['cache_write_micro_usd_per_million'],card['cache_write_30m_micro_usd_per_million'],
                  card['cache_write_12h_micro_usd_per_million'],pricing_output_rate))
             self._event(connection,reservation_id,'reservation_created','provider_executor',{
-                'provider':provider,'model':model,'task_id':task_id,'rate_card_id':card['rate_card_id'],
+                'provider':provider,'model':model,'task_id':task_id,'project_id':project_id,
+                'rate_card_id':card['rate_card_id'],
                 'reserved_cost_micro_usd':reserved,'input_token_ceiling':input_ceiling,
                 'output_token_ceiling':output_ceiling},timestamp)
             connection.commit()
@@ -1140,6 +1233,8 @@ class ProviderSpendLedger:
             if not separator or '|' in model:
                 raise ValueError('Model scope key must use the exact provider|model format.')
             return ('provider=? AND model=?', [provider, model])
+        if scope_type == 'project':
+            return ('project_id=?', [scope_key])
         return ('task_id=?', [scope_key])
 
     @staticmethod
@@ -1238,7 +1333,13 @@ class ProviderSpendLedger:
                 SELECT scope_type, scope_key, period, limit_micro_usd, updated_by, updated_at
                 FROM provider_spend_limits
                 ORDER BY
-                    CASE scope_type WHEN 'global' THEN 0 WHEN 'provider' THEN 1 ELSE 2 END,
+                    CASE scope_type
+                        WHEN 'global' THEN 0
+                        WHEN 'provider' THEN 1
+                        WHEN 'model' THEN 2
+                        WHEN 'project' THEN 3
+                        ELSE 4
+                    END,
                     scope_key,
                     CASE period
                         WHEN 'per_call' THEN 0
@@ -1255,7 +1356,7 @@ class ProviderSpendLedger:
         with closing(self._connect()) as connection:
             row = connection.execute("""SELECT reservation_id,idempotency_key,task_id,provider,model,
                 rate_card_id,input_token_ceiling,output_token_ceiling,reserved_cost_micro_usd,
-                actual_cost_micro_usd,status,usage_json,reserved_at,period_day,period_month,
+                actual_cost_micro_usd,status,usage_json,reserved_at,period_day,period_month,project_id,
                 settled_at,released_at,release_evidence_ref,pricing_period,pricing_dispatched_at,
                 pricing_input_micro_usd_per_million,pricing_cached_input_micro_usd_per_million,
                 pricing_cache_write_micro_usd_per_million,pricing_cache_write_30m_micro_usd_per_million,
@@ -1272,7 +1373,7 @@ class ProviderSpendLedger:
         if isinstance(limit,bool) or not isinstance(limit,int) or not 1<=limit<=1000:
             raise ValueError('limit must be between 1 and 1000.')
         with closing(self._connect()) as connection:
-            rows = connection.execute("""SELECT reservation_id,idempotency_key,task_id,provider,model,
+            rows = connection.execute("""SELECT reservation_id,idempotency_key,task_id,project_id,provider,model,
                 reserved_cost_micro_usd,reserved_at,period_day,period_month,pricing_period,
                 pricing_dispatched_at,pricing_input_micro_usd_per_million,
                 pricing_cached_input_micro_usd_per_million,pricing_output_micro_usd_per_million
