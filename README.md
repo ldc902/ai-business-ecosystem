@@ -2,6 +2,15 @@
 
 A governed multi-provider AI business orchestration prototype. It is not an autonomous company and is not production-ready.
 
+## Founding charter and current execution priorities
+
+- [Original founding charter (user statement, verbatim)](docs/PROJECT_CHARTER_ORIGINAL_USER_REQUIREMENTS.md)
+- [Charter implementation plan and first-week revenue sprint](docs/FOUNDING_CHARTER_IMPLEMENTATION_PLAN.md)
+- [Revenue execution sequence](docs/REVENUE_EXECUTION_SEQUENCE_2026-11-29.md)
+- [Dropmax Vietnam due diligence](docs/DROPMAX_DUE_DILIGENCE_2026-11-29.md)
+
+The charter is the source of product intent; operational constraints and human-only controls are recorded separately in the implementation plan.
+
 ## Included
 - Local-only `csv-quality` CLI for privacy-conscious CSV profiling, non-destructive cleanup, configurable required-value/composite-key/Decimal-range/allowed-value validation, row-numbered privacy-minimized exception reports, and standalone escaped HTML validation reports; standalone package `csv-quality-starter` 0.3.0 is in `products/csv-quality-starter/`. The validation-only pilot offer, runbook, intake, and pipeline ledger are documented in `docs/STAGE_10G_CSV_VALIDATION_PILOT_PLAYBOOK.md`.
 - Local-only `csv-schema-guard` CLI for comparing recurring CSV exports against a saved schema baseline; see `products/csv-schema-guard/`.
