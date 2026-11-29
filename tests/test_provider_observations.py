@@ -503,3 +503,27 @@ def test_openai_capability_allows_official_console_export_source():
     assert value.provider == "openai"
     assert value.settlement_eligible is False
 
+def test_aggregate_observation_journal_orders_subsecond_record_times_exactly(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    journal = ProviderUsageObservationJournal(str(tmp_path / "aggregate-subsecond-order.sqlite3"))
+    later = NOW + timedelta(microseconds=1)
+    earlier = NOW
+
+    journal.record(
+        observation(observation_id="openai-aggregate-record-later-001"),
+        recorded_by="configured-owner",
+        now=later,
+    )
+    journal.record(
+        observation(observation_id="openai-aggregate-record-earlier-001"),
+        recorded_by="configured-owner",
+        now=earlier,
+    )
+
+    latest = journal.list(provider="openai", limit=1)
+
+    assert len(latest) == 1
+    assert latest[0]["observation"]["observation_id"] == "openai-aggregate-record-later-001"
+    assert latest[0]["recorded_at"].endswith(".000001Z")
+
