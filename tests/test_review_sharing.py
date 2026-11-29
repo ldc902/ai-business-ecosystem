@@ -135,7 +135,16 @@ def test_prompt_byte_ceiling_and_expiry_are_enforced(tmp_path):
         executor.authorize("deepseek", "deepseek-test", Request(user="x" * 100), TASK, role="research", now=NOW)
 
     _ledger2, admin2, executor2 = setup(tmp_path / "expired")
-    create(admin2, expiry=NOW - timedelta(seconds=1))
+    admin2.create_review_grant(
+        task_id=TASK,
+        routes=ROUTES,
+        data_scope="public_business_information",
+        max_payload_bytes=100000,
+        expires_at=NOW - timedelta(seconds=1),
+        approved_by="review_owner",
+        approval_reference="review-consent-2026-001",
+        now=NOW - timedelta(minutes=5),
+    )
     with pytest.raises(ReviewShareExpired):
         executor2.authorize("deepseek", "deepseek-test", Request(), TASK, role="research", now=NOW)
 
