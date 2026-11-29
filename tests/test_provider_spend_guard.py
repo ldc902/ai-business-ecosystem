@@ -494,6 +494,7 @@ def test_real_sqlite_guard_retains_ambiguous_post_dispatch_failure_and_blocks_sa
     assert len(unresolved) == 1
     saved = spend_admin.get_reservation(unresolved[0]["reservation_id"])
     assert saved["status"] == "reserved"
+    assert saved["dispatch_claimed_at"] is not None
     grants = data_admin.list_grants()
     assert len(grants) == 1
     assert grants[0]["use_count"] == 1
@@ -548,7 +549,9 @@ def test_guard_settlement_receipt_recovers_after_restart_without_provider_replay
     reservation_id = unresolved[0]["reservation_id"]
     receipt = spend_admin.get_usage_receipt(reservation_id)
     assert receipt is not None
-    assert spend_admin.get_reservation(reservation_id)["status"] == "reserved"
+    saved_before_restart = spend_admin.get_reservation(reservation_id)
+    assert saved_before_restart["status"] == "reserved"
+    assert saved_before_restart["dispatch_claimed_at"] is not None
     assert data_admin.list_grants()[0]["use_count"] == 1
 
     # Restart the control plane from the durable databases, then reconcile only
@@ -763,6 +766,7 @@ def test_real_sqlite_guard_cancellation_keeps_reservation_and_grant_consumption_
     first_reservation = spend_admin.get_reservation(unresolved[0]["reservation_id"])
     assert first_reservation["status"] == "reserved"
     assert first_reservation["pricing_dispatched_at"] is not None
+    assert first_reservation["dispatch_claimed_at"] is not None
 
     # Re-open both SQLite ledgers as a new API/worker process would. Cancellation
     # must not release the spend hold or roll back the one-use data-sharing grant.
