@@ -51,7 +51,7 @@ class OpenAIConsoleCostCSVSchemaProfile:
     project_column: str | None = None
     quantity_column: str | None = None
     quantity_unit_column: str | None = None
-    operator_confirmed_against_sample: bool = True
+    operator_confirmed_against_sample: bool = False
 
     def __post_init__(self) -> None:
         if (
