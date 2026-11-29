@@ -699,3 +699,17 @@ No live provider access, credentials, exports, spending, suppression, currency c
 ## Stage 17D14 — Collection-level observation analysis
 
 The provider-observation layer now has a bounded collection scan for one exact semantic reporting cell and an explicit target interval. It evaluates every distinct pair, exposes connected duplicate-candidate groups for owner review, preserves same-window conflicts and partial overlaps, and reports source-precedence review pairs without ranking sources. Temporal coverage is computed as the union of fully retrieved observation windows; incomplete retrievals do not close gaps. This is interval coverage only, not a metric roll-up. The collection is limited to 100 unique observations and requires complete non-null grouped identity. Automatic deduplication, source selection, metric summation, currency conversion, settlement and deletion remain prohibited. Eight synthetic regression functions were added; the focused test inventory is 58 definitions, not executed results.
+
+
+
+## Stage 17D15 — Exact structural partition gate (2026-11-30)
+
+**Status:** a read-only partition assessment, public package exports and seven synthetic regression functions are committed on draft PR #101; not merged or test-executed. Added `assess_provider_observation_partition`, which builds on the D14 collection scan and requires a structurally exact partition before a collection can proceed to a separate human review.
+
+The gate reports deterministic blockers for incomplete retrieval, target coverage gaps, observations extending outside the explicit target interval, mixed acquisition source/endpoint paths, exact duplicate candidates, same-window conflicts, partial overlaps, and unresolved source-precedence pairs. A structurally complete result therefore means only that fully retrieved observations from one source path form a gap-free, in-target, non-overlapping half-open time partition for the same semantic reporting cell.
+
+The immutable assessment explicitly reports `source_authenticated=false` and `automatic_rollup_permitted=false`. It does not prove source authenticity, rank different sources, sum token/cost metrics, convert currencies, reconcile or settle a reservation, delete records, or create an execution/API route. It is a structural prerequisite for manual review, not accounting authorization.
+
+Seven focused regression functions cover a single full-window observation, adjacent windows, incomplete retrieval and its gap, duplicate/conflict/partial-overlap blockers, mixed source/endpoint paths, windows outside the target interval, and immutable/canonically ordered blockers. The focused test inventory rises from 58 to 65 function definitions; these are authored tests, not executed results. GitHub Actions remains blocked before usable runner step evidence, so no Python 3.11/3.12 pass is claimed.
+
+No provider credentials, external API reads, exports, spend, data-sharing grant, currency conversion, settlement or production database migration was used.
