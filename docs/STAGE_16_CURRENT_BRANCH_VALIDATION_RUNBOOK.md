@@ -310,3 +310,23 @@ Official sources:
 - [Groq prompt caching](https://console.groq.com/docs/prompt-caching)
 
 This refresh changes no runtime provider behavior, rate cards, budgets, credentials, or live-mode settings. It is documentation plus an offline regression assertion only. The updated test definition has not been executed: the previously observed Actions quota/runner-allocation blocker remains, and no local test result is claimed.
+
+## Rate-card immutability and uniform dispatch revocation checks
+
+The SQLite rate-card table now has immutable-record triggers. Model identity, version, price fields, provenance, reviewer data, currency and validity interval cannot be updated; rate cards cannot be deleted. The sole allowed update is a one-way `revoked_at: NULL → timestamp` transition. The owner must publish a new reviewed version instead of editing an existing card. This preserves the stable `rate_card_id` used by reservations and durable usage receipts.
+
+The pre-send `mark_dispatched()` boundary now applies to OpenAI, DeepSeek and Groq:
+1. Reject revoked or expired/not-yet-valid rate cards before provider I/O.
+2. Compare the six base input/cache-write/output rates to the reservation-time snapshot; a mismatch is rejected rather than silently repriced.
+3. For DeepSeek, use the dispatch timestamp to choose peak/off-peak prices and persist the selected prices before the adapter call. Its reservation hold remains conservative at peak rates.
+
+When this boundary fails inside `SpendGuardedProvider`, the adapter has not been entered, so the guard can safely cancel the unsent reservation. A direct `ProviderSpendExecutor` caller does not have this guard behavior; it must preserve and owner-reconcile the outstanding hold.
+
+Focused regression commands:
+
+```bash
+pytest -q tests/test_provider_spend_ledger.py -k 'rate_card_prices_and_provenance_are_immutable or static_provider_rate_card_must_still_be_valid or static_dispatch_rejects_rate_card_price_mutation or openai_static_dispatch_keeps'
+pytest -q tests/test_provider_spend_ledger.py -k 'revoked_deepseek_rate_card or expired_deepseek_rate_card or deepseek_dispatch'
+```
+
+The receipt's immutable `rate_card_id` resolves to the rate card's immutable model/version, official price source and owner-review fields. A receipt digest remains a consistency checksum, not a keyed signature; unrestricted SQLite file or DDL access can bypass triggers, so the database and backups remain trusted assets. These new regression definitions have not been executed by a runner.
