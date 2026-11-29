@@ -77,6 +77,9 @@ class OpenAICompatibleChatProvider:
             ) from None
 
         try:
+            actual_model = getattr(response, "model", None)
+            if actual_model != self.configured_model:
+                raise ProviderError(self.provider_name, "response_model_mismatch")
             choices = response.choices
             if not choices:
                 raise ProviderError(self.provider_name, "empty_provider_response")
