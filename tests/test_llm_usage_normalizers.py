@@ -37,11 +37,9 @@ def test_deepseek_chat_usage_requires_and_checks_cache_hit_miss_breakdown():
         "prompt_tokens": 100,
         "completion_tokens": 20,
         "total_tokens": 120,
-        "prompt_tokens_details": {
-            "cached_tokens": 40,
-            "prompt_cache_hit_tokens": 40,
-            "prompt_cache_miss_tokens": 60,
-        },
+        "prompt_tokens_details": {"cached_tokens": 40},
+        "prompt_cache_hit_tokens": 40,
+        "prompt_cache_miss_tokens": 60,
         "completion_tokens_details": {"reasoning_tokens": 10, "safety_tokens": 1},
     }
 
@@ -51,6 +49,41 @@ def test_deepseek_chat_usage_requires_and_checks_cache_hit_miss_breakdown():
     assert normalized.cached_input_tokens == 40
     assert normalized.reasoning_output_tokens == 10
     assert normalized.cache_write_input_tokens == 0
+
+
+def test_deepseek_schema_nested_cache_split_is_also_accepted():
+    usage = {
+        "prompt_tokens": 100,
+        "completion_tokens": 20,
+        "total_tokens": 120,
+        "prompt_tokens_details": {
+            "cached_tokens": 40,
+            "prompt_cache_hit_tokens": 40,
+            "prompt_cache_miss_tokens": 60,
+        },
+    }
+
+    normalized = normalize_chat_completion_usage("deepseek", usage)
+
+    assert normalized.cached_input_tokens == 40
+
+
+def test_deepseek_conflicting_root_and_nested_cache_counts_fail_closed():
+    usage = {
+        "prompt_tokens": 100,
+        "completion_tokens": 20,
+        "total_tokens": 120,
+        "prompt_tokens_details": {
+            "cached_tokens": 40,
+            "prompt_cache_hit_tokens": 40,
+            "prompt_cache_miss_tokens": 60,
+        },
+        "prompt_cache_hit_tokens": 41,
+        "prompt_cache_miss_tokens": 59,
+    }
+
+    with pytest.raises(UsageNormalizationError, match="conflict"):
+        normalize_chat_completion_usage("deepseek", usage)
 
 
 def test_groq_chat_usage_maps_cached_tokens_when_reported():
