@@ -351,3 +351,21 @@ The local harness reused the exact builder and ZIP writer code, and recreated th
 The exact-head hosted Actions runs [46302747578](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46302747578) and [46302747588](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46302747588) report `steps: null`; no hosted test or build command executed. The evidence and limits were recorded in PR #108's conversation (comment 7261659462).
 
 Current PR #108 head remains `574908cb1a0ecec83ba613f8fd18350bdfcdf009`, draft/open/unmerged. Keep it unmerged pending full runner-backed CI, official packaging/install/smoke, and Windows validation. No billing, spending, purchase, deployment, public listing, or buyer outreach action was taken.
+
+## 25. Product work log — customer smoke-test sample/baseline immutability (30 November 2026)
+
+A customer acceptance review found that the packaged CSV Schema Guard smoke test validated the four CLI exit-code/non-overwrite scenarios and report presence, but did not verify that the bundled synthetic fixtures or baseline manifest remained unchanged.
+
+Updated `products/csv-schema-guard/customer-kit/scripts/smoke_test.py` to compute SHA-256 digests for the baseline CSV, changed CSV and baseline schema JSON before the test journey, then compare the digests after all four scenarios. The script now fails with the names of any modified fixtures. Updated the customer README and acceptance checklist to make this check explicit.
+
+Added a parameterized regression test for both a normal smoke run and a simulated CLI that modifies a synthetic sample. **Focused local result: 2 passed.** The exact smoke-test script was copied from GitHub and verified byte-for-byte against blob `16a1e8aaa5985d4e79c6f4716a40d356431ec331`. The local pytest harness recreated the two behavioral cases from the branch's new test logic; it did not execute the full repository test module or a built/installed customer kit.
+
+Current PR #108 head: `2b784ed727b5f6eae7c1b1f5a0d411095a55c355`. Read-back verifies:
+- Smoke-test script blob `16a1e8aaa5985d4e79c6f4716a40d356431ec331`.
+- Customer package test blob `0c15682e2e07233a3233573c66a6aee387dd1c57`, with 13 test function definitions.
+- Customer README blob `e5b530ac810d057c5d2d9e429415a821c446b217`.
+- Acceptance checklist blob `3ab9912fab3da5d313455f696107c42db5d80cc0`.
+
+**Execution limitation:** exact-head Actions runs [46304050719](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46304050719) and [46304050751](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46304050751) failed before any steps executed. No official wheel build, customer-kit ZIP, complete pytest suite, or Windows installer validation ran. The code/docs/test changes remain on draft PR #108 and must not be represented as release certification.
+
+No billing, payment, spend, purchase, deployment, public listing, or buyer contact was used.
