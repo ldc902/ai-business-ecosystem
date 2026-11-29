@@ -498,9 +498,9 @@ Official provider references:
 
 1. Read `GET /v1/owner/provider-spend/reconciliation-cases`. Use the provider, exact model, reservation time, project, provider request ID and (for OpenAI) client request ID as lookup criteria. Dashboard time zones must be normalized to UTC before comparison.
 2. Record what was actually found with `POST /v1/owner/provider-spend/reservations/{reservation_id}/provider-evidence`. The source must be one of `provider_console`, `provider_usage_export`, `provider_support_case`, or `provider_invoice`. The disposition must be `usage_confirmed`, `not_billed_confirmed`, or `inconclusive`. Attach normalized usage counters only for `usage_confirmed`.
-3. Inspect recorded evidence with `GET /v1/owner/provider-spend/reservations/{reservation_id}/provider-evidence`. Every record has a digest/integrity result and is marked `owner_attested_not_provider_signed`. The digest protects against accidental/ordinary record alteration; it does not authenticate a provider console, screenshot or invoice.
+3. Inspect recorded evidence with `GET /v1/owner/provider-spend/reservations/{reservation_id}/provider-evidence`. Every record has a digest/integrity result and is marked `owner_attested_not_provider_signed`. Its timezone-aware `checked_at` must be no earlier than the reservation/dispatch claim and no later than the evidence's recording time. The digest protects against accidental/ordinary record alteration; it does not authenticate a provider console, screenshot or invoice.
 4. When request-level provider usage is confirmed and a local receipt is missing, submit the selected evidence ID to `POST /v1/owner/provider-spend/reservations/{reservation_id}/reconcile-provider-evidence`. The service imports the normalized usage under the reservation's immutable pricing snapshot, writes the missing durable receipt and settles it locally. It makes no provider call, does not dispatch again, and does not consume another data-sharing grant.
-5. When a local receipt already exists, external usage must match all normalized usage counters; provider request IDs must match when both sides have them. A mismatch, invalid receipt or invalid newest evidence remains on hold. Never overwrite the receipt to force a match.
+5. When a local receipt already exists, external usage must match all normalized usage counters; provider request IDs must match when both sides have them. If the local receipt lacks a provider ID but valid external evidence has one, the joined case exposes the external ID for lookup without changing the immutable receipt. A mismatch, invalid receipt or invalid newest evidence remains on hold. Never overwrite the receipt to force a match.
 6. A dispatch-claimed reservation may be released only after a new `not_billed_confirmed` evidence record with the same durable reference is supplied as `provider_evidence_id` to the owner release endpoint. The evidence check timestamp must be at or after the dispatch claim. An `inconclusive` record cannot release it, and the ledger rejects an aggregate `provider_invoice` as a not-billed source. A monthly aggregate invoice or a zero/unchanged balance by itself is not request-level proof that one specific call was not billed.
 7. If no reliable provider-side evidence is available, keep the reservation held and escalate to provider support. Do not infer “not billed” from a missing dashboard row, local timeout, absent receipt or process crash.
 
@@ -515,6 +515,8 @@ Focused regression definitions:
 - `test_provider_external_evidence_is_immutable_and_owner_view_detects_digest_tampering`
 - `test_provider_evidence_checked_after_reservation_but_before_dispatch_is_rejected`
 - `test_aggregate_invoice_cannot_be_used_as_not_billed_request_evidence`
+- `test_provider_evidence_cannot_claim_a_future_check_time`
+- `test_case_shows_external_provider_request_id_when_valid_receipt_has_no_id`
 - `test_openai_client_request_id_is_stable_across_owner_views_and_provider_specific`
 - `test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_keys` now also verifies evidence-table migration and foreign keys.
 - API access/release regressions are in `tests/test_provider_spend_admin_api.py`.
@@ -523,7 +525,7 @@ Focused regression definitions:
 Run:
 
 ```bash
-pytest -q tests/test_provider_spend_ledger.py -k 'owner_provider_evidence or reconciliation_case or external_provider_usage_mismatch or repeated_provider_evidence or dispatch_claimed_reservation_requires_not_billed or provider_external_evidence or provider_evidence_checked_after_reservation or aggregate_invoice_cannot or openai_client_request_id'
+pytest -q tests/test_provider_spend_ledger.py -k 'owner_provider_evidence or reconciliation_case or external_provider_usage_mismatch or repeated_provider_evidence or dispatch_claimed_reservation_requires_not_billed or provider_external_evidence or provider_evidence_checked_after_reservation or aggregate_invoice_cannot or provider_evidence_cannot_claim_a_future_check_time or case_shows_external_provider_request_id or openai_client_request_id'
 pytest -q tests/test_provider_spend_admin_api.py -k 'owner_reconciliation_case_api or owner_release_of_dispatch_claimed'
 pytest -q tests/test_openai_compatible_chat_provider.py -k 'client_request_id or groq_prefers'
 pytest -q tests/test_openai_responses_provider.py -k client_correlation_id
