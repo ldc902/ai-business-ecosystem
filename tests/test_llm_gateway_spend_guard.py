@@ -372,6 +372,11 @@ def test_live_gateway_settles_real_sqlite_spend_and_consumes_real_review_grant(
             scope_type="provider", scope_key="openai", period=period,
             limit_micro_usd=1000000, configured_by="test-owner", now=now,
         )
+    for period in ("daily", "monthly"):
+        spend_admin.set_limit(
+            scope_type="model", scope_key="openai|openai-test-model", period=period,
+            limit_micro_usd=1000000, configured_by="test-owner", now=now,
+        )
     spend_admin.set_limit(
         scope_type="task", scope_key=TASK, period="per_task",
         limit_micro_usd=100000, configured_by="test-owner", now=now,
