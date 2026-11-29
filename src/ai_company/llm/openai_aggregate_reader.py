@@ -302,6 +302,7 @@ def _observation_id(
     query: OpenAIAggregateQuery,
     start: datetime,
     end: datetime,
+    observed_at: datetime,
     dimensions: tuple[tuple[str, str | bool | None], ...],
 ) -> str:
     material = json.dumps(
@@ -312,6 +313,7 @@ def _observation_id(
             "scope_reference": query.scope_reference,
             "start": start.isoformat(),
             "end": end.isoformat(),
+            "observed_at": observed_at.isoformat(),
             "bucket_width": query.bucket_width,
             "group_by": query.group_by,
             "project_ids": query.project_ids,
@@ -355,6 +357,23 @@ def _parse_result(
     end = datetime.fromtimestamp(end_epoch, tz=timezone.utc)
 
     dimensions = _dimension_values(result, query)
+    requested_filters = {
+        "project_id": query.project_ids,
+        "api_key_id": query.api_key_ids,
+        "user_id": query.user_ids,
+        "model": query.models,
+        "line_item": query.line_items,
+    }
+    for name, value in dimensions:
+        allowed_values = requested_filters.get(name, ())
+        if allowed_values and value not in allowed_values:
+            raise OpenAIAggregateReadError(
+                f"Provider grouped dimension {name} contradicts the requested exact filter."
+            )
+        if name == "batch" and query.batch is not None and value is not query.batch:
+            raise OpenAIAggregateReadError(
+                "Provider grouped batch dimension contradicts the requested exact filter."
+            )
     model = None
     if query.metric == OpenAIAggregateMetric.COMPLETIONS_USAGE:
         if "model" in query.group_by:
@@ -394,7 +413,7 @@ def _parse_result(
         "1d": ProviderObservationGranularity.DAY,
     }[query.bucket_width]
     return ProviderUsageAggregateObservation(
-        observation_id=_observation_id(query, start, end, dimensions),
+        observation_id=_observation_id(query, start, end, observed_at, dimensions),
         provider="openai",
         source=ProviderObservationSource.OFFICIAL_API,
         source_reference=query.query_reference,
@@ -630,6 +649,11 @@ class OpenAIAggregateReader:
             raise OpenAIAggregateReadError("query must be an OpenAIAggregateQuery.")
         if self._transport is None or self._admin_key_provider is None:
             raise OpenAIAggregateReadError("OpenAI aggregate reader dependencies are unavailable.")
+        read_time = _aware_utc(observed_at or datetime.now(timezone.utc), "observed_at")
+        if read_time < query.window_end:
+            raise OpenAIAggregateReadError(
+                "The requested aggregate window must end before the retrieval timestamp."
+            )
 
         try:
             admin_key = self._admin_key_provider()
@@ -715,7 +739,6 @@ class OpenAIAggregateReader:
         if not pages:
             raise OpenAIAggregateReadError("OpenAI aggregate retrieval returned no usable page.")
 
-        read_time = observed_at or datetime.now(timezone.utc)
         try:
             return parse_openai_aggregate_pages(pages, query, observed_at=read_time)
         except OpenAIAggregateReadError:

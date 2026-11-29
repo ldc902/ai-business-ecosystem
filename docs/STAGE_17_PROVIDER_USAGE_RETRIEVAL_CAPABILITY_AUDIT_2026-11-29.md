@@ -154,3 +154,11 @@ Added owner-only \`POST /v1/owner/provider-spend/openai-aggregate-observations/r
 - Responses explicitly report \`provider_call_made\`, \`settlement_eligible=false\`, and \`request_level_evidence=false\`. The caller-provided organization label is not independently verified; the Admin key's organization binding and key permissions remain owner-side checks.
 
 Seven initial API test definitions and two additional Costs/empty-result regression definitions were added to \`tests/test_provider_spend_admin_api.py\`; none has been executed. Fake transports are used exclusively by tests. No actual OpenAI Admin key was configured and no provider request was made.
+
+
+## 17C3C — preflight and immutable snapshot identity
+
+- The reader now rejects future/incomplete time windows before calling the Admin credential provider or transport. This prevents a malformed future-dated read request from consuming a credential or triggering a provider GET before timestamp validation.
+- Observation IDs now include the retrieval timestamp as part of the query/window/group fingerprint. New snapshots for the same query are distinct immutable observations rather than colliding with earlier journal content when \`observed_at\` changes.
+- When the response is grouped by a dimension with an exact query filter (project, API key, user, model or line item), the returned value must match one of the requested values. A grouped batch value must match its explicit batch filter.
+- Added synthetic tests for no-credential/no-transport future-window rejection, snapshot identity across retrievals, contradictory grouped project data, and the owner API preflight. These definitions have not been run.

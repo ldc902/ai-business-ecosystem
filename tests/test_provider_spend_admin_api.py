@@ -1209,3 +1209,23 @@ def test_owner_openai_aggregate_empty_result_creates_no_zero_observation(monkeyp
     assert response.json()["observations"] == []
     assert listed.status_code == 200
     assert listed.json()["count"] == 0
+
+
+def test_owner_openai_aggregate_future_window_is_rejected_before_provider_call(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    transport = FakeOpenAIAggregateTransport([])
+    enable_fake_openai_aggregate_reads(monkeypatch, transport)
+    payload = openai_aggregate_read_payload(
+        window_start="2027-01-01T00:00:00+00:00",
+        window_end="2027-01-01T00:02:00+00:00",
+    )
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/openai-aggregate-observations/retrieve",
+            json=payload,
+            headers=headers(),
+        )
+
+    assert response.status_code == 502
+    assert transport.calls == []

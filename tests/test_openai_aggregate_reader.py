@@ -656,3 +656,62 @@ def test_parser_rejects_out_of_range_epoch_before_datetime_conversion():
     )
     with pytest.raises(OpenAIAggregateReadError, match="outside the requested time window"):
         parse_openai_aggregate_pages((page,), usage_query(), observed_at=OBSERVED)
+
+
+def test_reader_rejects_future_window_before_secret_provider_or_transport():
+    calls = {"secret": 0}
+
+    def secret_provider():
+        calls["secret"] += 1
+        return "synthetic-admin-token"
+
+    transport = FakeAggregateTransport([])
+    future_query = usage_query(
+        window_start=OBSERVED + timedelta(minutes=1),
+        window_end=OBSERVED + timedelta(minutes=3),
+    )
+    reader = OpenAIAggregateReader(
+        transport=transport,
+        admin_key_provider=secret_provider,
+        enabled=True,
+    )
+    with pytest.raises(OpenAIAggregateReadError, match="must end before the retrieval"):
+        reader.read(future_query, observed_at=OBSERVED)
+    assert calls["secret"] == 0
+    assert transport.calls == []
+
+
+def test_observation_identity_changes_between_retrieval_snapshots():
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={
+            "object": "page",
+            "data": [usage_bucket(START)],
+            "has_more": False,
+            "next_page": None,
+        },
+    )
+    first = parse_openai_aggregate_pages(
+        (page,), usage_query(), observed_at=OBSERVED
+    ).observations[0]
+    second = parse_openai_aggregate_pages(
+        (page,), usage_query(), observed_at=OBSERVED + timedelta(seconds=1)
+    ).observations[0]
+
+    assert first.observation_id != second.observation_id
+
+
+def test_parser_rejects_result_group_that_contradicts_exact_project_filter():
+    bucket = usage_bucket(START)
+    bucket["results"][0]["project_id"] = "proj_unexpected_001"
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={"object": "page", "data": [bucket], "has_more": False, "next_page": None},
+    )
+    query = usage_query(
+        scope=ProviderObservationScope.PROJECT,
+        scope_reference="proj_example_001",
+        project_ids=("proj_example_001",),
+    )
+    with pytest.raises(OpenAIAggregateReadError, match="contradicts the requested exact filter"):
+        parse_openai_aggregate_pages((page,), query, observed_at=OBSERVED)
