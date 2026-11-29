@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from ai_company.llm.contracts import GenerationResponse
+from ai_company.llm.contracts import GenerationResponse, TokenUsage
 
 _SUITE_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 _CASE_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
@@ -171,6 +171,8 @@ class EvaluationObservation:
             raise EvaluationContractError("latency_ms must be a non-negative integer.")
         if not isinstance(self.response, GenerationResponse):
             raise EvaluationContractError("response must be a GenerationResponse.")
+        if not isinstance(self.response.usage, TokenUsage):
+            raise EvaluationContractError("response.usage must be validated TokenUsage.")
         if not isinstance(self.response.provider, str) or not _PROVIDER_ID.fullmatch(self.response.provider):
             raise EvaluationContractError("Response provider identity is invalid.")
         if not isinstance(self.response.model, str) or not _MODEL_ID.fullmatch(self.response.model):
@@ -215,6 +217,7 @@ class EvaluationSummary:
     accepted_observations: int
     mean_quality_score_bps: int
     acceptance_rate_bps: int
+    latency_budget_observations: int
     latency_budget_passes: int
     median_latency_ms: int
     p95_latency_ms: int
@@ -268,6 +271,8 @@ def evaluate_observation(
             parsed = None
         if parsed is None:
             failures.append("invalid_json_object")
+            failures.extend("json_assertion_unverifiable" for _ in case.required_json_keys)
+            failures.extend("json_assertion_unverifiable" for _ in case.exact_json_values)
         else:
             passed += 1
             for key in case.required_json_keys:
@@ -395,6 +400,7 @@ def evaluate_benchmark(
                     [item.quality_score_bps for item in group]
                 ),
                 acceptance_rate_bps=(accepted * 10_000 + len(group) // 2) // len(group),
+                latency_budget_observations=len(latency_budget_checks),
                 latency_budget_passes=sum(latency_budget_checks),
                 median_latency_ms=_rounded_mean(
                     sorted(latencies)[(len(latencies) - 1) // 2:(len(latencies) // 2) + 1]
