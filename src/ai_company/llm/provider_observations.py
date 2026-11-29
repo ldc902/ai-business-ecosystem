@@ -27,10 +27,19 @@ class ProviderObservationCapability(str, Enum):
 
 
 class ProviderObservationSource(str, Enum):
-    """Non-secret identifier for the documented source of an aggregate snapshot."""
+    """Non-secret identifier for the claimed source type of an aggregate snapshot."""
 
     OFFICIAL_API = "official_api"
     OFFICIAL_CONSOLE_EXPORT = "official_console_export"
+
+
+class ProviderObservationProvenance(str, Enum):
+    """How this application received the snapshot; none of these authenticate its source."""
+
+    LEGACY_UNKNOWN = "legacy_unknown"
+    OWNER_SUBMITTED_UNVERIFIED = "owner_submitted_unverified"
+    CALLER_SUPPLIED_PAGE_SNAPSHOT = "caller_supplied_page_snapshot_unverified"
+    APPLICATION_CONNECTOR_CAPTURED = "application_connector_captured_unverified"
 
 
 class OpenAIAPISource(str, Enum):
@@ -173,6 +182,7 @@ class ProviderUsageAggregateObservation:
     group_dimensions: tuple[tuple[str, str | bool | None], ...] = ()
     source_query_sha256: str | None = None
     source_filter_sha256: str | None = None
+    provenance: ProviderObservationProvenance = ProviderObservationProvenance.OWNER_SUBMITTED_UNVERIFIED
 
     def __post_init__(self) -> None:
         if (
@@ -184,6 +194,8 @@ class ProviderUsageAggregateObservation:
             raise ValueError("provider must be one of openai, groq, or deepseek.")
         if not isinstance(self.source, ProviderObservationSource):
             raise ValueError("source must be a ProviderObservationSource.")
+        if not isinstance(self.provenance, ProviderObservationProvenance):
+            raise ValueError("provenance must be a ProviderObservationProvenance.")
         if (
             not isinstance(self.source_reference, str)
             or not _SAFE_REFERENCE.fullmatch(self.source_reference)
@@ -402,6 +414,16 @@ class ProviderUsageAggregateObservation:
             raise ValueError("cost_microunits requires a three-letter uppercase currency.")
 
     @property
+    def source_authenticated(self) -> bool:
+        """None of the current aggregate ingestion paths independently authenticates source data."""
+        return False
+
+    @property
+    def request_level_evidence(self) -> bool:
+        """Aggregate snapshots are not evidence about one request or reservation."""
+        return False
+
+    @property
     def settlement_eligible(self) -> bool:
         """Aggregate observations are never eligible to settle/release a reservation."""
         return False
@@ -451,6 +473,8 @@ class ProviderObservationComparisonReason(str, Enum):
     GROUPING_VALUES_INCOMPLETE = "grouping_values_incomplete"
     MODEL_MISMATCH = "model_mismatch"
     INCOMPLETE_RETRIEVAL = "incomplete_retrieval"
+    PROVENANCE_UNKNOWN = "provenance_unknown"
+    PROVENANCE_MISMATCH = "provenance_mismatch"
     QUERY_FILTER_MISMATCH = "query_filter_mismatch"
     QUERY_FILTER_PROVENANCE_UNKNOWN = "query_filter_provenance_unknown"
 
@@ -551,6 +575,13 @@ def assess_provider_observation_comparability(
         reasons.append(ProviderObservationComparisonReason.QUERY_FILTER_PROVENANCE_UNKNOWN)
     elif left.source_filter_sha256 != right.source_filter_sha256:
         reasons.append(ProviderObservationComparisonReason.QUERY_FILTER_MISMATCH)
+    if (
+        left.provenance == ProviderObservationProvenance.LEGACY_UNKNOWN
+        or right.provenance == ProviderObservationProvenance.LEGACY_UNKNOWN
+    ):
+        reasons.append(ProviderObservationComparisonReason.PROVENANCE_UNKNOWN)
+    elif left.provenance != right.provenance:
+        reasons.append(ProviderObservationComparisonReason.PROVENANCE_MISMATCH)
     left_dimension_names = {name for name, _ in left.group_dimensions}
     right_dimension_names = {name for name, _ in right.group_dimensions}
     if (
@@ -585,6 +616,7 @@ class ProviderObservationOverlapKind(str, Enum):
 
     DIFFERENT_CELL = "different_cell"
     INCOMPLETE_GROUPING = "incomplete_grouping"
+    INCOMPLETE_PROVENANCE = "incomplete_provenance"
     INCOMPLETE_QUERY_FILTER_PROVENANCE = "incomplete_query_filter_provenance"
     INCOMPLETE_RETRIEVAL = "incomplete_retrieval"
     DISJOINT = "disjoint"
@@ -716,6 +748,10 @@ def assess_provider_observation_overlap(
         left.source_filter_sha256 is not None
         and right.source_filter_sha256 is not None
     )
+    provenance_identity_complete = (
+        left.provenance != ProviderObservationProvenance.LEGACY_UNKNOWN
+        and right.provenance != ProviderObservationProvenance.LEGACY_UNKNOWN
+    )
     same_comparison_cell = (
         left.provider == right.provider
         and left_metric_coverage == right_metric_coverage
@@ -726,6 +762,7 @@ def assess_provider_observation_overlap(
         and left.group_by == right.group_by
         and left.group_dimensions == right.group_dimensions
         and left.source_filter_sha256 == right.source_filter_sha256
+        and left.provenance == right.provenance
         and left.model == right.model
     )
     overlapping = window_relation != ProviderObservationWindowRelation.DISJOINT
@@ -733,6 +770,7 @@ def assess_provider_observation_overlap(
         same_comparison_cell
         and grouping_identity_complete
         and query_filter_identity_complete
+        and provenance_identity_complete
         and overlapping
         and not same_source
     )
@@ -741,6 +779,8 @@ def assess_provider_observation_overlap(
         relationship = ProviderObservationOverlapKind.INCOMPLETE_GROUPING
     elif not query_filter_identity_complete:
         relationship = ProviderObservationOverlapKind.INCOMPLETE_QUERY_FILTER_PROVENANCE
+    elif not provenance_identity_complete:
+        relationship = ProviderObservationOverlapKind.INCOMPLETE_PROVENANCE
     elif not same_comparison_cell:
         relationship = ProviderObservationOverlapKind.DIFFERENT_CELL
     elif not left.retrieval_complete or not right.retrieval_complete:
@@ -994,6 +1034,7 @@ def _provider_observation_collection_cell(
         observation.group_by,
         observation.group_dimensions,
         observation.source_filter_sha256,
+        observation.provenance,
         observation.model,
     )
 
@@ -1014,6 +1055,10 @@ def _require_complete_collection_grouping(
     if observation.source_filter_sha256 is None:
         raise ValueError(
             "collection analysis requires a known source_filter_sha256 fingerprint."
+        )
+    if observation.provenance == ProviderObservationProvenance.LEGACY_UNKNOWN:
+        raise ValueError(
+            "collection analysis requires a known observation provenance classification."
         )
 
 
@@ -1276,7 +1321,9 @@ def _observation_record_digest(payload_json: str, recorded_by: str, recorded_at:
 
 def _observation_from_payload(payload: dict[str, object]) -> ProviderUsageAggregateObservation:
     required = {field.name for field in fields(ProviderUsageAggregateObservation)}
-    legacy_optional = {"group_dimensions", "source_query_sha256", "source_filter_sha256"}
+    legacy_optional = {
+        "group_dimensions", "source_query_sha256", "source_filter_sha256", "provenance"
+    }
     missing = required - set(payload) if isinstance(payload, dict) else required
     if (
         not isinstance(payload, dict)
@@ -1288,7 +1335,9 @@ def _observation_from_payload(payload: dict[str, object]) -> ProviderUsageAggreg
     data.setdefault("group_dimensions", [])
     data.setdefault("source_query_sha256", None)
     data.setdefault("source_filter_sha256", None)
+    data.setdefault("provenance", ProviderObservationProvenance.LEGACY_UNKNOWN)
     data["source"] = ProviderObservationSource(data["source"])
+    data["provenance"] = ProviderObservationProvenance(data["provenance"])
     data["scope"] = ProviderObservationScope(data["scope"])
     data["granularity"] = ProviderObservationGranularity(data["granularity"])
     for name in ("window_start", "window_end", "observed_at"):
