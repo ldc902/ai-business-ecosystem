@@ -107,6 +107,10 @@ def normalize_chat_completion_usage(provider: str, usage: Any) -> TokenUsage:
         )
     if usage is None:
         raise UsageNormalizationError(f"{provider} response omitted usage statistics.")
+    if not isinstance(usage, Mapping) and not hasattr(usage, "__dict__"):
+        raise UsageNormalizationError(
+            f"{provider} usage statistics must be a mapping or inspectable SDK object."
+        )
 
     _validate_token_fields(usage, provider)
 
