@@ -307,26 +307,28 @@ class ProviderSpendLedger:
     @staticmethod
     def _rebuild_zero_cache_write_rate_schema(connection: sqlite3.Connection) -> None:
         """Rebuild rate and reservation tables so non-applicable cache writes can be priced at zero."""
-        row = connection.execute(
-            "SELECT sql FROM sqlite_master WHERE type='table' AND name='provider_rate_cards'"
-        ).fetchone()
-        schema_sql = (row["sql"] or "") if row is not None else ""
-        constrained = any(
-            f"{column} > 0" in schema_sql
-            for column in (
-                "cache_write_micro_usd_per_million",
-                "cache_write_30m_micro_usd_per_million",
-                "cache_write_12h_micro_usd_per_million",
-            )
-        )
-        if not constrained:
-            return
-
         # Foreign keys are disabled only around this one atomic table rebuild. Existing
         # reservation IDs, rate-card IDs, audit rows, and limit rows are copied unchanged.
+        # Check the schema after acquiring the write lock so concurrent API/worker starts
+        # cannot both act on a stale pre-migration schema snapshot.
         connection.execute("PRAGMA foreign_keys=OFF")
         try:
             connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='provider_rate_cards'"
+            ).fetchone()
+            schema_sql = (row["sql"] or "") if row is not None else ""
+            constrained = any(
+                f"{column} > 0" in schema_sql
+                for column in (
+                    "cache_write_micro_usd_per_million",
+                    "cache_write_30m_micro_usd_per_million",
+                    "cache_write_12h_micro_usd_per_million",
+                )
+            )
+            if not constrained:
+                connection.commit()
+                return
             connection.execute("DROP INDEX IF EXISTS provider_rate_lookup_idx")
             connection.execute("DROP INDEX IF EXISTS provider_spend_usage_idx")
             connection.execute(
