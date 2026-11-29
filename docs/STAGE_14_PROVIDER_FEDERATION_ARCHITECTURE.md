@@ -228,3 +228,16 @@ The development-agent package now contains an offline evaluation contract for a 
 This is an auditable scoring primitive, not a semantic factuality detector or proof of provider superiority. It does not estimate cost: future cost analysis must use the exact effective provider/model rate card and settlement snapshot already enforced by the spend ledger. A future runner, if separately approved and reviewed, must invoke only the shared `SpendGuardedProvider` and exact-payload authorization path. No raw provider adapter path, live runner, or alternate budget/consent mechanism is introduced here.
 
 Contract and usage details are in `docs/STAGE_15_SYNTHETIC_EVALUATION_HARNESS.md`. New regression tests are committed but have not been executed in this environment; Actions jobs are still blocked before runner allocation. No provider request, key, grant, rate card, spend reservation, or payment was created.
+
+
+## 12. Preview-first guarded synthetic benchmark runner — 29 November 2026
+
+The Stage 15 benchmark implementation now contains both the deterministic scoring contract and a separate `GuardedEvaluationRunner`.
+
+The runner accepts only `SpendGuardedProvider` instances—never raw provider adapters. Its read-only `preview()` binds the exact synthetic case, suite/case fingerprints, provider/model route, adapter label, task ID, idempotency key and system/user-prompt hash/byte count. That preview gives the owner the exact tuple needed to configure one narrow data-sharing grant; the runner does not create grants or rate cards.
+
+`execute()` defaults to disabled and requires an explicit dispatch flag. When deliberately enabled by a caller, it dispatches sequentially through the existing guarded provider wrapper; every invocation still must pass its privacy scan, spend reservation, exact-payload grant, dispatch-time pricing snapshot and usage settlement. A run is capped at 30 provider dispatches and five trials per case. Failures are surfaced as sanitized error codes; no retries or automatic provider fallback are performed. The evaluator stores hashes and metrics rather than raw response text.
+
+Tests use fake wrapped adapters plus fake spend/data-sharing gates. They do not use provider keys or call a network. This session did not invoke `execute(dispatch_enabled=True)`, provision any grant/rate card/limit, or contact a provider. The 28 evaluator/runner test functions are committed but still unexecuted because Actions jobs fail before runner allocation.
+
+**Important:** the opt-in execution code is not authorization to run a benchmark. Actual dispatch remains contingent on successful testing, independent gate review, owner-reviewed previews, exact rate cards/limits/grants, verified provider-side billing caps and retention terms, and explicit owner action. Provider/model metadata is still declared provenance, not cryptographic identity proof.
