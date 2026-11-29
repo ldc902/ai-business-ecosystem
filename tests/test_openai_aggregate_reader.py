@@ -1,0 +1,373 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from ai_company.llm.openai_aggregate_reader import (
+    OpenAIAggregateMetric,
+    OpenAIAggregatePage,
+    OpenAIAggregateQuery,
+    OpenAIAggregateReadError,
+    parse_openai_aggregate_pages,
+)
+from ai_company.llm.provider_observations import (
+    ProviderObservationScope,
+    ProviderUsageAggregateObservation,
+)
+
+
+UTC = timezone.utc
+START = datetime(2026, 11, 29, 0, 0, tzinfo=UTC)
+END = START + timedelta(minutes=2)
+OBSERVED = END + timedelta(seconds=5)
+
+
+def usage_query(**overrides):
+    values = {
+        "metric": OpenAIAggregateMetric.COMPLETIONS_USAGE,
+        "query_reference": "openai-usage-query-001",
+        "scope": ProviderObservationScope.ORGANIZATION,
+        "scope_reference": "org_example_001",
+        "window_start": START,
+        "window_end": END,
+        "bucket_width": "1m",
+        "group_by": ("project_id", "api_key_id", "model"),
+    }
+    values.update(overrides)
+    return OpenAIAggregateQuery(**values)
+
+
+def usage_bucket(start: datetime, *, input_tokens=100, request_count=2, **overrides):
+    result = {
+        "object": "organization.usage.completions.result",
+        "input_tokens": input_tokens,
+        "output_tokens": 40,
+        "input_cached_tokens": 20,
+        "input_cache_write_tokens": 10,
+        "num_model_requests": request_count,
+        "project_id": "proj_example_001",
+        "api_key_id": "key_example_001",
+        "model": "gpt-test-model",
+    }
+    result.update(overrides)
+    epoch = int(start.timestamp())
+    return {
+        "object": "bucket",
+        "start_time": epoch,
+        "end_time": epoch + 60,
+        "results": [result],
+    }
+
+
+def test_usage_query_builds_documented_params_without_credentials():
+    query = usage_query()
+    params = query.request_params()
+
+    assert query.source_endpoint == "/v1/organization/usage/completions"
+    assert params["start_time"] == int(START.timestamp())
+    assert params["end_time"] == int(END.timestamp())
+    assert params["bucket_width"] == "1m"
+    assert params["group_by"] == ["project_id", "api_key_id", "model"]
+    assert params["limit"] == 1440
+    assert "Authorization" not in params
+    assert "api_key" not in params
+
+
+def test_query_normalizes_offset_aware_windows_to_utc():
+    offset = timezone(timedelta(hours=7))
+    query = usage_query(
+        window_start=datetime(2026, 11, 29, 7, 0, tzinfo=offset),
+        window_end=datetime(2026, 11, 29, 7, 2, tzinfo=offset),
+    )
+    assert query.window_start == START
+    assert query.window_end == END
+
+
+@pytest.mark.parametrize(
+    "changes,match",
+    [
+        ({"scope": ProviderObservationScope.PROJECT}, "exactly one matching project_ids"),
+        ({"scope": ProviderObservationScope.API_KEY}, "exactly one matching api_key_ids"),
+        ({"bucket_width": "5m"}, "1m, 1h, or 1d"),
+        ({"window_end": END + timedelta(microseconds=1)}, "whole-second precision"),
+        ({"window_start": START + timedelta(seconds=1)}, "align to complete UTC buckets"),
+        ({"window_end": START + timedelta(days=2)}, "safety bound"),
+        ({"group_by": ("model", "model")}, "unique dimensions"),
+        ({"models": ("gpt-test-model",), "metric": OpenAIAggregateMetric.COSTS,
+          "bucket_width": "1d"}, "models, user_ids, and batch"),
+    ],
+)
+def test_query_rejects_unsafe_or_unsupported_configuration(changes, match):
+    if changes.get("metric") == OpenAIAggregateMetric.COSTS:
+        changes = {
+            **changes,
+            "window_start": START.replace(hour=0, minute=0),
+            "window_end": START + timedelta(days=1),
+            "group_by": (),
+        }
+    with pytest.raises(OpenAIAggregateReadError, match=match):
+        usage_query(**changes)
+
+
+def test_project_scope_requires_an_exact_single_project_filter():
+    query = usage_query(
+        scope=ProviderObservationScope.PROJECT,
+        scope_reference="proj_example_001",
+        project_ids=("proj_example_001",),
+    )
+    assert query.request_params()["project_ids"] == ["proj_example_001"]
+
+
+def test_usage_parser_preserves_group_dimensions_and_aggregate_metrics():
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={
+            "object": "page",
+            "data": [usage_bucket(START)],
+            "has_more": False,
+            "next_page": None,
+        },
+    )
+    parsed = parse_openai_aggregate_pages((page,), usage_query(), observed_at=OBSERVED)
+
+    assert parsed.retrieval_complete is True
+    assert parsed.pages_retrieved == 1
+    assert len(parsed.observations) == 1
+    observation = parsed.observations[0]
+    assert isinstance(observation, ProviderUsageAggregateObservation)
+    assert observation.input_tokens == 100
+    assert observation.output_tokens == 40
+    assert observation.request_count == 2
+    assert observation.group_dimensions == (
+        ("project_id", "proj_example_001"),
+        ("api_key_id", "key_example_001"),
+        ("model", "gpt-test-model"),
+    )
+    assert observation.model == "gpt-test-model"
+    assert observation.settlement_eligible is False
+
+
+def test_pagination_cursor_chain_is_followed_and_all_pages_mark_complete():
+    first = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={
+            "object": "page",
+            "data": [usage_bucket(START)],
+            "has_more": True,
+            "next_page": "page_cursor_0001",
+        },
+    )
+    second = OpenAIAggregatePage(
+        requested_cursor="page_cursor_0001",
+        payload={
+            "object": "page",
+            "data": [usage_bucket(START + timedelta(minutes=1), input_tokens=50)],
+            "has_more": False,
+            "next_page": None,
+        },
+    )
+    parsed = parse_openai_aggregate_pages((first, second), usage_query(), observed_at=OBSERVED)
+
+    assert parsed.pages_retrieved == 2
+    assert parsed.retrieval_complete is True
+    assert len(parsed.observations) == 2
+    assert all(item.retrieval_complete for item in parsed.observations)
+    assert all(item.pages_retrieved == 2 for item in parsed.observations)
+
+
+def test_partial_pagination_keeps_observations_incomplete():
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={
+            "object": "page",
+            "data": [usage_bucket(START)],
+            "has_more": True,
+            "next_page": "page_cursor_0001",
+        },
+    )
+    parsed = parse_openai_aggregate_pages((page,), usage_query(), observed_at=OBSERVED)
+
+    assert parsed.retrieval_complete is False
+    assert parsed.observations[0].retrieval_complete is False
+    assert parsed.observations[0].request_count == 2
+
+
+def test_missing_next_page_cursor_is_incomplete_not_a_complete_read():
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={
+            "object": "page",
+            "data": [usage_bucket(START)],
+            "has_more": True,
+            "next_page": None,
+        },
+    )
+    parsed = parse_openai_aggregate_pages((page,), usage_query(), observed_at=OBSERVED)
+
+    assert parsed.retrieval_complete is False
+    assert parsed.observations[0].retrieval_complete is False
+
+
+def test_wrong_cursor_chain_returns_incomplete_data_not_complete_data():
+    first = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={
+            "object": "page",
+            "data": [usage_bucket(START)],
+            "has_more": True,
+            "next_page": "page_cursor_0001",
+        },
+    )
+    wrong = OpenAIAggregatePage(
+        requested_cursor="page_cursor_wrong",
+        payload={
+            "object": "page",
+            "data": [usage_bucket(START + timedelta(minutes=1))],
+            "has_more": False,
+            "next_page": None,
+        },
+    )
+    parsed = parse_openai_aggregate_pages((first, wrong), usage_query(), observed_at=OBSERVED)
+
+    assert parsed.retrieval_complete is False
+    assert len(parsed.observations) == 1
+    assert parsed.observations[0].retrieval_complete is False
+
+
+def test_empty_successful_page_does_not_create_a_zero_usage_observation():
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={"object": "page", "data": [], "has_more": False, "next_page": None},
+    )
+    parsed = parse_openai_aggregate_pages((page,), usage_query(), observed_at=OBSERVED)
+
+    assert parsed.retrieval_complete is True
+    assert parsed.observations == ()
+
+
+def test_usage_parser_rejects_unknown_result_objects_and_invalid_metric_values():
+    unknown = usage_bucket(START)
+    unknown["results"][0]["object"] = "organization.usage.images.result"
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={"object": "page", "data": [unknown], "has_more": False, "next_page": None},
+    )
+    with pytest.raises(OpenAIAggregateReadError, match="does not match"):
+        parse_openai_aggregate_pages((page,), usage_query(), observed_at=OBSERVED)
+
+    bad = usage_bucket(START)
+    bad["results"][0]["input_tokens"] = True
+    bad_page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={"object": "page", "data": [bad], "has_more": False, "next_page": None},
+    )
+    with pytest.raises(OpenAIAggregateReadError, match="non-negative integer"):
+        parse_openai_aggregate_pages((bad_page,), usage_query(), observed_at=OBSERVED)
+
+
+def costs_query(**overrides):
+    values = {
+        "metric": OpenAIAggregateMetric.COSTS,
+        "query_reference": "openai-cost-query-001",
+        "scope": ProviderObservationScope.PROJECT,
+        "scope_reference": "proj_example_001",
+        "window_start": START.replace(hour=0, minute=0),
+        "window_end": START.replace(hour=0, minute=0) + timedelta(days=1),
+        "bucket_width": "1d",
+        "group_by": ("line_item",),
+        "project_ids": ("proj_example_001",),
+    }
+    values.update(overrides)
+    return OpenAIAggregateQuery(**values)
+
+
+def test_costs_query_is_daily_and_uses_exact_project_filter():
+    query = costs_query()
+    params = query.request_params()
+
+    assert query.source_endpoint == "/v1/organization/costs"
+    assert params["bucket_width"] == "1d"
+    assert params["project_ids"] == ["proj_example_001"]
+    assert params["group_by"] == ["line_item"]
+    assert params["limit"] == 180
+
+
+def test_cost_parser_converts_usd_to_exact_integer_microunits_and_keeps_line_item():
+    start = START.replace(hour=0, minute=0)
+    epoch = int(start.timestamp())
+    bucket = {
+        "object": "bucket",
+        "start_time": epoch,
+        "end_time": epoch + 86400,
+        "results": [{
+            "object": "organization.costs.result",
+            "amount": {"value": 0.06, "currency": "usd"},
+            "line_item": "gpt-test-model, input_tokens",
+        }],
+    }
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={"object": "page", "data": [bucket], "has_more": False, "next_page": None},
+    )
+    parsed = parse_openai_aggregate_pages((page,), costs_query(), observed_at=start + timedelta(days=1, seconds=2))
+
+    assert parsed.retrieval_complete is True
+    assert len(parsed.observations) == 1
+    observation = parsed.observations[0]
+    assert observation.cost_microunits == 60_000
+    assert observation.currency == "USD"
+    assert observation.group_dimensions == (("line_item", "gpt-test-model, input_tokens"),)
+    assert observation.input_tokens is None
+    assert observation.settlement_eligible is False
+
+
+def test_cost_parser_rejects_inexact_amount_precision():
+    start = START.replace(hour=0, minute=0)
+    epoch = int(start.timestamp())
+    bucket = {
+        "object": "bucket",
+        "start_time": epoch,
+        "end_time": epoch + 86400,
+        "results": [{
+            "object": "organization.costs.result",
+            "amount": {"value": "0.0000001", "currency": "usd"},
+            "line_item": "model, input_tokens",
+        }],
+    }
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={"object": "page", "data": [bucket], "has_more": False, "next_page": None},
+    )
+    with pytest.raises(OpenAIAggregateReadError, match="six decimal places"):
+        parse_openai_aggregate_pages((page,), costs_query(), observed_at=start + timedelta(days=1, seconds=2))
+
+
+def test_grouped_result_must_include_each_requested_dimension():
+    bucket = usage_bucket(START)
+    del bucket["results"][0]["api_key_id"]
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={"object": "page", "data": [bucket], "has_more": False, "next_page": None},
+    )
+    with pytest.raises(OpenAIAggregateReadError, match="missing requested dimension"):
+        parse_openai_aggregate_pages((page,), usage_query(), observed_at=OBSERVED)
+
+
+def test_parser_rejects_duplicate_groups_across_pages():
+    page_one = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={
+            "object": "page", "data": [usage_bucket(START)],
+            "has_more": True, "next_page": "page_cursor_0001",
+        },
+    )
+    page_two = OpenAIAggregatePage(
+        requested_cursor="page_cursor_0001",
+        payload={
+            "object": "page", "data": [usage_bucket(START)],
+            "has_more": False, "next_page": None,
+        },
+    )
+    with pytest.raises(OpenAIAggregateReadError, match="Duplicate aggregate"):
+        parse_openai_aggregate_pages((page_one, page_two), usage_query(), observed_at=OBSERVED)

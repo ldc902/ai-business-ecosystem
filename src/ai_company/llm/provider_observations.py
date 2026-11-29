@@ -82,6 +82,7 @@ _ALLOWED_GROUPS = frozenset(
         "batch",
         "service_tier",
         "api_source",
+        "line_item",
     }
 )
 
@@ -140,6 +141,7 @@ class ProviderUsageAggregateObservation:
     cache_write_input_tokens: int | None = None
     cost_microunits: int | None = None
     currency: str | None = None
+    group_dimensions: tuple[tuple[str, str | bool | None], ...] = ()
 
     def __post_init__(self) -> None:
         if (
@@ -196,6 +198,28 @@ class ProviderUsageAggregateObservation:
             item not in _ALLOWED_GROUPS for item in self.group_by
         ):
             raise ValueError("group_by contains duplicate or unsupported dimensions.")
+        if not isinstance(self.group_dimensions, tuple):
+            raise ValueError("group_dimensions must be an immutable tuple.")
+        dimension_names: set[str] = set()
+        for item in self.group_dimensions:
+            if not isinstance(item, tuple) or len(item) != 2:
+                raise ValueError("group_dimensions entries must be (name, value) pairs.")
+            name, value = item
+            if (
+                not isinstance(name, str)
+                or name not in self.group_by
+                or name in dimension_names
+            ):
+                raise ValueError("group_dimensions names must be unique members of group_by.")
+            if value is not None and type(value) is not bool:
+                if (
+                    not isinstance(value, str)
+                    or not value
+                    or len(value) > 512
+                    or any(ord(character) < 32 for character in value)
+                ):
+                    raise ValueError("group_dimensions values must be safe strings, booleans, or None.")
+            dimension_names.add(name)
         if self.model is not None and (
             not isinstance(self.model, str) or not _SAFE_MODEL.fullmatch(self.model)
         ):
@@ -331,9 +355,11 @@ def _observation_record_digest(payload_json: str, recorded_by: str, recorded_at:
 
 def _observation_from_payload(payload: dict[str, object]) -> ProviderUsageAggregateObservation:
     required = {field.name for field in fields(ProviderUsageAggregateObservation)}
-    if not isinstance(payload, dict) or set(payload) != required:
+    legacy_required = required - {"group_dimensions"}
+    if not isinstance(payload, dict) or set(payload) not in (required, legacy_required):
         raise ValueError("Aggregate observation payload has unexpected or missing fields.")
     data = dict(payload)
+    data.setdefault("group_dimensions", [])
     data["source"] = ProviderObservationSource(data["source"])
     data["scope"] = ProviderObservationScope(data["scope"])
     data["granularity"] = ProviderObservationGranularity(data["granularity"])
@@ -345,6 +371,14 @@ def _observation_from_payload(payload: dict[str, object]) -> ProviderUsageAggreg
     if not isinstance(data["group_by"], list):
         raise ValueError("group_by must be a serialized list.")
     data["group_by"] = tuple(data["group_by"])
+    if not isinstance(data["group_dimensions"], list):
+        raise ValueError("group_dimensions must be a serialized list.")
+    dimensions: list[tuple[str, str | bool | None]] = []
+    for item in data["group_dimensions"]:
+        if not isinstance(item, list) or len(item) != 2:
+            raise ValueError("group_dimensions entries must be serialized pairs.")
+        dimensions.append((item[0], item[1]))
+    data["group_dimensions"] = tuple(dimensions)
     return ProviderUsageAggregateObservation(**data)
 
 
@@ -419,9 +453,13 @@ class ProviderUsageObservationJournal:
         }
         try:
             payload = json.loads(row["payload_json"])
+            legacy_payload = "group_dimensions" not in payload
             observation = _observation_from_payload(payload)
+            canonical_payload = observation.canonical_payload()
+            if legacy_payload:
+                canonical_payload.pop("group_dimensions")
             canonical_json = json.dumps(
-                observation.canonical_payload(),
+                canonical_payload,
                 sort_keys=True,
                 separators=(",", ":"),
                 ensure_ascii=True,
@@ -444,7 +482,12 @@ class ProviderUsageObservationJournal:
                 raise ValueError("Window end does not match the indexed row field.")
             if int(observation.retrieval_complete) != row["retrieval_complete"]:
                 raise ValueError("Pagination state does not match the indexed row field.")
-            if observation.content_sha256 != row["content_sha256"]:
+            expected_content_sha256 = (
+                hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
+                if legacy_payload
+                else observation.content_sha256
+            )
+            if expected_content_sha256 != row["content_sha256"]:
                 raise ValueError("Aggregate observation content digest mismatch.")
             actor = _observation_actor(row["recorded_by"])
             recorded_at = _observation_timestamp(

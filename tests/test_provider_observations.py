@@ -296,3 +296,68 @@ def test_aggregate_observation_requires_a_documented_aggregate_usage_api():
             source=ProviderObservationSource.OFFICIAL_API,
             source_endpoint="/v1/user/balance",
         )
+
+
+def test_group_dimensions_are_validated_and_canonicalized():
+    value = observation(
+        group_dimensions=(
+            ("project_id", "proj_example_001"),
+            ("api_key_id", None),
+            ("model", "gpt-test-model"),
+        )
+    )
+    assert value.canonical_payload()["group_dimensions"] == [
+        ["project_id", "proj_example_001"],
+        ["api_key_id", None],
+        ["model", "gpt-test-model"],
+    ]
+
+    with pytest.raises(ValueError, match="members of group_by"):
+        observation(group_dimensions=(("line_item", "some item"),))
+    with pytest.raises(ValueError, match="unique members"):
+        observation(group_dimensions=(("model", "first"), ("model", "second")))
+
+
+def test_aggregate_journal_reads_legacy_payload_without_group_dimensions(tmp_path):
+    import hashlib
+    import json
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    path = str(tmp_path / "legacy-aggregate.sqlite3")
+    journal = ProviderUsageObservationJournal(path)
+    item = observation()
+    legacy_payload = item.canonical_payload()
+    legacy_payload.pop("group_dimensions")
+    payload_json = json.dumps(
+        legacy_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
+    content_sha256 = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
+    actor = "configured-owner"
+    recorded_at = (NOW + timedelta(seconds=5)).isoformat().replace("+00:00", "Z")
+    envelope = json.dumps(
+        {"observation": legacy_payload, "recorded_by": actor, "recorded_at": recorded_at},
+        sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+    )
+    record_sha256 = hashlib.sha256(envelope.encode("utf-8")).hexdigest()
+
+    with journal._connect() as connection:
+        connection.execute(
+            """INSERT INTO provider_usage_aggregate_observations(
+                observation_id,provider,scope,scope_reference,granularity,window_start,
+                window_end,retrieval_complete,payload_json,content_sha256,recorded_by,
+                recorded_at,record_sha256
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                item.observation_id, item.provider, item.scope.value, item.scope_reference,
+                item.granularity.value,
+                item.window_start.isoformat().replace("+00:00", "Z"),
+                item.window_end.isoformat().replace("+00:00", "Z"),
+                int(item.retrieval_complete), payload_json, content_sha256, actor,
+                recorded_at, record_sha256,
+            ),
+        )
+
+    loaded = journal.get(item.observation_id)
+    assert loaded is not None
+    assert loaded["integrity_status"] == "valid"
+    assert loaded["observation"]["group_dimensions"] == []

@@ -103,3 +103,20 @@ Eight synthetic SQLite/contract regression definitions cover persistence across 
 Added owner-admin-only `POST /v1/owner/provider-spend/aggregate-observations` and `GET /v1/owner/provider-spend/aggregate-observations`. The POST endpoint validates the provider capability and writes only to the aggregate observation journal; the GET endpoint reads only from that journal. Both responses explicitly set `provider_call_made=false` and `settlement_eligible=false`. Extra reservation/request linkage fields are rejected, and the API does not invoke provider clients or expose a settlement/release action.
 
 Five API regression definitions cover owner-key authentication, separate storage (zero spend reservations/receipts created), unsupported DeepSeek aggregate usage, incomplete pagination, and rejection of reservation linkage. These definitions are committed but have not been run.
+
+
+## 17C1 — OpenAI aggregate query and response contract
+
+Added \`src/ai_company/llm/openai_aggregate_reader.py\` as a pure, offline query/normalization layer. It does not load credentials, create an HTTP client, or perform provider I/O.
+
+- Query definitions require explicit organization, project, or API-key scope. Project and API-key scopes require one exact matching provider filter; all windows are timezone-aware, normalized to UTC, aligned to complete buckets, and bounded by metric/interval.
+- Completions Usage accepts documented \`1m\`, \`1h\`, and \`1d\` widths. Costs accepts daily buckets only. Endpoint-specific filters and grouping dimensions are validated before a future transport can dispatch them.
+- Page parsing follows the supplied cursor chain and preserves group-by values (including explicit null values) in the aggregate observation. A missing cursor or mismatched continuation leaves collected observations marked incomplete. Empty provider data returns no observations; it does not create a synthetic zero-usage row.
+- Costs amounts are converted with \`Decimal\` to integer USD/currency microunits only when the provider amount is exactly representable to six decimal places. No binary-float rounding is silently applied.
+- The aggregate contract now stores group-dimension values while retaining compatibility with existing Stage 17B2/17B3 journal rows written before that field existed. Aggregate observations remain permanently \`settlement_eligible=False\`.
+
+Synthetic tests were added in \`tests/test_openai_aggregate_reader.py\`; they are definitions only and have not been run in this environment. Stage 17C1 has no network transport, no provider credential, no API call, no ledger write, and no reservation settlement/release path.
+
+Official schema references checked on 2026-11-29:
+- OpenAI Completions Usage: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions/
+- OpenAI Costs: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
