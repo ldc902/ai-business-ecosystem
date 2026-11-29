@@ -88,7 +88,10 @@ def request(**overrides):
     return GenerationRequest(**values)
 
 
-@pytest.mark.parametrize(("provider", "token_field"), list(_ENDPOINTS.items()))
+@pytest.mark.parametrize(
+    ("provider", "token_field"),
+    [(provider, details[1]) for provider, details in _ENDPOINTS.items()],
+)
 def test_provider_adapter_uses_exact_endpoint_model_and_provider_token_parameter(
     provider, token_field
 ):
