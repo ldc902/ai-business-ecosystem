@@ -47,6 +47,10 @@ def test_deepseek_chat_usage_requires_and_checks_cache_hit_miss_breakdown():
 
     assert normalized.input_tokens == 100
     assert normalized.cached_input_tokens == 40
+    # DeepSeek documents safety_tokens as a sub-count already included in
+    # completion_tokens; do not add it again to billable output usage.
+    assert normalized.output_tokens == 20
+    assert normalized.total_tokens == 120
     assert normalized.reasoning_output_tokens == 10
     assert normalized.cache_write_input_tokens == 0
 
