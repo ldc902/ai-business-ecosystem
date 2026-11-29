@@ -151,7 +151,7 @@ def test_declaration_rejects_unsupported_export_settings(field, value):
 
 def test_declaration_requires_valid_org_reference_and_period():
     with pytest.raises(ValueError, match="organization_reference"):
-        declaration(organization_reference="short")
+        declaration(organization_reference="no")
     with pytest.raises(ValueError, match="must not precede"):
         declaration(
             service_period_start=date(2026, 11, 1),
