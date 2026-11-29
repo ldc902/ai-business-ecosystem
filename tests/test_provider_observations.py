@@ -361,3 +361,27 @@ def test_aggregate_journal_reads_legacy_payload_without_group_dimensions(tmp_pat
     assert loaded is not None
     assert loaded["integrity_status"] == "valid"
     assert loaded["observation"]["group_dimensions"] == []
+
+
+def test_aggregate_journal_round_trips_group_dimension_values(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    journal = ProviderUsageObservationJournal(str(tmp_path / "group-values.sqlite3"))
+    item = observation(
+        group_dimensions=(
+            ("project_id", "proj_example_001"),
+            ("api_key_id", None),
+            ("model", "gpt-test-model"),
+        )
+    )
+    saved = journal.record(item, recorded_by="configured-owner", now=NOW + timedelta(seconds=5))
+    loaded = journal.get(item.observation_id)
+
+    assert saved["integrity_status"] == "valid"
+    assert loaded is not None
+    assert loaded["integrity_status"] == "valid"
+    assert loaded["observation"]["group_dimensions"] == [
+        ["project_id", "proj_example_001"],
+        ["api_key_id", None],
+        ["model", "gpt-test-model"],
+    ]

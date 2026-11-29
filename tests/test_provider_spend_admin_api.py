@@ -764,6 +764,11 @@ def aggregate_observation_payload(**overrides):
         "pages_retrieved": 1,
         "retrieval_complete": True,
         "group_by": ["project_id", "api_key_id", "model"],
+        "group_dimensions": [
+            ["project_id", "proj_example_001"],
+            ["api_key_id", "key_example_001"],
+            ["model", "gpt-test-model"],
+        ],
         "model": "gpt-test-model",
         "request_count": 4,
         "input_tokens": 100,
@@ -796,6 +801,11 @@ def test_owner_aggregate_observation_api_records_separate_non_settlement_data(mo
     assert body["settlement_eligible"] is False
     assert body["observation"]["integrity_status"] == "valid"
     assert body["observation"]["observation"]["request_count"] == 4
+    assert body["observation"]["observation"]["group_dimensions"] == [
+        ["project_id", "proj_example_001"],
+        ["api_key_id", "key_example_001"],
+        ["model", "gpt-test-model"],
+    ]
     assert listed.status_code == 200
     assert listed.json()["count"] == 1
     assert listed.json()["settlement_eligible"] is False
@@ -1229,3 +1239,19 @@ def test_owner_openai_aggregate_future_window_is_rejected_before_provider_call(m
 
     assert response.status_code == 502
     assert transport.calls == []
+
+
+def test_owner_manual_aggregate_observation_rejects_dimension_not_in_group_by(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    payload = aggregate_observation_payload(
+        group_dimensions=[["line_item", "model, input_tokens"]]
+    )
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/aggregate-observations",
+            json=payload,
+            headers=headers(),
+        )
+
+    assert response.status_code == 422

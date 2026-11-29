@@ -297,7 +297,11 @@ class ProviderUsageAggregateObservation:
             elif isinstance(value, datetime):
                 value = value.isoformat().replace("+00:00", "Z")
             elif isinstance(value, tuple):
-                value = list(value)
+                value = (
+                    [list(item) for item in value]
+                    if field.name == "group_dimensions"
+                    else list(value)
+                )
             payload[field.name] = value
         return payload
 

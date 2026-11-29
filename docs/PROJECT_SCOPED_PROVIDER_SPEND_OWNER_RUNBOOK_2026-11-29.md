@@ -408,3 +408,48 @@ A `usage_confirmed` or `inconclusive` evidence record cannot release the hold. T
 
 This evidence process records owner findings; it does not convert them into provider-signed proof. Hashes and ordinary SQLite immutability triggers provide tamper detection against normal application operations but do not protect against unrestricted database-file or DDL access. Treat the ledger and backups as sensitive accounting assets.
 
+
+
+### OpenAI aggregate Usage/Costs retrieval (Stage 17C)
+
+The application now has an owner-only aggregate reader. It is separate from the normal OpenAI inference key and separate from the request-level reservation ledger.
+
+**Default state:** \`OPENAI_AGGREGATE_READS_ENABLED=false\`. Do not set it to true as part of routine deployment. The separate \`OPENAI_ADMIN_API_KEY\` is required only when an owner deliberately enables this feature. Keep it in the runtime's non-versioned secret store; never put it in source control, an issue, a prompt, a command-line argument, or a log. The key may have broader administrative authority than the GET operations used here: the client sends GET requests only, but the application cannot inspect or prove the key's provider-side permissions.
+
+Enabling requires all of the following to be configured in the server environment:
+- \`OPENAI_AGGREGATE_READS_ENABLED=true\`;
+- a separate \`OPENAI_ADMIN_API_KEY\` (minimum 32 characters);
+- the existing \`OWNER_ADMIN_API_KEY\` and \`OWNER_APPROVER_ID\` owner control plane.
+
+Before enabling, the owner must verify in the OpenAI organization that the Admin key is bound to the intended organization and that its access is appropriate. The request's \`scope_reference\` is a caller-provided label; it does not authenticate or select the organization bound to the key.
+
+The owner endpoint is:
+
+\`POST /v1/owner/provider-spend/openai-aggregate-observations/retrieve\`
+
+It also requires the owner-admin bearer key (over HTTPS or loopback) and an explicit \`"confirm_provider_read": true\` in each request body. Without the server flag, the separate Admin key, owner authentication, or per-request confirmation, no provider GET occurs.
+
+Example Completions Usage request (illustrative IDs and timestamps only):
+
+\`\`\`json
+{
+  "confirm_provider_read": true,
+  "query_reference": "openai-usage-monthly-202611",
+  "metric": "completions_usage",
+  "scope": "project",
+  "scope_reference": "proj_example_001",
+  "window_start": "2026-11-01T00:00:00Z",
+  "window_end": "2026-11-02T00:00:00Z",
+  "bucket_width": "1d",
+  "group_by": ["project_id", "model"],
+  "project_ids": ["proj_example_001"]
+}
+\`\`\`
+
+For project scope, include exactly one matching \`project_ids\` value; for API-key scope, include exactly one matching \`api_key_ids\` value. Organization scope still uses the organization attached to the Admin key; the reference string is only a label. Query windows must be complete UTC buckets and end before the retrieval time. Current safety caps are 1 day for minute Usage, 7 days for hourly Usage, 31 days for daily Usage, and 180 days for daily Costs; page sizes do not exceed the provider's published maxima.
+
+For Costs, use \`"metric": "costs"\` and \`"bucket_width": "1d"\`; Costs only supports daily buckets. Filter by \`project_ids\`, \`api_key_ids\`, or exact \`line_items\` as appropriate. The reader uses decimal arithmetic and stores an exact monetary amount in integer microunits.
+
+A successful call writes each returned bucket/group to the separate aggregate journal. Check \`retrieval_complete\`; partial pages remain incomplete, and an empty successful page set creates no observation (not a synthetic zero). Responses explicitly mark \`settlement_eligible=false\` and \`request_level_evidence=false\`. Never use these aggregate rows to settle or release a reservation. Provider Usage/Costs endpoints are organization aggregates, not per-reservation lookup services.
+
+No real Admin key was added to this repository, no live provider read was executed by this implementation work, and this runbook is not an authorization to enable the feature.

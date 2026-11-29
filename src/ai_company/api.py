@@ -14,7 +14,15 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Res
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictStr,
+    StringConstraints,
+    field_validator,
+)
 
 from .agents import BusinessOrchestrator
 from .autonomy import AutonomyController, AutonomyError
@@ -511,8 +519,14 @@ class OwnerProviderAggregateObservationRequest(BaseModel):
     pages_retrieved: int = Field(ge=1, strict=True)
     retrieval_complete: bool = Field(strict=True)
     group_by: list[
-        Literal["project_id", "user_id", "api_key_id", "model", "batch", "service_tier", "api_source"]
-    ] = Field(default_factory=list, max_length=7)
+        Literal[
+            "project_id", "user_id", "api_key_id", "model",
+            "batch", "service_tier", "api_source", "line_item",
+        ]
+    ] = Field(default_factory=list, max_length=8)
+    group_dimensions: list[
+        tuple[StrictStr, StrictStr | StrictBool | None]
+    ] = Field(default_factory=list, max_length=8)
     model: str | None = Field(
         default=None,
         max_length=128,
@@ -538,6 +552,16 @@ class OwnerProviderAggregateObservationRequest(BaseModel):
     def require_unique_group_dimensions(cls, value: list[str]) -> list[str]:
         if len(set(value)) != len(value):
             raise ValueError("group_by must not contain duplicate dimensions.")
+        return value
+
+    @field_validator("group_dimensions")
+    @classmethod
+    def require_unique_group_dimension_values(
+        cls, value: list[tuple[str, str | bool | None]]
+    ) -> list[tuple[str, str | bool | None]]:
+        names = [name for name, _ in value]
+        if len(set(names)) != len(names):
+            raise ValueError("group_dimensions must not repeat a dimension name.")
         return value
 
 
@@ -1702,6 +1726,9 @@ async def record_owner_provider_aggregate_observation(
         payload["scope"] = ProviderObservationScope(payload["scope"])
         payload["granularity"] = ProviderObservationGranularity(payload["granularity"])
         payload["group_by"] = tuple(payload["group_by"])
+        payload["group_dimensions"] = tuple(
+            tuple(item) for item in payload["group_dimensions"]
+        )
         observation = ProviderUsageAggregateObservation(**payload)
         saved = provider_usage_observation_journal.record(
             observation,
