@@ -53,10 +53,10 @@ def _epoch_seconds(value: datetime, name: str) -> int:
 def _filter_ids(values: tuple[str, ...], name: str) -> None:
     if not isinstance(values, tuple):
         raise OpenAIAggregateReadError(f"{name} must be an immutable tuple.")
-    if len(set(values)) != len(values):
-        raise OpenAIAggregateReadError(f"{name} must not contain duplicates.")
     if any(not isinstance(value, str) or not _SAFE_FILTER_ID.fullmatch(value) for value in values):
         raise OpenAIAggregateReadError(f"{name} contains an invalid provider identifier.")
+    if len(set(values)) != len(values):
+        raise OpenAIAggregateReadError(f"{name} must not contain duplicates.")
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,7 @@ class OpenAIAggregateQuery:
             or not _QUERY_REFERENCE.fullmatch(self.query_reference)
         ):
             raise OpenAIAggregateReadError("query_reference must be a safe non-secret identifier.")
-        if self.scope not in (
+        if not isinstance(self.scope, ProviderObservationScope) or self.scope not in (
             ProviderObservationScope.ORGANIZATION,
             ProviderObservationScope.PROJECT,
             ProviderObservationScope.API_KEY,
@@ -108,24 +108,23 @@ class OpenAIAggregateQuery:
         object.__setattr__(self, "window_start", start)
         object.__setattr__(self, "window_end", end)
 
+        for name in ("project_ids", "api_key_ids", "user_ids", "models"):
+            _filter_ids(getattr(self, name), name)
+
         if self.metric == OpenAIAggregateMetric.COMPLETIONS_USAGE:
-            if self.bucket_width not in _WIDTH_SECONDS:
+            if not isinstance(self.bucket_width, str) or self.bucket_width not in _WIDTH_SECONDS:
                 raise OpenAIAggregateReadError("Usage bucket_width must be 1m, 1h, or 1d.")
             allowed_groups = _USAGE_GROUPS
             max_limit = _USAGE_PAGE_LIMITS[self.bucket_width]
             max_window = {"1m": 86400, "1h": 7 * 86400, "1d": 31 * 86400}[
                 self.bucket_width
             ]
-            if self.line_items:
+            if not isinstance(self.line_items, tuple) or self.line_items:
                 raise OpenAIAggregateReadError("line_items filters are only valid for Costs.")
-            if self.user_ids:
-                _filter_ids(self.user_ids, "user_ids")
-            if self.models:
-                _filter_ids(self.models, "models")
             if self.batch is not None and type(self.batch) is not bool:
                 raise OpenAIAggregateReadError("batch must be a boolean or None.")
         else:
-            if self.bucket_width != "1d":
+            if not isinstance(self.bucket_width, str) or self.bucket_width != "1d":
                 raise OpenAIAggregateReadError("Costs supports daily buckets only.")
             allowed_groups = _COST_GROUPS
             max_limit = _COST_PAGE_LIMIT
@@ -134,13 +133,16 @@ class OpenAIAggregateQuery:
                 raise OpenAIAggregateReadError(
                     "models, user_ids, and batch filters are not supported by Costs."
                 )
-            if self.line_items:
-                if not isinstance(self.line_items, tuple) or any(
-                    not isinstance(value, str) or not value or len(value) > 256
-                    or any(ord(character) < 32 for character in value)
-                    for value in self.line_items
-                ):
-                    raise OpenAIAggregateReadError("line_items contains an invalid exact line item.")
+            if not isinstance(self.line_items, tuple):
+                raise OpenAIAggregateReadError("line_items must be an immutable tuple.")
+            if any(
+                not isinstance(value, str) or not value or len(value) > 256
+                or any(ord(character) < 32 for character in value)
+                for value in self.line_items
+            ):
+                raise OpenAIAggregateReadError("line_items contains an invalid exact line item.")
+            if len(set(self.line_items)) != len(self.line_items):
+                raise OpenAIAggregateReadError("line_items must not contain duplicates.")
 
         if end_epoch - start_epoch > max_window:
             raise OpenAIAggregateReadError("The query window exceeds the configured safety bound.")
@@ -148,15 +150,14 @@ class OpenAIAggregateQuery:
         if start_epoch % width_seconds or end_epoch % width_seconds:
             raise OpenAIAggregateReadError("Query windows must align to complete UTC buckets.")
 
-        if not isinstance(self.group_by, tuple) or len(set(self.group_by)) != len(self.group_by):
-            raise OpenAIAggregateReadError("group_by must be a tuple with unique dimensions.")
+        if not isinstance(self.group_by, tuple) or any(
+            not isinstance(item, str) for item in self.group_by
+        ):
+            raise OpenAIAggregateReadError("group_by must be a tuple of dimension names.")
+        if len(set(self.group_by)) != len(self.group_by):
+            raise OpenAIAggregateReadError("group_by must contain unique dimensions.")
         if any(item not in allowed_groups for item in self.group_by):
             raise OpenAIAggregateReadError("group_by contains an unsupported dimension.")
-
-        for name in ("project_ids", "api_key_ids"):
-            _filter_ids(getattr(self, name), name)
-        if self.metric == OpenAIAggregateMetric.COSTS and self.user_ids:
-            raise OpenAIAggregateReadError("Costs does not document a user_ids filter.")
 
         if self.scope == ProviderObservationScope.PROJECT:
             if self.project_ids != (self.scope_reference,):
@@ -175,9 +176,6 @@ class OpenAIAggregateQuery:
             or not 1 <= self.limit <= max_limit
         ):
             raise OpenAIAggregateReadError(f"limit must be between 1 and {max_limit}.")
-        if self.metric == OpenAIAggregateMetric.COSTS and self.user_ids:
-            raise OpenAIAggregateReadError("Costs does not document a user_ids filter.")
-
     @property
     def source_endpoint(self) -> str:
         if self.metric == OpenAIAggregateMetric.COMPLETIONS_USAGE:
@@ -429,6 +427,7 @@ def parse_openai_aggregate_pages(
     expected_cursor: str | None = None
     valid_chain = True
     parsed_rows: list[tuple[Mapping[str, object], Mapping[str, object]]] = []
+    accepted_page_count = 0
     last_has_more = False
 
     for index, page in enumerate(pages):
@@ -452,6 +451,18 @@ def parse_openai_aggregate_pages(
         has_more = payload.get("has_more")
         if type(has_more) is not bool:
             raise OpenAIAggregateReadError("Provider page has_more must be a boolean.")
+        accepted_page_count += 1
+        for bucket in data:
+            if not isinstance(bucket, Mapping) or bucket.get("object") != "bucket":
+                raise OpenAIAggregateReadError("Each data item must be a bucket object.")
+            results = bucket.get("results")
+            if not isinstance(results, list):
+                raise OpenAIAggregateReadError("Bucket results must be an array.")
+            for result in results:
+                if not isinstance(result, Mapping):
+                    raise OpenAIAggregateReadError("Each bucket result must be an object.")
+                parsed_rows.append((bucket, result))
+
         next_page = payload.get("next_page")
         if has_more:
             if (
@@ -474,26 +485,15 @@ def parse_openai_aggregate_pages(
             expected_cursor = None
         last_has_more = has_more
 
-        for bucket in data:
-            if not isinstance(bucket, Mapping) or bucket.get("object") != "bucket":
-                raise OpenAIAggregateReadError("Each data item must be a bucket object.")
-            results = bucket.get("results")
-            if not isinstance(results, list):
-                raise OpenAIAggregateReadError("Bucket results must be an array.")
-            for result in results:
-                if not isinstance(result, Mapping):
-                    raise OpenAIAggregateReadError("Each bucket result must be an object.")
-                parsed_rows.append((bucket, result))
-
         if not has_more:
             if index != len(pages) - 1:
                 raise OpenAIAggregateReadError("Pages were supplied after the provider marked pagination complete.")
             break
 
-    complete = valid_chain and not last_has_more and len(parsed_rows) >= 0
+    complete = valid_chain and not last_has_more
     observed = _aware_utc(observed_at, "observed_at")
     if not parsed_rows:
-        return OpenAIAggregateRead((), len(pages), complete)
+        return OpenAIAggregateRead((), accepted_page_count, complete)
 
     observations: list[ProviderUsageAggregateObservation] = []
     seen_ids: set[str] = set()
@@ -502,7 +502,7 @@ def parse_openai_aggregate_pages(
             bucket,
             result,
             query,
-            pages_retrieved=len(pages),
+            pages_retrieved=accepted_page_count,
             retrieval_complete=complete,
             observed_at=observed,
         )
@@ -511,4 +511,4 @@ def parse_openai_aggregate_pages(
         seen_ids.add(observation.observation_id)
         observations.append(observation)
 
-    return OpenAIAggregateRead(tuple(observations), len(pages), complete)
+    return OpenAIAggregateRead(tuple(observations), accepted_page_count, complete)

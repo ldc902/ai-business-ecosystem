@@ -371,3 +371,53 @@ def test_parser_rejects_duplicate_groups_across_pages():
     )
     with pytest.raises(OpenAIAggregateReadError, match="Duplicate aggregate"):
         parse_openai_aggregate_pages((page_one, page_two), usage_query(), observed_at=OBSERVED)
+
+
+def test_query_rejects_string_enum_scope_and_unhashable_filter_values():
+    with pytest.raises(OpenAIAggregateReadError, match="scope must be organization"):
+        usage_query(scope="organization")
+    with pytest.raises(OpenAIAggregateReadError, match="invalid provider identifier"):
+        usage_query(project_ids=(["not-a-string"],))
+
+
+def test_incomplete_pagination_counts_the_current_page_and_preserves_its_data():
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={
+            "object": "page",
+            "data": [usage_bucket(START)],
+            "has_more": True,
+            "next_page": None,
+        },
+    )
+    parsed = parse_openai_aggregate_pages((page,), usage_query(), observed_at=OBSERVED)
+
+    assert parsed.pages_retrieved == 1
+    assert parsed.retrieval_complete is False
+    assert len(parsed.observations) == 1
+    assert parsed.observations[0].retrieval_complete is False
+
+
+def test_wrong_cursor_page_is_not_counted_as_part_of_the_chain():
+    first = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={
+            "object": "page",
+            "data": [usage_bucket(START)],
+            "has_more": True,
+            "next_page": "page_cursor_0001",
+        },
+    )
+    wrong = OpenAIAggregatePage(
+        requested_cursor="page_cursor_wrong",
+        payload={
+            "object": "page",
+            "data": [usage_bucket(START + timedelta(minutes=1))],
+            "has_more": False,
+            "next_page": None,
+        },
+    )
+    parsed = parse_openai_aggregate_pages((first, wrong), usage_query(), observed_at=OBSERVED)
+
+    assert parsed.pages_retrieved == 1
+    assert parsed.retrieval_complete is False
