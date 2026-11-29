@@ -65,6 +65,37 @@ jobs:
                   if path.is_file():
                       bundle.write(path, arcname=path.name)
           PY
+      - name: Build customer-ready starter kit
+        run: |
+          WHEEL="$(find dist -maxdepth 1 -type f -name 'csv_schema_guard-0.1.0-*.whl' -print -quit)"
+          if [ -z "$WHEEL" ]; then
+            echo "The CSV Schema Guard wheel was not found."
+            exit 1
+          fi
+          python products/csv-schema-guard/package_customer_kit.py \
+            --product-dir products/csv-schema-guard \
+            --wheel "$WHEEL" \
+            --output dist/csv-schema-guard-customer-kit-0.1.0.zip
+      - name: Validate customer-ready starter kit
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          archive = Path("dist/csv-schema-guard-customer-kit-0.1.0.zip")
+          destination = Path("dist/customer-kit-check")
+          destination.mkdir(parents=True, exist_ok=True)
+          with ZipFile(archive) as bundle:
+              bad_member = bundle.testzip()
+              if bad_member:
+                  raise SystemExit(f"Corrupt customer kit member: {bad_member}")
+              bundle.extractall(destination)
+          PY
+          python -m venv dist/customer-kit-check/.venv
+          dist/customer-kit-check/.venv/bin/python -m pip install --no-index \
+            dist/customer-kit-check/wheel/csv_schema_guard-0.1.0-*.whl
+          dist/customer-kit-check/.venv/bin/python \
+            dist/customer-kit-check/scripts/smoke_test.py
       - name: Upload private workflow artifact
         uses: actions/upload-artifact@v4
         with:
