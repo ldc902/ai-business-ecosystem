@@ -1482,41 +1482,14 @@ class ProviderSpendLedger:
                     raise SpendReservationNotFound(
                         "Provider evidence was not found for this reservation."
                     )
-                evidence_digest = _provider_evidence_digest(
-                    provider_evidence["evidence_id"],
-                    provider_evidence["reservation_id"],
-                    provider_evidence["provider"],
-                    provider_evidence["model"],
-                    provider_evidence["evidence_source"],
-                    provider_evidence["disposition"],
-                    provider_evidence["evidence_reference"],
-                    provider_evidence["provider_request_id"],
-                    provider_evidence["usage_json"],
-                    provider_evidence["checked_at"],
-                    provider_evidence["recorded_by"],
-                    provider_evidence["recorded_at"],
+                evidence_view = self._admin_provider_evidence_view(
+                    provider_evidence, row
                 )
-                dispatch_time = (
-                    datetime.fromisoformat(row["dispatch_claimed_at"])
-                    if row["dispatch_claimed_at"] is not None else None
-                )
-                evidence_checked_at = datetime.fromisoformat(provider_evidence["checked_at"])
                 if (
-                    provider_evidence["provider"] != row["provider"]
-                    or provider_evidence["model"] != row["model"]
+                    evidence_view["integrity_status"] != "valid"
                     or provider_evidence["disposition"] != "not_billed_confirmed"
                     or provider_evidence["evidence_source"] == "provider_invoice"
                     or provider_evidence["usage_json"] is not None
-                    or _normalize_provider_request_id(provider_evidence["provider_request_id"])
-                        != provider_evidence["provider_request_id"]
-                    or _now(evidence_checked_at) < _now(
-                        datetime.fromisoformat(row["reserved_at"])
-                    )
-                    or (
-                        dispatch_time is not None
-                        and _now(evidence_checked_at) < _now(dispatch_time)
-                    )
-                    or provider_evidence["evidence_sha256"] != evidence_digest
                     or provider_evidence["evidence_reference"] != evidence_ref
                 ):
                     raise SpendReservationStateError(
