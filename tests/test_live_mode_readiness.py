@@ -71,7 +71,8 @@ def test_live_mode_requires_positive_review_spend_cap():
 
 def test_live_mode_stays_locked_pending_end_to_end_verification():
     # Even complete provider routes and human attestations cannot bypass the
-    # missing application-enforced reservation and review-sharing controls.
+    # release lock while current-head tests and owner-side billing controls
+    # remain unverified.
     with pytest.raises(LiveModeConfigurationError) as captured:
         validate_live_mode_readiness(_valid_live_settings())
 
