@@ -365,6 +365,128 @@ class ProviderUsageAggregateObservation:
         return hashlib.sha256(encoded).hexdigest()
 
 
+class ProviderObservationComparisonReason(str, Enum):
+    """Why two aggregate snapshots cannot be compared as the same observation cell."""
+
+    PROVIDER_MISMATCH = "provider_mismatch"
+    METRIC_KIND_MISMATCH = "metric_kind_mismatch"
+    METRIC_COVERAGE_MISMATCH = "metric_coverage_mismatch"
+    CURRENCY_MISMATCH = "currency_mismatch"
+    SCOPE_MISMATCH = "scope_mismatch"
+    SCOPE_REFERENCE_MISMATCH = "scope_reference_mismatch"
+    WINDOW_MISMATCH = "window_mismatch"
+    GRANULARITY_MISMATCH = "granularity_mismatch"
+    GROUPING_MISMATCH = "grouping_mismatch"
+    MODEL_MISMATCH = "model_mismatch"
+    INCOMPLETE_RETRIEVAL = "incomplete_retrieval"
+
+
+@dataclass(frozen=True)
+class ProviderObservationComparability:
+    """A reasoned comparison gate; it never combines or reconciles metric values."""
+
+    left_observation_id: str
+    right_observation_id: str
+    comparable: bool
+    reason_codes: tuple[ProviderObservationComparisonReason, ...]
+
+    def __post_init__(self) -> None:
+        for name in ("left_observation_id", "right_observation_id"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not _SAFE_REFERENCE.fullmatch(value):
+                raise ValueError(f"{name} must be a safe observation reference.")
+        if type(self.comparable) is not bool:
+            raise ValueError("comparable must be a boolean.")
+        if not isinstance(self.reason_codes, tuple) or any(
+            not isinstance(item, ProviderObservationComparisonReason)
+            for item in self.reason_codes
+        ):
+            raise ValueError("reason_codes must be a tuple of comparison-reason enums.")
+        if len(set(self.reason_codes)) != len(self.reason_codes):
+            raise ValueError("reason_codes must not contain duplicates.")
+        if self.comparable != (len(self.reason_codes) == 0):
+            raise ValueError("comparable must be true exactly when no reason codes exist.")
+
+
+_COMPARISON_METRIC_FIELDS = (
+    "request_count",
+    "input_tokens",
+    "output_tokens",
+    "cached_input_tokens",
+    "cache_write_input_tokens",
+    "cost_microunits",
+)
+
+
+def assess_provider_observation_comparability(
+    left: ProviderUsageAggregateObservation,
+    right: ProviderUsageAggregateObservation,
+) -> ProviderObservationComparability:
+    """Check whether two snapshots describe the exact same comparison cell.
+
+    A positive result permits side-by-side comparison only. This helper does not
+    sum, merge, resample, currency-convert, authenticate, or settle observations.
+    Source labels may differ so an API read can be compared with a console export;
+    the original source identity must still be retained by the caller.
+    """
+    if not isinstance(left, ProviderUsageAggregateObservation) or not isinstance(
+        right, ProviderUsageAggregateObservation
+    ):
+        raise ValueError(
+            "left and right must both be ProviderUsageAggregateObservation instances."
+        )
+
+    reasons: list[ProviderObservationComparisonReason] = []
+
+    if left.provider != right.provider:
+        reasons.append(ProviderObservationComparisonReason.PROVIDER_MISMATCH)
+
+    left_metric_kind = "cost" if left.cost_microunits is not None else "usage"
+    right_metric_kind = "cost" if right.cost_microunits is not None else "usage"
+    if left_metric_kind != right_metric_kind:
+        reasons.append(ProviderObservationComparisonReason.METRIC_KIND_MISMATCH)
+
+    left_coverage = tuple(
+        name for name in _COMPARISON_METRIC_FIELDS if getattr(left, name) is not None
+    )
+    right_coverage = tuple(
+        name for name in _COMPARISON_METRIC_FIELDS if getattr(right, name) is not None
+    )
+    if left_coverage != right_coverage:
+        reasons.append(ProviderObservationComparisonReason.METRIC_COVERAGE_MISMATCH)
+
+    if left.currency != right.currency:
+        reasons.append(ProviderObservationComparisonReason.CURRENCY_MISMATCH)
+    if left.scope != right.scope:
+        reasons.append(ProviderObservationComparisonReason.SCOPE_MISMATCH)
+    if left.scope_reference != right.scope_reference:
+        reasons.append(ProviderObservationComparisonReason.SCOPE_REFERENCE_MISMATCH)
+    if (
+        left.window_start != right.window_start
+        or left.window_end != right.window_end
+    ):
+        reasons.append(ProviderObservationComparisonReason.WINDOW_MISMATCH)
+    if left.granularity != right.granularity:
+        reasons.append(ProviderObservationComparisonReason.GRANULARITY_MISMATCH)
+    if (
+        left.group_by != right.group_by
+        or left.group_dimensions != right.group_dimensions
+    ):
+        reasons.append(ProviderObservationComparisonReason.GROUPING_MISMATCH)
+    if left.model != right.model:
+        reasons.append(ProviderObservationComparisonReason.MODEL_MISMATCH)
+    if not left.retrieval_complete or not right.retrieval_complete:
+        reasons.append(ProviderObservationComparisonReason.INCOMPLETE_RETRIEVAL)
+
+    reason_codes = tuple(reasons)
+    return ProviderObservationComparability(
+        left_observation_id=left.observation_id,
+        right_observation_id=right.observation_id,
+        comparable=not reason_codes,
+        reason_codes=reason_codes,
+    )
+
+
 class ProviderUsageObservationError(RuntimeError):
     """Base class for aggregate-observation journal errors."""
 
