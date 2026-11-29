@@ -144,6 +144,52 @@ def test_aggregate_observation_requires_a_metric_and_currency_pair():
         observation(cost_microunits=None, currency="USD")
 
 
+def test_aggregate_observation_requires_endpoint_matching_metric_kind():
+    with pytest.raises(ValueError, match="Costs endpoint requires cost metrics only"):
+        observation(source_endpoint="/v1/organization/costs")
+
+    with pytest.raises(ValueError, match="Completions Usage endpoint requires usage metrics only"):
+        observation(
+            request_count=None,
+            input_tokens=None,
+            output_tokens=None,
+            cached_input_tokens=None,
+            cache_write_input_tokens=None,
+            cost_microunits=250,
+            currency="USD",
+        )
+
+    with pytest.raises(ValueError, match="must not mix usage metrics with cost metrics"):
+        observation(cost_microunits=250, currency="USD")
+
+    with pytest.raises(ValueError, match="not a recognized OpenAI aggregate API endpoint"):
+        observation(source_endpoint="/v1/organization/usage/embeddings")
+
+    cost_only = observation(
+        source_endpoint="/v1/organization/costs",
+        request_count=None,
+        input_tokens=None,
+        output_tokens=None,
+        cached_input_tokens=None,
+        cache_write_input_tokens=None,
+        cost_microunits=250,
+        currency="USD",
+    )
+    assert cost_only.cost_microunits == 250
+    assert cost_only.request_count is None
+    assert cost_only.input_tokens is None
+
+
+def test_console_export_observation_cannot_mix_activity_and_cost_metrics():
+    with pytest.raises(ValueError, match="must not mix usage metrics with cost metrics"):
+        observation(
+            source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
+            source_endpoint="/dashboard/usage",
+            cost_microunits=250,
+            currency="USD",
+        )
+
+
 def test_aggregate_observation_rejects_unsupported_grouping_and_duplicate_dimensions():
     with pytest.raises(ValueError, match="duplicate or unsupported"):
         observation(group_by=("model", "model"))
