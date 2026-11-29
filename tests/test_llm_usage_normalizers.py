@@ -185,3 +185,22 @@ def test_unsupported_provider_is_rejected():
 def test_known_token_counter_in_an_undocumented_location_fails_closed(provider, usage):
     with pytest.raises(UsageNormalizationError, match="misplaced token counter"):
         normalize_chat_completion_usage(provider, usage)
+
+
+def test_list_wrapped_unexpected_usage_counters_fail_closed():
+    usage = {
+        "prompt_tokens": 10,
+        "completion_tokens": 2,
+        "total_tokens": 12,
+        "other_details": [{"cached_tokens": 5}],
+    }
+    with pytest.raises(UsageNormalizationError, match="misplaced token counter"):
+        normalize_chat_completion_usage("openai", usage)
+
+
+@pytest.mark.parametrize("detail_field", ["prompt_tokens_details", "completion_tokens_details"])
+def test_usage_detail_fields_must_be_objects(detail_field):
+    usage = {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}
+    usage[detail_field] = ["not", "an", "object"]
+    with pytest.raises(UsageNormalizationError, match="must be an object"):
+        normalize_chat_completion_usage("groq", usage)
