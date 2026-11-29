@@ -72,7 +72,7 @@ Only validated `request_level` records may be considered for per-reservation set
 | 17B | Provider-neutral observation contracts and a separate aggregate-observation journal | Unit tests with synthetic records; no network client |
 | 17C | OpenAI aggregate Usage/Costs reader behind explicit opt-in, using read-only Admin credentials | Pagination, time-window, scope, redaction, partial-result and no-settlement tests |
 | 17D1 | Re-audit Groq Enterprise Prometheus metrics and DeepSeek balance/inline usage; update the capability registry | **Completed 2026-11-29:** official schemas rechecked and exact capability boundaries/regression assertions recorded; no account access |
-| 17D2 | Build a Groq Enterprise MetricsQL/query-range contract and series observation type | Enterprise entitlement and API-key scope must be owner-verified; rate-series values remain aggregate-only |
+| 17D2 | Build a Groq Enterprise MetricsQL/query-range contract and series observation type | **Implemented offline in draft PR #101:** fixed metrics, project scope, bounded range, strict matrix parser, Decimal rates; no credential or HTTP client |
 | 17D3 | Add a separate DeepSeek account-balance snapshot contract/journal | Never map balances to usage/spend; opt-in and synthetic tests only |
 | 17E | Request-level evidence connector where a provider documents a suitable API/export | Independent correlation and authenticity validation; explicit owner authorization before credential use |
 | 17E | Request-level evidence connector where a provider documents a suitable API/export | Independent correlation and authenticity validation; explicit owner authorization before credential use |
@@ -223,3 +223,40 @@ Official references rechecked on 2026-11-29:
 - DeepSeek Get User Balance: https://api-docs.deepseek.com/api/get-user-balance/
 - DeepSeek Responses API: https://api-docs.deepseek.com/api/create-response/
 - DeepSeek Responses API guide: https://api-docs.deepseek.com/guides/responses_api/
+
+
+## 17D2 — Groq MetricsQL query-range contract and series observations (2026-11-29)
+
+**Status: offline contract/parser implemented in draft PR #101; no provider integration has been activated.** The implementation is in \`src/ai_company/llm/groq_metrics.py\`, exported from \`ai_company.llm\`, with synthetic regression definitions in \`tests/test_groq_metrics.py\`.
+
+### Request contract
+
+- The fixed endpoint is \`https://api.groq.com/v1/metrics/prometheus/api/v1/query_range\`.
+- The request builder uses only the standard query-range parameters \`query\`, \`start\`, \`end\`, and \`step\`; the query expression is generated from an enum of the 11 exact \`rate5m\` metric names in Groq's official guide. It accepts no arbitrary caller-supplied MetricsQL.
+- Every selector is scoped to one non-secret \`project_id\`. A model filter is optional; \`status_code\` is accepted only for the request metric; \`le\` is accepted only for documented histogram-bucket metrics. Label values are validated before JSON-style escaping.
+- This local contract limits reads to at most 24 hours and a step from 300 to 3,600 seconds in multiples of the documented five-minute rate window. Window endpoints must align to the selected step. These are conservative application limits, not claims about Groq's server-side retention.
+- \`request_params\` only returns an immutable-in-purpose parameter snapshot (a fresh dictionary); constructing it makes no network request. There is no credential lookup, HTTP transport, automatic retry, or persistence in Stage 17D2.
+
+### Response and evidence contract
+
+- The parser accepts only a successful Prometheus \`matrix\` response with one result list, the exact requested metric name, documented labels, the exact project scope, and valid model labels.
+- Each sample must be a two-element timestamp/string-value pair. Timestamps must be inside the requested range and align to the query step. Values are parsed as finite, non-negative \`Decimal\` values; duplicate timestamps, duplicate metric label sets, unsupported labels, empty series, warnings, and out-of-range/malformed data fail closed.
+- Response size is not bounded by this pure parser because no HTTP client exists yet. A future transport must bound bytes, timeout, redirects, response count, and authentication handling before JSON parsing. The parser independently caps a matrix at 20 series and 5,000 returned samples.
+- Each \`GroqMetricSeriesObservation\` preserves model/project labels, metric name, query/hash, window, retrieval time, step, and ordered sampled rate values. It declares evidence class \`aggregate_metric_series\`, records the five-minute rate window, and hard-codes \`settlement_eligible=false\`. No token quantity, request count, currency amount, or invoice amount is derived from the rate.
+
+### Critical interpretation
+
+Groq's documented series names end in \`rate5m\`. A query-range sample is the provider's sampled rate at a timestamp, not a raw five-minute count. The implementation does not multiply sample values by 300, integrate the curve, aggregate it into tokens or requests, price it, or connect it to a spend reservation. It is suitable for a later owner-authorized trend/alert observation only, not accounting settlement.
+
+The feature is Enterprise-only. The provider's public page says a Groq API key is sent as a Bearer credential but does not prove that any available key is permission-scoped to read-only metrics. The owner's Enterprise entitlement and credential scope have not been verified. No credentials were inspected and no request was made.
+
+### Validation status and next step
+
+Twenty-one focused test functions now cover the metric allowlist, query construction, scope and label restrictions, UTC/time/step bounds, matrix parsing, Decimal preservation, no settlement eligibility, malformed/non-finite samples, duplicate series, and series/sample caps. They are **authored, not executed**: the repository's latest Actions attempts have failed before runner allocation. No passing test count is claimed.
+
+Next is Stage 17D3: a separate DeepSeek balance snapshot contract and append-only journal. Do not couple it to this Groq metric series or to the aggregate usage/cost/reservation ledgers.
+
+Official references checked 2026-11-29:
+- Groq Prometheus Metrics: https://console.groq.com/docs/prometheus-metrics
+- Groq Projects and usage scope: https://console.groq.com/docs/projects
+- Prometheus HTTP API — range queries and matrix result format: https://prometheus.io/docs/prometheus/latest/querying/api/
