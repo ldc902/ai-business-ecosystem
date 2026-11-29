@@ -290,7 +290,7 @@ The contract intentionally contains no API key, authorization header, customer c
 
 ### Test and operational boundary
 
-Twenty focused synthetic test functions are authored in \`tests/test_deepseek_balance.py\`. They cover exact Decimal parsing, CNY/USD separation, false availability, component mismatch visibility, unknown/malformed schema fields, numeric precision, duplicate currencies, UTC identity, immutability, idempotent journal writes, update/delete blocking, tamper detection, safe account labels and filtered reads.
+Twenty-one focused synthetic test functions are authored in \`tests/test_deepseek_balance.py\`. They cover exact Decimal parsing, CNY/USD separation, false availability, component mismatch visibility, unknown/malformed schema fields, numeric precision, duplicate currencies, UTC identity, immutability, idempotent journal writes, update/delete blocking, tamper detection, safe account labels and filtered reads.
 
 These tests are **authored but not executed**. GitHub Actions runner allocation remains unavailable for the current branch; no test pass is claimed. No production database migration, API integration, credentials, live balance retrieval, scheduler, alert, or financial action was added. A future read connector requires explicit owner authorization, a verified least-authority DeepSeek credential and bounded fixed-host GET transport. An automated periodic poller is a separate operational approval gate.
 
