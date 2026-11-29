@@ -107,15 +107,15 @@ Five API regression definitions cover owner-key authentication, separate storage
 
 ## 17C1 — OpenAI aggregate query and response contract
 
-Added \`src/ai_company/llm/openai_aggregate_reader.py\` as a pure, offline query/normalization layer. It does not load credentials, create an HTTP client, or perform provider I/O.
+Added `src/ai_company/llm/openai_aggregate_reader.py` as a pure, offline query/normalization layer. It does not load credentials, create an HTTP client, or perform provider I/O.
 
 - Query definitions require explicit organization, project, or API-key scope. Project and API-key scopes require one exact matching provider filter; all windows are timezone-aware, normalized to UTC, aligned to complete buckets, and bounded by metric/interval.
-- Completions Usage accepts documented \`1m\`, \`1h\`, and \`1d\` widths. Costs accepts daily buckets only. Endpoint-specific filters and grouping dimensions are validated before a future transport can dispatch them.
+- Completions Usage accepts documented `1m`, `1h`, and `1d` widths. Costs accepts daily buckets only. Endpoint-specific filters and grouping dimensions are validated before a future transport can dispatch them.
 - Page parsing follows the supplied cursor chain and preserves group-by values (including explicit null values) in the aggregate observation. A missing cursor or mismatched continuation leaves collected observations marked incomplete. Empty provider data returns no observations; it does not create a synthetic zero-usage row.
-- Costs amounts are converted with \`Decimal\` to integer USD/currency microunits only when the provider amount is exactly representable to six decimal places. No binary-float rounding is silently applied.
-- The aggregate contract now stores group-dimension values while retaining compatibility with existing Stage 17B2/17B3 journal rows written before that field existed. Aggregate observations remain permanently \`settlement_eligible=False\`.
+- Costs amounts are converted with `Decimal` to integer USD/currency microunits only when the provider amount is exactly representable to six decimal places. No binary-float rounding is silently applied.
+- The aggregate contract now stores group-dimension values while retaining compatibility with existing Stage 17B2/17B3 journal rows written before that field existed. Aggregate observations remain permanently `settlement_eligible=False`.
 
-Synthetic tests were added in \`tests/test_openai_aggregate_reader.py\`; they are definitions only and have not been run in this environment. Stage 17C1 has no network transport, no provider credential, no API call, no ledger write, and no reservation settlement/release path.
+Synthetic tests were added in `tests/test_openai_aggregate_reader.py`; they are definitions only and have not been run in this environment. Stage 17C1 has no network transport, no provider credential, no API call, no ledger write, and no reservation settlement/release path.
 
 Official schema references checked on 2026-11-29:
 - OpenAI Completions Usage: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions/
@@ -124,14 +124,14 @@ Official schema references checked on 2026-11-29:
 
 ## 17C2 — explicitly enabled, injected-transport reader
 
-Added \`OpenAIAggregateReader\` to the offline query/parser module.
+Added `OpenAIAggregateReader` to the offline query/parser module.
 
-- Retrieval is disabled by default. Enabling requires an explicit \`enabled=True\`, an injected transport, and an injected read-only Admin credential provider. The reader does not load environment variables, create a network client, or retain the returned credential.
-- Requests are limited to the fixed \`https://api.openai.com\` host and the two audited paths. The transport contract receives \`follow_redirects=False\`, a bounded timeout, and a bounded page count. The reader makes no automatic retries and does not log request headers, cursors, provider payloads, or credential values.
+- Retrieval is disabled by default. Enabling requires an explicit `enabled=True`, an injected transport, and an injected credential provider for the Admin GET endpoints. The reader does not load environment variables, create a network client, or retain the returned credential. It sends GET requests only; the code cannot inspect or prove the key's server-side permissions.
+- Requests are limited to the fixed `https://api.openai.com` host and the two audited paths. The transport contract receives `follow_redirects=False`, a bounded timeout, and a bounded page count. The reader makes no automatic retries and does not log request headers, cursors, provider payloads, or credential values.
 - Pagination stops on completion, malformed/missing cursor, repeated cursor, transport/API failure, or configured page cap. If a later page fails, already collected pages are returned as incomplete; the final malformed page is not counted. Failure before the first usable page raises a sanitized error.
 - The only committed transport tests use a fake in-memory response object and a synthetic token label. No HTTP library or default network transport is present.
 
-Eight synthetic transport tests were added. They cover default-off behavior, required dependencies, fixed endpoint/no redirects, cursor progression, mid-read failure, page caps, sanitized errors, non-200 responses, and malformed final pages. These test definitions have not been executed. This increment does not call the provider or persist any observations by itself; an owner-controlled caller must separately choose whether and where to record the returned aggregate records.
+Eight synthetic transport tests were added. They cover default-off behavior, required dependencies, fixed-host cursor progression without redirects, mid-read failure, page caps, sanitized errors, non-200 responses, and malformed final pages. These test definitions have not been executed. This increment does not call the provider or persist any observations by itself; an owner-controlled caller must separately choose whether and where to record the returned aggregate records.
 
 
-**Scope/credential limitation:** \`scope_reference\` is a caller-supplied, non-secret label. For an organization-level query, the actual organization is determined by the organization to which the supplied Admin credential belongs; this code does not independently attest that binding. Project/API-key queries apply an exact single-ID filter. Verify the intended organization and credential permissions in the provider's own administrative controls before separately authorizing a real read.
+**Scope/credential limitation:** `scope_reference` is a caller-supplied, non-secret label. For an organization-level query, the actual organization is determined by the organization to which the supplied Admin credential belongs; this code does not independently attest that binding. Project/API-key queries apply an exact single-ID filter. Verify the intended organization and credential permissions in the provider's own administrative controls before separately authorizing a real read.
