@@ -150,3 +150,7 @@ A future, separately reviewed increment may add a bounded benchmark runner. It m
 8. keep all live evaluation disabled until owner-side billing and data-retention controls are independently verified.
 
 This increment stops before provider dispatch. Its deliverable is an auditable scoring contract, not a live model tournament.
+
+### Provider identity is not attestation
+
+The `provider` and `model` strings originate from the supplied `GenerationResponse`, and `adapter_version` is supplied by the harness. This evaluator validates their shape and keeps comparisons separated; it cannot independently prove which infrastructure actually served a response or whether a model alias maps to the billed model. Treat these fields as declared provenance labels, not cryptographic lineage. Independent provider/model attestation remains a separate release gate.
