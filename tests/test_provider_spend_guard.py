@@ -853,7 +853,14 @@ def test_guard_ignores_caller_supplied_client_request_id_and_derives_one_from_re
 
 
 def test_non_openai_spend_guard_does_not_create_openai_client_request_id():
-    provider = FakeProvider()
+    provider = FakeProvider(
+        result=GenerationResponse(
+            provider="deepseek",
+            model="test-model",
+            text="ok",
+            usage=TokenUsage(input_tokens=40, output_tokens=12, total_tokens=52),
+        )
+    )
     provider.provider_name = "deepseek"
     spend_gate = FakeSpendGate()
     guarded = SpendGuardedProvider(provider, spend_gate, FakeDataSharingGate())
