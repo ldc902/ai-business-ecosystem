@@ -69,13 +69,13 @@ def test_live_mode_requires_positive_review_spend_cap():
     assert "positive_review_spend_cap_required" in captured.value.checks
 
 
-def test_live_mode_stays_blocked_until_business_council_spend_guard_is_integrated():
+def test_live_mode_stays_locked_pending_end_to_end_verification():
     # Even complete provider routes and human attestations cannot bypass the
     # missing application-enforced reservation and review-sharing controls.
     with pytest.raises(LiveModeConfigurationError) as captured:
         validate_live_mode_readiness(_valid_live_settings())
 
-    assert "business_council_spend_guard_not_integrated" in captured.value.checks
+    assert "business_council_live_mode_locked_pending_validation" in captured.value.checks
 
 
 def test_live_mode_rejects_missing_required_role_provider():
