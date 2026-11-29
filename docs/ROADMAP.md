@@ -745,3 +745,23 @@ Comparability now rejects differing filter fingerprints and returns a dedicated 
 These hashes do **not** authenticate the provider, verify TLS identity or organization binding, prove that a request was actually sent, establish source independence, or provide request-level billing evidence. They cannot drive reservation settlement, release, cost aggregation or currency conversion.
 
 Regression definitions now cover exact-query changes, selection-hash stability across date/query-reference/page-size changes, parser attachment, comparison mismatch/unknown cases, overlap/collection fail-closed behavior, journal round-trips, legacy payload compatibility and API digest validation. The relevant focused suites have authored tests but have not been run on an Actions runner. No provider API call, secret, export or paid usage was used.
+
+
+## Stage 17D18 — explicit aggregate provenance trust classes (2026-11-30)
+
+**Status:** provenance classification, fail-closed comparison/collection rules, machine-readable trust flags, owner API restrictions and regression definitions are committed on draft PR #101; not merged or test-executed.
+
+Added `ProviderObservationProvenance` as a classification separate from the claimed source type (`official_api` or `official_console_export`):
+
+- `legacy_unknown`: older journal records whose original ingestion path was not persisted.
+- `owner_submitted_unverified`: aggregate data submitted through the authenticated owner ingestion endpoint. The endpoint does not accept a provenance field; the server assigns this classification.
+- `caller_supplied_page_snapshot_unverified`: data passed directly to the pure page parser, which performs no network I/O.
+- `application_connector_captured_unverified`: parsed data that passed through the enabled OpenAI reader's injected transport path. The production owner route injects the fixed-host HTTPS transport. The label records the ingestion path; it is not a provider signature or independent verification.
+
+The aggregate observation contract now hard-codes `source_authenticated=false`, `independently_verified=false`, `request_level_evidence=false` and `settlement_eligible=false`. Journal views and owner API responses expose the same explicit flags. No `independently_verified` provenance class exists because no current feature authenticates a provider record or verifies the provider organization's ownership of the data.
+
+Old journal payloads remain readable; missing provenance is assigned `legacy_unknown`, never upgraded to owner-submitted or connector-captured. Comparability rejects unknown or mismatched provenance. Pairwise overlap refuses to classify legacy-unknown provenance as a duplicate candidate, conflict or source-precedence case. Collection/partition analysis requires an explicit non-legacy provenance classification and keeps acquisition modes in separate semantic cells. The owner ingestion API rejects any caller attempt to supply the internal provenance field.
+
+These are application-side trust labels, not cryptographic guarantees. A connector-captured observation is not independently provider-authenticated, does not prove organization/account binding, and is not request-level billing evidence. No aggregate observation can settle/release a reservation, reconcile one request, authorize metric roll-up or prove source independence. A future independent-verification capability requires a separate documented provider evidence mechanism, verification procedure, durable proof record and owner-approved policy; it must not be represented by a caller-supplied boolean or hash.
+
+Regression definitions cover all provenance modes, legacy decoding, comparisons/overlap/collection fail-closed behavior, parser-vs-reader assignment, API spoof rejection and machine-readable false trust flags. Focused inventories: 82 functions in `test_provider_observations.py`, 36 in `test_openai_aggregate_reader.py`, and 32 in `test_provider_spend_admin_api.py`. These are authored test definitions, not execution results. No live provider request, credential, spend, invoice, independent-verification claim or reservation mutation was used.
