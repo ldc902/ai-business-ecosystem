@@ -558,3 +558,12 @@ See `docs/STAGE_15_SYNTHETIC_EVALUATION_HARNESS.md`. The 31 test functions acros
 The capability registry and regression assertions keep these concepts separate: Groq has Prometheus metrics but no aggregate usage/cost capability; DeepSeek has inline response usage and account balance but no aggregate usage/cost capability. Balance snapshots must use a future dedicated journal, preserve currencies/components, and never touch reservation settlement. The official revalidation used public documentation only; no provider account, credential, balance endpoint or live API call was accessed.
 
 The focused tests are source-level definitions, not verified passes. The latest Actions run ended before runner allocation with no job steps, so validation remains unconfirmed. See `docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md` for field-level findings and links. Next gates: Stage 17D2 (Groq query-range contract) and Stage 17D3 (DeepSeek balance observation journal).
+
+
+## Stage 17D2 — Groq MetricsQL query-range contract (2026-11-29)
+
+**Status:** offline request/response contracts and synthetic regression definitions implemented on draft PR #101; not merged to \`main\`, not connected to a provider. Adds \`src/ai_company/llm/groq_metrics.py\` and exports the bounded query type, fixed 11-name Groq \`rate5m\` allowlist, Decimal sample and immutable series-observation type. Queries are fixed vector selectors scoped to a single project with only validated model/status/bucket label filters; query ranges are capped at 24 hours and use a step aligned to the five-minute rate window. The parser accepts only successful matrix responses with matching project/metric identity and documented labels, rejects duplicate/malformed/out-of-window samples, and caps 20 series/5,000 samples.
+
+Every observation remains \`aggregate_metric_series\` with sampled \`Decimal\` rates and \`settlement_eligible=false\`. Rates are not multiplied by 300 or converted into billable token/request totals. The code has no HTTP client, credential loader, retry, network call or journal write. Groq Enterprise entitlement and API-key permissions remain owner-verification gates.
+
+Twenty-one focused tests are authored but unexecuted; GitHub Actions still fails before runner allocation. No live metric has been retrieved and no test pass is claimed. See \`docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md\`. Next: Stage 17D3, a separate DeepSeek balance snapshot contract/journal.
