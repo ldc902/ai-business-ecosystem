@@ -55,12 +55,20 @@ class FakeProvider:
 
 
 class FakeSpendGate:
-    def __init__(self, *, fail_settle=False, fail_cancel=False):
+    def __init__(
+        self,
+        *,
+        fail_settle=False,
+        fail_cancel=False,
+        dispatch_result=True,
+    ):
         self.reservations = []
         self.settlements = []
         self.cancelled = []
+        self.dispatch_calls = []
         self.fail_settle = fail_settle
         self.fail_cancel = fail_cancel
+        self.dispatch_result = dispatch_result
 
     def reserve(self, provider, model, request, task_id, idempotency_key):
         reservation = SpendReservation(
@@ -73,6 +81,10 @@ class FakeSpendGate:
         )
         self.reservations.append(reservation)
         return reservation
+
+    def mark_dispatched(self, reservation):
+        self.dispatch_calls.append(reservation)
+        return self.dispatch_result
 
     def settle(self, reservation, usage):
         if self.fail_settle:
@@ -149,6 +161,40 @@ def test_reserved_call_requires_data_grant_and_settles_actual_token_usage():
     assert len(share_gate.authorizations) == 1
     assert len(spend_gate.settlements) == 1
     assert spend_gate.settlements[0][1] == response.usage
+
+
+def test_already_claimed_dispatch_is_not_sent_or_cancelled():
+    provider = FakeProvider()
+    spend_gate = FakeSpendGate(dispatch_result=False)
+    guarded = SpendGuardedProvider(provider, spend_gate, FakeDataSharingGate())
+
+    with pytest.raises(ProviderError) as exc:
+        run(guarded, "dispatch-claim-duplicate:1")
+
+    assert exc.value.code == "dispatch_already_claimed"
+    assert provider.calls == 0
+    assert len(spend_gate.reservations) == 1
+    assert len(spend_gate.dispatch_calls) == 1
+    # The first worker may already have entered provider I/O. Releasing its hold
+    # here would undercount an ambiguous billable request.
+    assert spend_gate.cancelled == []
+    assert spend_gate.settlements == []
+
+
+def test_dispatch_claim_capability_is_required_for_all_provider_calls():
+    class LegacySpendGate(FakeSpendGate):
+        mark_dispatched = None
+
+    provider = FakeProvider()
+    spend_gate = LegacySpendGate()
+    guarded = SpendGuardedProvider(provider, spend_gate, FakeDataSharingGate())
+
+    with pytest.raises(ProviderError) as exc:
+        run(guarded, "dispatch-claim-missing:1")
+
+    assert exc.value.code == "dispatch_claim_not_supported"
+    assert provider.calls == 0
+    assert spend_gate.cancelled[0][1] == "dispatch_claim_unavailable"
 
 
 def test_missing_data_share_grant_cancels_spend_hold_before_provider_is_called():
