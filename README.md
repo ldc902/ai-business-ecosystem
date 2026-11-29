@@ -9,6 +9,7 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 - [Earlier translated/condensed charter reference](docs/PROJECT_CHARTER_ORIGINAL_USER_REQUIREMENTS.md) (historical; the exact source above is authoritative)
 - [Charter implementation plan and first-week revenue sprint](docs/FOUNDING_CHARTER_IMPLEMENTATION_PLAN.md)
 - [Revenue execution sequence](docs/REVENUE_EXECUTION_SEQUENCE_2026-11-29.md)
+- [First-revenue human action checklist](docs/FIRST_REVENUE_HUMAN_ACTION_CHECKLIST.md)
 - [Dropmax Vietnam due diligence](docs/DROPMAX_DUE_DILIGENCE_2026-11-29.md)
 
 The charter is the source of product intent; operational constraints and human-only controls are recorded separately in the implementation plan.
