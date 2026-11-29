@@ -195,3 +195,28 @@ Explicit environment settings select OpenAI, DeepSeek or Groq for each role. The
 The factory shares one spend executor and one exact-payload data-sharing executor across all selected providers. It fails closed for all development roles if demo mode is on, required owner/application controls are missing, or any selected provider route lacks its exact credential/model. Each request still requires the provider/model rate card, budget scopes, and exact prompt/task/provider/model authorization. The preview path exposes provider/model metadata without a model call.
 
 No provider API key, rate card, budget, consent grant, or live request was activated. The new routing is an integration capability, not proof of real cross-provider collaboration or independent model identity. Meta/Llama is not treated as a Meta API when inference is actually hosted by Groq or another provider; publisher and inference provider remain separate identities.
+
+
+## 10. Compatible-adapter endpoint and request hardening — 29 November 2026
+
+The shared Chat Completions adapter now treats its base URL as a security boundary because it sends the configured provider API key through the SDK client.
+
+The adapter accepts only these exact HTTPS endpoint identities:
+- OpenAI: `api.openai.com/v1`
+- DeepSeek: `api.deepseek.com`
+- Groq: `api.groq.com/openai/v1`
+
+It rejects a mismatched host or path, HTTP, nonstandard port, embedded URL credentials, query string, fragment, and unsupported provider identifier before the SDK client is constructed. OpenAI's separate Responses adapter retains its own stricter endpoint validation.
+
+The adapter also supports injected clients/client factories for offline contract testing. The default SDK client is constructed with retries disabled. The request parameter stays provider-specific:
+- OpenAI and Groq use `max_completion_tokens`;
+- DeepSeek uses `max_tokens`.
+
+This mapping is based on the current official references:
+- [OpenAI Chat Completions create reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) documents `max_completion_tokens` and marks `max_tokens` deprecated.
+- [Groq Chat API reference](https://console.groq.com/docs/api-reference) documents `max_completion_tokens` and `max_tokens` as deprecated.
+- [DeepSeek Chat Completions reference](https://api-docs.deepseek.com/api/create-chat-completion/) documents `max_tokens`.
+
+A new offline contract-test module covers exact endpoint routing, rejection of unapproved base URLs, token-parameter selection, model allowlisting/response identity, normalized usage, empty/non-text outputs, sanitized provider errors, one-call/no-retry behavior, and client cleanup. All tests use fake clients and synthetic token usage; they do not require credentials or network access.
+
+These are test definitions only. CI run [46237594039](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46237594039) for source/test commit `7c2a3e2b74e45fa102b683848a14305e5bf1be8d` failed before the Python 3.11 or 3.12 jobs produced any steps. The tests have not been executed on a GitHub runner or in this session. The implementation remains draft, live-provider-disabled, and unmerged.
