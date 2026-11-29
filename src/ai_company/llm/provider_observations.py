@@ -172,6 +172,7 @@ class ProviderUsageAggregateObservation:
     currency: str | None = None
     group_dimensions: tuple[tuple[str, str | bool | None], ...] = ()
     source_query_sha256: str | None = None
+    source_filter_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -235,6 +236,11 @@ class ProviderUsageAggregateObservation:
             or re.fullmatch(r"[0-9a-f]{64}", self.source_query_sha256) is None
         ):
             raise ValueError("source_query_sha256 must be None or a lowercase SHA-256 hex digest.")
+        if self.source_filter_sha256 is not None and (
+            not isinstance(self.source_filter_sha256, str)
+            or re.fullmatch(r"[0-9a-f]{64}", self.source_filter_sha256) is None
+        ):
+            raise ValueError("source_filter_sha256 must be None or a lowercase SHA-256 hex digest.")
         dimension_names: set[str] = set()
         for item in self.group_dimensions:
             if not isinstance(item, tuple) or len(item) != 2:
@@ -445,6 +451,8 @@ class ProviderObservationComparisonReason(str, Enum):
     GROUPING_VALUES_INCOMPLETE = "grouping_values_incomplete"
     MODEL_MISMATCH = "model_mismatch"
     INCOMPLETE_RETRIEVAL = "incomplete_retrieval"
+    QUERY_FILTER_MISMATCH = "query_filter_mismatch"
+    QUERY_FILTER_PROVENANCE_UNKNOWN = "query_filter_provenance_unknown"
 
 
 @dataclass(frozen=True)
@@ -539,6 +547,10 @@ def assess_provider_observation_comparability(
         or left.group_dimensions != right.group_dimensions
     ):
         reasons.append(ProviderObservationComparisonReason.GROUPING_MISMATCH)
+    if left.source_filter_sha256 is None or right.source_filter_sha256 is None:
+        reasons.append(ProviderObservationComparisonReason.QUERY_FILTER_PROVENANCE_UNKNOWN)
+    elif left.source_filter_sha256 != right.source_filter_sha256:
+        reasons.append(ProviderObservationComparisonReason.QUERY_FILTER_MISMATCH)
     left_dimension_names = {name for name, _ in left.group_dimensions}
     right_dimension_names = {name for name, _ in right.group_dimensions}
     if (
@@ -972,6 +984,7 @@ def _provider_observation_collection_cell(
         observation.granularity,
         observation.group_by,
         observation.group_dimensions,
+        observation.source_filter_sha256,
         observation.model,
     )
 
@@ -988,6 +1001,10 @@ def _require_complete_collection_grouping(
         raise ValueError(
             "collection analysis requires every declared grouping dimension to "
             "have a non-null returned value."
+        )
+    if observation.source_filter_sha256 is None:
+        raise ValueError(
+            "collection analysis requires a known source_filter_sha256 fingerprint."
         )
 
 
@@ -1250,7 +1267,7 @@ def _observation_record_digest(payload_json: str, recorded_by: str, recorded_at:
 
 def _observation_from_payload(payload: dict[str, object]) -> ProviderUsageAggregateObservation:
     required = {field.name for field in fields(ProviderUsageAggregateObservation)}
-    legacy_optional = {"group_dimensions", "source_query_sha256"}
+    legacy_optional = {"group_dimensions", "source_query_sha256", "source_filter_sha256"}
     missing = required - set(payload) if isinstance(payload, dict) else required
     if (
         not isinstance(payload, dict)
@@ -1261,6 +1278,7 @@ def _observation_from_payload(payload: dict[str, object]) -> ProviderUsageAggreg
     data = dict(payload)
     data.setdefault("group_dimensions", [])
     data.setdefault("source_query_sha256", None)
+    data.setdefault("source_filter_sha256", None)
     data["source"] = ProviderObservationSource(data["source"])
     data["scope"] = ProviderObservationScope(data["scope"])
     data["granularity"] = ProviderObservationGranularity(data["granularity"])
