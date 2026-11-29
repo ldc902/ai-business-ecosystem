@@ -713,3 +713,16 @@ The immutable assessment explicitly reports `source_authenticated=false` and `au
 Seven focused regression functions cover a single full-window observation, adjacent windows, incomplete retrieval and its gap, duplicate/conflict/partial-overlap blockers, mixed source/endpoint paths, windows outside the target interval, and immutable/canonically ordered blockers. The focused test inventory rises from 58 to 65 function definitions; these are authored tests, not executed results. GitHub Actions remains blocked before usable runner step evidence, so no Python 3.11/3.12 pass is claimed.
 
 No provider credentials, external API reads, exports, spend, data-sharing grant, currency conversion, settlement or production database migration was used.
+
+
+## Stage 17D16 — bounded aggregate-journal integrity audit (2026-11-30)
+
+**Status:** read-only journal audit, public package export and six synthetic regression functions committed on draft PR #101; not merged or test-executed. Added `ProviderUsageObservationJournal.audit_integrity()` and immutable `ProviderUsageObservationIntegrityAudit`.
+
+The audit evaluates a bounded, deterministic SQLite snapshot using the same per-row verifier as ordinary reads: canonical payload reconstruction, indexed-column agreement, content SHA-256, actor validation, canonical UTC recording time and record SHA-256. It reports scanned/valid/invalid counts, a bounded set of invalid observation references, and separate truncation flags for the scan and invalid-reference list. A scan that hits its configured limit cannot report the entire journal as verified. The per-call scan bound is 1–100,000 rows; invalid-reference output is separately bounded to 1–1,000 identifiers.
+
+The result explicitly keeps `source_authenticated=false` and `settlement_eligible=false`. Hash consistency is not cryptographic source authentication, a signature, proof that the provider returned the record, a provider invoice match, or request-level billing evidence. The audit does not repair records, update/delete rows, write provider evidence, reconcile reservations or settle spend.
+
+Six focused test functions cover empty/valid journals, modified record metadata, scan truncation, invalid-reference output truncation, audit-result invariants, and invalid arguments. The focused test module now contains 71 test function definitions; tests remain authored and unexecuted, not passes. No Actions runner-backed validation is claimed.
+
+No provider credentials, external API reads, exports, spending, data-sharing grants, currency conversion, settlement or production database migration was used.
