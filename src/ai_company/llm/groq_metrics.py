@@ -318,6 +318,30 @@ class GroqMetricSeriesObservation:
         expected_sha = hashlib.sha256(self.query_expression.encode("utf-8")).hexdigest()
         if self.query_sha256 != expected_sha:
             raise GroqMetricsError("query_sha256 does not match query_expression.")
+
+        # A matching digest proves only that the expression matches its hash.
+        # It does not prove the expression is a safe selector for this series.
+        optional_filters = [
+            (name, label_map[name])
+            for name in ("model", "status_code", "le")
+            if name in label_map
+        ]
+        valid_selectors: set[str] = set()
+        for mask in range(1 << len(optional_filters)):
+            selector_labels = {"project_id": self.project_id}
+            for index, (name, value) in enumerate(optional_filters):
+                if mask & (1 << index):
+                    selector_labels[name] = value
+            selector = ",".join(
+                f"{name}={json.dumps(value, ensure_ascii=True)}"
+                for name, value in sorted(selector_labels.items())
+            )
+            valid_selectors.add(f"{self.metric.value}{{{selector}}}")
+        if self.query_expression not in valid_selectors:
+            raise GroqMetricsError(
+                "query_expression must be a fixed project-scoped selector matching this observation."
+            )
+
         if not isinstance(self.samples, tuple) or not self.samples:
             raise GroqMetricsError("a metric series must contain at least one returned sample.")
         if len(self.samples) > MAX_SAMPLES_PER_RESPONSE:
@@ -415,6 +439,10 @@ def parse_groq_query_range_response(
     for item in results:
         if not isinstance(item, Mapping):
             raise GroqMetricsError("Prometheus matrix series must be objects.")
+        if set(item) != {"metric", "values"}:
+            raise GroqMetricsError(
+                "Prometheus matrix series must contain only the supported metric labels and float values."
+            )
         raw_labels = item.get("metric")
         raw_values = item.get("values")
         if not isinstance(raw_labels, Mapping) or not isinstance(raw_values, list) or not raw_values:
