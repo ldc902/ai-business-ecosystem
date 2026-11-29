@@ -23,7 +23,7 @@ from .data_sharing import (
 
 
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
-_TASK_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
+_TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 
 @dataclass(frozen=True)
@@ -88,6 +88,8 @@ class ProviderDataSharingGate(Protocol):
         model: str,
         request: GenerationRequest,
         task_id: str,
+        *,
+        role: str | None = None,
     ) -> DataSharePermit:
         """Consume one owner grant for the exact request payload."""
 
@@ -153,6 +155,7 @@ class SpendGuardedProvider:
         *,
         task_id: str,
         idempotency_key: str,
+        role: str | None = None,
     ) -> GenerationResponse:
         if not isinstance(task_id, str) or not _TASK_ID.fullmatch(task_id):
             raise ValueError("task_id must be a safe lowercase task identifier")
@@ -160,6 +163,11 @@ class SpendGuardedProvider:
             idempotency_key
         ):
             raise ValueError("idempotency_key must be 1-128 safe ASCII characters")
+        if role is not None and (
+            not isinstance(role, str) or not re.fullmatch(r"^[a-z][a-z0-9_]{0,63}$", role)
+        ):
+            raise ValueError("role must be None or a safe lowercase agent identifier")
+
         if not isinstance(request, GenerationRequest):
             raise TypeError("request must be a GenerationRequest")
 
@@ -207,6 +215,7 @@ class SpendGuardedProvider:
                 configured_model,
                 request,
                 task_id,
+                role=role,
             )
             expected_hash, expected_bytes = payload_fingerprint(
                 request.system_prompt,
