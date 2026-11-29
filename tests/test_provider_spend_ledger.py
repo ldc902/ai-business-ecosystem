@@ -3158,4 +3158,56 @@ def test_provider_external_evidence_is_immutable_and_owner_view_detects_digest_t
     damaged = admin.get_provider_usage_evidence(evidence["evidence_id"])
     assert damaged["integrity_status"] == "invalid"
     assert damaged["integrity_error"] == "evidence_digest_mismatch"
+    assert damaged["provider_request_id"] is None
+    case = admin.reconciliation_cases()[0]
+    assert case["external_match_status"] == "provider_evidence_integrity_hold"
+    assert case["provider_request_id"] is None
+
+def test_reconciliation_case_reports_matching_local_receipt_and_provider_evidence(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-match:1")
+    ensure_dispatch_claim(ledger, held)
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    ledger._record_usage_receipt(
+        held, usage, provider_request_id="chatcmpl-match-001", now=NOW
+    )
+    evidence = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-export-match-001",
+        provider_request_id="chatcmpl-match-001",
+        usage=usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+
+    case = admin.reconciliation_cases()[0]
+    assert case["receipt_state"] == "valid"
+    assert case["reconciliation_state"] == "receipt_pending_settlement"
+    assert case["external_match_status"] == "matched"
+    assert case["latest_valid_external_evidence_id"] == evidence["evidence_id"]
+    assert case["provider_request_id"] == "chatcmpl-match-001"
+
+
+def test_provider_evidence_checked_before_reservation_is_rejected(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-old-time:1")
+    ensure_dispatch_claim(ledger, held)
+
+    with pytest.raises(ValueError, match="cannot predate"):
+        admin.record_provider_usage_evidence(
+            held.reservation_id,
+            evidence_source="provider_console",
+            disposition="inconclusive",
+            evidence_reference="provider-old-evidence-001",
+            provider_request_id=None,
+            usage=None,
+            checked_at=NOW - timedelta(seconds=1),
+            recorded_by="configured-owner",
+            now=NOW,
+        )
 
