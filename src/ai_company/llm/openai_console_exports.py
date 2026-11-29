@@ -118,6 +118,35 @@ class OpenAIConsoleCostExportIntake:
     blockers: tuple[OpenAIConsoleExportIntakeBlocker, ...]
 
     def __post_init__(self) -> None:
+        if (
+            not isinstance(self.organization_reference, str)
+            or not _SAFE_EXPORT_REFERENCE.fullmatch(self.organization_reference)
+        ):
+            raise ValueError("organization_reference must be a safe non-secret reference.")
+        if type(self.service_period_start) is not date or type(self.service_period_end) is not date:
+            raise ValueError("service period values must be dates without time components.")
+        if self.service_period_end < self.service_period_start:
+            raise ValueError("service_period_end must not precede service_period_start.")
+        if (
+            not isinstance(self.exported_at, datetime)
+            or self.exported_at.tzinfo is None
+            or self.exported_at.utcoffset() is None
+        ):
+            raise ValueError("exported_at must be a timezone-aware datetime.")
+        object.__setattr__(self, "exported_at", self.exported_at.astimezone(timezone.utc))
+        for field_name in ("project_reference", "invoice_reference"):
+            value = getattr(self, field_name)
+            if value is not None and (
+                not isinstance(value, str) or not _SAFE_EXPORT_REFERENCE.fullmatch(value)
+            ):
+                raise ValueError(f"{field_name} must be None or a safe non-secret reference.")
+        expected_scope = "single_project" if self.project_reference is not None else "all_projects"
+        if self.project_scope != expected_scope:
+            raise ValueError("project_scope must match the declared project_reference.")
+        if (self.group_by, self.file_format, self.time_interval) != ("line_item", "csv", "1d"):
+            raise ValueError("export settings do not match the supported OpenAI Cost data contract.")
+        if type(self.operator_attested_official_console_export) is not bool:
+            raise ValueError("operator_attested_official_console_export must be a boolean.")
         for field_name in ("raw_csv_sha256", "header_sha256", "manifest_sha256"):
             value = getattr(self, field_name)
             if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
@@ -138,6 +167,29 @@ class OpenAIConsoleCostExportIntake:
             raise ValueError("columns must be a non-empty immutable tuple.")
         if len(self.columns) > MAX_OPENAI_COST_EXPORT_COLUMNS:
             raise ValueError("columns exceeds the allowed export column limit.")
+        if any(not isinstance(item, str) or not item.strip() for item in self.columns):
+            raise ValueError("columns must contain non-empty strings.")
+        normalized_columns = tuple(item.strip().casefold() for item in self.columns)
+        if len(set(normalized_columns)) != len(normalized_columns):
+            raise ValueError("columns must be unique after trimming and case folding.")
+        if self.header_sha256 != _sha256_json({"columns": list(self.columns)}):
+            raise ValueError("header_sha256 does not match the declared columns.")
+        expected_manifest = _intake_manifest_payload(
+            organization_reference=self.organization_reference,
+            service_period_start=self.service_period_start,
+            service_period_end=self.service_period_end,
+            exported_at=self.exported_at,
+            project_reference=self.project_reference,
+            invoice_reference=self.invoice_reference,
+            operator_attested=self.operator_attested_official_console_export,
+            raw_csv_sha256=self.raw_csv_sha256,
+            header_sha256=self.header_sha256,
+            byte_count=self.byte_count,
+            data_row_count=self.data_row_count,
+            columns=self.columns,
+        )
+        if self.manifest_sha256 != _sha256_json(expected_manifest):
+            raise ValueError("manifest_sha256 does not match the intake metadata.")
         if not isinstance(self.blockers, tuple) or any(
             not isinstance(item, OpenAIConsoleExportIntakeBlocker) for item in self.blockers
         ):
@@ -246,6 +298,44 @@ def _sha256_json(payload: dict[str, object]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _intake_manifest_payload(
+    *,
+    organization_reference: str,
+    service_period_start: date,
+    service_period_end: date,
+    exported_at: datetime,
+    project_reference: str | None,
+    invoice_reference: str | None,
+    operator_attested: bool,
+    raw_csv_sha256: str,
+    header_sha256: str,
+    byte_count: int,
+    data_row_count: int,
+    columns: tuple[str, ...],
+) -> dict[str, object]:
+    return {
+        "provider": "openai",
+        "source": "official_console_export",
+        "export_kind": "cost_data",
+        "provenance": "owner_submitted_unverified",
+        "organization_reference": organization_reference,
+        "project_reference": project_reference,
+        "invoice_reference": invoice_reference,
+        "service_period_start": service_period_start.isoformat(),
+        "service_period_end": service_period_end.isoformat(),
+        "exported_at": exported_at.isoformat().replace("+00:00", "Z"),
+        "group_by": "line_item",
+        "file_format": "csv",
+        "time_interval": "1d",
+        "operator_attested_official_console_export": operator_attested,
+        "raw_csv_sha256": raw_csv_sha256,
+        "header_sha256": header_sha256,
+        "byte_count": byte_count,
+        "data_row_count": data_row_count,
+        "columns": list(columns),
+    }
+
+
 def assess_openai_console_cost_export(
     csv_bytes: bytes,
     declaration: OpenAIConsoleCostExportDeclaration,
@@ -311,29 +401,20 @@ def assess_openai_console_cost_export(
 
     header_sha256 = _sha256_json({"columns": header})
     raw_csv_sha256 = hashlib.sha256(csv_bytes).hexdigest()
-    manifest_payload: dict[str, object] = {
-        "provider": "openai",
-        "source": "official_console_export",
-        "export_kind": "cost_data",
-        "provenance": "owner_submitted_unverified",
-        "organization_reference": declaration.organization_reference,
-        "project_reference": declaration.project_reference,
-        "invoice_reference": declaration.invoice_reference,
-        "service_period_start": declaration.service_period_start.isoformat(),
-        "service_period_end": declaration.service_period_end.isoformat(),
-        "exported_at": declaration.exported_at.isoformat().replace("+00:00", "Z"),
-        "group_by": declaration.group_by,
-        "file_format": declaration.file_format,
-        "time_interval": declaration.time_interval,
-        "operator_attested_official_console_export": (
-            declaration.operator_attested_official_console_export
-        ),
-        "raw_csv_sha256": raw_csv_sha256,
-        "header_sha256": header_sha256,
-        "byte_count": len(csv_bytes),
-        "data_row_count": row_count,
-        "columns": header,
-    }
+    manifest_payload = _intake_manifest_payload(
+        organization_reference=declaration.organization_reference,
+        service_period_start=declaration.service_period_start,
+        service_period_end=declaration.service_period_end,
+        exported_at=declaration.exported_at,
+        project_reference=declaration.project_reference,
+        invoice_reference=declaration.invoice_reference,
+        operator_attested=declaration.operator_attested_official_console_export,
+        raw_csv_sha256=raw_csv_sha256,
+        header_sha256=header_sha256,
+        byte_count=len(csv_bytes),
+        data_row_count=row_count,
+        columns=tuple(header),
+    )
     manifest_sha256 = _sha256_json(manifest_payload)
 
     return OpenAIConsoleCostExportIntake(
