@@ -615,3 +615,10 @@ Both list paths now order by the fixed-width UTC second prefix, exact microsecon
 
 The DeepSeek balance focused test inventory is now 23 functions. The Stage 16 section 10 offline command already includes both updated test modules. Tests remain authored, not executed; no provider data, credentials, network calls, settlement or production database migration was involved.
 
+## Stage 17D6 — Strict Prometheus matrix sample-value typing (2026-11-29)
+
+**Status:** offline parser hardening and synthetic regressions committed on draft PR #101; not test-executed. Prometheus range-vector matrix samples are `[unix_timestamp, "<sample_value>"]`: the timestamp is numeric, but the sample value is a quoted JSON string. Groq parsing now keeps those types separate. It rejects raw numeric JSON sample values, preventing a binary float from being converted to `Decimal` after precision has already been lost; the immutable series sample contract requires a finite `Decimal` after parsing. Added two tests, including float/integer/boolean rejection and precise Decimal acceptance. The focused Groq test module now contains 23 test functions.
+
+Official reference: https://prometheus.io/docs/prometheus/3.12/querying/api/#expression-query-result-formats
+Tests are source definitions only; no execution pass, live Groq call, Enterprise entitlement, accounting conversion, or settlement behavior is claimed.
+
