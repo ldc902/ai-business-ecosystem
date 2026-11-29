@@ -216,3 +216,17 @@ Current PR #108 head: `4ef0b896290351b2560866d9b51a65dd1b58df96`.
 **Verification limitation:** this was an isolated archive-builder check, not the repository pytest suite, package build/install, Python 3.11/3.12 validation, or Windows installer execution. Current-head CI run [46298568051](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46298568051) and distribution run [46298568012](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46298568012) completed with zero executed steps; the Windows job was skipped because the distribution dependency did not run. Issue #102 remains the account-level runner-allocation blocker. Keep #108 draft and unmerged until the remaining release gates run on supported hosts.
 
 No billing setting, payment method, spend limit, public listing, buyer communication, purchase, or deployment was changed.
+
+
+## 14. Product work log — Creative Pack renderer test-contract corrections (30 November 2026)
+
+A source/test review of PR #98 found that two fixtures intended to verify newline rejection actually supplied a literal backslash-plus-`n`, not a newline character. Corrected both fixture values so the renderer validator is tested against real newline characters.
+
+Added regression tests for the renderer's own pack-loader contract: 600-character fields and 12 product facts are accepted at the boundary; 601-character fields and 13 facts are rejected. Added the reciprocal decoded-format test for PNG bytes stored under a `.jpg` suffix, complementing the JPEG-bytes-under-`.png` test.
+
+Current PR #98 head: `42d5166a06245c5401414f74b6fd592df7ac6c9a`.
+
+**Verification status:** GitHub read-back confirms the corrected fixture literals and test cases are present. This update did not execute the pytest suite, FFmpeg, renderer, Windows/macOS/Linux artifact matrix, MP4 integrity check, or human visual QC. Current CI run [46298793847](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46298793847) failed before execution: all six Python/platform jobs returned zero steps. The CSV distribution workflow [46298793869](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46298793869) also returned zero build steps. These are runner-allocation failures tracked by issue #102, not code-test failures or passes.
+
+PR #98 remains unmerged. Do not represent this deterministic/template-based Workbench as LLM-assisted or AI-generated footage. A low-memory multi-image batch measurement and real MP4/cover visual inspection remain release gates.
+
