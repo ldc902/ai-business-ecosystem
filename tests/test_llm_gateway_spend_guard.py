@@ -84,6 +84,7 @@ class FakeAsyncOpenAI:
     }
     next_content = "provider answer"
     next_model = "openai-test-model"
+    next_service_tier = "default"
 
     def __init__(self, **kwargs):
         self.kwargs = kwargs
@@ -99,7 +100,7 @@ class FakeAsyncOpenAI:
         return SimpleNamespace(
             id="chatcmpl-test-1",
             model=type(self).next_model,
-            service_tier="default",
+            service_tier=type(self).next_service_tier,
             choices=[
                 SimpleNamespace(message=SimpleNamespace(content=type(self).next_content))
             ],
@@ -139,6 +140,7 @@ def reset_provider_fake():
     }
     FakeAsyncOpenAI.next_content = "provider answer"
     FakeAsyncOpenAI.next_model = "openai-test-model"
+    FakeAsyncOpenAI.next_service_tier = "default"
 
 
 def install_fake_sdk(monkeypatch):
@@ -532,3 +534,35 @@ def test_live_gateway_settles_real_sqlite_spend_and_consumes_real_review_grant(
     assert grant["use_count"] == 1
     events = share_admin.list_events()
     assert any(event["event_type"] == "review_prompt_authorized" for event in events)
+
+
+def test_openai_non_default_actual_service_tier_retains_spend_and_review_grants(
+    monkeypatch,
+):
+    reset_provider_fake()
+    install_fake_sdk(monkeypatch)
+    FakeAsyncOpenAI.next_service_tier = "priority"
+    spend = FakeSpendGate()
+    sharing = FakeReviewGate()
+    gateway = LLMGateway(
+        {"openai": provider_config()},
+        demo_mode=False,
+        spend_gate=spend,
+        data_sharing_gate=sharing,
+    )
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(
+            gateway.complete(
+                "openai", "research", "system instructions", "public task", 256,
+                task_id=TASK,
+            )
+        )
+
+    assert captured.value.code == "service_tier_mismatch"
+    assert len(FakeAsyncOpenAI.instances) == 1
+    assert FakeAsyncOpenAI.instances[0].calls[0]["service_tier"] == "default"
+    assert len(spend.reservations) == 1
+    assert spend.settlements == []
+    assert spend.cancellations == []
+    assert len(sharing.roles) == 1
