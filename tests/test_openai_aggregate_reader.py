@@ -84,9 +84,20 @@ def test_query_fingerprint_binds_exact_non_secret_request_definition():
     filtered = usage_query(models=("gpt-test-model",))
     limited = usage_query(limit=100)
     renamed = usage_query(query_reference="openai-usage-query-002")
+    shifted = usage_query(
+        window_start=START + timedelta(days=1),
+        window_end=END + timedelta(days=1),
+    )
     assert filtered.query_sha256 != base.query_sha256
     assert limited.query_sha256 != base.query_sha256
     assert renamed.query_sha256 != base.query_sha256
+    assert shifted.query_sha256 != base.query_sha256
+
+    assert base.source_filter_sha256 == usage_query().source_filter_sha256
+    assert filtered.source_filter_sha256 != base.source_filter_sha256
+    assert limited.source_filter_sha256 == base.source_filter_sha256
+    assert renamed.source_filter_sha256 == base.source_filter_sha256
+    assert shifted.source_filter_sha256 == base.source_filter_sha256
 
     # Cursor state belongs to page traversal, not the semantic query fingerprint.
     assert base.request_params(cursor="page_cursor_0001")["page"] == "page_cursor_0001"
@@ -165,6 +176,7 @@ def test_usage_parser_preserves_group_dimensions_and_aggregate_metrics():
     )
     assert observation.model == "gpt-test-model"
     assert observation.source_query_sha256 == usage_query().query_sha256
+    assert observation.source_filter_sha256 == usage_query().source_filter_sha256
     assert observation.settlement_eligible is False
 
 
