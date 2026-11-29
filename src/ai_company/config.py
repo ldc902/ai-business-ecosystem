@@ -223,6 +223,11 @@ def validate_live_mode_readiness(settings: Settings) -> dict[str, object]:
     if not settings.live_data_sharing_review_confirmed:
         failures.append("data_sharing_and_retention_review_confirmation_required")
 
+    # The main business council is not yet wired to the atomic spend ledger and
+    # review-scoped data-sharing gate. An operator attestation cannot substitute
+    # for those enforcement points, so live application mode stays disabled.
+    failures.append("business_council_spend_guard_not_integrated")
+
     if failures:
         raise LiveModeConfigurationError(failures)
 
