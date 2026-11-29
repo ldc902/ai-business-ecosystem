@@ -27,6 +27,8 @@ Source: [DeepSeek official Models & Pricing](https://api-docs.deepseek.com/quick
 - The additive SQLite migration serializes schema changes with `BEGIN IMMEDIATE`, creates off-peak rate fields and reservation snapshot fields, and backfills existing reservations with their original static rate-card prices. Legacy rows remain marked static; reservation IDs/statuses and foreign-key relationships are preserved. A second startup must not overwrite a pending DeepSeek snapshot.
 - The dispatch hook rechecks that the referenced DeepSeek rate card has not been revoked and is still inside its validity window. An expired or revoked card cannot authorize a provider request.
 
+- The protected owner rate-card API now accepts OpenAI, DeepSeek, and Groq; zero cache-write prices are allowed where that dimension is not billed. DeepSeek requests must include all three reviewed off-peak rates. The API returns the saved time-tier fields and does not create a rate card unless the authenticated owner submits it.
+
 ## Holiday-calendar limitation
 
 The period classifier accepts explicitly supplied Chinese public-holiday dates. The ledger currently supplies no maintained holiday calendar, so during weekday peak clock windows it conservatively selects peak pricing unless a calendar is explicitly supplied by a later integration. This can overestimate a holiday request but avoids silently applying an unverified off-peak discount. It is not guaranteed to match the provider's invoice to the cent.
@@ -43,7 +45,8 @@ The period classifier accepts explicitly supplied Chinese public-holiday dates. 
 - Missing off-peak rates cannot authorize a new DeepSeek request.
 - Off-peak rates greater than peak rates are rejected.
 - Legacy spend rows retain fixed price snapshots through the schema migration.
-- The guarded provider refuses a DeepSeek call when its spend gate lacks dispatch-time pricing support.
+- The guarded provider refuses a DeepSeek call when its spend gate lacks dispatch-time pricing support or returns no confirmation.
+- The owner-only rate-card API accepts complete DeepSeek time-tier pricing and rejects missing off-peak fields.
 
 These tests have been added to the repository but have not been run as part of the full project test suite. No Actions pass is claimed.
 
