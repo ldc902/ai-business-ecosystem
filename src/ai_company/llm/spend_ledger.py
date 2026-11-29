@@ -180,11 +180,17 @@ _RECEIPT_PRICING_FIELDS = (
     "pricing_cache_write_12h_micro_usd_per_million",
     "pricing_output_micro_usd_per_million",
 )
+_RECEIPT_SETTLEMENT_FIELDS = (
+    "reserved_cost_micro_usd",
+    "input_token_ceiling",
+    "output_token_ceiling",
+)
 
 
 def _pricing_snapshot_payload(row: sqlite3.Row) -> str:
     snapshot = {"rate_card_id": row["rate_card_id"]}
     snapshot.update({name: row[name] for name in _RECEIPT_PRICING_FIELDS})
+    snapshot.update({name: row[name] for name in _RECEIPT_SETTLEMENT_FIELDS})
     return json.dumps(snapshot, sort_keys=True, separators=(",", ":"))
 
 
