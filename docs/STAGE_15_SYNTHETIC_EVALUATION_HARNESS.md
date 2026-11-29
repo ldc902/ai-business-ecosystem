@@ -135,7 +135,7 @@ python -m pytest tests/test_development_evaluation.py tests/test_development_eva
 ruff check src/ai_company/development/evaluation.py src/ai_company/development/evaluation_runner.py tests/test_development_evaluation.py tests/test_development_evaluation_runner.py
 ```
 
-The new test module covers assertion scoring, phrase rules, strict JSON handling, hash-only results, independent latency accounting, exact identity grouping, repeated trials, aggregation statistics, and malformed contracts.
+The two test modules cover assertion scoring, phrase rules, strict JSON handling, hash-only results, independent latency accounting, exact identity grouping, repeated trials, aggregation statistics, malformed contracts, exact grant-preview generation, default-deny dispatch, spend reservation/settlement, pre-send grant denial, no-retry behavior, and hard dispatch caps.
 
 **Validation status:** test definitions are committed, but this session has not executed the module. GitHub Actions runner allocation remains blocked by the account's exhausted included compute and $0 hard-stop budget. Do not treat an Actions run that fails before runner allocation as a source-code test result. No live provider call, price-card registration, spend reservation, grant, or paid usage was made by this evaluator increment.
 
