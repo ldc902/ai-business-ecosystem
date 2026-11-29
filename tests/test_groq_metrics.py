@@ -5,6 +5,8 @@ from decimal import Decimal
 
 import pytest
 
+from dataclasses import FrozenInstanceError
+
 from ai_company.llm.groq_metrics import (
     GROQ_PROMETHEUS_BASE_URL,
     GROQ_QUERY_RANGE_PATH,
@@ -71,14 +73,9 @@ def test_query_range_uses_exact_documented_metric_and_fixed_endpoint():
     assert value.metric_kind == GroqMetricKind.TOKEN_RATE
 
 
-def test_query_expression_escapes_selector_values_and_is_deterministic():
-    first = query(model='model"name\\suffix')
-    second = query(model='model"name\\suffix')
-
-    assert first.query_expression == second.query_expression
-    assert '\\"' in first.query_expression
-    assert "\\\\" in first.query_expression
-    assert first.query_sha256 == second.query_sha256
+def test_query_expression_rejects_selector_injection():
+    with pytest.raises(GroqMetricsError, match="model"):
+        query(model='model"name\\suffix')
 
 
 @pytest.mark.parametrize(
@@ -209,7 +206,7 @@ def test_parser_preserves_histogram_bucket_boundary_as_label():
     )
 
     assert dict(result[0].labels)["le"] == "+Inf"
-    assert result[0].metric_kind == GroqMetricKind.TOKEN_HISTOGRAM_BUCKET_RATE if hasattr(result[0], "metric_kind") else True
+    assert result[0].metric_kind == GroqMetricKind.TOKEN_HISTOGRAM_BUCKET_RATE
 
 
 def test_parser_returns_empty_tuple_for_successful_empty_matrix_not_zero_usage():
@@ -243,7 +240,7 @@ def test_parser_rejects_non_success_or_wrong_result_shapes(response, match):
     "labels,match",
     [
         ({"project_id": "proj_other"}, "outside the requested scope"),
-        ({"model": "model-other"}, "valid model label" if False else "valid model label"),
+        ({"model": "model with spaces"}, "valid model label"),
         ({"unexpected_label": "secret"}, "undocumented label"),
         ({"__name__": "unknown:metric:rate5m"}, "different metric name"),
     ],
@@ -348,20 +345,37 @@ def test_parser_enforces_series_and_sample_caps():
             },
             "values": [[int(START.timestamp()), "1"]],
         }
-        for index in range(21)
+        for index in 21
     ]
     with pytest.raises(GroqMetricsError, match="series safety bound"):
         parse_groq_query_range_response(response, query(), retrieved_at=FETCHED)
 
-    values = [
+    day_end = START + timedelta(hours=24)
+    day_query = query(window_end=day_end)
+    day_samples = [
         [int(START.timestamp()) + index * GROQ_RATE_WINDOW_SECONDS, "1"]
-        for index in range(10_001)
+        for index in range(289)
     ]
+    many_series = [
+        {
+            "metric": {
+                "__name__": GroqMetricName.TOKENS_IN.value,
+                "project_id": PROJECT,
+                "model": f"model-{index}",
+            },
+            "values": day_samples,
+        }
+        for index in range(18)
+    ]
+    too_many_samples = {
+        "status": "success",
+        "data": {"resultType": "matrix", "result": many_series},
+    }
     with pytest.raises(GroqMetricsError, match="sample safety bound"):
         parse_groq_query_range_response(
-            matrix_response(values=values),
-            query(),
-            retrieved_at=FETCHED,
+            too_many_samples,
+            day_query,
+            retrieved_at=day_end + timedelta(seconds=1),
         )
 
 
@@ -371,8 +385,6 @@ def test_series_observation_rejects_mutation_and_query_hash_tampering():
         query(),
         retrieved_at=FETCHED,
     )[0]
-    from dataclasses import FrozenInstanceError
-
     with pytest.raises(FrozenInstanceError):
         series.model = "different-model"
 
