@@ -554,7 +554,7 @@ These regression definitions are committed source, not a test pass. The reposito
 
 
 
-## 10. Validate the provider-observation additions (Stages 17B–17D6)
+## 10. Validate the provider-observation additions (Stages 17B–17D7)
 
 The following group is completely offline. It must use only synthetic fixtures and temporary SQLite paths:
 
@@ -567,7 +567,7 @@ pytest -q \\
 
 The group covers:
 - append-only aggregate usage observations, distinct API/console-export capabilities, exact sub-second journal ordering, and separation from request-level settlement;
-- Groq's fixed metric-name allowlist, bounded project-scoped query construction, strict quoted-string matrix sample parsing, Decimal rate preservation and non-settlement classification;
+- Groq's fixed metric-name allowlist, bounded project-scoped query construction, strict quoted-string matrix sample parsing, fixed-selector/hash binding, rejection of unsupported mixed histogram payloads, Decimal rate preservation and non-settlement classification;
 - DeepSeek's current-balance schema, separate CNY/USD Decimal values, immutable content identity, account-balance journal integrity and no-usage/no-settlement flags.
 
 Neither Stage 17D2 nor Stage 17D3 includes a provider HTTP client, credential loader, polling schedule, or live API call. A pass of this group would verify only the local contract/parser/journal code; it would not verify Groq Enterprise entitlement, DeepSeek account access, provider billing, or live endpoint behavior. These tests are source definitions until run against the exact commit under review.
