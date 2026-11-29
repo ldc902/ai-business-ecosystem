@@ -57,7 +57,10 @@ def test_capability_matrix_contains_only_documented_provider_surfaces():
     assert ProviderObservationCapability.CONSOLE_REQUEST_LOGS in groq
     assert ProviderObservationCapability.PROMETHEUS_METRICS_API in groq
     assert ProviderObservationCapability.AGGREGATE_USAGE_API not in groq
+    assert ProviderObservationCapability.AGGREGATE_COST_API not in groq
+    assert ProviderObservationCapability.ACCOUNT_BALANCE_API not in groq
     assert ProviderObservationCapability.ACCOUNT_BALANCE_API in deepseek
+    assert ProviderObservationCapability.PROMETHEUS_METRICS_API not in deepseek
     assert ProviderObservationCapability.AGGREGATE_USAGE_API not in deepseek
     assert ProviderObservationCapability.AGGREGATE_COST_API not in deepseek
     assert all(
