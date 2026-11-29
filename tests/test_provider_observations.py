@@ -1137,7 +1137,9 @@ def test_collection_scan_reports_all_pairs_and_duplicate_candidate_groups():
         target_window_end=NOW,
     )
 
-    expected_group = tuple(sorted((first.observation_id, second.observation_id, third.observation_id)))
+    expected_group = tuple(
+        sorted((first.observation_id, second.observation_id, third.observation_id))
+    )
     assert result.observation_ids == (
         first.observation_id,
         second.observation_id,
@@ -1209,7 +1211,10 @@ def test_incomplete_observations_are_flagged_and_never_close_coverage_gaps():
     )
 
     assert result.incomplete_observation_ids == (incomplete.observation_id,)
-    assert result.incomplete_retrieval_pairs[0].relationship == ProviderObservationOverlapKind.INCOMPLETE_RETRIEVAL
+    assert (
+        result.incomplete_retrieval_pairs[0].relationship
+        == ProviderObservationOverlapKind.INCOMPLETE_RETRIEVAL
+    )
     assert result.coverage_gaps == (
         ProviderObservationCoverageGap(NOW, NOW + timedelta(minutes=2)),
     )
@@ -1241,7 +1246,10 @@ def test_collection_preserves_cross_source_partial_overlap_for_precedence_review
 
     assert len(result.partial_overlap_pairs) == 1
     assert len(result.source_precedence_review_pairs) == 1
-    assert result.source_precedence_review_pairs[0].source_relation == ProviderObservationSourceRelation.DIFFERENT_SOURCE_UNCONFIGURED
+    assert (
+        result.source_precedence_review_pairs[0].source_relation
+        == ProviderObservationSourceRelation.DIFFERENT_SOURCE_UNCONFIGURED
+    )
     assert result.automatic_resolution_permitted is False
 
 
