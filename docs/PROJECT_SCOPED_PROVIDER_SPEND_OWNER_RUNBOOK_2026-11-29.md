@@ -342,7 +342,7 @@ Use the unified owner-only queue:
 
 `GET /v1/owner/provider-spend/reconciliation-cases?limit=100`
 
-It joins the outstanding reservation, the integrity-checked local receipt (if one exists), and the latest owner-recorded external evidence. Important states:
+It joins the outstanding reservation, the integrity-checked local receipt (if one exists), and the complete owner-recorded external evidence journal (the response displays at most the newest 20 entries). Important states:
 
 | State | Meaning | Safe next step |
 |---|---|---|
@@ -350,7 +350,8 @@ It joins the outstanding reservation, the integrity-checked local receipt (if on
 | `dispatch_claimed_without_receipt` | The worker claimed the one-time provider handoff but did not persist a receipt | Search provider records; do not replay |
 | `not_dispatch_claimed` | The ledger has no dispatch claim | Inspect local dispatch/audit state; do not infer a provider charge |
 | `receipt_integrity_hold` | Local receipt failed identity, pricing, JSON or digest validation | Preserve DB and investigate; do not edit the receipt |
-| `provider_evidence_integrity_hold` | The newest manually entered provider evidence failed integrity validation | Keep the hold; record fresh evidence only after a new provider check |
+| `provider_evidence_integrity_hold` | At least one manually entered provider evidence row failed integrity validation | Keep the hold; investigate the complete history; a newer record does not erase the integrity failure |
+| `provider_evidence_conflict` | Confirmed dispositions, provider request IDs, or usage counters disagree across records | Keep the hold and resolve the disagreement with the provider before release or settlement |
 
 The case contains `provider_request_id` when a valid local/provider response ID exists, and `provider_client_request_id` for OpenAI reservations whose dispatch claim was committed.
 
@@ -386,7 +387,8 @@ The record is immutable and contains provider/model, evidence source/disposition
 
 Supply the evidence ID. The operation requires:
 - the reservation still be unresolved and dispatch-claimed;
-- evidence integrity to be valid and disposition to be `usage_confirmed`;
+- every evidence row in the reservation history to pass integrity validation;
+- no not-billed-confirmed row, differing provider request ID, or differing usage-confirmed counter set to conflict with the selected usage evidence;
 - normalized usage counters to match the TokenUsage contract;
 - if a local receipt already exists, exact usage equality and equality of both request IDs whenever both are present. If a valid external record provides a provider ID while the immutable local receipt has none, the joined case exposes the external ID without altering the receipt.
 
@@ -398,7 +400,7 @@ A dispatch-claimed reservation may no longer be released based on a free-text in
 
 `POST /v1/owner/provider-spend/reservations/{reservation_id}/release`
 
-A `usage_confirmed` or `inconclusive` evidence record cannot release the hold. The evidence check time must be at or after the dispatch claim. An aggregate `provider_invoice` source is rejected for `not_billed_confirmed`; any reservation that already has a durable usage receipt must be settled/reconciled or investigated and cannot be released. A monthly aggregate invoice, unchanged account balance, missing dashboard line or local timeout is not enough to establish that a particular request was not billed. Where provider records are not sufficiently granular, keep the reservation unresolved and request clarification from provider support.
+A `usage_confirmed` or `inconclusive` evidence record cannot release the hold. The complete evidence journal must be integrity-valid and internally consistent: an earlier usage-confirmed finding, differing request IDs, differing usage counters, or any invalid historical row blocks release even when a newer not-billed record is supplied. An inconclusive entry does not override an earlier consistent definitive record. The evidence check time must be at or after the dispatch claim. An aggregate `provider_invoice` source is rejected for `not_billed_confirmed`; any reservation that already has a durable usage receipt must be settled/reconciled or investigated and cannot be released. A monthly aggregate invoice, unchanged account balance, missing dashboard line or local timeout is not enough to establish that a particular request was not billed. Where provider records are not sufficiently granular, keep the reservation unresolved and request clarification from provider support.
 
 This evidence process records owner findings; it does not convert them into provider-signed proof. Hashes and ordinary SQLite immutability triggers provide tamper detection against normal application operations but do not protect against unrestricted database-file or DDL access. Treat the ledger and backups as sensitive accounting assets.
 

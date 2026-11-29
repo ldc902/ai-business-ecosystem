@@ -1485,15 +1485,36 @@ class ProviderSpendLedger:
                 evidence_view = self._admin_provider_evidence_view(
                     provider_evidence, row
                 )
+                evidence_rows = connection.execute(
+                    """SELECT * FROM provider_spend_external_evidence
+                    WHERE reservation_id=? ORDER BY recorded_at DESC, rowid DESC""",
+                    (reservation_id,),
+                ).fetchall()
+                evidence_history = [
+                    self._admin_provider_evidence_view(item, row)
+                    for item in evidence_rows
+                ]
+                evidence_summary = self._admin_provider_evidence_consistency(
+                    evidence_history
+                )
+                if evidence_summary["status"] == "integrity_hold":
+                    raise SpendReservationStateError(
+                        "Release requires an integrity-valid provider evidence journal."
+                    )
+                if evidence_summary["status"] == "conflict":
+                    raise SpendReservationStateError(
+                        "Release is blocked by conflicting provider evidence records."
+                    )
                 if (
                     evidence_view["integrity_status"] != "valid"
-                    or provider_evidence["disposition"] != "not_billed_confirmed"
-                    or provider_evidence["evidence_source"] == "provider_invoice"
-                    or provider_evidence["usage_json"] is not None
-                    or provider_evidence["evidence_reference"] != evidence_ref
+                    or evidence_view["disposition"] != "not_billed_confirmed"
+                    or evidence_summary["disposition"] != "not_billed_confirmed"
+                    or evidence_view["evidence_source"] == "provider_invoice"
+                    or evidence_view["usage"] is not None
+                    or evidence_view["evidence_reference"] != evidence_ref
                 ):
                     raise SpendReservationStateError(
-                        "Release requires matching, integrity-valid not_billed_confirmed provider evidence."
+                        "Release requires matching, integrity-valid, conflict-free not_billed_confirmed provider evidence."
                     )
 
             connection.execute("""UPDATE provider_spend_reservations SET status='released',
@@ -2411,6 +2432,18 @@ class ProviderSpendLedger:
             result["integrity_error"] = "unsupported_evidence_type"
             return result
         if (
+            result["evidence_source"] == "provider_invoice"
+            and result["disposition"] == "not_billed_confirmed"
+        ):
+            result["integrity_error"] = "unsupported_evidence_source_disposition"
+            return result
+        if (
+            not isinstance(result["evidence_reference"], str)
+            or not _SHA_REFERENCE.fullmatch(result["evidence_reference"])
+        ):
+            result["integrity_error"] = "invalid_evidence_reference"
+            return result
+        if (
             result["reservation_id"] != reservation_row["reservation_id"]
             or result["provider"] != reservation_row["provider"]
             or result["model"] != reservation_row["model"]
@@ -2680,79 +2713,170 @@ class ProviderSpendLedger:
             for row in rows
         ]
 
+    def _admin_all_provider_usage_evidence(
+        self,
+        reservation_id: str,
+    ) -> list[dict[str, Any]]:
+        """Read the complete owner evidence history; safety decisions must not use a truncated view."""
+        with closing(self._connect()) as connection:
+            reservation = connection.execute(
+                "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            if reservation is None:
+                raise SpendReservationNotFound("Spend reservation was not found.")
+            rows = connection.execute(
+                """SELECT * FROM provider_spend_external_evidence
+                WHERE reservation_id=? ORDER BY recorded_at DESC, rowid DESC""",
+                (reservation_id,),
+            ).fetchall()
+        return [
+            self._admin_provider_evidence_view(row, reservation)
+            for row in rows
+        ]
+
+    @staticmethod
+    def _admin_provider_evidence_consistency(
+        evidence: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Summarize every evidence row; a newer record never silently overrides a conflict."""
+        if not evidence:
+            return {
+                "status": "not_checked",
+                "disposition": None,
+                "selected_evidence": None,
+                "conflict_reasons": [],
+            }
+
+        invalid = [
+            item for item in evidence
+            if item.get("integrity_status") != "valid"
+        ]
+        if invalid:
+            return {
+                "status": "integrity_hold",
+                "disposition": None,
+                "selected_evidence": None,
+                "conflict_reasons": ["invalid_evidence_record"],
+                "invalid_evidence_ids": [
+                    item.get("evidence_id") for item in invalid
+                ],
+            }
+
+        usage_confirmed = [
+            item for item in evidence
+            if item["disposition"] == "usage_confirmed"
+        ]
+        not_billed_confirmed = [
+            item for item in evidence
+            if item["disposition"] == "not_billed_confirmed"
+        ]
+        conflict_reasons: list[str] = []
+
+        if usage_confirmed and not_billed_confirmed:
+            conflict_reasons.append("usage_and_not_billed_disagree")
+
+        request_ids = {
+            item["provider_request_id"]
+            for item in evidence
+            if item.get("provider_request_id") is not None
+        }
+        if len(request_ids) > 1:
+            conflict_reasons.append("provider_request_id_mismatch")
+
+        usage_signatures = {
+            json.dumps(item["usage"], sort_keys=True, separators=(",", ":"))
+            for item in usage_confirmed
+        }
+        if len(usage_signatures) > 1:
+            conflict_reasons.append("provider_usage_mismatch")
+
+        if conflict_reasons:
+            return {
+                "status": "conflict",
+                "disposition": None,
+                "selected_evidence": None,
+                "conflict_reasons": conflict_reasons,
+            }
+
+        if usage_confirmed:
+            selected = usage_confirmed[0]
+        elif not_billed_confirmed:
+            selected = not_billed_confirmed[0]
+        else:
+            # The source list is newest-first. Inconclusive records may add context,
+            # but they cannot hide an older, internally consistent definitive finding.
+            selected = evidence[0]
+
+        return {
+            "status": "consistent",
+            "disposition": selected["disposition"],
+            "selected_evidence": selected,
+            "conflict_reasons": [],
+        }
+
     def _admin_reconciliation_cases(self, limit: int = 100) -> list[dict[str, Any]]:
-        """Join unresolved holds, local receipts and owner-recorded provider evidence."""
+        """Join unresolved holds, durable receipts and the complete provider evidence journal."""
         unresolved = self._admin_unresolved(limit=limit)
         cases = []
         for reservation in unresolved:
             reservation_id = reservation["reservation_id"]
             receipt = self._admin_get_usage_receipt(reservation_id)
-            evidence = self._admin_list_provider_usage_evidence(reservation_id, limit=20)
-            latest_evidence = evidence[0] if evidence else None
-            latest_evidence_valid = (
-                latest_evidence is not None
-                and latest_evidence["integrity_status"] == "valid"
+            evidence_history = self._admin_all_provider_usage_evidence(reservation_id)
+            evidence = evidence_history[:20]
+            evidence_summary = self._admin_provider_evidence_consistency(
+                evidence_history
             )
+            selected_evidence = evidence_summary["selected_evidence"]
 
-            if latest_evidence is not None and not latest_evidence_valid:
-                if receipt is None:
-                    receipt_state = "missing"
-                    reconciliation_state = (
-                        "dispatch_claimed_without_receipt"
-                        if reservation["dispatch_claimed_at"] is not None
-                        else "not_dispatch_claimed"
-                    )
-                else:
-                    receipt_state = (
-                        "valid" if receipt["integrity_status"] == "valid" else "invalid"
-                    )
-                    reconciliation_state = (
-                        "receipt_pending_settlement"
-                        if receipt["integrity_status"] == "valid"
-                        else "receipt_integrity_hold"
-                    )
-                external_match = "provider_evidence_integrity_hold"
-            elif receipt is None:
+            if receipt is None:
                 receipt_state = "missing"
                 reconciliation_state = (
                     "dispatch_claimed_without_receipt"
                     if reservation["dispatch_claimed_at"] is not None
                     else "not_dispatch_claimed"
                 )
+            elif receipt["integrity_status"] != "valid":
+                receipt_state = "invalid"
+                reconciliation_state = "receipt_integrity_hold"
+            else:
+                receipt_state = "valid"
+                reconciliation_state = "receipt_pending_settlement"
+
+            if evidence_summary["status"] == "integrity_hold":
+                external_match = "provider_evidence_integrity_hold"
+            elif evidence_summary["status"] == "conflict":
+                external_match = "provider_evidence_conflict"
+            elif receipt is None:
                 external_match = (
                     "provider_usage_confirmed_receipt_missing"
-                    if latest_evidence and latest_evidence["disposition"] == "usage_confirmed"
+                    if evidence_summary["disposition"] == "usage_confirmed"
                     else (
                         "provider_not_billed_confirmed"
-                        if latest_evidence and latest_evidence["disposition"] == "not_billed_confirmed"
+                        if evidence_summary["disposition"] == "not_billed_confirmed"
                         else (
                             "inconclusive"
-                            if latest_evidence and latest_evidence["disposition"] == "inconclusive"
+                            if evidence_summary["disposition"] == "inconclusive"
                             else "not_checked"
                         )
                     )
                 )
             elif receipt["integrity_status"] != "valid":
-                receipt_state = "invalid"
-                reconciliation_state = "receipt_integrity_hold"
                 external_match = "cannot_compare_invalid_receipt"
+            elif selected_evidence is None:
+                external_match = "not_checked"
+            elif selected_evidence["disposition"] == "inconclusive":
+                external_match = "inconclusive"
+            elif selected_evidence["disposition"] == "not_billed_confirmed":
+                external_match = "provider_evidence_conflicts_with_receipt"
             else:
-                receipt_state = "valid"
-                reconciliation_state = "receipt_pending_settlement"
-                if latest_evidence is None:
-                    external_match = "not_checked"
-                elif latest_evidence["disposition"] == "inconclusive":
-                    external_match = "inconclusive"
-                elif latest_evidence["disposition"] == "not_billed_confirmed":
-                    external_match = "provider_evidence_conflicts_with_receipt"
-                else:
-                    same_usage = latest_evidence["usage"] == receipt["usage"]
-                    local_id = receipt["provider_request_id"]
-                    external_id = latest_evidence["provider_request_id"]
-                    same_id = not (local_id and external_id) or local_id == external_id
-                    external_match = (
-                        "matched" if same_usage and same_id else "mismatch"
-                    )
+                same_usage = selected_evidence["usage"] == receipt["usage"]
+                local_id = receipt["provider_request_id"]
+                external_id = selected_evidence["provider_request_id"]
+                same_id = not (local_id and external_id) or local_id == external_id
+                external_match = (
+                    "matched" if same_usage and same_id else "mismatch"
+                )
 
             provider_client_request_id = (
                 openai_client_request_id(reservation_id)
@@ -2761,14 +2885,34 @@ class ProviderSpendLedger:
                 else None
             )
             reservation["provider_client_request_id"] = provider_client_request_id
+
+            if evidence_summary["status"] == "integrity_hold":
+                next_action = (
+                    "Preserve the hold and investigate every integrity-invalid entry in the provider evidence journal."
+                )
+            elif evidence_summary["status"] == "conflict":
+                next_action = (
+                    "Preserve the hold; compare all provider dispositions, request IDs and usage counters. Do not choose the newest entry."
+                )
+            else:
+                next_action = {
+                    "receipt_pending_settlement": "Compare provider evidence, then reconcile the existing receipt.",
+                    "receipt_integrity_hold": "Preserve the hold and investigate the invalid local receipt.",
+                    "dispatch_claimed_without_receipt": "Search provider-side records; attach usage-confirmed, not-billed-confirmed, or inconclusive evidence.",
+                    "not_dispatch_claimed": "Verify the pre-send state; do not infer provider billing from reservation existence alone.",
+                }[reconciliation_state]
+
             cases.append({
                 "reservation": reservation,
                 "receipt": receipt,
                 "receipt_state": receipt_state,
                 "external_evidence": evidence,
+                "external_evidence_consistency_status": evidence_summary["status"],
+                "external_evidence_conflict_reasons": evidence_summary["conflict_reasons"],
                 "latest_valid_external_evidence_id": (
-                    latest_evidence["evidence_id"]
-                    if latest_evidence and latest_evidence_valid else None
+                    selected_evidence["evidence_id"]
+                    if evidence_summary["status"] == "consistent"
+                    and selected_evidence is not None else None
                 ),
                 "reconciliation_state": reconciliation_state,
                 "external_match_status": external_match,
@@ -2778,16 +2922,12 @@ class ProviderSpendLedger:
                     if receipt and receipt["integrity_status"] == "valid"
                     and receipt["provider_request_id"]
                     else (
-                        latest_evidence["provider_request_id"]
-                        if latest_evidence and latest_evidence_valid else None
+                        selected_evidence["provider_request_id"]
+                        if evidence_summary["status"] == "consistent"
+                        and selected_evidence is not None else None
                     )
                 ),
-                "next_action": {
-                    "receipt_pending_settlement": "Compare provider evidence, then reconcile the existing receipt.",
-                    "receipt_integrity_hold": "Preserve the hold and investigate the invalid local receipt.",
-                    "dispatch_claimed_without_receipt": "Search provider-side records; attach usage-confirmed, not-billed-confirmed, or inconclusive evidence.",
-                    "not_dispatch_claimed": "Verify the pre-send state; do not infer provider billing from reservation existence alone.",
-                }[reconciliation_state],
+                "next_action": next_action,
             })
         return cases
 
@@ -2802,14 +2942,36 @@ class ProviderSpendLedger:
         actor = _safe_actor(reconciled_by)
         if not isinstance(evidence_id, str) or not re.fullmatch(r"[a-f0-9]{32}", evidence_id):
             raise ValueError("evidence_id must be a 32-character lowercase UUID hex value.")
-        evidence = self._admin_get_provider_usage_evidence(evidence_id)
-        if evidence is None or evidence["reservation_id"] != reservation_id:
+        evidence_history = self._admin_all_provider_usage_evidence(reservation_id)
+        evidence_summary = self._admin_provider_evidence_consistency(
+            evidence_history
+        )
+        if evidence_summary["status"] == "integrity_hold":
+            raise SpendReservationConflict(
+                "The provider evidence journal contains an integrity-invalid record."
+            )
+        if evidence_summary["status"] == "conflict":
+            raise SpendReservationConflict(
+                "Conflicting provider evidence records prevent usage reconciliation."
+            )
+        evidence = next(
+            (
+                item for item in evidence_history
+                if item["evidence_id"] == evidence_id
+            ),
+            None,
+        )
+        if evidence is None:
             raise SpendReservationNotFound("Provider evidence was not found for this reservation.")
         if evidence["integrity_status"] != "valid":
             raise SpendReservationConflict("Provider evidence failed its integrity check.")
         if evidence["disposition"] != "usage_confirmed" or evidence["usage"] is None:
             raise SpendReservationStateError(
                 "Only usage_confirmed provider evidence can settle a reservation."
+            )
+        if evidence_summary["disposition"] != "usage_confirmed":
+            raise SpendReservationConflict(
+                "The complete provider evidence journal does not consistently confirm usage."
             )
 
         reservation = self._admin_get_reservation(reservation_id)

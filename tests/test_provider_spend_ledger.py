@@ -3397,3 +3397,212 @@ def test_tampered_not_billed_evidence_cannot_release_a_dispatch_claimed_reservat
         )
     assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
 
+
+
+def test_conflicting_usage_and_not_billed_evidence_cannot_be_overridden_by_newer_entry(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-conflict-disposition:1")
+    ensure_dispatch_claim(ledger, held)
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    usage_evidence = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-usage-conflict-001",
+        provider_request_id="provider-request-conflict-001",
+        usage=usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+    not_billed_evidence = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_support_case",
+        disposition="not_billed_confirmed",
+        evidence_reference="provider-not-billed-conflict-001",
+        provider_request_id="provider-request-conflict-001",
+        usage=None,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=1),
+    )
+
+    case = admin.reconciliation_cases()[0]
+    assert case["external_evidence_consistency_status"] == "conflict"
+    assert case["external_evidence_conflict_reasons"] == [
+        "usage_and_not_billed_disagree"
+    ]
+    assert case["external_match_status"] == "provider_evidence_conflict"
+    assert case["latest_valid_external_evidence_id"] is None
+
+    with pytest.raises(SpendReservationStateError, match="conflicting provider evidence"):
+        admin.release_unresolved(
+            held.reservation_id,
+            released_by="configured-owner",
+            evidence_ref="provider-not-billed-conflict-001",
+            provider_evidence_id=not_billed_evidence["evidence_id"],
+        )
+    with pytest.raises(SpendReservationConflict, match="Conflicting provider evidence"):
+        admin.reconcile_provider_usage_evidence(
+            held.reservation_id,
+            evidence_id=usage_evidence["evidence_id"],
+            reconciled_by="configured-owner",
+        )
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+    assert admin.get_usage_receipt(held.reservation_id) is None
+
+
+def test_conflicting_provider_usage_counters_and_request_ids_block_receipt_import(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-conflict-usage:1")
+    ensure_dispatch_claim(ledger, held)
+    base_usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    different_usage = TokenUsage(input_tokens=3, output_tokens=2, total_tokens=5)
+    first = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-usage-conflict-count-001",
+        provider_request_id="provider-request-conflict-a",
+        usage=base_usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+    admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_console",
+        disposition="usage_confirmed",
+        evidence_reference="provider-usage-conflict-count-002",
+        provider_request_id="provider-request-conflict-a",
+        usage=different_usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=1),
+    )
+    latest = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_support_case",
+        disposition="usage_confirmed",
+        evidence_reference="provider-usage-conflict-count-003",
+        provider_request_id="provider-request-conflict-b",
+        usage=base_usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=2),
+    )
+
+    case = admin.reconciliation_cases()[0]
+    assert case["external_match_status"] == "provider_evidence_conflict"
+    assert set(case["external_evidence_conflict_reasons"]) == {
+        "provider_request_id_mismatch",
+        "provider_usage_mismatch",
+    }
+    with pytest.raises(SpendReservationConflict, match="Conflicting provider evidence"):
+        admin.reconcile_provider_usage_evidence(
+            held.reservation_id,
+            evidence_id=latest["evidence_id"],
+            reconciled_by="configured-owner",
+        )
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+    assert admin.get_usage_receipt(held.reservation_id) is None
+    assert first["integrity_status"] == "valid"
+
+
+def test_newer_inconclusive_evidence_does_not_hide_consistent_usage_confirmation(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-inconclusive-newer:1")
+    ensure_dispatch_claim(ledger, held)
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    confirmed = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-usage-before-inconclusive-001",
+        provider_request_id="provider-request-before-inconclusive-001",
+        usage=usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+    admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_console",
+        disposition="inconclusive",
+        evidence_reference="provider-inconclusive-after-usage-001",
+        provider_request_id=None,
+        usage=None,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=1),
+    )
+
+    case = admin.reconciliation_cases()[0]
+    assert case["external_evidence"][0]["disposition"] == "inconclusive"
+    assert case["external_evidence_consistency_status"] == "consistent"
+    assert case["external_match_status"] == "provider_usage_confirmed_receipt_missing"
+    assert case["latest_valid_external_evidence_id"] == confirmed["evidence_id"]
+    assert case["provider_request_id"] == "provider-request-before-inconclusive-001"
+
+    settled = admin.reconcile_provider_usage_evidence(
+        held.reservation_id,
+        evidence_id=confirmed["evidence_id"],
+        reconciled_by="configured-owner",
+    )
+    assert settled["status"] == "committed"
+    assert admin.get_usage_receipt(held.reservation_id)["integrity_status"] == "valid"
+
+
+def test_older_invalid_evidence_cannot_be_hidden_by_newer_valid_not_billed_entry(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-hidden-invalid:1")
+    ensure_dispatch_claim(ledger, held)
+    damaged = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_support_case",
+        disposition="not_billed_confirmed",
+        evidence_reference="provider-not-billed-older-invalid-001",
+        provider_request_id="provider-request-older-invalid-001",
+        usage=None,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+    with ledger._connect() as connection:
+        connection.execute("DROP TRIGGER provider_spend_external_evidence_no_update")
+        connection.execute(
+            "UPDATE provider_spend_external_evidence SET evidence_sha256=? "
+            "WHERE evidence_id=?",
+            ("0" * 64, damaged["evidence_id"]),
+        )
+
+    newer = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_support_case",
+        disposition="not_billed_confirmed",
+        evidence_reference="provider-not-billed-newer-valid-001",
+        provider_request_id="provider-request-older-invalid-001",
+        usage=None,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=1),
+    )
+    case = admin.reconciliation_cases()[0]
+    assert case["external_match_status"] == "provider_evidence_integrity_hold"
+    assert case["external_evidence_consistency_status"] == "integrity_hold"
+    assert damaged["evidence_id"] in case["external_evidence_conflict_reasons"] or (
+        case["external_evidence_conflict_reasons"] == ["invalid_evidence_record"]
+    )
+    with pytest.raises(SpendReservationStateError, match="integrity-valid"):
+        admin.release_unresolved(
+            held.reservation_id,
+            released_by="configured-owner",
+            evidence_ref="provider-not-billed-newer-valid-001",
+            provider_evidence_id=newer["evidence_id"],
+        )
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
