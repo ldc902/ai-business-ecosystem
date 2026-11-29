@@ -82,7 +82,7 @@ The included POSIX runner can be called from cron after installation. Update the
 
 ```cron
 PATH=/absolute/path/to/csv-schema-guard-customer-kit/.venv/bin:/usr/bin:/bin
-15 7 * * 1-5 /usr/bin/bash /absolute/path/to/csv-schema-guard-customer-kit/scripts/run_csv_schema_guard.sh /data/exports/latest.csv /data/config/baseline.json /data/reports/schema-guard
+15 7 * * 1-5 /bin/bash /absolute/path/to/csv-schema-guard-customer-kit/scripts/run_csv_schema_guard.sh /data/exports/latest.csv /data/config/baseline.json /data/reports/schema-guard
 ```
 
 The report directory must be private and writable by the scheduled user. The input path must resolve to the latest export. If your upstream system generates a changing filename, configure a safe copy/rotation step in your own environment.
