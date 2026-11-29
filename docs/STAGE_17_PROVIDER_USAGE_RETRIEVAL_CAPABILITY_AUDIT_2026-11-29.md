@@ -560,3 +560,41 @@ Legacy journal rows without a provenance field are decoded as `legacy_unknown`; 
 Journal views and owner API responses expose explicit false values for `source_authenticated`, `independently_verified`, `request_level_evidence`, and `settlement_eligible`. There is intentionally no independently-verified enum state or owner-settable boolean. Any future independent verification must have a documented provider-controlled proof mechanism and separate verifier/persistence contract. Neither SHA-256 consistency hashes nor an HTTPS retrieval label qualifies.
 
 These controls do not provide provider authenticity or request-level billing evidence. Aggregate observations remain segregated from the request evidence and reservation settlement path.
+
+
+## 17D19 — read-only independent-verification blocker assessment (2026-11-30)
+
+**Status:** a fail-closed, read-only verification assessment is implemented and exported on draft PR #101. It is not an independent verifier and produces no verified state.
+
+### Provider-surface evidence review
+
+The official documentation reviewed for the current provider surfaces establishes the following boundaries:
+
+- **OpenAI:** the Administration API requires an Admin API key; the organization usage and costs endpoints return paginated aggregate buckets. The referenced API contracts describe JSON fields and pagination, not a detached provider signature or signed evidence envelope. A successful Admin API request over HTTPS is an authenticated retrieval path; it does not itself give this application a separately verifiable provider signature over the returned billing data or prove that the configured organization reference is the intended legal/accounting entity.
+  - https://developers.openai.com/api/reference/administration/overview
+  - https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+- **Groq:** the documented Prometheus-compatible organization metrics API is Enterprise-only, uses a Groq API key, and returns MetricsQL/Prometheus time series (documented as rate5m). It is an observability surface, not an invoice or exact aggregate-cost receipt, and the reviewed endpoint contract does not describe signed metric payloads.
+  - https://console.groq.com/docs/prometheus-metrics
+  - https://console.groq.com/docs/projects
+- **DeepSeek:** GET /user/balance returns current availability and current balance components (CNY/USD, total, granted and topped-up balance). It does not provide historical usage buckets, invoice line items, or a documented signed historical-evidence envelope.
+  - https://api-docs.deepseek.com/api/get-user-balance/
+
+This is a bounded documentation review, not proof that a provider has no other private or future signing feature. No signature or independent-evidence capability is inferred from an endpoint merely because it uses bearer authentication, TLS, a provider-specific hostname, an owner-supplied account identifier, or a local SHA-256 digest.
+
+### Implementation
+
+Added ProviderObservationVerificationAssessment, ProviderObservationVerificationBlocker, and assess_provider_observation_verification:
+
+- It explains five evidence gaps for every current aggregate observation: no provider-controlled proof is attached; organization/scope binding is not authenticated; no provider trust anchor is configured; no provider signature verifier is available; and no proof binds the provider, metric, time window and filters together.
+- Legacy records receive an additional ingestion_provenance_unknown blocker.
+- Every assessment has verification_status="blocked". The type has no verified constructor state and hard-codes source_authenticated=false, independently_verified=false, request_level_evidence=false, settlement_eligible=false, and automatic_rollup_permitted=false.
+- The immutable journal read view now exposes a nested verification_assessment object. Valid records include their precise blocker codes; invalid records return verification_assessment=null while retaining the existing invalid-integrity status. The assessment is derived at read time and creates no database migration or evidence mutation.
+- Exported the assessment API through ai_company.llm. Five synthetic regression test functions cover all provenance modes, the legacy-specific blocker, invalid inputs, constructor fail-closed behavior, and journal-view exposure. tests/test_provider_observations.py now contains 87 test function definitions.
+
+### Explicitly not implemented
+
+No provider proof format, public signing-key source, trust-root rotation policy, provider-specific signature verifier, account-ownership attestation, receipt/invoice import, request-level billing reconciliation, reservation settlement/release, metric roll-up, external API call, credential use, spend, or account setting change was added. HTTPS server authentication and local content-integrity checks remain distinct from independent provider-data verification.
+
+A future transition out of blocked requires all of the following before any code can assert independent verification: an official provider-documented evidence format for the exact endpoint/export; a provider-controlled trust anchor and key lifecycle; a verifier with canonicalization and anti-replay checks; a signature covering provider identity, organization/account scope, metric kind, interval, grouping/filter identity and values; independently verified account binding; and an owner-approved evidence policy. Until then, all aggregate evidence remains non-authenticated, non-settlement-eligible and prohibited from automatic financial roll-up.
+
+Tests remain authored, not executed. The GitHub Actions runner allocation block remains unresolved; no test-pass claim is made.
