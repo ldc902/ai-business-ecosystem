@@ -84,6 +84,9 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
 
     assert "15 7 * * 1-5 /bin/bash" in readme
     assert "15 7 * * 1-5 /usr/bin/bash" not in readme
+    product_readme = (PRODUCT / "README.md").read_text(encoding="utf-8")
+    assert "15 7 * * 1-5 /bin/bash" in product_readme
+    assert "15 7 * * 1-5 /usr/bin/bash" not in product_readme
     assert "Do not attach the buyer's real CSV" in intake
     assert "source file will stay on the buyer's device" in intake
     assert "the real file and generated baseline remain under the buyer's control" in intake.lower()
