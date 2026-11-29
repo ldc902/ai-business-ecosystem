@@ -726,6 +726,43 @@ def test_usage_receipt_reconciliation_rejects_settlement_snapshot_tampering(
     assert admin.usage_summary()["unresolved_count"] == 1
 
 
+@pytest.mark.parametrize(
+    ("column", "replacement"),
+    [
+        ("task_id", "'task_changed'"),
+        ("project_id", "'project_changed'"),
+        ("period_day", "'2099-01-01'"),
+        ("period_month", "'2099-01'"),
+    ],
+)
+def test_usage_receipt_reconciliation_rejects_budget_attribution_tampering(
+    tmp_path, column, replacement
+):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key=f"receipt-budget:{column}")
+    ledger._record_usage_receipt(
+        held,
+        TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
+        now=NOW,
+    )
+
+    with ledger._connect() as connection:
+        connection.execute(
+            f"UPDATE provider_spend_reservations SET {column}={replacement} "
+            "WHERE reservation_id=?",
+            (held.reservation_id,),
+        )
+
+    with pytest.raises(SpendReservationConflict, match="integrity"):
+        admin.reconcile_usage_receipt(
+            held.reservation_id,
+            reconciled_by="owner-recovery-test",
+            reconciliation_reference="incident-budget-attribution-2026-001",
+        )
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+
 def test_reservation_with_durable_usage_receipt_cannot_be_released_or_cancelled(
     tmp_path
 ):
