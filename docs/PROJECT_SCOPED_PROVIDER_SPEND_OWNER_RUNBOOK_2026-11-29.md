@@ -306,4 +306,6 @@ Legacy active reservations are conservatively marked claimed during schema upgra
 
 The regression `test_usage_receipt_and_settlement_require_a_dispatch_claim` verifies that both direct receipt creation and direct settlement are rejected before dispatch claim. Other receipt tests now claim the reservation before simulating normalized provider usage. Test definitions are committed but await a functioning pytest runner.
 
+`test_owner_reconciliation_rechecks_dispatch_claim_before_settlement` additionally simulates a valid receipt whose reservation claim was lost below the application boundary; owner reconciliation must reject it and preserve the unresolved hold.
+
 Remember that the receipt only closes the accounting gap after it has been committed locally. A provider may have returned successfully immediately before a process dies, leaving no local receipt. In that case, use provider-side request/usage evidence and do not automatically replay the request.
