@@ -227,7 +227,7 @@ def _pricing_snapshot_payload(row: sqlite3.Row) -> str:
 
 
 def _normalize_provider_request_id(value: Any) -> str | None:
-    """Keep only bounded opaque provider request IDs; never persist arbitrary response data."""
+    """Keep a bounded opaque ID; never persist arbitrary provider response data."""
     if not isinstance(value, str) or not _PROVIDER_REQUEST_ID.fullmatch(value):
         return None
     return value
@@ -1825,7 +1825,9 @@ class ProviderSpendLedger:
             expected_snapshot = _pricing_snapshot_payload(row)
             receipt_request_id = receipt["provider_request_id"]
             if _normalize_provider_request_id(receipt_request_id) != receipt_request_id:
-                raise SpendReservationConflict("The durable usage receipt has an invalid provider request ID.")
+                raise SpendReservationConflict(
+                    "The durable usage receipt has an invalid provider request ID."
+                )
             expected_digest = _usage_receipt_digest(
                 row["reservation_id"], row["provider"], row["model"],
                 row["idempotency_key"], usage_json, expected_snapshot, receipt_request_id,
@@ -1965,7 +1967,10 @@ class ProviderSpendLedger:
             receipt["provider"] != row["provider"]
             or receipt["model"] != row["model"]
             or receipt["idempotency_key"] != row["idempotency_key"]
-            or _normalize_provider_request_id(receipt["provider_request_id"]) != receipt["provider_request_id"]
+            or (
+                _normalize_provider_request_id(receipt["provider_request_id"])
+                != receipt["provider_request_id"]
+            )
             or receipt["pricing_snapshot_json"] != _pricing_snapshot_payload(row)
             or receipt["receipt_sha256"] != _usage_receipt_digest(
                 row["reservation_id"], row["provider"], row["model"],
@@ -2030,7 +2035,10 @@ class ProviderSpendLedger:
             result["integrity_error"] = "reservation_identity_mismatch"
             return result
 
-        if _normalize_provider_request_id(result.get("provider_request_id")) != result.get("provider_request_id"):
+        if (
+            _normalize_provider_request_id(result.get("provider_request_id"))
+            != result.get("provider_request_id")
+        ):
             result["integrity_error"] = "invalid_provider_request_id"
             return result
 
