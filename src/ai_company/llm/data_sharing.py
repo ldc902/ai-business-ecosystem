@@ -473,6 +473,7 @@ class ProviderDataSharingExecutor:
         request: Any,
         task_id: str,
         *,
+        role: str | None = None,
         now: datetime | None = None,
     ) -> DataSharePermit:
         return self._ledger._authorize(provider, model, request, task_id, now=now)
@@ -487,6 +488,8 @@ class DenyAllProviderDataSharingGate:
         model: str,
         request: Any,
         task_id: str,
+        *,
+        role: str | None = None,
     ) -> DataSharePermit:
         raise DataShareNotAuthorized(
             "No exact owner data-sharing grant is configured for this provider request."
