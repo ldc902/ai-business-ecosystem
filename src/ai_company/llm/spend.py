@@ -24,6 +24,7 @@ from .data_sharing import (
 
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_PROJECT_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 
 
 @dataclass(frozen=True)
@@ -128,10 +129,18 @@ class SpendGuardedProvider:
         provider: ModelProvider,
         spend_gate: ProviderSpendGate | None = None,
         data_sharing_gate: ProviderDataSharingGate | None = None,
+        *,
+        default_project_id: str | None = None,
     ) -> None:
+        if default_project_id is not None and (
+            not isinstance(default_project_id, str)
+            or not _PROJECT_ID.fullmatch(default_project_id)
+        ):
+            raise ValueError("default_project_id must be None or a safe lowercase project identifier")
         self._provider = provider
         self._spend_gate = spend_gate or DenyAllProviderSpendGate()
         self._data_sharing_gate = data_sharing_gate or DenyAllProviderDataSharingGate()
+        self._default_project_id = default_project_id
 
     def _cancel_unsent(self, reservation: SpendReservation, reason_code: str) -> None:
         cancel = getattr(self._spend_gate, "cancel_unsent", None)
@@ -174,11 +183,20 @@ class SpendGuardedProvider:
         # Snapshot even validated dataclass subclasses. A subclass can override
         # attribute access, so repeatedly reading its fields could make the privacy
         # scan, spend reservation, consent hash, and outbound request disagree.
+        if (
+            self._default_project_id is not None
+            and request.project_id not in {None, self._default_project_id}
+        ):
+            raise ProviderError(
+                self._provider.provider_name,
+                "project_identity_mismatch",
+            )
         request = GenerationRequest(
             system_prompt=request.system_prompt,
             user_prompt=request.user_prompt,
             max_output_tokens=request.max_output_tokens,
             model=request.model,
+            project_id=request.project_id or self._default_project_id,
         )
 
         provider_name = self._provider.provider_name
