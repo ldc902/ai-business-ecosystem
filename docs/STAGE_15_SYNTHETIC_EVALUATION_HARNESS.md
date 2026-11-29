@@ -135,7 +135,7 @@ python -m pytest tests/test_development_evaluation.py tests/test_development_eva
 ruff check src/ai_company/development/evaluation.py src/ai_company/development/evaluation_runner.py tests/test_development_evaluation.py tests/test_development_evaluation_runner.py
 ```
 
-The two test modules cover assertion scoring, phrase rules, strict JSON handling, hash-only results, independent latency accounting, exact identity grouping, repeated trials, aggregation statistics, malformed contracts, exact grant-preview generation, default-deny dispatch, spend reservation/settlement, pre-send grant denial, no-retry behavior, and hard dispatch caps.
+The two test modules (30 test functions total) cover assertion scoring, phrase rules, strict JSON handling, hash-only results, independent latency accounting, exact identity grouping, repeated trials, aggregation statistics, malformed contracts, exact grant-preview generation, default-deny dispatch, spend reservation/settlement, pre-send grant denial, no-retry behavior, and hard dispatch caps.
 
 **Validation status:** test definitions are committed, but this session has not executed the module. GitHub Actions runner allocation remains blocked by the account's exhausted included compute and $0 hard-stop budget. Do not treat an Actions run that fails before runner allocation as a source-code test result. No live provider call, price-card registration, spend reservation, grant, or paid usage was made by this evaluator increment.
 
@@ -143,7 +143,7 @@ The two test modules cover assertion scoring, phrase rules, strict JSON handling
 
 `GuardedEvaluationRunner` adds the next bounded execution boundary:
 
-- Constructor accepts only a mapping of `SpendGuardedProvider` instances. It rejects raw model adapters and requires one explicit adapter-version label per provider route.
+- Constructor accepts only a mapping of `SpendGuardedProvider` instances. It rejects raw model adapters and requires one explicit adapter-version label per provider route. `from_development_orchestrator()` borrows the exact guarded adapter instances already used by the development agent roles, deduplicating roles that share one provider and rejecting ambiguous duplicate provider instances.
 - `preview()` creates the exact `GenerationRequest`, provider/model identity, case and suite digests, task ID, idempotency key, and exact payload SHA-256/byte count. Preview makes no provider call and consumes no spend or data-sharing authorization.
 - An owner can review the exact request and create one matching data-sharing grant for each preview tuple (task ID, provider, model, payload digest, and byte ceiling), along with the required exact rate card and applicable spend limits. The runner never creates grants or spend limits.
 - `execute()` defaults to `dispatch_enabled=False`. It requires an explicit opt-in, dispatches sequentially, and invokes only `SpendGuardedProvider.generate()`. The shared wrapper performs privacy screening, atomic spend reservation, exact-payload authorization, dispatch-time pricing snapshot and usage settlement. The runner does not retry failed or ambiguous calls.
