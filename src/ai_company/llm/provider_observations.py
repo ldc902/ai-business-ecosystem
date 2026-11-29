@@ -419,6 +419,11 @@ class ProviderUsageAggregateObservation:
         return False
 
     @property
+    def independently_verified(self) -> bool:
+        """No current aggregate ingestion path performs independent source verification."""
+        return False
+
+    @property
     def request_level_evidence(self) -> bool:
         """Aggregate snapshots are not evidence about one request or reservation."""
         return False
