@@ -148,3 +148,12 @@ pytest -q tests/test_provider_spend_guard.py -k cancellation
 ```
 
 A cancellation after entering the provider adapter is ambiguous, not proof of a no-send outcome. The test must not release the reservation or return the grant use. A human reconciliation process may release a hold only with durable evidence that the provider did not process the request. This regression is a test definition until executed by an available runner; it does not establish a pass.
+
+
+## Known recovery boundary: response received, settlement not committed
+
+The current guard calls the provider, receives `GenerationResponse.usage`, and then writes the settlement. The reservation and settlement transaction are atomic, but there is no separate durable usage-receipt journal between the provider response and that transaction.
+
+Therefore, if the process terminates in that narrow interval—or the settlement write fails before commit—the conservative reservation remains outstanding, but the response usage may be lost with the process. The system does not retry the provider call, infer usage, or release the hold. Recovery requires checking the provider's authoritative usage/billing records and reconciling the outstanding reservation using verified evidence; do not release it merely because the caller saw an error.
+
+A separate durable, idempotent usage-receipt journal plus a controlled replay/reconciliation operation is a follow-on reliability change. It must preserve the current invariants: one provider dispatch per idempotency key, no release after ambiguous dispatch, exact provider/model identity, the frozen dispatch-time price snapshot, and atomic final settlement. This is a known limitation, not a completed capability.
