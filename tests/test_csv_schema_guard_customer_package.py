@@ -488,3 +488,66 @@ def test_source_bundle_excludes_case_variants_of_generated_directories(tmp_path)
         assert "keep.py" in names
         for relative in generated_paths:
             assert relative not in names
+
+@pytest.mark.parametrize("mutate_sample", [False, True])
+def test_packaged_smoke_test_checks_sample_and_baseline_immutability(
+    tmp_path,
+    monkeypatch,
+    capsys,
+    mutate_sample,
+):
+    from types import SimpleNamespace
+
+    smoke_path = PRODUCT / "customer-kit" / "scripts" / "smoke_test.py"
+    spec = importlib.util.spec_from_file_location("csv_schema_guard_customer_smoke", smoke_path)
+    assert spec is not None and spec.loader is not None
+    smoke_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(smoke_module)
+
+    samples = tmp_path / "samples"
+    samples.mkdir()
+    baseline_csv = samples / "sample_baseline.csv"
+    changed_csv = samples / "sample_changed.csv"
+    baseline_json = samples / "sample_baseline.schema.json"
+    baseline_csv.write_text("id\\n1\\n", encoding="utf-8")
+    changed_csv.write_text("id\\n2\\n", encoding="utf-8")
+    baseline_json.write_text('{"format":"csv-schema-guard/v1"}\\n', encoding="utf-8")
+    fake_cli = tmp_path / "fake-cli"
+    fake_cli.write_text("fixture", encoding="utf-8")
+
+    monkeypatch.setattr(smoke_module, "SAMPLES", samples)
+    monkeypatch.setattr(smoke_module, "CLI", fake_cli)
+    mutated = False
+
+    def fake_run(command, **kwargs):
+        nonlocal mutated
+        args = command[1:]
+        input_path = Path(args[1])
+        report_path = Path(args[args.index("--report") + 1])
+        if report_path.name == "clean.json":
+            report_path.write_text("clean report\\n", encoding="utf-8")
+            result = 0
+        elif report_path.name == "drift.json":
+            report_path.write_text("drift report\\n", encoding="utf-8")
+            result = 1
+        elif report_path.name == "invalid.json":
+            result = 2
+        else:
+            result = 2
+
+        if mutate_sample and not mutated:
+            changed_csv.write_text("id\\nTAMPERED\\n", encoding="utf-8")
+            mutated = True
+        return SimpleNamespace(returncode=result, stdout="", stderr="")
+
+    monkeypatch.setattr(smoke_module.subprocess, "run", fake_run)
+
+    if mutate_sample:
+        with pytest.raises(SystemExit, match="Smoke test modified sample inputs"):
+            smoke_module.main()
+    else:
+        assert smoke_module.main() == 0
+        assert "sample inputs/baseline are unchanged" in capsys.readouterr().out
+        assert baseline_csv.read_text(encoding="utf-8") == "id\\n1\\n"
+        assert changed_csv.read_text(encoding="utf-8") == "id\\n2\\n"
+        assert baseline_json.read_text(encoding="utf-8") == '{"format":"csv-schema-guard/v1"}\\n'
