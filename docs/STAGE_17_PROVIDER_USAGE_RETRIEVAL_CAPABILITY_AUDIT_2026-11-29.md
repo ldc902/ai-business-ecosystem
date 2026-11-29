@@ -417,3 +417,25 @@ Official endpoint references checked 2026-11-29:
 - OpenAI Completions Usage: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
 - OpenAI Costs: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
 - OpenAI Activity-data and Cost-data CSV exports: https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
+
+
+## 17D10 — Validate OpenAI API-source attribution labels (2026-11-29)
+
+**Status: parser/model allowlists and synthetic regressions committed on draft PR #101; not test-executed.**
+
+The current OpenAI Completions Usage and Costs schemas document `api_source` grouping values as `agents_api` and `unlabeled`. The documentation explicitly says `unlabeled` includes records without published source attribution, including historical and unknown origins; it must not be interpreted as proof of direct API use or as an attributed non-Agents category. The field can also be null when no source grouping is present.
+
+The shared observation model now exports an `OpenAIAPISource` enum and accepts only the two documented labels (plus `None`) for an `api_source` group dimension. The OpenAI page parser applies the same allowlist before constructing an observation, returning a sanitized reader-contract error for unknown values. Other group dimensions retain their existing validation. The raw documented label is preserved without recoding or inference.
+
+Regression coverage now includes:
+- Shared-model acceptance and exact preservation of `agents_api`, `unlabeled` and `None`;
+- shared-model rejection of `direct_api`, unknown strings and booleans;
+- parser rejection of an unsupported `direct_api` value.
+
+The focused inventories are 29 test functions in `tests/test_provider_observations.py` and 35 in `tests/test_openai_aggregate_reader.py`. These are source counts only; tests have not been executed because Actions jobs still fail before runner allocation.
+
+Official schema references checked 2026-11-29:
+- OpenAI Completions Usage: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
+- OpenAI Costs: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+
+No direct-API classification, cross-provider attribution inference, live provider request, credential use, data export, spend or settlement was added.
