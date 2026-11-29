@@ -15,6 +15,7 @@ from .data_sharing import (
     DataShareGrantExhausted,
     DataShareNotAuthorized,
     DataSharePermit,
+    DataSharingError,
     payload_fingerprint,
 )
 
@@ -30,7 +31,7 @@ _ALLOWED_PROVIDERS = {"openai", "deepseek", "groq"}
 _MAX_PAYLOAD_BYTES = 100000
 
 
-class ReviewShareError(PermissionError):
+class ReviewShareError(DataSharingError):
     """Base class for review-scoped business-council sharing failures."""
 
 
