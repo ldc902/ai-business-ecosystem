@@ -907,8 +907,8 @@ def openai_aggregate_read_payload(**overrides):
         "metric": "completions_usage",
         "scope": "project",
         "scope_reference": "proj_example_001",
-        "window_start": "2026-11-29T00:00:00+00:00",
-        "window_end": "2026-11-29T00:02:00+00:00",
+        "window_start": "2026-11-27T00:00:00+00:00",
+        "window_end": "2026-11-27T00:02:00+00:00",
         "bucket_width": "1m",
         "group_by": ["project_id", "api_key_id", "model"],
         "project_ids": ["proj_example_001"],
@@ -924,7 +924,7 @@ def openai_aggregate_read_payload(**overrides):
 
 
 def fake_openai_usage_page(*, has_more=False, next_page=None):
-    start = int(datetime(2026, 11, 29, 0, 0, tzinfo=timezone.utc).timestamp())
+    start = int(datetime(2026, 11, 27, 0, 0, tzinfo=timezone.utc).timestamp())
     result = {
         "object": "organization.usage.completions.result",
         "input_tokens": 123,
@@ -1123,3 +1123,87 @@ def test_owner_openai_aggregate_retrieval_rejects_reservation_linkage_fields(mon
 
     assert response.status_code == 422
     assert transport.calls == []
+
+
+def test_owner_openai_cost_aggregate_retrieval_persists_daily_cost_only(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    start = datetime(2026, 11, 27, 0, 0, tzinfo=timezone.utc)
+    epoch = int(start.timestamp())
+    page = {
+        "object": "page",
+        "data": [{
+            "object": "bucket",
+            "start_time": epoch,
+            "end_time": epoch + 86400,
+            "results": [{
+                "object": "organization.costs.result",
+                "amount": {"value": "0.012345", "currency": "usd"},
+                "line_item": "model, input_tokens",
+                "project_id": "proj_example_001",
+            }],
+        }],
+        "has_more": False,
+        "next_page": None,
+    }
+    transport = FakeOpenAIAggregateTransport([FakeOpenAIAggregateResponse(200, page)])
+    enable_fake_openai_aggregate_reads(monkeypatch, transport)
+    payload = openai_aggregate_read_payload(
+        query_reference="openai-owner-cost-query-001",
+        metric="costs",
+        window_start="2026-11-27T00:00:00+00:00",
+        window_end="2026-11-28T00:00:00+00:00",
+        bucket_width="1d",
+        group_by=["project_id", "line_item"],
+    )
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/openai-aggregate-observations/retrieve",
+            json=payload,
+            headers=headers(),
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["metric"] == "costs"
+    assert body["retrieval_complete"] is True
+    assert body["observation_count"] == 1
+    observation = body["observations"][0]["observation"]["observation"]
+    assert observation["cost_microunits"] == 12345
+    assert observation["currency"] == "USD"
+    assert observation["input_tokens"] is None
+    assert observation["group_dimensions"] == [
+        ["project_id", "proj_example_001"],
+        ["line_item", "model, input_tokens"],
+    ]
+    assert transport.calls[0]["url"] == "https://api.openai.com/v1/organization/costs"
+    assert transport.calls[0]["params"]["bucket_width"] == "1d"
+
+
+def test_owner_openai_aggregate_empty_result_creates_no_zero_observation(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    transport = FakeOpenAIAggregateTransport([
+        FakeOpenAIAggregateResponse(
+            200,
+            {"object": "page", "data": [], "has_more": False, "next_page": None},
+        )
+    ])
+    enable_fake_openai_aggregate_reads(monkeypatch, transport)
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/openai-aggregate-observations/retrieve",
+            json=openai_aggregate_read_payload(),
+            headers=headers(),
+        )
+        listed = client.get(
+            "/v1/owner/provider-spend/aggregate-observations?provider=openai",
+            headers=headers(),
+        )
+
+    assert response.status_code == 200
+    assert response.json()["provider_call_made"] is True
+    assert response.json()["observation_count"] == 0
+    assert response.json()["observations"] == []
+    assert listed.status_code == 200
+    assert listed.json()["count"] == 0

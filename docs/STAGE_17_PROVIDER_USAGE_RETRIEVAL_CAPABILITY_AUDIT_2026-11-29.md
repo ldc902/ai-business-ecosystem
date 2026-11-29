@@ -135,3 +135,22 @@ Eight synthetic transport tests were added. They cover default-off behavior, req
 
 
 **Scope/credential limitation:** `scope_reference` is a caller-supplied, non-secret label. For an organization-level query, the actual organization is determined by the organization to which the supplied Admin credential belongs; this code does not independently attest that binding. Project/API-key queries apply an exact single-ID filter. Verify the intended organization and credential permissions in the provider's own administrative controls before separately authorizing a real read.
+
+
+## 17C3A — explicit Admin credential configuration and bounded HTTPS transport
+
+- Added \`OPENAI_AGGREGATE_READS_ENABLED\` with a default of \`false\`, and a separate \`OPENAI_ADMIN_API_KEY\` setting. The admin credential is excluded from Settings repr. Enabling the feature requires a strong separate Admin key plus the configured owner control-plane key and approver identity. The normal inference key is not used as an Admin-key fallback.
+- Added a standard-library \`HTTPSConnection\` transport with default certificate verification, a hard-coded \`api.openai.com\` host, two exact aggregate paths, GET-only requests, redirect refusal, request-parameter allowlisting, bounded timeout, a 5 MiB response cap, no retries, and connection cleanup.
+- Five synthetic transport tests and five configuration regressions cover default-off behavior, secret redaction, opt-in requirements, TLS host/path enforcement, redirects, query parameter validation, and response-size bounds. None has been executed by a runner yet.
+
+## 17C3B — owner-confirmed aggregate retrieval and persistence
+
+Added owner-only \`POST /v1/owner/provider-spend/openai-aggregate-observations/retrieve\`.
+
+- Each call requires the separate owner-admin bearer credential, server-side \`OPENAI_AGGREGATE_READS_ENABLED=true\`, a separate \`OPENAI_ADMIN_API_KEY\`, and request-body \`confirm_provider_read=true\`. The endpoint does not use the normal inference API key.
+- The request declares an explicit query reference, Usage or Costs metric, UTC window, organization/project/API-key scope, grouping, and exact provider filters. Project and API-key scopes must match their corresponding single-ID filters.
+- The reader is created for the request and receives the already-constructed inert transport. Successful pages are normalized and saved only in the separate aggregate-observation journal. No reservation/receipt table or settlement/release operation is called.
+- Partial page sets are persisted with \`retrieval_complete=false\`; empty results return zero observations and do not create a fabricated zero-usage record.
+- Responses explicitly report \`provider_call_made\`, \`settlement_eligible=false\`, and \`request_level_evidence=false\`. The caller-provided organization label is not independently verified; the Admin key's organization binding and key permissions remain owner-side checks.
+
+Seven initial API test definitions and two additional Costs/empty-result regression definitions were added to \`tests/test_provider_spend_admin_api.py\`; none has been executed. Fake transports are used exclusively by tests. No actual OpenAI Admin key was configured and no provider request was made.

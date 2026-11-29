@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import http.client
-import json
-import re
-import ssl
+import jsonimport ssl
 from typing import Mapping
 from urllib.parse import urlencode, urlsplit
 
