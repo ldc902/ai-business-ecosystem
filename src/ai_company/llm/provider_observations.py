@@ -328,13 +328,6 @@ class ProviderUsageAggregateObservation:
                 raise ValueError(
                     "source_endpoint is not a recognized OpenAI aggregate API endpoint."
                 )
-            unsupported_groups = set(self.group_by) - _OPENAI_GROUPS_BY_ENDPOINT[
-                self.source_endpoint
-            ]
-            if unsupported_groups:
-                raise ValueError(
-                    "group_by contains dimensions unsupported by the declared OpenAI aggregate endpoint."
-                )
             if endpoint_metric == "usage" and not usage_metrics_present:
                 raise ValueError(
                     "The OpenAI Completions Usage endpoint requires usage metrics only."
@@ -342,6 +335,13 @@ class ProviderUsageAggregateObservation:
             if endpoint_metric == "cost" and not cost_metric_present:
                 raise ValueError(
                     "The OpenAI Costs endpoint requires cost metrics only."
+                )
+            unsupported_groups = set(self.group_by) - _OPENAI_GROUPS_BY_ENDPOINT[
+                self.source_endpoint
+            ]
+            if unsupported_groups:
+                raise ValueError(
+                    "group_by contains dimensions unsupported by the declared OpenAI aggregate endpoint."
                 )
         if self.cached_input_tokens is not None and self.input_tokens is None:
             raise ValueError("cached_input_tokens requires input_tokens.")
