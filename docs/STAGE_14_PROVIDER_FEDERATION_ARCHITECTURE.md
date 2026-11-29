@@ -132,7 +132,7 @@ Connect the agent council to approved product, CRM, fulfilment, support, and fin
 - [x] Demo mode is default and no-network.
 - [x] Structured schemas, bounded task queue, privacy pattern screening, evidence provenance, and audit events exist.
 - [ ] No live provider credentials or provider-side spend limits are configured.
-- [x] Provider-specific reviewed token-rate cards, atomic reservations, per-call/global/provider/model/task budgets, and multi-call review aggregation are wired into the direct and queued-worker business-council gateway on draft PR #101.
+- [x] Provider-specific reviewed token-rate cards, atomic reservations, per-call/global/provider/model/project/task budgets (single server-bound project ID), and multi-call review aggregation are wired into the direct and queued-worker business-council gateway on draft PR #101.
 - [x] Exact role/provider/model review-sharing grants, one use per role, payload byte ceilings, expiry, revocation, and prompt-hash audit are wired before council dispatch.
 - [x] OpenAI, DeepSeek, and Groq text usage normalization is connected to the gateway; missing/inconsistent usage and positive unpriced token dimensions fail closed.
 - [ ] The complete repository test suite and SQLite migration tests must execute successfully; GitHub Actions has not allocated a runner, and no local suite result is yet available.
