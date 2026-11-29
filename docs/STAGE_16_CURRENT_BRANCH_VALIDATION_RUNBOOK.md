@@ -284,3 +284,10 @@ Official references:
 - [Chat Completions create](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) and [Responses create](https://developers.openai.com/api/reference/resources/responses/methods/create) — request tier and actual response-tier semantics.
 
 This section is an implementation/pricing-scope boundary, not proof that any particular owner Project uses a specific model, data-residency setting, or invoice rate. The actual provider account, model entitlement, context threshold and billing configuration remain owner-verification items.
+
+
+## Development-agent API entrypoint audit
+
+The current FastAPI source exposes `POST /v1/owner/development/preview` as the development-agent HTTP entrypoint. The route constructs the orchestrator and calls only `preview()`; it returns the exact prompt/hash and marks `provider_call_made=false` and `paid_usage_authorized=false`. The current request model rejects extra fields such as `execute=true`. The corresponding `tests/test_development_preview_api.py` verifies owner-admin authentication, no spend reservation, no data-sharing grant consumption, and no provider call. No HTTP endpoint that invokes `DevelopmentOrchestrator.run()` was found in the current API source.
+
+The library's `DevelopmentOrchestrator` accepts only `SpendGuardedProvider` instances for its role map, and `GuardedEvaluationRunner` also dispatches only through those wrappers. These are source-level capability boundaries, not a secure sandbox for arbitrary Python code that imports the package. Adding any future execution endpoint requires a separate API route audit, owner approval policy, guarded provider construction, exact-payload grant, budget and idempotency tests, plus an isolated executor if filesystem/shell/test actions are ever introduced.
