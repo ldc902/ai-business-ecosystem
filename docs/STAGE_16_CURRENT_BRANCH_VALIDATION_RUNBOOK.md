@@ -420,3 +420,22 @@ pytest -q tests/test_provider_spend_guard.py -k 'already_claimed_dispatch or dis
 ```
 
 These regression definitions are committed but have not been executed by a local or hosted pytest runner. A committed dispatch claim is deliberately conservative; it is not evidence of provider acceptance, provider billing or successful network transmission.
+
+## Durable usage receipts require an authorized dispatch claim
+
+A receipt is now accepted only when its reservation has a non-null `dispatch_claimed_at`. The check is enforced in both `_record_usage_receipt()` and `_settle_recorded_usage()`: the first prevents persisting usage for a request that never won the pre-send claim; the second revalidates the claim at the final accounting boundary instead of trusting that every caller used the receipt writer correctly.
+
+This closes a direct-executor bypass where code could call `ProviderSpendExecutor.settle()` or the private receipt writer on an unclaimed reservation. The provider guard remains the normal path, but the ledger now enforces the invariant independently. Legacy active reservations receive conservative dispatch claims during migration, so existing receipts can still be reconciled without provider replay.
+
+New regression:
+- `test_usage_receipt_and_settlement_require_a_dispatch_claim` verifies an unclaimed reservation cannot create a receipt or settle and remains held with no claim.
+- Receipt/settlement unit tests now explicitly establish a dispatch claim before simulating provider usage.
+- The restart recovery test is named `test_usage_receipt_survives_worker_restart_and_owner_reconciles_without_provider_replay`; it represents owner reconciliation of an already-claimed request, not a request that never dispatched.
+
+Run with:
+
+```bash
+pytest -q tests/test_provider_spend_ledger.py -k 'usage_receipt_and_settlement_require_a_dispatch_claim or usage_receipt_is_idempotent or receipt_survives_worker_restart'
+```
+
+The new regression definition is committed but has not been executed by pytest. A durable receipt proves the application recorded normalized usage after dispatch authorization; it does not close the unavoidable interval between the remote provider response and local receipt commit.
