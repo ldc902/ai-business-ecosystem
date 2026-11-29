@@ -47,7 +47,7 @@ Each stage should be delivered as a small, reviewable change. Do not start a lat
 ### Stage 1 — Restore trustworthy test and release evidence
 **Priority: immediate.**
 
-- Establish a reproducible local test command and environment from the repository's runbook.
+- Use the current-branch grouped procedure in [Stage 16 — current-branch offline validation](STAGE_16_CURRENT_BRANCH_VALIDATION_RUNBOOK.md), plus the Stage 12G local runbook for environment setup.
 - Resolve why GitHub Actions jobs terminate before runner allocation. Inspect available no-cost validation options; do not bypass billing controls or change payment/budget settings.
 - Run focused tests first, then the full suite when a runner is legitimately available.
 - Record commit SHA, Python versions, exact command, exit code, test count, and logs. If nothing executed, record "not run".
@@ -60,7 +60,8 @@ Each stage should be delivered as a small, reviewable change. Do not start a lat
 
 - Verify that the business council, development agents, evaluation runner, and future product agents all pass through the same guarded provider path.
 - Test per-provider, per-model, per-project, per-task, and global spend caps; reserve-before-send; rate-card version snapshots; cache pricing where relevant; settlement; ambiguous timeout handling; and manual reconciliation.
-- Verify provider endpoint and returned-model identity, data-sharing grants tied to the exact payload/provider/model/task, expiry, one-use semantics, and prompt-size bounds.
+- Verify provider endpoint and returned-model identity, data-sharing grants tied to the exact payload/provider/model/task/role, expiry, one-use semantics, and prompt-size bounds.
+- Preserve and test the two existing purpose-specific consent contracts rather than pretending they are one interchangeable grant: the business council uses a short-lived review grant scoped to public business information with approved role/provider/model routes, byte/use ceilings, and per-send payload hashing; development agents use a pre-authorized exact-prompt fingerprint bound to task/provider/model. Both are fail-closed, but their approval semantics differ. Stage 2 must either preserve both behind one typed policy interface or explicitly migrate them with compatibility and revocation tests; it must never broaden either grant to make integration easier.
 - Add a global disable switch and a safe operator view of reservations, calls, usage, and unresolved states.
 - Keep Meta/Llama attribution honest: distinguish the model family from the company actually hosting and serving inference. Add a direct Meta route only after official endpoint, terms, identity, pricing, and tests are verified.
 
