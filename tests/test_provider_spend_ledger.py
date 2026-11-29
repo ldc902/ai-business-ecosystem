@@ -477,7 +477,9 @@ def test_openai_static_dispatch_keeps_the_reservation_time_price_snapshot(tmp_pa
     held = reserve(executor, key="static-rate-snapshot:active")
     before = admin.get_reservation(held.reservation_id)
 
-    assert executor.mark_dispatched(held, now=NOW) is True
+    # Static rates were already frozen at reserve-time. mark_dispatched still
+    # validates card revocation/expiry and snapshot integrity, but does not rewrite them.
+    assert executor.mark_dispatched(held, now=NOW) is False
 
     after = admin.get_reservation(held.reservation_id)
     assert after["pricing_period"] == "static"
