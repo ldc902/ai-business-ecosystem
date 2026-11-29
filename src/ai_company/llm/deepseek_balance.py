@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from contextlib import closing
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from enum import Enum
 import hashlib
 import json
@@ -65,7 +65,12 @@ def _amount(value: object, name: str) -> Decimal:
 def _decimal_text(value: Decimal) -> str:
     if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
         raise DeepSeekBalanceError("balance amounts must be finite non-negative Decimal values.")
-    return format(value, "f")
+    rendered = format(value, "f")
+    if len(rendered) > 64 or not _AMOUNT_TEXT.fullmatch(rendered):
+        raise DeepSeekBalanceError(
+            "balance Decimal values must fit the supported non-negative precision bounds."
+        )
+    return rendered
 
 
 @dataclass(frozen=True)
@@ -81,16 +86,19 @@ class DeepSeekBalanceInfo:
         if not isinstance(self.currency, DeepSeekBalanceCurrency):
             raise DeepSeekBalanceError("currency must be CNY or USD.")
         for name in ("total_balance", "granted_balance", "topped_up_balance"):
-            value = getattr(self, name)
-            if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
+            try:
+                _decimal_text(getattr(self, name))
+            except DeepSeekBalanceError:
                 raise DeepSeekBalanceError(
-                    f"{name} must be a finite, non-negative Decimal value."
-                )
+                    f"{name} must be a finite non-negative Decimal value within supported precision."
+                ) from None
 
     @property
     def components_match_total(self) -> bool:
         """A consistency indicator only; it does not infer spend or account activity."""
-        return self.total_balance == self.granted_balance + self.topped_up_balance
+        with localcontext() as context:
+            context.prec = 64
+            return self.total_balance == self.granted_balance + self.topped_up_balance
 
     def canonical_payload(self) -> dict[str, str | bool]:
         return {
