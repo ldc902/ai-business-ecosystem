@@ -9,6 +9,7 @@ A local command-line tool for monitoring structural changes in recurring CSV exp
 - Windows PowerShell and POSIX installation scripts.
 - Cross-platform smoke tests for no-drift, drift, and invalid-input outcomes.
 - Scope, privacy, and limitations notes.
+- Buyer intake and a reusable delivery handoff template; the buyer keeps the real CSV, baseline and reports locally.
 
 ## Requirements
 
