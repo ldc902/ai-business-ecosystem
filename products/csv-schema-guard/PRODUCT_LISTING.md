@@ -13,10 +13,10 @@
 **Includes:**
 - CSV Schema Guard CLI 0.1.0 (Python 3.11+, standard library only).
 - One baseline created from a buyer-approved known-good export.
-- One local daily or weekly check configured through the buyer's cron scheduler, or a Windows Task Scheduler setup where the installed CLI is resolvable in the task's non-interactive environment.
+- One local daily or weekly check: cron setup guidance and runner on macOS/Linux; documented manual CLI invocation on Windows. Windows Task Scheduler automation is not included in this release.
 - A private JSON report directory and a synthetic drift test.
 - One short handoff guide and one clarification/revision round.
-- POSIX shell runner; Windows PowerShell runner with explicit virtual-environment CLI path is under a separate draft fix and is not yet Windows-validated.
+- POSIX shell runner for macOS/Linux; Windows PowerShell installer and manual CLI use. The Windows Task Scheduler wrapper remains a separate unvalidated change and is excluded from the offer.
 
 **First-pilot price hypothesis:** US$39 fixed price for one CSV, one local machine, one scheduled check, and one handoff. This is unvalidated; not a market-established price or revenue prediction.
 
@@ -37,7 +37,7 @@ Added/removed columns, reordered columns, likely type changes, increased missing
 
 ## Acceptance
 
-The baseline is approved by the buyer; the agreed scheduler invocation creates a new non-overwriting report; the synthetic drift fixture returns exit code 1; an unchanged fixture returns 0; invalid input/configuration returns 2; the original source remains unchanged. Windows Task Scheduler setup will only be included after the explicit-CLI-path runner has passed on Windows; otherwise the Windows pilot is limited to an owner-approved manual invocation or an already configured PATH.
+The buyer approves the baseline; the agreed local invocation creates a new non-overwriting report; the synthetic drift fixture returns exit code 1; an unchanged fixture returns 0; invalid input/configuration returns 2; and the original source remains unchanged. On macOS/Linux, the included POSIX runner may be scheduled through cron. On Windows, the current offer includes direct/manual CLI invocation only; Windows Task Scheduler automation is excluded until the explicit-path runner passes Windows verification.
 
 ## Buyer prerequisites
 
