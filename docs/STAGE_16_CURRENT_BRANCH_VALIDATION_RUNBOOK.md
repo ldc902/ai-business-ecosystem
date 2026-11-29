@@ -554,7 +554,7 @@ These regression definitions are committed source, not a test pass. The reposito
 
 
 
-## 10. Validate the provider-observation additions (Stages 17B–17D4)
+## 10. Validate the provider-observation additions (Stages 17B–17D5)
 
 The following group is completely offline. It must use only synthetic fixtures and temporary SQLite paths:
 
@@ -566,7 +566,7 @@ pytest -q \\
 \`\`\`
 
 The group covers:
-- append-only aggregate usage observations, distinct API/console-export capabilities, and separation from request-level settlement;
+- append-only aggregate usage observations, distinct API/console-export capabilities, exact sub-second journal ordering, and separation from request-level settlement;
 - Groq's fixed metric-name allowlist, bounded project-scoped query construction, Prometheus matrix parsing, Decimal rate preservation and non-settlement classification;
 - DeepSeek's current-balance schema, separate CNY/USD Decimal values, immutable content identity, account-balance journal integrity and no-usage/no-settlement flags.
 
