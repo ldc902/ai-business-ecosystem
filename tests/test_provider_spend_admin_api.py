@@ -143,6 +143,38 @@ def test_owner_rate_card_api_accepts_deepseek_peak_and_off_peak_prices(monkeypat
     assert row["cache_write_micro_usd_per_million"] == 0
 
 
+def test_owner_rate_card_api_accepts_groq_with_non_billable_cache_write_zeroes(monkeypatch, tmp_path):
+    ledger = setup_owner(monkeypatch, tmp_path)
+    payload = rate_payload(
+        provider="groq",
+        model="groq-test-model",
+        cache_write_micro_usd_per_million=0,
+        cache_write_30m_micro_usd_per_million=0,
+        cache_write_12h_micro_usd_per_million=0,
+        pricing_source_url="https://groq.com/pricing/",
+        pricing_review_reference="groq-pricing-review-2026-001",
+    )
+
+    with TestClient(api.app) as client:
+        created = client.post(
+            "/v1/owner/provider-spend/rate-cards",
+            json=payload,
+            headers=headers(),
+        )
+
+    assert created.status_code == 201
+    body = created.json()
+    assert body["provider"] == "groq"
+    assert body["cache_write_micro_usd_per_million"] == 0
+    assert body["off_peak_input_micro_usd_per_million"] is None
+    with ledger._connect() as connection:
+        row = connection.execute(
+            "SELECT provider, cache_write_micro_usd_per_million FROM provider_rate_cards"
+        ).fetchone()
+    assert row["provider"] == "groq"
+    assert row["cache_write_micro_usd_per_million"] == 0
+
+
 def test_owner_rate_card_api_rejects_deepseek_without_off_peak_prices(monkeypatch, tmp_path):
     setup_owner(monkeypatch, tmp_path)
     payload = deepseek_rate_payload()
