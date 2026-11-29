@@ -325,7 +325,7 @@ When this boundary fails inside `SpendGuardedProvider`, the adapter has not been
 Focused regression commands:
 
 ```bash
-pytest -q tests/test_provider_spend_ledger.py -k 'rate_card_prices_and_provenance_are_immutable or static_provider_rate_card_must_still_be_valid or static_dispatch_rejects_rate_card_price_mutation or openai_static_dispatch_keeps'
+pytest -q tests/test_provider_spend_ledger.py -k 'rate_card_prices_and_provenance_are_immutable or static_provider_rate_card_must_still_be_valid or static_dispatch_rejects_rate_card_price_mutation or openai_static_dispatch_claims_once'
 pytest -q tests/test_provider_spend_ledger.py -k 'revoked_deepseek_rate_card or expired_deepseek_rate_card or deepseek_dispatch'
 ```
 
