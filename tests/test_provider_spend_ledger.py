@@ -769,7 +769,9 @@ def test_usage_receipt_reconciliation_fails_closed_when_receipt_is_absent(tmp_pa
 
     with pytest.raises(SpendReservationStateError, match="No durable usage receipt"):
         admin.reconcile_usage_receipt(
-            held.reservation_id, reconciled_by="owner-recovery-test"
+            held.reservation_id,
+            reconciled_by="owner-recovery-test",
+            reconciliation_reference="incident-missing-receipt-2026-001",
         )
     assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
     assert admin.usage_summary()["outstanding_micro_usd"] == held.max_cost_micro_usd
