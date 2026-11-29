@@ -203,3 +203,16 @@ A second packaging review of #108 found that the recursive source ZIP builder ex
 Current #108 head: `cc1555e0bf9a4602f2000c0574e5421b64e1b40d`.
 
 **Verification status:** source/read-back checks only; no archive test or CI pass is claimed. New CI run [46297660501](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297660501) and distribution run [46297660563](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297660563) again failed before runner allocation due the same account-level issue #102. No tests or build steps ran. Keep #108 draft and unmerged until Python 3.11/3.12 CI, packaged offline install/smoke tests and Windows installer validation run on actual hosts.
+
+
+## 13. Product work log — CSV Schema Guard source archive hardening (30 November 2026)
+
+A follow-up review of PR #108 found the recursive source ZIP builder filtered `.env` path components case-sensitively, unlike its case-insensitive credential-name and private-key-suffix filters. Updated the filter to normalize path components, and added test coverage for root uppercase `.ENV`, nested uppercase `.ENV.production`, and symlinked files. The product README now discloses case-insensitive environment-file exclusions and skipped symbolic links.
+
+Current PR #108 head: `4ef0b896290351b2560866d9b51a65dd1b58df96`.
+
+**Targeted local validation:** a standalone local archive check using the current-head source-builder logic read back from GitHub passed checks for deterministic ZIP output, ZIP integrity, nested source inclusion, SHA-256 manifest contents, lower/uppercase root and nested `.env` exclusions, credential/private-key exclusions, symlink exclusion, and rejection of an output archive inside the product source tree.
+
+**Verification limitation:** this was an isolated archive-builder check, not the repository pytest suite, package build/install, Python 3.11/3.12 validation, or Windows installer execution. Current-head CI run [46298568051](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46298568051) and distribution run [46298568012](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46298568012) completed with zero executed steps; the Windows job was skipped because the distribution dependency did not run. Issue #102 remains the account-level runner-allocation blocker. Keep #108 draft and unmerged until the remaining release gates run on supported hosts.
+
+No billing setting, payment method, spend limit, public listing, buyer communication, purchase, or deployment was changed.
