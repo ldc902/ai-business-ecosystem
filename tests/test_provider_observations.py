@@ -897,6 +897,40 @@ def test_aggregate_observation_requires_a_documented_aggregate_usage_api():
         )
 
 
+def test_source_query_fingerprint_is_validated_and_part_of_canonical_content():
+    value = observation(source_query_sha256="a" * 64)
+    assert value.canonical_payload()["source_query_sha256"] == "a" * 64
+
+    for invalid in ("A" * 64, "a" * 63, "g" * 64, 123):
+        with pytest.raises(ValueError, match="lowercase SHA-256 hex digest"):
+            observation(source_query_sha256=invalid)
+
+
+def test_aggregate_journal_round_trips_source_query_fingerprint(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    journal = ProviderUsageObservationJournal(str(tmp_path / "query-fingerprint.sqlite3"))
+    item = observation(
+        observation_id="openai-query-fingerprint-001",
+        source_query_sha256="b" * 64,
+    )
+    saved = journal.record(item, recorded_by="configured-owner", now=NOW + timedelta(seconds=5))
+    loaded = journal.get(item.observation_id)
+
+    assert saved["integrity_status"] == "valid"
+    assert loaded is not None
+    assert loaded["integrity_status"] == "valid"
+    assert loaded["observation"]["source_query_sha256"] == "b" * 64
+
+    changed = observation(
+        observation_id=item.observation_id,
+        source_query_sha256="c" * 64,
+    )
+    from ai_company.llm.provider_observations import ProviderUsageObservationConflict
+    with pytest.raises(ProviderUsageObservationConflict, match="different"):
+        journal.record(changed, recorded_by="configured-owner", now=NOW + timedelta(seconds=6))
+
+
 def test_group_dimensions_are_validated_and_canonicalized():
     value = observation(
         group_dimensions=(
@@ -927,6 +961,7 @@ def test_aggregate_journal_reads_legacy_payload_without_group_dimensions(tmp_pat
     item = observation()
     legacy_payload = item.canonical_payload()
     legacy_payload.pop("group_dimensions")
+    legacy_payload.pop("source_query_sha256")
     payload_json = json.dumps(
         legacy_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
     )
@@ -960,6 +995,67 @@ def test_aggregate_journal_reads_legacy_payload_without_group_dimensions(tmp_pat
     assert loaded is not None
     assert loaded["integrity_status"] == "valid"
     assert loaded["observation"]["group_dimensions"] == []
+    assert loaded["observation"]["source_query_sha256"] is None
+
+
+
+
+
+def test_aggregate_journal_reads_intermediate_payload_without_query_fingerprint(tmp_path):
+    import hashlib
+    import json
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    path = str(tmp_path / "intermediate-aggregate.sqlite3")
+    journal = ProviderUsageObservationJournal(path)
+    item = observation(
+        observation_id="openai-intermediate-aggregate-001",
+        group_dimensions=(
+            ("project_id", "proj_example_001"),
+            ("api_key_id", None),
+            ("model", "gpt-test-model"),
+        ),
+    )
+    legacy_payload = item.canonical_payload()
+    legacy_payload.pop("source_query_sha256")
+    payload_json = json.dumps(
+        legacy_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
+    content_sha256 = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
+    actor = "configured-owner"
+    recorded_at = (NOW + timedelta(seconds=5)).isoformat().replace("+00:00", "Z")
+    envelope = json.dumps(
+        {"observation": legacy_payload, "recorded_by": actor, "recorded_at": recorded_at},
+        sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+    )
+    record_sha256 = hashlib.sha256(envelope.encode("utf-8")).hexdigest()
+
+    with journal._connect() as connection:
+        connection.execute(
+            """INSERT INTO provider_usage_aggregate_observations(
+                observation_id,provider,scope,scope_reference,granularity,window_start,
+                window_end,retrieval_complete,payload_json,content_sha256,recorded_by,
+                recorded_at,record_sha256
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                item.observation_id, item.provider, item.scope.value, item.scope_reference,
+                item.granularity.value,
+                item.window_start.isoformat().replace("+00:00", "Z"),
+                item.window_end.isoformat().replace("+00:00", "Z"),
+                int(item.retrieval_complete), payload_json, content_sha256, actor,
+                recorded_at, record_sha256,
+            ),
+        )
+
+    loaded = journal.get(item.observation_id)
+    assert loaded is not None
+    assert loaded["integrity_status"] == "valid"
+    assert loaded["observation"]["group_dimensions"] == [
+        ["project_id", "proj_example_001"],
+        ["api_key_id", None],
+        ["model", "gpt-test-model"],
+    ]
+    assert loaded["observation"]["source_query_sha256"] is None
 
 
 def test_aggregate_journal_round_trips_group_dimension_values(tmp_path):
