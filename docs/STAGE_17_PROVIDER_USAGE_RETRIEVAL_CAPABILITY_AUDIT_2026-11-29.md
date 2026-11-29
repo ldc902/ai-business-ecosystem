@@ -538,3 +538,12 @@ Tests remain unexecuted because GitHub Actions jobs still fail before runner all
 - Collection construction rejects duplicate IDs, mixed semantic cells, unknown/missing grouping values, oversized or mutable input collections, invalid target intervals, incomplete pair matrices, and any attempt to enable automatic resolution. No source-precedence policy is established.
 - Added eight synthetic regression functions. tests/test_provider_observations.py now contains 58 test functions total (source inventory only; tests are not reported as executed).
 - Tests remain unexecuted while GitHub Actions is unable to allocate a runner. No provider access, credentials, live export import, spending, record deletion, financial aggregation, settlement or deployment was used.
+
+
+## 17D17 — non-secret query provenance fingerprints (2026-11-30)
+
+The OpenAI aggregate reader attaches two hashes to every parsed bucket. `source_query_sha256` binds the query reference, endpoint, UTC range and exact non-secret request parameters, excluding cursor and credentials. `source_filter_sha256` binds scope, endpoint, bucket width, grouping and filters while excluding time range, page size and query reference. This second value lets multiple retrievals cover adjacent windows while preserving the same exact selection semantics.
+
+The filter fingerprint is now part of comparison/overlap identity. Differing fingerprints are different reporting cells; missing fingerprints produce an explicit unknown-provenance blocker. Aggregate collection and partition analysis require a known selection fingerprint. Existing database payloads without these optional fields remain readable but are not eligible for comparison/collection until their selection provenance is explicitly established.
+
+The hashes are local consistency identifiers only. A manually submitted fingerprint is caller-declared; neither hash is a provider signature, source-authentication proof, organization-identity attestation, independent-source proof or request-level billing receipt. Do not use either to settle/release a reservation, infer spend, or sum overlapping observations.
