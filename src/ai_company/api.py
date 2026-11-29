@@ -1773,6 +1773,11 @@ def retrieve_owner_openai_aggregate_observations(
             status_code=409,
             detail="Set confirm_provider_read=true to authorize this provider GET request.",
         )
+    if request.window_end.astimezone(timezone.utc) > datetime.now(timezone.utc):
+        raise HTTPException(
+            status_code=422,
+            detail="The requested aggregate window must end before the current time.",
+        )
 
     try:
         query = OpenAIAggregateQuery(

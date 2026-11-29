@@ -141,7 +141,7 @@ Eight synthetic transport tests were added. They cover default-off behavior, req
 
 - Added \`OPENAI_AGGREGATE_READS_ENABLED\` with a default of \`false\`, and a separate \`OPENAI_ADMIN_API_KEY\` setting. The admin credential is excluded from Settings repr. Enabling the feature requires a strong separate Admin key plus the configured owner control-plane key and approver identity. The normal inference key is not used as an Admin-key fallback.
 - Added a standard-library \`HTTPSConnection\` transport with default certificate verification, a hard-coded \`api.openai.com\` host, two exact aggregate paths, GET-only requests, redirect refusal, request-parameter allowlisting, bounded timeout, a 5 MiB response cap, no retries, and connection cleanup.
-- Five synthetic transport tests and five configuration regressions cover default-off behavior, secret redaction, opt-in requirements, TLS host/path enforcement, redirects, query parameter validation, and response-size bounds. None has been executed by a runner yet.
+- Six synthetic transport tests and five configuration regressions cover default-off behavior, secret redaction, opt-in requirements, TLS host/path enforcement, redirects, query parameter validation, and response-size bounds. None has been executed by a runner yet.
 
 ## 17C3B — owner-confirmed aggregate retrieval and persistence
 
@@ -153,7 +153,7 @@ Added owner-only \`POST /v1/owner/provider-spend/openai-aggregate-observations/r
 - Partial page sets are persisted with \`retrieval_complete=false\`; empty results return zero observations and do not create a fabricated zero-usage record.
 - Responses explicitly report \`provider_call_made\`, \`settlement_eligible=false\`, and \`request_level_evidence=false\`. The caller-provided organization label is not independently verified; the Admin key's organization binding and key permissions remain owner-side checks.
 
-Seven initial API test definitions and two additional Costs/empty-result regression definitions were added to \`tests/test_provider_spend_admin_api.py\`; none has been executed. Fake transports are used exclusively by tests. No actual OpenAI Admin key was configured and no provider request was made.
+Seven initial API test definitions and three additional Costs/empty-result/future-window regression definitions were added to \`tests/test_provider_spend_admin_api.py\`; none has been executed. Fake transports are used exclusively by tests. No actual OpenAI Admin key was configured and no provider request was made.
 
 
 ## 17C3C — preflight and immutable snapshot identity
