@@ -16,7 +16,7 @@ The existing reservation settlement/release endpoints remain request-level opera
 
 | Provider | Officially documented source | Granularity found | Safe interpretation |
 |---|---|---|---|
-| OpenAI | Organization Usage API `GET /v1/organization/usage/completions` and organization Costs API. Authentication example uses an Admin API key. | Usage API returns time buckets (1 minute, 1 hour, 1 day), token totals and model-request counts. Optional grouping/filtering includes project, user, API key, model, batch and service tier. | Aggregate reconciliation signal only. It cannot identify the usage counters belonging to one reservation or prove one specific request was billed/not billed. |
+| OpenAI | Organization Usage API `GET /v1/organization/usage/completions`, organization Costs API, and documented Usage Dashboard Activity/Cost CSV exports. API auth example uses an Admin API key. | API usage returns time buckets; dashboard exports provide Activity data and Cost data with UTC ranges and grouping dimensions. | Aggregate reconciliation signal only. It cannot identify the usage counters belonging to one reservation or prove one specific request was billed/not billed. |
 | Groq | Project dashboard pages for Usage, Metrics and Logs; Enterprise-only Prometheus-compatible metrics API at `https://api.groq.com/v1/metrics/prometheus`. | Project/model-labelled request, token and prompt-cache time series; the published metric names are `rate5m` rates, not raw cumulative bucket totals. | Enterprise aggregate telemetry only. Rates may support monitoring/trend analysis, but are not exact bucket consumption or per-request receipts. No documented monetary-cost metric was found in the reviewed page. |
 | DeepSeek | Inference responses return response ID and inline usage; `GET /user/balance` returns current available balance by currency. | Per-response usage when received; account-balance snapshot when queried. | The reviewed public docs do not establish a historical per-request usage endpoint. Balance is not spend, an invoice, or request-level evidence. |
 
@@ -300,22 +300,29 @@ Official source checked 2026-11-29:
 
 Next work should validate the whole branch through an available runner and independent review. Only after that should a separate owner-authorized read adapter or alerting integration be considered.
 
-## 17D4 — Aggregate-observation source-label capability bypass closure (2026-11-29)
+## 17D4 — Source-specific aggregate-observation capability enforcement (2026-11-29)
 
-**Status: source-level guard and synthetic regression definitions committed on draft PR #101; not test-executed.**
+**Status: source-specific registry, validation guard and synthetic regressions committed on draft PR #101; not test-executed.**
 
-A focused review found that `ProviderUsageAggregateObservation` applied provider aggregate-usage and aggregate-cost capability checks only when `source=OFFICIAL_API`. Because `OFFICIAL_CONSOLE_EXPORT` uses the same aggregate observation contract, changing the provenance label could bypass the provider capability registry. That could allow an unsupported Groq or DeepSeek aggregate token/request/cost claim to enter the aggregate journal under a console-export label.
+A focused review found that `ProviderUsageAggregateObservation` applied aggregate-usage and aggregate-cost capability checks only for `source=OFFICIAL_API`. The contract also accepts `OFFICIAL_CONSOLE_EXPORT`, so the source label could bypass the provider capability registry. A first correction made the checks source-label invariant; a further official-documentation review showed that API and console export are distinct provider surfaces and must not inherit capability from one another.
 
-The guard now applies the same provider capability requirements regardless of whether the source is labelled `OFFICIAL_API` or `OFFICIAL_CONSOLE_EXPORT`:
-- request/token aggregate fields require the provider's documented `AGGREGATE_USAGE_API` capability;
-- monetary aggregate fields require the provider's documented `AGGREGATE_COST_API` capability;
-- Groq's Prometheus `rate5m` telemetry and console request-log capability do not satisfy either aggregate accounting requirement;
-- DeepSeek's current account-balance endpoint does not satisfy either aggregate accounting requirement;
-- OpenAI remains accepted for the documented aggregate source capability set.
+The registry now has separate capabilities for:
+- `AGGREGATE_USAGE_API` and `AGGREGATE_COST_API`;
+- `AGGREGATE_USAGE_CONSOLE_EXPORT` and `AGGREGATE_COST_CONSOLE_EXPORT`.
 
-Regression coverage adds one parameterized test function (eight cases across both source labels, Groq/DeepSeek and usage/cost claims) plus a positive OpenAI console-export case. The checks are deliberately source-label invariant; the label remains provenance, not authority to elevate evidence capability.
+OpenAI is assigned the two API capabilities plus both console-export capabilities. The OpenAI Help Center documents separate Activity-data and Cost-data CSV exports from the API Usage Dashboard, including UTC date ranges and grouping options. Groq's documented Prometheus endpoint/curated console charts expose sampled `rate5m` metrics; this does not establish an aggregate usage/cost CSV export. DeepSeek's documented `/user/balance` endpoint establishes current account balances only. Groq and DeepSeek therefore receive no aggregate-console-export capabilities in the current registry. Unknown future export surfaces must be explicitly documented and added before import.
 
-No provider requests, account access, credentials, API calls, billing data, live data, test execution, or settlement changes were made. Tests remain authored but unexecuted because current Actions jobs still terminate before any runner steps. This fix does not make an aggregate observation settlement-eligible.
+The validator selects the capability corresponding to the exact source enum:
+- `OFFICIAL_API` requires the API usage/cost capability;
+- `OFFICIAL_CONSOLE_EXPORT` requires the separate console-export usage/cost capability.
 
-Next gate: execute the focused provider-observation tests on a functioning Python 3.11/3.12 runner and obtain independent review of the complete PR before considering any live read connector.
+Groq's Prometheus rates and console request-log surface do not become integer usage/cost buckets; DeepSeek balance snapshots remain outside aggregate usage/cost. Both evidence classes remain `settlement_eligible=false`.
+
+Regression coverage adds one parameterized test function (eight cases across both source labels, Groq/DeepSeek and usage/cost claims) plus a positive OpenAI console-export case. Capability-matrix assertions now cover the four source-specific capabilities. Tests are authored but unexecuted because current Actions jobs still terminate before any runner steps.
+
+Official OpenAI export reference checked 2026-11-29: https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
+Groq Prometheus reference: https://console.groq.com/docs/prometheus-metrics
+DeepSeek balance reference: https://api-docs.deepseek.com/api/get-user-balance/
+
+No provider requests, account access, credentials, live data, test execution, or settlement changes were made. Next gate: execute the focused provider-observation tests on a functioning Python 3.11/3.12 runner and obtain independent review of the complete PR before considering any live read connector.
 
