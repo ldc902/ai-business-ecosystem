@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from ai_company.llm.provider_observations import (
+    OpenAIAPISource,
     ProviderObservationCapability,
     ProviderObservationGranularity,
     ProviderObservationScope,
@@ -195,6 +196,32 @@ def test_console_export_observation_cannot_mix_activity_and_cost_metrics():
             source_endpoint="/dashboard/usage",
             cost_microunits=250,
             currency="USD",
+        )
+
+
+@pytest.mark.parametrize(
+    "api_source",
+    [
+        OpenAIAPISource.AGENTS_API.value,
+        OpenAIAPISource.UNLABELED.value,
+        None,
+    ],
+)
+def test_openai_api_source_grouping_preserves_documented_values(api_source):
+    item = observation(
+        group_by=("api_source",),
+        group_dimensions=(("api_source", api_source),),
+    )
+
+    assert dict(item.group_dimensions)["api_source"] == api_source
+
+
+@pytest.mark.parametrize("api_source", ["direct_api", "unknown", True])
+def test_openai_api_source_grouping_rejects_unrecognized_labels(api_source):
+    with pytest.raises(ValueError, match="unknown attribution is not inferred"):
+        observation(
+            group_by=("api_source",),
+            group_dimensions=(("api_source", api_source),),
         )
 
 
