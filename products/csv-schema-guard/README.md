@@ -44,7 +44,7 @@ Added or removed fields, reordering, likely type changes, increased missing-valu
 - Type inference is heuristic. Dates and numbers in unusual formats may be classified as text or mixed.
 - Drift is a review signal, not proof that an export is wrong.
 
-See `PRODUCT_LISTING.md` for draft positioning and limitations.
+See `PRODUCT_LISTING.md` for draft positioning and limitations. The separately packaged customer starter kit is under `customer-kit/` and includes buyer intake, privacy notes, acceptance checks and a delivery handoff template. It remains a draft until the wheel build and packaged smoke tests execute successfully.
 
 ## Run the included example
 
@@ -63,13 +63,13 @@ After a change to this product is merged into `main`, the private workflow **Bui
 
 ## Run it on a schedule
 
-After creating a baseline from a **known-good export that a human has approved**, the comparison can be scheduled locally. The scheduled runners below create a new JSON report on each run; they never overwrite the prior report or the source CSV.
+After creating a baseline from a **known-good export that a human has approved**, the comparison can be scheduled locally. The runners create a new JSON report on each run; they never overwrite the prior report or the source CSV.
 
-**Windows PowerShell**
+**Windows PowerShell — manual or explicitly configured environment**
 
     powershell.exe -NoProfile -File .\run_csv_schema_guard.ps1 -InputCsv "D:\Exports\latest.csv" -BaselineJson "D:\Config\baseline.json" -ReportDirectory "D:\Reports\csv-schema-guard"
 
-Use Windows Task Scheduler to run that command daily or weekly under the intended local user account. Follow the machine's existing PowerShell execution policy; do not weaken organization-wide security settings just to run this script.
+The current PowerShell wrapper resolves `csv-schema-guard` from PATH. An interactive virtual-environment activation is not inherited by a fresh Task Scheduler process. Until the explicit-`CliPath` runner in PR #105 has passed on a Windows runner and is included in a released package, do not promise automated Windows Task Scheduler setup for a buyer whose CLI is only installed inside a local virtual environment. Windows manual CLI invocation remains supported; a globally installed CLI on the task's PATH may also work, subject to local verification.
 
 **Linux / macOS**
 
@@ -80,7 +80,7 @@ Example weekday cron entry (adapt paths and schedule to the buyer's environment)
     PATH=/opt/csv-schema-guard/.venv/bin:/usr/bin:/bin
     15 7 * * 1-5 /usr/bin/bash /opt/csv-schema-guard/run_csv_schema_guard.sh /data/exports/latest.csv /data/config/baseline.json /data/reports/schema-guard
 
-Both runners preserve the CLI exit code: 0 means no material drift, 1 means drift was detected and needs human review, and 2 means the input/configuration or execution is invalid. A scheduler may show exit code 1 as a non-successful run; that is intentional. Configure any notification in the buyer's existing scheduler/CI system. Email, Slack, webhook alerts, automatic source retrieval, and automatic repair are not included.
+The POSIX runner is designed to use the explicit virtual-environment CLI path and can be configured in cron. Both runners preserve the CLI exit code: 0 means no material drift, 1 means drift was detected and needs human review, and 2 means the input/configuration or execution is invalid. A scheduler may show exit code 1 as a non-successful run; that is intentional. Configure any notification in the buyer's existing scheduler/CI system. Email, Slack, webhook alerts, automatic source retrieval, and automatic repair are not included.
 
 The configured input path must point to the latest export (or a customer-controlled copy of it). If the upstream system produces a new filename every time, the buyer must configure their own safe copy/rotation step. Do not silently overwrite a baseline after a drift alert. A human must approve a new baseline only after confirming that the source-system change is expected.
 
