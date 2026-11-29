@@ -44,7 +44,7 @@ from .llm.review_sharing import (
     BusinessReviewSharingLedger,
 )
 from .development.contracts import DevelopmentContractError, DevelopmentTask
-from .development.factory import build_openai_development_orchestrator
+from .development.factory import build_development_orchestrator
 from .llm.data_sharing import (
     ProviderDataSharingAdmin,
     ProviderDataSharingExecutor,
@@ -1154,7 +1154,7 @@ async def preview_owner_development_task(
             allowed_paths=tuple(request.allowed_paths),
             depends_on=(),
         )
-        orchestrator = build_openai_development_orchestrator(
+        orchestrator = build_development_orchestrator(
             settings,
             provider_spend_ledger,
             provider_data_sharing_ledger,
