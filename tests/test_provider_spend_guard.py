@@ -314,7 +314,7 @@ def test_task_id_is_required_and_validated_before_reservation():
     assert spend_gate.reservations == []
 
 
-def test_real_sqlite_ledgers_block_replaying_a_completed_logical_task(tmp_path):
+def _configured_real_sqlite_guard(tmp_path, request_payload, provider):
     now = datetime(2026, 11, 29, 1, 0, tzinfo=timezone.utc)
     spend_ledger = ProviderSpendLedger(str(tmp_path / "spend.sqlite3"))
     spend_admin = ProviderSpendAdmin(spend_ledger)
@@ -322,9 +322,6 @@ def test_real_sqlite_ledgers_block_replaying_a_completed_logical_task(tmp_path):
     data_ledger = ProviderDataSharingLedger(str(tmp_path / "data-share.sqlite3"))
     data_admin = ProviderDataSharingAdmin(data_ledger)
     data_executor = ProviderDataSharingExecutor(data_ledger)
-    request_payload = GenerationRequest("bounded system prompt", "exact approved work", 128)
-    provider = FakeProvider()
-    guarded = SpendGuardedProvider(provider, spend_executor, data_executor)
 
     spend_admin.add_rate_card(
         provider="openai",
@@ -344,7 +341,7 @@ def test_real_sqlite_ledgers_block_replaying_a_completed_logical_task(tmp_path):
         created_by="configured-owner",
         now=now,
     )
-    logical_task_id = "task_real_replay_guard"
+    task_id = "task_real_replay_guard"
     for scope_type, scope_key, period in (
         ("global", "global", "per_call"),
         ("global", "global", "daily"),
@@ -356,7 +353,7 @@ def test_real_sqlite_ledgers_block_replaying_a_completed_logical_task(tmp_path):
         ("project", "ai-business-ecosystem", "per_call"),
         ("project", "ai-business-ecosystem", "daily"),
         ("project", "ai-business-ecosystem", "monthly"),
-        ("task", logical_task_id, "per_task"),
+        ("task", task_id, "per_task"),
     ):
         spend_admin.set_limit(
             scope_type=scope_type,
@@ -366,12 +363,13 @@ def test_real_sqlite_ledgers_block_replaying_a_completed_logical_task(tmp_path):
             configured_by="configured-owner",
             now=now,
         )
+
     digest, byte_count = payload_fingerprint(
         request_payload.system_prompt,
         request_payload.user_prompt,
     )
     data_admin.create_grant(
-        task_id=logical_task_id,
+        task_id=task_id,
         provider="openai",
         model="test-model",
         payload_sha256=digest,
@@ -382,11 +380,23 @@ def test_real_sqlite_ledgers_block_replaying_a_completed_logical_task(tmp_path):
         approval_reference="owner-data-review-guard-001",
         now=now,
     )
+    guarded = SpendGuardedProvider(provider, spend_executor, data_executor)
+    return guarded, spend_admin, data_admin, task_id
+
+
+def test_real_sqlite_ledgers_reject_replaying_the_same_idempotency_key(tmp_path):
+    request_payload = GenerationRequest(
+        "bounded system prompt", "exact approved work", 128
+    )
+    provider = FakeProvider()
+    guarded, spend_admin, _data_admin, task_id = _configured_real_sqlite_guard(
+        tmp_path, request_payload, provider
+    )
 
     first = asyncio.run(
         guarded.generate(
             request_payload,
-            task_id=logical_task_id,
+            task_id=task_id,
             idempotency_key="real-replay:1",
         )
     )
@@ -394,17 +404,69 @@ def test_real_sqlite_ledgers_block_replaying_a_completed_logical_task(tmp_path):
     assert provider.calls == 1
     assert spend_admin.usage_summary()["committed_micro_usd"] > 0
 
-    with pytest.raises(SpendReservationConflict, match="logical task already"):
+    with pytest.raises(SpendReservationConflict, match="Idempotency key already exists"):
         asyncio.run(
             guarded.generate(
                 request_payload,
-                task_id=logical_task_id,
-                idempotency_key="real-replay:2",
+                task_id=task_id,
+                idempotency_key="real-replay:1",
             )
         )
 
     assert provider.calls == 1
     assert spend_admin.usage_summary()["unresolved_count"] == 0
+
+
+def test_real_sqlite_guard_retains_ambiguous_post_dispatch_failure_and_blocks_same_key_retry(
+    tmp_path,
+):
+    request_payload = GenerationRequest(
+        "bounded system prompt", "exact approved work", 128
+    )
+    provider = FakeProvider(
+        error=ProviderError("openai", "request_failed", "TimeoutError")
+    )
+    guarded, spend_admin, data_admin, task_id = _configured_real_sqlite_guard(
+        tmp_path, request_payload, provider
+    )
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(
+            guarded.generate(
+                request_payload,
+                task_id=task_id,
+                idempotency_key="real-timeout:1",
+            )
+        )
+
+    assert exc.value.code == "request_failed"
+    assert provider.calls == 1
+    summary = spend_admin.usage_summary()
+    assert summary["unresolved_count"] == 1
+    assert summary["outstanding_micro_usd"] > 0
+    unresolved = spend_admin.list_unresolved()
+    assert len(unresolved) == 1
+    saved = spend_admin.get_reservation(unresolved[0]["reservation_id"])
+    assert saved["status"] == "reserved"
+    assert saved["pricing_dispatched_at"] is not None
+    grants = data_admin.list_grants()
+    assert len(grants) == 1
+    assert grants[0]["use_count"] == 1
+
+    # A transport timeout does not prove the remote provider did not process the call.
+    # Reusing the same idempotency key is denied; the unresolved hold remains for review.
+    with pytest.raises(SpendReservationConflict, match="Idempotency key already exists"):
+        asyncio.run(
+            guarded.generate(
+                request_payload,
+                task_id=task_id,
+                idempotency_key="real-timeout:1",
+            )
+        )
+
+    assert provider.calls == 1
+    assert spend_admin.usage_summary()["unresolved_count"] == 1
+    assert data_admin.list_grants()[0]["use_count"] == 1
 
 
 def test_common_sensitive_data_is_blocked_before_spend_or_data_share_authorization():
