@@ -1428,10 +1428,22 @@ class ProviderSpendLedger:
         finally:
             connection.close()
 
-    def _admin_release(self, reservation_id: str, *, released_by: str, evidence_ref: str, now: datetime | None=None) -> bool:
+    def _admin_release(
+        self,
+        reservation_id: str,
+        *,
+        released_by: str,
+        evidence_ref: str,
+        provider_evidence_id: str | None = None,
+        now: datetime | None = None,
+    ) -> bool:
         actor = _safe_actor(released_by)
         if not isinstance(evidence_ref, str) or not _SHA_REFERENCE.fullmatch(evidence_ref):
             raise ValueError('evidence_ref must be a durable reference of 8-256 safe characters.')
+        if provider_evidence_id is not None and not re.fullmatch(
+            r"[a-f0-9]{32}", provider_evidence_id
+        ):
+            raise ValueError("provider_evidence_id must be a 32-character lowercase UUID hex value.")
         timestamp, connection = _iso(_now(now)), self._connect()
         try:
             connection.execute('BEGIN IMMEDIATE')
@@ -1454,11 +1466,62 @@ class ProviderSpendLedger:
                 raise SpendReservationConflict('Reservation was released against different evidence.')
             if row['status'] != 'reserved':
                 raise SpendReservationStateError('Only unresolved reservations may be released.')
+
+            provider_evidence = None
+            if row["dispatch_claimed_at"] is not None and provider_evidence_id is None:
+                raise SpendReservationStateError(
+                    "A dispatch-claimed reservation requires not_billed_confirmed provider evidence before release."
+                )
+            if provider_evidence_id is not None:
+                provider_evidence = connection.execute(
+                    """SELECT * FROM provider_spend_external_evidence
+                    WHERE evidence_id=? AND reservation_id=?""",
+                    (provider_evidence_id, reservation_id),
+                ).fetchone()
+                if provider_evidence is None:
+                    raise SpendReservationNotFound(
+                        "Provider evidence was not found for this reservation."
+                    )
+                evidence_digest = _provider_evidence_digest(
+                    provider_evidence["evidence_id"],
+                    provider_evidence["reservation_id"],
+                    provider_evidence["provider"],
+                    provider_evidence["model"],
+                    provider_evidence["evidence_source"],
+                    provider_evidence["disposition"],
+                    provider_evidence["evidence_reference"],
+                    provider_evidence["provider_request_id"],
+                    provider_evidence["usage_json"],
+                    provider_evidence["checked_at"],
+                    provider_evidence["recorded_by"],
+                    provider_evidence["recorded_at"],
+                )
+                if (
+                    provider_evidence["provider"] != row["provider"]
+                    or provider_evidence["model"] != row["model"]
+                    or provider_evidence["disposition"] != "not_billed_confirmed"
+                    or provider_evidence["usage_json"] is not None
+                    or provider_evidence["evidence_sha256"] != evidence_digest
+                    or provider_evidence["evidence_reference"] != evidence_ref
+                ):
+                    raise SpendReservationStateError(
+                        "Release requires matching, integrity-valid not_billed_confirmed provider evidence."
+                    )
+
             connection.execute("""UPDATE provider_spend_reservations SET status='released',
                 released_at=?,release_evidence_ref=? WHERE reservation_id=? AND status='reserved'""",
                 (timestamp, evidence_ref, reservation_id))
-            self._event(connection, reservation_id, 'reservation_released', actor,
-                        {'evidence_ref': evidence_ref}, timestamp)
+            release_details = {"evidence_ref": evidence_ref}
+            if provider_evidence is not None:
+                release_details.update({
+                    "provider_evidence_id": provider_evidence_id,
+                    "provider_evidence_source": provider_evidence["evidence_source"],
+                    "provider_request_id": provider_evidence["provider_request_id"],
+                })
+            self._event(
+                connection, reservation_id, 'reservation_released', actor,
+                release_details, timestamp
+            )
             connection.commit()
             return True
         except Exception:
@@ -2698,21 +2761,6 @@ class ProviderSpendLedger:
             reconciliation_reference=evidence["evidence_reference"],
             reconciliation_evidence_id=evidence_id,
         )
-
-    def _admin_reconciliation_case(self, reservation_id: str) -> dict[str, Any] | None:
-        with closing(self._connect()) as connection:
-            row = connection.execute(
-                "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
-                (reservation_id,),
-            ).fetchone()
-        if row is None or row["status"] != "reserved":
-            return None
-        return self._admin_reconciliation_cases(limit=1000)[
-            next(
-                i for i, item in enumerate(self._admin_reconciliation_cases(limit=1000))
-                if item["reservation"]["reservation_id"] == reservation_id
-            )
-        ]
 
     @staticmethod
     def _scope_where(scope_type: str, scope_key: str) -> tuple[str, list[Any]]:
