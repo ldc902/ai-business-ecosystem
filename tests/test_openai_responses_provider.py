@@ -473,3 +473,21 @@ def test_openai_responses_rejects_response_without_service_tier_field():
         asyncio.run(provider.generate(request()))
 
     assert captured.value.code == "service_tier_mismatch"
+
+def test_openai_responses_sends_client_correlation_id_and_prefers_http_request_id():
+    payload = response()
+    payload._request_id = "req_openai_responses_http_001"
+    client = FakeClient(response=payload)
+    provider = OpenAIResponsesProvider(config(), client=client)
+
+    result = asyncio.run(
+        provider.generate(
+            request(client_request_id="aibiz-responses-correlation-001")
+        )
+    )
+
+    assert client.responses.calls[0]["extra_headers"] == {
+        "X-Client-Request-Id": "aibiz-responses-correlation-001"
+    }
+    assert result.request_id == "req_openai_responses_http_001"
+
