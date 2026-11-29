@@ -450,8 +450,10 @@ def test_reservation_revalidates_legacy_groq_card_before_using_cache_discount(tm
     model_limit(admin, "groq", model)
     task_limit(admin, "task_alpha")
 
-    # Simulate a persisted card created before the new model-specific guard existed.
+    # Simulate corruption/import below the application guard: a database owner
+    # with DDL access can drop a trigger, as documented for the SQLite threat model.
     with ledger._connect() as connection:
+        connection.execute("DROP TRIGGER provider_rate_cards_immutable")
         connection.execute(
             """
             UPDATE provider_rate_cards
@@ -466,6 +468,67 @@ def test_reservation_revalidates_legacy_groq_card_before_using_cache_discount(tm
             "groq", model, request(), "task_alpha", "groq:legacy-cache-discount", now=NOW
         )
     assert admin.usage_summary()["unresolved_count"] == 0
+
+
+def test_rate_card_prices_and_provenance_are_immutable_after_creation(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    card = admin.list_rate_cards()[0]
+    card_id = card["rate_card_id"]
+
+    mutation_statements = [
+        (
+            "UPDATE provider_rate_cards SET input_micro_usd_per_million=? WHERE rate_card_id=?",
+            (2_000_000, card_id),
+        ),
+        (
+            "UPDATE provider_rate_cards SET cached_input_micro_usd_per_million=? WHERE rate_card_id=?",
+            (0, card_id),
+        ),
+        (
+            "UPDATE provider_rate_cards SET pricing_source_url=? WHERE rate_card_id=?",
+            ("https://evil.example/pricing", card_id),
+        ),
+        (
+            "UPDATE provider_rate_cards SET pricing_review_reference=? WHERE rate_card_id=?",
+            ("replacement-review-2026", card_id),
+        ),
+        (
+            "UPDATE provider_rate_cards SET model=? WHERE rate_card_id=?",
+            ("substituted-model", card_id),
+        ),
+        (
+            "UPDATE provider_rate_cards SET expires_at=? WHERE rate_card_id=?",
+            ((NOW + timedelta(days=30)).isoformat(), card_id),
+        ),
+    ]
+    for statement, parameters in mutation_statements:
+        with ledger._connect() as connection:
+            with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+                connection.execute(statement, parameters)
+
+    # Revocation is the sole permitted mutation, and it can happen only once.
+    assert admin.revoke_rate_card(card_id, revoked_by="owner-review") is True
+    saved = next(row for row in admin.list_rate_cards() if row["rate_card_id"] == card_id)
+    assert saved["revoked_at"] is not None
+
+    with ledger._connect() as connection:
+        with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+            connection.execute(
+                "UPDATE provider_rate_cards SET revoked_at=NULL WHERE rate_card_id=?",
+                (card_id,),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+            connection.execute(
+                "UPDATE provider_rate_cards SET revoked_at=? WHERE rate_card_id=?",
+                ((NOW + timedelta(seconds=1)).isoformat(), card_id),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+            connection.execute(
+                "DELETE FROM provider_rate_cards WHERE rate_card_id=?",
+                (card_id,),
+            )
+
+    assert admin.revoke_rate_card(card_id, revoked_by="owner-review") is False
 
 
 def test_rate_card_revocation_stops_new_reservations_but_keeps_history(tmp_path):
@@ -1801,7 +1864,9 @@ def test_deepseek_settlement_without_dispatch_snapshot_fails_closed(tmp_path):
 
 def test_deepseek_incomplete_legacy_rate_card_cannot_authorize_new_reservation(tmp_path):
     ledger, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
+    # Simulate a legacy/corrupt row introduced below ordinary application SQL.
     with ledger._connect() as connection:
+        connection.execute("DROP TRIGGER provider_rate_cards_immutable")
         connection.execute(
             """
             UPDATE provider_rate_cards
