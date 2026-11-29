@@ -650,3 +650,14 @@ Official references:
 - https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
 - https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
 - https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
+
+
+## Stage 17D10 — Validate OpenAI API-source attribution (2026-11-29)
+
+**Status:** strict source-label validation and synthetic tests committed on draft PR #101; not merged or test-executed. OpenAI's aggregate Usage and Costs schemas define `api_source` values `agents_api` and `unlabeled`; an ungrouped/unspecified value may be null. The observation model now exposes `OpenAIAPISource`, preserves the raw label and rejects undocumented values. The OpenAI parser applies the same allowlist and fails closed on values such as `direct_api`.
+
+The word `unlabeled` is not interpreted as direct API usage, non-Agent traffic, or a verified origin; according to the provider documentation it includes historical and unknown origins without published attribution. Added model acceptance/rejection cases and a parser rejection case. Focused source inventories are now 29 functions in `test_provider_observations.py` and 35 in `test_openai_aggregate_reader.py`. These remain unexecuted definitions, not test passes. No cross-provider aggregation, attribution inference, provider calls, credentials, spending or settlement was introduced.
+
+Official references:
+- https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
+- https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
