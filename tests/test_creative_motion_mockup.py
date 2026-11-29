@@ -83,6 +83,27 @@ def test_renders_labelled_mp4_motion_graphics_mockup(tmp_path: Path) -> None:
     assert cover_path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
 
+
+def test_procedural_disclaimer_badge_has_contrast_on_light_scenes() -> None:
+    from PIL import Image
+    from ai_company.creative_motion_mockup import _draw_frame
+
+    brief = {
+        "brand_name": "Sunbeam",
+        "product_name": "Sunbeam Cold Brew",
+        "cta": "Find your coffee break.",
+        "product_facts": ["250 ml bottle"],
+    }
+    frame = _draw_frame(brief, 120, 360, 540, 960, 24, [])
+    image = Image.frombytes("RGB", (540, 960), frame)
+
+    # This point is inside the badge's dark background but outside its text.
+    red, green, blue = image.getpixel((70, 86))
+    assert red < 180
+    assert green < 180
+    assert blue < 160
+
+
 def test_renderer_refuses_to_overwrite_existing_video(tmp_path: Path) -> None:
     brief = {
         "format": "ai-creative-brief/v1",
