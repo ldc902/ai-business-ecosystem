@@ -144,7 +144,7 @@ def test_customer_kit_wheel_verifier_rejects_tampering(tmp_path):
     wheel.write_bytes(original_wheel)
     manifest.write_text(
         f"Wheel: {wheel.name}\nWheel SHA-256: {digest}\n"
-        f"Wheel SHA-256: {digest}\\n",
+        f"Wheel SHA-256: {digest}\n",
         encoding="utf-8",
     )
     duplicate_digest = subprocess.run(
@@ -178,7 +178,7 @@ def test_customer_distribution_workflow_verifies_wheel_before_install():
         / "build-csv-schema-guard.yml"
     ).read_text(encoding="utf-8")
     verify_command = "python dist/customer-kit-check/scripts/verify_wheel.py"
-    install_command = "python -m pip install --no-index \\"$BUNDLED_WHEEL\\""
+    install_command = 'python -m pip install --no-index "$BUNDLED_WHEEL"'
 
     assert verify_command in workflow
     assert install_command in workflow
