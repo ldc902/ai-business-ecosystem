@@ -510,7 +510,9 @@ def test_guard_settlement_receipt_recovers_after_restart_without_provider_replay
     restarted_spend = ProviderSpendLedger(str(tmp_path / "spend.sqlite3"))
     restarted_admin = ProviderSpendAdmin(restarted_spend)
     recovered = restarted_admin.reconcile_usage_receipt(
-        reservation_id, reconciled_by="owner-recovery-test"
+        reservation_id,
+        reconciled_by="owner-recovery-test",
+        reconciliation_reference="incident-guard-recovery-2026-001",
     )
     assert recovered["status"] == "committed"
     assert provider.calls == 1
