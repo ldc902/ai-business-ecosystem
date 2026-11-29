@@ -241,6 +241,21 @@ class SpendGuardedProvider:
                 error_type=type(exc).__name__,
             ) from None
 
+        # Freeze time-tier pricing at the last possible point before provider I/O.
+        # This keeps a reservation made just before a peak boundary from settling at
+        # the wrong DeepSeek tier after consent checks or scheduling delays.
+        mark_dispatched = getattr(self._spend_gate, "mark_dispatched", None)
+        if callable(mark_dispatched):
+            try:
+                mark_dispatched(reservation)
+            except Exception as exc:
+                self._cancel_unsent(reservation, "pricing_dispatch_failed")
+                raise ProviderError(
+                    provider_name,
+                    "pricing_dispatch_failed",
+                    error_type=type(exc).__name__,
+                ) from None
+
         try:
             response = await self._provider.generate(request)
         except asyncio.CancelledError:
