@@ -161,9 +161,9 @@ Each successful provider response's normalized `TokenUsage` is persisted to `pro
 - canonical normalized token usage; and
 - the exact rate-card ID plus the reservation's immutable pricing fields, including the DeepSeek dispatch-time tier and timestamp.
 
-The receipt SHA-256 covers those identity, usage, and pricing values. An identical receipt is idempotent; a different receipt for the same reservation is rejected. The settlement transaction re-reads and validates that receipt against the reservation before applying cost, usage JSON, final state, and settlement event atomically.
+The receipt SHA-256 covers those identity, usage, and pricing values. An identical receipt is idempotent; a different receipt for the same reservation is rejected. The settlement transaction re-reads and validates that receipt against the reservation before applying cost, usage JSON, final state, and settlement event atomically. A usage overage is still committed as an auditable `overage` state; owner reconciliation returns that committed result rather than reporting the recovery itself as failed. Every owner reconciliation requires a durable 8–256 character incident/reference identifier; the configured owner identity and reference are included in the audit trail.
 
-Only the trusted owner-side `ProviderSpendAdmin` exposes receipt inspection and `reconcile_usage_receipt(reservation_id, reconciled_by=...)`. This operation settles the already-recorded receipt; it has no provider adapter, does not reserve again, and does not contact or consume another data-sharing grant. Pending receipts can be inspected with `list_pending_usage_receipts()`. The worker-facing `ProviderSpendExecutor` does not expose these admin methods.
+Only the trusted owner-side `ProviderSpendAdmin` exposes receipt inspection and `reconcile_usage_receipt(reservation_id, reconciled_by=..., reconciliation_reference=...)`. This operation settles the already-recorded receipt; it has no provider adapter, does not reserve again, and does not contact or consume another data-sharing grant. Pending receipts can be inspected with `list_pending_usage_receipts()`. The worker-facing `ProviderSpendExecutor` does not expose these admin methods.
 
 The owner-only HTTP control-plane operations are:
 - `GET /v1/owner/provider-spend/usage-receipts/pending` — list receipts whose reservation remains unsettled.
