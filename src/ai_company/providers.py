@@ -98,14 +98,19 @@ class OpenAICompatibleChatProvider:
             token_limit_field = (
                 "max_tokens" if self.provider_name == "deepseek" else "max_completion_tokens"
             )
-            response = await client.chat.completions.create(
-                model=self.configured_model,
-                messages=[
+            request_arguments = {
+                "model": self.configured_model,
+                "messages": [
                     {"role": "system", "content": request.system_prompt},
                     {"role": "user", "content": request.user_prompt},
                 ],
-                **{token_limit_field: request.max_output_tokens},
-            )
+                token_limit_field: request.max_output_tokens,
+            }
+            if self.provider_name == "openai":
+                # Do not inherit a Project-level auto tier: that can change billing.
+                # The spend ledger's OpenAI card is for standard/default processing.
+                request_arguments["service_tier"] = "default"
+            response = await client.chat.completions.create(**request_arguments)
         except ProviderError:
             raise
         except Exception as exc:
@@ -119,6 +124,11 @@ class OpenAICompatibleChatProvider:
             actual_model = getattr(response, "model", None)
             if actual_model != self.configured_model:
                 raise ProviderError(self.provider_name, "response_model_mismatch")
+            if (
+                self.provider_name == "openai"
+                and getattr(response, "service_tier", None) != "default"
+            ):
+                raise ProviderError(self.provider_name, "service_tier_mismatch")
             choices = response.choices
             if not choices:
                 raise ProviderError(self.provider_name, "empty_provider_response")
