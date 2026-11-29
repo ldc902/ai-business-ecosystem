@@ -250,12 +250,13 @@ def _bucket_datetime(value: object, field: str, query: OpenAIAggregateQuery) -> 
     epoch = _strict_integer(value, field)
     assert epoch is not None
     width = _WIDTH_SECONDS[query.bucket_width]
+    if epoch < _epoch_seconds(query.window_start, "window_start") or epoch >= _epoch_seconds(
+        query.window_end, "window_end"
+    ):
+        raise OpenAIAggregateReadError(f"{field} is outside the requested time window.")
     if epoch % width:
         raise OpenAIAggregateReadError(f"{field} is not aligned to the requested UTC bucket.")
-    result = datetime.fromtimestamp(epoch, tz=timezone.utc)
-    if result < query.window_start or result >= query.window_end:
-        raise OpenAIAggregateReadError(f"{field} is outside the requested time window.")
-    return result
+    return datetime.fromtimestamp(epoch, tz=timezone.utc)
 
 
 def _optional_metric(result: Mapping[str, object], field: str) -> int | None:

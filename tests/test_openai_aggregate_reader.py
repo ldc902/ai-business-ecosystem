@@ -645,3 +645,14 @@ def test_reader_retains_previous_pages_if_final_page_schema_is_malformed():
     assert parsed.pages_retrieved == 1
     assert parsed.retrieval_complete is False
     assert len(parsed.observations) == 1
+
+
+def test_parser_rejects_out_of_range_epoch_before_datetime_conversion():
+    bucket = usage_bucket(START)
+    bucket["start_time"] = 10**50
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={"object": "page", "data": [bucket], "has_more": False, "next_page": None},
+    )
+    with pytest.raises(OpenAIAggregateReadError, match="outside the requested time window"):
+        parse_openai_aggregate_pages((page,), usage_query(), observed_at=OBSERVED)
