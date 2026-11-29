@@ -162,3 +162,6 @@ Seven initial API test definitions and three additional Costs/empty-result/futur
 - Observation IDs now include the retrieval timestamp as part of the query/window/group fingerprint. New snapshots for the same query are distinct immutable observations rather than colliding with earlier journal content when \`observed_at\` changes.
 - When the response is grouped by a dimension with an exact query filter (project, API key, user, model or line item), the returned value must match one of the requested values. A grouped batch value must match its explicit batch filter.
 - Added synthetic tests for no-credential/no-transport future-window rejection, snapshot identity across retrievals, contradictory grouped project data, and the owner API preflight. These definitions have not been run.
+
+
+**Stage 17C implementation note:** The transport performs only HTTPS GET requests to the two audited organization aggregate paths, but this does not prove that the Admin API key itself has read-only permissions. Key authority and organization binding remain outside the application's ability to inspect; owner-side verification is mandatory before enabling the environment flag.

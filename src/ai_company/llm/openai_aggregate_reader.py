@@ -659,7 +659,7 @@ class OpenAIAggregateReader:
             admin_key = self._admin_key_provider()
         except Exception:
             raise OpenAIAggregateReadError(
-                "The read-only OpenAI Admin credential provider failed."
+                "The OpenAI Admin credential provider failed."
             ) from None
         if (
             not isinstance(admin_key, str)
@@ -669,7 +669,7 @@ class OpenAIAggregateReader:
             or any(ord(character) < 32 for character in admin_key)
         ):
             raise OpenAIAggregateReadError(
-                "The read-only OpenAI Admin credential provider returned an invalid value."
+                "The OpenAI Admin credential provider returned an invalid value."
             )
 
         url = self._BASE_URL + query.source_endpoint

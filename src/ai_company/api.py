@@ -1793,7 +1793,7 @@ def retrieve_owner_openai_aggregate_observations(
     if len(settings.openai_admin_api_key) < 32:
         raise HTTPException(
             status_code=503,
-            detail="The separate OpenAI Admin read credential is not configured.",
+            detail="The separate OpenAI Admin API key is not configured.",
         )
     if request.confirm_provider_read is not True:
         raise HTTPException(
