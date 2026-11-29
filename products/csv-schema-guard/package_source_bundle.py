@@ -15,13 +15,24 @@ EXCLUDED_DIRECTORY_NAMES = {
     ".pytest_cache",
     ".ruff_cache",
     ".venv",
+    ".git",
     "__pycache__",
     "build",
     "dist",
     "venv",
 }
-EXCLUDED_SUFFIXES = {".pyc", ".pyo"}
-EXCLUDED_FILENAMES = {".DS_Store", "Thumbs.db"}
+EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".pem", ".key", ".p12", ".pfx"}
+EXCLUDED_FILENAMES = {
+    ".DS_Store",
+    "Thumbs.db",
+    "credentials.json",
+    "secrets.json",
+    "service-account.json",
+    "id_rsa",
+    "id_ed25519",
+    "id_ecdsa",
+    "id_dsa",
+}
 
 
 def sha256(data: bytes) -> str:
