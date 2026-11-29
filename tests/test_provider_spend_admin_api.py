@@ -376,6 +376,7 @@ def test_owner_can_inspect_and_reconcile_durable_usage_receipt_without_provider_
     assert pending.json()["count"] == 1
     assert pending.json()["receipts"][0]["reservation_id"] == held.reservation_id
     assert receipt.status_code == 200
+    assert receipt.json()["receipt"]["integrity_status"] == "valid"
     assert receipt.json()["receipt"]["usage"]["input_tokens"] == 2
     assert receipt.json()["receipt"]["pricing_snapshot"]["rate_card_id"]
     assert invalid_reference.status_code == 422
