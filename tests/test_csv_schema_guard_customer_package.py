@@ -110,6 +110,82 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
     assert "Windows Task Scheduler: not supported by this kit; manual CLI use only" in manifest
 
 
+def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(tmp_path):
+    product = tmp_path / "product"
+    (product / "customer-kit" / "scripts").mkdir(parents=True)
+    (product / "customer-kit" / "scripts" / "verify_wheel.py").write_text(
+        "print('verify')\\n",
+        encoding="utf-8",
+    )
+    (product / "module.py").write_text("VALUE = 1\\n", encoding="utf-8")
+    (product / ".venv" / "lib").mkdir(parents=True)
+    (product / ".venv" / "lib" / "private.py").write_text("SECRET = True\\n", encoding="utf-8")
+    (product / "__pycache__").mkdir()
+    (product / "__pycache__" / "module.cpython-311.pyc").write_bytes(b"cache")
+    (product / "sample.egg-info").mkdir()
+    (product / "sample.egg-info" / "PKG-INFO").write_text("generated\\n", encoding="utf-8")
+    (product / ".DS_Store").write_bytes(b"metadata")
+
+    builder = PRODUCT / "package_source_bundle.py"
+    first = tmp_path / "source-one.zip"
+    second = tmp_path / "source-two.zip"
+    for output in (first, second):
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(builder),
+                "--product-dir",
+                str(product),
+                "--output",
+                str(output),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        assert completed.returncode == 0, completed.stderr
+
+    assert first.read_bytes() == second.read_bytes()
+    with ZipFile(first) as archive:
+        assert archive.testzip() is None
+        names = set(archive.namelist())
+        assert "customer-kit/scripts/verify_wheel.py" in names
+        assert "module.py" in names
+        assert "SOURCE_MANIFEST.txt" in names
+        assert not any(".venv/" in name for name in names)
+        assert not any("__pycache__/" in name for name in names)
+        assert not any(".egg-info/" in name for name in names)
+        assert ".DS_Store" not in names
+        manifest = archive.read("SOURCE_MANIFEST.txt").decode("utf-8")
+        expected_digest = hashlib.sha256(
+            (product / "customer-kit" / "scripts" / "verify_wheel.py").read_bytes()
+        ).hexdigest()
+        assert f"{expected_digest}  customer-kit/scripts/verify_wheel.py" in manifest
+
+
+def test_source_bundle_builder_rejects_output_inside_source_tree(tmp_path):
+    product = tmp_path / "product"
+    product.mkdir()
+    (product / "module.py").write_text("VALUE = 1\\n", encoding="utf-8")
+    output = product / "source.zip"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(PRODUCT / "package_source_bundle.py"),
+            "--product-dir",
+            str(product),
+            "--output",
+            str(output),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode != 0
+    assert "Output archive must be outside the product source directory." in completed.stderr
+    assert not output.exists()
+
+
 def test_customer_kit_wheel_verifier_rejects_tampering(tmp_path):
     wheel = tmp_path / "csv_schema_guard-0.1.0-py3-none-any.whl"
     original_wheel = b"synthetic package-builder fixture"
