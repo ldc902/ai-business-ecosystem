@@ -238,3 +238,35 @@ pytest -q tests/test_llm_gateway_spend_guard.py -k non_default_actual_service_ti
 A separate pricing-schema gap remains open: the official OpenAI pricing page presents distinct short-context and long-context prices for some model families, while the current rate-card schema is keyed only by provider/model/version and has no context-tier dimension. The current prompt ceiling is 100,000 UTF-8 bytes plus a conservative token allowance; this runbook does not assume that byte cap is below every model's current short/long pricing boundary. Before an OpenAI model is authorized, the owner must verify its official model-specific context-pricing boundary against the enforced input ceiling and review the exact model price. If that cannot be established, the card must not authorize that model until the ledger supports the applicable context pricing tier or uses a reviewed conservative upper-rate card. Do not infer a threshold from another model family.
 
 These adapter and test changes are source-level only until Python 3.11/3.12 executes them. They do not verify invoice reconciliation, create provider-side hard caps, or unlock live mode.
+
+
+## Vendor-side spend controls — provider-specific evidence matrix
+
+The three supported text providers do **not** expose an equivalent strict application-configurable hard cap. Treat the following as external account controls, not as a replacement for the SQLite reservation ledger. A provider-side limit is a secondary containment layer and may allow a small amount of overage due to billing/usage tracking latency.
+
+| Provider | Documented external control | Scope / eligibility | Enforcement caveat | Current verification |
+|---|---|---|---|---|
+| OpenAI | Monthly organization and project spend limits; owners can enable **Enforce a hard limit** | Organization-wide or per project; owner-level permissions | Requests fail after tracked spend reaches the limit, but tracking/enforcement is not instantaneous and spend may slightly exceed it. Alerts and an unenforced budget are monitoring only. | Not verified in the owner's account. |
+| Groq | Monthly spend limit that blocks API access when reached | Organization-wide across all API keys; documented as paid-tier only and requires organization-owner permissions | Usage updates every 10–15 minutes; a small overage can occur before blocking. No daily or per-key limit is documented on this page. | Not verified in the owner's account; do not upgrade a plan to enable it without approval. |
+| DeepSeek | Prepaid/granted balance; `GET https://api.deepseek.com/user/balance` reports `is_available` and currency balances; insufficient balance returns HTTP 402 | API account balance (CNY/USD), not a project-scoped monthly spend cap in the reviewed reference | Balance exhaustion blocks requests, but the reviewed documentation does not establish a per-project/monthly hard-cap control or automatic top-up state. | No API key was used to query an account. Balance, auto-recharge state and account ownership remain unverified. |
+
+Official references:
+- OpenAI [Manage Projects and spend limits](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform) and [spend-limit troubleshooting/error codes](https://help.openai.com/en/articles/6614457-troubleshooting-api-usage-and-spend-limits).
+- Groq [Spend Limits](https://console.groq.com/docs/spend-limits).
+- DeepSeek [Get User Balance](https://api-docs.deepseek.com/api/get-user-balance/) and [Error Codes](https://api-docs.deepseek.com/quick_start/error_codes/).
+
+### Owner checklist before any provider can be live-authorized
+
+For each actual provider account and exact project/organization that will bill the request, the owner must record and independently review:
+1. The legal billing account/organization and the exact project/API-key scope used by this application (do not record secrets).
+2. The current model allowlist and exact model billing ID, pricing source, effective date, processing tier and any applicable context-length price band.
+3. The provider's external stop mechanism: configured amount, currency, reset period, owner-visible evidence that enforcement is enabled, eligibility/tier, and documented tracking delay/overage caveat.
+4. Whether auto-recharge/top-up is disabled and whether granted/promotional balance can expire or be consumed before paid balance.
+5. The chosen application ledger ceiling must be materially below the provider limit to leave a buffer for in-flight calls, other keys/users, provider-side accounting lag and model price changes. Do not treat the vendor limit as a zero-overrun guarantee.
+6. The evidence reference, verification timestamp, owner reviewer and re-verification date. Recheck after account, model, pricing, plan, billing or usage-control changes.
+
+A boolean operator attestation is not enough evidence for these provider-specific facts. The current environment contains no provider credentials or account access, so none of these controls has been inspected or configured here. Do not add credentials, top up balances, change plan/billing, or configure limits as part of offline implementation work.
+
+### Important billing dimensions outside this ledger
+
+The current business gateway and development adapters are deliberately restricted to text model requests with no enabled hosted tools. They reject positive unpriced usage fields. The ledger does not price independent DeepSeek Search/Fetch, OCR/file parsing, speech or other separately billed APIs; it also does not price Groq hosted tools or OpenAI hosted tools. Those features must remain disabled until their distinct billing units are separately normalized, reserved, and reconciled. Do not silently fold per-request/per-page/per-character charges into token rates.
