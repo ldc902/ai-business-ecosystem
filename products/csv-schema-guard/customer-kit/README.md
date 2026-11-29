@@ -28,7 +28,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 
 The script creates a project-local `.venv` and installs the bundled wheel. It does not install the CLI globally.
 
-Before installation, the script checks the wheel filename and SHA-256 digest against `BUILD_MANIFEST.txt`. This detects accidental corruption or a mismatch between the bundled wheel and manifest. The ZIP is not digitally signed, so this check does not independently authenticate who published the bundle or protect against an attacker replacing both files.
+Both the Windows PowerShell and POSIX installation scripts check the wheel filename and SHA-256 digest against `BUILD_MANIFEST.txt` before creating the virtual environment or installing the wheel. This detects accidental corruption or a mismatch between the bundled wheel and manifest. The ZIP is not digitally signed, so this check does not independently authenticate who published the bundle or protect against an attacker replacing both files.
 
 Run the sample acceptance checks:
 
