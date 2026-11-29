@@ -547,3 +547,16 @@ The OpenAI aggregate reader attaches two hashes to every parsed bucket. `source_
 The filter fingerprint is now part of comparison/overlap identity. Differing fingerprints are different reporting cells; missing fingerprints produce an explicit unknown-provenance blocker. Aggregate collection and partition analysis require a known selection fingerprint. Existing database payloads without these optional fields remain readable but are not eligible for comparison/collection until their selection provenance is explicitly established.
 
 The hashes are local consistency identifiers only. A manually submitted fingerprint is caller-declared; neither hash is a provider signature, source-authentication proof, organization-identity attestation, independent-source proof or request-level billing receipt. Do not use either to settle/release a reservation, infer spend, or sum overlapping observations.
+
+
+## 17D18 — provenance trust classes and explicit non-claims (2026-11-30)
+
+Aggregate source type and acquisition provenance are now separate fields. The claimed source may be `official_api` or `official_console_export`; the ingestion classification is one of `legacy_unknown`, `owner_submitted_unverified`, `caller_supplied_page_snapshot_unverified`, or `application_connector_captured_unverified`.
+
+The owner manual-ingestion API does not accept caller-set provenance and always assigns `owner_submitted_unverified`. The pure aggregate page parser labels inputs as caller-supplied snapshots. The OpenAI reader changes the label to application-connector-captured only after receiving pages through its injected transport; the production owner route uses the fixed-host HTTPS implementation. This only records which application path handled the pages. It does not verify a provider signature, independently validate the organization/account binding, or prove the data's semantic correctness.
+
+Legacy journal rows without a provenance field are decoded as `legacy_unknown`; they are never upgraded by inference. Comparability, overlap and collection/partition analysis fail closed on unknown or mismatched provenance classes. A mixed owner-submitted and connector-captured pair is not treated as one comparison cell.
+
+Journal views and owner API responses expose explicit false values for `source_authenticated`, `independently_verified`, `request_level_evidence`, and `settlement_eligible`. There is intentionally no independently-verified enum state or owner-settable boolean. Any future independent verification must have a documented provider-controlled proof mechanism and separate verifier/persistence contract. Neither SHA-256 consistency hashes nor an HTTPS retrieval label qualifies.
+
+These controls do not provide provider authenticity or request-level billing evidence. Aggregate observations remain segregated from the request evidence and reservation settlement path.
