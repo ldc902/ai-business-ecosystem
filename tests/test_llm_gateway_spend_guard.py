@@ -187,63 +187,85 @@ def test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalize
     assert result.completion_tokens == 10
 
 
-@pytest.mark.parametrize("provider_name", ["openai", "deepseek", "groq"])
-def test_all_supported_gateway_routes_share_spend_and_review_sharing_gates(
-    provider_name, monkeypatch
-):
+def test_all_supported_gateway_routes_share_spend_and_review_sharing_gates(monkeypatch):
     reset_provider_fake()
     install_fake_sdk(monkeypatch)
-    FakeAsyncOpenAI.next_model = f"{provider_name}-test-model"
-    if provider_name == "deepseek":
-        # DeepSeek requires explicit cache-hit and cache-miss usage counters.
-        FakeAsyncOpenAI.next_usage = {
-            "prompt_tokens": 20,
-            "completion_tokens": 10,
-            "total_tokens": 30,
-            "prompt_cache_hit_tokens": 5,
-            "prompt_cache_miss_tokens": 15,
-            "prompt_tokens_details": {"cached_tokens": 5},
-            "completion_tokens_details": {"reasoning_tokens": 2},
-        }
+    routes = (
+        ("openai", "research"),
+        ("deepseek", "strategy"),
+        ("groq", "critic"),
+    )
     spend = FakeSpendGate()
-    # DeepSeek's dynamic rate tier must be frozen immediately before dispatch.
+    # The DeepSeek route must freeze its peak/off-peak pricing snapshot at dispatch.
     # The fake confirms that boundary without consulting a clock or external service.
     spend.mark_dispatched = lambda reservation: True
     sharing = FakeReviewGate()
     gateway = LLMGateway(
-        {provider_name: provider_config(provider_name)},
+        {name: provider_config(name) for name, _role in routes},
         demo_mode=False,
         spend_gate=spend,
         data_sharing_gate=sharing,
     )
 
-    result = asyncio.run(
-        gateway.complete(
-            provider_name, "research", "system instructions", "public task", 256,
-            task_id=TASK,
+    results = []
+    for provider_name, role in routes:
+        FakeAsyncOpenAI.next_model = f"{provider_name}-test-model"
+        FakeAsyncOpenAI.next_usage = {
+            "prompt_tokens": 20,
+            "completion_tokens": 10,
+            "total_tokens": 30,
+            "prompt_tokens_details": {"cached_tokens": 5},
+            "completion_tokens_details": {"reasoning_tokens": 2},
+        }
+        if provider_name == "deepseek":
+            # DeepSeek requires explicit cache-hit and cache-miss usage counters.
+            FakeAsyncOpenAI.next_usage.update(
+                {
+                    "prompt_cache_hit_tokens": 5,
+                    "prompt_cache_miss_tokens": 15,
+                }
+            )
+        results.append(
+            asyncio.run(
+                gateway.complete(
+                    provider_name, role, "system instructions", "public task", 256,
+                    task_id=TASK,
+                )
+            )
         )
-    )
 
-    assert result.provider == provider_name
-    assert result.model == f"{provider_name}-test-model"
-    assert len(spend.reservations) == 1
-    assert spend.reservations[0].provider == provider_name
-    assert len(sharing.roles) == 1
-    assert sharing.roles[0][:4] == (
-        "research", provider_name, f"{provider_name}-test-model", TASK
-    )
-    assert len(FakeAsyncOpenAI.instances) == 1
-    call = FakeAsyncOpenAI.instances[0].calls[0]
-    expected_token_limit = "max_tokens" if provider_name == "deepseek" else "max_completion_tokens"
-    assert call[expected_token_limit] == 256
-    assert spend.settlements[0][0] == spend.reservations[0]
-    assert spend.settlements[0][1] == TokenUsage(
+    assert [item.provider for item in results] == ["openai", "deepseek", "groq"]
+    assert [item.model for item in results] == [
+        "openai-test-model", "deepseek-test-model", "groq-test-model"
+    ]
+    assert len(spend.reservations) == 3
+    assert [item.provider for item in spend.reservations] == [
+        "openai", "deepseek", "groq"
+    ]
+    assert len(sharing.roles) == 3
+    assert [item[:4] for item in sharing.roles] == [
+        ("research", "openai", "openai-test-model", TASK),
+        ("strategy", "deepseek", "deepseek-test-model", TASK),
+        ("critic", "groq", "groq-test-model", TASK),
+    ]
+    assert len(FakeAsyncOpenAI.instances) == 3
+    for (provider_name, _role), client in zip(routes, FakeAsyncOpenAI.instances):
+        call = client.calls[0]
+        expected_token_limit = (
+            "max_tokens" if provider_name == "deepseek" else "max_completion_tokens"
+        )
+        assert call["model"] == f"{provider_name}-test-model"
+        assert call[expected_token_limit] == 256
+
+    expected_usage = TokenUsage(
         input_tokens=20,
         output_tokens=10,
         total_tokens=30,
         cached_input_tokens=5,
         reasoning_output_tokens=2,
     )
+    assert len(spend.settlements) == 3
+    assert all(item[1] == expected_usage for item in spend.settlements)
     asyncio.run(gateway.close())
 
 
