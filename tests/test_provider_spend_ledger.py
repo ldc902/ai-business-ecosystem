@@ -470,6 +470,112 @@ def test_reservation_revalidates_legacy_groq_card_before_using_cache_discount(tm
     assert admin.usage_summary()["unresolved_count"] == 0
 
 
+@pytest.mark.parametrize(
+    ("provider", "model"),
+    [
+        ("openai", "unit-test-model"),
+        ("groq", "openai/gpt-oss-20b"),
+    ],
+)
+@pytest.mark.parametrize("block_kind", ["revoked", "expired"])
+def test_static_provider_rate_card_must_still_be_valid_at_dispatch(
+    tmp_path, provider, model, block_kind
+):
+    ledger, admin = setup_ledger(tmp_path)
+    if provider == "groq":
+        admin.add_rate_card(
+            provider="groq",
+            model=model,
+            version=1,
+            input_micro_usd_per_million=1_000_000,
+            cached_input_micro_usd_per_million=500_000,
+            cache_write_micro_usd_per_million=0,
+            cache_write_30m_micro_usd_per_million=0,
+            cache_write_12h_micro_usd_per_million=0,
+            output_micro_usd_per_million=2_000_000,
+            pricing_source_url="https://console.groq.com/docs/models",
+            pricing_review_reference="groq-dispatch-review-001",
+            pricing_reviewed_by="configured-owner",
+            valid_from=NOW - timedelta(minutes=1),
+            expires_at=NOW + timedelta(days=7),
+            created_by="owner-control-plane",
+            now=NOW,
+        )
+        for period in ("daily", "monthly"):
+            admin.set_limit(
+                scope_type="provider",
+                scope_key="groq",
+                period=period,
+                limit_micro_usd=10_000_000,
+                configured_by="owner-control-plane",
+                now=NOW,
+            )
+        model_limit(admin, "groq", model)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    reservation = executor.reserve(
+        provider,
+        model,
+        request(),
+        "task_alpha",
+        f"{provider}:dispatch-{block_kind}",
+        now=NOW,
+    )
+    card = next(
+        row for row in admin.list_rate_cards()
+        if row["provider"] == provider and row["model"] == model
+    )
+
+    dispatch_at = NOW
+    if block_kind == "revoked":
+        assert admin.revoke_rate_card(
+            card["rate_card_id"], revoked_by="owner-emergency-stop", now=NOW
+        ) is True
+    else:
+        dispatch_at = datetime.fromisoformat(card["expires_at"]) + timedelta(seconds=1)
+
+    with pytest.raises(RateCardUnavailable, match="revoked or outside"):
+        executor.mark_dispatched(reservation, now=dispatch_at)
+
+    saved = admin.get_reservation(reservation.reservation_id)
+    assert saved["status"] == "reserved"
+    assert saved["pricing_dispatched_at"] is None
+
+
+def test_static_dispatch_rejects_rate_card_price_mutation_after_reservation(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="static-rate-snapshot:1")
+    original = admin.get_reservation(held.reservation_id)
+
+    # Simulate an operator editing SQLite after bypassing the DDL guard. The
+    # dispatch boundary must still compare the persisted reservation snapshot.
+    with ledger._connect() as connection:
+        connection.execute("DROP TRIGGER provider_rate_cards_immutable")
+        connection.execute(
+            """
+            UPDATE provider_rate_cards
+            SET input_micro_usd_per_million=input_micro_usd_per_million + 1
+            WHERE rate_card_id=(
+                SELECT rate_card_id FROM provider_spend_reservations
+                WHERE reservation_id=?
+            )
+            """,
+            (held.reservation_id,),
+        )
+
+    with pytest.raises(RateCardUnavailable, match="prices changed after reservation"):
+        executor.mark_dispatched(held, now=NOW)
+
+    saved = admin.get_reservation(held.reservation_id)
+    assert saved["pricing_input_micro_usd_per_million"] == (
+        original["pricing_input_micro_usd_per_million"]
+    )
+    assert saved["pricing_dispatched_at"] is None
+    assert saved["status"] == "reserved"
+
+
 def test_rate_card_prices_and_provenance_are_immutable_after_creation(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     card = admin.list_rate_cards()[0]
