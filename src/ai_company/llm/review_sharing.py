@@ -96,7 +96,7 @@ def _normalize_routes(routes: dict[str, Any]) -> dict[str, dict[str, str]]:
         if not isinstance(route, dict) or set(route) != {"provider", "model"}:
             raise ValueError("Every review route must contain exactly provider and model.")
         provider, model = route["provider"], route["model"]
-        if provider not in _ALLOWED_PROVIDERS or not isinstance(provider, str):
+        if not isinstance(provider, str) or provider not in _ALLOWED_PROVIDERS:
             raise ValueError("Review route uses an unsupported text-chat provider.")
         if not isinstance(model, str) or not _MODEL.fullmatch(model):
             raise ValueError("Review route model must be an exact model identifier.")
