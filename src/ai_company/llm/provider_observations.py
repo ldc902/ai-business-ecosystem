@@ -1421,6 +1421,16 @@ class ProviderUsageObservationIntegrityAudit:
         return False
 
     @property
+    def independently_verified(self) -> bool:
+        """The journal contains no independent provider-verification evidence."""
+        return False
+
+    @property
+    def request_level_evidence(self) -> bool:
+        """The journal contains aggregate records, not one-request evidence."""
+        return False
+
+    @property
     def settlement_eligible(self) -> bool:
         """Aggregate-observation integrity never settles a request reservation."""
         return False
@@ -1493,6 +1503,9 @@ class ProviderUsageObservationJournal:
             "observation": None,
             "integrity_status": "invalid",
             "integrity_error": "observation_integrity_check_failed",
+            "source_authenticated": False,
+            "independently_verified": False,
+            "request_level_evidence": False,
             "settlement_eligible": False,
         }
         try:
