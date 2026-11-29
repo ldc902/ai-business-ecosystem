@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import tempfile
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -79,15 +80,36 @@ def main() -> int:
         (product / "sample_drift_report.json", "samples/sample_drift_report.json"),
         (wheel, "wheel/" + wheel.name),
     ]
-    output.unlink(missing_ok=True)
-    with ZipFile(output, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
-        for source, arcname in files:
-            write_archive_entry(bundle, arcname, source.read_bytes())
-        write_archive_entry(
-            bundle,
-            "BUILD_MANIFEST.txt",
-            "\n".join(manifest_rows).encode("utf-8"),
+    # Never remove a previous good artifact before the replacement is complete.
+    # Keep the temporary file on the same filesystem so os.replace is atomic.
+    if output in {source.resolve() for source, _ in files}:
+        raise SystemExit("Output path must not replace a customer-kit source file or wheel.")
+
+    temporary_path: Path | None = None
+    try:
+        file_descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{output.name}.",
+            suffix=".tmp",
+            dir=output.parent,
         )
+        os.close(file_descriptor)
+        temporary_path = Path(temporary_name)
+
+        with ZipFile(temporary_path, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
+            for source, arcname in files:
+                write_archive_entry(bundle, arcname, source.read_bytes())
+            write_archive_entry(
+                bundle,
+                "BUILD_MANIFEST.txt",
+                "\n".join(manifest_rows).encode("utf-8"),
+            )
+
+        os.replace(temporary_path, output)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
     print(f"Created {output} ({output.stat().st_size} bytes)")
     return 0
 
