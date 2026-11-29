@@ -126,8 +126,10 @@ def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(t
     (product / "sample.egg-info" / "PKG-INFO").write_text("generated\n", encoding="utf-8")
     (product / ".DS_Store").write_bytes(b"metadata")
     (product / ".env").write_text("TOKEN=do-not-archive\n", encoding="utf-8")
+    (product / ".ENV").write_text("TOKEN=uppercase-do-not-archive\n", encoding="utf-8")
     (product / "config").mkdir()
     (product / "config" / ".env.local").write_text("PASSWORD=do-not-archive\n", encoding="utf-8")
+    (product / "config" / ".ENV.production").write_text("PASSWORD=uppercase-do-not-archive\n", encoding="utf-8")
     (product / "config" / "credentials.json").write_text("{}", encoding="utf-8")
     (product / "config" / "private-key.pem").write_text("PRIVATE KEY", encoding="utf-8")
 
@@ -162,7 +164,9 @@ def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(t
         assert not any(".egg-info/" in name for name in names)
         assert ".DS_Store" not in names
         assert ".env" not in names
+        assert ".ENV" not in names
         assert "config/.env.local" not in names
+        assert "config/.ENV.production" not in names
         assert "config/credentials.json" not in names
         assert "config/private-key.pem" not in names
         manifest = archive.read("SOURCE_MANIFEST.txt").decode("utf-8")
@@ -172,7 +176,41 @@ def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(t
         assert f"{expected_digest}  customer-kit/scripts/verify_wheel.py" in manifest
 
 
+
+def test_source_bundle_excludes_symlinked_files(tmp_path):
+    product = tmp_path / "product"
+    product.mkdir()
+    (product / "module.py").write_text("VALUE = 1\n", encoding="utf-8")
+    outside_secret = tmp_path / "outside-secret.txt"
+    outside_secret.write_text("DO-NOT-ARCHIVE", encoding="utf-8")
+    linked_secret = product / "linked-secret.txt"
+    try:
+        linked_secret.symlink_to(outside_secret)
+    except (OSError, NotImplementedError):
+        pytest.skip("The current platform does not permit creating a symlink.")
+
+    output = tmp_path / "source.zip"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(PRODUCT / "package_source_bundle.py"),
+            "--product-dir",
+            str(product),
+            "--output",
+            str(output),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    with ZipFile(output) as archive:
+        assert "module.py" in archive.namelist()
+        assert "linked-secret.txt" not in archive.namelist()
+
+
 def test_distribution_workflow_uses_recursive_source_bundle_builder():
+
     workflow = (
         Path(__file__).resolve().parents[1]
         / ".github"
