@@ -130,13 +130,13 @@ class SpendGuardedProvider:
         spend_gate: ProviderSpendGate | None = None,
         data_sharing_gate: ProviderDataSharingGate | None = None,
         *,
-        default_project_id: str | None = None,
+        default_project_id: str = "ai-business-ecosystem",
     ) -> None:
-        if default_project_id is not None and (
+        if (
             not isinstance(default_project_id, str)
             or not _PROJECT_ID.fullmatch(default_project_id)
         ):
-            raise ValueError("default_project_id must be None or a safe lowercase project identifier")
+            raise ValueError("default_project_id must be a safe lowercase project identifier")
         self._provider = provider
         self._spend_gate = spend_gate or DenyAllProviderSpendGate()
         self._data_sharing_gate = data_sharing_gate or DenyAllProviderDataSharingGate()
@@ -183,10 +183,8 @@ class SpendGuardedProvider:
         # Snapshot even validated dataclass subclasses. A subclass can override
         # attribute access, so repeatedly reading its fields could make the privacy
         # scan, spend reservation, consent hash, and outbound request disagree.
-        if (
-            self._default_project_id is not None
-            and request.project_id not in {None, self._default_project_id}
-        ):
+        requested_project_id = request.project_id
+        if requested_project_id not in {None, self._default_project_id}:
             raise ProviderError(
                 self._provider.provider_name,
                 "project_identity_mismatch",
@@ -196,7 +194,7 @@ class SpendGuardedProvider:
             user_prompt=request.user_prompt,
             max_output_tokens=request.max_output_tokens,
             model=request.model,
-            project_id=request.project_id or self._default_project_id,
+            project_id=requested_project_id or self._default_project_id,
         )
 
         provider_name = self._provider.provider_name
