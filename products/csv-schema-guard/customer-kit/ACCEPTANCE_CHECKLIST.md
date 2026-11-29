@@ -9,7 +9,8 @@ Run this checklist on synthetic samples before configuring a real feed.
 - [ ] Run the missing-input sample and confirm exit code `2`.
 - [ ] Confirm the two valid invocations create distinct report files.
 - [ ] Confirm an existing report file is not overwritten.
-- [ ] Confirm the source CSV and approved baseline remain unchanged.
+- [ ] Confirm the bundled synthetic sample CSVs and baseline manifest remain unchanged after the smoke test.
+- [ ] Confirm the source CSV and approved baseline remain unchanged during comparison.
 - [ ] Confirm report and baseline directories have appropriate local permissions.
 - [ ] Obtain human approval before using a real export as the baseline.
 - [ ] Record who approved the baseline and when.
