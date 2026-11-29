@@ -10,6 +10,7 @@ import re
 from typing import Callable, Mapping, Protocol, Sequence
 
 from .provider_observations import (
+    OpenAIAPISource,
     ProviderObservationGranularity,
     ProviderObservationScope,
     ProviderObservationSource,
@@ -315,6 +316,12 @@ def _dimension_values(
         value = result[name]
         if value is not None and type(value) is not bool and not isinstance(value, str):
             raise OpenAIAggregateReadError(f"Grouped dimension {name} has an invalid value.")
+        if name == "api_source" and value is not None and value not in {
+            item.value for item in OpenAIAPISource
+        }:
+            raise OpenAIAggregateReadError(
+                "Grouped api_source must be agents_api or unlabeled; unknown attribution is not inferred."
+            )
         dimensions.append((name, value))
     return tuple(dimensions)
 
