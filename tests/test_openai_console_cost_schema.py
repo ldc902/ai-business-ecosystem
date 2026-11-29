@@ -297,3 +297,73 @@ def test_parsed_report_and_line_items_are_immutable_and_constructor_checks_order
             ),),
         )
     assert item.amount == Decimal("1.25")
+
+
+def test_profile_requires_an_explicit_confirmation_flag():
+    assert OpenAIConsoleCostCSVSchemaProfile.__dataclass_fields__[
+        "operator_confirmed_against_sample"
+    ].default is False
+
+
+def test_parser_uses_fixed_currency_without_inventing_a_currency_column():
+    raw = (
+        b"service_date,line_item,amount,project,quantity,quantity_unit\\n"
+        b"2026-10-01,model-input,1.25,,100,tokens\\n"
+    )
+    mapped = profile(
+        sample=raw,
+        expected_columns=(
+            "service_date",
+            "line_item",
+            "amount",
+            "project",
+            "quantity",
+            "quantity_unit",
+        ),
+        currency_column=None,
+        fixed_currency="USD",
+    )
+    report = parse_openai_console_cost_export_rows(raw, declaration(), mapped)
+
+    assert report.line_items[0].currency == "USD"
+
+
+def test_parser_rejects_schema_drift_even_when_added_column_is_well_formed():
+    raw = (
+        b"service_date,line_item,amount,currency,project,quantity,quantity_unit,extra\\n"
+        b"2026-10-01,model-input,1.25,USD,,100,tokens,x\\n"
+    )
+    with pytest.raises(ValueError, match="exactly match"):
+        parse_openai_console_cost_export_rows(raw, declaration(), profile())
+
+
+def test_parser_preserves_repeated_line_item_records_without_deduplicating():
+    raw = (
+        b"service_date,line_item,amount,currency,project,quantity,quantity_unit\\n"
+        b"2026-10-01,model-input,1.25,USD,,100,tokens\\n"
+        b"2026-10-01,model-input,2.50,USD,,200,tokens\\n"
+    )
+    report = parse_openai_console_cost_export_rows(raw, declaration(), profile())
+
+    assert report.row_count == 2
+    assert tuple(row.row_number for row in report.line_items) == (2, 3)
+    assert tuple(row.amount for row in report.line_items) == (
+        Decimal("1.25"),
+        Decimal("2.50"),
+    )
+
+
+def test_structured_report_discloses_blockers_and_currency_codes_but_no_totals():
+    raw = (
+        b"service_date,line_item,amount,currency,project,quantity,quantity_unit\\n"
+        b"2026-10-01,model-input,1.25,USD,,100,tokens\\n"
+        b"2026-10-02,model-input,2.50,EUR,,200,tokens\\n"
+    )
+    report = parse_openai_console_cost_export_rows(raw, declaration(), profile())
+    view = report.as_dict()
+
+    assert view["schema_mapping_operator_confirmed"] is True
+    assert view["blocking_reasons"]
+    assert view["currencies_present"] == ["EUR", "USD"]
+    assert view["automatic_totals_computed"] is False
+    assert "total_amount" not in view
