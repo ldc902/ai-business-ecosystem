@@ -33,6 +33,13 @@ class ProviderObservationSource(str, Enum):
     OFFICIAL_CONSOLE_EXPORT = "official_console_export"
 
 
+class OpenAIAPISource(str, Enum):
+    """Exact source-attribution labels documented by OpenAI aggregate endpoints."""
+
+    AGENTS_API = "agents_api"
+    UNLABELED = "unlabeled"
+
+
 class ProviderObservationScope(str, Enum):
     ORGANIZATION = "organization"
     PROJECT = "project"
@@ -91,6 +98,9 @@ _ALLOWED_GROUPS = frozenset(
         "line_item",
     }
 )
+
+
+_OPENAI_API_SOURCE_VALUES = frozenset(item.value for item in OpenAIAPISource)
 
 
 def provider_observation_capabilities(
@@ -225,6 +235,10 @@ class ProviderUsageAggregateObservation:
                     or any(ord(character) < 32 for character in value)
                 ):
                     raise ValueError("group_dimensions values must be safe strings, booleans, or None.")
+            if name == "api_source" and value is not None and value not in _OPENAI_API_SOURCE_VALUES:
+                raise ValueError(
+                    "api_source must be agents_api, unlabeled, or None; unknown attribution is not inferred."
+                )
             dimension_names.add(name)
         if self.model is not None and (
             not isinstance(self.model, str) or not _SAFE_MODEL.fullmatch(self.model)
