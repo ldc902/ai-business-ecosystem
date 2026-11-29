@@ -399,3 +399,27 @@ def test_journal_rejects_replay_when_existing_snapshot_integrity_is_invalid(tmp_
 
     with pytest.raises(DeepSeekBalanceConflict, match="different or invalid immutable content"):
         journal.record(item, recorded_by=ACTOR, now=NOW + timedelta(seconds=2))
+
+
+def test_journal_view_exposes_component_total_quality_flag(tmp_path):
+    journal = DeepSeekAccountBalanceJournal(str(tmp_path / "component-flag.sqlite3"))
+    item = observation(
+        payload=response(
+            balances=[
+                {
+                    "currency": "USD",
+                    "total_balance": "100.00",
+                    "granted_balance": "10.00",
+                    "topped_up_balance": "80.00",
+                }
+            ]
+        )
+    )
+    journal.record(item, recorded_by=ACTOR, now=NOW + timedelta(seconds=1))
+
+    loaded = journal.get(item.observation_id)
+
+    assert loaded is not None
+    assert loaded["integrity_status"] == "valid"
+    assert loaded["balance_infos"][0]["components_match_total"] is False
+    assert loaded["balance_infos"][0]["total_balance"] == "100.00"
