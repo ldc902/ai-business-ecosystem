@@ -8,7 +8,12 @@ from .contracts import (
     TokenUsage,
 )
 from .openai_responses import OpenAIResponsesProvider
-from .provider_observations import OpenAIAPISource
+from .provider_observations import (
+    OpenAIAPISource,
+    ProviderObservationComparability,
+    ProviderObservationComparisonReason,
+    assess_provider_observation_comparability,
+)
 from .deepseek_balance import (
     DeepSeekAccountBalanceJournal,
     DeepSeekAccountBalanceObservation,
@@ -58,6 +63,9 @@ __all__ = [
     "ModelProvider",
     "OpenAIResponsesProvider",
     "OpenAIAPISource",
+    "ProviderObservationComparability",
+    "ProviderObservationComparisonReason",
+    "assess_provider_observation_comparability",
     "DeepSeekAccountBalanceJournal",
     "DeepSeekAccountBalanceObservation",
     "DeepSeekBalanceConflict",
