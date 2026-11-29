@@ -189,3 +189,17 @@ Aligned the existing product documents:
 Current PR #98 head at review: `29220d43bc0bc60550a3e84da63fc2152360ca9a`. The commit-status endpoint returned an empty status list and no PR-triggered workflow run was returned for this new head. Therefore no current-head test, renderer, media, or CI pass is claimed. The earlier workflow attempt on the prior head still failed before runner allocation; use issue #102 as the billing-capacity record.
 
 PR #98 remains unmerged. Release gates still include actual tests on the current head, cross-platform renderer verification, genuine MP4/cover artifact inspection, and human visual QC. The current procedural/vector or still-image motion-graphics output must never be described as AI-generated footage.
+
+
+## 12. Product work log — CSV Schema Guard source-bundle secret exclusions (30 November 2026)
+
+A second packaging review of #108 found that the recursive source ZIP builder excluded build/cache folders but did not explicitly exclude local environment files or common credential/private-key files. Hardened the existing source-bundle builder:
+
+- Excludes `.env` and nested `.env.*` paths, `.git`, common credential JSON names, SSH private-key filenames, and common private-key/container suffixes (`.pem`, `.key`, `.p12`, `.pfx`).
+- Added synthetic source-tree fixtures and archive assertions for environment files, credential JSON and private-key files.
+- Updated the product README to disclose the exclusions.
+- Read-back confirms the application and standalone CSV Schema Guard source modules remain byte-identical.
+
+Current #108 head: `cc1555e0bf9a4602f2000c0574e5421b64e1b40d`.
+
+**Verification status:** source/read-back checks only; no archive test or CI pass is claimed. New CI run [46297660501](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297660501) and distribution run [46297660563](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297660563) again failed before runner allocation due the same account-level issue #102. No tests or build steps ran. Keep #108 draft and unmerged until Python 3.11/3.12 CI, packaged offline install/smoke tests and Windows installer validation run on actual hosts.
