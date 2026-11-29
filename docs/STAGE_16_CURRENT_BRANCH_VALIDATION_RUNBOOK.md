@@ -554,7 +554,7 @@ These regression definitions are committed source, not a test pass. The reposito
 
 
 
-## 10. Validate the provider-observation additions (Stages 17B–17D10)
+## 10. Validate the provider-observation additions (Stages 17B–17D11)
 
 The following group is completely offline. It must use only synthetic fixtures and temporary SQLite paths:
 
@@ -566,11 +566,15 @@ pytest -q \\
 \`\`\`
 
 The group covers:
-- append-only aggregate usage observations, distinct API/console-export capabilities, endpoint-to-metric consistency, strict OpenAI api_source attribution labels, exact sub-second journal ordering, and separation from request-level settlement;
+- append-only aggregate usage observations, distinct API/console-export capabilities, endpoint-to-metric consistency, strict OpenAI api_source attribution labels, exact sub-second journal ordering, reason-coded comparability across exact windows/scopes/groupings/metric coverage, and separation from request-level settlement;
 - Groq's fixed metric-name allowlist, bounded project-scoped query construction, strict quoted-string matrix sample parsing, fixed-selector/hash binding, rejection of unsupported mixed histogram payloads, Decimal rate preservation and non-settlement classification;
 - DeepSeek's current-balance schema, separate CNY/USD Decimal values, immutable content identity, account-balance journal integrity and no-usage/no-settlement flags.
 
 Neither Stage 17D2 nor Stage 17D3 includes a provider HTTP client, credential loader, polling schedule, or live API call. A pass of this group would verify only the local contract/parser/journal code; it would not verify Groq Enterprise entitlement, DeepSeek account access, provider billing, or live endpoint behavior. These tests are source definitions until run against the exact commit under review.
+
+
+
+Aggregate comparability is also covered by `tests/test_provider_observations.py`. Its pure helper requires the same provider, exact UTC window, granularity, scope identity, metric family and field coverage, currency, grouping values and model, and complete retrieval on both sides. A positive result allows side-by-side review only; it never merges or sums observations. Source identity must remain visible. No comparison helper accepts Groq rate-series or DeepSeek balance records.
 
 ### OpenAI aggregate reader and transport validation
 
