@@ -18,6 +18,7 @@ from ai_company.llm.contracts import GenerationRequest, GenerationResponse, Prov
 from ai_company.llm.data_sharing import payload_fingerprint
 from ai_company.llm.spend import SpendGuardedProvider
 
+from .orchestrator import DevelopmentOrchestrator
 from .evaluation import (
     EvaluationCase,
     EvaluationContractError,
@@ -143,6 +144,40 @@ class GuardedEvaluationRunner:
         self._adapter_versions = dict(adapter_versions)
         self._max_output_tokens = max_output_tokens
         self._clock_ns = clock_ns or time.perf_counter_ns
+
+    @classmethod
+    def from_development_orchestrator(
+        cls,
+        orchestrator: DevelopmentOrchestrator,
+        *,
+        adapter_versions: dict[str, str],
+        max_output_tokens: int = 512,
+        clock_ns: Callable[[], int] | None = None,
+    ) -> GuardedEvaluationRunner:
+        """Borrow the exact guarded routes already configured for development agents.
+
+        This avoids creating a separate provider client, spend executor, or consent gate.
+        The caller remains responsible for the shared orchestrator/provider lifecycle.
+        """
+        if not isinstance(orchestrator, DevelopmentOrchestrator):
+            raise EvaluationDispatchError(
+                "orchestrator must be a configured DevelopmentOrchestrator."
+            )
+        routes: dict[str, SpendGuardedProvider] = {}
+        for guarded in orchestrator.guarded_providers_by_role.values():
+            provider_name = guarded.provider_name
+            existing = routes.get(provider_name)
+            if existing is not None and existing is not guarded:
+                raise EvaluationDispatchError(
+                    "One provider identity cannot map to multiple guarded adapter instances."
+                )
+            routes[provider_name] = guarded
+        return cls(
+            routes,
+            adapter_versions=adapter_versions,
+            max_output_tokens=max_output_tokens,
+            clock_ns=clock_ns,
+        )
 
     def preview(
         self,
