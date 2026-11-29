@@ -8,6 +8,15 @@ from .contracts import (
     TokenUsage,
 )
 from .openai_responses import OpenAIResponsesProvider
+from .deepseek_balance import (
+    DeepSeekAccountBalanceJournal,
+    DeepSeekAccountBalanceObservation,
+    DeepSeekBalanceConflict,
+    DeepSeekBalanceCurrency,
+    DeepSeekBalanceError,
+    DeepSeekBalanceInfo,
+    parse_deepseek_balance_response,
+)
 from .groq_metrics import (
     GroqMetricKind,
     GroqMetricName,
@@ -47,6 +56,13 @@ __all__ = [
     "GenerationResponse",
     "ModelProvider",
     "OpenAIResponsesProvider",
+    "DeepSeekAccountBalanceJournal",
+    "DeepSeekAccountBalanceObservation",
+    "DeepSeekBalanceConflict",
+    "DeepSeekBalanceCurrency",
+    "DeepSeekBalanceError",
+    "DeepSeekBalanceInfo",
+    "parse_deepseek_balance_response",
     "GroqMetricKind",
     "GroqMetricName",
     "GroqMetricSample",
