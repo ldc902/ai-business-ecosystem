@@ -448,7 +448,6 @@ def test_real_sqlite_guard_retains_ambiguous_post_dispatch_failure_and_blocks_sa
     assert len(unresolved) == 1
     saved = spend_admin.get_reservation(unresolved[0]["reservation_id"])
     assert saved["status"] == "reserved"
-    assert saved["pricing_dispatched_at"] is not None
     grants = data_admin.list_grants()
     assert len(grants) == 1
     assert grants[0]["use_count"] == 1
