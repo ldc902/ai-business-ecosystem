@@ -133,6 +133,11 @@ class DevelopmentOrchestrator:
         self._semaphore = asyncio.Semaphore(max_concurrency)
         self._max_output_tokens = max_output_tokens
 
+    @property
+    def guarded_providers_by_role(self) -> dict[str, SpendGuardedProvider]:
+        """Return a copy of the already spend- and data-sharing-guarded provider routes."""
+        return dict(self._providers)
+
     async def close(self) -> None:
         """Close each unique guarded provider once, with sanitized error reporting."""
         unique = {id(provider): provider for provider in self._providers.values()}
