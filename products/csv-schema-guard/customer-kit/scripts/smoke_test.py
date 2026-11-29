@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,14 @@ if sys.platform == "win32":
     CLI = ROOT / ".venv" / "Scripts" / "csv-schema-guard.exe"
 else:
     CLI = ROOT / ".venv" / "bin" / "csv-schema-guard"
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def run(args: list[str], expected: int) -> None:
@@ -26,6 +35,13 @@ def main() -> int:
     if not CLI.exists():
         print("Install the wheel first using scripts/install_windows.ps1 or scripts/install_posix.sh.", file=sys.stderr)
         return 2
+
+    sample_inputs = (
+        SAMPLES / "sample_baseline.csv",
+        SAMPLES / "sample_changed.csv",
+        SAMPLES / "sample_baseline.schema.json",
+    )
+    sample_digests = {path: sha256(path) for path in sample_inputs}
 
     with tempfile.TemporaryDirectory(prefix="csv-schema-guard-smoke-") as temp:
         out = Path(temp)
@@ -62,8 +78,20 @@ def main() -> int:
             raise SystemExit("Invalid input unexpectedly created an output report.")
         if existing_report.read_text(encoding="utf-8") != "do-not-overwrite\n":
             raise SystemExit("An existing report file was overwritten.")
+        changed_samples = [
+            path.name for path, expected_digest in sample_digests.items()
+            if sha256(path) != expected_digest
+        ]
+        if changed_samples:
+            raise SystemExit(
+                "Smoke test modified sample inputs or the baseline manifest: "
+                + ", ".join(changed_samples)
+            )
 
-    print("PASS: no-drift=0, drift=1, invalid-input=2, existing-report=2; report is non-overwriting.")
+    print(
+        "PASS: no-drift=0, drift=1, invalid-input=2, existing-report=2; "
+        "reports are non-overwriting and sample inputs/baseline are unchanged."
+    )
     return 0
 
 
