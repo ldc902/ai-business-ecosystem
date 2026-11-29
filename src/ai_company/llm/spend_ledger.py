@@ -1240,21 +1240,51 @@ class ProviderSpendLedger:
                 connection.commit()
                 return False
 
+            # A rate-card revocation/expiry is a dispatch kill switch for every provider,
+            # not only the provider with dynamic time-of-day pricing. The reservation hold
+            # remains unresolved until the guard proves this request was not sent.
+            valid_from = _now(datetime.fromisoformat(row["valid_from"]))
+            expires_at = _now(datetime.fromisoformat(row["expires_at"]))
+            if (
+                row["revoked_at"] is not None
+                or valid_from > instant
+                or expires_at <= instant
+            ):
+                raise RateCardUnavailable(
+                    "Rate card is revoked or outside its validity window at dispatch."
+                )
+
+            # The six base rates were frozen into the reservation at reserve-time.
+            # Reject any in-place edit of the referenced card rather than silently
+            # changing the rate between budget reservation and provider dispatch.
+            frozen_rate_fields = (
+                "pricing_input_micro_usd_per_million",
+                "pricing_cached_input_micro_usd_per_million",
+                "pricing_cache_write_micro_usd_per_million",
+                "pricing_cache_write_30m_micro_usd_per_million",
+                "pricing_cache_write_12h_micro_usd_per_million",
+                "pricing_output_micro_usd_per_million",
+            )
+            card_rate_fields = (
+                "input_micro_usd_per_million",
+                "cached_input_micro_usd_per_million",
+                "cache_write_micro_usd_per_million",
+                "cache_write_30m_micro_usd_per_million",
+                "cache_write_12h_micro_usd_per_million",
+                "output_micro_usd_per_million",
+            )
+            if tuple(row[name] for name in frozen_rate_fields) != tuple(
+                row[name] for name in card_rate_fields
+            ):
+                raise RateCardUnavailable(
+                    "Rate-card prices changed after reservation; a new reviewed card and reservation are required."
+                )
+
             period = "static"
-            input_rate = row["input_micro_usd_per_million"]
-            cached_rate = row["cached_input_micro_usd_per_million"]
-            output_rate = row["output_micro_usd_per_million"]
+            input_rate = row["pricing_input_micro_usd_per_million"]
+            cached_rate = row["pricing_cached_input_micro_usd_per_million"]
+            output_rate = row["pricing_output_micro_usd_per_million"]
             if row["provider"] == "deepseek":
-                valid_from = _now(datetime.fromisoformat(row["valid_from"]))
-                expires_at = _now(datetime.fromisoformat(row["expires_at"]))
-                if (
-                    row["revoked_at"] is not None
-                    or valid_from > instant
-                    or expires_at <= instant
-                ):
-                    raise RateCardUnavailable(
-                        "DeepSeek rate card is revoked or outside its validity window at dispatch."
-                    )
                 if any(
                     row[name] is None
                     for name in (
