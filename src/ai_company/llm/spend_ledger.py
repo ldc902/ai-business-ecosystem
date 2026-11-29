@@ -570,6 +570,7 @@ class ProviderSpendLedger:
                     "PRAGMA table_info(provider_spend_reservations)"
                 ).fetchall()
             }
+            dispatch_claim_column_added = "dispatch_claimed_at" not in reservation_columns
             for column, definition in reservation_definitions.items():
                 if column not in reservation_columns:
                     connection.execute(
@@ -616,35 +617,36 @@ class ProviderSpendLedger:
             # boundary before this column existed. We cannot prove it was unsent, so
             # claim it conservatively and require owner reconciliation rather than
             # risking an accidental duplicate provider call after an upgrade.
-            legacy_unresolved = connection.execute(
-                """
-                SELECT reservation_id, provider, pricing_dispatched_at, reserved_at
-                FROM provider_spend_reservations
-                WHERE status='reserved' AND dispatch_claimed_at IS NULL
-                """
-            ).fetchall()
-            connection.execute(
-                """
-                UPDATE provider_spend_reservations
-                SET dispatch_claimed_at=COALESCE(
-                    dispatch_claimed_at, pricing_dispatched_at, reserved_at
+            if dispatch_claim_column_added:
+                legacy_unresolved = connection.execute(
+                    """
+                    SELECT reservation_id, provider, pricing_dispatched_at, reserved_at
+                    FROM provider_spend_reservations
+                    WHERE status='reserved' AND dispatch_claimed_at IS NULL
+                    """
+                ).fetchall()
+                connection.execute(
+                    """
+                    UPDATE provider_spend_reservations
+                    SET dispatch_claimed_at=COALESCE(
+                        dispatch_claimed_at, pricing_dispatched_at, reserved_at
+                    )
+                    WHERE status IN ('reserved', 'committed', 'overage')
+                      AND dispatch_claimed_at IS NULL
+                    """
                 )
-                WHERE status IN ('reserved', 'committed', 'overage')
-                  AND dispatch_claimed_at IS NULL
-                """
-            )
-            for legacy_row in legacy_unresolved:
-                self._event(
-                    connection,
-                    legacy_row["reservation_id"],
-                    "reservation_dispatch_claim_backfilled",
-                    "system_migration",
-                    {
-                        "reason": "legacy_dispatch_state_unknown",
-                        "provider": legacy_row["provider"],
-                    },
-                    _iso(_now()),
-                )
+                for legacy_row in legacy_unresolved:
+                    self._event(
+                        connection,
+                        legacy_row["reservation_id"],
+                        "reservation_dispatch_claim_backfilled",
+                        "system_migration",
+                        {
+                            "reason": "legacy_dispatch_state_unknown",
+                            "provider": legacy_row["provider"],
+                        },
+                        _iso(_now()),
+                    )
             connection.commit()
         except Exception:
             if connection.in_transaction:
@@ -928,6 +930,36 @@ class ProviderSpendLedger:
                 f"INSERT INTO provider_spend_reservations({reservation_copy_csv}) "
                 f"SELECT {reservation_copy_csv} FROM provider_spend_reservations_legacy"
             )
+            if "dispatch_claimed_at" not in reservation_columns_before:
+                legacy_unresolved = connection.execute(
+                    """
+                    SELECT reservation_id, provider, pricing_dispatched_at, reserved_at
+                    FROM provider_spend_reservations
+                    WHERE status='reserved' AND dispatch_claimed_at IS NULL
+                    """
+                ).fetchall()
+                connection.execute(
+                    """
+                    UPDATE provider_spend_reservations
+                    SET dispatch_claimed_at=COALESCE(
+                        pricing_dispatched_at, settled_at, reserved_at
+                    )
+                    WHERE status IN ('reserved', 'committed', 'overage')
+                      AND dispatch_claimed_at IS NULL
+                    """
+                )
+                for legacy_row in legacy_unresolved:
+                    self._event(
+                        connection,
+                        legacy_row["reservation_id"],
+                        "reservation_dispatch_claim_backfilled",
+                        "system_migration",
+                        {
+                            "reason": "legacy_dispatch_state_unknown",
+                            "provider": legacy_row["provider"],
+                        },
+                        _iso(_now()),
+                    )
 
             connection.execute(
                 """
@@ -2082,6 +2114,10 @@ class ProviderSpendLedger:
             if receipt is not None:
                 raise SpendReservationStateError(
                     "A reservation with a durable usage receipt cannot be cancelled as unsent."
+                )
+            if row["dispatch_claimed_at"] is not None:
+                raise SpendReservationStateError(
+                    "A dispatch-claimed reservation cannot be cancelled as unsent."
                 )
             identity = (
                 row["provider"],
