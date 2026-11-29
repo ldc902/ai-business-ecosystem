@@ -200,6 +200,33 @@ def test_deepseek_gateway_requires_dispatch_pricing_capability_before_provider_c
     assert FakeAsyncOpenAI.instances == []
 
 
+def test_deepseek_gateway_requires_dispatch_hook_to_confirm_snapshot(monkeypatch):
+    reset_provider_fake()
+    install_fake_sdk(monkeypatch)
+    FakeAsyncOpenAI.next_model = "deepseek-test-model"
+    spend = FakeSpendGate()
+    spend.mark_dispatched = lambda reservation: None
+    gateway = LLMGateway(
+        {"deepseek": provider_config("deepseek")},
+        demo_mode=False,
+        spend_gate=spend,
+        data_sharing_gate=FakeReviewGate(),
+    )
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(
+            gateway.complete(
+                "deepseek", "research", "system instructions", "public task", 256,
+                task_id=TASK,
+            )
+        )
+
+    assert captured.value.code == "pricing_dispatch_unconfirmed"
+    assert len(spend.reservations) == 1
+    assert spend.cancellations[0][1] == "pricing_dispatch_unconfirmed"
+    assert FakeAsyncOpenAI.instances == []
+
+
 def test_live_gateway_rejects_calls_without_task_id_before_initializing_provider(monkeypatch):
     reset_provider_fake()
     install_fake_sdk(monkeypatch)
