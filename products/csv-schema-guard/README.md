@@ -40,7 +40,7 @@ Added or removed fields, reordering, likely type changes, increased missing-valu
 - Everything runs on your machine; no upload or network connection is made.
 - A baseline stores header names and aggregate structure only, not customer row values.
 - Column names and filenames can still be sensitive; do not publish real manifests.
-- Supported input: UTF-8/UTF-8-BOM, maximum 25 MiB, 250,000 nonblank data rows, and 500 columns.
+- Supported input: UTF-8/UTF-8-BOM, maximum 25 MiB, 250,000 nonblank data rows, and 500 columns. Type inference keeps per-column aggregate counters rather than retaining all source cell values.
 - Type inference is heuristic. Dates and numbers in unusual formats may be classified as text or mixed.
 - Drift is a review signal, not proof that an export is wrong.
 
