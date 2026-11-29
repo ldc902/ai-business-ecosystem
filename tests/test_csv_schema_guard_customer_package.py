@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import subprocess
 import sys
@@ -69,6 +70,11 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
         "scripts/install_posix.sh",
         "scripts/run_csv_schema_guard.sh",
         "scripts/smoke_test.py",
+        "samples/sample_baseline.csv",
+        "samples/sample_baseline.schema.json",
+        "samples/sample_changed.csv",
+        "samples/sample_drift_report.json",
+        f"wheel/{wheel.name}",
         "BUILD_MANIFEST.txt",
     }
     with ZipFile(output) as archive:
@@ -95,6 +101,10 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
     assert "the real file and generated baseline remain under the buyer's control" in intake.lower()
     assert "The buyer selects a known-good export" in handoff
     assert "Windows Task Scheduler automation is not included" in handoff
+    packaged_wheel = ZipFile(output).read(f"wheel/{wheel.name}")
+    assert packaged_wheel == wheel.read_bytes()
+    expected_wheel_digest = hashlib.sha256(packaged_wheel).hexdigest()
+    assert f"Wheel SHA-256: {expected_wheel_digest}" in manifest
     assert "Network/API use: none" in manifest
     assert "Windows Task Scheduler: not supported by this kit; manual CLI use only" in manifest
 
