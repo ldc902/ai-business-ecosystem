@@ -260,3 +260,15 @@ Current PR #108 head: `160845d51a1076e014592ad9181e421b40925616`. GitHub read-ba
 
 **Verification status:** source/test read-back only; no pytest suite, distribution build, customer-kit install/smoke test, or Windows test has executed on this head. Keep #108 draft and unmerged pending actual runner-backed and supported-host validation.
 
+
+
+## 18. Product work log — source archive OS metadata exclusion defect (30 November 2026)
+
+Focused local execution of the PR #108 source-bundle builder exposed a defect that static read-back had not caught: `.DS_Store` and `Thumbs.db` were stored in mixed case in `EXCLUDED_FILENAMES`, while the builder compared `path.name.lower()` to that set. The metadata files could therefore be included in the ZIP. Corrected the entries to lowercase and added regression fixtures/assertions for `.DS_STORE` and `THUMBS.DB`. Updated the product README to disclose case-insensitive OS metadata exclusions.
+
+Current PR #108 head: `aa0dff45990074e78b2a9b60f38ac8c7c6eb7621`.
+
+**Focused local validation passed** against the current source-builder implementation and archive writer fetched from the PR branch. The check exercised deterministic ZIP bytes, ZIP CRC, recursive inclusion, SHA-256 manifest integrity, lowercase/uppercase root and nested environment files, lowercase/uppercase credential names and private-key suffixes, lowercase/uppercase OS metadata names, symlink exclusion, stable archive metadata, and output-inside-source rejection.
+
+**Not claimed:** full repository pytest, customer ZIP packaging/offline installation, Windows installer, Windows Task Scheduler, or hosted CI. PR #108 remains draft/unmerged pending full package and platform validation.
+
