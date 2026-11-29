@@ -1508,12 +1508,17 @@ class ProviderSpendLedger:
             idempotency_key=row["idempotency_key"],
             max_cost_micro_usd=row["reserved_cost_micro_usd"],
         )
-        self._settle_recorded_usage(
-            reservation,
-            usage,
-            settled_by=actor,
-            reconciliation_reference=reconciliation_reference,
-        )
+        try:
+            self._settle_recorded_usage(
+                reservation,
+                usage,
+                settled_by=actor,
+                reconciliation_reference=reconciliation_reference,
+            )
+        except ProviderBudgetExceeded:
+            # Overage is a committed accounting outcome, not a failed recovery.
+            # _settle_recorded_usage has already persisted status, cost and event.
+            pass
         result = self._admin_get_reservation(reservation_id)
         if result is None:
             raise SpendReservationNotFound("Spend reservation was not found after reconciliation.")
