@@ -334,3 +334,20 @@ Current PR #108 head: `574908cb1a0ecec83ba613f8fd18350bdfcdf009`. GitHub read-ba
 **Verification limitation:** this is source/test/documentation read-back only. The new regression test and changed builder have not been executed in this turn. The latest previously known hosted workflow pair [46299914379](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46299914379) / [46299914432](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46299914432) had zero executed steps due runner allocation; do not treat them as test evidence for this new head. Keep PR #108 draft/unmerged pending exact-head CI, official build, local install/smoke, and Windows installer validation.
 
 No billing, payment, budget, purchase, public listing, buyer contact, or deployment action was taken.
+
+## 24. Product work log — focused exact-source CSV Schema Guard archive checks (30 November 2026)
+
+Executed the PR #108 source-bundle builder in a focused local Linux harness after verifying the two production files against the exact Git blob hashes:
+- `products/csv-schema-guard/package_source_bundle.py`: `551da28ee75a508701feb0e6ec52a93f2a638233` (byte-identical Git blob match).
+- `products/csv-schema-guard/archive_utils.py`: `406d02202c31740913dad89096ea8b0b39e20140` (byte-identical Git blob match).
+
+**Focused local pytest result: 3 passed in 3.11s.**
+1. The PR's case-insensitive generated-directory exclusion regression was executed: uppercase variants of `.GIT`, `.VENV`, `BUILD`, `DIST`, `VENV`, `__PYCACHE__`, `.PYTEST_CACHE`, `.RUFF_CACHE`, `.MYPY_CACHE`, and `.EGG-INFO` are omitted while a normal source file remains included.
+2. Two archive builds over identical input were byte-identical; ZIP CRC integrity passed; sorted relative paths were preserved; and the SHA-256 manifest contained the expected digest for a nested source file.
+3. Symlinked source files remained excluded.
+
+The local harness reused the exact builder and ZIP writer code, and recreated the focused regression test body from the branch's test logic. It also added isolated determinism/manifest/symlink checks. This is not the complete repository pytest suite, official wheel or customer-kit build/install, Python 3.11/3.12 CI, Windows installer/PowerShell validation, or release certification.
+
+The exact-head hosted Actions runs [46302747578](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46302747578) and [46302747588](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46302747588) report `steps: null`; no hosted test or build command executed. The evidence and limits were recorded in PR #108's conversation (comment 7261659462).
+
+Current PR #108 head remains `574908cb1a0ecec83ba613f8fd18350bdfcdf009`, draft/open/unmerged. Keep it unmerged pending full runner-backed CI, official packaging/install/smoke, and Windows validation. No billing, spending, purchase, deployment, public listing, or buyer outreach action was taken.
