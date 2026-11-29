@@ -43,6 +43,25 @@ _GROQ_PROMPT_CACHE_DISCOUNT_MODELS = frozenset({
     "openai/gpt-oss-safeguard-20b",
 })
 
+def _groq_cached_rate_error(
+    provider: str,
+    model: str,
+    input_rate: int,
+    cached_input_rate: int,
+) -> str | None:
+    """Return a fail-closed validation error for an unsupported Groq cache discount."""
+    if provider != "groq" or cached_input_rate >= input_rate:
+        return None
+    if model not in _GROQ_PROMPT_CACHE_DISCOUNT_MODELS:
+        return (
+            "Groq cached-input discounts are restricted to the currently documented "
+            "GPT-OSS cache-enabled model IDs."
+        )
+    expected_cached_rate = (input_rate + 1) // 2
+    if cached_input_rate != expected_cached_rate:
+        return "Groq cached-input rate must equal the documented 50% discount rate."
+    return None
+
 class ProviderSpendError(RuntimeError):
     """Base class for fail-closed provider spend governance errors."""
 
@@ -752,17 +771,14 @@ class ProviderSpendLedger:
         _positive_integer(output_micro_usd_per_million, 'output_micro_usd_per_million', _MAX_RATE)
         if isinstance(cached_input_micro_usd_per_million, bool) or not isinstance(cached_input_micro_usd_per_million, int) or not 0 <= cached_input_micro_usd_per_million <= input_micro_usd_per_million:
             raise ValueError('cached input rate must be between zero and the regular input rate.')
-        if provider == "groq" and cached_input_micro_usd_per_million < input_micro_usd_per_million:
-            if model not in _GROQ_PROMPT_CACHE_DISCOUNT_MODELS:
-                raise ValueError(
-                    "Groq cached-input discounts are restricted to the currently documented "
-                    "GPT-OSS cache-enabled model IDs."
-                )
-            expected_cached_rate = (input_micro_usd_per_million + 1) // 2
-            if cached_input_micro_usd_per_million != expected_cached_rate:
-                raise ValueError(
-                    "Groq cached-input rate must equal the documented 50% discount rate."
-                )
+        groq_cache_error = _groq_cached_rate_error(
+            provider,
+            model,
+            input_micro_usd_per_million,
+            cached_input_micro_usd_per_million,
+        )
+        if groq_cache_error is not None:
+            raise ValueError(groq_cache_error)
         _nonnegative_rate(cache_write_micro_usd_per_million, 'cache_write_micro_usd_per_million')
         _nonnegative_rate(cache_write_30m_micro_usd_per_million, 'cache_write_30m_micro_usd_per_million')
         _nonnegative_rate(cache_write_12h_micro_usd_per_million, 'cache_write_12h_micro_usd_per_million')
@@ -1009,6 +1025,17 @@ class ProviderSpendLedger:
             if len(cards) != 1:
                 raise RateCardUnavailable('Exactly one current, non-revoked exact-model rate card is required.')
             card = cards[0]
+            # Revalidate persisted rows too: databases may contain cards created
+            # before this model-specific rule was introduced or imported/migrated
+            # from another environment. Never trust creation-time validation alone.
+            groq_cache_error = _groq_cached_rate_error(
+                provider,
+                model,
+                card["input_micro_usd_per_million"],
+                card["cached_input_micro_usd_per_million"],
+            )
+            if groq_cache_error is not None:
+                raise RateCardUnavailable(groq_cache_error)
             if provider == "deepseek":
                 off_peak = (
                     card["off_peak_input_micro_usd_per_million"],
