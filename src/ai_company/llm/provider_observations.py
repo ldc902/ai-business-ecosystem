@@ -19,6 +19,7 @@ class ProviderObservationCapability(str, Enum):
     AGGREGATE_USAGE_API = "aggregate_usage_api"
     AGGREGATE_COST_API = "aggregate_cost_api"
     CONSOLE_REQUEST_LOGS = "console_request_logs"
+    PROMETHEUS_METRICS_API = "prometheus_metrics_api"
     ACCOUNT_BALANCE_API = "account_balance_api"
     REQUEST_LEVEL_USAGE_API = "request_level_usage_api"
 
@@ -58,6 +59,7 @@ _PROVIDER_CAPABILITIES: Mapping[str, frozenset[ProviderObservationCapability]] =
                 {
                     ProviderObservationCapability.INLINE_RESPONSE_USAGE,
                     ProviderObservationCapability.CONSOLE_REQUEST_LOGS,
+                    ProviderObservationCapability.PROMETHEUS_METRICS_API,
                 }
             ),
             "deepseek": frozenset(

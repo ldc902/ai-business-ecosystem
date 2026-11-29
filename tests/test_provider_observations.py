@@ -55,7 +55,11 @@ def test_capability_matrix_contains_only_documented_provider_surfaces():
     assert ProviderObservationCapability.AGGREGATE_USAGE_API in openai
     assert ProviderObservationCapability.AGGREGATE_COST_API in openai
     assert ProviderObservationCapability.CONSOLE_REQUEST_LOGS in groq
+    assert ProviderObservationCapability.PROMETHEUS_METRICS_API in groq
+    assert ProviderObservationCapability.AGGREGATE_USAGE_API not in groq
     assert ProviderObservationCapability.ACCOUNT_BALANCE_API in deepseek
+    assert ProviderObservationCapability.AGGREGATE_USAGE_API not in deepseek
+    assert ProviderObservationCapability.AGGREGATE_COST_API not in deepseek
     assert all(
         ProviderObservationCapability.REQUEST_LEVEL_USAGE_API not in capabilities
         for capabilities in (openai, groq, deepseek)
@@ -385,3 +389,37 @@ def test_aggregate_journal_round_trips_group_dimension_values(tmp_path):
         ["api_key_id", None],
         ["model", "gpt-test-model"],
     ]
+
+
+def test_groq_prometheus_rate_api_is_not_misclassified_as_bucketed_usage():
+    assert (
+        ProviderObservationCapability.PROMETHEUS_METRICS_API
+        in provider_observation_capabilities("groq")
+    )
+    with pytest.raises(ValueError, match="no documented aggregate usage API"):
+        observation(
+            provider="groq",
+            source_reference="groq-enterprise-metrics-query-001",
+            source_endpoint="/v1/metrics/prometheus/api/v1/query_range",
+        )
+
+
+def test_deepseek_balance_api_does_not_authorize_aggregate_spend_or_usage():
+    capabilities = provider_observation_capabilities("deepseek")
+    assert ProviderObservationCapability.ACCOUNT_BALANCE_API in capabilities
+    assert ProviderObservationCapability.AGGREGATE_USAGE_API not in capabilities
+    assert ProviderObservationCapability.AGGREGATE_COST_API not in capabilities
+
+    with pytest.raises(ValueError, match="no documented aggregate cost API"):
+        observation(
+            provider="deepseek",
+            source_reference="deepseek-balance-query-001",
+            source_endpoint="/user/balance",
+            request_count=None,
+            input_tokens=None,
+            output_tokens=None,
+            cached_input_tokens=None,
+            cache_write_input_tokens=None,
+            cost_microunits=1250,
+            currency="USD",
+        )

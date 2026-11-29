@@ -17,8 +17,8 @@ The existing reservation settlement/release endpoints remain request-level opera
 | Provider | Officially documented source | Granularity found | Safe interpretation |
 |---|---|---|---|
 | OpenAI | Organization Usage API `GET /v1/organization/usage/completions` and organization Costs API. Authentication example uses an Admin API key. | Usage API returns time buckets (1 minute, 1 hour, 1 day), token totals and model-request counts. Optional grouping/filtering includes project, user, API key, model, batch and service tier. | Aggregate reconciliation signal only. It cannot identify the usage counters belonging to one reservation or prove one specific request was billed/not billed. |
-| Groq | Project dashboard pages for Usage, Metrics and Logs. The public API reference audited lists inference, batches, files, models and fine-tuning endpoints; a usage/log export API was not located in that published endpoint reference. | Project-scoped console metrics and request logs are documented. | Console inspection or an owner-supplied request-level record remains the supported recovery path in this implementation. Do not invent an API endpoint or scrape undocumented console internals. |
-| DeepSeek | Inference responses return an ID and usage; the Responses API is documented as stateless. `GET /user/balance` returns availability and balances by currency. | Per-response usage when the process receives the response; current account balance for the balance endpoint. | The audited public docs do not establish a historical per-request usage retrieval endpoint. A balance delta is aggregate/account-level, not request-level evidence. |
+| Groq | Project dashboard pages for Usage, Metrics and Logs; Enterprise-only Prometheus-compatible metrics API at `https://api.groq.com/v1/metrics/prometheus`. | Project/model-labelled request, token and prompt-cache time series; the published metric names are `rate5m` rates, not raw cumulative bucket totals. | Enterprise aggregate telemetry only. Rates may support monitoring/trend analysis, but are not exact bucket consumption or per-request receipts. No documented monetary-cost metric was found in the reviewed page. |
+| DeepSeek | Inference responses return response ID and inline usage; `GET /user/balance` returns current available balance by currency. | Per-response usage when received; account-balance snapshot when queried. | The reviewed public docs do not establish a historical per-request usage endpoint. Balance is not spend, an invoice, or request-level evidence. |
 
 ### OpenAI detail
 
@@ -28,11 +28,19 @@ An automated reader, when separately authorized, must use a least-privilege read
 
 ### Groq detail
 
-The Projects documentation describes project-isolated usage, metrics and request logs in the Console. The public API reference reviewed here documents inference and related product APIs but does not describe an endpoint for querying Console request logs or historical usage. This is a documentation finding, not proof that no private, beta, or future endpoint exists. Re-audit official documentation before implementing a connector.
+The official Prometheus Metrics guide documents an Enterprise-only API at `https://api.groq.com/v1/metrics/prometheus`, authenticated with a Groq API key in the Bearer header. It supports VictoriaMetrics-compatible Prometheus paths including `/api/v1/query`, `/api/v1/query_range`, `/api/v1/series`, `/api/v1/labels`, and label-value lookup. Queries use MetricsQL. The documented series include:
+
+- Requests: `model_project_id_status_code:requests:rate5m`
+- Input/output tokens: `model_project_id:tokens_in:rate5m`, `model_project_id:tokens_out:rate5m`
+- Prompt cache hits/misses and latency histograms.
+
+The documentation says metrics are broken out by model and project ID and use a five-minute rate suffix. A rate is not a raw bucket counter: do not multiply a sampled rate by 300 and claim that value is an exact number of billed tokens or requests. The reviewed page does not document a monetary-cost metric or per-request usage lookup. Project docs separately state that Console roles include a Reader role for read-only usage metrics, logs and spending data, but the Prometheus authentication section does not establish that the API key is restricted to read-only permissions. An eventual connector must be Enterprise-gated, owner-opt-in, fixed-host, query-allowlisted and isolated from settlement. The client must not invent metric names or scrape Console internals.
 
 ### DeepSeek detail
 
-The Responses API documents a stateless request model and returns response ID plus usage in the response. The balance endpoint reports `is_available`, `total_balance`, `granted_balance`, and `topped_up_balance`. None of these balance values identifies the charge for one reservation. The adapter must continue persisting response usage and ID locally when it receives them; missing local receipts require request-level provider records or support confirmation, not inference from account balance.
+The Responses API is stateless and its completed response includes a response ID and a `usage` object. Documented fields include `input_tokens`, `input_tokens_details.cached_tokens`, `output_tokens`, `output_tokens_details.reasoning_tokens`, and `total_tokens`; the separate `server_tool_use` object can include successful search/fetch counts. For streams, usage is read from the terminal response event, not initial events. The current adapter should preserve the response ID and inline token usage it actually receives.
+
+The `GET /user/balance` endpoint is a different data type: it reports `is_available` and one or more `balance_infos` with currency (`CNY` or `USD`), `total_balance`, `granted_balance`, and `topped_up_balance`. The returned values are current balance snapshots, not historical spend or request usage. A difference between two snapshots must not be converted into a cost or usage figure because top-ups, grants, expirations or other balance changes can affect it. Any future balance monitor must use a distinct account-balance observation contract/table rather than the usage/cost journal or per-reservation evidence.
 
 ## 3. Evidence taxonomy required for future ingestion
 
@@ -40,6 +48,7 @@ Every retrieved/loaded record must declare one of these evidence classes:
 
 - `request_level`: a source explicitly identifies one provider request and its usage or its not-billed disposition.
 - `aggregate_bucket`: provider usage/cost totals over a time bucket, optionally partitioned by project/key/model.
+- `aggregate_metric_series`: sampled rates or time-series values such as Groq's documented `rate5m` series; never reinterpret these as raw bucket totals without a separately validated integration method.
 - `account_balance`: current or historical account balance with no per-request identity.
 - `console_export_unverified`: owner-downloaded data whose provider source and scope are recorded but whose provenance has not been cryptographically verified.
 - `provider_support_case`: a provider support response that explicitly addresses the request or client correlation ID.
@@ -62,7 +71,10 @@ Only validated `request_level` records may be considered for per-reservation set
 | 17A | Capability audit and evidence taxonomy (this document) | Official source reviewed; no secret/account access |
 | 17B | Provider-neutral observation contracts and a separate aggregate-observation journal | Unit tests with synthetic records; no network client |
 | 17C | OpenAI aggregate Usage/Costs reader behind explicit opt-in, using read-only Admin credentials | Pagination, time-window, scope, redaction, partial-result and no-settlement tests |
-| 17D | Groq capability re-audit and DeepSeek capability re-audit | Implement only documented read-only sources |
+| 17D1 | Re-audit Groq Enterprise Prometheus metrics and DeepSeek balance/inline usage; update the capability registry | Official schemas and explicit limitations recorded; no account access |
+| 17D2 | Build a Groq Enterprise MetricsQL/query-range contract and series observation type | Enterprise entitlement and API-key scope must be owner-verified; rate-series values remain aggregate-only |
+| 17D3 | Add a separate DeepSeek account-balance snapshot contract/journal | Never map balances to usage/spend; opt-in and synthetic tests only |
+| 17E | Request-level evidence connector where a provider documents a suitable API/export | Independent correlation and authenticity validation; explicit owner authorization before credential use |
 | 17E | Request-level evidence connector where a provider documents a suitable API/export | Independent correlation and authenticity validation; explicit owner authorization before credential use |
 
 ## 6. Non-goals and safety boundary
@@ -165,3 +177,14 @@ Seven initial API test definitions and three additional Costs/empty-result/futur
 
 
 **Stage 17C implementation note:** The transport performs only HTTPS GET requests to the two audited organization aggregate paths, but this does not prove that the Admin API key itself has read-only permissions. Key authority and organization binding remain outside the application's ability to inspect; owner-side verification is mandatory before enabling the environment flag.
+
+
+## 17D1 — Groq Enterprise Prometheus and DeepSeek balance re-audit (2026-11-29)
+
+The official-doc review supersedes the earlier Groq-only-console conclusion. Groq's Prometheus guide explicitly documents an Enterprise-only organization metrics API, endpoint, Bearer API-key authentication, VictoriaMetrics-compatible query paths, MetricsQL, and a catalogue of model/project-labelled rate series. This expands the capability registry with \`PROMETHEUS_METRICS_API\`; it deliberately does **not** add \`AGGREGATE_USAGE_API\` or \`AGGREGATE_COST_API\`. The generic integer bucket-observation contract must therefore continue rejecting Groq Prometheus rate values as aggregate token/request totals.
+
+Groq's Projects documentation separately describes project-specific usage data, costs, request logs and a Reader role that can view usage metrics/logs/spending in the Console. The current docs do not establish that the Prometheus API key itself is a read-only credential. An integration must verify Enterprise entitlement and key authority with the owner; application code must perform only fixed-host GETs and an allowlisted query grammar.
+
+DeepSeek's Balance endpoint exposes current \`is_available\` and \`balance_infos\` fields (currency, total, granted and topped-up balances). These are account-balance snapshots and do not establish historical charges. The Responses API supplies inline per-response usage when received, including input/cache/output/reasoning fields and optional server-tool counts; streaming usage appears in terminal response events. The capability registry intentionally retains only \`ACCOUNT_BALANCE_API\` and \`INLINE_RESPONSE_USAGE\` for DeepSeek, not aggregate usage/cost or request-history retrieval.
+
+Synthetic capability regressions were added. No Groq Enterprise account, DeepSeek account, API key, endpoint, or Console was accessed; no HTTP requests or billing changes were made. Groq series-rate values and DeepSeek balance snapshots remain ineligible for per-reservation settlement/release.
