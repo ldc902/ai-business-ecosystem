@@ -18,6 +18,8 @@ from .provider_observations import (
     ProviderObservationPartitionAssessment,
     ProviderObservationPartitionBlocker,
     ProviderObservationProvenance,
+    ProviderObservationVerificationAssessment,
+    ProviderObservationVerificationBlocker,
     ProviderUsageObservationIntegrityAudit,
     ProviderObservationOverlapKind,
     ProviderObservationSourceRelation,
@@ -26,6 +28,7 @@ from .provider_observations import (
     assess_provider_observation_comparability,
     assess_provider_observation_overlap,
     assess_provider_observation_partition,
+    assess_provider_observation_verification,
 )
 from .deepseek_balance import (
     DeepSeekAccountBalanceJournal,
@@ -84,6 +87,8 @@ __all__ = [
     "ProviderObservationPartitionAssessment",
     "ProviderObservationPartitionBlocker",
     "ProviderObservationProvenance",
+    "ProviderObservationVerificationAssessment",
+    "ProviderObservationVerificationBlocker",
     "ProviderUsageObservationIntegrityAudit",
     "ProviderObservationOverlapKind",
     "ProviderObservationSourceRelation",
@@ -92,6 +97,7 @@ __all__ = [
     "assess_provider_observation_comparability",
     "assess_provider_observation_overlap",
     "assess_provider_observation_partition",
+    "assess_provider_observation_verification",
     "DeepSeekAccountBalanceJournal",
     "DeepSeekAccountBalanceObservation",
     "DeepSeekBalanceConflict",
