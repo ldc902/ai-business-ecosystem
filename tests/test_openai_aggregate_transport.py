@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 import ai_company.llm.openai_aggregate_transport as transport_module
 from ai_company.llm.openai_aggregate_transport import (
+    BufferedOpenAIResponse,
     OpenAIAggregateHTTPSConnectionTransport,
     OpenAIAggregateTransportError,
 )
@@ -218,3 +220,16 @@ def test_https_transport_rejects_wrong_parameter_types_and_malformed_url(monkeyp
     ):
         with pytest.raises(OpenAIAggregateTransportError, match=message):
             transport.get(**(base | changes))
+
+def test_buffered_response_preserves_json_fractional_numbers_as_decimal():
+    response = BufferedOpenAIResponse(
+        status_code=200,
+        _body=b'{"amount":{"value":0.123456},"count":2}',
+    )
+
+    payload = response.json()
+
+    assert payload["amount"]["value"] == Decimal("0.123456")
+    assert isinstance(payload["amount"]["value"], Decimal)
+    assert payload["count"] == 2
+
