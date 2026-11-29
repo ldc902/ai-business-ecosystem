@@ -12,6 +12,8 @@ from ai_company.llm.provider_observations import (
     ProviderObservationScope,
     ProviderObservationSource,
     ProviderObservationProvenance,
+    ProviderObservationVerificationAssessment,
+    ProviderObservationVerificationBlocker,
     ProviderUsageAggregateObservation,
     ProviderUsageObservationIntegrityAudit,
     ProviderObservationCollectionAssessment,
@@ -26,6 +28,7 @@ from ai_company.llm.provider_observations import (
     assess_provider_observation_comparability,
     assess_provider_observation_overlap,
     assess_provider_observation_partition,
+    assess_provider_observation_verification,
     provider_observation_capabilities,
 )
 
@@ -2012,3 +2015,74 @@ def test_collection_rejects_legacy_unknown_provenance():
             target_window_start=item.window_start,
             target_window_end=item.window_end,
         )
+
+
+def test_verification_assessment_blocks_all_current_provenance_modes():
+    provenances = (
+        ProviderObservationProvenance.LEGACY_UNKNOWN,
+        ProviderObservationProvenance.OWNER_SUBMITTED_UNVERIFIED,
+        ProviderObservationProvenance.CALLER_SUPPLIED_PAGE_SNAPSHOT,
+        ProviderObservationProvenance.APPLICATION_CONNECTOR_CAPTURED,
+    )
+    for index, provenance in enumerate(provenances):
+        item = observation(
+            observation_id=f"openai-verification-mode-{index:03d}",
+            provenance=provenance,
+        )
+        assessment = assess_provider_observation_verification(item)
+        assert assessment.verification_status == "blocked"
+        assert assessment.independently_verified is False
+        assert assessment.source_authenticated is False
+        assert assessment.request_level_evidence is False
+        assert assessment.settlement_eligible is False
+        assert assessment.automatic_rollup_permitted is False
+        assert len(assessment.blockers) >= 5
+
+
+def test_legacy_verification_assessment_explains_unknown_ingestion_path():
+    item = observation(
+        observation_id="openai-verification-legacy-001",
+        provenance=ProviderObservationProvenance.LEGACY_UNKNOWN,
+    )
+    assessment = item.verification_assessment
+
+    assert assessment.blockers[-1] == (
+        ProviderObservationVerificationBlocker.INGESTION_PROVENANCE_UNKNOWN
+    )
+    assert assessment.as_dict()["verification_status"] == "blocked"
+
+
+def test_verification_assessment_rejects_non_observation_input():
+    with pytest.raises(ValueError, match="ProviderUsageAggregateObservation"):
+        assess_provider_observation_verification({"provider": "openai"})
+
+
+def test_verification_assessment_rejects_caller_removed_blockers():
+    with pytest.raises(ValueError, match="exactly match the fail-closed verification policy"):
+        ProviderObservationVerificationAssessment(
+            observation_id="openai-verification-forged-001",
+            provider="openai",
+            provenance=ProviderObservationProvenance.APPLICATION_CONNECTOR_CAPTURED,
+            blockers=(),
+        )
+
+
+def test_journal_view_exposes_verification_blockers_without_promoting_trust(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    journal = ProviderUsageObservationJournal(str(tmp_path / "verification-view.sqlite3"))
+    item = observation(observation_id="openai-verification-view-001")
+    view = journal.record(
+        item,
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=5),
+    )
+
+    assessment = view["verification_assessment"]
+    assert assessment["verification_status"] == "blocked"
+    assert assessment["blocking_reasons"]
+    assert assessment["source_authenticated"] is False
+    assert assessment["independently_verified"] is False
+    assert assessment["request_level_evidence"] is False
+    assert assessment["settlement_eligible"] is False
+    assert assessment["automatic_rollup_permitted"] is False
