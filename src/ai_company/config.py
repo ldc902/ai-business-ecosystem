@@ -41,6 +41,7 @@ class Settings:
     secondary_research_provider: str
     live_provider_billing_limits_confirmed: bool = False
     live_data_sharing_review_confirmed: bool = False
+    max_review_spend_micro_usd: int = 0
 
 
 def _int_env(name: str, default: int) -> int:
@@ -53,6 +54,19 @@ def _int_env(name: str, default: int) -> int:
         raise ValueError(f"{name} must be an integer") from exc
     if value <= 0:
         raise ValueError(f"{name} must be greater than zero")
+    return value
+
+
+def _nonnegative_int_env(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer") from exc
+    if value < 0:
+        raise ValueError(f"{name} must not be negative")
     return value
 
 
@@ -161,6 +175,7 @@ def get_settings() -> Settings:
         secondary_research_provider=secondary_research_provider,
         live_provider_billing_limits_confirmed=live_provider_billing_limits_confirmed,
         live_data_sharing_review_confirmed=live_data_sharing_review_confirmed,
+        max_review_spend_micro_usd=_nonnegative_int_env("MAX_REVIEW_SPEND_MICRO_USD", 0),
     )
 
 
@@ -222,6 +237,13 @@ def validate_live_mode_readiness(settings: Settings) -> dict[str, object]:
         failures.append("provider_billing_limits_operator_confirmation_required")
     if not settings.live_data_sharing_review_confirmed:
         failures.append("data_sharing_and_retention_review_confirmation_required")
+
+    if (
+        isinstance(settings.max_review_spend_micro_usd, bool)
+        or not isinstance(settings.max_review_spend_micro_usd, int)
+        or settings.max_review_spend_micro_usd <= 0
+    ):
+        failures.append("positive_review_spend_cap_required")
 
     # The main business council is not yet wired to the atomic spend ledger and
     # review-scoped data-sharing gate. An operator attestation cannot substitute
