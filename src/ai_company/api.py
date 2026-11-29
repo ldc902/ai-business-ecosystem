@@ -1416,6 +1416,134 @@ async def get_owner_provider_spend_summary() -> dict[str, Any]:
 
 
 @app.get(
+    "/v1/owner/provider-spend/reconciliation-cases",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_provider_spend_reconciliation_cases(
+    limit: int = Query(default=100, ge=1, le=1000),
+) -> dict[str, Any]:
+    """Join unresolved local reservations, durable receipts and owner-recorded provider evidence."""
+    cases = provider_spend_admin.reconciliation_cases(limit=limit)
+    return {
+        "count": len(cases),
+        "cases": cases,
+        "provider_call_made": False,
+        "note": (
+            "This is a local reconciliation queue. External evidence is manually recorded by the "
+            "owner and is not provider-signed or independently fetched by this API."
+        ),
+    }
+
+
+@app.post(
+    "/v1/owner/provider-spend/reservations/{reservation_id}/provider-evidence",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def record_owner_provider_usage_evidence(
+    reservation_id: str,
+    request: OwnerProviderExternalEvidenceRequest,
+) -> dict[str, Any]:
+    if request.disposition == "usage_confirmed" and request.usage is None:
+        raise HTTPException(
+            status_code=422,
+            detail="usage_confirmed evidence requires normalized usage counters.",
+        )
+    if request.disposition != "usage_confirmed" and request.usage is not None:
+        raise HTTPException(
+            status_code=422,
+            detail="Only usage_confirmed evidence may include usage counters.",
+        )
+    usage = None
+    if request.usage is not None:
+        try:
+            usage = TokenUsage(**request.usage.model_dump())
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Provider usage counters failed consistency validation.",
+            ) from exc
+    try:
+        evidence = provider_spend_admin.record_provider_usage_evidence(
+            reservation_id,
+            evidence_source=request.evidence_source,
+            disposition=request.disposition,
+            evidence_reference=request.evidence_reference,
+            provider_request_id=request.provider_request_id,
+            usage=usage,
+            checked_at=request.checked_at,
+            recorded_by=settings.owner_approver_id,
+        )
+    except ProviderSpendError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Provider evidence could not be attached to this reservation.",
+        ) from exc
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Provider evidence failed validation.",
+        ) from exc
+    return {
+        "evidence": evidence,
+        "provider_call_made": False,
+        "note": "Evidence is an immutable owner attestation, not a provider-signed record.",
+    }
+
+
+@app.get(
+    "/v1/owner/provider-spend/reservations/{reservation_id}/provider-evidence",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_provider_usage_evidence(
+    reservation_id: str,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    try:
+        evidence = provider_spend_admin.list_provider_usage_evidence(
+            reservation_id, limit=limit
+        )
+    except ProviderSpendError as exc:
+        raise HTTPException(status_code=404, detail="Provider reservation was not found.") from exc
+    return {"count": len(evidence), "evidence": evidence}
+
+
+@app.post(
+    "/v1/owner/provider-spend/reservations/{reservation_id}/reconcile-provider-evidence",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def reconcile_owner_provider_usage_evidence(
+    reservation_id: str,
+    request: OwnerProviderUsageEvidenceApplyRequest,
+) -> dict[str, Any]:
+    try:
+        reservation = provider_spend_admin.reconcile_provider_usage_evidence(
+            reservation_id,
+            evidence_id=request.evidence_id,
+            reconciled_by=settings.owner_approver_id,
+        )
+    except ProviderSpendError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Provider evidence is absent, inconsistent, or not eligible for usage reconciliation.",
+        ) from exc
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Provider evidence reconciliation failed validation.",
+        ) from exc
+    receipt = provider_spend_admin.get_usage_receipt(reservation_id)
+    return {
+        "reservation_id": reservation_id,
+        "status": reservation["status"],
+        "actual_cost_micro_usd": reservation["actual_cost_micro_usd"],
+        "provider_evidence_id": request.evidence_id,
+        "provider_request_id": receipt["provider_request_id"] if receipt else None,
+        "provider_call_made": False,
+        "note": "Usage was imported from owner-recorded provider evidence; no provider call or data-sharing grant was used.",
+    }
+
+
+@app.get(
     "/v1/owner/provider-spend/reservations/unresolved",
     dependencies=[Depends(require_owner_admin)],
 )
@@ -1501,6 +1629,7 @@ async def release_owner_provider_reservation(
             reservation_id,
             released_by=settings.owner_approver_id,
             evidence_ref=request.evidence_reference,
+            provider_evidence_id=request.provider_evidence_id,
         )
     except (ProviderSpendError, ValueError, TypeError) as exc:
         raise HTTPException(
@@ -1511,6 +1640,7 @@ async def release_owner_provider_reservation(
         "reservation_id": reservation_id,
         "released": released,
         "evidence_reference": request.evidence_reference,
+        "provider_evidence_id": request.provider_evidence_id,
     }
 
 
