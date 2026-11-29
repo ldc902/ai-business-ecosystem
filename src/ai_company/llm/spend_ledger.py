@@ -903,6 +903,14 @@ class ProviderSpendLedger:
                                      (reservation_id,)).fetchone()
             if row is None:
                 raise SpendReservationNotFound('Spend reservation was not found.')
+            receipt = connection.execute(
+                "SELECT 1 FROM provider_spend_usage_receipts WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            if receipt is not None:
+                raise SpendReservationStateError(
+                    "A reservation with a durable usage receipt must be reconciled, not released."
+                )
             if row['status'] == 'released':
                 if row['release_evidence_ref'] == evidence_ref:
                     connection.commit()
@@ -1582,6 +1590,14 @@ class ProviderSpendLedger:
             ).fetchone()
             if row is None:
                 raise SpendReservationNotFound("Spend reservation was not found.")
+            receipt = connection.execute(
+                "SELECT 1 FROM provider_spend_usage_receipts WHERE reservation_id=?",
+                (reservation.reservation_id,),
+            ).fetchone()
+            if receipt is not None:
+                raise SpendReservationStateError(
+                    "A reservation with a durable usage receipt cannot be cancelled as unsent."
+                )
             identity = (
                 row["provider"],
                 row["model"],
