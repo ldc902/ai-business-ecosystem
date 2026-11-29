@@ -198,7 +198,10 @@ def test_aggregate_observation_requires_endpoint_matching_metric_kind():
 
 def test_aggregate_api_grouping_is_specific_to_its_endpoint():
     with pytest.raises(ValueError, match="dimensions unsupported by the declared OpenAI aggregate endpoint"):
-        cost_observation(group_by=("project_id", "model"))
+        cost_observation(
+            group_by=("project_id", "model"),
+            group_dimensions=(),
+        )
 
     with pytest.raises(ValueError, match="dimensions unsupported by the declared OpenAI aggregate endpoint"):
         observation(group_by=("line_item",))
