@@ -21,6 +21,22 @@ It works locally with Python's standard library. It does not upload source CSVs,
 
 **Price hypothesis:** US$39 for the fixed one-feed setup. It is not market-validated. The exact scope and buyer acceptance criteria must be agreed before contract start.
 
+### Fresh marketplace price snapshot (29 November 2026)
+
+Current public Upwork Project Catalog examples show:
+- **US$35** for a local Python script checking one CSV up to 50,000 rows, with a validation report and README; listed delivery is three days.
+- **US$59** for a fixed CSV validator to check a file before replacing an existing dataset; the listing explicitly excludes scheduling, remote installation and upstream retrieval.
+- **US$99** for a repeatable CSV quality check with an exception report and Python tool, up to 10,000 rows.
+- **US$25** for a one-time CSV cleanup of up to 1,000 rows and 15 columns with five agreed rules.
+
+These are seller asking prices and listed scopes, not completed-sale prices, order volumes or conversion evidence. The US$39 hypothesis should therefore be distinguished from commodity cleanup: it pays for one buyer-approved baseline, setup of one recurring local daily/weekly monitor, non-overwriting reports, a synthetic drift test and handoff. Do not promise a full ETL pipeline, repair, alerts or a hosted monitoring service.
+
+Sources:
+- https://www.upwork.com/services/product/development-it-a-python-script-to-validate-csv-files-and-report-duplicate-records-2123156077911001262
+- https://www.upwork.com/services/product/development-it-a-python-script-to-validate-csv-files-before-replacing-existing-data-2125222576178987440
+- https://www.upwork.com/services/product/development-it-a-repeatable-csv-quality-check-with-an-exception-report-and-python-tool-2108275311509536466
+- https://www.upwork.com/services/product/development-it-a-cleaned-csv-file-with-a-change-log-and-flagged-data-issues-2113251160452340760
+
 ### Unit-economics discipline
 
 Use the actual fee shown on the specific marketplace contract. Upwork currently publishes a 0–15% freelancer service fee per contract. For an individual freelancer in Vietnam, Upwork's published tax guidance currently describes 5% marketplace-facilitator VAT and 2% PIT withholding on earnings, plus 10% VAT on taxable Upwork purchases/service fees. The 5%/2% earnings treatment may differ for a business that supplies a qualifying VAT-registered TIN; the actual tax screen and local obligations must be checked by the account owner.
