@@ -59,6 +59,7 @@ def profile(sample=SAMPLE_CSV, **overrides):
         "project_column": "project",
         "quantity_column": "quantity",
         "quantity_unit_column": "quantity_unit",
+        "operator_confirmed_against_sample": True,
     }
     values.update(overrides)
     return OpenAIConsoleCostCSVSchemaProfile(**values)
