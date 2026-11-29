@@ -234,42 +234,47 @@ class OpenAIConsoleCostCSVStructuredReport:
     """Structured preview only; there are deliberately no totals or reconciliation flags."""
 
     intake: OpenAIConsoleCostExportIntake
-    schema_profile_id: str
-    schema_profile_version: int
-    sample_csv_sha256: str
-    schema_mapping_sha256: str
+    schema_profile: OpenAIConsoleCostCSVSchemaProfile
     line_items: tuple[OpenAIConsoleCostCSVLineItem, ...]
 
     def __post_init__(self) -> None:
         if not isinstance(self.intake, OpenAIConsoleCostExportIntake):
             raise ValueError("intake must be an OpenAIConsoleCostExportIntake.")
-        if (
-            not isinstance(self.schema_profile_id, str)
-            or not _SAFE_PROFILE_REFERENCE.fullmatch(self.schema_profile_id)
-        ):
-            raise ValueError("schema_profile_id must be a safe profile reference.")
-        if (
-            isinstance(self.schema_profile_version, bool)
-            or not isinstance(self.schema_profile_version, int)
-            or self.schema_profile_version < 1
-        ):
-            raise ValueError("schema_profile_version must be a positive integer.")
-        for name in ("sample_csv_sha256", "schema_mapping_sha256"):
-            value = getattr(self, name)
-            if not isinstance(value, str) or not _SHA256.fullmatch(value):
-                raise ValueError(f"{name} must be a lowercase SHA-256 digest.")
+        if not isinstance(self.schema_profile, OpenAIConsoleCostCSVSchemaProfile):
+            raise ValueError("schema_profile must be an OpenAIConsoleCostCSVSchemaProfile.")
+        if self.intake.columns != self.schema_profile.expected_columns:
+            raise ValueError("intake columns must exactly match the schema profile.")
         if not isinstance(self.line_items, tuple) or any(
             not isinstance(item, OpenAIConsoleCostCSVLineItem) for item in self.line_items
         ):
             raise ValueError("line_items must be an immutable tuple of parsed line items.")
         if len(self.line_items) != self.intake.data_row_count:
             raise ValueError("parsed line-item count must equal the intake data-row count.")
+        expected_row_numbers = tuple(range(2, self.intake.data_row_count + 2))
+        if tuple(item.row_number for item in self.line_items) != expected_row_numbers:
+            raise ValueError("line item row numbers must preserve original CSV record order.")
         if any(
             item.service_date < self.intake.service_period_start
             or item.service_date > self.intake.service_period_end
             for item in self.line_items
         ):
             raise ValueError("parsed line items must lie within the declared service period.")
+
+    @property
+    def schema_profile_id(self) -> str:
+        return self.schema_profile.profile_id
+
+    @property
+    def schema_profile_version(self) -> int:
+        return self.schema_profile.version
+
+    @property
+    def sample_csv_sha256(self) -> str:
+        return self.schema_profile.sample_csv_sha256
+
+    @property
+    def schema_mapping_sha256(self) -> str:
+        return self.schema_profile.mapping_sha256
 
     @property
     def row_count(self) -> int:
@@ -460,9 +465,6 @@ def parse_openai_console_cost_export_rows(
 
     return OpenAIConsoleCostCSVStructuredReport(
         intake=intake,
-        schema_profile_id=profile.profile_id,
-        schema_profile_version=profile.version,
-        sample_csv_sha256=profile.sample_csv_sha256,
-        schema_mapping_sha256=profile.mapping_sha256,
+        schema_profile=profile,
         line_items=tuple(line_items),
     )
