@@ -89,7 +89,8 @@ def test_csv_manifest_does_not_retain_raw_cell_values():
 
     assert "distinct-private-cell" not in repr(view)
     assert "98.76" not in repr(view)
-    assert "raw_csv" not in view
+    assert "raw_csv_content" not in view
+    assert "raw_csv_sha256" in view
     assert view["raw_csv_sha256"] == hashlib.sha256(raw).hexdigest()
 
 
