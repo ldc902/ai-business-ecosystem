@@ -1039,6 +1039,55 @@ def test_deepseek_dispatch_time_crossing_into_peak_uses_peak_rates(tmp_path):
     assert reserved_peak_hold >= saved["actual_cost_micro_usd"]
 
 
+def test_deepseek_pricing_migration_preserves_pending_snapshot_on_second_start(tmp_path):
+    database = tmp_path / "deepseek-migration-idempotent.sqlite3"
+    ledger, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
+    reservation = executor.reserve(
+        "deepseek",
+        "deepseek-flash",
+        request(),
+        "task_alpha",
+        "deepseek:migration-pending",
+        now=NOW,
+    )
+    before = admin.get_reservation(reservation.reservation_id)
+    assert before["pricing_period"] == "pending"
+    assert before["pricing_dispatched_at"] is None
+
+    # A second API/worker process startup runs the additive migration again.
+    restarted_ledger = ProviderSpendLedger(str(database))
+    restarted_admin = ProviderSpendAdmin(restarted_ledger)
+    after = restarted_admin.get_reservation(reservation.reservation_id)
+    assert after["pricing_period"] == "pending"
+    assert after["pricing_dispatched_at"] is None
+    assert after["pricing_input_micro_usd_per_million"] == 300000
+    assert after["pricing_cached_input_micro_usd_per_million"] == 6000
+    assert after["pricing_output_micro_usd_per_million"] == 1200000
+
+
+def test_revoked_deepseek_rate_card_cannot_dispatch_existing_reservation(tmp_path):
+    _, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
+    reservation = executor.reserve(
+        "deepseek",
+        "deepseek-flash",
+        request(),
+        "task_alpha",
+        "deepseek:revoke-before-dispatch",
+        now=NOW,
+    )
+    card = next(
+        row for row in admin.list_rate_cards()
+        if row["provider"] == "deepseek" and row["model"] == "deepseek-flash"
+    )
+    assert admin.revoke_rate_card(card["rate_card_id"], revoked_by="test-owner") is True
+
+    with pytest.raises(RateCardUnavailable, match="revoked or outside"):
+        executor.mark_dispatched(reservation, now=NOW)
+    saved = admin.get_reservation(reservation.reservation_id)
+    assert saved["status"] == "reserved"
+    assert saved["pricing_dispatched_at"] is None
+
+
 def test_deepseek_settlement_without_dispatch_snapshot_fails_closed(tmp_path):
     _, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
     reservation = executor.reserve(
