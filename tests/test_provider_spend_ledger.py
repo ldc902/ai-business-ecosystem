@@ -1423,6 +1423,8 @@ def test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_ke
         }
         assert "provider_spend_usage_receipts_no_update" in receipt_triggers
         assert "provider_spend_usage_receipts_no_delete" in receipt_triggers
+        assert "provider_rate_cards_immutable" in receipt_triggers
+        assert "provider_rate_cards_no_delete" in receipt_triggers
 
     recovered = restarted_admin.reconcile_usage_receipt(
         held.reservation_id,
