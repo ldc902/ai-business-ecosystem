@@ -131,14 +131,20 @@ def test_per_call_and_task_caps_apply_independently(tmp_path):
     with pytest.raises(ProviderBudgetExceeded):
         reserve(ProviderSpendExecutor(ledger))
 
-def test_task_lifetime_limit_counts_multiple_reservations(tmp_path):
+def test_task_lifetime_budget_aggregates_multiple_role_reservations(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
-    task_limit(admin, 'task_alpha', limit=1000)
+    # Each test invocation reserves approximately 868 micro-USD. Two fit;
+    # a third cannot exceed this one logical review's aggregate budget.
+    task_limit(admin, 'task_alpha', limit=1800)
     executor = ProviderSpendExecutor(ledger)
-    first = reserve(executor, key='task:1')
-    with pytest.raises(SpendReservationConflict, match="logical task already"):
-        reserve(executor, key='task:2')
-    assert admin.usage_summary()['unresolved_count'] == 1
+    first = reserve(executor, key='task:research')
+    second = reserve(executor, key='task:strategy')
+    assert first.task_id == second.task_id == 'task_alpha'
+    assert admin.usage_summary()['unresolved_count'] == 2
+
+    with pytest.raises(ProviderBudgetExceeded, match="task:task_alpha per_task"):
+        reserve(executor, key='task:critic')
+    assert admin.usage_summary()['unresolved_count'] == 2
 
 def test_release_requires_durable_evidence_and_only_admin_can_release(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
@@ -323,10 +329,57 @@ def test_pre_send_cancel_rejects_wrong_reservation_identity(tmp_path):
     assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
 
 
-def test_current_spend_ledger_rejects_non_openai_provider_until_pricing_schema_exists(tmp_path):
+@pytest.mark.parametrize(
+    ("provider", "pricing_url"),
+    [
+        ("deepseek", "https://api-docs.deepseek.com/quick_start/pricing/"),
+        ("groq", "https://console.groq.com/docs/models"),
+    ],
+)
+def test_configured_council_providers_accept_exact_reviewed_text_rate_cards(
+    tmp_path, provider, pricing_url
+):
+    ledger, admin = setup_ledger(tmp_path)
+    model = f"{provider}-unit-test-model"
+    admin.add_rate_card(
+        provider=provider,
+        model=model,
+        version=1,
+        input_micro_usd_per_million=1000000,
+        cached_input_micro_usd_per_million=100000,
+        cache_write_micro_usd_per_million=2500000,
+        cache_write_30m_micro_usd_per_million=1250000,
+        cache_write_12h_micro_usd_per_million=2500000,
+        output_micro_usd_per_million=2000000,
+        pricing_source_url=pricing_url,
+        pricing_review_reference=f"{provider}-pricing-review-001",
+        pricing_reviewed_by="configured-owner",
+        valid_from=NOW - timedelta(minutes=1),
+        expires_at=NOW + timedelta(days=7),
+        created_by="configured-owner",
+        now=NOW,
+    )
+    for period in ("daily", "monthly"):
+        admin.set_limit(
+            scope_type="provider",
+            scope_key=provider,
+            period=period,
+            limit_micro_usd=10000000,
+            configured_by="owner-control-plane",
+            now=NOW,
+        )
+    task_limit(admin, "task_alpha")
+    reservation = ProviderSpendExecutor(ledger).reserve(
+        provider, model, request(), "task_alpha", f"{provider}:review:research", now=NOW
+    )
+    assert reservation.provider == provider
+    assert reservation.model == model
+
+
+def test_spend_ledger_rejects_provider_not_routed_by_business_council(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
-    with pytest.raises(ValueError, match="supports OpenAI only"):
+    with pytest.raises(ValueError, match="supports only configured text-chat providers"):
         admin.add_rate_card(
             provider="anthropic",
             model="test-model",
@@ -347,18 +400,31 @@ def test_current_spend_ledger_rejects_non_openai_provider_until_pricing_schema_e
         )
 
 
-def test_committed_logical_task_cannot_be_invoked_again_with_new_idempotency_key(tmp_path):
+def test_uuid_task_ids_are_supported_for_business_review_budget_scopes(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_id = "123e4567-e89b-12d3-a456-426614174000"
+    task_limit(admin, task_id)
+    reservation = ProviderSpendExecutor(ledger).reserve(
+        "openai", "unit-test-model", request(), task_id, "uuid-review:research", now=NOW
+    )
+    assert reservation.task_id == task_id
+
+
+def test_settled_review_can_reserve_its_next_distinct_role_call(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
     executor = ProviderSpendExecutor(ledger)
-    held = reserve(executor, key="committed-task:1")
+    held = reserve(executor, key="committed-task:research")
     executor.settle(
         held,
         TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
     )
-    with pytest.raises(SpendReservationConflict, match="logical task already"):
-        reserve(executor, key="committed-task:2")
+
+    next_role = reserve(executor, key="committed-task:strategy")
+    assert next_role.task_id == held.task_id
+    assert next_role.idempotency_key != held.idempotency_key
     assert admin.usage_summary()["committed_micro_usd"] == 6
+    assert admin.usage_summary()["unresolved_count"] == 1
 
 
 def test_confirmed_pre_send_cancel_allows_a_new_task_attempt_with_new_key(tmp_path):
