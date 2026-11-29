@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
-from typing import Any
+from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from .config import ProviderConfig
 from .llm.contracts import (
@@ -32,14 +33,60 @@ class ModelResult:
 
 
 class OpenAICompatibleChatProvider:
-    """One provider/model chat-completions adapter with strict usage reconciliation."""
+    """One exact-provider/model Chat Completions adapter with strict endpoint and usage checks."""
 
-    def __init__(self, config: ProviderConfig, timeout_seconds: int = 45) -> None:
+    _ENDPOINTS = {
+        "openai": ("api.openai.com", "/v1"),
+        "deepseek": ("api.deepseek.com", ""),
+        "groq": ("api.groq.com", "/openai/v1"),
+    }
+
+    def __init__(
+        self,
+        config: ProviderConfig,
+        timeout_seconds: int = 45,
+        *,
+        client: Any | None = None,
+        client_factory: Callable[..., Any] | None = None,
+    ) -> None:
+        expected_endpoint = self._ENDPOINTS.get(config.name)
+        if expected_endpoint is None:
+            raise ValueError("OpenAI-compatible adapter does not support this provider.")
+        self._validate_base_url(config.base_url, expected_endpoint)
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int):
+            raise ValueError("timeout_seconds must be an integer")
+        if not 5 <= timeout_seconds <= 120:
+            raise ValueError("timeout_seconds must be between 5 and 120")
         self.provider_name = config.name
         self.configured_model = config.model
         self._config = config
         self._timeout_seconds = timeout_seconds
-        self._client: Any | None = None
+        self._client = client
+        self._client_factory = client_factory
+
+    @staticmethod
+    def _validate_base_url(base_url: str, expected_endpoint: tuple[str, str]) -> None:
+        if not isinstance(base_url, str):
+            raise ValueError("Provider base_url must be an HTTPS URL on its official endpoint.")
+        try:
+            parsed = urlsplit(base_url)
+            port = parsed.port
+        except ValueError:
+            raise ValueError("Provider base_url contains an invalid port.") from None
+        expected_host, expected_path = expected_endpoint
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != expected_host
+            or parsed.path.rstrip("/") != expected_path
+            or port not in (None, 443)
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError(
+                "Provider base_url must match the provider's approved HTTPS endpoint."
+            )
 
     async def generate(self, request: GenerationRequest) -> GenerationResponse:
         if request.model is not None and request.model != self.configured_model:
@@ -47,19 +94,11 @@ class OpenAICompatibleChatProvider:
         if not self._config.configured:
             raise ProviderError(self.provider_name, "provider_not_configured")
         try:
-            if self._client is None:
-                from openai import AsyncOpenAI
-
-                self._client = AsyncOpenAI(
-                    api_key=self._config.api_key,
-                    base_url=self._config.base_url,
-                    timeout=self._timeout_seconds,
-                    max_retries=0,
-                )
+            client = self._get_client()
             token_limit_field = (
                 "max_tokens" if self.provider_name == "deepseek" else "max_completion_tokens"
             )
-            response = await self._client.chat.completions.create(
+            response = await client.chat.completions.create(
                 model=self.configured_model,
                 messages=[
                     {"role": "system", "content": request.system_prompt},
@@ -111,9 +150,43 @@ class OpenAICompatibleChatProvider:
             request_id=request_id if isinstance(request_id, str) else None,
         )
 
-    async def close(self) -> None:
+    def _get_client(self) -> Any:
         if self._client is not None:
-            await self._client.close()
+            return self._client
+        if self._client_factory is not None:
+            self._client = self._client_factory(
+                api_key=self._config.api_key,
+                base_url=self._config.base_url,
+                timeout=self._timeout_seconds,
+                max_retries=0,
+            )
+            return self._client
+        try:
+            from openai import AsyncOpenAI
+        except ImportError:
+            raise ProviderError(self.provider_name, "openai_sdk_not_installed") from None
+        self._client = AsyncOpenAI(
+            api_key=self._config.api_key,
+            base_url=self._config.base_url,
+            timeout=self._timeout_seconds,
+            max_retries=0,
+        )
+        return self._client
+
+    async def close(self) -> None:
+        if self._client is None:
+            return
+        close = getattr(self._client, "close", None)
+        try:
+            if callable(close):
+                await close()
+        except Exception as exc:
+            raise ProviderError(
+                self.provider_name,
+                "client_close_failed",
+                error_type=type(exc).__name__,
+            ) from None
+        finally:
             self._client = None
 
 
