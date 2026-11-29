@@ -307,8 +307,8 @@ def test_profile_requires_an_explicit_confirmation_flag():
 
 def test_parser_uses_fixed_currency_without_inventing_a_currency_column():
     raw = (
-        b"service_date,line_item,amount,project,quantity,quantity_unit\\n"
-        b"2026-10-01,model-input,1.25,,100,tokens\\n"
+        b"service_date,line_item,amount,project,quantity,quantity_unit\n"
+        b"2026-10-01,model-input,1.25,,100,tokens\n"
     )
     mapped = profile(
         sample=raw,
@@ -330,8 +330,8 @@ def test_parser_uses_fixed_currency_without_inventing_a_currency_column():
 
 def test_parser_rejects_schema_drift_even_when_added_column_is_well_formed():
     raw = (
-        b"service_date,line_item,amount,currency,project,quantity,quantity_unit,extra\\n"
-        b"2026-10-01,model-input,1.25,USD,,100,tokens,x\\n"
+        b"service_date,line_item,amount,currency,project,quantity,quantity_unit,extra\n"
+        b"2026-10-01,model-input,1.25,USD,,100,tokens,x\n"
     )
     with pytest.raises(ValueError, match="exactly match"):
         parse_openai_console_cost_export_rows(raw, declaration(), profile())
@@ -339,9 +339,9 @@ def test_parser_rejects_schema_drift_even_when_added_column_is_well_formed():
 
 def test_parser_preserves_repeated_line_item_records_without_deduplicating():
     raw = (
-        b"service_date,line_item,amount,currency,project,quantity,quantity_unit\\n"
-        b"2026-10-01,model-input,1.25,USD,,100,tokens\\n"
-        b"2026-10-01,model-input,2.50,USD,,200,tokens\\n"
+        b"service_date,line_item,amount,currency,project,quantity,quantity_unit\n"
+        b"2026-10-01,model-input,1.25,USD,,100,tokens\n"
+        b"2026-10-01,model-input,2.50,USD,,200,tokens\n"
     )
     report = parse_openai_console_cost_export_rows(raw, declaration(), profile())
 
@@ -355,9 +355,9 @@ def test_parser_preserves_repeated_line_item_records_without_deduplicating():
 
 def test_structured_report_discloses_blockers_and_currency_codes_but_no_totals():
     raw = (
-        b"service_date,line_item,amount,currency,project,quantity,quantity_unit\\n"
-        b"2026-10-01,model-input,1.25,USD,,100,tokens\\n"
-        b"2026-10-02,model-input,2.50,EUR,,200,tokens\\n"
+        b"service_date,line_item,amount,currency,project,quantity,quantity_unit\n"
+        b"2026-10-01,model-input,1.25,USD,,100,tokens\n"
+        b"2026-10-02,model-input,2.50,EUR,,200,tokens\n"
     )
     report = parse_openai_console_cost_export_rows(raw, declaration(), profile())
     view = report.as_dict()
