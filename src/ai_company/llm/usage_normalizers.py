@@ -12,17 +12,21 @@ class UsageNormalizationError(ValueError):
 
 _MISSING = object()
 _SUPPORTED_PROVIDERS = {"openai", "deepseek", "groq"}
-_COMMON_TOKEN_FIELDS = {
-    "prompt_tokens",
-    "completion_tokens",
-    "total_tokens",
-    "cached_tokens",
-    "reasoning_tokens",
+_TOP_LEVEL_TOKEN_FIELDS = {"prompt_tokens", "completion_tokens", "total_tokens"}
+_PROMPT_DETAIL_FIELDS = {
+    "openai": {"cached_tokens", "cache_write_tokens"},
+    "deepseek": {"cached_tokens", "prompt_cache_hit_tokens", "prompt_cache_miss_tokens"},
+    "groq": {"cached_tokens"},
 }
-_PROVIDER_TOKEN_FIELDS = {
-    "openai": {"cache_write_tokens", "accepted_prediction_tokens", "rejected_prediction_tokens"},
-    "deepseek": {"prompt_cache_hit_tokens", "prompt_cache_miss_tokens", "safety_tokens"},
-    "groq": set(),
+_COMPLETION_DETAIL_FIELDS = {
+    "openai": {"reasoning_tokens", "accepted_prediction_tokens", "rejected_prediction_tokens"},
+    "deepseek": {"reasoning_tokens", "safety_tokens"},
+    "groq": {"reasoning_tokens"},
+}
+_ALLOWED_TOKEN_FIELDS_BY_PATH = {
+    "usage": _TOP_LEVEL_TOKEN_FIELDS,
+    "usage.prompt_tokens_details": _PROMPT_DETAIL_FIELDS,
+    "usage.completion_tokens_details": _COMPLETION_DETAIL_FIELDS,
 }
 
 
@@ -45,14 +49,18 @@ def _pairs(value: Any) -> list[tuple[str, Any]]:
 
 
 def _validate_token_fields(value: Any, provider: str, path: str = "usage") -> None:
-    """Reject positive token counters that this provider's text ledger cannot price."""
-    allowed = _COMMON_TOKEN_FIELDS | _PROVIDER_TOKEN_FIELDS[provider]
+    """Reject token counters outside the provider's documented usage-object location."""
+    allowed = _ALLOWED_TOKEN_FIELDS_BY_PATH[path].get(provider, set()) if path in {
+        "usage.prompt_tokens_details", "usage.completion_tokens_details"
+    } else _ALLOWED_TOKEN_FIELDS_BY_PATH.get(path, set())
+    if path in {"usage.prompt_tokens_details", "usage.completion_tokens_details"}:
+        allowed = _ALLOWED_TOKEN_FIELDS_BY_PATH[path][provider]
     for name, item in _pairs(value):
         current = f"{path}.{name}"
         if name.endswith("_tokens") and name not in allowed:
             if item is not None and item != 0:
                 raise UsageNormalizationError(
-                    f"{provider} returned an unsupported billable token category at {current}."
+                    f"{provider} returned an unsupported or misplaced token counter at {current}."
                 )
         if isinstance(item, Mapping) or hasattr(item, "__dict__"):
             _validate_token_fields(item, provider, current)
