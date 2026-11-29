@@ -571,7 +571,7 @@ Twenty-one focused tests are authored but unexecuted; GitHub Actions still fails
 
 ## Stage 17D3 — DeepSeek account-balance snapshot contract and journal (2026-11-29)
 
-**Status:** offline parser, immutable CNY/USD snapshot contract, append-only SQLite journal and 21 synthetic test functions implemented on draft PR #101; not merged to \`main\`, not connected to DeepSeek. \`GET /user/balance\` is documented as a current balance snapshot containing \`is_available\` and per-currency decimal strings for total, granted and topped-up balances. The new \`src/ai_company/llm/deepseek_balance.py\` parses these without binary floats, supports only CNY/USD, keeps currencies separate, rejects malformed/unknown fields and preserves a component-total consistency flag without inferring spend.
+**Status:** offline parser, immutable CNY/USD snapshot contract, append-only SQLite journal and 22 synthetic test functions implemented on draft PR #101; not merged to \`main\`, not connected to DeepSeek. \`GET /user/balance\` is documented as a current balance snapshot containing \`is_available\` and per-currency decimal strings for total, granted and topped-up balances. The new \`src/ai_company/llm/deepseek_balance.py\` parses these without binary floats, supports only CNY/USD, keeps currencies separate, rejects malformed/unknown fields and preserves a component-total consistency flag without inferring spend.
 
 The dedicated \`deepseek_account_balance_observations\` journal uses canonical content IDs/digests, idempotent writes, immutable update/delete triggers and integrity-checked reads. It is isolated from aggregate usage, token/cost receipts, reservation and per-request evidence journals. Its records are classified as \`account_balance\`, with \`usage_evidence=false\` and \`settlement_eligible=false\`; no balance delta is treated as expenditure or request disposition.
 
@@ -595,3 +595,14 @@ The group covers:
 - DeepSeek's current-balance schema, separate CNY/USD Decimal values, immutable content identity, account-balance journal integrity and no-usage/no-settlement flags.
 
 Neither Stage 17D2 nor Stage 17D3 includes a provider HTTP client, credential loader, polling schedule, or live API call. A pass of this group would verify only the local contract/parser/journal code; it would not verify Groq Enterprise entitlement, DeepSeek account access, provider billing, or live endpoint behavior. These tests are source definitions until run against the exact commit under review.
+
+## Stage 17D4 — Aggregate-observation capability guard across source labels (2026-11-29)
+
+**Status:** source-level fix and regression definitions committed on draft PR #101; not merged and not test-executed. A source review found the aggregate capability registry was checked only for `OFFICIAL_API`. Since `OFFICIAL_CONSOLE_EXPORT` feeds the same aggregate observation contract, the provenance label could otherwise bypass the provider's verified aggregate-usage/cost capabilities.
+
+The guard now checks every aggregate usage/request/token field against `AGGREGATE_USAGE_API` and every monetary aggregate field against `AGGREGATE_COST_API`, independent of source label. Therefore neither Groq's Prometheus sampled rates / console request logs nor DeepSeek's account-balance snapshot can be relabelled as aggregate usage or cost. OpenAI's documented aggregate capability set remains accepted for the official console-export source.
+
+Added two test functions: one parameterized over eight negative source/provider/metric combinations and one positive OpenAI console-export case. The tests are authored, not executed; GitHub Actions still stops before job steps. No live provider access, credential use, spend, or settlement path was introduced.
+
+The complete offline validation command is in section 10 below. The immediate release gate remains an actual Python 3.11/3.12 execution and independent review of the whole PR; no merge or live-mode enablement is implied.
+
