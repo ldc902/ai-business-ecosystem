@@ -25,6 +25,7 @@ from .data_sharing import (
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _PROJECT_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
+_PROVIDER_REQUEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
 
 
 @dataclass(frozen=True)
@@ -321,11 +322,18 @@ class SpendGuardedProvider:
         if response.provider != reservation.provider or response.model != reservation.model:
             raise ProviderError(provider_name, "reservation_identity_mismatch")
 
+        provider_request_id = response.request_id
+        if (
+            not isinstance(provider_request_id, str)
+            or not _PROVIDER_REQUEST_ID.fullmatch(provider_request_id)
+        ):
+            provider_request_id = None
+
         try:
             self._spend_gate.settle(
                 reservation,
                 response.usage,
-                provider_request_id=response.request_id,
+                provider_request_id=provider_request_id,
             )
         except Exception as exc:
             raise ProviderError(
