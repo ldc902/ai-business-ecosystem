@@ -245,6 +245,27 @@ def test_aggregation_separates_adapter_versions_for_same_model():
     assert {item.adapter_version for item in report.summaries} == {"1.0.0", "1.1.0"}
 
 
+def test_suite_fingerprint_is_order_independent_and_detects_case_content_drift():
+    alpha = case()
+    beta = case("case_beta", must_include=("safe",))
+    alpha_result = observation("case_alpha", "42")
+    beta_result = observation("case_beta", "safe")
+
+    first = evaluate_benchmark((alpha, beta), (alpha_result, beta_result))
+    reordered = evaluate_benchmark((beta, alpha), (beta_result, alpha_result))
+    changed_case = case(input_text="A changed synthetic instruction with the same suite version.")
+    changed = evaluate_benchmark(
+        (changed_case,),
+        (observation("case_alpha", "42"),),
+    )
+
+    assert len(first.suite_sha256) == 64
+    assert first.suite_sha256 == reordered.suite_sha256
+    assert first.suite_sha256 != changed.suite_sha256
+    assert first.summaries[0].suite_sha256 == first.suite_sha256
+    assert first.results[0].case_sha256 != changed.results[0].case_sha256
+
+
 def test_duplicate_trial_for_same_case_provider_model_and_adapter_is_rejected():
     benchmark_case = case()
     duplicate_a = observation("case_alpha", "42", trial=1)
