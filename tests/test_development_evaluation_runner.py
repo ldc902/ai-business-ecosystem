@@ -10,7 +10,7 @@ from ai_company.development.evaluation_runner import (
     EvaluationDispatchError,
     GuardedEvaluationRunner,
 )
-from ai_company.llm.contracts import GenerationRequest, GenerationResponse, ProviderError, TokenUsage
+from ai_company.llm.contracts import GenerationResponse, TokenUsage
 from ai_company.llm.data_sharing import DataShareNotAuthorized, DataSharePermit, payload_fingerprint
 from ai_company.llm.spend import SpendGuardedProvider, SpendReservation
 
@@ -286,7 +286,7 @@ def test_provider_failure_is_not_retried_and_reservation_is_not_released():
 
 def test_runner_rejects_unbounded_or_malformed_batch_before_preview():
     wrapper, adapter, spend, sharing = guarded()
-    other_wrapper, other_adapter, other_spend, other_sharing = guarded("groq", "groq-model")
+    other_wrapper, _, _, _ = guarded("groq", "groq-model")
     evaluator = runner({"openai": (wrapper,), "groq": (other_wrapper,)})
     too_many = tuple(benchmark_case(f"case_{index:02d}") for index in range(16))
 
