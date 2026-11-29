@@ -600,6 +600,161 @@ def test_uuid_task_ids_are_supported_for_business_review_budget_scopes(tmp_path)
     assert reservation.task_id == task_id
 
 
+def test_usage_receipt_survives_worker_restart_and_owner_reconciles_without_dispatch(
+    tmp_path, monkeypatch
+):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="receipt-recovery:1")
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+
+    def simulated_crash_after_receipt(reservation, usage):
+        raise RuntimeError("simulated process termination before settlement")
+
+    monkeypatch.setattr(ledger, "_settle_recorded_usage", simulated_crash_after_receipt)
+    with pytest.raises(RuntimeError, match="simulated process termination"):
+        executor.settle(held, usage)
+
+    receipt = admin.get_usage_receipt(held.reservation_id)
+    assert receipt is not None
+    assert receipt["usage"] == {
+        "input_tokens": 2,
+        "output_tokens": 2,
+        "total_tokens": 4,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "cache_write_30m_tokens": None,
+        "cache_write_12h_tokens": None,
+        "reasoning_output_tokens": 0,
+    }
+    assert receipt["pricing_snapshot"]["rate_card_id"]
+    assert len(receipt["receipt_sha256"]) == 64
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+    assert admin.list_pending_usage_receipts()[0]["reservation_id"] == held.reservation_id
+
+    # A fresh ledger instance represents a restarted API/worker process.
+    restarted_ledger = ProviderSpendLedger(ledger.database_path)
+    restarted_admin = ProviderSpendAdmin(restarted_ledger)
+    recovered = restarted_admin.reconcile_usage_receipt(
+        held.reservation_id, reconciled_by="owner-recovery-test"
+    )
+
+    assert recovered["status"] == "committed"
+    assert recovered["actual_cost_micro_usd"] == 6
+    assert restarted_admin.usage_summary()["unresolved_count"] == 0
+    assert restarted_admin.list_pending_usage_receipts() == []
+    assert (
+        restarted_admin.get_usage_receipt(held.reservation_id)["receipt_sha256"]
+        == receipt["receipt_sha256"]
+    )
+
+
+def test_usage_receipt_is_idempotent_for_identical_usage_and_rejects_conflicts(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="receipt-idempotency:1")
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+
+    assert ledger._record_usage_receipt(held, usage, now=NOW) is True
+    assert ledger._record_usage_receipt(held, usage, now=NOW) is False
+    changed_usage = TokenUsage(input_tokens=3, output_tokens=2, total_tokens=5)
+    with pytest.raises(SpendReservationConflict, match="different usage receipt"):
+        ledger._record_usage_receipt(held, changed_usage, now=NOW)
+
+    saved = admin.get_usage_receipt(held.reservation_id)
+    assert saved["usage"]["input_tokens"] == 2
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+
+def test_usage_receipt_rejects_forged_reservation_identity(tmp_path):
+    from dataclasses import replace
+
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="receipt-identity:1")
+    forged = replace(held, model="different-model")
+
+    with pytest.raises(SpendReservationConflict, match="identity"):
+        ledger._record_usage_receipt(
+            forged,
+            TokenUsage(input_tokens=1, output_tokens=1, total_tokens=2),
+            now=NOW,
+        )
+    assert admin.get_usage_receipt(held.reservation_id) is None
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+
+def test_usage_receipt_reconciliation_rejects_pricing_snapshot_tampering(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="receipt-pricing:1")
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    ledger._record_usage_receipt(held, usage, now=NOW)
+
+    with ledger._connect() as connection:
+        connection.execute(
+            "UPDATE provider_spend_reservations "
+            "SET pricing_input_micro_usd_per_million=pricing_input_micro_usd_per_million+1 "
+            "WHERE reservation_id=?",
+            (held.reservation_id,),
+        )
+
+    with pytest.raises(SpendReservationConflict, match="integrity"):
+        admin.reconcile_usage_receipt(
+            held.reservation_id, reconciled_by="owner-recovery-test"
+        )
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+    assert admin.usage_summary()["unresolved_count"] == 1
+
+
+def test_usage_receipt_reconciliation_fails_closed_when_receipt_is_absent(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="receipt-missing:1")
+
+    with pytest.raises(SpendReservationStateError, match="No durable usage receipt"):
+        admin.reconcile_usage_receipt(
+            held.reservation_id, reconciled_by="owner-recovery-test"
+        )
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+    assert admin.usage_summary()["outstanding_micro_usd"] == held.max_cost_micro_usd
+
+
+def test_reconciliation_is_idempotent_after_settlement_commit_acknowledgement_loss(
+    tmp_path, monkeypatch
+):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="receipt-ack-loss:1")
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    commit = ledger._settle_recorded_usage
+
+    def commit_then_lose_ack(reservation, usage, **kwargs):
+        commit(reservation, usage, **kwargs)
+        raise RuntimeError("simulated lost settlement acknowledgement")
+
+    monkeypatch.setattr(ledger, "_settle_recorded_usage", commit_then_lose_ack)
+    with pytest.raises(RuntimeError, match="lost settlement acknowledgement"):
+        executor.settle(held, usage)
+
+    monkeypatch.setattr(ledger, "_settle_recorded_usage", commit)
+    recovered = admin.reconcile_usage_receipt(
+        held.reservation_id, reconciled_by="owner-recovery-test"
+    )
+    assert recovered["status"] == "committed"
+    assert recovered["actual_cost_micro_usd"] == 6
+    with ledger._connect() as connection:
+        settled_events = connection.execute(
+            "SELECT COUNT(*) FROM provider_spend_events "
+            "WHERE reservation_id=? AND event_type='reservation_settled'",
+            (held.reservation_id,),
+        ).fetchone()[0]
+    assert settled_events == 1
+
+
 def test_settled_review_can_reserve_its_next_distinct_role_call(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
