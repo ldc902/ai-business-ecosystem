@@ -392,7 +392,7 @@ Supply the evidence ID. The operation requires:
 - normalized usage counters to match the TokenUsage contract;
 - if a local receipt already exists, exact usage equality and equality of both request IDs whenever both are present. If a valid external record provides a provider ID while the immutable local receipt has none, the joined case exposes the external ID without altering the receipt.
 
-When there is no local receipt, the service creates one using the reservation's immutable, dispatch-time pricing snapshot, then settles it. The audit trail identifies the owner and external evidence ID. It makes no provider call, no second dispatch, and no additional provider-sharing authorization. Repeating the same evidence is idempotent but still verifies it against the existing settled receipt; mismatched evidence is rejected even after settlement.
+When there is no local receipt, the service creates one using the reservation's immutable, dispatch-time pricing snapshot, then settles it. The audit trail identifies the owner and external evidence ID. It makes no provider call, no second dispatch, and no additional provider-sharing authorization. Repeating the same evidence is idempotent but still verifies it against the existing settled receipt; mismatched evidence is rejected even after settlement. The import and final settlement each re-read the complete evidence journal under SQLite's BEGIN IMMEDIATE write lock. The normal provider-response path persists the receipt first; if contradictory external evidence exists at settlement time, the receipt remains durable and the reservation stays unresolved.
 
 ### Release only with provider not-billed evidence
 

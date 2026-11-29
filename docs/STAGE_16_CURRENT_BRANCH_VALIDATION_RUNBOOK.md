@@ -504,6 +504,8 @@ Official provider references:
 6. A dispatch-claimed reservation may be released only after a new `not_billed_confirmed` evidence record with the same durable reference is supplied as `provider_evidence_id` to the owner release endpoint. The evidence check timestamp must be at or after the dispatch claim. An `inconclusive` record cannot release it, and the ledger rejects an aggregate `provider_invoice` as a not-billed source. A monthly aggregate invoice or a zero/unchanged balance by itself is not request-level proof that one specific call was not billed.
 7. If no reliable provider-side evidence is available, keep the reservation held and escalate to provider support. Do not infer “not billed” from a missing dashboard row, local timeout, absent receipt or process crash.
 
+Both owner receipt import and final settlement re-read the complete evidence journal while holding SQLite's write lock (BEGIN IMMEDIATE), so a concurrent owner evidence write cannot slip between the check and accounting commit. The normal provider-response path persists the received usage receipt first; when the journal is contradictory at settlement time, that receipt remains durable and the reservation stays unresolved instead of settling against conflicting evidence.
+
 The external evidence journal is append-only through ordinary application SQL triggers. A person with unrestricted SQLite file/DDL access can bypass triggers; its SHA-256 digest is not a cryptographic signature. Restrict the database and backups as trusted financial records.
 
 Evidence may also be appended to a committed or overage reservation for post-settlement verification. The owner can compare later provider records with the immutable local receipt; exact usage counters and request IDs (when both sides have them) must match. This creates no new reservation, does not redispatch a request, and does not alter the settled receipt. Released reservations remain closed to new evidence. The reconciliation queue covers unresolved reservations; use the reservation's owner evidence inspection/reconciliation operation to verify a settled record.
@@ -514,6 +516,10 @@ Focused regression definitions:
 - `test_external_provider_usage_mismatch_blocks_reconciliation`
 - `test_repeated_provider_evidence_must_match_even_after_reservation_is_settled`
 - `test_matching_provider_evidence_can_be_verified_after_reservation_is_settled`
+- `test_receipt_import_rechecks_provider_evidence_inside_write_transaction`
+- `test_settlement_boundary_rechecks_complete_provider_evidence_history`
+- `test_provider_response_receipt_is_held_when_not_billed_evidence_exists`
+- `test_provider_response_settlement_is_held_when_external_usage_or_id_mismatches`
 - `test_dispatch_claimed_reservation_requires_not_billed_provider_evidence_to_release`
 - `test_provider_external_evidence_is_immutable_and_owner_view_detects_digest_tampering`
 - `test_provider_evidence_checked_after_reservation_but_before_dispatch_is_rejected`
