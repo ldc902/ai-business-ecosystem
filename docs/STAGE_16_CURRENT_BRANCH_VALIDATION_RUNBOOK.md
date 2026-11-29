@@ -389,3 +389,34 @@ pytest -q tests/test_provider_spend_ledger.py -k legacy_rate_card_schema_upgrade
 ```
 
 The test is committed but has not yet run under pytest. Startup migrations still execute in stages; this change makes the specific additive-column/revocation/audit stage atomic, not every migration in the entire ledger initialization a single global transaction.
+
+## One-time provider dispatch claims and crash semantics
+
+The ledger now separates the **pricing snapshot** from the **right to enter provider I/O**. `pricing_dispatched_at` continues to mean when the price tier was frozen (reservation time for OpenAI/Groq, actual dispatch time for DeepSeek). The new `dispatch_claimed_at` is the one-time dispatch claim for all three providers.
+
+`ProviderSpendExecutor.mark_dispatched()` uses `BEGIN IMMEDIATE` to serialize concurrent claim attempts. Exactly one caller can set the claim and append `reservation_dispatch_claimed`; later callers receive `False`. The spend guard now requires this capability for every provider and refuses provider I/O when the claim is absent or already held. It does not cancel a reservation when another worker already claimed it. `cancel_unsent()` also rejects a reservation after the claim commits.
+
+The commit is the dispatch authorization linearization point:
+- If rate-card revocation commits before the claim transaction, dispatch validation sees the revoked card and blocks the call.
+- If the claim commits first, a later revocation cannot recall that already-authorized handoff. The claim does not prove the provider accepted or billed the request; it proves one worker won the database right to attempt it.
+- A worker can crash after the claim commits but before its first network byte. The reservation must remain unresolved because the control plane cannot safely distinguish that case from a request accepted by the remote provider. Never automatically retry or release it without owner evidence from the provider's usage records.
+
+Legacy active reservations are handled conservatively when the new column is first introduced: because the old schema cannot prove whether a reserved request crossed the provider boundary, every legacy `reserved` row is marked claimed and an audit event `reservation_dispatch_claim_backfilled` is appended. This backfill happens only when the column is added, not on ordinary restarts. The zero-cache-write table rebuild also preserves an existing claim or performs the same legacy backfill if the old table lacked the column.
+
+Focused regression definitions:
+- `test_openai_static_dispatch_claims_once_and_keeps_the_reservation_time_price_snapshot`
+- `test_concurrent_workers_can_claim_a_provider_reservation_only_once`
+- `test_dispatch_claimed_reservation_cannot_be_cancelled_as_unsent`
+- `test_legacy_unresolved_reservation_is_claimed_conservatively_on_schema_upgrade`
+- `test_already_claimed_dispatch_is_not_sent_or_cancelled`
+- `test_dispatch_claim_capability_is_required_for_all_provider_calls`
+- The receipt-schema migration regression also verifies claim preservation.
+
+Run focused tests with:
+
+```bash
+pytest -q tests/test_provider_spend_ledger.py -k 'static_dispatch_claims_once or concurrent_workers_can_claim or dispatch_claimed_reservation or legacy_unresolved_reservation'
+pytest -q tests/test_provider_spend_guard.py -k 'already_claimed_dispatch or dispatch_claim_capability or post_dispatch_failure or cancellation_keeps'
+```
+
+These regression definitions are committed but have not been executed by a local or hosted pytest runner. A committed dispatch claim is deliberately conservative; it is not evidence of provider acceptance, provider billing or successful network transmission.
