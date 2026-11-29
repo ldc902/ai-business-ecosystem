@@ -451,7 +451,7 @@ The owner-only receipt inspection view exposes the provider request ID when avai
 
 Focused regression definitions:
 - `test_reserved_call_requires_data_grant_and_settles_actual_token_usage` in the spend-guard tests now asserts the provider ID crosses the wrapper boundary.
-- `test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalized_usage` and `test_live_gateway_routes_openai_deepseek_and_groq_through_the_common_guard` assert request IDs are propagated for all three Chat Completions routes.
+- `test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalized_usage` and `test_all_supported_gateway_routes_share_spend_and_review_sharing_gates` assert request IDs are propagated for all three Chat Completions routes.
 - `test_provider_request_id_is_persisted_and_bound_to_the_immutable_receipt_digest` checks owner visibility, immutable triggers and digest tamper detection.
 - `test_untrusted_provider_request_id_is_not_persisted` verifies malformed IDs are omitted without discarding otherwise valid usage.
 
@@ -459,7 +459,7 @@ Run with:
 
 ```bash
 pytest -q tests/test_provider_spend_guard.py -k reserved_call_requires_data_grant
-pytest -q tests/test_llm_gateway_spend_guard.py -k 'live_gateway_reserves or live_gateway_routes'
+pytest -q tests/test_llm_gateway_spend_guard.py -k 'live_gateway_reserves or all_supported_gateway_routes'
 pytest -q tests/test_provider_spend_ledger.py -k provider_request_id
 ```
 
