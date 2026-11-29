@@ -571,3 +571,14 @@ The group covers:
 - DeepSeek's current-balance schema, separate CNY/USD Decimal values, immutable content identity, account-balance journal integrity and no-usage/no-settlement flags.
 
 Neither Stage 17D2 nor Stage 17D3 includes a provider HTTP client, credential loader, polling schedule, or live API call. A pass of this group would verify only the local contract/parser/journal code; it would not verify Groq Enterprise entitlement, DeepSeek account access, provider billing, or live endpoint behavior. These tests are source definitions until run against the exact commit under review.
+
+### OpenAI aggregate reader and transport validation
+
+Offline only; uses synthetic pages and fake HTTPS connections. Run:
+
+```bash
+pytest -q tests/test_openai_aggregate_reader.py tests/test_openai_aggregate_transport.py
+```
+
+The tests cover bounded query construction, exact project/API-key scope, UTC bucket validation, cursor-chain completeness, duplicate and malformed bucket rejection, integer micro-unit conversion without float input, strict JSON Decimal decoding, non-standard JSON constant rejection, fixed-host TLS transport, redirect denial, response-size bounds and connection cleanup. They do not perform an OpenAI request or prove Admin credential permissions. Source/test definitions remain unexecuted until a runner executes this exact branch head.
+
