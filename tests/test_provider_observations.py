@@ -11,6 +11,7 @@ from ai_company.llm.provider_observations import (
     ProviderObservationGranularity,
     ProviderObservationScope,
     ProviderObservationSource,
+    ProviderObservationProvenance,
     ProviderUsageAggregateObservation,
     ProviderUsageObservationIntegrityAudit,
     ProviderObservationCollectionAssessment,
@@ -113,6 +114,31 @@ def test_aggregate_observation_is_never_settlement_eligible():
     assert value.settlement_eligible is False
     assert "reservation_id" not in value.canonical_payload()
     assert "provider_request_id" not in value.canonical_payload()
+
+
+def test_observation_provenance_modes_are_explicit_and_never_authenticated():
+    owner = observation()
+    parser_input = observation(
+        provenance=ProviderObservationProvenance.CALLER_SUPPLIED_PAGE_SNAPSHOT,
+    )
+    connector_capture = observation(
+        provenance=ProviderObservationProvenance.APPLICATION_CONNECTOR_CAPTURED,
+    )
+    legacy = observation(provenance=ProviderObservationProvenance.LEGACY_UNKNOWN)
+
+    assert owner.provenance == ProviderObservationProvenance.OWNER_SUBMITTED_UNVERIFIED
+    assert parser_input.provenance == ProviderObservationProvenance.CALLER_SUPPLIED_PAGE_SNAPSHOT
+    assert connector_capture.provenance == ProviderObservationProvenance.APPLICATION_CONNECTOR_CAPTURED
+    assert legacy.provenance == ProviderObservationProvenance.LEGACY_UNKNOWN
+    for item in (owner, parser_input, connector_capture, legacy):
+        assert item.source_authenticated is False
+        assert item.request_level_evidence is False
+        assert item.settlement_eligible is False
+
+
+def test_provenance_requires_a_typed_enum_not_a_caller_string():
+    with pytest.raises(ValueError, match="ProviderObservationProvenance"):
+        observation(provenance="application_connector_captured_unverified")
 
 
 def test_aggregate_observation_is_immutable():
@@ -1021,6 +1047,7 @@ def test_aggregate_journal_reads_legacy_payload_without_group_dimensions(tmp_pat
     legacy_payload.pop("group_dimensions")
     legacy_payload.pop("source_query_sha256")
     legacy_payload.pop("source_filter_sha256")
+    legacy_payload.pop("provenance")
     payload_json = json.dumps(
         legacy_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
     )
@@ -1056,6 +1083,7 @@ def test_aggregate_journal_reads_legacy_payload_without_group_dimensions(tmp_pat
     assert loaded["observation"]["group_dimensions"] == []
     assert loaded["observation"]["source_query_sha256"] is None
     assert loaded["observation"]["source_filter_sha256"] is None
+    assert loaded["observation"]["provenance"] == ProviderObservationProvenance.LEGACY_UNKNOWN.value
 
 
 
@@ -1079,6 +1107,7 @@ def test_aggregate_journal_reads_intermediate_payload_without_query_fingerprint(
     legacy_payload = item.canonical_payload()
     legacy_payload.pop("source_query_sha256")
     legacy_payload.pop("source_filter_sha256")
+    legacy_payload.pop("provenance")
     payload_json = json.dumps(
         legacy_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
     )
@@ -1118,6 +1147,7 @@ def test_aggregate_journal_reads_intermediate_payload_without_query_fingerprint(
     ]
     assert loaded["observation"]["source_query_sha256"] is None
     assert loaded["observation"]["source_filter_sha256"] is None
+    assert loaded["observation"]["provenance"] == ProviderObservationProvenance.LEGACY_UNKNOWN.value
 
 
 def test_aggregate_journal_round_trips_group_dimension_values(tmp_path):
@@ -1914,3 +1944,62 @@ def test_journal_integrity_audit_rejects_invalid_limits_and_provider(tmp_path):
         journal.audit_integrity(invalid_reference_limit=0)
     with pytest.raises(ValueError, match="provider must be None"):
         journal.audit_integrity(provider="unknown")
+
+
+
+def test_comparison_blocks_unknown_or_different_provenance_modes():
+    owner = comparable_usage_observation(
+        observation_id="openai-provenance-owner-001",
+        provenance=ProviderObservationProvenance.OWNER_SUBMITTED_UNVERIFIED,
+    )
+    connector = comparable_usage_observation(
+        observation_id="openai-provenance-connector-001",
+        provenance=ProviderObservationProvenance.APPLICATION_CONNECTOR_CAPTURED,
+    )
+    legacy = comparable_usage_observation(
+        observation_id="openai-provenance-legacy-001",
+        provenance=ProviderObservationProvenance.LEGACY_UNKNOWN,
+    )
+
+    assert assess_provider_observation_comparability(owner, connector).reason_codes == (
+        ProviderObservationComparisonReason.PROVENANCE_MISMATCH,
+    )
+    assert assess_provider_observation_comparability(owner, legacy).reason_codes == (
+        ProviderObservationComparisonReason.PROVENANCE_UNKNOWN,
+    )
+
+
+def test_pairwise_overlap_blocks_unknown_or_different_provenance_modes():
+    owner = comparable_usage_observation(
+        observation_id="openai-overlap-provenance-owner-001",
+    )
+    connector = comparable_usage_observation(
+        observation_id="openai-overlap-provenance-connector-001",
+        provenance=ProviderObservationProvenance.APPLICATION_CONNECTOR_CAPTURED,
+    )
+    legacy = comparable_usage_observation(
+        observation_id="openai-overlap-provenance-legacy-001",
+        provenance=ProviderObservationProvenance.LEGACY_UNKNOWN,
+    )
+
+    different = assess_provider_observation_overlap(owner, connector)
+    unknown = assess_provider_observation_overlap(owner, legacy)
+
+    assert different.relationship == ProviderObservationOverlapKind.DIFFERENT_CELL
+    assert different.requires_source_precedence_review is False
+    assert unknown.relationship == ProviderObservationOverlapKind.INCOMPLETE_PROVENANCE
+    assert unknown.requires_source_precedence_review is False
+    assert unknown.automatic_resolution_permitted is False
+
+
+def test_collection_rejects_legacy_unknown_provenance():
+    item = comparable_usage_observation(
+        observation_id="openai-collection-provenance-legacy-001",
+        provenance=ProviderObservationProvenance.LEGACY_UNKNOWN,
+    )
+    with pytest.raises(ValueError, match="known observation provenance classification"):
+        assess_provider_observation_collection(
+            (item,),
+            target_window_start=item.window_start,
+            target_window_end=item.window_end,
+        )
