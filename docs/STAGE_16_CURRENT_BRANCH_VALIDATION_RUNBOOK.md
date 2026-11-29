@@ -174,6 +174,12 @@ The owner-only HTTP control-plane operations are:
 
 All three require the separate owner-admin bearer credential and HTTPS or loopback. The ordinary application API key is rejected. The reconciliation reference and configured owner identity are persisted in the settlement event. A reservation with a durable usage receipt can no longer be released by the generic owner release endpoint or cancelled as unsent; it must be reconciled or investigated as a pricing/receipt integrity exception.
 
+### Receipt inspection integrity status
+
+The owner receipt-inspection endpoints validate the receipt against its reservation before displaying decoded usage or pricing data. Valid records include `integrity_status: "valid"`. A damaged or mismatched record returns `integrity_status: "invalid"` with a bounded `integrity_error` code (for example, `malformed_usage_json`, `reservation_identity_mismatch`, `pricing_snapshot_mismatch`, or `receipt_digest_mismatch`); decoded `usage` and `pricing_snapshot` are omitted rather than exposing untrusted stored JSON. Pending-receipt listings retain invalid rows so the owner can identify the unresolved hold.
+
+Inspection is diagnostic only. An invalid receipt is not eligible for reconciliation, does not authorize a release, and must not be repaired by manually editing SQLite. Preserve the database and investigate against authoritative provider-side usage/billing evidence; keep the reservation held until the owner has sufficient evidence for a controlled action.
+
 Offline regression commands:
 
 ```bash
