@@ -53,6 +53,26 @@ def _unique_text_tuple(value: Any, name: str, *, max_items: int = 50) -> None:
         raise EvaluationContractError(f"{name} cannot contain duplicates.")
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _reject_nonfinite_json_constant(value: str) -> None:
+    raise ValueError("non-standard JSON constant")
+
+
+def _finite_json_float(value: str) -> float:
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise ValueError("non-finite JSON number")
+    return parsed
+
+
 def _is_json_scalar(value: Any) -> bool:
     if value is None or isinstance(value, (str, bool, int)):
         return True
@@ -91,7 +111,9 @@ class EvaluationCase:
             item.casefold() for item in self.must_not_include
         ):
             raise EvaluationContractError("A phrase cannot be both required and prohibited.")
-        if self.response_format not in {"text", "json_object"}:
+        if not isinstance(self.response_format, str) or self.response_format not in {
+            "text", "json_object"
+        }:
             raise EvaluationContractError("response_format must be 'text' or 'json_object'.")
         _unique_text_tuple(self.required_json_keys, "required_json_keys")
         if self.response_format == "text" and (self.required_json_keys or self.exact_json_values):
@@ -101,7 +123,9 @@ class EvaluationCase:
         keys: list[str] = []
         for item in self.exact_json_values:
             if not isinstance(item, tuple) or len(item) != 2:
-                raise EvaluationContractError("Each exact_json_values item must be a (key, value) pair.")
+                raise EvaluationContractError(
+                "Each exact_json_values item must be a (key, value) pair."
+            )
             key, expected = item
             _bounded_text(key, "exact JSON key", 256)
             if not _is_json_scalar(expected):
@@ -114,7 +138,9 @@ class EvaluationCase:
         if self.response_format == "json_object" and not (
             self.required_json_keys or self.exact_json_values
         ):
-            raise EvaluationContractError("JSON-object cases must declare at least one JSON assertion.")
+            raise EvaluationContractError(
+                "JSON-object cases must declare at least one JSON assertion."
+            )
         assertion_count = (
             len(self.must_include)
             + len(self.must_not_include)
@@ -165,15 +191,23 @@ class EvaluationObservation:
             raise EvaluationContractError("case_id must be a safe lowercase identifier.")
         if isinstance(self.trial, bool) or not isinstance(self.trial, int) or self.trial < 1:
             raise EvaluationContractError("trial must be a positive integer.")
-        if not isinstance(self.adapter_version, str) or not _VERSION.fullmatch(self.adapter_version):
+        if not isinstance(self.adapter_version, str) or not _VERSION.fullmatch(
+            self.adapter_version
+        ):
             raise EvaluationContractError("adapter_version must be a safe version identifier.")
-        if isinstance(self.latency_ms, bool) or not isinstance(self.latency_ms, int) or self.latency_ms < 0:
+        if (
+            isinstance(self.latency_ms, bool)
+            or not isinstance(self.latency_ms, int)
+            or self.latency_ms < 0
+        ):
             raise EvaluationContractError("latency_ms must be a non-negative integer.")
         if not isinstance(self.response, GenerationResponse):
             raise EvaluationContractError("response must be a GenerationResponse.")
         if not isinstance(self.response.usage, TokenUsage):
             raise EvaluationContractError("response.usage must be validated TokenUsage.")
-        if not isinstance(self.response.provider, str) or not _PROVIDER_ID.fullmatch(self.response.provider):
+        if not isinstance(self.response.provider, str) or not _PROVIDER_ID.fullmatch(
+            self.response.provider
+        ):
             raise EvaluationContractError("Response provider identity is invalid.")
         if not isinstance(self.response.model, str) or not _MODEL_ID.fullmatch(self.response.model):
             raise EvaluationContractError("Response model identity is invalid.")
@@ -264,7 +298,12 @@ def evaluate_observation(
     if case.response_format == "json_object":
         parsed: dict[str, Any] | None = None
         try:
-            candidate = json.loads(output)
+            candidate = json.loads(
+                output,
+                object_pairs_hook=_reject_duplicate_json_keys,
+                parse_constant=_reject_nonfinite_json_constant,
+                parse_float=_finite_json_float,
+            )
             if isinstance(candidate, dict):
                 parsed = candidate
         except (json.JSONDecodeError, TypeError, ValueError):
@@ -338,7 +377,9 @@ def evaluate_benchmark(
     if any(not isinstance(case, EvaluationCase) for case in cases):
         raise EvaluationContractError("cases may contain only EvaluationCase objects.")
     if any(not isinstance(item, EvaluationObservation) for item in observations):
-        raise EvaluationContractError("observations may contain only EvaluationObservation objects.")
+        raise EvaluationContractError(
+            "observations may contain only EvaluationObservation objects."
+        )
     case_map = {case.case_id: case for case in cases}
     if len(case_map) != len(cases):
         raise EvaluationContractError("case_id values must be unique within a benchmark batch.")
@@ -346,7 +387,9 @@ def evaluate_benchmark(
     if len(suite_versions) != 1:
         raise EvaluationContractError("A benchmark batch must use exactly one suite and version.")
     if any((item.suite_id, item.suite_version) not in suite_versions for item in observations):
-        raise EvaluationContractError("An observation belongs to a different benchmark suite/version.")
+        raise EvaluationContractError(
+            "An observation belongs to a different benchmark suite/version."
+        )
 
     unique_trials: set[tuple[str, str, str, str, int]] = set()
     results: list[EvaluationResult] = []
