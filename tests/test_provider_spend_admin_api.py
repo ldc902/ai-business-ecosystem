@@ -348,6 +348,27 @@ def test_owner_can_inspect_and_reconcile_durable_usage_receipt_without_provider_
             json={"reconciliation_reference": "incident-2026-11-29-001"},
             headers=headers(),
         )
+        admin.set_limit(
+            scope_type="task",
+            scope_key="task_receipt_missing",
+            period="per_task",
+            limit_micro_usd=1000000,
+            configured_by="configured-human-owner",
+            now=NOW,
+        )
+        missing_receipt_reservation = ProviderSpendExecutor(ledger).reserve(
+            "openai",
+            "test-model",
+            GenerationRequest("bounded system", "approved task payload", 128),
+            "task_receipt_missing",
+            "receipt-api:missing",
+            now=NOW,
+        )
+        no_receipt = client.post(
+            f"/v1/owner/provider-spend/reservations/{missing_receipt_reservation.reservation_id}/reconcile-usage",
+            json={"reconciliation_reference": "incident-2026-11-29-002"},
+            headers=headers(),
+        )
 
     assert missing_auth.status_code == 401
     assert ordinary_key.status_code == 401
@@ -364,6 +385,8 @@ def test_owner_can_inspect_and_reconcile_durable_usage_receipt_without_provider_
     assert reconciled.json()["provider_call_made"] is False
     assert replay.status_code == 200
     assert replay.json()["status"] == "committed"
+    assert no_receipt.status_code == 409
+    assert admin.get_reservation(missing_receipt_reservation.reservation_id)["status"] == "reserved"
     assert admin.get_reservation(held.reservation_id)["status"] == "committed"
     with ledger._connect() as connection:
         events = connection.execute(
