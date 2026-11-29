@@ -1,6 +1,6 @@
 # PRIMARY OWNER PROJECT CHARTER
 
-Treat the following as the owner's standing product vision and operating objective. Preserve its intent. The canonical copy is saved at `docs/PROJECT_CHARTER.md` in the private repository.
+Treat the following as the owner's standing product vision and operating objective. Preserve its intent. The earlier prompt is recorded here. The owner's expanded instruction supplied on 30 November 2026 is preserved verbatim in `docs/OWNER_VISION_VERBATIM_2026-11-30.md`; its staged implementation sequence is in `docs/STAGE_13_EXECUTION_SEQUENCE.md`.
 
 --- BEGIN OWNER'S PROMPT ---
 I have an idea, and I want you to help me execute it and bring it to life, this is my actual project, not a demo:
