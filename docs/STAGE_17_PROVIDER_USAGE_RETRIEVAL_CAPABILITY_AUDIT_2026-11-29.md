@@ -439,3 +439,33 @@ Official schema references checked 2026-11-29:
 - OpenAI Costs: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
 
 No direct-API classification, cross-provider attribution inference, live provider request, credential use, data export, spend or settlement was added.
+
+
+## 17D11 — Exact aggregate-observation comparability gate (2026-11-29)
+
+**Status: pure comparison contract, package exports and synthetic regression definitions committed on draft PR #101; not test-executed.**
+
+A review of the aggregate journal found no shared rule for determining whether two observations actually described the same comparison cell. A caller could otherwise compare or present snapshots whose windows, scope IDs, bucket granularities, metric families, currencies or grouping dimensions differed. Incomplete cursor retrieval was also a reason not to treat one snapshot as a complete counterpart.
+
+Added `assess_provider_observation_comparability(left, right)` and immutable `ProviderObservationComparability` / `ProviderObservationComparisonReason` result types to `provider_observations.py`, exported through `ai_company.llm`. The assessment permits side-by-side comparison only when all of the following match:
+- provider and metric family (usage versus cost);
+- exact UTC window start and end;
+- granularity;
+- scope kind and exact provider scope reference;
+- group-by dimensions and returned group-dimension values;
+- top-level model identity;
+- exact presence/absence coverage of each metric field (an absent field is never silently equated with numeric zero);
+- currency; and
+- complete retrieval on both observations.
+
+Every mismatch is returned as a stable reason code. The function does not align or resample time windows, fill missing metrics, convert currencies, sum, merge or settle observations. It also does not authenticate source files or provider data. The original observations, IDs and source identities remain separate. Different OpenAI acquisition sources (official API versus official console export) may be checked against one another when every semantic comparison dimension matches; the difference in provenance must remain visible to the caller. This is a side-by-side comparability decision, not evidence that the two source records are independent or additive.
+
+The helper accepts only `ProviderUsageAggregateObservation`. Groq Prometheus sampled-rate series and DeepSeek account-balance snapshots are different evidence classes and cannot enter this comparison path or be converted into aggregate usage/cost by it. The provider equality guard prevents a future caller from treating values from different providers as one comparable cell.
+
+Added eight synthetic regression functions for source-different but dimension-identical observations, exact-window mismatch, scope kind/reference mismatch, granularity mismatch, grouping/model mismatch, incomplete retrieval, metric-kind/metric-coverage mismatch, currency mismatch, and invalid function inputs. The focused `tests/test_provider_observations.py` inventory is now 37 functions (source count only; not test-pass evidence).
+
+The earlier endpoint-faithful fixture correction is retained: the default shared observation fixture is usage-only, and the incomplete cost-only fixture explicitly identifies the Costs endpoint.
+
+Tests are authored but not executed because GitHub Actions still fails before Python jobs receive a runner. No live data, provider request, credential, export import, currency conversion, aggregation, settlement, or reservation operation was added.
+
+This assessment is a conservative comparison gate only. Before a later reporting layer is allowed to aggregate totals, that layer needs its own explicit deduplication, partition/overlap, source-precedence, metric semantics and currency policy; a positive comparability result is not permission to add records.
