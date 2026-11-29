@@ -2,6 +2,8 @@
 
 **Status:** internal draft only. Not submitted, reviewed, approved, visible, sold, or buyer-validated. The account holder must personally review platform choices and submit any public listing.
 
+**Release gate:** the packaged customer starter kit is on open draft PR #108, not on main as a released customer download. Do not submit this listing or claim an attached customer ZIP until PR #108 passes its required distribution workflow, a Windows manual-install/smoke test is completed, and the exact release artifact is made available through an approved buyer channel. The core CLI source on main does not itself satisfy that packaged-delivery gate.
+
 ## Recommended listing concept
 
 **Working title:** Set Up a Local CSV Schema Drift Monitor
@@ -34,7 +36,7 @@ Upwork's published project-creation workflow asks for a title, category, up to f
 
 The one US$39 package is proposed to include:
 
-- CSV Schema Guard CLI 0.1.0 and the customer starter kit.
+- CSV Schema Guard CLI 0.1.0 and the customer starter kit, conditional on the PR #108 release gate above. Until the kit is released, this package is not ready to submit as written.
 - One buyer-approved known-good baseline, created by the buyer locally using the documented command.
 - One recurring UTF-8 / UTF-8-BOM CSV feed, one local machine and one private report directory.
 - One supported schedule/invocation guidance: cron instructions for macOS/Linux; manual CLI invocation for Windows in the current customer kit.
@@ -122,3 +124,14 @@ Do not create a gallery asset until the images have been inspected for accidenta
 - [ ] Review the final listing text personally and submit only after explicit owner approval.
 
 No public action is authorized by this draft. Do not purchase Connects, Freelancer Plus, ads, paid API calls or external services for this first listing.
+
+
+## Release gates before submission
+
+1. PR #108 is merged only after the distribution workflow builds and validates the customer ZIP and wheel on a runner.
+2. The Windows PowerShell installer and smoke test are run on a real supported Windows environment; a Linux-only package check is not Windows validation.
+3. The exact customer ZIP, wheel filename and manifest digest are available and checked. Do not use an expiring private CI artifact as though it were a permanent public download.
+4. The listing text, OS support, package contents, delivery time and price are checked against that exact artifact.
+5. The account holder reviews the live Project Catalog form and submits it personally.
+
+Until all applicable release gates pass, keep this file as a draft and do not claim the customer starter kit is released.
