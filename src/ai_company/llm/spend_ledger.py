@@ -2747,10 +2747,8 @@ class ProviderSpendLedger:
         reservation = self._admin_get_reservation(reservation_id)
         if reservation is None:
             raise SpendReservationNotFound("Spend reservation was not found.")
-        if reservation["status"] != "reserved":
-            if reservation["status"] in {"committed", "overage"}:
-                return reservation
-            raise SpendReservationStateError("Only an unresolved reservation can be reconciled.")
+        if reservation["status"] not in {"reserved", "committed", "overage"}:
+            raise SpendReservationStateError("Only an unresolved or already-settled reservation can be reconciled.")
         if reservation["dispatch_claimed_at"] is None:
             raise SpendReservationStateError(
                 "Provider usage evidence requires a committed provider dispatch claim."
@@ -2771,6 +2769,10 @@ class ProviderSpendLedger:
                     "Provider request ID does not match the durable local receipt."
                 )
         else:
+            if reservation["status"] in {"committed", "overage"}:
+                raise SpendReservationStateError(
+                    "An already-settled reservation without its durable receipt cannot be reconciled from new evidence."
+                )
             spend_reservation = SpendReservation(
                 reservation_id=reservation["reservation_id"],
                 provider=reservation["provider"],
