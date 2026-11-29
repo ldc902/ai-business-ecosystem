@@ -517,6 +517,7 @@ Focused regression definitions:
 - `test_aggregate_invoice_cannot_be_used_as_not_billed_request_evidence`
 - `test_provider_evidence_cannot_claim_a_future_check_time`
 - `test_case_shows_external_provider_request_id_when_valid_receipt_has_no_id`
+- `test_tampered_not_billed_evidence_cannot_release_a_dispatch_claimed_reservation`
 - `test_openai_client_request_id_is_stable_across_owner_views_and_provider_specific`
 - `test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_keys` now also verifies evidence-table migration and foreign keys.
 - API access/release regressions are in `tests/test_provider_spend_admin_api.py`.
@@ -525,7 +526,7 @@ Focused regression definitions:
 Run:
 
 ```bash
-pytest -q tests/test_provider_spend_ledger.py -k 'owner_provider_evidence or reconciliation_case or external_provider_usage_mismatch or repeated_provider_evidence or dispatch_claimed_reservation_requires_not_billed or provider_external_evidence or provider_evidence_checked_after_reservation or aggregate_invoice_cannot or provider_evidence_cannot_claim_a_future_check_time or case_shows_external_provider_request_id or openai_client_request_id'
+pytest -q tests/test_provider_spend_ledger.py -k 'owner_provider_evidence or reconciliation_case or external_provider_usage_mismatch or repeated_provider_evidence or dispatch_claimed_reservation_requires_not_billed or provider_external_evidence or provider_evidence_checked_after_reservation or aggregate_invoice_cannot or provider_evidence_cannot_claim_a_future_check_time or case_shows_external_provider_request_id or tampered_not_billed_evidence_cannot_release or openai_client_request_id'
 pytest -q tests/test_provider_spend_admin_api.py -k 'owner_reconciliation_case_api or owner_release_of_dispatch_claimed'
 pytest -q tests/test_openai_compatible_chat_provider.py -k 'client_request_id or groq_prefers'
 pytest -q tests/test_openai_responses_provider.py -k client_correlation_id
