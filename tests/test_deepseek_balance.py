@@ -20,6 +20,7 @@ from ai_company.llm.deepseek_balance import (
 
 
 NOW = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+UNSET = object()
 ACCOUNT = "deepseek-primary"
 ACTOR = "configured-owner"
 
@@ -37,9 +38,9 @@ def response(*, available=True, balances=None):
     return {"is_available": available, "balance_infos": balances}
 
 
-def observation(*, timestamp=NOW, payload=None, account=ACCOUNT):
+def observation(*, timestamp=NOW, payload=UNSET, account=ACCOUNT):
     return parse_deepseek_balance_response(
-        response() if payload is None else payload,
+        response() if payload is UNSET else payload,
         account_reference=account,
         observed_at=timestamp,
     )
@@ -372,3 +373,13 @@ def test_journal_lists_snapshots_by_account_without_cross_currency_sum(tmp_path)
     assert len(latest) == 1
     assert latest[0]["observation_id"] == second.observation_id
     assert len(latest[0]["balance_infos"]) == 1
+
+
+def test_dataclass_rejects_decimal_precision_outside_parser_bounds():
+    with pytest.raises(DeepSeekBalanceError, match="supported precision"):
+        DeepSeekBalanceInfo(
+            currency=DeepSeekBalanceCurrency.USD,
+            total_balance=Decimal("0.0000000000000000001"),
+            granted_balance=Decimal("0"),
+            topped_up_balance=Decimal("0"),
+        )
