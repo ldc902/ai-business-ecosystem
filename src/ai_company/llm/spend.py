@@ -125,9 +125,10 @@ class SpendGuardedProvider:
     """Require spend reservation and exact data-sharing authorization before model calls.
 
     Spend is reserved first. A missing or mismatched data-sharing grant causes a safe
-    pre-send release because the underlying model adapter has not been invoked. Once the
-    adapter starts, ambiguous failures retain both the spend reservation and consumed
-    data-sharing use; no automatic retry is attempted.
+    pre-send release because the underlying model adapter has not been invoked. A durable,
+    one-time dispatch claim is committed before adapter entry. If a worker fails after that
+    claim, the reservation remains unresolved: the request may or may not have reached the
+    provider, so no automatic retry or release is safe without owner reconciliation.
     """
 
     def __init__(
@@ -273,9 +274,8 @@ class SpendGuardedProvider:
                 error_type=type(exc).__name__,
             ) from None
 
-        # Freeze time-tier pricing at the last possible point before provider I/O.
-        # This keeps a reservation made just before a peak boundary from settling at
-        # the wrong DeepSeek tier after consent checks or scheduling delays.
+        # Atomically claim this reservation's single provider handoff immediately before
+        # I/O; the ledger also freezes DeepSeek's time-tier price in this transaction.
         mark_dispatched = getattr(self._spend_gate, "mark_dispatched", None)
         if not callable(mark_dispatched):
             self._cancel_unsent(reservation, "dispatch_claim_unavailable")
