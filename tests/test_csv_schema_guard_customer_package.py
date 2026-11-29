@@ -143,7 +143,7 @@ def test_customer_kit_wheel_verifier_rejects_tampering(tmp_path):
 
     wheel.write_bytes(original_wheel)
     manifest.write_text(
-        f"Wheel: {wheel.name}\\nWheel SHA-256: {digest}\\n"
+        f"Wheel: {wheel.name}\nWheel SHA-256: {digest}\n"
         f"Wheel SHA-256: {digest}\\n",
         encoding="utf-8",
     )
@@ -157,7 +157,7 @@ def test_customer_kit_wheel_verifier_rejects_tampering(tmp_path):
     assert "exactly one valid Wheel SHA-256" in duplicate_digest.stderr
 
     manifest.write_text(
-        f"Wheel: another-wheel.whl\\nWheel SHA-256: {digest}\\n",
+        f"Wheel: another-wheel.whl\nWheel SHA-256: {digest}\n",
         encoding="utf-8",
     )
     mismatched_name = subprocess.run(
