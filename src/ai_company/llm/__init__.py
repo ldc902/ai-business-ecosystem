@@ -14,6 +14,12 @@ from .openai_console_exports import (
     OpenAIConsoleExportIntakeBlocker,
     assess_openai_console_cost_export,
 )
+from .openai_console_cost_schema import (
+    OpenAIConsoleCostCSVLineItem,
+    OpenAIConsoleCostCSVSchemaProfile,
+    OpenAIConsoleCostCSVStructuredReport,
+    parse_openai_console_cost_export_rows,
+)
 from .provider_observations import (
     OpenAIAPISource,
     ProviderObservationComparability,
@@ -86,6 +92,10 @@ __all__ = [
     "OpenAIResponsesProvider",
     "OpenAIAPISource",
     "OpenAIConsoleCostExportDeclaration",
+    "OpenAIConsoleCostCSVLineItem",
+    "OpenAIConsoleCostCSVSchemaProfile",
+    "OpenAIConsoleCostCSVStructuredReport",
+    "parse_openai_console_cost_export_rows",
     "OpenAIConsoleCostExportIntake",
     "OpenAIConsoleExportIntakeBlocker",
     "assess_openai_console_cost_export",
