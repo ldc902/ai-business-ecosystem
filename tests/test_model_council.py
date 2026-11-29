@@ -126,6 +126,24 @@ class FakeCouncilGateway:
         )
 
 
+def _business_orchestrator(settings, gateway, store):
+    from ai_company.llm.review_sharing import (
+        BusinessReviewSharingAdmin,
+        BusinessReviewSharingLedger,
+    )
+    from ai_company.llm.spend_ledger import ProviderSpendAdmin, ProviderSpendLedger
+
+    spend_ledger = ProviderSpendLedger(settings.database_path)
+    sharing_ledger = BusinessReviewSharingLedger(settings.database_path)
+    return BusinessOrchestrator(
+        settings,
+        gateway,
+        store,
+        provider_spend_admin=ProviderSpendAdmin(spend_ledger),
+        review_sharing_admin=BusinessReviewSharingAdmin(sharing_ledger),
+    )
+
+
 def _live_settings(tmp_path, **overrides):
     settings = get_settings()
     providers = {
@@ -141,6 +159,7 @@ def _live_settings(tmp_path, **overrides):
         "database_path": str(tmp_path / "council.sqlite3"),
         "demo_mode": False,
         "max_agent_calls_per_review": 5,
+        "max_review_spend_micro_usd": 100000,
         "max_output_tokens_per_agent": 900,
         "role_provider": {
             "research": "deepseek",
@@ -159,7 +178,7 @@ def test_two_distinct_research_providers_run_and_are_cross_examined(tmp_path):
     settings = _live_settings(tmp_path)
     store = Store(settings.database_path)
     gateway = FakeCouncilGateway()
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     result = asyncio.run(
         orchestrator.review_opportunity(
@@ -213,7 +232,7 @@ def test_secondary_provider_failure_is_isolated_and_audited(tmp_path):
     settings = _live_settings(tmp_path)
     store = Store(settings.database_path)
     gateway = FakeCouncilGateway(fail_roles={"research_secondary"})
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     result = asyncio.run(
         orchestrator.review_opportunity(
@@ -250,7 +269,7 @@ def test_invalid_secondary_schema_is_dropped_and_audited_without_retry(tmp_path)
     gateway = FakeCouncilGateway(
         response_overrides={"research_secondary": '{"unexpected":"not in schema"}'}
     )
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     result = asyncio.run(
         orchestrator.review_opportunity(
@@ -289,7 +308,7 @@ def test_invalid_required_schema_fails_closed_without_retry_or_cross_handoff(tmp
     gateway = FakeCouncilGateway(
         response_overrides={"research": '{"unexpected":"private invalid output"}'}
     )
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     with pytest.raises(StructuredOutputError, match="schema_validation_failed"):
         asyncio.run(
@@ -324,7 +343,7 @@ def test_secondary_research_is_skipped_when_same_provider_would_be_reused(tmp_pa
         secondary_research_provider="deepseek",
     )
     gateway = FakeCouncilGateway()
-    orchestrator = BusinessOrchestrator(settings, gateway, Store(settings.database_path))
+    orchestrator = _business_orchestrator(settings, gateway, Store(settings.database_path))
 
     result = asyncio.run(
         orchestrator.review_opportunity(
@@ -352,7 +371,7 @@ def test_secondary_research_is_skipped_when_provider_credentials_are_missing(tmp
     )
     settings = replace(settings, providers=providers)
     gateway = FakeCouncilGateway()
-    orchestrator = BusinessOrchestrator(settings, gateway, Store(settings.database_path))
+    orchestrator = _business_orchestrator(settings, gateway, Store(settings.database_path))
 
     result = asyncio.run(
         orchestrator.review_opportunity(
@@ -371,7 +390,7 @@ def test_secondary_research_is_skipped_when_provider_credentials_are_missing(tmp
 def test_secondary_research_respects_four_call_budget_cap(tmp_path):
     settings = _live_settings(tmp_path, max_agent_calls_per_review=4)
     gateway = FakeCouncilGateway()
-    orchestrator = BusinessOrchestrator(settings, gateway, Store(settings.database_path))
+    orchestrator = _business_orchestrator(settings, gateway, Store(settings.database_path))
 
     result = asyncio.run(
         orchestrator.review_opportunity(
@@ -384,6 +403,43 @@ def test_secondary_research_respects_four_call_budget_cap(tmp_path):
 
     assert len(gateway.calls) == 4
     assert result["collaboration"]["secondary_research_status"] == "skipped_call_cap"
+
+
+def test_live_review_persists_one_shared_budget_and_role_scoped_consent_grant(tmp_path):
+    settings = _live_settings(tmp_path, max_agent_calls_per_review=5)
+    store = Store(settings.database_path)
+    gateway = FakeCouncilGateway()
+    orchestrator = _business_orchestrator(settings, gateway, store)
+
+    result = asyncio.run(
+        orchestrator.review_opportunity(
+            "Validate whether online sellers pay for settlement reconciliation.",
+            [],
+            data_scope="public_business_information",
+            provider_sharing_consent=True,
+        )
+    )
+
+    from ai_company.llm.review_sharing import BusinessReviewSharingLedger
+    from ai_company.llm.spend_ledger import ProviderSpendLedger
+
+    spend = ProviderSpendLedger(settings.database_path)
+    sharing = BusinessReviewSharingLedger(settings.database_path)
+    limits = spend.usage_summary()
+    with spend._connect() as connection:
+        task_budget = connection.execute(
+            "SELECT limit_micro_usd FROM provider_spend_limits WHERE scope_type='task' AND scope_key=? AND period='per_task'",
+            (result["task_id"],),
+        ).fetchone()
+    grant = sharing._get_grant(result["task_id"])
+    assert task_budget["limit_micro_usd"] == 100000
+    assert grant["max_uses"] == 5
+    assert set(grant["routes"]) == {
+        "research", "strategy", "critic", "executive", "research_secondary"
+    }
+    assert grant["data_scope"] == "public_business_information"
+    assert grant["use_count"] == 0
+    assert len(gateway.calls) == 5
 
 
 def test_demo_mode_simulates_council_without_network_and_marks_it_as_demo(tmp_path):
@@ -399,7 +455,7 @@ def test_demo_mode_simulates_council_without_network_and_marks_it_as_demo(tmp_pa
     from ai_company.providers import LLMGateway
 
     gateway = LLMGateway(settings.providers, demo_mode=True)
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     result = asyncio.run(
         orchestrator.review_opportunity(
@@ -421,7 +477,7 @@ def test_required_provider_failure_fails_the_review_without_leaking_error_text(t
     settings = _live_settings(tmp_path)
     store = Store(settings.database_path)
     gateway = FakeCouncilGateway(fail_roles={"research"})
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     try:
         asyncio.run(
@@ -485,7 +541,7 @@ def test_orchestrator_rejects_live_review_without_attestation_before_creating_ta
     settings = _live_settings(tmp_path)
     store = Store(settings.database_path)
     gateway = FakeCouncilGateway()
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     from ai_company.privacy import ProviderDataPolicyError
 
@@ -506,7 +562,7 @@ def test_orchestrator_blocks_detected_input_pii_before_task_persistence(tmp_path
     settings = _live_settings(tmp_path)
     store = Store(settings.database_path)
     gateway = FakeCouncilGateway()
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     from ai_company.privacy import ProviderDataPolicyError
 
@@ -572,7 +628,7 @@ def test_council_receives_only_selected_untrusted_excerpts_and_validates_exact_c
         "excerpt": excerpt,
     }
     gateway = FakeCouncilGateway(citation_overrides={"research": [citation]})
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     result = asyncio.run(
         orchestrator.review_opportunity(
@@ -628,7 +684,7 @@ def test_fabricated_evidence_citation_stops_required_role_before_critic_handoff(
             }]
         }
     )
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     from ai_company.evidence_context import EvidenceContextError
     with pytest.raises(EvidenceContextError, match="citation_not_allowlisted"):
@@ -665,7 +721,7 @@ def test_sensitive_public_excerpt_is_blocked_before_task_persistence_or_provider
     excerpt = "Contact the seller at private-person@example.com for the full fee schedule."
     _ledger, claim, _evidence = _create_ledger_claim(settings.database_path, excerpt=excerpt)
     gateway = FakeCouncilGateway()
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     from ai_company.privacy import ProviderDataPolicyError
     with pytest.raises(ProviderDataPolicyError, match="email_address"):
@@ -691,7 +747,7 @@ def test_secondary_provider_output_with_detected_pii_is_not_forwarded(tmp_path):
             "research_secondary": "An alleged customer email is seller@example.com; do not forward it."
         }
     )
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     result = asyncio.run(
         orchestrator.review_opportunity(
@@ -731,7 +787,7 @@ def test_required_research_output_with_detected_pii_stops_cross_provider_flow(tm
             "research": "The customer contact address is person@example.com."
         }
     )
-    orchestrator = BusinessOrchestrator(settings, gateway, store)
+    orchestrator = _business_orchestrator(settings, gateway, store)
 
     from ai_company.privacy import ProviderDataPolicyError
 
