@@ -71,6 +71,7 @@ class OpenAIResponsesProvider:
                 instructions=request.system_prompt,
                 input=request.user_prompt,
                 max_output_tokens=request.max_output_tokens,
+                service_tier="default",
                 store=False,
                 tools=[],
                 parallel_tool_calls=False,
@@ -87,6 +88,8 @@ class OpenAIResponsesProvider:
 
         if getattr(response, "status", None) != "completed":
             raise ProviderError(self.provider_name, "response_not_completed")
+        if getattr(response, "service_tier", None) != "default":
+            raise ProviderError(self.provider_name, "service_tier_mismatch")
 
         output_text = getattr(response, "output_text", None)
         if not isinstance(output_text, str) or not output_text:
