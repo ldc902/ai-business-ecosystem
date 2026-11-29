@@ -148,3 +148,40 @@ def test_unsupported_provider_is_rejected():
             "anthropic",
             {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
         )
+
+
+@pytest.mark.parametrize(
+    ("provider", "usage"),
+    [
+        (
+            "openai",
+            {
+                "prompt_tokens": 10,
+                "completion_tokens": 2,
+                "total_tokens": 12,
+                "cached_tokens": 5,
+            },
+        ),
+        (
+            "openai",
+            {
+                "prompt_tokens": 10,
+                "completion_tokens": 2,
+                "total_tokens": 12,
+                "completion_tokens_details": {"cache_write_tokens": 5},
+            },
+        ),
+        (
+            "groq",
+            {
+                "prompt_tokens": 10,
+                "completion_tokens": 2,
+                "total_tokens": 12,
+                "other_details": {"cached_tokens": 5},
+            },
+        ),
+    ],
+)
+def test_known_token_counter_in_an_undocumented_location_fails_closed(provider, usage):
+    with pytest.raises(UsageNormalizationError, match="misplaced token counter"):
+        normalize_chat_completion_usage(provider, usage)
