@@ -6,10 +6,12 @@ on:
     paths:
       - "products/csv-schema-guard/**"
       - "src/ai_company/csv_schema_guard.py"
+      - ".github/workflows/build-csv-schema-guard.yml"
   pull_request:
     paths:
       - "products/csv-schema-guard/**"
       - "src/ai_company/csv_schema_guard.py"
+      - ".github/workflows/build-csv-schema-guard.yml"
   workflow_dispatch:
 
 permissions:
