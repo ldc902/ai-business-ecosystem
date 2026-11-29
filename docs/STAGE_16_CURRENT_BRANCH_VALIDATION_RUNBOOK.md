@@ -554,7 +554,7 @@ These regression definitions are committed source, not a test pass. The reposito
 
 
 
-## 10. Validate the provider-observation additions (Stages 17B–17D13)
+## 10. Validate the provider-observation additions (Stages 17B–17D14)
 
 The following group is completely offline. It must use only synthetic fixtures and temporary SQLite paths:
 
@@ -574,7 +574,7 @@ Neither Stage 17D2 nor Stage 17D3 includes a provider HTTP client, credential lo
 
 
 
-Aggregate comparability is also covered by `tests/test_provider_observations.py`. Its pure helper requires the same provider, exact UTC window, granularity, scope identity, metric family and field coverage, currency, endpoint-valid and complete grouping values, grouped identity consistent with scope/model, and complete retrieval on both sides. Official API observation construction independently enforces minute/hour/day Usage buckets, daily Costs buckets, and whole-second UTC boundaries aligned to the bucket width. A positive comparability result allows side-by-side review only; it never merges or sums observations. The pairwise overlap assessment uses [start, end) windows, classifies duplicate candidates, same-window conflicts, partial overlaps, disjoint windows, incomplete retrieval/grouping and different cells, and marks overlapping different-source pairs as precedence-unconfigured. It never chooses a winner or resolves records automatically. Source identity must remain visible. No comparison helper accepts Groq rate-series or DeepSeek balance records.
+Aggregate comparability is also covered by `tests/test_provider_observations.py`. Its pure helper requires the same provider, exact UTC window, granularity, scope identity, metric family and field coverage, currency, endpoint-valid and complete grouping values, grouped identity consistent with scope/model, and complete retrieval on both sides. Official API observation construction independently enforces minute/hour/day Usage buckets, daily Costs buckets, and whole-second UTC boundaries aligned to the bucket width. A positive comparability result allows side-by-side review only; it never merges or sums observations. The pairwise overlap assessment uses [start, end) windows, classifies duplicate candidates, same-window conflicts, partial overlaps, disjoint windows, incomplete retrieval/grouping and different cells, and marks overlapping different-source pairs as precedence-unconfigured. The D14 collection assessor scans all pairs within one bounded semantic cell, exposes duplicate-candidate ID groups, preserves conflict/precedence results, and reports target-window gaps using fully retrieved intervals only. It never chooses a winner, deletes/merges a record, or adds metrics. Source identity must remain visible. No comparison helper accepts Groq rate-series or DeepSeek balance records.
 
 ### OpenAI aggregate reader and transport validation
 
@@ -586,3 +586,12 @@ pytest -q tests/test_openai_aggregate_reader.py tests/test_openai_aggregate_tran
 
 The tests cover bounded query construction, exact project/API-key scope, UTC bucket validation, cursor-chain completeness, duplicate and malformed bucket rejection, endpoint-to-result-type matching, exact api_source label allowlisting (agents_api/unlabeled, with no inferred direct_api class), integer micro-unit conversion without float input, strict JSON Decimal decoding, non-standard JSON constant rejection, fixed-host TLS transport, redirect denial, response-size bounds and connection cleanup. They do not perform an OpenAI request or prove Admin credential permissions. Source/test definitions remain unexecuted until a runner executes this exact branch head.
 
+
+
+The Stage 17D14 focused collection checks are included in the same offline module:
+
+\`\`\`bash
+pytest -q tests/test_provider_observations.py
+\`\`\`
+
+D14 adds bounded collection size (1–100), unique IDs, complete non-null grouping identity, same-cell enforcement, explicit timezone-aware target intervals, complete pair-matrix validation, duplicate-candidate connected groups, and interval-union coverage gaps. Incomplete retrievals are flagged and excluded from coverage. The gap calculation is temporal only and must not be interpreted as permission to aggregate, deduplicate, select a source or settle spend. These test definitions remain unexecuted until a runner validates the exact branch head.
