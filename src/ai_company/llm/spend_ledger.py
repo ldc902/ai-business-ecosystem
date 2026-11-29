@@ -1672,6 +1672,10 @@ class ProviderSpendLedger:
                 raise SpendReservationConflict("Reservation identity does not match the ledger.")
             if row["status"] == "released":
                 raise SpendReservationStateError("A released reservation cannot receive a usage receipt.")
+            if row["dispatch_claimed_at"] is None:
+                raise SpendReservationStateError(
+                    "A durable usage receipt requires a committed provider dispatch claim."
+                )
             if row["status"] in {"committed", "overage"} and row["usage_json"] != usage_json:
                 raise SpendReservationConflict("A settled reservation cannot accept different usage.")
             if row["provider"] == "deepseek" and row["pricing_dispatched_at"] is None:
@@ -1780,6 +1784,10 @@ class ProviderSpendLedger:
             if receipt is None:
                 raise SpendReservationStateError(
                     "Settlement requires a previously committed durable usage receipt."
+                )
+            if row["dispatch_claimed_at"] is None:
+                raise SpendReservationStateError(
+                    "Settlement requires a committed provider dispatch claim."
                 )
             expected_snapshot = _pricing_snapshot_payload(row)
             expected_digest = _usage_receipt_digest(
