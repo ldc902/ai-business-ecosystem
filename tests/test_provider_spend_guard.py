@@ -92,7 +92,7 @@ class FakeDataSharingGate:
         self.mismatched = mismatched
         self.fail = fail
 
-    def authorize(self, provider, model, request, task_id):
+    def authorize(self, provider, model, request, task_id, *, role=None):
         if self.fail:
             raise RuntimeError("private data-sharing ledger details")
         digest, size = payload_fingerprint(request.system_prompt, request.user_prompt)
