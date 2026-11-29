@@ -538,8 +538,10 @@ class BusinessReviewSharingExecutor:
         request: Any,
         task_id: str,
         *,
-        role: str,
+        role: str | None = None,
     ) -> DataSharePermit:
+        if role is None:
+            raise DataShareNotAuthorized("The review-scoped gate requires an agent role.")
         return self._ledger._authorize(
             provider, model, request, task_id, role=role
         )
@@ -555,7 +557,7 @@ class DenyAllBusinessReviewSharingGate:
         request: Any,
         task_id: str,
         *,
-        role: str,
+        role: str | None = None,
     ) -> DataSharePermit:
         raise DataShareNotAuthorized(
             "No review-scoped business-council sharing grant is configured."
