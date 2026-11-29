@@ -23,8 +23,8 @@ EXCLUDED_DIRECTORY_NAMES = {
 }
 EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".pem", ".key", ".p12", ".pfx"}
 EXCLUDED_FILENAMES = {
-    ".DS_Store",
-    "Thumbs.db",
+    ".ds_store",
+    "thumbs.db",
     "credentials.json",
     "secrets.json",
     "service-account.json",
