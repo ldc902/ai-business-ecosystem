@@ -34,7 +34,7 @@ Do not put API keys in the environment for these tests. Keep `DEMO_MODE=true` in
 
 ```bash
 python -m compileall -q src/ai_company/llm src/ai_company/providers.py src/ai_company/api.py tests
-pytest -q tests/test_deepseek_pricing.py tests/test_provider_spend_ledger.py tests/test_provider_spend_admin_api.py tests/test_llm_gateway_spend_guard.py
+pytest -q tests/test_deepseek_pricing.py tests/test_provider_spend_ledger.py tests/test_provider_spend_admin_api.py tests/test_provider_spend_guard.py tests/test_llm_gateway_spend_guard.py tests/test_development_factory.py tests/test_config_security.py
 ```
 
 These files exercise:
@@ -43,6 +43,8 @@ These files exercise:
 - Reservations crossing a peak boundary between reserve and dispatch.
 - Unresolved settlement when dispatch-time pricing is absent.
 - Migration idempotence and preservation of legacy static-price reservations.
+- Server-bound project identity propagation, per-call/daily/monthly project caps, cross-project isolation, missing-cap fail-closed behavior, and legacy reservation/project-budget migrations.
+- Project scope validation through the owner API and development-agent factory route.
 - Rejection of revoked or expired rate cards at dispatch.
 - Owner API acceptance/rejection for DeepSeek time-tier and Groq static rate cards.
 - DeepSeek calls blocked when the spend gate lacks a confirmed dispatch-snapshot capability.
