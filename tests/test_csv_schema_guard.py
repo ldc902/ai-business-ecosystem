@@ -156,13 +156,13 @@ def test_checked_in_sample_report_matches_actual_sample_drift() -> None:
 def test_manifest_aggregates_column_types_without_retaining_rows(tmp_path: Path) -> None:
     source = write(
         tmp_path / "streamed.csv",
-        "id,active,optional,mixed\\n"
-        "001,true,,1\\n"
-        "002,false,x,word\\n"
-        "003,true,,2\\n"
-        "004,false,y,word2\\n"
-        "005,true,,3\\n"
-        "006,false,z\\n",
+        "id,active,optional,mixed\n"
+        "001,true,,1\n"
+        "002,false,x,word\n"
+        "003,true,,2\n"
+        "004,false,y,word2\n"
+        "005,true,,3\n"
+        "006,false,z\n",
     )
 
     manifest = build_manifest(source)
