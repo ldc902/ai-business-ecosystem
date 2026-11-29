@@ -355,3 +355,22 @@ pytest -q tests/test_provider_spend_ledger.py -k cache_write_schema_migration_pr
 ```
 
 This is a new regression definition and has not yet been executed by the repository CI or a local test runner. The separate SQLite DDL reproduction used during the audit verified the renamed-child FK behavior and the repaired table-rebuild sequence, but is not a substitute for pytest.
+
+
+## Rate-card trigger refresh and append-only spend audit events
+
+A follow-up migration audit found that SQLite does not extend an existing trigger body when `ALTER TABLE ... ADD COLUMN` adds a new rate field. An older `provider_rate_cards_immutable` trigger could therefore omit later-added DeepSeek off-peak columns even though the current schema contains them. Startup now inspects the installed trigger against every live rate-card column and recreates a stale trigger inside `BEGIN IMMEDIATE`, so there is no unprotected DDL interval for concurrent writers.
+
+The append-only `provider_spend_events` audit table now also rejects direct UPDATE and DELETE statements through SQLite triggers. Application flows only append audit events; there is no supported event-edit or event-delete path. These triggers protect against accidental and ordinary SQL mutations, not a privileged operator who can alter schema DDL or replace the SQLite file.
+
+New offline regressions:
+- `test_rate_card_immutability_trigger_refreshes_after_new_pricing_columns_are_added`
+- `test_provider_spend_audit_events_cannot_be_updated_or_deleted`
+
+Run with:
+
+```bash
+pytest -q tests/test_provider_spend_ledger.py -k 'immutability_trigger_refreshes or audit_events_cannot'
+```
+
+These test definitions have been committed but have not run under pytest; the repository Actions runner allocation remains unavailable. Do not interpret the static migration review or SQLite trigger logic as a successful CI test.
