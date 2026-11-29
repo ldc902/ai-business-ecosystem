@@ -394,6 +394,16 @@ class OwnerProviderReservationReleaseRequest(BaseModel):
     evidence_reference: str = Field(min_length=8, max_length=256)
 
 
+class OwnerProviderUsageReceiptReconcileRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reconciliation_reference: str = Field(
+        min_length=8,
+        max_length=256,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$",
+    )
+
+
 class OwnerDevelopmentTaskPreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1351,6 +1361,68 @@ async def list_owner_unresolved_provider_reservations(
 ) -> dict[str, Any]:
     reservations = provider_spend_admin.list_unresolved(limit=limit)
     return {"count": len(reservations), "reservations": reservations}
+
+
+@app.get(
+    "/v1/owner/provider-spend/usage-receipts/pending",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_pending_provider_usage_receipts(
+    limit: int = Query(default=100, ge=1, le=1000),
+) -> dict[str, Any]:
+    """Inspect durable provider usage receipts awaiting settlement; no provider call is made."""
+    receipts = provider_spend_admin.list_pending_usage_receipts(limit=limit)
+    return {
+        "count": len(receipts),
+        "receipts": receipts,
+        "note": "Receipts contain normalized token counts and pricing snapshots, never prompts or response text.",
+    }
+
+
+@app.get(
+    "/v1/owner/provider-spend/reservations/{reservation_id}/usage-receipt",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_provider_usage_receipt(reservation_id: str) -> dict[str, Any]:
+    receipt = provider_spend_admin.get_usage_receipt(reservation_id)
+    if receipt is None:
+        raise HTTPException(status_code=404, detail="Provider usage receipt was not found.")
+    return {"receipt": receipt}
+
+
+@app.post(
+    "/v1/owner/provider-spend/reservations/{reservation_id}/reconcile-usage",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def reconcile_owner_provider_usage_receipt(
+    reservation_id: str,
+    request: OwnerProviderUsageReceiptReconcileRequest,
+) -> dict[str, Any]:
+    """Settle a durable usage receipt without redispatching or consuming another grant."""
+    try:
+        reservation = provider_spend_admin.reconcile_usage_receipt(
+            reservation_id,
+            reconciled_by=settings.owner_approver_id,
+            reconciliation_reference=request.reconciliation_reference,
+        )
+    except ProviderSpendError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Provider usage receipt is absent, inconsistent, or not reconcilable.",
+        ) from exc
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Provider usage receipt reconciliation request failed validation.",
+        ) from exc
+    return {
+        "reservation_id": reservation_id,
+        "status": reservation["status"],
+        "actual_cost_micro_usd": reservation["actual_cost_micro_usd"],
+        "reconciliation_reference": request.reconciliation_reference,
+        "provider_call_made": False,
+        "note": "The durable receipt was reconciled locally; no provider call or data-sharing grant was used.",
+    }
 
 
 @app.post(
