@@ -297,6 +297,10 @@ class OpenAIConsoleCostCSVStructuredReport:
         return False
 
     @property
+    def zero_cost_inferred(self) -> bool:
+        return False
+
+    @property
     def settlement_eligible(self) -> bool:
         return False
 
@@ -330,6 +334,7 @@ class OpenAIConsoleCostCSVStructuredReport:
             ),
             "row_count": self.row_count,
             "empty_export": self.empty_export,
+            "zero_cost_inferred": self.zero_cost_inferred,
             "line_items": [item.as_dict() for item in self.line_items],
             "source_authenticated": self.source_authenticated,
             "independently_verified": self.independently_verified,
