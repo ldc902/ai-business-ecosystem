@@ -809,6 +809,36 @@ def test_owner_reconciliation_returns_committed_overage_instead_of_false_failure
     assert admin.usage_summary()["overage_micro_usd"] == recovered["actual_cost_micro_usd"]
 
 
+def test_usage_receipt_rows_cannot_be_updated_or_deleted_directly(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="receipt-immutable:1")
+    ledger._record_usage_receipt(
+        held,
+        TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
+        now=NOW,
+    )
+    before = admin.get_usage_receipt(held.reservation_id)
+
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        with ledger._connect() as connection:
+            connection.execute(
+                "UPDATE provider_spend_usage_receipts "
+                "SET model='changed-model' WHERE reservation_id=?",
+                (held.reservation_id,),
+            )
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        with ledger._connect() as connection:
+            connection.execute(
+                "DELETE FROM provider_spend_usage_receipts WHERE reservation_id=?",
+                (held.reservation_id,),
+            )
+
+    after = admin.get_usage_receipt(held.reservation_id)
+    assert after == before
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+
 def test_usage_receipt_reconciliation_fails_closed_when_receipt_is_absent(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
