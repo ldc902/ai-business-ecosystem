@@ -646,27 +646,26 @@ def render_mockup(
             raise MotionMockupError("Output video or cover frame appeared during rendering; refusing to overwrite it.")
         if cover_frame is None:
             raise MotionMockupError("Could not capture the cover frame.")
-        try:
-            with tempfile.NamedTemporaryFile(
-                prefix="creative-cover-",
-                suffix=".png",
-                dir=destination.parent,
-                delete=False,
-            ) as cover_temporary:
-                temporary_cover_path = Path(cover_temporary.name)
-            from PIL import Image
+        with tempfile.NamedTemporaryFile(
+            prefix="creative-cover-",
+            suffix=".png",
+            dir=destination.parent,
+            delete=False,
+        ) as cover_temporary:
+            temporary_cover_path = Path(cover_temporary.name)
+        from PIL import Image
 
-            Image.frombytes("RGB", (width, height), cover_frame).save(
-                temporary_cover_path,
-                format="PNG",
-                optimize=True,
-            )
-            _publish_artifacts(
-                temporary_cover_path,
-                temporary_path,
-                cover_destination,
-                destination,
-            )
+        Image.frombytes("RGB", (width, height), cover_frame).save(
+            temporary_cover_path,
+            format="PNG",
+            optimize=True,
+        )
+        _publish_artifacts(
+            temporary_cover_path,
+            temporary_path,
+            cover_destination,
+            destination,
+        )
         classification = (
             "image_led_motion_graphics_draft_not_ai_generated_footage"
             if image_assets else "procedural_motion_graphics_mockup_not_ai_generated_footage"
