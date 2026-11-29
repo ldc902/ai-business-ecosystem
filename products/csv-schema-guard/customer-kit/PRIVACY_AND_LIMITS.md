@@ -6,6 +6,8 @@ CSV Schema Guard reads the source CSV and a baseline manifest from the local fil
 
 The source file is read-only from the tool's perspective. A report path that already exists is rejected; the tool does not overwrite an earlier report.
 
+The initial setup service is designed so the buyer does not send the real CSV, raw rows, baseline manifest or detailed report to the seller. The buyer installs, creates the approved baseline and runs comparisons on their own device. No remote desktop or source-system credentials are required. If the buyer requires the seller to receive the real file or access a production environment, stop and obtain a separate data-handling review; that work is outside the initial pilot.
+
 ## Data minimization
 
 The baseline and reports do not contain customer row values by design. They can contain filenames, column names, aggregate counts, and structural metadata. Column names themselves may disclose business context. Store them with the same access controls as the source export.
