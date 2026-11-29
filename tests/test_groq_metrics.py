@@ -241,7 +241,7 @@ def test_parser_rejects_non_success_or_wrong_result_shapes(response, match):
         ({"project_id": "proj_other"}, "outside the requested scope"),
         ({"model": "model with spaces"}, "valid model label"),
         ({"unexpected_label": "secret"}, "undocumented label"),
-        ({"__name__": "unknown:metric:rate5m"}, "different metric name"),
+        ({"__name__": "unknown:metric:rate5m"}, "different metric"),
     ],
 )
 def test_parser_rejects_unexpected_or_mismatched_labels(labels, match):
@@ -403,3 +403,11 @@ def test_series_observation_rejects_mutation_and_query_hash_tampering():
             query_sha256="0" * 64,
             samples=series.samples,
         )
+
+
+def test_parser_rejects_duplicate_series_label_sets():
+    response = matrix_response()
+    response["data"]["result"].append(response["data"]["result"][0].copy())
+
+    with pytest.raises(GroqMetricsError, match="duplicate metric label set"):
+        parse_groq_query_range_response(response, query(), retrieved_at=FETCHED)
