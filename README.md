@@ -5,6 +5,7 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 ## Founding charter and current execution priorities
 
 - [Original founding vision — exact user wording, preserved verbatim](docs/FOUNDING_VISION_USER_ORIGINAL.md)
+- [Latest exact founding-vision restatement (29 Nov 2026)](docs/FOUNDING_VISION_USER_RESTATEMENT_2026-11-29.md)
 - [Earlier translated/condensed charter reference](docs/PROJECT_CHARTER_ORIGINAL_USER_REQUIREMENTS.md) (historical; the exact source above is authoritative)
 - [Charter implementation plan and first-week revenue sprint](docs/FOUNDING_CHARTER_IMPLEMENTATION_PLAN.md)
 - [Revenue execution sequence](docs/REVENUE_EXECUTION_SEQUENCE_2026-11-29.md)
