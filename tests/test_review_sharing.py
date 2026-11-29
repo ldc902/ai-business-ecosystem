@@ -174,7 +174,7 @@ def test_concurrent_role_authorizations_consume_exactly_the_approved_slots(tmp_p
             return executor.authorize(
                 provider, model, Request(user=role), TASK, role=role, now=NOW
             )
-        except DataShareGrantConflict:
+        except (DataShareGrantConflict, DataShareGrantExhausted):
             return None
 
     with ThreadPoolExecutor(max_workers=5) as pool:
