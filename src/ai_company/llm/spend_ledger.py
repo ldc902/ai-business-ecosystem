@@ -663,11 +663,10 @@ class ProviderSpendLedger:
 
     @staticmethod
     def _rebuild_zero_cache_write_rate_schema(connection: sqlite3.Connection) -> None:
-        """Rebuild rate and reservation tables so non-applicable cache writes can be priced at zero."""
-        # Foreign keys are disabled only around this one atomic table rebuild. Existing
-        # reservation IDs, rate-card IDs, audit rows, and limit rows are copied unchanged.
-        # Check the schema after acquiring the write lock so concurrent API/worker starts
-        # cannot both act on a stale pre-migration schema snapshot.
+        """Rebuild spend tables for zero-priced cache writes without orphaning receipts."""
+        # Receipt rows reference reservations, and reservations reference rate cards.
+        # Rename/rebuild all three tables under one write lock so SQLite never leaves the
+        # durable receipt FK pointing at a dropped *_legacy table.
         connection.execute("PRAGMA foreign_keys=OFF")
         try:
             connection.execute("BEGIN IMMEDIATE")
@@ -686,13 +685,50 @@ class ProviderSpendLedger:
             if not constrained:
                 connection.commit()
                 return
+
+            rate_columns_before = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(provider_rate_cards)"
+                ).fetchall()
+            }
+            reservation_columns_before = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(provider_spend_reservations)"
+                ).fetchall()
+            }
+            receipt_columns_before = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(provider_spend_usage_receipts)"
+                ).fetchall()
+            }
+            if not receipt_columns_before:
+                raise ProviderSpendError(
+                    "The durable provider usage receipt table is missing during spend migration."
+                )
+
             connection.execute("DROP INDEX IF EXISTS provider_rate_lookup_idx")
             connection.execute("DROP INDEX IF EXISTS provider_spend_usage_idx")
             connection.execute("DROP INDEX IF EXISTS provider_spend_project_usage_idx")
+            connection.execute("DROP INDEX IF EXISTS provider_spend_receipt_recorded_idx")
+
+            # Rename the child first; the subsequent parent rename will update this
+            # legacy FK to provider_spend_reservations_legacy. We copy the rows into a
+            # newly-created child table whose FK targets the rebuilt parent.
             connection.execute(
-                "ALTER TABLE provider_spend_reservations RENAME TO provider_spend_reservations_legacy"
+                "ALTER TABLE provider_spend_usage_receipts "
+                "RENAME TO provider_spend_usage_receipts_legacy"
             )
-            connection.execute("ALTER TABLE provider_rate_cards RENAME TO provider_rate_cards_legacy")
+            connection.execute(
+                "ALTER TABLE provider_spend_reservations "
+                "RENAME TO provider_spend_reservations_legacy"
+            )
+            connection.execute(
+                "ALTER TABLE provider_rate_cards RENAME TO provider_rate_cards_legacy"
+            )
+
             connection.execute(
                 """
                 CREATE TABLE provider_rate_cards (
@@ -716,24 +752,33 @@ class ProviderSpendLedger:
                     created_by TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     revoked_at TEXT,
+                    off_peak_input_micro_usd_per_million INTEGER,
+                    off_peak_cached_input_micro_usd_per_million INTEGER,
+                    off_peak_output_micro_usd_per_million INTEGER,
                     UNIQUE(provider, model, version),
                     CHECK(cached_input_micro_usd_per_million <= input_micro_usd_per_million),
                     CHECK(valid_from < expires_at)
                 )
                 """
             )
-            rate_columns = (
+            rate_column_order = (
                 "rate_card_id,provider,model,version,input_micro_usd_per_million,"
                 "cached_input_micro_usd_per_million,cache_write_micro_usd_per_million,"
                 "cache_write_30m_micro_usd_per_million,cache_write_12h_micro_usd_per_million,"
                 "output_micro_usd_per_million,pricing_source_url,pricing_review_reference,"
                 "pricing_reviewed_by,pricing_reviewed_at,currency,valid_from,expires_at,"
-                "created_by,created_at,revoked_at"
-            )
+                "created_by,created_at,revoked_at,off_peak_input_micro_usd_per_million,"
+                "off_peak_cached_input_micro_usd_per_million,off_peak_output_micro_usd_per_million"
+            ).split(",")
+            rate_copy_columns = [
+                column for column in rate_column_order if column in rate_columns_before
+            ]
+            rate_copy_csv = ",".join(rate_copy_columns)
             connection.execute(
-                f"INSERT INTO provider_rate_cards({rate_columns}) "
-                f"SELECT {rate_columns} FROM provider_rate_cards_legacy"
+                f"INSERT INTO provider_rate_cards({rate_copy_csv}) "
+                f"SELECT {rate_copy_csv} FROM provider_rate_cards_legacy"
             )
+
             connection.execute(
                 """
                 CREATE TABLE provider_spend_reservations (
@@ -755,22 +800,76 @@ class ProviderSpendLedger:
                     period_month TEXT NOT NULL,
                     settled_at TEXT,
                     released_at TEXT,
-                    release_evidence_ref TEXT
+                    release_evidence_ref TEXT,
+                    pricing_period TEXT NOT NULL DEFAULT 'static',
+                    pricing_dispatched_at TEXT,
+                    pricing_input_micro_usd_per_million INTEGER NOT NULL DEFAULT 0,
+                    pricing_cached_input_micro_usd_per_million INTEGER NOT NULL DEFAULT 0,
+                    pricing_cache_write_micro_usd_per_million INTEGER NOT NULL DEFAULT 0,
+                    pricing_cache_write_30m_micro_usd_per_million INTEGER NOT NULL DEFAULT 0,
+                    pricing_cache_write_12h_micro_usd_per_million INTEGER NOT NULL DEFAULT 0,
+                    pricing_output_micro_usd_per_million INTEGER NOT NULL DEFAULT 0
                 )
                 """
             )
-            reservation_columns = (
+            reservation_column_order = (
                 "reservation_id,idempotency_key,task_id,project_id,provider,model,rate_card_id,"
-                "input_token_ceiling,output_token_ceiling,reserved_cost_micro_usd,"
-                "actual_cost_micro_usd,status,usage_json,reserved_at,period_day,period_month,"
-                "settled_at,released_at,release_evidence_ref"
-            )
+                "input_token_ceiling,output_token_ceiling,reserved_cost_micro_usd,actual_cost_micro_usd,"
+                "status,usage_json,reserved_at,period_day,period_month,settled_at,released_at,"
+                "release_evidence_ref,pricing_period,pricing_dispatched_at,"
+                "pricing_input_micro_usd_per_million,pricing_cached_input_micro_usd_per_million,"
+                "pricing_cache_write_micro_usd_per_million,pricing_cache_write_30m_micro_usd_per_million,"
+                "pricing_cache_write_12h_micro_usd_per_million,pricing_output_micro_usd_per_million"
+            ).split(",")
+            reservation_copy_columns = [
+                column for column in reservation_column_order
+                if column in reservation_columns_before
+            ]
+            reservation_copy_csv = ",".join(reservation_copy_columns)
             connection.execute(
-                f"INSERT INTO provider_spend_reservations({reservation_columns}) "
-                f"SELECT {reservation_columns} FROM provider_spend_reservations_legacy"
+                f"INSERT INTO provider_spend_reservations({reservation_copy_csv}) "
+                f"SELECT {reservation_copy_csv} FROM provider_spend_reservations_legacy"
             )
+
+            connection.execute(
+                """
+                CREATE TABLE provider_spend_usage_receipts (
+                    reservation_id TEXT PRIMARY KEY
+                        REFERENCES provider_spend_reservations(reservation_id) ON DELETE RESTRICT,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    usage_json TEXT NOT NULL,
+                    pricing_snapshot_json TEXT NOT NULL,
+                    receipt_sha256 TEXT NOT NULL CHECK(length(receipt_sha256) = 64),
+                    recorded_at TEXT NOT NULL
+                )
+                """
+            )
+            receipt_column_order = (
+                "reservation_id,provider,model,idempotency_key,usage_json,"
+                "pricing_snapshot_json,receipt_sha256,recorded_at"
+            ).split(",")
+            receipt_copy_columns = [
+                column for column in receipt_column_order if column in receipt_columns_before
+            ]
+            if receipt_copy_columns != receipt_column_order:
+                raise ProviderSpendError(
+                    "The durable provider usage receipt schema is incomplete during spend migration."
+                )
+            receipt_copy_csv = ",".join(receipt_copy_columns)
+            connection.execute(
+                f"INSERT INTO provider_spend_usage_receipts({receipt_copy_csv}) "
+                f"SELECT {receipt_copy_csv} FROM provider_spend_usage_receipts_legacy"
+            )
+
+            # Drop child before parent. This also removes receipt triggers that followed
+            # the old table rename, allowing the immutable triggers to be reinstalled on
+            # the rebuilt receipt table below.
+            connection.execute("DROP TABLE provider_spend_usage_receipts_legacy")
             connection.execute("DROP TABLE provider_spend_reservations_legacy")
             connection.execute("DROP TABLE provider_rate_cards_legacy")
+
             connection.execute(
                 """
                 CREATE INDEX provider_rate_lookup_idx
@@ -789,6 +888,30 @@ class ProviderSpendLedger:
                 ON provider_spend_reservations(project_id, status, period_day, period_month)
                 """
             )
+            connection.execute(
+                """
+                CREATE INDEX provider_spend_receipt_recorded_idx
+                ON provider_spend_usage_receipts(recorded_at)
+                """
+            )
+            connection.execute(
+                """
+                CREATE TRIGGER provider_spend_usage_receipts_no_update
+                BEFORE UPDATE ON provider_spend_usage_receipts
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider usage receipts are immutable');
+                END
+                """
+            )
+            connection.execute(
+                """
+                CREATE TRIGGER provider_spend_usage_receipts_no_delete
+                BEFORE DELETE ON provider_spend_usage_receipts
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider usage receipts are immutable');
+                END
+                """
+            )
             connection.commit()
         except Exception:
             if connection.in_transaction:
@@ -799,7 +922,9 @@ class ProviderSpendLedger:
 
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
-            raise ProviderSpendError("The cache-write pricing schema migration left invalid foreign keys.")
+            raise ProviderSpendError(
+                "The cache-write pricing schema migration left invalid foreign keys."
+            )
 
     def _admin_add_rate_card(self, *, provider: str, model: str, version: int, input_micro_usd_per_million: int, cached_input_micro_usd_per_million: int, cache_write_micro_usd_per_million: int, cache_write_30m_micro_usd_per_million: int, cache_write_12h_micro_usd_per_million: int, output_micro_usd_per_million: int, pricing_source_url: str, pricing_review_reference: str, pricing_reviewed_by: str, valid_from: datetime, expires_at: datetime, created_by: str, off_peak_input_micro_usd_per_million: int | None=None, off_peak_cached_input_micro_usd_per_million: int | None=None, off_peak_output_micro_usd_per_million: int | None=None, now: datetime | None=None) -> RateCard:
         if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
