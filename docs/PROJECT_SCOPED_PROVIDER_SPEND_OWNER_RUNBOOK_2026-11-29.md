@@ -309,3 +309,27 @@ The regression `test_usage_receipt_and_settlement_require_a_dispatch_claim` veri
 `test_owner_reconciliation_rechecks_dispatch_claim_before_settlement` additionally simulates a valid receipt whose reservation claim was lost below the application boundary; owner reconciliation must reject it and preserve the unresolved hold.
 
 Remember that the receipt only closes the accounting gap after it has been committed locally. A provider may have returned successfully immediately before a process dies, leaving no local receipt. In that case, use provider-side request/usage evidence and do not automatically replay the request.
+
+## 17. Provider request IDs for usage reconciliation
+
+When an adapter returns a provider response ID, the guarded spend path records it as nullable `provider_request_id` in the immutable usage receipt. The owner-only inspection endpoint returns this field when it passed the bounded identifier check. This helps search provider usage records or reference a specific request in a provider support case. It is not an authorization token, billing proof, guarantee that the provider exposes request-level records, or evidence that a missing local receipt means no request was processed.
+
+The SHA-256 consistency checksum covers the request ID whenever it is present. Legacy receipts with no request ID retain their original digest representation and remain inspectable. The nullable field is added by the atomic additive schema migration; the receipt-preserving zero-cache migration copies it without changing existing usage or pricing snapshots. The normal immutable receipt triggers cover the new field.
+
+For an unresolved reservation:
+1. Inspect the receipt using the owner-only usage-receipt endpoint. Copy the provider request ID only into the authorized provider-console/support workflow; do not paste credentials, customer payloads, or secrets into GitHub.
+2. Compare provider, exact model, request ID, approximate request time, and normalized usage with the authoritative provider usage dashboard or invoice.
+3. If the receipt is valid but the reservation remains reserved, use the owner reconciliation operation only after confirming the stored usage and reservation identity. The operation does not contact the provider.
+4. If no local receipt exists, use the provider-side usage records and the reservation time window to establish what happened. A request ID can be unavailable when the worker dies before receipt commit. Never retry or release based solely on that absence.
+
+The request ID is supporting correlation metadata. The local checksum is not a keyed signature, and SQLite triggers do not protect against unrestricted database-file or DDL access. Restrict the ledger file and backups as trusted accounting assets.
+
+Focused offline test command:
+
+```bash
+pytest -q tests/test_provider_spend_ledger.py -k provider_request_id
+pytest -q tests/test_llm_gateway_spend_guard.py -k 'live_gateway_reserves or live_gateway_routes'
+```
+
+These regression definitions are source-level until executed by a working test runner; they do not authorize live provider calls or change the current `DEMO_MODE=true` release lock.
+
