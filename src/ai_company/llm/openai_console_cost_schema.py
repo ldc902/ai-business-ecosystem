@@ -315,8 +315,19 @@ class OpenAIConsoleCostCSVStructuredReport:
             "schema_profile_version": self.schema_profile_version,
             "sample_csv_sha256": self.sample_csv_sha256,
             "schema_mapping_sha256": self.schema_mapping_sha256,
+            "schema_mapping_operator_confirmed": (
+                self.schema_profile.operator_confirmed_against_sample
+            ),
+            "schema_mapping_confirmed_by": self.schema_profile.confirmed_by,
+            "schema_mapping_confirmed_at": (
+                self.schema_profile.confirmed_at.isoformat().replace("+00:00", "Z")
+            ),
+            "blocking_reasons": [item.value for item in self.intake.blockers],
             "service_period_start": self.intake.service_period_start.isoformat(),
             "service_period_end": self.intake.service_period_end.isoformat(),
+            "currencies_present": list(
+                sorted({item.currency for item in self.line_items})
+            ),
             "row_count": self.row_count,
             "empty_export": self.empty_export,
             "line_items": [item.as_dict() for item in self.line_items],
