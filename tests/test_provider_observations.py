@@ -40,8 +40,8 @@ def observation(**overrides):
         "output_tokens": 50,
         "cached_input_tokens": 20,
         "cache_write_input_tokens": 10,
-        "cost_microunits": 1250,
-        "currency": "USD",
+        "cost_microunits": None,
+        "currency": None,
     }
     values.update(overrides)
     return ProviderUsageAggregateObservation(**values)
@@ -139,7 +139,15 @@ def test_aggregate_observation_requires_a_metric_and_currency_pair():
             currency=None,
         )
     with pytest.raises(ValueError, match="requires a three-letter"):
-        observation(currency=None)
+        observation(
+            request_count=None,
+            input_tokens=None,
+            output_tokens=None,
+            cached_input_tokens=None,
+            cache_write_input_tokens=None,
+            cost_microunits=250,
+            currency=None,
+        )
     with pytest.raises(ValueError, match="only valid"):
         observation(cost_microunits=None, currency="USD")
 
