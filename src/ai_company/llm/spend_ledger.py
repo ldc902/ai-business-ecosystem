@@ -1824,14 +1824,19 @@ class ProviderSpendLedger:
         usage: TokenUsage,
         *,
         provider_request_id: str | None = None,
+        recorded_by: str = "provider_executor",
+        provider_evidence_id: str | None = None,
         now: datetime | None = None,
     ) -> bool:
-        """Durably record normalized usage, provider request identity and pricing snapshot."""
+        """Durably record normalized usage, request identity and immutable pricing snapshot."""
         if not isinstance(reservation, SpendReservation):
             raise ValueError("reservation must be a SpendReservation.")
         if not isinstance(usage, TokenUsage):
             raise ValueError("usage must be a validated TokenUsage object.")
         provider_request_id = _normalize_provider_request_id(provider_request_id)
+        actor = _safe_actor(recorded_by)
+        if provider_evidence_id is not None and not re.fullmatch(r"[a-f0-9]{32}", provider_evidence_id):
+            raise ValueError("provider_evidence_id must be a 32-character lowercase UUID hex value.")
         timestamp = _iso(_now(now))
         usage_json = _usage_payload(usage)
         connection = self._connect()
@@ -1907,11 +1912,18 @@ class ProviderSpendLedger:
                 connection,
                 reservation.reservation_id,
                 "usage_receipt_recorded",
-                "provider_executor",
+                actor,
                 {
                     "receipt_sha256": digest,
                     "usage_sha256": hashlib.sha256(usage_json.encode("utf-8")).hexdigest(),
                     "pricing_period": row["pricing_period"],
+                    "receipt_source": (
+                        "owner_provider_evidence" if provider_evidence_id else "provider_response"
+                    ),
+                    **(
+                        {"provider_evidence_id": provider_evidence_id}
+                        if provider_evidence_id else {}
+                    ),
                 },
                 timestamp,
             )
@@ -1947,8 +1959,13 @@ class ProviderSpendLedger:
         *,
         settled_by: str = "provider_executor",
         reconciliation_reference: str | None = None,
+        reconciliation_evidence_id: str | None = None,
         now: datetime | None = None,
     ) -> None:
+        if reconciliation_evidence_id is not None and not re.fullmatch(
+            r"[a-f0-9]{32}", reconciliation_evidence_id
+        ):
+            raise ValueError("reconciliation_evidence_id must be a 32-character lowercase UUID hex value.")
         if not isinstance(usage, TokenUsage):
             raise ValueError('usage must be a validated TokenUsage object.')
         timestamp, usage_json = _iso(_now(now)), _usage_payload(usage)
@@ -2005,6 +2022,8 @@ class ProviderSpendLedger:
                         replay_details = {"receipt_sha256": receipt["receipt_sha256"]}
                         if reconciliation_reference is not None:
                             replay_details["reconciliation_reference"] = reconciliation_reference
+                        if reconciliation_evidence_id is not None:
+                            replay_details["provider_evidence_id"] = reconciliation_evidence_id
                         self._event(
                             connection,
                             reservation.reservation_id,
@@ -2071,6 +2090,8 @@ class ProviderSpendLedger:
             }
             if reconciliation_reference is not None:
                 settlement_details["reconciliation_reference"] = reconciliation_reference
+            if reconciliation_evidence_id is not None:
+                settlement_details["provider_evidence_id"] = reconciliation_evidence_id
             self._event(
                 connection,
                 reservation.reservation_id,
@@ -2095,6 +2116,7 @@ class ProviderSpendLedger:
         *,
         reconciled_by: str,
         reconciliation_reference: str,
+        reconciliation_evidence_id: str | None = None,
     ) -> dict[str, Any]:
         """Settle a persisted receipt without provider I/O or another consent grant."""
         actor = _safe_actor(reconciled_by)
@@ -2155,6 +2177,7 @@ class ProviderSpendLedger:
                 usage,
                 settled_by=actor,
                 reconciliation_reference=reconciliation_reference,
+                reconciliation_evidence_id=reconciliation_evidence_id,
             )
         except ProviderBudgetExceeded:
             # Overage is a committed accounting outcome, not a failed recovery.
