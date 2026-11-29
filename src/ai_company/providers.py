@@ -128,7 +128,7 @@ class LLMGateway:
         *,
         spend_gate: ProviderSpendGate | None = None,
         data_sharing_gate: ProviderDataSharingGate | None = None,
-        spend_project_id: str | None = None,
+        spend_project_id: str = "ai-business-ecosystem",
     ) -> None:
         self.providers = providers
         self.demo_mode = demo_mode
