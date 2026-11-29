@@ -809,6 +809,48 @@ def test_owner_reconciliation_returns_committed_overage_instead_of_false_failure
     assert admin.usage_summary()["overage_micro_usd"] == recovered["actual_cost_micro_usd"]
 
 
+def test_owner_receipt_inspection_reports_malformed_json_without_exposing_payload(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="receipt-inspection-invalid:1")
+    ledger._record_usage_receipt(
+        held,
+        TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
+        now=NOW,
+    )
+
+    # Simulate damage below the normal SQL-trigger boundary. The production API must
+    # report the integrity failure safely rather than throwing while decoding the row.
+    with ledger._connect() as connection:
+        connection.execute("DROP TRIGGER provider_spend_usage_receipts_no_update")
+        connection.execute(
+            "UPDATE provider_spend_usage_receipts SET usage_json=? WHERE reservation_id=?",
+            ("not-json-secret-payload", held.reservation_id),
+        )
+
+    inspected = admin.get_usage_receipt(held.reservation_id)
+    assert inspected["integrity_status"] == "invalid"
+    assert inspected["integrity_error"] == "malformed_usage_json"
+    assert inspected["usage"] is None
+    assert inspected["pricing_snapshot"] is None
+    assert "not-json-secret-payload" not in repr(inspected)
+
+    pending = admin.list_pending_usage_receipts()
+    assert pending[0]["reservation_id"] == held.reservation_id
+    assert pending[0]["integrity_status"] == "invalid"
+    assert pending[0]["integrity_error"] == "malformed_usage_json"
+    assert pending[0]["usage"] is None
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+    with pytest.raises(SpendReservationConflict, match="integrity validation"):
+        admin.reconcile_usage_receipt(
+            held.reservation_id,
+            reconciled_by="owner-recovery-test",
+            reconciliation_reference="incident-invalid-receipt-2026-001",
+        )
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+
 def test_usage_receipt_rows_cannot_be_updated_or_deleted_directly(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
