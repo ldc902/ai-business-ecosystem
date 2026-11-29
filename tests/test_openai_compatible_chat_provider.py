@@ -69,10 +69,18 @@ def usage(provider):
     }
 
 
-def response(provider, *, model="test-model", text="provider answer", usage_override=None):
+def response(
+    provider,
+    *,
+    model="test-model",
+    text="provider answer",
+    usage_override=None,
+    service_tier="default",
+):
     return SimpleNamespace(
         id=f"{provider}-request-001",
         model=model,
+        service_tier=service_tier,
         choices=[SimpleNamespace(message=SimpleNamespace(content=text))],
         usage=usage(provider) if usage_override is None else usage_override,
     )
@@ -258,3 +266,48 @@ def test_client_close_releases_injected_client():
     asyncio.run(adapter.close())
 
     assert client.closed is True
+
+
+
+def test_openai_chat_pins_standard_service_tier_and_validates_the_returned_tier():
+    fake = FakeClient(response("openai"))
+    provider = OpenAICompatibleChatProvider(config("openai"), client=fake)
+
+    result = asyncio.run(provider.generate(request()))
+
+    assert result.provider == "openai"
+    assert fake.chat.completions.calls[0]["service_tier"] == "default"
+
+
+@pytest.mark.parametrize("actual_tier", ["priority", "flex", "scale", "auto", None])
+def test_openai_chat_rejects_a_non_default_or_missing_billing_tier(actual_tier):
+    fake = FakeClient(response("openai", service_tier=actual_tier))
+    provider = OpenAICompatibleChatProvider(config("openai"), client=fake)
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(provider.generate(request()))
+
+    assert captured.value.code == "service_tier_mismatch"
+    assert fake.chat.completions.calls[0]["service_tier"] == "default"
+
+
+def test_openai_chat_rejects_response_without_service_tier_field():
+    payload = response("openai")
+    del payload.service_tier
+    fake = FakeClient(payload)
+    provider = OpenAICompatibleChatProvider(config("openai"), client=fake)
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(provider.generate(request()))
+
+    assert captured.value.code == "service_tier_mismatch"
+
+
+def test_deepseek_and_groq_do_not_receive_openai_only_service_tier_parameter():
+    for provider_name in ("deepseek", "groq"):
+        fake = FakeClient(response(provider_name))
+        provider = OpenAICompatibleChatProvider(config(provider_name), client=fake)
+
+        asyncio.run(provider.generate(request()))
+
+        assert "service_tier" not in fake.chat.completions.calls[0]
