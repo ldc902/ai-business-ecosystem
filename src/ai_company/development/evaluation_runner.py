@@ -71,8 +71,21 @@ class EvaluationDispatchFailure:
     trial: int
     provider: str
     model: str
+    adapter_version: str
     task_id: str
     error_code: str
+
+
+@dataclass(frozen=True)
+class EvaluationProviderExecutionSummary:
+    provider: str
+    model: str
+    adapter_version: str
+    planned_dispatches: int
+    completed_dispatches: int
+    failed_dispatches: int
+    dispatch_success_rate_bps: int
+    failure_codes: tuple[tuple[str, int], ...]
 
 
 @dataclass(frozen=True)
@@ -82,6 +95,7 @@ class EvaluationExecutionReport:
     planned_dispatches: int
     completed_dispatches: int
     failures: tuple[EvaluationDispatchFailure, ...]
+    provider_summaries: tuple[EvaluationProviderExecutionSummary, ...]
     evaluation: EvaluationReport | None
 
 
@@ -297,6 +311,7 @@ class GuardedEvaluationRunner:
                         trial=preview.trial,
                         provider=preview.provider,
                         model=preview.model,
+                        adapter_version=preview.adapter_version,
                         task_id=preview.task_id,
                         error_code=exc.code,
                     )
@@ -358,6 +373,42 @@ class GuardedEvaluationRunner:
                     )
                 )
 
+        planned_by_route: dict[tuple[str, str, str], int] = {}
+        completed_by_route: dict[tuple[str, str, str], int] = {}
+        failures_by_route: dict[tuple[str, str, str], dict[str, int]] = {}
+        for preview in previews:
+            key = (preview.provider, preview.model, preview.adapter_version)
+            planned_by_route[key] = planned_by_route.get(key, 0) + 1
+        for observation in observations:
+            key = (
+                observation.response.provider,
+                observation.response.model,
+                observation.adapter_version,
+            )
+            completed_by_route[key] = completed_by_route.get(key, 0) + 1
+        for failure in failures:
+            key = (failure.provider, failure.model, failure.adapter_version)
+            counts = failures_by_route.setdefault(key, {})
+            counts[failure.error_code] = counts.get(failure.error_code, 0) + 1
+
+        provider_summaries: list[EvaluationProviderExecutionSummary] = []
+        for key in sorted(planned_by_route):
+            planned = planned_by_route[key]
+            completed = completed_by_route.get(key, 0)
+            failed = planned - completed
+            provider_summaries.append(
+                EvaluationProviderExecutionSummary(
+                    provider=key[0],
+                    model=key[1],
+                    adapter_version=key[2],
+                    planned_dispatches=planned,
+                    completed_dispatches=completed,
+                    failed_dispatches=failed,
+                    dispatch_success_rate_bps=(completed * 10_000 + planned // 2) // planned,
+                    failure_codes=tuple(sorted(failures_by_route.get(key, {}).items())),
+                )
+            )
+
         evaluation = (
             evaluate_benchmark(cases, tuple(observations))
             if observations
@@ -369,6 +420,7 @@ class GuardedEvaluationRunner:
             planned_dispatches=len(previews),
             completed_dispatches=len(observations),
             failures=tuple(failures),
+            provider_summaries=tuple(provider_summaries),
             evaluation=evaluation,
         )
 
