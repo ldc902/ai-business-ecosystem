@@ -429,13 +429,14 @@ This closes a direct-executor bypass where code could call `ProviderSpendExecuto
 
 New regression:
 - `test_usage_receipt_and_settlement_require_a_dispatch_claim` verifies an unclaimed reservation cannot create a receipt or settle and remains held with no claim.
+- `test_owner_reconciliation_rechecks_dispatch_claim_before_settlement` verifies that a still-valid receipt cannot be reconciled if its reservation no longer carries the required claim.
 - Receipt/settlement unit tests now explicitly establish a dispatch claim before simulating provider usage.
 - The restart recovery test is named `test_usage_receipt_survives_worker_restart_and_owner_reconciles_without_provider_replay`; it represents owner reconciliation of an already-claimed request, not a request that never dispatched.
 
 Run with:
 
 ```bash
-pytest -q tests/test_provider_spend_ledger.py -k 'usage_receipt_and_settlement_require_a_dispatch_claim or usage_receipt_is_idempotent or receipt_survives_worker_restart'
+pytest -q tests/test_provider_spend_ledger.py -k 'usage_receipt_and_settlement_require_a_dispatch_claim or usage_receipt_is_idempotent or owner_reconciliation_rechecks_dispatch_claim or usage_receipt_survives_worker_restart'
 ```
 
 The new regression definition is committed but has not been executed by pytest. A durable receipt proves the application recorded normalized usage after dispatch authorization; it does not close the unavoidable interval between the remote provider response and local receipt commit.
