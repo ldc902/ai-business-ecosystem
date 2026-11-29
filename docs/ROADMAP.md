@@ -596,13 +596,14 @@ The group covers:
 
 Neither Stage 17D2 nor Stage 17D3 includes a provider HTTP client, credential loader, polling schedule, or live API call. A pass of this group would verify only the local contract/parser/journal code; it would not verify Groq Enterprise entitlement, DeepSeek account access, provider billing, or live endpoint behavior. These tests are source definitions until run against the exact commit under review.
 
-## Stage 17D4 — Aggregate-observation capability guard across source labels (2026-11-29)
+## Stage 17D4 — Source-specific aggregate-observation capabilities (2026-11-29)
 
-**Status:** source-level fix and regression definitions committed on draft PR #101; not merged and not test-executed. A source review found the aggregate capability registry was checked only for `OFFICIAL_API`. Since `OFFICIAL_CONSOLE_EXPORT` feeds the same aggregate observation contract, the provenance label could otherwise bypass the provider's verified aggregate-usage/cost capabilities.
+**Status:** source-specific provider capability registry, validation guard and regression definitions committed on draft PR #101; not merged or test-executed. API and console exports are now separate capability surfaces. A provider's API capability cannot authorize importing a console export, and a console export cannot elevate a provider's API evidence.
 
-The guard now checks every aggregate usage/request/token field against `AGGREGATE_USAGE_API` and every monetary aggregate field against `AGGREGATE_COST_API`, independent of source label. Therefore neither Groq's Prometheus sampled rates / console request logs nor DeepSeek's account-balance snapshot can be relabelled as aggregate usage or cost. OpenAI's documented aggregate capability set remains accepted for the official console-export source.
+The registry includes separate aggregate usage/cost capabilities for API reads and for console exports. OpenAI has both sets: its official Help Center documents Activity-data and Cost-data CSV exports from the API Usage Dashboard. Groq's Enterprise Prometheus endpoint and curated charts provide sampled `rate5m` metrics, not a verified aggregate CSV usage/cost export. DeepSeek's `/user/balance` endpoint provides current account balance, not an aggregate usage/cost export. The current registry therefore grants no aggregate console-export capability to Groq or DeepSeek.
 
-Added two test functions: one parameterized over eight negative source/provider/metric combinations and one positive OpenAI console-export case. The tests are authored, not executed; GitHub Actions still stops before job steps. No live provider access, credential use, spend, or settlement path was introduced.
+The validator maps `OFFICIAL_API` to the API capabilities and `OFFICIAL_CONSOLE_EXPORT` to the separate console-export capabilities. Added two test functions: one parameterized over eight negative source/provider/metric combinations and one positive OpenAI console-export case; capability-matrix assertions cover the four source-specific capabilities. Tests are authored, not executed; GitHub Actions still stops before job steps.
 
-The complete offline validation command is in section 10 below. The immediate release gate remains an actual Python 3.11/3.12 execution and independent review of the whole PR; no merge or live-mode enablement is implied.
+Official OpenAI export reference: https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
+See the Stage 17 audit for Groq/DeepSeek source limitations and the complete offline validation command in section 10 below. The release gate remains a Python 3.11/3.12 run and independent review; no live provider access, credentials, spend, settlement or merge is implied.
 
