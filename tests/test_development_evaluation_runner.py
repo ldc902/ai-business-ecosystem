@@ -93,16 +93,18 @@ class FakeSharingGate:
         )
 
 
-def benchmark_case(case_id="case_alpha"):
-    return EvaluationCase(
-        suite_id="synthetic_suite",
-        suite_version="1.0.0",
-        case_id=case_id,
-        category="formatting",
-        input_text="Return the synthetic answer 42.",
-        must_include=("42",),
-        max_latency_ms=500,
-    )
+def benchmark_case(case_id="case_alpha", **overrides):
+    values = {
+        "suite_id": "synthetic_suite",
+        "suite_version": "1.0.0",
+        "case_id": case_id,
+        "category": "formatting",
+        "input_text": "Return the synthetic answer 42.",
+        "must_include": ("42",),
+        "max_latency_ms": 500,
+    }
+    values.update(overrides)
+    return EvaluationCase(**values)
 
 
 def guarded(provider="openai", model="test-model", *, adapter=None, sharing=None):
@@ -137,6 +139,15 @@ def test_preview_is_read_only_and_contains_exact_grant_and_idempotency_scope():
     first = evaluator.preview((case,), run_id="preview_001")
     repeated = evaluator.preview((case,), run_id="preview_001")
     other_run = evaluator.preview((case,), run_id="preview_002")
+    changed_prompt = evaluator.preview(
+        (benchmark_case(input_text="Return a different synthetic answer."),),
+        run_id="preview_001",
+    )
+    changed_adapter = GuardedEvaluationRunner(
+        {"openai": wrapper},
+        adapter_versions={"openai": "adapter-1.1"},
+        max_output_tokens=128,
+    ).preview((case,), run_id="preview_001")
 
     assert len(first) == 1
     assert first[0].provider == "openai"
@@ -149,6 +160,8 @@ def test_preview_is_read_only_and_contains_exact_grant_and_idempotency_scope():
     assert first[0].task_id == repeated[0].task_id
     assert first[0].idempotency_key == repeated[0].idempotency_key
     assert first[0].task_id != other_run[0].task_id
+    assert first[0].task_id != changed_prompt[0].task_id
+    assert first[0].task_id != changed_adapter[0].task_id
     assert adapter.calls == []
     assert spend.reservations == []
     assert sharing.authorizations == []
