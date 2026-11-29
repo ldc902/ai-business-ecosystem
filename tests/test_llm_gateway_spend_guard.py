@@ -174,6 +174,32 @@ def test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalize
     assert result.completion_tokens == 10
 
 
+def test_deepseek_gateway_requires_dispatch_pricing_capability_before_provider_call(monkeypatch):
+    reset_provider_fake()
+    install_fake_sdk(monkeypatch)
+    FakeAsyncOpenAI.next_model = "deepseek-test-model"
+    spend = FakeSpendGate()
+    gateway = LLMGateway(
+        {"deepseek": provider_config("deepseek")},
+        demo_mode=False,
+        spend_gate=spend,
+        data_sharing_gate=FakeReviewGate(),
+    )
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(
+            gateway.complete(
+                "deepseek", "research", "system instructions", "public task", 256,
+                task_id=TASK,
+            )
+        )
+
+    assert captured.value.code == "dynamic_pricing_dispatch_not_supported"
+    assert len(spend.reservations) == 1
+    assert len(spend.cancellations) == 1
+    assert FakeAsyncOpenAI.instances == []
+
+
 def test_live_gateway_rejects_calls_without_task_id_before_initializing_provider(monkeypatch):
     reset_provider_fake()
     install_fake_sdk(monkeypatch)
