@@ -1589,6 +1589,17 @@ def test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_ke
     usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
     ensure_dispatch_claim(ledger, held)
     ledger._record_usage_receipt(held, usage, now=NOW)
+    evidence_before = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-export-migration-001",
+        provider_request_id="chatcmpl-migration-001",
+        usage=usage,
+        checked_at=NOW,
+        recorded_by="migration-owner",
+        now=NOW,
+    )
     receipt_before = admin.get_usage_receipt(held.reservation_id)
     reservation_before = admin.get_reservation(held.reservation_id)
 
@@ -1625,6 +1636,10 @@ def test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_ke
     receipt_after = restarted_admin.get_usage_receipt(held.reservation_id)
     reservation_after = restarted_admin.get_reservation(held.reservation_id)
     assert receipt_after == receipt_before
+    evidence_after = restarted_admin.list_provider_usage_evidence(held.reservation_id)
+    assert len(evidence_after) == 1
+    assert evidence_after[0] == evidence_before
+    assert evidence_after[0]["integrity_status"] == "valid"
     assert reservation_after["rate_card_id"] == reservation_before["rate_card_id"]
     assert reservation_after["pricing_input_micro_usd_per_million"] == (
         reservation_before["pricing_input_micro_usd_per_million"]
@@ -1641,8 +1656,13 @@ def test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_ke
         foreign_keys = connection.execute(
             "PRAGMA foreign_key_list(provider_spend_usage_receipts)"
         ).fetchall()
+        evidence_foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(provider_spend_external_evidence)"
+        ).fetchall()
         assert len(foreign_keys) == 1
         assert foreign_keys[0]["table"] == "provider_spend_reservations"
+        assert len(evidence_foreign_keys) == 1
+        assert evidence_foreign_keys[0]["table"] == "provider_spend_reservations"
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
         receipt_triggers = {
             row["name"]
@@ -1652,6 +1672,8 @@ def test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_ke
         }
         assert "provider_spend_usage_receipts_no_update" in receipt_triggers
         assert "provider_spend_usage_receipts_no_delete" in receipt_triggers
+        assert "provider_spend_external_evidence_no_update" in receipt_triggers
+        assert "provider_spend_external_evidence_no_delete" in receipt_triggers
         assert "provider_rate_cards_immutable" in receipt_triggers
         assert "provider_rate_cards_no_delete" in receipt_triggers
 
@@ -2946,4 +2968,194 @@ def test_untrusted_provider_request_id_is_not_persisted(tmp_path):
     receipt = admin.get_usage_receipt(held.reservation_id)
     assert receipt["provider_request_id"] is None
     assert receipt["integrity_status"] == "valid"
+
+def test_owner_provider_evidence_imports_missing_receipt_and_settles_without_provider_replay(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-import:1")
+    ensure_dispatch_claim(ledger, held)
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+
+    before = admin.reconciliation_cases()
+    assert len(before) == 1
+    assert before[0]["receipt_state"] == "missing"
+    assert before[0]["reconciliation_state"] == "dispatch_claimed_without_receipt"
+    assert before[0]["external_match_status"] == "not_checked"
+
+    evidence = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-usage-export-2026-001",
+        provider_request_id="chatcmpl-provider-usage-001",
+        usage=usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+    assert evidence["integrity_status"] == "valid"
+    assert evidence["authenticity"] == "owner_attested_not_provider_signed"
+
+    after_evidence = admin.reconciliation_cases()
+    assert after_evidence[0]["external_match_status"] == (
+        "provider_usage_confirmed_receipt_missing"
+    )
+    assert after_evidence[0]["provider_request_id"] == "chatcmpl-provider-usage-001"
+
+    settled = admin.reconcile_provider_usage_evidence(
+        held.reservation_id,
+        evidence_id=evidence["evidence_id"],
+        reconciled_by="configured-owner",
+    )
+    receipt = admin.get_usage_receipt(held.reservation_id)
+    assert settled["status"] == "committed"
+    assert settled["actual_cost_micro_usd"] == 6
+    assert receipt["integrity_status"] == "valid"
+    assert receipt["provider_request_id"] == "chatcmpl-provider-usage-001"
+    assert receipt["usage"] == admin.get_reservation(held.reservation_id)["usage"]
+    assert admin.usage_summary()["unresolved_count"] == 0
+
+    with ledger._connect() as connection:
+        imported = connection.execute(
+            "SELECT actor,details_json FROM provider_spend_events "
+            "WHERE reservation_id=? AND event_type='usage_receipt_recorded'",
+            (held.reservation_id,),
+        ).fetchone()
+        settlement = connection.execute(
+            "SELECT actor,details_json FROM provider_spend_events "
+            "WHERE reservation_id=? AND event_type='reservation_settled'",
+            (held.reservation_id,),
+        ).fetchone()
+    assert imported["actor"] == "configured-owner"
+    assert "owner_provider_evidence" in imported["details_json"]
+    assert evidence["evidence_id"] in imported["details_json"]
+    assert settlement["actor"] == "configured-owner"
+    assert evidence["evidence_id"] in settlement["details_json"]
+
+
+def test_external_provider_usage_mismatch_blocks_reconciliation(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-mismatch:1")
+    ensure_dispatch_claim(ledger, held)
+    local_usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    ledger._record_usage_receipt(held, local_usage, provider_request_id="local-req-001", now=NOW)
+    external_usage = TokenUsage(input_tokens=3, output_tokens=2, total_tokens=5)
+    evidence = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_console",
+        disposition="usage_confirmed",
+        evidence_reference="provider-console-mismatch-001",
+        provider_request_id="provider-req-001",
+        usage=external_usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+
+    case = admin.reconciliation_cases()[0]
+    assert case["external_match_status"] == "mismatch"
+    with pytest.raises(SpendReservationConflict, match="does not match"):
+        admin.reconcile_provider_usage_evidence(
+            held.reservation_id,
+            evidence_id=evidence["evidence_id"],
+            reconciled_by="configured-owner",
+        )
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+
+def test_dispatch_claimed_reservation_requires_not_billed_provider_evidence_to_release(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-release:1")
+    ensure_dispatch_claim(ledger, held)
+
+    with pytest.raises(SpendReservationStateError, match="requires not_billed_confirmed"):
+        admin.release_unresolved(
+            held.reservation_id,
+            released_by="configured-owner",
+            evidence_ref="provider-not-billed-reference-001",
+        )
+
+    inconclusive = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_console",
+        disposition="inconclusive",
+        evidence_reference="provider-inconclusive-001",
+        provider_request_id=None,
+        usage=None,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+    with pytest.raises(SpendReservationStateError, match="not_billed_confirmed"):
+        admin.release_unresolved(
+            held.reservation_id,
+            released_by="configured-owner",
+            evidence_ref="provider-inconclusive-001",
+            provider_evidence_id=inconclusive["evidence_id"],
+        )
+
+    not_billed = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_support_case",
+        disposition="not_billed_confirmed",
+        evidence_reference="provider-not-billed-reference-001",
+        provider_request_id="chatcmpl-not-billed-001",
+        usage=None,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+    assert admin.release_unresolved(
+        held.reservation_id,
+        released_by="configured-owner",
+        evidence_ref="provider-not-billed-reference-001",
+        provider_evidence_id=not_billed["evidence_id"],
+    ) is True
+    assert admin.get_reservation(held.reservation_id)["status"] == "released"
+    with ledger._connect() as connection:
+        event = connection.execute(
+            "SELECT details_json FROM provider_spend_events "
+            "WHERE reservation_id=? AND event_type='reservation_released'",
+            (held.reservation_id,),
+        ).fetchone()
+    assert not_billed["evidence_id"] in event["details_json"]
+
+
+def test_provider_external_evidence_is_immutable_and_owner_view_detects_digest_tampering(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-integrity:1")
+    ensure_dispatch_claim(ledger, held)
+    evidence = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-usage-integrity-001",
+        provider_request_id="provider-usage-id-001",
+        usage=TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        with ledger._connect() as connection:
+            connection.execute(
+                "UPDATE provider_spend_external_evidence SET disposition=? "
+                "WHERE evidence_id=?",
+                ("inconclusive", evidence["evidence_id"]),
+            )
+
+    with ledger._connect() as connection:
+        connection.execute("DROP TRIGGER provider_spend_external_evidence_no_update")
+        connection.execute(
+            "UPDATE provider_spend_external_evidence SET evidence_reference=? "
+            "WHERE evidence_id=?",
+            ("provider-usage-altered-001", evidence["evidence_id"]),
+        )
+    damaged = admin.get_provider_usage_evidence(evidence["evidence_id"])
+    assert damaged["integrity_status"] == "invalid"
+    assert damaged["integrity_error"] == "evidence_digest_mismatch"
 
