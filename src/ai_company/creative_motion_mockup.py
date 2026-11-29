@@ -419,7 +419,7 @@ def _draw_frame(
     draw.rounded_rectangle(
         (width * 0.06, badge_top, width * 0.94, badge_bottom),
         radius=18 * scale,
-        fill=(0, 0, 0, 85) if image_assets else (255, 255, 255, 24),
+        fill=(0, 0, 0, 85),
         outline=(255, 255, 255, 90),
         width=max(1, round(scale)),
     )
@@ -520,7 +520,7 @@ def _draw_frame(
             phase = seconds * 2.2
             for offset in range(3):
                 x = width * (0.38 + 0.12 * offset)
-                y = height * 0.39 - abs(((phase + offset) % 2.0) - 1.0) * height * 0.035
+                y = height * 0.43 - abs(((phase + offset) % 2.0) - 1.0) * height * 0.035
                 draw.arc(
                     (x - 22 * scale, y - 30 * scale, x + 22 * scale, y + 30 * scale),
                     195,
