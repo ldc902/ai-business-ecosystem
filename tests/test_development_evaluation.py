@@ -291,7 +291,7 @@ def test_case_contract_rejects_conflicting_or_unmeasurable_assertions():
 
 
 def test_case_and_observation_enforce_hard_input_and_trial_bounds():
-    with pytest.raises(EvaluationContractError, match="byte limit"):
+    with pytest.raises(EvaluationContractError, match="16000-byte limit"):
         case(input_text="x" * 16_001)
     with pytest.raises(EvaluationContractError, match="positive integer"):
         EvaluationObservation(
