@@ -230,3 +230,13 @@ Current PR #98 head: `42d5166a06245c5401414f74b6fd592df7ac6c9a`.
 
 PR #98 remains unmerged. Do not represent this deterministic/template-based Workbench as LLM-assisted or AI-generated footage. A low-memory multi-image batch measurement and real MP4/cover visual inspection remain release gates.
 
+
+
+## 15. Product work log — CSV Quality runtime-limit and publication documentation (30 November 2026)
+
+Updated the standalone CSV Quality Starter README on PR #100 to align the product-facing contract with its proposed runtime hardening. The documentation now states the aggregate 500,000 distinct (column, value) profile-entry ceiling and 100,000 unique duplicate-key-entry ceiling across validation groups. It also explains that multi-output publication stages all artifacts, then uses exclusive hard links on the destination filesystem; the filesystem must support hard links, and a failed publication returns exit code 2 with best-effort removal of files created by that invocation.
+
+Current PR #100 head: `42f7cc553af6beb6de1745f4277d0c6ce015e10a`.
+
+**Verification status:** GitHub read-back confirms the README contains these limits and the filesystem requirement. This update is documentation-only. The current PR #100 test suite and distribution workflow have not executed on this head; no test pass, package build, or release artifact is claimed. Keep #100 draft and unmerged pending runner-backed validation and platform checks.
+
