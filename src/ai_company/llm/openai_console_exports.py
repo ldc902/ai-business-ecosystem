@@ -144,7 +144,9 @@ class OpenAIConsoleCostExportIntake:
         if self.project_scope != expected_scope:
             raise ValueError("project_scope must match the declared project_reference.")
         if (self.group_by, self.file_format, self.time_interval) != ("line_item", "csv", "1d"):
-            raise ValueError("export settings do not match the supported OpenAI Cost data contract.")
+            raise ValueError(
+                "export settings do not match the supported OpenAI Cost data contract."
+            )
         if type(self.operator_attested_official_console_export) is not bool:
             raise ValueError("operator_attested_official_console_export must be a boolean.")
         for field_name in ("raw_csv_sha256", "header_sha256", "manifest_sha256"):
