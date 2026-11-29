@@ -181,6 +181,10 @@ _RECEIPT_PRICING_FIELDS = (
     "pricing_output_micro_usd_per_million",
 )
 _RECEIPT_SETTLEMENT_FIELDS = (
+    "task_id",
+    "project_id",
+    "period_day",
+    "period_month",
     "reserved_cost_micro_usd",
     "input_token_ceiling",
     "output_token_ceiling",
