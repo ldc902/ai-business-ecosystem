@@ -3015,6 +3015,13 @@ def test_owner_provider_evidence_imports_missing_receipt_and_settles_without_pro
     assert receipt["usage"] == admin.get_reservation(held.reservation_id)["usage"]
     assert admin.usage_summary()["unresolved_count"] == 0
 
+    replayed = admin.reconcile_provider_usage_evidence(
+        held.reservation_id,
+        evidence_id=evidence["evidence_id"],
+        reconciled_by="configured-owner",
+    )
+    assert replayed["status"] == "committed"
+
     with ledger._connect() as connection:
         imported = connection.execute(
             "SELECT actor,details_json FROM provider_spend_events "
@@ -3026,11 +3033,18 @@ def test_owner_provider_evidence_imports_missing_receipt_and_settles_without_pro
             "WHERE reservation_id=? AND event_type='reservation_settled'",
             (held.reservation_id,),
         ).fetchone()
+        replay = connection.execute(
+            "SELECT actor,details_json FROM provider_spend_events "
+            "WHERE reservation_id=? AND event_type='usage_receipt_reconciliation_replayed'",
+            (held.reservation_id,),
+        ).fetchone()
     assert imported["actor"] == "configured-owner"
     assert "owner_provider_evidence" in imported["details_json"]
     assert evidence["evidence_id"] in imported["details_json"]
     assert settlement["actor"] == "configured-owner"
     assert evidence["evidence_id"] in settlement["details_json"]
+    assert replay["actor"] == "configured-owner"
+    assert evidence["evidence_id"] in replay["details_json"]
 
 
 def test_external_provider_usage_mismatch_blocks_reconciliation(tmp_path):
@@ -3210,4 +3224,36 @@ def test_provider_evidence_checked_before_reservation_is_rejected(tmp_path):
             recorded_by="configured-owner",
             now=NOW,
         )
+
+def test_repeated_provider_evidence_must_match_even_after_reservation_is_settled(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-after-settled:1")
+    ensure_dispatch_claim(ledger, held)
+    local_usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    executor = ProviderSpendExecutor(ledger)
+    executor.settle(
+        held,
+        local_usage,
+        provider_request_id="chatcmpl-settled-local-001",
+    )
+    mismatched = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-settled-mismatch-001",
+        provider_request_id="chatcmpl-settled-external-001",
+        usage=TokenUsage(input_tokens=3, output_tokens=2, total_tokens=5),
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+
+    with pytest.raises(SpendReservationConflict, match="does not match"):
+        admin.reconcile_provider_usage_evidence(
+            held.reservation_id,
+            evidence_id=mismatched["evidence_id"],
+            reconciled_by="configured-owner",
+        )
+    assert admin.get_reservation(held.reservation_id)["status"] == "committed"
 
