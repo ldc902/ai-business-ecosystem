@@ -353,6 +353,9 @@ def test_real_sqlite_ledgers_block_replaying_a_completed_logical_task(tmp_path):
         ("provider", "openai", "monthly"),
         ("model", "openai|test-model", "daily"),
         ("model", "openai|test-model", "monthly"),
+        ("project", "ai-business-ecosystem", "per_call"),
+        ("project", "ai-business-ecosystem", "daily"),
+        ("project", "ai-business-ecosystem", "monthly"),
         ("task", logical_task_id, "per_task"),
     ):
         spend_admin.set_limit(
@@ -508,3 +511,31 @@ def test_provider_guard_rejects_request_lookalikes_before_any_gate_is_contacted(
     assert spend_gate.reservations == []
     assert share_gate.authorizations == []
 
+
+
+
+def test_guard_rejects_caller_supplied_project_override_before_reserving():
+    provider = FakeProvider()
+    spend_gate = FakeSpendGate()
+    share_gate = FakeDataSharingGate()
+    guarded = SpendGuardedProvider(provider, spend_gate, share_gate)
+
+    conflicting = GenerationRequest(
+        "system",
+        "public task",
+        128,
+        project_id="another-project",
+    )
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(
+            guarded.generate(
+                conflicting,
+                task_id="task_project_override",
+                idempotency_key="project-override:1",
+            )
+        )
+
+    assert exc.value.code == "project_identity_mismatch"
+    assert spend_gate.reservations == []
+    assert share_gate.authorizations == []
+    assert provider.calls == 0
