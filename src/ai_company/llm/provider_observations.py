@@ -243,7 +243,6 @@ class ProviderUsageAggregateObservation:
             _nonnegative_optional_integer(getattr(self, name), name)
         if not any(getattr(self, name) is not None for name in metrics):
             raise ValueError("At least one aggregate metric must be supplied.")
-        capabilities = provider_observation_capabilities(self.provider)
         usage_metrics_present = any(
             getattr(self, name) is not None
             for name in (
@@ -251,6 +250,34 @@ class ProviderUsageAggregateObservation:
                 "cached_input_tokens", "cache_write_input_tokens",
             )
         )
+        cost_metric_present = self.cost_microunits is not None
+        if usage_metrics_present and cost_metric_present:
+            raise ValueError(
+                "One aggregate observation must not mix usage metrics with cost metrics."
+            )
+
+        # The official API exposes distinct endpoint/result contracts. Checking
+        # capabilities alone is insufficient: a Costs endpoint must not be
+        # represented as token usage (or vice versa) in the shared journal.
+        if self.source == ProviderObservationSource.OFFICIAL_API:
+            endpoint_metric = {
+                "/v1/organization/usage/completions": "usage",
+                "/v1/organization/costs": "cost",
+            }.get(self.source_endpoint)
+            if endpoint_metric is None:
+                raise ValueError(
+                    "source_endpoint is not a recognized OpenAI aggregate API endpoint."
+                )
+            if endpoint_metric == "usage" and not usage_metrics_present:
+                raise ValueError(
+                    "The OpenAI Completions Usage endpoint requires usage metrics only."
+                )
+            if endpoint_metric == "cost" and not cost_metric_present:
+                raise ValueError(
+                    "The OpenAI Costs endpoint requires cost metrics only."
+                )
+
+        capabilities = provider_observation_capabilities(self.provider)
         # API and console exports are separate provider capabilities. One source
         # type must never inherit accounting authority from the other.
         if self.source == ProviderObservationSource.OFFICIAL_API:
@@ -263,7 +290,7 @@ class ProviderUsageAggregateObservation:
             raise ValueError(
                 "This provider has no documented aggregate usage API or console-export capability in the current capability registry."
             )
-        if self.cost_microunits is not None and cost_capability not in capabilities:
+        if cost_metric_present and cost_capability not in capabilities:
             raise ValueError(
                 "This provider has no documented aggregate cost API or console-export capability in the current capability registry."
             )
