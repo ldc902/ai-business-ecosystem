@@ -343,6 +343,30 @@ class ProviderUsageAggregateObservation:
                 raise ValueError(
                     "group_by contains dimensions unsupported by the declared OpenAI aggregate endpoint."
                 )
+            if endpoint_metric == "cost":
+                if self.granularity != ProviderObservationGranularity.DAY:
+                    raise ValueError("OpenAI Costs endpoint requires daily granularity.")
+                bucket_seconds = 86_400
+            else:
+                bucket_seconds_by_granularity = {
+                    ProviderObservationGranularity.MINUTE: 60,
+                    ProviderObservationGranularity.HOUR: 3_600,
+                    ProviderObservationGranularity.DAY: 86_400,
+                }
+                bucket_seconds = bucket_seconds_by_granularity.get(self.granularity)
+                if bucket_seconds is None:
+                    raise ValueError(
+                        "OpenAI Completions Usage endpoint requires minute, hour, or day granularity."
+                    )
+            if (
+                self.window_start.microsecond != 0
+                or self.window_end.microsecond != 0
+                or int(self.window_start.timestamp()) % bucket_seconds != 0
+                or int(self.window_end.timestamp()) % bucket_seconds != 0
+            ):
+                raise ValueError(
+                    "OpenAI aggregate window boundaries must align to complete UTC buckets."
+                )
         if self.cached_input_tokens is not None and self.input_tokens is None:
             raise ValueError("cached_input_tokens requires input_tokens.")
         if (
