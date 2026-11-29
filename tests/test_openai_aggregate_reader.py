@@ -75,6 +75,24 @@ def test_usage_query_builds_documented_params_without_credentials():
     assert "api_key" not in params
 
 
+def test_query_fingerprint_binds_exact_non_secret_request_definition():
+    base = usage_query()
+    assert base.query_sha256 == usage_query().query_sha256
+    assert len(base.query_sha256) == 64
+    assert all(character in "0123456789abcdef" for character in base.query_sha256)
+
+    filtered = usage_query(models=("gpt-test-model",))
+    limited = usage_query(limit=100)
+    renamed = usage_query(query_reference="openai-usage-query-002")
+    assert filtered.query_sha256 != base.query_sha256
+    assert limited.query_sha256 != base.query_sha256
+    assert renamed.query_sha256 != base.query_sha256
+
+    # Cursor state belongs to page traversal, not the semantic query fingerprint.
+    assert base.request_params(cursor="page_cursor_0001")["page"] == "page_cursor_0001"
+    assert base.query_sha256 == usage_query().query_sha256
+
+
 def test_query_normalizes_offset_aware_windows_to_utc():
     offset = timezone(timedelta(hours=7))
     query = usage_query(
@@ -146,6 +164,7 @@ def test_usage_parser_preserves_group_dimensions_and_aggregate_metrics():
         ("model", "gpt-test-model"),
     )
     assert observation.model == "gpt-test-model"
+    assert observation.source_query_sha256 == usage_query().query_sha256
     assert observation.settlement_eligible is False
 
 
