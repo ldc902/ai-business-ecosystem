@@ -343,6 +343,7 @@ class GuardedEvaluationRunner:
                         trial=preview.trial,
                         provider=preview.provider,
                         model=preview.model,
+                        adapter_version=preview.adapter_version,
                         task_id=preview.task_id,
                         error_code="response_identity_mismatch",
                     )
@@ -369,6 +370,7 @@ class GuardedEvaluationRunner:
                         trial=preview.trial,
                         provider=preview.provider,
                         model=preview.model,
+                        adapter_version=preview.adapter_version,
                         task_id=preview.task_id,
                         error_code="invalid_provider_observation",
                     )
