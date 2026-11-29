@@ -648,7 +648,8 @@ def test_static_dispatch_rejects_rate_card_price_mutation_after_reservation(tmp_
     assert saved["pricing_input_micro_usd_per_million"] == (
         original["pricing_input_micro_usd_per_million"]
     )
-    assert saved["pricing_dispatched_at"] is None
+    assert saved["pricing_dispatched_at"] == NOW.isoformat(timespec="microseconds")
+    assert saved["dispatch_claimed_at"] is None
     assert saved["status"] == "reserved"
 
 
@@ -2374,7 +2375,7 @@ def test_revoked_deepseek_rate_card_cannot_dispatch_existing_reservation(tmp_pat
         executor.mark_dispatched(reservation, now=NOW)
     saved = admin.get_reservation(reservation.reservation_id)
     assert saved["status"] == "reserved"
-    assert saved["pricing_dispatched_at"] == NOW.isoformat(timespec="microseconds")
+    assert saved["pricing_dispatched_at"] is None
     assert saved["dispatch_claimed_at"] is None
 
 
@@ -2396,7 +2397,7 @@ def test_expired_deepseek_rate_card_cannot_dispatch_existing_reservation(tmp_pat
 
     saved = admin.get_reservation(reservation.reservation_id)
     assert saved["status"] == "reserved"
-    assert saved["pricing_dispatched_at"] == NOW.isoformat(timespec="microseconds")
+    assert saved["pricing_dispatched_at"] is None
     assert saved["dispatch_claimed_at"] is None
 
 
@@ -2413,7 +2414,7 @@ def test_deepseek_settlement_without_dispatch_snapshot_fails_closed(tmp_path):
         )
     saved = admin.get_reservation(reservation.reservation_id)
     assert saved["status"] == "reserved"
-    assert saved["pricing_dispatched_at"] == NOW.isoformat(timespec="microseconds")
+    assert saved["pricing_dispatched_at"] is None
     assert saved["dispatch_claimed_at"] is None
 
 
