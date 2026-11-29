@@ -68,7 +68,7 @@ jobs:
       - name: Upload private workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: csv-schema-guard-0.1.0
+          name: csv-schema-guard-0.1.1
           path: |
             dist/*.whl
             dist/*.zip
