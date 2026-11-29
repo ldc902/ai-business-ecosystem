@@ -21,6 +21,7 @@ The intended user saves a baseline from one known-good export, then compares lat
 
 - Runs locally; makes no network calls and does not contact model providers.
 - UTF-8 or UTF-8-BOM; input capped at 25 MiB, 250,000 rows, and 500 columns.
+- Type inference is streamed as records are read. Per-column counters replace retaining all cell strings, keeping auxiliary aggregation state bounded by the number of columns and inferred type categories.
 - Baseline JSON capped at 2 MiB and validated before use.
 - Baseline and report files are created exclusively; existing files are never overwritten.
 - A drift flag is a review signal, not proof of corruption, financial impact, or a required business action.
