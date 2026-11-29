@@ -219,3 +219,20 @@ The Groq model catalog, model lifecycle and caching support can change independe
 - [Groq Prompt Caching](https://console.groq.com/docs/prompt-caching)
 
 This is a dated documentation audit, not a claim that any listed model has been selected, rate-carded or enabled in the owner's account.
+
+## 11. Immutable rate-card lifecycle and dispatch stop semantics
+
+An owner-approved rate card is now an immutable, versioned record. SQLite triggers protect its model identity, version, all token prices, DeepSeek time-tier prices, official pricing source, owner-review evidence, currency and validity interval. The only permitted update is a one-way transition of `revoked_at` from NULL to a timestamp. A revoked card cannot be un-revoked, edited, or deleted; publish a newly reviewed version instead. The application does not expose an edit-rate-card API.
+
+Before any provider adapter is entered, the dispatch boundary checks the referenced card for **all three providers**:
+- the card has not been revoked;
+- the current dispatch time remains inside its validity interval; and
+- the six base token/cache rates still match the immutable values frozen into the reservation at reserve time.
+
+A mismatch fails closed. The normal `SpendGuardedProvider` path can then release the reservation through its pre-send cancellation path because the provider adapter has not started. Direct ledger callers that bypass the guard must leave the hold unresolved and reconcile it explicitly; do not release a reservation unless it is proven unsent.
+
+DeepSeek additionally selects the peak/off-peak prices at dispatch time and stores that selected price snapshot before network I/O. Its conservative reservation hold uses the peak rates. If a DeepSeek card is revoked or expires between reservation and dispatch, it is not dispatched. OpenAI and Groq use static card prices frozen at reservation; revocation or expiry before dispatch also blocks them.
+
+Usage receipts bind the immutable `rate_card_id` to the exact normalized usage and the actual token-price snapshot used for settlement. The rate-card ID resolves to the immutable source URL, model/version and owner-review metadata in the rate-card table. The receipt digest is a consistency checksum, not a keyed signature. An operator with unrestricted SQLite file/DDL access can drop triggers or rewrite the database; protecting the database file, backups and schema remains part of the trusted deployment boundary.
+
+Offline regression definitions now cover price/provenance edit denial, one-way revocation, deletion denial, static reservation snapshot preservation, revoked/expired OpenAI and Groq dispatch denial, and a changed-price row modified after dropping the DDL trigger. Existing DeepSeek revoked/expired dispatch regressions continue to cover its dynamic pricing boundary. These test definitions still require an actual supported runner before they can be claimed as passing.
