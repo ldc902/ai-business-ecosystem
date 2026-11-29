@@ -45,6 +45,7 @@ def observation(**overrides):
         "source_endpoint": "/v1/organization/usage/completions",
         "scope": ProviderObservationScope.PROJECT,
         "scope_reference": "proj_example_001",
+        "source_filter_sha256": "f" * 64,
         "granularity": ProviderObservationGranularity.MINUTE,
         "window_start": NOW - timedelta(minutes=1),
         "window_end": NOW,
@@ -897,13 +898,45 @@ def test_aggregate_observation_requires_a_documented_aggregate_usage_api():
         )
 
 
-def test_source_query_fingerprint_is_validated_and_part_of_canonical_content():
-    value = observation(source_query_sha256="a" * 64)
+def test_source_query_and_filter_fingerprints_are_validated_and_canonicalized():
+    value = observation(
+        source_query_sha256="a" * 64,
+        source_filter_sha256="b" * 64,
+    )
     assert value.canonical_payload()["source_query_sha256"] == "a" * 64
+    assert value.canonical_payload()["source_filter_sha256"] == "b" * 64
 
-    for invalid in ("A" * 64, "a" * 63, "g" * 64, 123):
-        with pytest.raises(ValueError, match="lowercase SHA-256 hex digest"):
-            observation(source_query_sha256=invalid)
+    for field in ("source_query_sha256", "source_filter_sha256"):
+        for invalid in ("A" * 64, "a" * 63, "g" * 64, 123):
+            with pytest.raises(ValueError, match="lowercase SHA-256 hex digest"):
+                observation(**{field: invalid})
+
+
+def test_comparison_requires_matching_known_source_filter_fingerprints():
+    first = comparable_usage_observation(
+        observation_id="openai-filter-fingerprint-a-001",
+        source_filter_sha256="a" * 64,
+    )
+    matching = comparable_usage_observation(
+        observation_id="openai-filter-fingerprint-b-001",
+        source_filter_sha256="a" * 64,
+    )
+    different = comparable_usage_observation(
+        observation_id="openai-filter-fingerprint-c-001",
+        source_filter_sha256="b" * 64,
+    )
+    unknown = comparable_usage_observation(
+        observation_id="openai-filter-fingerprint-d-001",
+        source_filter_sha256=None,
+    )
+
+    assert assess_provider_observation_comparability(first, matching).comparable is True
+    assert assess_provider_observation_comparability(first, different).reason_codes == (
+        ProviderObservationComparisonReason.QUERY_FILTER_MISMATCH,
+    )
+    assert assess_provider_observation_comparability(first, unknown).reason_codes == (
+        ProviderObservationComparisonReason.QUERY_FILTER_PROVENANCE_UNKNOWN,
+    )
 
 
 def test_aggregate_journal_round_trips_source_query_fingerprint(tmp_path):
@@ -962,6 +995,8 @@ def test_aggregate_journal_reads_legacy_payload_without_group_dimensions(tmp_pat
     legacy_payload = item.canonical_payload()
     legacy_payload.pop("group_dimensions")
     legacy_payload.pop("source_query_sha256")
+    legacy_payload.pop("source_filter_sha256")
+    legacy_payload.pop("source_filter_sha256")
     payload_json = json.dumps(
         legacy_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
     )
@@ -996,6 +1031,7 @@ def test_aggregate_journal_reads_legacy_payload_without_group_dimensions(tmp_pat
     assert loaded["integrity_status"] == "valid"
     assert loaded["observation"]["group_dimensions"] == []
     assert loaded["observation"]["source_query_sha256"] is None
+    assert loaded["observation"]["source_filter_sha256"] is None
 
 
 
