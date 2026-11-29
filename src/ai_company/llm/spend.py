@@ -245,6 +245,9 @@ class SpendGuardedProvider:
         # This keeps a reservation made just before a peak boundary from settling at
         # the wrong DeepSeek tier after consent checks or scheduling delays.
         mark_dispatched = getattr(self._spend_gate, "mark_dispatched", None)
+        if provider_name == "deepseek" and not callable(mark_dispatched):
+            self._cancel_unsent(reservation, "pricing_dispatch_unavailable")
+            raise ProviderError(provider_name, "dynamic_pricing_dispatch_not_supported")
         if callable(mark_dispatched):
             try:
                 mark_dispatched(reservation)
