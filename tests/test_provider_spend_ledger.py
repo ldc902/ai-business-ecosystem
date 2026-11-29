@@ -712,6 +712,33 @@ def test_usage_receipt_reconciliation_rejects_pricing_snapshot_tampering(tmp_pat
     assert admin.usage_summary()["unresolved_count"] == 1
 
 
+def test_reservation_with_durable_usage_receipt_cannot_be_released_or_cancelled(
+    tmp_path
+):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="receipt-not-releasable:1")
+    ledger._record_usage_receipt(
+        held,
+        TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
+        now=NOW,
+    )
+
+    with pytest.raises(SpendReservationStateError, match="must be reconciled"):
+        admin.release_unresolved(
+            held.reservation_id,
+            released_by="owner",
+            evidence_ref="provider-case-2026-001",
+        )
+    with pytest.raises(SpendReservationStateError, match="cannot be cancelled"):
+        executor.cancel_unsent(held, "pre_send_reconciliation_attempt")
+
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+    assert admin.get_usage_receipt(held.reservation_id) is not None
+    assert admin.usage_summary()["outstanding_micro_usd"] == held.max_cost_micro_usd
+
+
 def test_usage_receipt_reconciliation_fails_closed_when_receipt_is_absent(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
