@@ -359,20 +359,6 @@ This is a new regression definition and has not yet been executed by the reposit
 
 ## Rate-card trigger refresh and append-only spend audit events
 
-## Atomic legacy spend-schema upgrades
-
-The additive startup migration now runs under a single `BEGIN IMMEDIATE` transaction. Adding project attribution, adding pricing provenance/cache-write columns, revoking legacy rate cards and appending the corresponding migration audit events either commit together or roll back together. This avoids a crash window in which the new columns could persist while the safety revocation and audit evidence do not; a later startup would otherwise see the columns and incorrectly skip the missing revocation.
-
-The regression `test_legacy_rate_card_schema_upgrade_rolls_back_all_changes_when_audit_write_fails` injects a failure at the audit-event append after the schema changes and rate-card revocation have been attempted. It verifies that the added columns, project attribution, revocation and event are all rolled back, then verifies that a subsequent startup retries and completes the migration.
-
-Run with:
-
-```bash
-pytest -q tests/test_provider_spend_ledger.py -k legacy_rate_card_schema_upgrade_rolls_back
-```
-
-The test is committed but has not yet run under pytest. Startup migrations still execute in stages; this change makes the specific additive-column/revocation/audit stage atomic, not every migration in the entire ledger initialization a single global transaction.
-
 
 A follow-up migration audit found that SQLite does not extend an existing trigger body when `ALTER TABLE ... ADD COLUMN` adds a new rate field. An older `provider_rate_cards_immutable` trigger could therefore omit later-added DeepSeek off-peak columns even though the current schema contains them. Startup now inspects the installed trigger against every live rate-card column and recreates a stale trigger inside `BEGIN IMMEDIATE`, so there is no unprotected DDL interval for concurrent writers.
 
@@ -389,3 +375,17 @@ pytest -q tests/test_provider_spend_ledger.py -k 'immutability_trigger_refreshes
 ```
 
 These test definitions have been committed but have not run under pytest; the repository Actions runner allocation remains unavailable. Do not interpret the static migration review or SQLite trigger logic as a successful CI test.
+
+## Atomic legacy spend-schema upgrades
+
+The additive startup migration now runs under a single `BEGIN IMMEDIATE` transaction. Adding project attribution, adding pricing provenance/cache-write columns, revoking legacy rate cards and appending the corresponding migration audit events either commit together or roll back together. This avoids a crash window in which the new columns could persist while the safety revocation and audit evidence do not; a later startup would otherwise see the columns and incorrectly skip the missing revocation.
+
+The regression `test_legacy_rate_card_schema_upgrade_rolls_back_all_changes_when_audit_write_fails` injects a failure at the audit-event append after the schema changes and rate-card revocation have been attempted. It verifies that the added columns, project attribution, revocation and event are all rolled back, then verifies that a subsequent startup retries and completes the migration.
+
+Run with:
+
+```bash
+pytest -q tests/test_provider_spend_ledger.py -k legacy_rate_card_schema_upgrade_rolls_back
+```
+
+The test is committed but has not yet run under pytest. Startup migrations still execute in stages; this change makes the specific additive-column/revocation/audit stage atomic, not every migration in the entire ledger initialization a single global transaction.
