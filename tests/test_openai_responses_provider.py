@@ -41,12 +41,19 @@ def config(*, api_key="test-key", model="test-model", base_url="https://api.open
     )
 
 
-def response(*, status="completed", text="ok", model="test-model"):
+def response(
+    *,
+    status="completed",
+    text="ok",
+    model="test-model",
+    service_tier="default",
+):
     return SimpleNamespace(
         id="resp_test_123",
         status=status,
         output_text=text,
         model=model,
+        service_tier=service_tier,
         usage=SimpleNamespace(
             input_tokens=120,
             output_tokens=35,
@@ -430,3 +437,38 @@ def test_openai_cache_write_ttl_breakdown_must_sum_to_total_cache_write_tokens()
         asyncio.run(provider.generate(request()))
 
     assert exc.value.code == "usage_invalid"
+
+
+
+def test_openai_responses_pins_default_service_tier_and_rejects_mismatch():
+    fake = FakeClient(response())
+    provider = OpenAIResponsesProvider(config(), client=fake)
+
+    result = asyncio.run(provider.generate(request()))
+
+    assert result.provider == "openai"
+    assert fake.responses.calls[0]["service_tier"] == "default"
+
+
+@pytest.mark.parametrize("actual_tier", ["priority", "flex", "scale", "auto", None])
+def test_openai_responses_rejects_non_default_or_missing_service_tier(actual_tier):
+    fake = FakeClient(response(service_tier=actual_tier))
+    provider = OpenAIResponsesProvider(config(), client=fake)
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(provider.generate(request()))
+
+    assert captured.value.code == "service_tier_mismatch"
+    assert fake.responses.calls[0]["service_tier"] == "default"
+
+
+def test_openai_responses_rejects_response_without_service_tier_field():
+    payload = response()
+    del payload.service_tier
+    fake = FakeClient(payload)
+    provider = OpenAIResponsesProvider(config(), client=fake)
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(provider.generate(request()))
+
+    assert captured.value.code == "service_tier_mismatch"
