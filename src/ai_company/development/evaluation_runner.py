@@ -324,6 +324,7 @@ class GuardedEvaluationRunner:
                         trial=preview.trial,
                         provider=preview.provider,
                         model=preview.model,
+                        adapter_version=preview.adapter_version,
                         task_id=preview.task_id,
                         error_code=f"runner_{type(exc).__name__}",
                     )
