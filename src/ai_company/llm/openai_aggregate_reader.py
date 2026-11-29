@@ -202,6 +202,28 @@ class OpenAIAggregateQuery:
         return hashlib.sha256(encoded).hexdigest()
 
     @property
+    def source_filter_sha256(self) -> str:
+        """Fingerprint scope/group/filter semantics, excluding time and pagination."""
+        params = self.request_params()
+        params.pop("start_time", None)
+        params.pop("end_time", None)
+        params.pop("limit", None)
+        material = {
+            "method": "GET",
+            "endpoint": self.source_endpoint,
+            "scope": self.scope.value,
+            "scope_reference": self.scope_reference,
+            "params": params,
+        }
+        encoded = json.dumps(
+            material,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    @property
     def page_limit(self) -> int:
         if self.limit is not None:
             return self.limit
@@ -354,6 +376,7 @@ def _observation_id(
         {
             "query_reference": query.query_reference,
             "query_sha256": query.query_sha256,
+            "source_filter_sha256": query.source_filter_sha256,
             "metric": query.metric.value,
             "scope": query.scope.value,
             "scope_reference": query.scope_reference,
@@ -465,6 +488,7 @@ def _parse_result(
         source_reference=query.query_reference,
         source_endpoint=query.source_endpoint,
         source_query_sha256=query.query_sha256,
+        source_filter_sha256=query.source_filter_sha256,
         scope=query.scope,
         scope_reference=query.scope_reference,
         granularity=granularity,
