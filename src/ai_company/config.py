@@ -245,10 +245,9 @@ def validate_live_mode_readiness(settings: Settings) -> dict[str, object]:
     ):
         failures.append("positive_review_spend_cap_required")
 
-    # The main business council is not yet wired to the atomic spend ledger and
-    # review-scoped data-sharing gate. An operator attestation cannot substitute
-    # for those enforcement points, so live application mode stays disabled.
-    failures.append("business_council_spend_guard_not_integrated")
+    # Controls are wired into API and worker gateways, but live mode remains locked
+    # until end-to-end tests and owner-side provider billing limits are independently verified.
+    failures.append("business_council_live_mode_locked_pending_validation")
 
     if failures:
         raise LiveModeConfigurationError(failures)
