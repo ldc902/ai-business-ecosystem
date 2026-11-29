@@ -353,5 +353,5 @@ class GuardedEvaluationRunner:
         dispatch_count = len(cases) * trials * len(self._providers)
         if dispatch_count > _MAX_DISPATCHES:
             raise EvaluationDispatchError(
-                "The case/trial batch is too large for the maximum three provider routes."
+                "A benchmark run cannot exceed the maximum of 30 provider dispatches."
             )
