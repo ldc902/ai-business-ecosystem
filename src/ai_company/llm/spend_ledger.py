@@ -19,6 +19,7 @@ _TASK = re.compile('^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')
 _PROJECT = re.compile('^[a-z][a-z0-9_-]{1,63}$')
 _KEY = re.compile('^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')
 _SHA_REFERENCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$")
+_PROVIDER_REQUEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
 _REASON_CODE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _MICRO_USD_PER_MILLION = 1000000
 _MAX_RATE = 10 ** 15
@@ -225,6 +226,13 @@ def _pricing_snapshot_payload(row: sqlite3.Row) -> str:
     return json.dumps(snapshot, sort_keys=True, separators=(",", ":"))
 
 
+def _normalize_provider_request_id(value: Any) -> str | None:
+    """Keep only bounded opaque provider request IDs; never persist arbitrary response data."""
+    if not isinstance(value, str) or not _PROVIDER_REQUEST_ID.fullmatch(value):
+        return None
+    return value
+
+
 def _usage_receipt_digest(
     reservation_id: str,
     provider: str,
@@ -232,20 +240,21 @@ def _usage_receipt_digest(
     idempotency_key: str,
     usage_json: str,
     pricing_snapshot_json: str,
+    provider_request_id: str | None = None,
 ) -> str:
-    payload = json.dumps(
-        {
-            "reservation_id": reservation_id,
-            "provider": provider,
-            "model": model,
-            "idempotency_key": idempotency_key,
-            "usage_json": usage_json,
-            "pricing_snapshot_json": pricing_snapshot_json,
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    payload = {
+        "reservation_id": reservation_id,
+        "provider": provider,
+        "model": model,
+        "idempotency_key": idempotency_key,
+        "usage_json": usage_json,
+        "pricing_snapshot_json": pricing_snapshot_json,
+    }
+    # Omitting null preserves the exact digest format of receipts created before this field.
+    if provider_request_id is not None:
+        payload["provider_request_id"] = provider_request_id
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 class ProviderSpendLedger:
     """SQLite ledger for immutable provider rate cards and atomic USD reservations.
@@ -337,6 +346,7 @@ class ProviderSpendLedger:
                     provider TEXT NOT NULL,
                     model TEXT NOT NULL,
                     idempotency_key TEXT NOT NULL,
+                    provider_request_id TEXT,
                     usage_json TEXT NOT NULL,
                     pricing_snapshot_json TEXT NOT NULL,
                     receipt_sha256 TEXT NOT NULL CHECK(length(receipt_sha256) = 64),
@@ -447,6 +457,20 @@ class ProviderSpendLedger:
                             },
                             timestamp,
                         )
+                receipt_columns = {
+                    row["name"]
+                    for row in connection.execute(
+                        "PRAGMA table_info(provider_spend_usage_receipts)"
+                    ).fetchall()
+                }
+                if not receipt_columns:
+                    raise ProviderSpendError(
+                        "The durable provider usage receipt table is missing during spend migration."
+                    )
+                if "provider_request_id" not in receipt_columns:
+                    connection.execute(
+                        "ALTER TABLE provider_spend_usage_receipts ADD COLUMN provider_request_id TEXT"
+                    )
                 connection.commit()
             except Exception:
                 if connection.in_transaction:
@@ -969,6 +993,7 @@ class ProviderSpendLedger:
                     provider TEXT NOT NULL,
                     model TEXT NOT NULL,
                     idempotency_key TEXT NOT NULL,
+                    provider_request_id TEXT,
                     usage_json TEXT NOT NULL,
                     pricing_snapshot_json TEXT NOT NULL,
                     receipt_sha256 TEXT NOT NULL CHECK(length(receipt_sha256) = 64),
@@ -977,13 +1002,14 @@ class ProviderSpendLedger:
                 """
             )
             receipt_column_order = (
-                "reservation_id,provider,model,idempotency_key,usage_json,"
+                "reservation_id,provider,model,idempotency_key,provider_request_id,usage_json,"
                 "pricing_snapshot_json,receipt_sha256,recorded_at"
             ).split(",")
             receipt_copy_columns = [
                 column for column in receipt_column_order if column in receipt_columns_before
             ]
-            if receipt_copy_columns != receipt_column_order:
+            required_receipt_columns = set(receipt_column_order) - {"provider_request_id"}
+            if not required_receipt_columns.issubset(receipt_columns_before):
                 raise ProviderSpendError(
                     "The durable provider usage receipt schema is incomplete during spend migration."
                 )
@@ -1642,13 +1668,15 @@ class ProviderSpendLedger:
         reservation: SpendReservation,
         usage: TokenUsage,
         *,
+        provider_request_id: str | None = None,
         now: datetime | None = None,
     ) -> bool:
-        """Durably record normalized usage and its immutable pricing snapshot before settlement."""
+        """Durably record normalized usage, provider request identity and pricing snapshot."""
         if not isinstance(reservation, SpendReservation):
             raise ValueError("reservation must be a SpendReservation.")
         if not isinstance(usage, TokenUsage):
             raise ValueError("usage must be a validated TokenUsage object.")
+        provider_request_id = _normalize_provider_request_id(provider_request_id)
         timestamp = _iso(_now(now))
         usage_json = _usage_payload(usage)
         connection = self._connect()
@@ -1687,6 +1715,7 @@ class ProviderSpendLedger:
             digest = _usage_receipt_digest(
                 row["reservation_id"], row["provider"], row["model"],
                 row["idempotency_key"], usage_json, pricing_snapshot_json,
+                provider_request_id,
             )
             existing = connection.execute(
                 "SELECT * FROM provider_spend_usage_receipts WHERE reservation_id=?",
@@ -1697,6 +1726,7 @@ class ProviderSpendLedger:
                     existing["provider"] != row["provider"]
                     or existing["model"] != row["model"]
                     or existing["idempotency_key"] != row["idempotency_key"]
+                    or existing["provider_request_id"] != provider_request_id
                     or existing["usage_json"] != usage_json
                     or existing["pricing_snapshot_json"] != pricing_snapshot_json
                     or existing["receipt_sha256"] != digest
@@ -1709,13 +1739,13 @@ class ProviderSpendLedger:
 
             connection.execute(
                 """INSERT INTO provider_spend_usage_receipts(
-                    reservation_id,provider,model,idempotency_key,usage_json,
-                    pricing_snapshot_json,receipt_sha256,recorded_at
-                ) VALUES(?,?,?,?,?,?,?,?)""",
+                    reservation_id,provider,model,idempotency_key,provider_request_id,
+                    usage_json,pricing_snapshot_json,receipt_sha256,recorded_at
+                ) VALUES(?,?,?,?,?,?,?,?,?)""",
                 (
                     row["reservation_id"], row["provider"], row["model"],
-                    row["idempotency_key"], usage_json, pricing_snapshot_json,
-                    digest, timestamp,
+                    row["idempotency_key"], provider_request_id, usage_json,
+                    pricing_snapshot_json, digest, timestamp,
                 ),
             )
             self._event(
@@ -1744,12 +1774,15 @@ class ProviderSpendLedger:
         reservation: SpendReservation,
         usage: TokenUsage,
         *,
+        provider_request_id: str | None = None,
         now: datetime | None = None,
     ) -> None:
         # This first commit is deliberately separate from settlement. If the process
         # dies after the receipt commit, the trusted owner control plane can reconcile
         # the exact normalized usage without dispatching the provider again.
-        self._record_usage_receipt(reservation, usage, now=now)
+        self._record_usage_receipt(
+            reservation, usage, provider_request_id=provider_request_id, now=now
+        )
         self._settle_recorded_usage(reservation, usage)
 
     def _settle_recorded_usage(
@@ -1790,9 +1823,12 @@ class ProviderSpendLedger:
                     "Settlement requires a committed provider dispatch claim."
                 )
             expected_snapshot = _pricing_snapshot_payload(row)
+            receipt_request_id = receipt["provider_request_id"]
+            if _normalize_provider_request_id(receipt_request_id) != receipt_request_id:
+                raise SpendReservationConflict("The durable usage receipt has an invalid provider request ID.")
             expected_digest = _usage_receipt_digest(
                 row["reservation_id"], row["provider"], row["model"],
-                row["idempotency_key"], usage_json, expected_snapshot,
+                row["idempotency_key"], usage_json, expected_snapshot, receipt_request_id,
             )
             if (
                 receipt["provider"] != row["provider"]
@@ -1929,11 +1965,12 @@ class ProviderSpendLedger:
             receipt["provider"] != row["provider"]
             or receipt["model"] != row["model"]
             or receipt["idempotency_key"] != row["idempotency_key"]
+            or _normalize_provider_request_id(receipt["provider_request_id"]) != receipt["provider_request_id"]
             or receipt["pricing_snapshot_json"] != _pricing_snapshot_payload(row)
             or receipt["receipt_sha256"] != _usage_receipt_digest(
                 row["reservation_id"], row["provider"], row["model"],
                 row["idempotency_key"], receipt["usage_json"],
-                receipt["pricing_snapshot_json"],
+                receipt["pricing_snapshot_json"], receipt["provider_request_id"],
             )
         ):
             raise SpendReservationConflict("The stored usage receipt failed integrity validation.")
@@ -1993,6 +2030,10 @@ class ProviderSpendLedger:
             result["integrity_error"] = "reservation_identity_mismatch"
             return result
 
+        if _normalize_provider_request_id(result.get("provider_request_id")) != result.get("provider_request_id"):
+            result["integrity_error"] = "invalid_provider_request_id"
+            return result
+
         try:
             usage_data = json.loads(usage_json)
             if (
@@ -2021,6 +2062,7 @@ class ProviderSpendLedger:
             result["idempotency_key"],
             usage_json,
             expected_snapshot,
+            result["provider_request_id"],
         )
         if result["receipt_sha256"] != expected_digest:
             result["integrity_error"] = "receipt_digest_mismatch"
@@ -2309,9 +2351,17 @@ class ProviderSpendExecutor:
     ) -> bool:
         """Claim the reservation's single provider handoff; False means another claim exists."""
         return self._ledger._mark_dispatched(reservation, now=now)
-    def settle(self, reservation: SpendReservation, usage: TokenUsage) -> None:
-        """Persist usage only after a dispatch claim, then settle from the durable receipt."""
-        self._ledger._settle(reservation,usage)
+    def settle(
+        self,
+        reservation: SpendReservation,
+        usage: TokenUsage,
+        *,
+        provider_request_id: str | None = None,
+    ) -> None:
+        """Persist usage and its optional provider request ID after a dispatch claim."""
+        self._ledger._settle(
+            reservation, usage, provider_request_id=provider_request_id
+        )
     def cancel_unsent(self, reservation: SpendReservation, reason_code: str) -> bool:
         """Release only before dispatch claim when the wrapper proves no adapter call occurred."""
         return self._ledger._cancel_unsent(reservation,reason_code)
