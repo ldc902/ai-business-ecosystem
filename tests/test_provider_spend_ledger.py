@@ -331,6 +331,91 @@ def test_rate_card_prices_and_limits_reject_floats_bools_and_invalid_values(tmp_
     with pytest.raises(ValueError):
         admin.add_rate_card(**{**base, 'cache_write_12h_micro_usd_per_million': 1.5})
 
+@pytest.mark.parametrize(
+    "model",
+    [
+        "openai/gpt-oss-20b",
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-safeguard-20b",
+    ],
+)
+def test_groq_cache_discount_is_allowed_for_each_officially_supported_model(tmp_path, model):
+    ledger = ProviderSpendLedger(str(tmp_path / "groq-cache.sqlite3"))
+    admin = ProviderSpendAdmin(ledger)
+
+    card = admin.add_rate_card(
+        provider="groq",
+        model=model,
+        version=1,
+        input_micro_usd_per_million=1_000_000,
+        cached_input_micro_usd_per_million=500_000,
+        cache_write_micro_usd_per_million=0,
+        cache_write_30m_micro_usd_per_million=0,
+        cache_write_12h_micro_usd_per_million=0,
+        output_micro_usd_per_million=2_000_000,
+        pricing_source_url="https://console.groq.com/docs/models",
+        pricing_review_reference="groq-cache-review-001",
+        pricing_reviewed_by="configured-owner",
+        valid_from=NOW - timedelta(minutes=1),
+        expires_at=NOW + timedelta(days=7),
+        created_by="owner-control-plane",
+        now=NOW,
+    )
+
+    assert card.model == model
+    assert card.cached_input_micro_usd_per_million * 2 == card.input_micro_usd_per_million
+
+
+def test_groq_cache_discount_is_rejected_for_model_not_in_official_cache_list(tmp_path):
+    ledger = ProviderSpendLedger(str(tmp_path / "groq-cache-reject.sqlite3"))
+    admin = ProviderSpendAdmin(ledger)
+
+    with pytest.raises(ValueError, match="restricted"):
+        admin.add_rate_card(
+            provider="groq",
+            model="llama-3.1-8b-instant",
+            version=1,
+            input_micro_usd_per_million=1_000_000,
+            cached_input_micro_usd_per_million=500_000,
+            cache_write_micro_usd_per_million=0,
+            cache_write_30m_micro_usd_per_million=0,
+            cache_write_12h_micro_usd_per_million=0,
+            output_micro_usd_per_million=2_000_000,
+            pricing_source_url="https://console.groq.com/docs/models",
+            pricing_review_reference="groq-cache-review-002",
+            pricing_reviewed_by="configured-owner",
+            valid_from=NOW - timedelta(minutes=1),
+            expires_at=NOW + timedelta(days=7),
+            created_by="owner-control-plane",
+            now=NOW,
+        )
+
+
+def test_groq_cache_discount_must_equal_the_documented_fifty_percent(tmp_path):
+    ledger = ProviderSpendLedger(str(tmp_path / "groq-cache-ratio.sqlite3"))
+    admin = ProviderSpendAdmin(ledger)
+
+    with pytest.raises(ValueError, match="50% discount"):
+        admin.add_rate_card(
+            provider="groq",
+            model="openai/gpt-oss-120b",
+            version=1,
+            input_micro_usd_per_million=1_000_000,
+            cached_input_micro_usd_per_million=499_999,
+            cache_write_micro_usd_per_million=0,
+            cache_write_30m_micro_usd_per_million=0,
+            cache_write_12h_micro_usd_per_million=0,
+            output_micro_usd_per_million=2_000_000,
+            pricing_source_url="https://console.groq.com/docs/models",
+            pricing_review_reference="groq-cache-review-003",
+            pricing_reviewed_by="configured-owner",
+            valid_from=NOW - timedelta(minutes=1),
+            expires_at=NOW + timedelta(days=7),
+            created_by="owner-control-plane",
+            now=NOW,
+        )
+
+
 def test_rate_card_revocation_stops_new_reservations_but_keeps_history(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, 'task_alpha')
@@ -533,13 +618,14 @@ def test_configured_council_providers_accept_exact_reviewed_text_rate_cards(
     tmp_path, provider, pricing_url
 ):
     ledger, admin = setup_ledger(tmp_path)
-    model = f"{provider}-unit-test-model"
+    model = "openai/gpt-oss-20b" if provider == "groq" else f"{provider}-unit-test-model"
+    cached_input_rate = 500000 if provider == "groq" else 100000
     admin.add_rate_card(
         provider=provider,
         model=model,
         version=1,
         input_micro_usd_per_million=1000000,
-        cached_input_micro_usd_per_million=100000,
+        cached_input_micro_usd_per_million=cached_input_rate,
         cache_write_micro_usd_per_million=2500000,
         cache_write_30m_micro_usd_per_million=1250000,
         cache_write_12h_micro_usd_per_million=2500000,
@@ -1183,12 +1269,14 @@ def test_provider_without_cache_write_dimension_can_use_zero_write_rates(
 ):
     ledger = ProviderSpendLedger(str(tmp_path / f"{provider}-zero-write.sqlite3"))
     admin = ProviderSpendAdmin(ledger)
+    model = f"{provider}-model"
+    cached_input_rate = 500000 if provider == "deepseek" else 1000000
     admin.add_rate_card(
         provider=provider,
-        model=f"{provider}-model",
+        model=model,
         version=1,
         input_micro_usd_per_million=1000000,
-        cached_input_micro_usd_per_million=500000,
+        cached_input_micro_usd_per_million=cached_input_rate,
         cache_write_micro_usd_per_million=0,
         cache_write_30m_micro_usd_per_million=0,
         cache_write_12h_micro_usd_per_million=0,
@@ -1224,7 +1312,7 @@ def test_provider_without_cache_write_dimension_can_use_zero_write_rates(
     task_limit(admin, "task_alpha")
     executor = ProviderSpendExecutor(ledger)
     reservation = executor.reserve(
-        provider, f"{provider}-model", request(), "task_alpha",
+        provider, model, request(), "task_alpha",
         f"{provider}:zero-write", now=NOW,
     )
     if provider == "deepseek":
