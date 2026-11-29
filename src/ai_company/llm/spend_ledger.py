@@ -98,6 +98,11 @@ def _safe_actor(actor: str) -> str:
         raise ValueError('actor must contain 1-128 printable characters.')
     return actor.strip()
 
+def _nonnegative_rate(value: int, name: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= _MAX_RATE:
+        raise ValueError(f"{name} must be an integer between zero and {_MAX_RATE}.")
+
+
 def _positive_integer(value: int, name: str, maximum: int=_MAX_LIMIT) -> None:
     if isinstance(value, bool) or not isinstance(value, int) or (not 1 <= value <= maximum):
         raise ValueError(f'{name} must be an integer between 1 and {maximum}.')
@@ -191,9 +196,9 @@ class ProviderSpendLedger:
                     version INTEGER NOT NULL CHECK(version >= 1),
                     input_micro_usd_per_million INTEGER NOT NULL CHECK(input_micro_usd_per_million > 0),
                     cached_input_micro_usd_per_million INTEGER NOT NULL CHECK(cached_input_micro_usd_per_million >= 0),
-                    cache_write_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_micro_usd_per_million > 0),
-                    cache_write_30m_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_30m_micro_usd_per_million > 0),
-                    cache_write_12h_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_12h_micro_usd_per_million > 0),
+                    cache_write_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_micro_usd_per_million >= 0),
+                    cache_write_30m_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_30m_micro_usd_per_million >= 0),
+                    cache_write_12h_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_12h_micro_usd_per_million >= 0),
                     output_micro_usd_per_million INTEGER NOT NULL CHECK(output_micro_usd_per_million > 0),
                     pricing_source_url TEXT NOT NULL DEFAULT '',
                     pricing_review_reference TEXT NOT NULL DEFAULT '',
@@ -296,6 +301,139 @@ class ProviderSpendLedger:
                         timestamp,
                     )
 
+            self._rebuild_zero_cache_write_rate_schema(connection)
+
+
+    @staticmethod
+    def _rebuild_zero_cache_write_rate_schema(connection: sqlite3.Connection) -> None:
+        """Rebuild rate and reservation tables so non-applicable cache writes can be priced at zero."""
+        row = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='provider_rate_cards'"
+        ).fetchone()
+        schema_sql = (row["sql"] or "") if row is not None else ""
+        constrained = any(
+            f"{column} > 0" in schema_sql
+            for column in (
+                "cache_write_micro_usd_per_million",
+                "cache_write_30m_micro_usd_per_million",
+                "cache_write_12h_micro_usd_per_million",
+            )
+        )
+        if not constrained:
+            return
+
+        # Foreign keys are disabled only around this one atomic table rebuild. Existing
+        # reservation IDs, rate-card IDs, audit rows, and limit rows are copied unchanged.
+        connection.execute("PRAGMA foreign_keys=OFF")
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute("DROP INDEX IF EXISTS provider_rate_lookup_idx")
+            connection.execute("DROP INDEX IF EXISTS provider_spend_usage_idx")
+            connection.execute(
+                "ALTER TABLE provider_spend_reservations RENAME TO provider_spend_reservations_legacy"
+            )
+            connection.execute("ALTER TABLE provider_rate_cards RENAME TO provider_rate_cards_legacy")
+            connection.execute(
+                """
+                CREATE TABLE provider_rate_cards (
+                    rate_card_id TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    version INTEGER NOT NULL CHECK(version >= 1),
+                    input_micro_usd_per_million INTEGER NOT NULL CHECK(input_micro_usd_per_million > 0),
+                    cached_input_micro_usd_per_million INTEGER NOT NULL CHECK(cached_input_micro_usd_per_million >= 0),
+                    cache_write_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_micro_usd_per_million >= 0),
+                    cache_write_30m_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_30m_micro_usd_per_million >= 0),
+                    cache_write_12h_micro_usd_per_million INTEGER NOT NULL CHECK(cache_write_12h_micro_usd_per_million >= 0),
+                    output_micro_usd_per_million INTEGER NOT NULL CHECK(output_micro_usd_per_million > 0),
+                    pricing_source_url TEXT NOT NULL DEFAULT '',
+                    pricing_review_reference TEXT NOT NULL DEFAULT '',
+                    pricing_reviewed_by TEXT NOT NULL DEFAULT '',
+                    pricing_reviewed_at TEXT NOT NULL DEFAULT '',
+                    currency TEXT NOT NULL CHECK(currency = 'USD'),
+                    valid_from TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    created_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    revoked_at TEXT,
+                    UNIQUE(provider, model, version),
+                    CHECK(cached_input_micro_usd_per_million <= input_micro_usd_per_million),
+                    CHECK(valid_from < expires_at)
+                )
+                """
+            )
+            rate_columns = (
+                "rate_card_id,provider,model,version,input_micro_usd_per_million,"
+                "cached_input_micro_usd_per_million,cache_write_micro_usd_per_million,"
+                "cache_write_30m_micro_usd_per_million,cache_write_12h_micro_usd_per_million,"
+                "output_micro_usd_per_million,pricing_source_url,pricing_review_reference,"
+                "pricing_reviewed_by,pricing_reviewed_at,currency,valid_from,expires_at,"
+                "created_by,created_at,revoked_at"
+            )
+            connection.execute(
+                f"INSERT INTO provider_rate_cards({rate_columns}) "
+                f"SELECT {rate_columns} FROM provider_rate_cards_legacy"
+            )
+            connection.execute(
+                """
+                CREATE TABLE provider_spend_reservations (
+                    reservation_id TEXT PRIMARY KEY,
+                    idempotency_key TEXT NOT NULL UNIQUE,
+                    task_id TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    rate_card_id TEXT NOT NULL REFERENCES provider_rate_cards(rate_card_id),
+                    input_token_ceiling INTEGER NOT NULL CHECK(input_token_ceiling > 0),
+                    output_token_ceiling INTEGER NOT NULL CHECK(output_token_ceiling > 0),
+                    reserved_cost_micro_usd INTEGER NOT NULL CHECK(reserved_cost_micro_usd > 0),
+                    actual_cost_micro_usd INTEGER CHECK(actual_cost_micro_usd IS NULL OR actual_cost_micro_usd >= 0),
+                    status TEXT NOT NULL CHECK(status IN ('reserved', 'committed', 'overage', 'released')),
+                    usage_json TEXT,
+                    reserved_at TEXT NOT NULL,
+                    period_day TEXT NOT NULL,
+                    period_month TEXT NOT NULL,
+                    settled_at TEXT,
+                    released_at TEXT,
+                    release_evidence_ref TEXT
+                )
+                """
+            )
+            reservation_columns = (
+                "reservation_id,idempotency_key,task_id,provider,model,rate_card_id,"
+                "input_token_ceiling,output_token_ceiling,reserved_cost_micro_usd,"
+                "actual_cost_micro_usd,status,usage_json,reserved_at,period_day,period_month,"
+                "settled_at,released_at,release_evidence_ref"
+            )
+            connection.execute(
+                f"INSERT INTO provider_spend_reservations({reservation_columns}) "
+                f"SELECT {reservation_columns} FROM provider_spend_reservations_legacy"
+            )
+            connection.execute("DROP TABLE provider_spend_reservations_legacy")
+            connection.execute("DROP TABLE provider_rate_cards_legacy")
+            connection.execute(
+                """
+                CREATE INDEX provider_rate_lookup_idx
+                ON provider_rate_cards(provider, model, valid_from, expires_at, revoked_at)
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX provider_spend_usage_idx
+                ON provider_spend_reservations(status, period_day, period_month, provider, task_id)
+                """
+            )
+            connection.commit()
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.execute("PRAGMA foreign_keys=ON")
+
+        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise ProviderSpendError("The cache-write pricing schema migration left invalid foreign keys.")
+
     def _admin_add_rate_card(self, *, provider: str, model: str, version: int, input_micro_usd_per_million: int, cached_input_micro_usd_per_million: int, cache_write_micro_usd_per_million: int, cache_write_30m_micro_usd_per_million: int, cache_write_12h_micro_usd_per_million: int, output_micro_usd_per_million: int, pricing_source_url: str, pricing_review_reference: str, pricing_reviewed_by: str, valid_from: datetime, expires_at: datetime, created_by: str, now: datetime | None=None) -> RateCard:
         if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
             raise ValueError('provider must be a lowercase provider identifier.')
@@ -311,9 +449,9 @@ class ProviderSpendLedger:
         _positive_integer(output_micro_usd_per_million, 'output_micro_usd_per_million', _MAX_RATE)
         if isinstance(cached_input_micro_usd_per_million, bool) or not isinstance(cached_input_micro_usd_per_million, int) or not 0 <= cached_input_micro_usd_per_million <= input_micro_usd_per_million:
             raise ValueError('cached input rate must be between zero and the regular input rate.')
-        _positive_integer(cache_write_micro_usd_per_million, 'cache_write_micro_usd_per_million', _MAX_RATE)
-        _positive_integer(cache_write_30m_micro_usd_per_million, 'cache_write_30m_micro_usd_per_million', _MAX_RATE)
-        _positive_integer(cache_write_12h_micro_usd_per_million, 'cache_write_12h_micro_usd_per_million', _MAX_RATE)
+        _nonnegative_rate(cache_write_micro_usd_per_million, 'cache_write_micro_usd_per_million')
+        _nonnegative_rate(cache_write_30m_micro_usd_per_million, 'cache_write_30m_micro_usd_per_million')
+        _nonnegative_rate(cache_write_12h_micro_usd_per_million, 'cache_write_12h_micro_usd_per_million')
         if cache_write_micro_usd_per_million < max(
             cache_write_30m_micro_usd_per_million,
             cache_write_12h_micro_usd_per_million,
@@ -592,6 +730,18 @@ class ProviderSpendLedger:
                 generic_cache_write = usage.cache_write_input_tokens
             else:
                 generic_cache_write = 0
+            if generic_cache_write and row['cache_write_micro_usd_per_million'] == 0:
+                raise RateCardUnavailable(
+                    'A positive generic cache-write usage count has no approved price.'
+                )
+            if cache_write_30m and row['cache_write_30m_micro_usd_per_million'] == 0:
+                raise RateCardUnavailable(
+                    'A positive 30-minute cache-write usage count has no approved price.'
+                )
+            if cache_write_12h and row['cache_write_12h_micro_usd_per_million'] == 0:
+                raise RateCardUnavailable(
+                    'A positive 12-hour cache-write usage count has no approved price.'
+                )
             ordinary_input = (
                 usage.input_tokens
                 - usage.cached_input_tokens
