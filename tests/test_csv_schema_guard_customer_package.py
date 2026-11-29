@@ -185,6 +185,22 @@ def test_customer_distribution_workflow_verifies_wheel_before_install():
     assert workflow.index(verify_command) < workflow.index(install_command)
 
 
+def test_customer_installers_verify_wheel_before_creating_venv_or_installing():
+    scripts = PRODUCT / "customer-kit" / "scripts"
+    windows = (scripts / "install_windows.ps1").read_text(encoding="utf-8")
+    posix = (scripts / "install_posix.sh").read_text(encoding="utf-8")
+
+    windows_verify = "& $pythonExe @pythonArgs $verifier $manifest $wheel.FullName"
+    assert windows_verify in windows
+    assert windows.index(windows_verify) < windows.index("-m venv")
+    assert windows.index(windows_verify) < windows.index("-m pip install")
+
+    posix_verify = 'python3 "$ROOT/scripts/verify_wheel.py"'
+    assert posix_verify in posix
+    assert posix.index(posix_verify) < posix.index("python3 -m venv")
+    assert posix.index(posix_verify) < posix.index("-m pip install")
+
+
 def test_failed_rebuild_preserves_previous_customer_kit(tmp_path, monkeypatch):
     wheel = tmp_path / "csv_schema_guard-0.1.0-py3-none-any.whl"
     wheel.write_bytes(b"synthetic package-builder fixture")
