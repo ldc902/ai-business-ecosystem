@@ -81,6 +81,7 @@ class FakeAsyncOpenAI:
         "completion_tokens_details": {"reasoning_tokens": 2},
     }
     next_content = "provider answer"
+    next_model = "openai-test-model"
 
     def __init__(self, **kwargs):
         self.kwargs = kwargs
@@ -95,6 +96,7 @@ class FakeAsyncOpenAI:
         self.calls.append(kwargs)
         return SimpleNamespace(
             id="chatcmpl-test-1",
+            model=type(self).next_model,
             choices=[
                 SimpleNamespace(message=SimpleNamespace(content=type(self).next_content))
             ],
@@ -124,6 +126,7 @@ def reset_provider_fake():
         "completion_tokens_details": {"reasoning_tokens": 2},
     }
     FakeAsyncOpenAI.next_content = "provider answer"
+    FakeAsyncOpenAI.next_model = "openai-test-model"
 
 
 def install_fake_sdk(monkeypatch):
@@ -231,6 +234,33 @@ def test_missing_usage_after_provider_dispatch_retains_reservation_for_reconcili
     assert spend.settlements == []
     assert spend.cancellations == []
 
+
+
+def test_provider_model_identity_mismatch_retains_reservation_for_reconciliation(monkeypatch):
+    reset_provider_fake()
+    install_fake_sdk(monkeypatch)
+    FakeAsyncOpenAI.next_model = "openai-unreviewed-alias"
+    spend = FakeSpendGate()
+    sharing = FakeReviewGate()
+    gateway = LLMGateway(
+        {"openai": provider_config()},
+        demo_mode=False,
+        spend_gate=spend,
+        data_sharing_gate=sharing,
+    )
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(
+            gateway.complete(
+                "openai", "research", "system instructions", "public task", 256,
+                task_id=TASK,
+            )
+        )
+
+    assert captured.value.code == "response_model_mismatch"
+    assert len(spend.reservations) == 1
+    assert spend.settlements == []
+    assert spend.cancellations == []
 
 def test_demo_gateway_never_constructs_live_provider_client(monkeypatch):
     reset_provider_fake()
