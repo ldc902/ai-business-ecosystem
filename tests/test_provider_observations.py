@@ -699,6 +699,17 @@ def test_incomplete_overlap_is_never_classified_as_duplicate():
     assert result.automatic_resolution_permitted is False
 
 
+def test_missing_group_dimensions_cannot_be_classified_as_duplicate():
+    left = observation(observation_id="openai-incomplete-groups-left-001")
+    right = observation(observation_id="openai-incomplete-groups-right-001")
+
+    result = assess_provider_observation_overlap(left, right)
+
+    assert result.relationship == ProviderObservationOverlapKind.INCOMPLETE_GROUPING
+    assert result.requires_source_precedence_review is False
+    assert result.automatic_resolution_permitted is False
+
+
 def test_overlap_assessment_does_not_compare_different_cells_or_invalid_inputs():
     left = comparable_usage_observation(
         observation_id="openai-different-cell-left-001",
