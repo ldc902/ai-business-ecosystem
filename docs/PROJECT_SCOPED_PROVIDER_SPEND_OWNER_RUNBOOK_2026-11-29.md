@@ -274,3 +274,24 @@ The initial additive migration is now protected by a single SQLite `BEGIN IMMEDI
 The regression `test_legacy_rate_card_schema_upgrade_rolls_back_all_changes_when_audit_write_fails` simulates a failure while appending the migration audit event. It checks the DDL and revocation were rolled back, then reopens the ledger and confirms the migration can complete normally. This test definition has been added but is not yet verified by pytest.
 
 Before deploying any future schema migration, preserve a recoverable database backup and validate the upgrade with an available test runner. This specific transaction boundary is atomic; the entire sequence of all ledger initialization migrations is not yet one global transaction.
+
+## 15. One-time dispatch claims and owner recovery
+
+The new `dispatch_claimed_at` field is the one-time claim that authorizes a worker to enter a provider adapter. It is distinct from `pricing_dispatched_at`: OpenAI and Groq freeze static pricing at reservation time, while DeepSeek freezes its time-tier price immediately before provider I/O. Do not interpret the pricing timestamp as proof that a provider request was sent.
+
+The spend guard now requires the dispatch-claim capability for OpenAI, DeepSeek and Groq. The first worker that commits the claim wins; concurrent or replaying workers are blocked. A false claim result is not a pre-send cancellation: another worker may already be sending the request, so the hold must remain intact. Once claimed, the reservation cannot be released through the worker's `cancel_unsent()` path.
+
+**Crash rule:** the claim is committed before provider I/O. If the process stops between that commit and the network call, the owner cannot prove the request was never sent. Keep the reservation unresolved, inspect provider-side usage/requests using the exact model and time window, and only then use the owner reconciliation or evidence-backed release path. The claim itself is not proof of acceptance or billing.
+
+**Revocation ordering:** the claim and rate-card revocation both acquire SQLite write transactions. If revocation commits first, the subsequent claim is rejected. If the claim commits first, revocation cannot recall that already-authorized dispatch. Treat the transaction commit as the policy linearization point, not the later adapter return.
+
+**Legacy upgrade:** when an old database first gains `dispatch_claimed_at`, pre-existing active `reserved` rows are conservatively marked as claimed with audit event `reservation_dispatch_claim_backfilled`. The old state cannot establish that a request was definitely unsent. This runs only when the column is added; normal restarts do not backfill new reservations. The receipt-safe zero-cache migration preserves existing claims and conservatively backfills them if it encounters an older reservation table without the field.
+
+The following tests have been defined but are not yet verified by pytest:
+- `test_concurrent_workers_can_claim_a_provider_reservation_only_once`
+- `test_dispatch_claimed_reservation_cannot_be_cancelled_as_unsent`
+- `test_legacy_unresolved_reservation_is_claimed_conservatively_on_schema_upgrade`
+- `test_already_claimed_dispatch_is_not_sent_or_cancelled`
+- `test_dispatch_claim_capability_is_required_for_all_provider_calls`
+
+Never release a dispatch-claimed hold merely because the worker process disappeared or a local timeout occurred. First obtain durable provider-side evidence that the request was not billed or accepted. The local SQLite budget remains an application-level guard, not a provider-side hard cap.
