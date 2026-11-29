@@ -185,6 +185,23 @@ class OpenAIAggregateQuery:
         return "/v1/organization/costs"
 
     @property
+    def query_sha256(self) -> str:
+        """Fingerprint the exact non-secret query definition, excluding page cursors."""
+        material = {
+            "query_reference": self.query_reference,
+            "method": "GET",
+            "endpoint": self.source_endpoint,
+            "params": self.request_params(),
+        }
+        encoded = json.dumps(
+            material,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    @property
     def page_limit(self) -> int:
         if self.limit is not None:
             return self.limit
@@ -336,6 +353,7 @@ def _observation_id(
     material = json.dumps(
         {
             "query_reference": query.query_reference,
+            "query_sha256": query.query_sha256,
             "metric": query.metric.value,
             "scope": query.scope.value,
             "scope_reference": query.scope_reference,
@@ -446,6 +464,7 @@ def _parse_result(
         source=ProviderObservationSource.OFFICIAL_API,
         source_reference=query.query_reference,
         source_endpoint=query.source_endpoint,
+        source_query_sha256=query.query_sha256,
         scope=query.scope,
         scope_reference=query.scope_reference,
         granularity=granularity,
