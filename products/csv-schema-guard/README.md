@@ -78,7 +78,7 @@ The current PowerShell wrapper resolves `csv-schema-guard` from PATH. An interac
 Example weekday cron entry (adapt paths and schedule to the buyer's environment):
 
     PATH=/opt/csv-schema-guard/.venv/bin:/usr/bin:/bin
-    15 7 * * 1-5 /usr/bin/bash /opt/csv-schema-guard/run_csv_schema_guard.sh /data/exports/latest.csv /data/config/baseline.json /data/reports/schema-guard
+    15 7 * * 1-5 /bin/bash /opt/csv-schema-guard/run_csv_schema_guard.sh /data/exports/latest.csv /data/config/baseline.json /data/reports/schema-guard
 
 The POSIX runner is designed to use the explicit virtual-environment CLI path and can be configured in cron. Both runners preserve the CLI exit code: 0 means no material drift, 1 means drift was detected and needs human review, and 2 means the input/configuration or execution is invalid. A scheduler may show exit code 1 as a non-successful run; that is intentional. Configure any notification in the buyer's existing scheduler/CI system. Email, Slack, webhook alerts, automatic source retrieval, and automatic repair are not included.
 
