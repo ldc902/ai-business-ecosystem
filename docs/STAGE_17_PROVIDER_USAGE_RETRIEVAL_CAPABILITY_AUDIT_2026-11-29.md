@@ -73,6 +73,13 @@ Only validated `request_level` records may be considered for per-reservation set
 - No assumption that request logs are immediately complete or that dashboard absence proves non-billing.
 - A SHA-256 digest provides consistency/tamper detection only; it is not provider authentication or a digital signature.
 
+
+## 17B1 — immutable aggregate observation contract
+
+Added `src/ai_company/llm/provider_observations.py` as a pure validation module. It defines the current evidence-derived provider capability registry, aggregate source/scope/granularity enums, and an immutable `ProviderUsageAggregateObservation` contract. The aggregate contract deliberately has no reservation or provider request ID, normalizes all timestamps to UTC, validates page completeness and non-negative metric fields, and marks every aggregate observation as `settlement_eligible=False`. Its SHA-256 value is a deterministic content checksum, not provider authentication.
+
+Synthetic regression definitions are in `tests/test_provider_observations.py`. They cover UTC normalization, deterministic hashing, immutability, scope/reference validation, complete pagination metadata, aggregate metric consistency, and rejection of per-request identity fields. These tests are committed but have not been run; this stage has no network client or credentials.
+
 ## 7. Official documentation reviewed
 
 - OpenAI Completions Usage API: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
