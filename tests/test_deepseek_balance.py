@@ -383,3 +383,19 @@ def test_dataclass_rejects_decimal_precision_outside_parser_bounds():
             granted_balance=Decimal("0"),
             topped_up_balance=Decimal("0"),
         )
+
+
+def test_journal_rejects_replay_when_existing_snapshot_integrity_is_invalid(tmp_path):
+    journal = DeepSeekAccountBalanceJournal(str(tmp_path / "conflict.sqlite3"))
+    item = observation()
+    journal.record(item, recorded_by=ACTOR, now=NOW + timedelta(seconds=1))
+
+    with journal._connect() as connection:
+        connection.execute("DROP TRIGGER deepseek_balance_observations_no_update")
+        connection.execute(
+            "UPDATE deepseek_account_balance_observations SET is_available=0 WHERE observation_id=?",
+            (item.observation_id,),
+        )
+
+    with pytest.raises(DeepSeekBalanceConflict, match="different or invalid immutable content"):
+        journal.record(item, recorded_by=ACTOR, now=NOW + timedelta(seconds=2))
