@@ -164,3 +164,12 @@ A product-scoped fix was committed to the existing #108 branch:
 - Current #108 head at this review: `673c4aee4ee838a4c85463d092ca69b0715adb64`.
 
 **Verification status:** this is a source change and regression-test addition, not a test pass. New GitHub Actions runs [46297270863](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297270863) and [46297270843](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297270843) again failed before runner allocation: required jobs had `runner_id=0` and zero steps; the Windows validation job was skipped because its build dependency could not run. Issue #102 remains the account-level included-compute / $0 hard-stop blocker. Do not mark #108 verified or merge it until the exact current head passes runner-backed CI, packaged install/smoke checks and the supported Windows installer validation.
+
+
+## 10. Product work log — CSV Quality review (30 November 2026)
+
+A static source review of PR #100 confirmed the application and standalone package copies remain byte-identical. The reviewed implementation adds aggregate ceilings for distinct profile values and duplicate-key entries, uses fixed-size binary row fingerprints, skips fingerprint retention when duplicate removal is disabled, counts formula-like cells in overflow fields, and stages requested outputs before exclusive publication with rollback on a later publication failure.
+
+The review found one test-fixture defect in the new `test_clean_csv_does_not_retain_row_fingerprints_when_deduplication_is_disabled`: its CSV input and expected output strings used double-escaped newline literals. The fixture was corrected on the PR branch. Current PR #100 head: `4e697c845746793d1ec51bb4c9939906875e4879`.
+
+**Verification status:** this was static review and a test-source correction only. CI run [46297391154](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297391154) and distribution run [46297391155](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297391155) again failed before runner allocation: Python 3.11/3.12 and package jobs show `runner_id=0` and zero executed steps. No test or artifact pass is claimed. Keep #100 draft and unmerged pending runner-backed tests, package parity, and release checks.
