@@ -225,7 +225,9 @@ class GroqMetricSample:
 
     def __post_init__(self) -> None:
         timestamp = _utc(self.timestamp, "sample timestamp")
-        value = _decimal(self.value, "sample value")
+        if not isinstance(self.value, Decimal) or not self.value.is_finite():
+            raise GroqMetricsError("sample value must be a finite Decimal parsed from the provider's string value.")
+        value = self.value
         if value < 0:
             raise GroqMetricsError("sample values must be non-negative rates.")
         object.__setattr__(self, "timestamp", timestamp)
@@ -465,6 +467,10 @@ def parse_groq_query_range_response(
             if not isinstance(pair, (list, tuple)) or len(pair) != 2:
                 raise GroqMetricsError("each Prometheus sample must be a [timestamp, value] pair.")
             sample_time = _timestamp(pair[0])
+            if not isinstance(pair[1], str):
+                raise GroqMetricsError(
+                    "Prometheus sample value must be a quoted decimal string."
+                )
             sample_value = _decimal(pair[1], "sample value")
             if sample_time < query.window_start or sample_time > query.window_end:
                 raise GroqMetricsError("Prometheus sample timestamp lies outside the requested window.")
