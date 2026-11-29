@@ -140,7 +140,7 @@ def test_invalid_json_fails_parse_and_marks_dependent_assertions_unverifiable(in
     )
     result = evaluate_observation(
         benchmark_case,
-        observation(benchmark_case.case_id, "{not-json"),
+        observation(benchmark_case.case_id, invalid_output),
     )
 
     assert result.assertions_total == 3
