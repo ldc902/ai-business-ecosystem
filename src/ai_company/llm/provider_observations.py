@@ -171,6 +171,7 @@ class ProviderUsageAggregateObservation:
     cost_microunits: int | None = None
     currency: str | None = None
     group_dimensions: tuple[tuple[str, str | bool | None], ...] = ()
+    source_query_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -229,6 +230,11 @@ class ProviderUsageAggregateObservation:
             raise ValueError("group_by contains duplicate or unsupported dimensions.")
         if not isinstance(self.group_dimensions, tuple):
             raise ValueError("group_dimensions must be an immutable tuple.")
+        if self.source_query_sha256 is not None and (
+            not isinstance(self.source_query_sha256, str)
+            or re.fullmatch(r"[0-9a-f]{64}", self.source_query_sha256) is None
+        ):
+            raise ValueError("source_query_sha256 must be None or a lowercase SHA-256 hex digest.")
         dimension_names: set[str] = set()
         for item in self.group_dimensions:
             if not isinstance(item, tuple) or len(item) != 2:
@@ -1244,11 +1250,17 @@ def _observation_record_digest(payload_json: str, recorded_by: str, recorded_at:
 
 def _observation_from_payload(payload: dict[str, object]) -> ProviderUsageAggregateObservation:
     required = {field.name for field in fields(ProviderUsageAggregateObservation)}
-    legacy_required = required - {"group_dimensions"}
-    if not isinstance(payload, dict) or set(payload) not in (required, legacy_required):
+    legacy_optional = {"group_dimensions", "source_query_sha256"}
+    missing = required - set(payload) if isinstance(payload, dict) else required
+    if (
+        not isinstance(payload, dict)
+        or not missing.issubset(legacy_optional)
+        or set(payload) - required
+    ):
         raise ValueError("Aggregate observation payload has unexpected or missing fields.")
     data = dict(payload)
     data.setdefault("group_dimensions", [])
+    data.setdefault("source_query_sha256", None)
     data["source"] = ProviderObservationSource(data["source"])
     data["scope"] = ProviderObservationScope(data["scope"])
     data["granularity"] = ProviderObservationGranularity(data["granularity"])
@@ -1404,11 +1416,13 @@ class ProviderUsageObservationJournal:
         }
         try:
             payload = json.loads(row["payload_json"])
-            legacy_payload = "group_dimensions" not in payload
+            if not isinstance(payload, dict):
+                raise ValueError("Aggregate observation payload must be an object.")
+            legacy_fields = set(fields(ProviderUsageAggregateObservation)) - set(payload)
             observation = _observation_from_payload(payload)
             canonical_payload = observation.canonical_payload()
-            if legacy_payload:
-                canonical_payload.pop("group_dimensions")
+            for legacy_field in legacy_fields:
+                canonical_payload.pop(legacy_field)
             canonical_json = json.dumps(
                 canonical_payload,
                 sort_keys=True,
@@ -1435,7 +1449,7 @@ class ProviderUsageObservationJournal:
                 raise ValueError("Pagination state does not match the indexed row field.")
             expected_content_sha256 = (
                 hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
-                if legacy_payload
+                if legacy_fields
                 else observation.content_sha256
             )
             if expected_content_sha256 != row["content_sha256"]:
