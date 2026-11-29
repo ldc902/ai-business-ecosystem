@@ -38,6 +38,8 @@ class FakeCouncilGateway:
         system_prompt,
         user_prompt,
         max_output_tokens,
+        *,
+        task_id=None,
     ):
         self.calls.append(
             {
@@ -46,6 +48,7 @@ class FakeCouncilGateway:
                 "system_prompt": system_prompt,
                 "user_prompt": user_prompt,
                 "max_output_tokens": max_output_tokens,
+                "task_id": task_id,
             }
         )
         await asyncio.sleep(0)
