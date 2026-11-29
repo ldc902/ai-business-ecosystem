@@ -380,6 +380,7 @@ def test_missing_usage_is_rejected_instead_of_being_counted_as_zero():
         status="completed",
         output_text="ok",
         model="test-model",
+        service_tier="default",
         usage=None,
     )
     client = FakeClient(response=bare)
