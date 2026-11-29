@@ -60,7 +60,10 @@ def test_cost_export_intake_records_single_project_scope_when_declared():
 
 
 def test_cost_export_intake_accepts_utf8_bom_and_quoted_csv_fields():
-    raw = b'\xef\xbb\xbf"service date","line item","amount"\r\n"2026-10-01","model, input","1.25"\r\n'
+    raw = (
+        b'\xef\xbb\xbf"service date","line item","amount"\r\n'
+        b'"2026-10-01","model, input","1.25"\r\n'
+    )
     result = assess_openai_console_cost_export(raw, declaration())
 
     assert result.columns == ("service date", "line item", "amount")
