@@ -35,7 +35,13 @@ from .providers import LLMGateway
 from .llm.spend_ledger import (
     ProviderSpendAdmin,
     ProviderSpendError,
+    ProviderSpendExecutor,
     ProviderSpendLedger,
+)
+from .llm.review_sharing import (
+    BusinessReviewSharingAdmin,
+    BusinessReviewSharingExecutor,
+    BusinessReviewSharingLedger,
 )
 from .development.contracts import DevelopmentContractError, DevelopmentTask
 from .development.factory import build_openai_development_orchestrator
@@ -55,21 +61,36 @@ store = Store(settings.database_path)
 work_queue = WorkQueue(settings.database_path)
 claim_ledger = ClaimLedger(settings.database_path)
 claim_review_ledger = ClaimReviewLedger(settings.database_path)
+
+# Spend and review-sharing gates are durable, shared with the standalone worker, and
+# created before the business LLM gateway. Only executor capabilities enter the gateway.
+provider_spend_ledger = ProviderSpendLedger(settings.database_path)
+provider_spend_admin = ProviderSpendAdmin(provider_spend_ledger)
+provider_spend_executor = ProviderSpendExecutor(provider_spend_ledger)
+business_review_sharing_ledger = BusinessReviewSharingLedger(settings.database_path)
+business_review_sharing_admin = BusinessReviewSharingAdmin(business_review_sharing_ledger)
+business_review_sharing_executor = BusinessReviewSharingExecutor(business_review_sharing_ledger)
+
 gateway = LLMGateway(
     settings.providers,
     settings.demo_mode,
     timeout_seconds=settings.llm_timeout_seconds,
+    spend_gate=provider_spend_executor,
+    data_sharing_gate=business_review_sharing_executor,
 )
-orchestrator = BusinessOrchestrator(settings, gateway, store)
+orchestrator = BusinessOrchestrator(
+    settings,
+    gateway,
+    store,
+    provider_spend_admin=provider_spend_admin,
+    review_sharing_admin=business_review_sharing_admin,
+)
 review_semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
 
 # Privileged owner capability stays in this API module; worker handlers never receive it.
 approval_ledger = ApprovalLedger(settings.database_path)
 approval_admin = ApprovalAdmin(approval_ledger)
-# Provider spend policy is owner-managed and is never passed to agents or workers.
-provider_spend_ledger = ProviderSpendLedger(settings.database_path)
-provider_spend_admin = ProviderSpendAdmin(provider_spend_ledger)
-# Exact-payload data-sharing control; only the executor facade is eligible for guarded calls.
+# Exact-payload data-sharing control remains separate for the development-agent path.
 provider_data_sharing_ledger = ProviderDataSharingLedger(settings.database_path)
 provider_data_sharing_admin = ProviderDataSharingAdmin(provider_data_sharing_ledger)
 provider_data_sharing_executor = ProviderDataSharingExecutor(provider_data_sharing_ledger)
