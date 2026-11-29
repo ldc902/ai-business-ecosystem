@@ -94,6 +94,72 @@ def test_owner_rate_card_requires_official_source_and_records_owner_review(monke
     assert row["n"] == 1
 
 
+def deepseek_rate_payload(**overrides):
+    return rate_payload(
+        provider="deepseek",
+        model="deepseek-flash",
+        input_micro_usd_per_million=300000,
+        cached_input_micro_usd_per_million=6000,
+        cache_write_micro_usd_per_million=0,
+        cache_write_30m_micro_usd_per_million=0,
+        cache_write_12h_micro_usd_per_million=0,
+        output_micro_usd_per_million=1200000,
+        off_peak_input_micro_usd_per_million=150000,
+        off_peak_cached_input_micro_usd_per_million=3000,
+        off_peak_output_micro_usd_per_million=600000,
+        pricing_source_url="https://api-docs.deepseek.com/quick_start/pricing/",
+        pricing_review_reference="deepseek-pricing-review-2026-001",
+        **overrides,
+    )
+
+
+def test_owner_rate_card_api_accepts_deepseek_peak_and_off_peak_prices(monkeypatch, tmp_path):
+    ledger = setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        created = client.post(
+            "/v1/owner/provider-spend/rate-cards",
+            json=deepseek_rate_payload(),
+            headers=headers(),
+        )
+        listed = client.get(
+            "/v1/owner/provider-spend/rate-cards",
+            headers=headers(),
+        )
+
+    assert created.status_code == 201
+    body = created.json()
+    assert body["provider"] == "deepseek"
+    assert body["model"] == "deepseek-flash"
+    assert body["off_peak_input_micro_usd_per_million"] == 150000
+    assert body["off_peak_cached_input_micro_usd_per_million"] == 3000
+    assert body["off_peak_output_micro_usd_per_million"] == 600000
+    assert listed.status_code == 200
+    assert listed.json()["rate_cards"][0]["off_peak_input_micro_usd_per_million"] == 150000
+
+    with ledger._connect() as connection:
+        row = connection.execute(
+            "SELECT cache_write_micro_usd_per_million FROM provider_rate_cards WHERE provider='deepseek'"
+        ).fetchone()
+    assert row["cache_write_micro_usd_per_million"] == 0
+
+
+def test_owner_rate_card_api_rejects_deepseek_without_off_peak_prices(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    payload = deepseek_rate_payload()
+    payload.pop("off_peak_input_micro_usd_per_million")
+    payload.pop("off_peak_cached_input_micro_usd_per_million")
+    payload.pop("off_peak_output_micro_usd_per_million")
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/rate-cards",
+            json=payload,
+            headers=headers(),
+        )
+
+    assert response.status_code == 422
+
+
 def test_owner_rate_card_rejects_non_official_or_query_bearing_url(monkeypatch, tmp_path):
     setup_owner(monkeypatch, tmp_path)
     with TestClient(api.app) as client:
