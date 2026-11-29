@@ -537,3 +537,13 @@ The provider-call boundary is fail-closed. A request would require (1) a strongl
 **Validation gate:** focused regression tests have been authored for the adapter, ledgers, owner routes, path protections, preview, factory and orchestrator, but the complete branch test suite has not been executed. No branch CI run has received a runner. Do not create a PR, merge, provision infrastructure, configure live keys, grant data-sharing permissions, or enable paid usage until executable CI, independent security review, pricing verification, provider-side limits and owner-approved data-retention conditions are in place.
 
 **Activation gate:** first implement a hermetic patch verifier and isolated no-network test executor, then require independent review and successful CI. Any future live provider call also requires explicit owner authorization; this Stage 12D implementation itself does not authorize one.
+
+## Stage 15 — Synthetic provider/agent evaluation contract
+
+**Status:** deterministic, offline evaluation contracts and tests are implemented on draft PR #101; no benchmark runner, provider request, test pass, or comparative result is claimed.
+
+Adds immutable synthetic benchmark cases, provider-response observations, deterministic assertion scoring, hash-only result records, and exact provider/model/adapter-version aggregation. Text assertions use explicit required/prohibited phrases; JSON-object cases validate parseability, unique keys, required top-level keys, and strict-type exact values. Latency thresholds are reported separately from quality acceptance, and summaries expose repeated-trial coverage, acceptance rate, median/p95 latency and normalized token totals.
+
+The evaluator never constructs a provider client, sends a request, or bypasses the existing spend/data-sharing gates. Raw model output and input prompts are not copied into result records. The evaluator is not a semantic truth detector and token totals are not cost; future cost reporting must use the exact existing provider/model rate-card and settlement path. Any future runner must dispatch only through the shared `SpendGuardedProvider` with exact prompt authorization.
+
+See `docs/STAGE_15_SYNTHETIC_EVALUATION_HARNESS.md`. Regression tests are committed but have not executed: Actions runner allocation remains blocked by the exhausted included compute and $0 hard-stop budget. Keep live provider usage disabled and do not claim model superiority from this contract alone.
