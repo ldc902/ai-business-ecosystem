@@ -28,7 +28,7 @@ These are useful operational limits, but they are **not a monetary budget**. The
 
 The readiness check currently requires at least two configured provider routes and operator attestations that provider billing limits and data-sharing/retention have been reviewed. Those attestations are not an independently verified or enforced provider-side budget. This is explicitly not sufficient to turn on paid multi-provider operation.
 
-PR #101 now wires the SQLite spend ledger and a separate review-scoped sharing ledger into the business council's `LLMGateway`, both the direct FastAPI path and the standalone queue worker. A review receives one aggregate `per_task` cap; each role invocation reserves against global per-call/daily/monthly, provider daily/monthly, exact provider/model daily/monthly, and task-level limits, then settles normalized provider usage. Exact provider/model routes and one-use-per-role prompt grants are checked before dispatch. The standalone OpenAI Responses development-agent route retains its separate exact-prompt sharing path. This implementation is draft code and is not live-ready until repository tests, migration behavior, and external account limits are independently validated.
+PR #101 now wires the SQLite spend ledger and a separate review-scoped sharing ledger into the business council's `LLMGateway`, both the direct FastAPI path and the standalone queue worker. A review receives one aggregate `per_task` cap; each role invocation reserves against global per-call/daily/monthly, provider daily/monthly, exact provider/model daily/monthly, and task-level limits, then settles normalized provider usage. Exact provider/model routes and one-use-per-role prompt grants are checked before dispatch. The software-development-agent factory now supports per-role OpenAI Responses, DeepSeek Chat Completions, and Groq Chat Completions routes while reusing the same spend executor and exact-payload sharing boundary across all selected providers. It defaults every development role to OpenAI and denies all development routes when any selected provider lacks a configured credential/model. This remains draft code, not a live multi-provider session; repository tests, migrations, and external account limits must be independently validated.
 
 **Release decision:** the draft branch now connects the business council's direct API and queue-worker paths to the guarded provider gateway and the shared SQLite spend ledger; the development-agent path retains its separate exact-prompt consent gate while using the same spend-ledger contract. This closes the first code-integration gap, not live readiness. Keep live calls disabled until the complete repository suite and migration tests execute, all routes pass integration checks, exact model billing identity is verified, and owner-side provider spending limits are independently confirmed. Unknown pricing, unpriced usage categories, or ambiguous responses must fail closed.
 
@@ -170,7 +170,7 @@ No provider API key, model request, credit purchase, billing change, rate card, 
 
 The feature branch now carries a server-owned project identifier from configuration into every guarded provider request:
 
-- `PROVIDER_SPEND_PROJECT_ID` defaults to the stable slug `ai-business-ecosystem`, is validated as a lowercase identifier, and is injected by the API gateway, standalone worker gateway, and OpenAI Responses development-agent factory.
+- `PROVIDER_SPEND_PROJECT_ID` defaults to the stable slug `ai-business-ecosystem`, is validated as a lowercase identifier, and is injected by the API gateway, standalone worker gateway, and per-role multi-provider development-agent factory.
 - The identifier is not accepted from an API request body. `SpendGuardedProvider` binds it into the immutable `GenerationRequest` snapshot and rejects any conflicting caller-supplied identity. Provider adapters continue to receive the same text prompts; the project identifier is accounting metadata only.
 - Each new project-bound reservation requires owner-configured **per-call, daily and monthly** project limits in addition to the pre-existing global, provider, model and task scopes. The reservation uses the existing `BEGIN IMMEDIATE` transaction, so concurrent calls cannot independently spend past the same project budget.
 - Project aggregation is keyed across providers and models, while per-call scope enforces a maximum hold for one invocation. A request without a project identity does not inherit one from user content; live service wiring always supplies the configured project identity and live-readiness checks require it.
@@ -180,3 +180,18 @@ The feature branch now carries a server-owned project identifier from configurat
 This is **application-level accounting**, not a provider billing cap or hard spend control at OpenAI, DeepSeek or Groq. Provider-side account caps and rate cards still need owner verification. The configured default currently represents one logical application/project; multiple independently budgeted business projects will need an owner-controlled project registry and explicit trusted task-to-project assignment, not caller-chosen project names.
 
 Deterministic tests have been added for project isolation, required project limits, invalid IDs, scope migration preservation, legacy reservation-column migration, owner API validation and gateway injection. **They have not been executed yet** because GitHub Actions runner allocation remains blocked by issue #102 and no local test runner has been used in this implementation pass. Keep `DEMO_MODE=true`, keep PR #101 draft, and do not claim live readiness.
+
+
+## 9. Development-agent provider routing — 29 November 2026
+
+The proposal-only development orchestrator now routes each of four roles independently:
+- architect;
+- implementer;
+- test engineer;
+- reviewer.
+
+Explicit environment settings select OpenAI, DeepSeek or Groq for each role. The defaults remain OpenAI for all four. OpenAI uses its stateless Responses adapter; DeepSeek and Groq use the existing compatible Chat Completions adapter and provider-specific usage normalization. A single adapter is reused for multiple roles assigned to the same provider.
+
+The factory shares one spend executor and one exact-payload data-sharing executor across all selected providers. It fails closed for all development roles if demo mode is on, required owner/application controls are missing, or any selected provider route lacks its exact credential/model. Each request still requires the provider/model rate card, budget scopes, and exact prompt/task/provider/model authorization. The preview path exposes provider/model metadata without a model call.
+
+No provider API key, rate card, budget, consent grant, or live request was activated. The new routing is an integration capability, not proof of real cross-provider collaboration or independent model identity. Meta/Llama is not treated as a Meta API when inference is actually hosted by Groq or another provider; publisher and inference provider remain separate identities.
