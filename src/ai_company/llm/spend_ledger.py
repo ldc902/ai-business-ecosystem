@@ -1453,7 +1453,7 @@ class ProviderSpendLedger:
         *,
         now: datetime | None = None,
     ) -> bool:
-        """Validate the reviewed card before I/O and freeze any dispatch-time price tier."""
+        """Atomically claim one provider dispatch and freeze any dispatch-time price tier."""
         if not isinstance(reservation, SpendReservation):
             raise ValueError("reservation must be a SpendReservation.")
         instant = _now(now)
@@ -1586,7 +1586,7 @@ class ProviderSpendLedger:
                     cached_rate = row["off_peak_cached_input_micro_usd_per_million"]
                     output_rate = row["off_peak_output_micro_usd_per_million"]
 
-            connection.execute(
+            cursor = connection.execute(
                 """UPDATE provider_spend_reservations
                 SET pricing_period=?, pricing_dispatched_at=?, dispatch_claimed_at=?,
                     pricing_input_micro_usd_per_million=?,
@@ -1605,6 +1605,9 @@ class ProviderSpendLedger:
                     output_rate, reservation.reservation_id,
                 ),
             )
+            if cursor.rowcount != 1:
+                connection.commit()
+                return False
             self._event(
                 connection,
                 reservation.reservation_id,
