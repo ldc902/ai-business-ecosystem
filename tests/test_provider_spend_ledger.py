@@ -947,6 +947,7 @@ def test_deepseek_settlement_uses_model_specific_dispatch_tier(
     assert executor.mark_dispatched(reservation, now=NOW) is True
     saved_before_settlement = admin.get_reservation(reservation.reservation_id)
     assert saved_before_settlement["pricing_period"] == "off_peak"
+    assert saved_before_settlement["pricing_dispatched_at"] == NOW.isoformat(timespec="microseconds")
     assert saved_before_settlement["pricing_input_micro_usd_per_million"] == (
         150000 if model == "deepseek-flash" else 660000
     )
@@ -966,6 +967,43 @@ def test_deepseek_settlement_uses_model_specific_dispatch_tier(
     saved = admin.get_reservation(reservation.reservation_id)
     assert saved["actual_cost_micro_usd"] == expected_off_peak
     assert saved["pricing_period"] == "off_peak"
+    assert saved["status"] == "committed"
+
+
+@pytest.mark.parametrize(
+    ("model", "expected_peak"),
+    [
+        ("deepseek-flash", 37),
+        ("deepseek-v4-pro", 147),
+    ],
+)
+def test_deepseek_peak_settlement_uses_model_specific_rates(
+    tmp_path, model, expected_peak
+):
+    _, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path, model)
+    peak_at = datetime(2026, 11, 30, 2, 0, tzinfo=timezone.utc)
+    reservation = executor.reserve(
+        "deepseek",
+        model,
+        request(),
+        "task_alpha",
+        f"{model}:peak-settlement",
+        now=peak_at,
+    )
+    assert admin.get_reservation(reservation.reservation_id)["pricing_period"] == "pending"
+    assert executor.mark_dispatched(reservation, now=peak_at) is True
+    executor.settle(
+        reservation,
+        TokenUsage(
+            input_tokens=100,
+            output_tokens=10,
+            total_tokens=110,
+            cached_input_tokens=20,
+        ),
+    )
+    saved = admin.get_reservation(reservation.reservation_id)
+    assert saved["pricing_period"] == "peak"
+    assert saved["actual_cost_micro_usd"] == expected_peak
     assert saved["status"] == "committed"
 
 
