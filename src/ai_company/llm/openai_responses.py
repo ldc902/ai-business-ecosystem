@@ -66,16 +66,21 @@ class OpenAIResponsesProvider:
 
         try:
             client = self._get_client()
-            response = await client.responses.create(
-                model=self._config.model,
-                instructions=request.system_prompt,
-                input=request.user_prompt,
-                max_output_tokens=request.max_output_tokens,
-                service_tier="default",
-                store=False,
-                tools=[],
-                parallel_tool_calls=False,
-            )
+            request_arguments = {
+                "model": self._config.model,
+                "instructions": request.system_prompt,
+                "input": request.user_prompt,
+                "max_output_tokens": request.max_output_tokens,
+                "service_tier": "default",
+                "store": False,
+                "tools": [],
+                "parallel_tool_calls": False,
+            }
+            if request.client_request_id is not None:
+                request_arguments["extra_headers"] = {
+                    "X-Client-Request-Id": request.client_request_id
+                }
+            response = await client.responses.create(**request_arguments)
         except ProviderError:
             raise
         except Exception as exc:
@@ -167,7 +172,10 @@ class OpenAIResponsesProvider:
             model=actual_model,
             text=output_text,
             usage=usage,
-            request_id=_optional_string(getattr(response, "id", None)),
+            request_id=(
+                _optional_string(getattr(response, "_request_id", None))
+                or _optional_string(getattr(response, "id", None))
+            ),
         )
 
     def _get_client(self) -> Any:
