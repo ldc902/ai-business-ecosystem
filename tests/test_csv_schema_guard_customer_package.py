@@ -70,6 +70,7 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
         "scripts/install_posix.sh",
         "scripts/run_csv_schema_guard.sh",
         "scripts/smoke_test.py",
+        "scripts/verify_wheel.py",
         "samples/sample_baseline.csv",
         "samples/sample_baseline.schema.json",
         "samples/sample_changed.csv",
@@ -108,6 +109,37 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
     assert "Network/API use: none" in manifest
     assert "Windows Task Scheduler: not supported by this kit; manual CLI use only" in manifest
 
+
+def test_customer_kit_wheel_verifier_rejects_tampering(tmp_path):
+    wheel = tmp_path / "csv_schema_guard-0.1.0-py3-none-any.whl"
+    original_wheel = b"synthetic package-builder fixture"
+    wheel.write_bytes(original_wheel)
+    manifest = tmp_path / "BUILD_MANIFEST.txt"
+    digest = hashlib.sha256(original_wheel).hexdigest()
+    manifest.write_text(
+        f"Wheel: {wheel.name}\\nWheel SHA-256: {digest}\\n",
+        encoding="utf-8",
+    )
+    verifier = PRODUCT / "customer-kit" / "scripts" / "verify_wheel.py"
+
+    valid = subprocess.run(
+        [sys.executable, str(verifier), str(manifest), str(wheel)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert valid.returncode == 0, valid.stderr
+    assert "Verified bundled wheel SHA-256" in valid.stdout
+
+    wheel.write_bytes(b"tampered wheel contents")
+    tampered = subprocess.run(
+        [sys.executable, str(verifier), str(manifest), str(wheel)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert tampered.returncode == 2
+    assert "SHA-256 does not match" in tampered.stderr
 
 def test_failed_rebuild_preserves_previous_customer_kit(tmp_path, monkeypatch):
     wheel = tmp_path / "csv_schema_guard-0.1.0-py3-none-any.whl"
