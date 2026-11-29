@@ -20,11 +20,12 @@ Source: [DeepSeek official Models & Pricing](https://api-docs.deepseek.com/quick
 
 - DeepSeek rate cards now require all three explicit off-peak prices (cache-miss input, cache-hit input, output) alongside peak prices. Off-peak values cannot exceed corresponding peak values. Other providers reject these DeepSeek-only fields.
 - New reservations persist a price snapshot, including the period, rate values, and dispatch timestamp.
-- The initial hold uses peak prices for DeepSeek even when the anticipated period is off-peak. This keeps the spend ceiling conservative.
-- The guarded provider wrapper calls the spend executor's dispatch-price hook immediately before invoking the provider adapter. DeepSeek calls fail closed when a custom spend gate does not support this hook.
+- New DeepSeek reservations start with a `pending` pricing period; reservation time is not mistaken for provider dispatch time. The initial hold uses peak prices even when the eventual dispatch is off-peak, keeping the spend ceiling conservative.
+- The guarded provider wrapper calls the spend executor's dispatch-price hook immediately before invoking the provider adapter. DeepSeek calls fail closed when a custom spend gate lacks the hook or does not explicitly confirm that a new snapshot was written.
 - Settlement uses the immutable reservation snapshot rather than recalculating prices from the later settlement time. Crossing a peak boundary during the consent checks therefore cannot rewrite the price tier.
 - Settlement refuses a new DeepSeek reservation that was never marked dispatched. Unknown/ambiguous provider failures after dispatch remain unresolved for reconciliation.
-- The additive SQLite migration creates off-peak rate fields and reservation snapshot fields. Existing reservations are backfilled with their original static rate-card prices and remain marked as legacy/static; their status, IDs, and foreign-key relationship are preserved.
+- The additive SQLite migration serializes schema changes with `BEGIN IMMEDIATE`, creates off-peak rate fields and reservation snapshot fields, and backfills existing reservations with their original static rate-card prices. Legacy rows remain marked static; reservation IDs/statuses and foreign-key relationships are preserved. A second startup must not overwrite a pending DeepSeek snapshot.
+- The dispatch hook rechecks that the referenced DeepSeek rate card has not been revoked and is still inside its validity window. An expired or revoked card cannot authorize a provider request.
 
 ## Holiday-calendar limitation
 
@@ -36,6 +37,8 @@ The period classifier accepts explicitly supplied Chinese public-holiday dates. 
 - Weekend/off-peak classification and timezone normalization (Stage 12F tests).
 - A reservation created before a peak boundary but dispatched after it uses the dispatch-time peak rate.
 - Repeated dispatch marking does not mutate an already-frozen snapshot.
+- A rate card revoked after reservation cannot authorize dispatch.
+- A second ledger startup preserves a pending DeepSeek dispatch snapshot.
 - Settlement without a dispatch-time snapshot fails closed.
 - Missing off-peak rates cannot authorize a new DeepSeek request.
 - Off-peak rates greater than peak rates are rejected.
