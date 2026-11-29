@@ -630,3 +630,11 @@ Added two tests for a correctly hashed but unsafe aggregation expression and an 
 
 The offline Prometheus source contract is documented at https://prometheus.io/docs/prometheus/3.12/querying/api/#expression-query-result-formats. Tests remain authored, not executed; no passing result is claimed.
 
+## Stage 17D8 — Exact OpenAI aggregate cost decimals (2026-11-29)
+
+**Status:** strict JSON decimal decoding and cost normalization committed on draft PR #101; tests authored but not executed. The OpenAI Costs API returns `amount.value` as a JSON number. The buffered transport now parses fractional JSON numbers directly as `Decimal`, rejects non-standard `NaN`/`Infinity` constants, and the cost parser rejects binary floats from alternate transports. Decimal scaling uses bounded precision, an integer-magnitude bound and no rounding; amounts with over six exact decimal places are rejected rather than rounded into micro-units.
+
+Added regressions for exact decimal JSON decoding, non-standard numeric constant rejection, binary float/bool rejection, and large exact integer scaling. Focused tests: 34 in `test_openai_aggregate_reader.py`, 8 in `test_openai_aggregate_transport.py`. No credentials, provider requests, account reads, persistence, or settlement were used.
+
+Official schema: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+
