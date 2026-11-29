@@ -41,6 +41,13 @@ from .llm.provider_observations import (
     ProviderUsageObservationConflict,
     ProviderUsageObservationJournal,
 )
+from .llm.openai_aggregate_reader import (
+    OpenAIAggregateMetric,
+    OpenAIAggregateQuery,
+    OpenAIAggregateReadError,
+    OpenAIAggregateReader,
+)
+from .llm.openai_aggregate_transport import OpenAIAggregateHTTPSConnectionTransport
 from .llm.spend_ledger import (
     ProviderSpendAdmin,
     ProviderSpendError,
@@ -79,6 +86,9 @@ provider_spend_executor = ProviderSpendExecutor(provider_spend_ledger)
 # Aggregate provider observations are stored separately from per-reservation evidence.
 # This journal has no settlement, release, or provider-network capability.
 provider_usage_observation_journal = ProviderUsageObservationJournal(settings.database_path)
+# Construction is inert; no socket is opened until an owner-confirmed read request reaches
+# the explicitly enabled reader. The normal inference credential is never used here.
+openai_aggregate_http_transport = OpenAIAggregateHTTPSConnectionTransport()
 business_review_sharing_ledger = BusinessReviewSharingLedger(settings.database_path)
 business_review_sharing_admin = BusinessReviewSharingAdmin(business_review_sharing_ledger)
 business_review_sharing_executor = BusinessReviewSharingExecutor(business_review_sharing_ledger)
@@ -528,6 +538,66 @@ class OwnerProviderAggregateObservationRequest(BaseModel):
     def require_unique_group_dimensions(cls, value: list[str]) -> list[str]:
         if len(set(value)) != len(value):
             raise ValueError("group_by must not contain duplicate dimensions.")
+        return value
+
+
+class OwnerOpenAIAggregateReadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm_provider_read: bool = Field(default=False, strict=True)
+    query_reference: str = Field(
+        min_length=8,
+        max_length=256,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$",
+    )
+    metric: Literal["completions_usage", "costs"]
+    scope: Literal["organization", "project", "api_key"]
+    scope_reference: str = Field(
+        min_length=8,
+        max_length=256,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$",
+    )
+    window_start: datetime
+    window_end: datetime
+    bucket_width: Literal["1m", "1h", "1d"] = "1d"
+    group_by: list[
+        Literal[
+            "project_id", "user_id", "api_key_id", "model",
+            "batch", "service_tier", "api_source", "line_item",
+        ]
+    ] = Field(default_factory=list, max_length=7)
+    project_ids: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")]
+    ] = Field(default_factory=list, max_length=100)
+    api_key_ids: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")]
+    ] = Field(default_factory=list, max_length=100)
+    user_ids: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")]
+    ] = Field(default_factory=list, max_length=100)
+    models: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")]
+    ] = Field(default_factory=list, max_length=100)
+    line_items: list[Annotated[str, StringConstraints(min_length=1, max_length=256)]] = Field(
+        default_factory=list, max_length=100
+    )
+    batch: bool | None = Field(default=None, strict=True)
+    limit: int | None = Field(default=None, ge=1, le=1440, strict=True)
+
+    @field_validator("window_start", "window_end")
+    @classmethod
+    def require_timezone_aware_query_times(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Aggregate read query timestamps must include a timezone offset.")
+        return value
+
+    @field_validator(
+        "group_by", "project_ids", "api_key_ids", "user_ids", "models", "line_items"
+    )
+    @classmethod
+    def require_unique_read_query_dimensions(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("Aggregate read query lists must not contain duplicates.")
         return value
 
 
@@ -1677,6 +1747,111 @@ async def list_owner_provider_aggregate_observations(
         "provider_call_made": False,
         "settlement_eligible": False,
         "note": "Aggregate observations are kept separate from request-level provider evidence.",
+    }
+
+
+@app.post(
+    "/v1/owner/provider-spend/openai-aggregate-observations/retrieve",
+    dependencies=[Depends(require_owner_admin)],
+)
+def retrieve_owner_openai_aggregate_observations(
+    request: OwnerOpenAIAggregateReadRequest,
+) -> dict[str, Any]:
+    """Owner-confirmed read-only retrieval; persist only in the aggregate journal."""
+    if not settings.openai_aggregate_reads_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="OpenAI aggregate retrieval is disabled by server configuration.",
+        )
+    if len(settings.openai_admin_api_key) < 32:
+        raise HTTPException(
+            status_code=503,
+            detail="The separate OpenAI Admin read credential is not configured.",
+        )
+    if request.confirm_provider_read is not True:
+        raise HTTPException(
+            status_code=409,
+            detail="Set confirm_provider_read=true to authorize this provider GET request.",
+        )
+
+    try:
+        query = OpenAIAggregateQuery(
+            metric=OpenAIAggregateMetric(request.metric),
+            query_reference=request.query_reference,
+            scope=ProviderObservationScope(request.scope),
+            scope_reference=request.scope_reference,
+            window_start=request.window_start,
+            window_end=request.window_end,
+            bucket_width=request.bucket_width,
+            group_by=tuple(request.group_by),
+            project_ids=tuple(request.project_ids),
+            api_key_ids=tuple(request.api_key_ids),
+            user_ids=tuple(request.user_ids),
+            models=tuple(request.models),
+            line_items=tuple(request.line_items),
+            batch=request.batch,
+            limit=request.limit,
+        )
+        reader = OpenAIAggregateReader(
+            transport=openai_aggregate_http_transport,
+            admin_key_provider=lambda: settings.openai_admin_api_key,
+            enabled=settings.openai_aggregate_reads_enabled,
+        )
+        read_result = reader.read(query)
+    except OpenAIAggregateReadError:
+        raise HTTPException(
+            status_code=502,
+            detail="OpenAI aggregate retrieval failed validation or provider transport.",
+        ) from None
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=422,
+            detail="OpenAI aggregate query failed strict validation.",
+        ) from None
+
+    saved: list[dict[str, Any]] = []
+    try:
+        for observation in read_result.observations:
+            saved.append(
+                provider_usage_observation_journal.record(
+                    observation,
+                    recorded_by=settings.owner_approver_id,
+                )
+            )
+    except ProviderUsageObservationConflict:
+        raise HTTPException(
+            status_code=409,
+            detail="An aggregate observation ID already exists with different immutable content.",
+        ) from None
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=422,
+            detail="OpenAI aggregate observations failed persistence validation.",
+        ) from None
+    except Exception:
+        # Earlier observations, if any, remain append-only and can be safely replayed
+        # with the same query reference and exact payload after the storage problem is fixed.
+        raise HTTPException(
+            status_code=503,
+            detail="OpenAI aggregate observations could not be fully persisted.",
+        ) from None
+
+    return {
+        "query_reference": request.query_reference,
+        "metric": request.metric,
+        "scope": request.scope,
+        "scope_reference": request.scope_reference,
+        "pages_retrieved": read_result.pages_retrieved,
+        "retrieval_complete": read_result.retrieval_complete,
+        "observation_count": len(saved),
+        "observations": saved,
+        "provider_call_made": True,
+        "settlement_eligible": False,
+        "request_level_evidence": False,
+        "note": (
+            "OpenAI aggregate data was retrieved through read-only GET requests and stored only "
+            "in the aggregate observation journal. It cannot settle or release any reservation."
+        ),
     }
 
 

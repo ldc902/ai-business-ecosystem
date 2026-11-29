@@ -875,3 +875,251 @@ def test_owner_aggregate_observation_api_rejects_reservation_linkage_fields(monk
         )
     assert response.status_code == 422
 
+
+
+
+class FakeOpenAIAggregateResponse:
+    def __init__(self, status_code, payload):
+        self.status_code = status_code
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+class FakeOpenAIAggregateTransport:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def get(self, **kwargs):
+        self.calls.append(kwargs)
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+def openai_aggregate_read_payload(**overrides):
+    data = {
+        "confirm_provider_read": True,
+        "query_reference": "openai-owner-retrieval-001",
+        "metric": "completions_usage",
+        "scope": "project",
+        "scope_reference": "proj_example_001",
+        "window_start": "2026-11-29T00:00:00+00:00",
+        "window_end": "2026-11-29T00:02:00+00:00",
+        "bucket_width": "1m",
+        "group_by": ["project_id", "api_key_id", "model"],
+        "project_ids": ["proj_example_001"],
+        "api_key_ids": [],
+        "user_ids": [],
+        "models": [],
+        "line_items": [],
+        "batch": None,
+        "limit": None,
+    }
+    data.update(overrides)
+    return data
+
+
+def fake_openai_usage_page(*, has_more=False, next_page=None):
+    start = int(datetime(2026, 11, 29, 0, 0, tzinfo=timezone.utc).timestamp())
+    result = {
+        "object": "organization.usage.completions.result",
+        "input_tokens": 123,
+        "output_tokens": 45,
+        "input_cached_tokens": 10,
+        "input_cache_write_tokens": 5,
+        "num_model_requests": 2,
+        "project_id": "proj_example_001",
+        "api_key_id": "key_example_001",
+        "model": "gpt-test-model",
+    }
+    return {
+        "object": "page",
+        "data": [{
+            "object": "bucket",
+            "start_time": start,
+            "end_time": start + 60,
+            "results": [result],
+        }],
+        "has_more": has_more,
+        "next_page": next_page,
+    }
+
+
+def enable_fake_openai_aggregate_reads(monkeypatch, transport):
+    admin_key = "sk-admin-synthetic-test-only-" + "x" * 40
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            openai_aggregate_reads_enabled=True,
+            openai_admin_api_key=admin_key,
+        ),
+    )
+    monkeypatch.setattr(api, "openai_aggregate_http_transport", transport)
+    return admin_key
+
+
+def test_owner_openai_aggregate_retrieval_requires_per_request_confirmation(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    transport = FakeOpenAIAggregateTransport([FakeOpenAIAggregateResponse(200, fake_openai_usage_page())])
+    enable_fake_openai_aggregate_reads(monkeypatch, transport)
+    payload = openai_aggregate_read_payload(confirm_provider_read=False)
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/openai-aggregate-observations/retrieve",
+            json=payload,
+            headers=headers(),
+        )
+
+    assert response.status_code == 409
+    assert transport.calls == []
+
+
+def test_owner_openai_aggregate_retrieval_is_disabled_by_default(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    transport = FakeOpenAIAggregateTransport([])
+    monkeypatch.setattr(api, "openai_aggregate_http_transport", transport)
+    payload = openai_aggregate_read_payload()
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/openai-aggregate-observations/retrieve",
+            json=payload,
+            headers=headers(),
+        )
+
+    assert response.status_code == 503
+    assert transport.calls == []
+
+
+def test_owner_openai_aggregate_retrieval_rejects_normal_app_key(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    transport = FakeOpenAIAggregateTransport([])
+    enable_fake_openai_aggregate_reads(monkeypatch, transport)
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/openai-aggregate-observations/retrieve",
+            json=openai_aggregate_read_payload(),
+            headers={"Authorization": "Bearer ordinary-app-secret"},
+        )
+
+    assert response.status_code == 401
+    assert transport.calls == []
+
+
+def test_owner_openai_aggregate_retrieval_fetches_and_persists_only_aggregate_rows(monkeypatch, tmp_path):
+    ledger = setup_owner(monkeypatch, tmp_path)
+    transport = FakeOpenAIAggregateTransport([
+        FakeOpenAIAggregateResponse(200, fake_openai_usage_page())
+    ])
+    admin_key = enable_fake_openai_aggregate_reads(monkeypatch, transport)
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/openai-aggregate-observations/retrieve",
+            json=openai_aggregate_read_payload(),
+            headers=headers(),
+        )
+        listed = client.get(
+            "/v1/owner/provider-spend/aggregate-observations?provider=openai",
+            headers=headers(),
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["provider_call_made"] is True
+    assert body["settlement_eligible"] is False
+    assert body["request_level_evidence"] is False
+    assert body["retrieval_complete"] is True
+    assert body["observation_count"] == 1
+    assert body["observations"][0]["integrity_status"] == "valid"
+    observation = body["observations"][0]["observation"]
+    assert observation["observation"]["input_tokens"] == 123
+    assert observation["observation"]["group_dimensions"] == [
+        ["project_id", "proj_example_001"],
+        ["api_key_id", "key_example_001"],
+        ["model", "gpt-test-model"],
+    ]
+    assert admin_key not in response.text
+    assert transport.calls[0]["url"] == "https://api.openai.com/v1/organization/usage/completions"
+    assert transport.calls[0]["follow_redirects"] is False
+    assert listed.status_code == 200
+    assert listed.json()["count"] == 1
+
+    with ledger._connect() as connection:
+        reservations = connection.execute(
+            "SELECT COUNT(*) AS n FROM provider_spend_reservations"
+        ).fetchone()["n"]
+        receipts = connection.execute(
+            "SELECT COUNT(*) AS n FROM provider_spend_usage_receipts"
+        ).fetchone()["n"]
+    assert reservations == 0
+    assert receipts == 0
+
+
+def test_owner_openai_aggregate_retrieval_persists_partial_data_as_incomplete(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    first_page = fake_openai_usage_page(has_more=True, next_page="page_cursor_0001")
+    transport = FakeOpenAIAggregateTransport([
+        FakeOpenAIAggregateResponse(200, first_page),
+        RuntimeError("synthetic timeout after page one"),
+    ])
+    enable_fake_openai_aggregate_reads(monkeypatch, transport)
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/openai-aggregate-observations/retrieve",
+            json=openai_aggregate_read_payload(),
+            headers=headers(),
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["provider_call_made"] is True
+    assert body["retrieval_complete"] is False
+    assert body["pages_retrieved"] == 1
+    assert body["observation_count"] == 1
+    persisted = body["observations"][0]["observation"]["observation"]
+    assert persisted["retrieval_complete"] is False
+    assert persisted["request_count"] == 2
+
+
+def test_owner_openai_aggregate_retrieval_rejects_invalid_scope_filter_without_provider_call(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    transport = FakeOpenAIAggregateTransport([])
+    enable_fake_openai_aggregate_reads(monkeypatch, transport)
+    payload = openai_aggregate_read_payload(project_ids=["proj_different_001"])
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/openai-aggregate-observations/retrieve",
+            json=payload,
+            headers=headers(),
+        )
+
+    assert response.status_code == 422
+    assert transport.calls == []
+
+
+def test_owner_openai_aggregate_retrieval_rejects_reservation_linkage_fields(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    transport = FakeOpenAIAggregateTransport([])
+    enable_fake_openai_aggregate_reads(monkeypatch, transport)
+    payload = openai_aggregate_read_payload(reservation_id="reservation-should-not-be-supported")
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/provider-spend/openai-aggregate-observations/retrieve",
+            json=payload,
+            headers=headers(),
+        )
+
+    assert response.status_code == 422
+    assert transport.calls == []
