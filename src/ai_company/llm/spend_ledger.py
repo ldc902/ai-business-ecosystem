@@ -636,7 +636,7 @@ class ProviderSpendLedger:
                     """
                 )
                 for legacy_row in legacy_unresolved:
-                    self._event(
+                    ProviderSpendLedger._event(
                         connection,
                         legacy_row["reservation_id"],
                         "reservation_dispatch_claim_backfilled",
@@ -949,7 +949,7 @@ class ProviderSpendLedger:
                     """
                 )
                 for legacy_row in legacy_unresolved:
-                    self._event(
+                    ProviderSpendLedger._event(
                         connection,
                         legacy_row["reservation_id"],
                         "reservation_dispatch_claim_backfilled",
