@@ -65,6 +65,9 @@ class SpendReservation:
 
 
 class ProviderSpendGate(Protocol):
+    def mark_dispatched(self, reservation: SpendReservation) -> bool:
+        """Atomically claim this reservation's single provider-dispatch attempt."""
+
     def reserve(
         self,
         provider: str,
@@ -107,6 +110,9 @@ class DenyAllProviderSpendGate:
         idempotency_key: str,
     ) -> SpendReservation:
         raise ProviderError(provider, "paid_usage_not_authorized")
+
+    def mark_dispatched(self, reservation: SpendReservation) -> bool:
+        raise ProviderError(reservation.provider, "spend_gate_not_configured")
 
     def settle(self, reservation: SpendReservation, usage: TokenUsage) -> None:
         raise ProviderError(reservation.provider, "spend_gate_not_configured")
@@ -271,22 +277,22 @@ class SpendGuardedProvider:
         # This keeps a reservation made just before a peak boundary from settling at
         # the wrong DeepSeek tier after consent checks or scheduling delays.
         mark_dispatched = getattr(self._spend_gate, "mark_dispatched", None)
-        if provider_name == "deepseek" and not callable(mark_dispatched):
-            self._cancel_unsent(reservation, "pricing_dispatch_unavailable")
-            raise ProviderError(provider_name, "dynamic_pricing_dispatch_not_supported")
-        if callable(mark_dispatched):
-            try:
-                dispatch_confirmed = mark_dispatched(reservation)
-            except Exception as exc:
-                self._cancel_unsent(reservation, "pricing_dispatch_failed")
-                raise ProviderError(
-                    provider_name,
-                    "pricing_dispatch_failed",
-                    error_type=type(exc).__name__,
-                ) from None
-            if provider_name == "deepseek" and dispatch_confirmed is not True:
-                self._cancel_unsent(reservation, "pricing_dispatch_unconfirmed")
-                raise ProviderError(provider_name, "pricing_dispatch_unconfirmed")
+        if not callable(mark_dispatched):
+            self._cancel_unsent(reservation, "dispatch_claim_unavailable")
+            raise ProviderError(provider_name, "dispatch_claim_not_supported")
+        try:
+            dispatch_confirmed = mark_dispatched(reservation)
+        except Exception as exc:
+            self._cancel_unsent(reservation, "pricing_dispatch_failed")
+            raise ProviderError(
+                provider_name,
+                "pricing_dispatch_failed",
+                error_type=type(exc).__name__,
+            ) from None
+        if dispatch_confirmed is not True:
+            # Another worker may already own the dispatch claim. Never cancel or
+            # release that reservation: its provider request may be in flight.
+            raise ProviderError(provider_name, "dispatch_already_claimed")
 
         try:
             response = await self._provider.generate(request)
