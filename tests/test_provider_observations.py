@@ -383,7 +383,7 @@ def test_provider_observations_compare_across_sources_only_for_the_same_cell():
         observation_id="openai-aggregate-export-usage-001",
         source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
         source_reference="openai-console-export-20261129-001",
-        source_endpoint="/dashboard/usage/activity.csv",
+        source_endpoint="/dashboard/usage/activity-export",
         observed_at=NOW + timedelta(minutes=5),
     )
 
@@ -590,7 +590,7 @@ def test_identical_cross_source_observations_require_precedence_review():
         observation_id="openai-export-duplicate-right-001",
         source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
         source_reference="openai-console-export-20261129-002",
-        source_endpoint="/dashboard/usage/activity.csv",
+        source_endpoint="/dashboard/usage/activity-export",
     )
 
     result = assess_provider_observation_overlap(left, right)
@@ -633,7 +633,7 @@ def test_partial_cross_source_overlap_requires_precedence_review():
         observation_id="openai-cross-overlap-right-001",
         source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
         source_reference="openai-console-export-overlap-001",
-        source_endpoint="/dashboard/usage/activity.csv",
+        source_endpoint="/dashboard/usage/activity-export",
         window_start=NOW,
         window_end=NOW + timedelta(minutes=2),
         observed_at=NOW + timedelta(minutes=3),
