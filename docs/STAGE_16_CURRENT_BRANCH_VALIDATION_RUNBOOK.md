@@ -270,3 +270,17 @@ A boolean operator attestation is not enough evidence for these provider-specifi
 ### Important billing dimensions outside this ledger
 
 The current business gateway and development adapters are deliberately restricted to text model requests with no enabled hosted tools. They reject positive unpriced usage fields. The ledger does not price independent DeepSeek Search/Fetch, OCR/file parsing, speech or other separately billed APIs; it also does not price Groq hosted tools or OpenAI hosted tools. Those features must remain disabled until their distinct billing units are separately normalized, reserved, and reconciled. Do not silently fold per-request/per-page/per-character charges into token rates.
+
+
+## OpenAI endpoint, processing-tier and context-price dimensions
+
+The current OpenAI adapters intentionally allow only the global endpoint `https://api.openai.com/v1`; the endpoint validator rejects regional hosts such as `us.api.openai.com` and `eu.api.openai.com`. This means the current implementation is not a regional-processing adapter. OpenAI documents regional endpoint selection through a prefixed domain and a project with the appropriate geography/eligibility. The pricing page documents a regional processing uplift for applicable models. A future regional route must be an explicitly reviewed endpoint/model capability with its own owner-confirmed rate card; do not bypass the exact-host allowlist or reuse a global price card for a regional endpoint.
+
+The current OpenAI adapter sends `service_tier="default"` and verifies the actual returned tier, so it selects Standard processing rather than the Project-configured `auto`, Flex, Fast/Priority or Ultrafast path. It also does not enable Batch or Responses background mode. The price-card review must still match the exact model, its **short/long context pricing band**, cached-input and cache-write prices, and any endpoint-specific premium. Where the ledger has only one input price for a model, the owner must record a conservative rate high enough to cover the maximum context-priced input band that the bounded request can reach; otherwise the model must remain unauthorized.
+
+Official references:
+- [OpenAI pricing](https://developers.openai.com/api/docs/pricing) — context-length and processing-speed pricing, prompt caching, regional processing premiums, and tool-specific charges.
+- [OpenAI data controls / regional processing](https://developers.openai.com/api/docs/guides/your-data) — regional endpoint prefixes and model/service eligibility.
+- [Chat Completions create](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) and [Responses create](https://developers.openai.com/api/reference/resources/responses/methods/create) — request tier and actual response-tier semantics.
+
+This section is an implementation/pricing-scope boundary, not proof that any particular owner Project uses a specific model, data-residency setting, or invoice rate. The actual provider account, model entitlement, context threshold and billing configuration remain owner-verification items.
