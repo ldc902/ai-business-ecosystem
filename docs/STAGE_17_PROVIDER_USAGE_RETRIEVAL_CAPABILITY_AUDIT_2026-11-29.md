@@ -99,6 +99,8 @@ Synthetic regression definitions are in `tests/test_provider_observations.py`. T
 - OpenAI reviewing API usage and costs: https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs
 - Groq Projects (usage, metrics and request logs): https://console.groq.com/docs/projects
 - Groq public API reference: https://console.groq.com/docs/api-reference
+- Groq Enterprise Prometheus metrics API: https://console.groq.com/docs/prometheus-metrics
+- Groq Billing FAQs and spend controls: https://console.groq.com/docs/billing-faqs
 - DeepSeek Responses API: https://api-docs.deepseek.com/api/create-response/
 - DeepSeek Get User Balance: https://api-docs.deepseek.com/api/get-user-balance/
 

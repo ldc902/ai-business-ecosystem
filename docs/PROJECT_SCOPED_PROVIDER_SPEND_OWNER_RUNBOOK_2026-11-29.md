@@ -459,18 +459,18 @@ No real Admin key was added to this repository, no live provider read was execut
 
 Groq's official guide documents an Enterprise-only Prometheus-compatible organization metrics endpoint:
 
-\`https://api.groq.com/v1/metrics/prometheus\`
+`https://api.groq.com/v1/metrics/prometheus`
 
-It authenticates with a Groq API key in a Bearer header and documents \`/api/v1/query\`, \`/api/v1/query_range\`, and supporting metadata paths. Published metrics are labelled by model and project. Token and request series carry the \`rate5m\` suffix.
+It authenticates with a Groq API key in a Bearer header and documents `/api/v1/query`, `/api/v1/query_range`, and supporting metadata paths. Published metrics are labelled by model and project. Token and request series carry the `rate5m` suffix.
 
 **This is not yet integrated.** Enterprise entitlement and the key's permissions must be verified in Groq Console before a future owner-authorized connector is enabled. The docs do not prove that an API key is limited to read-only metrics access. Do not put a Groq key in the OpenAI Admin key setting or reuse an unrestricted inference key automatically.
 
-Treat \`rate5m\` as a sampled rate, not an exact usage bucket. Do not multiply it by 300 and use that as a billable token total, invoice total, or request-level receipt. Groq's project Console separately documents project usage, costs, logs, and a Reader role for read-only Console inspection; this does not prove the same role scope for the Prometheus endpoint. The published metrics page does not document an aggregate monetary-cost series. No request-level usage lookup is established by this metrics API.
+Treat `rate5m` as a sampled rate, not an exact usage bucket. Do not multiply it by 300 and use that as a billable token total, invoice total, or request-level receipt. Groq's project Console separately documents project usage, costs, logs, and a Reader role for read-only Console inspection; this does not prove the same role scope for the Prometheus endpoint. The published metrics page does not document an aggregate monetary-cost series. No request-level usage lookup is established by this metrics API.
 
 ### DeepSeek current-balance snapshots (Stage 17D1; separate contract not implemented)
 
-DeepSeek \`GET /user/balance\` reports current availability and balance amounts in CNY and/or USD: total, granted, and topped-up balances. It is not a historical usage API or invoice ledger. Never convert a difference between two balance snapshots into spend; deposits, grants and other balance adjustments can change the result.
+DeepSeek `GET /user/balance` reports current availability and balance amounts in CNY and/or USD: total, granted, and topped-up balances. It is not a historical usage API or invoice ledger. Never convert a difference between two balance snapshots into spend; deposits, grants and other balance adjustments can change the result.
 
 DeepSeek response usage should continue to be recorded from the completed response when it is locally received. The Responses API documents cached input and reasoning-token breakdowns plus optional server-side search/fetch counts. Initial streaming events may have null usage; use the terminal event's final usage object.
 
-A future balance monitor must store \`ProviderAccountBalanceObservation\` records in a distinct account-balance journal, with fetch time/currency/balance components. Do not store balances in the token/cost aggregate journal and do not link them to local reservations.
+A future balance monitor must store `ProviderAccountBalanceObservation` records in a distinct account-balance journal, with fetch time/currency/balance components. Do not store balances in the token/cost aggregate journal and do not link them to local reservations.
