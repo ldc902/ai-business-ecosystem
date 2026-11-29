@@ -250,3 +250,13 @@ Clarified PR #105's title and description: it is an optional repository-level en
 
 Current PR #105 head remains `91c7a5da92d9703c60f22dd8095190f2b92db024`; it remains draft. The script and test were statically reviewed, but no Windows/PowerShell runtime test was run. Issue #102 continues to block GitHub-hosted runner allocation. No test pass is claimed.
 
+
+
+## 17. Product work log — case-insensitive credential archive regression cases (30 November 2026)
+
+Expanded the PR #108 recursive source-bundle test fixtures to include uppercase `CREDENTIALS.JSON` and `private-key.PEM` files, with archive assertions that neither file is included. These complement the existing lowercase credential/private-key examples and uppercase root/nested `.ENV` regression cases. The implementation already lowercases filenames and suffixes before applying the exclusion filters.
+
+Current PR #108 head: `160845d51a1076e014592ad9181e421b40925616`. GitHub read-back confirms the new test fixtures and assertions are present.
+
+**Verification status:** source/test read-back only; no pytest suite, distribution build, customer-kit install/smoke test, or Windows test has executed on this head. Keep #108 draft and unmerged pending actual runner-backed and supported-host validation.
+
