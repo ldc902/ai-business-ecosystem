@@ -3277,3 +3277,44 @@ def test_openai_client_request_id_is_stable_across_owner_views_and_provider_spec
     assert case["provider_client_request_id"] == expected
     assert case["reservation"]["provider_client_request_id"] == expected
 
+def test_provider_evidence_checked_after_reservation_but_before_dispatch_is_rejected(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="owner-evidence-before-dispatch:1")
+    dispatch_time = NOW + timedelta(seconds=10)
+    assert executor.mark_dispatched(held, now=dispatch_time) is True
+
+    with pytest.raises(ValueError, match="cannot predate the provider dispatch claim"):
+        admin.record_provider_usage_evidence(
+            held.reservation_id,
+            evidence_source="provider_console",
+            disposition="inconclusive",
+            evidence_reference="provider-evidence-pre-dispatch-001",
+            provider_request_id=None,
+            usage=None,
+            checked_at=NOW + timedelta(seconds=5),
+            recorded_by="configured-owner",
+            now=dispatch_time,
+        )
+
+
+def test_aggregate_invoice_cannot_be_used_as_not_billed_request_evidence(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-invoice-no-bill:1")
+    ensure_dispatch_claim(ledger, held)
+
+    with pytest.raises(ValueError, match="aggregate provider invoice"):
+        admin.record_provider_usage_evidence(
+            held.reservation_id,
+            evidence_source="provider_invoice",
+            disposition="not_billed_confirmed",
+            evidence_reference="provider-invoice-no-bill-001",
+            provider_request_id=None,
+            usage=None,
+            checked_at=NOW,
+            recorded_by="configured-owner",
+            now=NOW,
+        )
+
