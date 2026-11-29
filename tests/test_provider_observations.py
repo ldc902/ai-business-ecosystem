@@ -146,6 +146,7 @@ def test_aggregate_observation_requires_a_metric_and_currency_pair():
             output_tokens=None,
             cached_input_tokens=None,
             cache_write_input_tokens=None,
+            source_endpoint="/v1/organization/costs",
             cost_microunits=250,
             currency=None,
         )
