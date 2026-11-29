@@ -171,3 +171,51 @@ L_{\text{app}} \le L_v - B
 \]
 
 This is a planning bound, not a guarantee of zero overspend: provider enforcement latency and concurrent third-party usage may be uncertain. Increase the buffer where rates, other consumers, or in-flight concurrency are unknown. If \(L_v\), \(N_{\text{inflight}}\), \(r_{\text{other}}\), or \(\Delta t\) cannot be defensibly established, do not authorize the paid route. Do not configure a numerical cap from an invented estimate.
+
+## 10. Current provider catalog, cache eligibility and usage audit (2026-11-29)
+
+The vendor price and model catalog is mutable. The values below are a dated reference for owner review, not production configuration. Recheck the official page immediately before creating or renewing any rate card. No rate card, model allowlist, API credential or paid call is created by this section.
+
+### DeepSeek — current text models and billable token dimensions
+
+The current official pricing page lists these API model IDs and rates per **1 million tokens, USD**:
+
+| Model ID | Input cache hit, off-peak / peak | Input cache miss, off-peak / peak | Output, off-peak / peak |
+|---|---:|---:|---:|
+| `deepseek-flash` (DeepSeek-V4.1-Flash-1017) | $0.003 / $0.006 | $0.15 / $0.30 | $0.60 / $1.20 |
+| `deepseek-v4-pro` (DeepSeek-V4-Pro-0813) | $0.022 / $0.044 | $0.66 / $1.32 | $1.98 / $3.96 |
+
+The current official pricing page says the legacy IDs `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp` are still accepted but are served by V4.1-Flash and billed at the Flash rate. Prefer the current canonical `deepseek-flash` ID for new owner configuration; always compare the returned model identity with the configured model. The rate-card mapping is cache-miss input → regular input rate and cache-hit input → cached input rate. The published table has no distinct cache-write price; do not invent one or use a nonzero cache-write rate for this DeepSeek text route.
+
+The documented peak windows are 01:00–04:00 and 06:00–10:00 UTC on weekdays, excluding Chinese public holidays. Every other time is off-peak. The application's holiday list is not a live authoritative calendar: an unlisted holiday in a peak window is conservatively priced as peak, which may overestimate but must not underestimate. The current rate card supports separate peak/off-peak miss, hit and output prices; the owner must record the exact canonical model ID and the price-page review date.
+
+The current Chat Completions usage contract specifies:
+- `prompt_tokens = prompt_cache_hit_tokens + prompt_cache_miss_tokens`;
+- `total_tokens = prompt_tokens + completion_tokens`;
+- `completion_tokens_details.safety_tokens`, when present, is already included in `completion_tokens`, not an additional token charge.
+
+The normalizer retains `completion_tokens` as the billable output count and does not add `safety_tokens` a second time. The offline regression now explicitly asserts this. DeepSeek's newly documented server-tool counters are not token prices: since **2026-11-18 12:00 Beijing time**, web-search/page-fetch tool calls triggered by a model request are no longer billed as separate Search/Fetch API calls; the returned content is appended to model context and billed as model input tokens. By contrast, direct standalone Search API and Fetch API requests remain billed at $0.75 per 1,000 successful requests each.
+
+DeepSeek separately lists file parsing/OCR at $0.225 per 1,000 pages, TTS at $0.45 per 10,000 characters, and ASR at $0.116 per audio hour (promotional prices are deliberately not used in this reference). These are independent billing units outside the current text-token ledger. The current application adapters do not send DeepSeek server tools or call direct Search/Fetch, OCR, file parsing, TTS or ASR endpoints. They must remain unavailable through the paid gateway until each unit has its own reservation, normalization, receipt and settlement support.
+
+Official references:
+- [DeepSeek Models & Pricing](https://api-docs.deepseek.com/quick_start/pricing/)
+- [DeepSeek Chat Completions usage schema](https://api-docs.deepseek.com/api/create-chat-completion/)
+- [DeepSeek Model Content Safety billing semantics](https://api-docs.deepseek.com/guides/safety/)
+
+### Groq — model-specific caching and production eligibility
+
+The current Groq model catalog distinguishes production from preview models. The page lists `openai/gpt-oss-120b` at $0.15 input / $0.60 output per 1M tokens and `openai/gpt-oss-20b` at $0.075 / $0.30; some enterprise models show “Contact Sales,” and preview models are not intended for production. This is not an exhaustive fixed price catalogue: use the current model page and the exact provider-returned model ID for every owner-reviewed rate card.
+
+Groq's current prompt-caching documentation lists only these supported model IDs:
+- `openai/gpt-oss-20b`
+- `openai/gpt-oss-120b`
+- `openai/gpt-oss-safeguard-20b`
+
+For these listed models, successfully cached input tokens receive a 50% price discount, with no separate cache fee; the response reports cached usage in `usage.prompt_tokens_details.cached_tokens`. Cache hits are automatic and not guaranteed. Do not apply a cached-input discount to another Groq model merely because the normalizer recognizes the generic `cached_tokens` field. The current rate-card schema does not mechanically validate this model-specific eligibility list; for all other Groq model cards, set the cached-input rate no lower than the regular input rate unless the current official model documentation explicitly confirms eligibility and the code has been reviewed for that model.
+
+The Groq model catalog, model lifecycle and caching support can change independently. Recheck both pages at every rate-card renewal:
+- [Groq Supported Models](https://console.groq.com/docs/models)
+- [Groq Prompt Caching](https://console.groq.com/docs/prompt-caching)
+
+This is a dated documentation audit, not a claim that any listed model has been selected, rate-carded or enabled in the owner's account.
