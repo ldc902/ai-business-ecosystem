@@ -29,7 +29,7 @@ The intended user saves a baseline from one known-good export, then compares lat
 
 ## Product and distribution status
 
-The repository contains a self-contained Python CLI candidate, sample baseline/current exports, tests, and draft listing copy. The product is not yet published or sold. The initial US$12 one-time price is a test hypothesis only; free competition, support burden, and buyer demand remain unvalidated.
+The repository contains a self-contained Python CLI candidate, sample baseline/current exports, tests, and draft listing copy. The product is not yet published or sold. The original US$12 downloadable-product hypothesis is historical and superseded for the current first-week experiment by the US$39 local setup-service hypothesis documented in [Stage 17](STAGE_17_CSV_SCHEMA_GUARD_COMMERCIAL_READINESS_2026-11-29.md). Neither price is market-validated; buyer demand and support burden remain unverified.
 
 ## Acceptance criteria
 
