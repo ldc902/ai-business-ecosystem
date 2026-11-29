@@ -1074,6 +1074,134 @@ def assess_provider_observation_collection(
     )
 
 
+class ProviderObservationPartitionBlocker(str, Enum):
+    """Why a collection is not a clean, source-homogeneous time partition."""
+
+    INCOMPLETE_RETRIEVAL = "incomplete_retrieval"
+    COVERAGE_GAP = "coverage_gap"
+    WINDOW_OUTSIDE_TARGET = "window_outside_target"
+    SOURCE_PATH_MISMATCH = "source_path_mismatch"
+    DUPLICATE_CANDIDATE = "duplicate_candidate"
+    SAME_WINDOW_CONFLICT = "same_window_conflict"
+    PARTIAL_OVERLAP = "partial_overlap"
+    SOURCE_PRECEDENCE_REVIEW = "source_precedence_review"
+
+
+@dataclass(frozen=True)
+class ProviderObservationPartitionAssessment:
+    """Structural partition result; never an authentication or roll-up approval."""
+
+    collection: ProviderObservationCollectionAssessment
+    blockers: tuple[ProviderObservationPartitionBlocker, ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.collection, ProviderObservationCollectionAssessment):
+            raise ValueError("collection must be a ProviderObservationCollectionAssessment.")
+        if not isinstance(self.blockers, tuple) or any(
+            not isinstance(item, ProviderObservationPartitionBlocker)
+            for item in self.blockers
+        ):
+            raise ValueError(
+                "blockers must be an immutable tuple of ProviderObservationPartitionBlocker values."
+            )
+        if len(set(self.blockers)) != len(self.blockers):
+            raise ValueError("partition blockers must be unique.")
+        canonical_order = tuple(
+            blocker for blocker in ProviderObservationPartitionBlocker
+            if blocker in set(self.blockers)
+        )
+        if self.blockers != canonical_order:
+            raise ValueError("partition blockers must use the canonical enum order.")
+
+        required = set()
+        if self.collection.incomplete_observation_ids:
+            required.add(ProviderObservationPartitionBlocker.INCOMPLETE_RETRIEVAL)
+        if self.collection.coverage_gaps:
+            required.add(ProviderObservationPartitionBlocker.COVERAGE_GAP)
+        if self.collection.duplicate_candidate_pairs:
+            required.add(ProviderObservationPartitionBlocker.DUPLICATE_CANDIDATE)
+        if self.collection.conflict_pairs:
+            required.add(ProviderObservationPartitionBlocker.SAME_WINDOW_CONFLICT)
+        if self.collection.partial_overlap_pairs:
+            required.add(ProviderObservationPartitionBlocker.PARTIAL_OVERLAP)
+        if self.collection.source_precedence_review_pairs:
+            required.add(ProviderObservationPartitionBlocker.SOURCE_PRECEDENCE_REVIEW)
+        if not required.issubset(set(self.blockers)):
+            raise ValueError("partition assessment omits a blocker required by its collection.")
+
+    @property
+    def partition_structure_complete(self) -> bool:
+        """True only when coverage is exact and windows are non-overlapping."""
+        return not self.blockers
+
+    @property
+    def source_authenticated(self) -> bool:
+        """The structural assessment never authenticates the acquisition source."""
+        return False
+
+    @property
+    def automatic_rollup_permitted(self) -> bool:
+        """No structural partition result authorizes metric arithmetic."""
+        return False
+
+
+def assess_provider_observation_partition(
+    observations: tuple[ProviderUsageAggregateObservation, ...],
+    *,
+    target_window_start: datetime,
+    target_window_end: datetime,
+) -> ProviderObservationPartitionAssessment:
+    """Check whether observations form one exact, source-homogeneous partition.
+
+    A structurally complete result requires fully retrieved, gap-free, in-target,
+    pairwise non-overlapping windows from one exact source type and endpoint.
+    This is only a prerequisite for human review. It does not authenticate data,
+    establish source authority, authorize metric roll-ups, convert currencies,
+    reconcile a reservation, settle spend, or remove any observation.
+    """
+    collection = assess_provider_observation_collection(
+        observations,
+        target_window_start=target_window_start,
+        target_window_end=target_window_end,
+    )
+    blockers: set[ProviderObservationPartitionBlocker] = set()
+
+    if collection.incomplete_observation_ids:
+        blockers.add(ProviderObservationPartitionBlocker.INCOMPLETE_RETRIEVAL)
+    if collection.coverage_gaps:
+        blockers.add(ProviderObservationPartitionBlocker.COVERAGE_GAP)
+    if any(
+        item.window_start < collection.target_window_start
+        or item.window_end > collection.target_window_end
+        for item in observations
+    ):
+        blockers.add(ProviderObservationPartitionBlocker.WINDOW_OUTSIDE_TARGET)
+
+    first = observations[0]
+    if any(
+        item.source != first.source or item.source_endpoint != first.source_endpoint
+        for item in observations[1:]
+    ):
+        blockers.add(ProviderObservationPartitionBlocker.SOURCE_PATH_MISMATCH)
+    if collection.duplicate_candidate_pairs:
+        blockers.add(ProviderObservationPartitionBlocker.DUPLICATE_CANDIDATE)
+    if collection.conflict_pairs:
+        blockers.add(ProviderObservationPartitionBlocker.SAME_WINDOW_CONFLICT)
+    if collection.partial_overlap_pairs:
+        blockers.add(ProviderObservationPartitionBlocker.PARTIAL_OVERLAP)
+    if collection.source_precedence_review_pairs:
+        blockers.add(ProviderObservationPartitionBlocker.SOURCE_PRECEDENCE_REVIEW)
+
+    ordered_blockers = tuple(
+        blocker for blocker in ProviderObservationPartitionBlocker
+        if blocker in blockers
+    )
+    return ProviderObservationPartitionAssessment(
+        collection=collection,
+        blockers=ordered_blockers,
+    )
+
+
 class ProviderUsageObservationError(RuntimeError):
     """Base class for aggregate-observation journal errors."""
 
