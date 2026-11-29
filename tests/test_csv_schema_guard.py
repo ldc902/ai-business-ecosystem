@@ -150,3 +150,32 @@ def test_checked_in_sample_report_matches_actual_sample_drift() -> None:
     actual = compare_manifests(baseline, current)
     expected = json.loads((product / "sample_drift_report.json").read_text(encoding="utf-8"))
     assert actual == expected
+
+def test_streaming_manifest_preserves_type_threshold_and_null_ratio(tmp_path: Path) -> None:
+    source = write(
+        tmp_path / "streaming.csv",
+        "id,amount,status\n"
+        "001,10,open\n"
+        "002,20,open\n"
+        "003,30,open\n"
+        "004,40,closed\n"
+        "005,50,closed\n"
+        "006,60,closed\n"
+        "007,70,closed\n"
+        "008,80,closed\n"
+        "009,unknown,open\n"
+        "010,,open\n",
+    )
+
+    manifest = build_manifest(source)
+
+    assert manifest["data_rows"] == 10
+    assert manifest["columns"][0]["inferred_type"] == "text"
+    assert manifest["columns"][1]["inferred_type"] == "number"
+    assert manifest["columns"][1]["observed_non_empty"] == 9
+    assert manifest["columns"][1]["null_ratio"] == 0.1
+    assert manifest["columns"][2]["inferred_type"] == "text"
+    serialized = json.dumps(manifest)
+    assert "unknown" not in serialized
+    assert "001" not in serialized
+
