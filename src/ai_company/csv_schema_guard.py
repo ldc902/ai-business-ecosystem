@@ -76,12 +76,8 @@ def _cell_type(value: str) -> str:
         return "text"
 
 
-def _infer_type(values: list[str]) -> tuple[str, int]:
-    counts: dict[str, int] = {}
-    for value in values:
-        category = _cell_type(value)
-        if category != "empty":
-            counts[category] = counts.get(category, 0) + 1
+def _infer_type_counts(counts: dict[str, int]) -> tuple[str, int]:
+    """Infer a column type from bounded counters rather than retaining every cell."""
     total = sum(counts.values())
     if not total:
         return "unknown", 0
@@ -89,11 +85,22 @@ def _infer_type(values: list[str]) -> tuple[str, int]:
     return (winner if count / total >= 0.8 else "mixed"), total
 
 
+def _infer_type(values: list[str]) -> tuple[str, int]:
+    """Compatibility helper for callers with an in-memory sample."""
+    counts: dict[str, int] = {}
+    for value in values:
+        category = _cell_type(value)
+        if category != "empty":
+            counts[category] = counts.get(category, 0) + 1
+    return _infer_type_counts(counts)
+
+
 def build_manifest(input_path: str | Path, *, delimiter: str | None = None) -> dict[str, Any]:
     """Create a value-free schema manifest from one representative CSV export."""
     source = _input_file(Path(input_path))
     selected_delimiter = _detect_delimiter(source, delimiter)
-    values_by_column: list[list[str]] = []
+    type_counts_by_column: list[dict[str, int]] = []
+    observed_non_empty_by_column: list[int] = []
     blank_rows = malformed_rows = data_rows = 0
     try:
         with source.open("r", encoding="utf-8-sig", newline="") as handle:
@@ -108,7 +115,8 @@ def build_manifest(input_path: str | Path, *, delimiter: str | None = None) -> d
                 raise SchemaGuardError("Header names cannot be empty.")
             if len(set(header)) != len(header):
                 raise SchemaGuardError("Header names must be unique after trimming whitespace.")
-            values_by_column = [[] for _ in header]
+            type_counts_by_column = [{} for _ in header]
+            observed_non_empty_by_column = [0 for _ in header]
             for row in reader:
                 if not row or all(not cell.strip() for cell in row):
                     blank_rows += 1
@@ -119,7 +127,12 @@ def build_manifest(input_path: str | Path, *, delimiter: str | None = None) -> d
                 if len(row) != len(header):
                     malformed_rows += 1
                 for index in range(len(header)):
-                    values_by_column[index].append(row[index] if index < len(row) else "")
+                    value = row[index] if index < len(row) else ""
+                    category = _cell_type(value)
+                    if category != "empty":
+                        observed_non_empty_by_column[index] += 1
+                        counts = type_counts_by_column[index]
+                        counts[category] = counts.get(category, 0) + 1
     except UnicodeError as exc:
         raise SchemaGuardError("Input must be UTF-8 or UTF-8 with BOM.") from exc
     except csv.Error as exc:
@@ -127,14 +140,14 @@ def build_manifest(input_path: str | Path, *, delimiter: str | None = None) -> d
 
     columns: list[dict[str, Any]] = []
     for index, name in enumerate(header):
-        values = values_by_column[index]
-        inferred_type, non_empty = _infer_type(values)
+        non_empty = observed_non_empty_by_column[index]
+        inferred_type, _ = _infer_type_counts(type_counts_by_column[index])
         columns.append({
             "name": name,
             "position": index,
             "inferred_type": inferred_type,
             "observed_non_empty": non_empty,
-            "null_ratio": round((len(values) - non_empty) / len(values), 6) if values else 0.0,
+            "null_ratio": round((data_rows - non_empty) / data_rows, 6) if data_rows else 0.0,
         })
     return {
         "format": MANIFEST_FORMAT,
