@@ -145,3 +145,30 @@ def test_failed_rebuild_preserves_previous_customer_kit(tmp_path, monkeypatch):
 
     assert output.read_bytes() == previous_artifact
     assert list(tmp_path.glob(f".{output.name}.*.tmp")) == []
+
+
+def test_customer_kit_builder_refuses_to_replace_a_source_document(tmp_path):
+    wheel = tmp_path / "csv_schema_guard-0.1.0-py3-none-any.whl"
+    wheel.write_bytes(b"synthetic package-builder fixture")
+    protected_source = PRODUCT / "customer-kit" / "README.md"
+    original_content = protected_source.read_bytes()
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(PRODUCT / "package_customer_kit.py"),
+            "--product-dir",
+            str(PRODUCT),
+            "--wheel",
+            str(wheel),
+            "--output",
+            str(protected_source),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode != 0
+    assert "Output path must not replace a customer-kit source file or wheel." in completed.stderr
+    assert protected_source.read_bytes() == original_content
