@@ -251,11 +251,6 @@ class SpendGuardedProvider:
         if callable(mark_dispatched):
             try:
                 dispatch_confirmed = mark_dispatched(reservation)
-                if provider_name == "deepseek" and dispatch_confirmed is not True:
-                    self._cancel_unsent(reservation, "pricing_dispatch_unconfirmed")
-                    raise ProviderError(provider_name, "pricing_dispatch_unconfirmed")
-            except ProviderError:
-                raise
             except Exception as exc:
                 self._cancel_unsent(reservation, "pricing_dispatch_failed")
                 raise ProviderError(
@@ -263,6 +258,9 @@ class SpendGuardedProvider:
                     "pricing_dispatch_failed",
                     error_type=type(exc).__name__,
                 ) from None
+            if provider_name == "deepseek" and dispatch_confirmed is not True:
+                self._cancel_unsent(reservation, "pricing_dispatch_unconfirmed")
+                raise ProviderError(provider_name, "pricing_dispatch_unconfirmed")
 
         try:
             response = await self._provider.generate(request)
