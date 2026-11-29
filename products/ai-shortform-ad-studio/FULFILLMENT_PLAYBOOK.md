@@ -82,7 +82,7 @@ One revision is one consolidated request that keeps the approved product facts, 
 - [ ] MP4 is exactly 9:16 and between 10 and 20 seconds
 - [ ] video and cover PNG open and play correctly; SRT timing verified
 - [ ] silence/audio choice is intentional and licensed audio is evidenced if included
-- [ ] AI-assisted elements and any disclosure requirement are accurately described
+- [ ] Template-based planning, operator edits, any separately authorized media-generation elements, and required disclosures are accurately described
 - [ ] buyer approved the final output before public use
 - [ ] delivery and acceptance status recorded separately from funds clearance
 
