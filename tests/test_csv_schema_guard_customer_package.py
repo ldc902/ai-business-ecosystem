@@ -383,7 +383,10 @@ def test_distribution_workflow_requires_windows_installer_and_smoke_validation()
     assert "scripts\\install_windows.ps1" in workflow
     assert "scripts\\smoke_test.py" in workflow
     assert "csv-schema-guard-candidate-0.1.0" in workflow
-    assert workflow.index("windows-validate:") < workflow.index(
-        "Publish validated private distribution artifact"
-    )
-    assert "retention-days: 14" in workflow
+    candidate_upload = workflow.index("Upload candidate for Windows validation")
+    windows_validation = workflow.index("windows-validate:")
+    final_upload = workflow.index("Publish validated private distribution artifact")
+    assert candidate_upload < windows_validation < final_upload
+    assert "retention-days: 1" in workflow[candidate_upload:windows_validation]
+    assert "name: csv-schema-guard-0.1.0" in workflow[final_upload:]
+    assert "retention-days: 14" in workflow[final_upload:]
