@@ -743,17 +743,52 @@ class ProviderSpendLedger:
             if len(cards) != 1:
                 raise RateCardUnavailable('Exactly one current, non-revoked exact-model rate card is required.')
             card = cards[0]
-            # Reserve every input token at the maximum approved input/cache-write
-            # rate because the response's cache-write TTL split is not known pre-call.
-            max_input_rate = max(
-                card['input_micro_usd_per_million'],
-                card['cache_write_micro_usd_per_million'],
-                card['cache_write_30m_micro_usd_per_million'],
-                card['cache_write_12h_micro_usd_per_million'],
-            )
+            if provider == "deepseek":
+                off_peak = (
+                    card["off_peak_input_micro_usd_per_million"],
+                    card["off_peak_cached_input_micro_usd_per_million"],
+                    card["off_peak_output_micro_usd_per_million"],
+                )
+                if any(value is None for value in off_peak):
+                    raise RateCardUnavailable(
+                        "DeepSeek requires a reviewed peak and off-peak rate card before dispatch."
+                    )
+                pricing_period = classify_deepseek_pricing_period(instant).value
+                if pricing_period == "off_peak":
+                    pricing_input_rate = card["off_peak_input_micro_usd_per_million"]
+                    pricing_cached_rate = card["off_peak_cached_input_micro_usd_per_million"]
+                    pricing_output_rate = card["off_peak_output_micro_usd_per_million"]
+                else:
+                    pricing_input_rate = card["input_micro_usd_per_million"]
+                    pricing_cached_rate = card["cached_input_micro_usd_per_million"]
+                    pricing_output_rate = card["output_micro_usd_per_million"]
+                # The hold always uses peak prices, even when the current tier is cheaper.
+                # mark_dispatched() refreshes the settlement snapshot immediately before I/O.
+                reservation_input_rate = max(
+                    card["input_micro_usd_per_million"],
+                    card["cache_write_micro_usd_per_million"],
+                    card["cache_write_30m_micro_usd_per_million"],
+                    card["cache_write_12h_micro_usd_per_million"],
+                )
+                reservation_output_rate = card["output_micro_usd_per_million"]
+                pricing_dispatched_at = None
+            else:
+                pricing_period = "static"
+                pricing_input_rate = card["input_micro_usd_per_million"]
+                pricing_cached_rate = card["cached_input_micro_usd_per_million"]
+                pricing_output_rate = card["output_micro_usd_per_million"]
+                reservation_input_rate = max(
+                    card["input_micro_usd_per_million"],
+                    card["cache_write_micro_usd_per_million"],
+                    card["cache_write_30m_micro_usd_per_million"],
+                    card["cache_write_12h_micro_usd_per_million"],
+                )
+                reservation_output_rate = card["output_micro_usd_per_million"]
+                pricing_dispatched_at = timestamp
+
             reserved = _cost_micro_usd((
-                (input_ceiling, max_input_rate),
-                (output_ceiling, card['output_micro_usd_per_million']),
+                (input_ceiling, reservation_input_rate),
+                (output_ceiling, reservation_output_rate),
             ))
             if reserved <= 0:
                 raise ProviderBudgetExceeded('The conservative per-call reservation must be positive.')
@@ -784,10 +819,17 @@ class ProviderSpendLedger:
                     raise ProviderBudgetExceeded(f'The {scope_type}:{scope_key} {period} budget would be exceeded.')
             connection.execute("""INSERT INTO provider_spend_reservations(
                 reservation_id,idempotency_key,task_id,provider,model,rate_card_id,input_token_ceiling,
-                output_token_ceiling,reserved_cost_micro_usd,status,reserved_at,period_day,period_month)
-                VALUES(?,?,?,?,?,?,?,?,?,'reserved',?,?,?)""",
+                output_token_ceiling,reserved_cost_micro_usd,status,reserved_at,period_day,period_month,
+                pricing_period,pricing_dispatched_at,pricing_input_micro_usd_per_million,
+                pricing_cached_input_micro_usd_per_million,pricing_cache_write_micro_usd_per_million,
+                pricing_cache_write_30m_micro_usd_per_million,pricing_cache_write_12h_micro_usd_per_million,
+                pricing_output_micro_usd_per_million)
+                VALUES(?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?,?,?,?,?,?,?,?)""",
                 (reservation_id,idempotency_key,task_id,provider,model,card['rate_card_id'],
-                 input_ceiling,output_ceiling,reserved,timestamp,day,month))
+                 input_ceiling,output_ceiling,reserved,timestamp,day,month,pricing_period,
+                 pricing_dispatched_at,pricing_input_rate,pricing_cached_rate,
+                 card['cache_write_micro_usd_per_million'],card['cache_write_30m_micro_usd_per_million'],
+                 card['cache_write_12h_micro_usd_per_million'],pricing_output_rate))
             self._event(connection,reservation_id,'reservation_created','provider_executor',{
                 'provider':provider,'model':model,'task_id':task_id,'rate_card_id':card['rate_card_id'],
                 'reserved_cost_micro_usd':reserved,'input_token_ceiling':input_ceiling,
@@ -800,6 +842,115 @@ class ProviderSpendLedger:
         finally:
             connection.close()
 
+    def _mark_dispatched(
+        self,
+        reservation: SpendReservation,
+        *,
+        now: datetime | None = None,
+    ) -> bool:
+        """Freeze the applicable DeepSeek pricing tier immediately before provider I/O."""
+        if not isinstance(reservation, SpendReservation):
+            raise ValueError("reservation must be a SpendReservation.")
+        instant = _now(now)
+        timestamp = _iso(instant)
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """SELECT r.*, c.input_micro_usd_per_million,
+                    c.cached_input_micro_usd_per_million,
+                    c.cache_write_micro_usd_per_million,
+                    c.cache_write_30m_micro_usd_per_million,
+                    c.cache_write_12h_micro_usd_per_million,
+                    c.output_micro_usd_per_million,
+                    c.off_peak_input_micro_usd_per_million,
+                    c.off_peak_cached_input_micro_usd_per_million,
+                    c.off_peak_output_micro_usd_per_million
+                FROM provider_spend_reservations r
+                JOIN provider_rate_cards c ON c.rate_card_id=r.rate_card_id
+                WHERE r.reservation_id=?""",
+                (reservation.reservation_id,),
+            ).fetchone()
+            if row is None:
+                raise SpendReservationNotFound("Spend reservation was not found.")
+            identity = (
+                row["provider"], row["model"], row["task_id"], row["idempotency_key"],
+                row["reserved_cost_micro_usd"],
+            )
+            expected = (
+                reservation.provider, reservation.model, reservation.task_id,
+                reservation.idempotency_key, reservation.max_cost_micro_usd,
+            )
+            if identity != expected:
+                raise SpendReservationConflict("Reservation identity does not match the ledger.")
+            if row["status"] != "reserved":
+                raise SpendReservationStateError("Only an outstanding reservation may be dispatched.")
+            if row["pricing_dispatched_at"] is not None:
+                connection.commit()
+                return False
+
+            period = "static"
+            input_rate = row["input_micro_usd_per_million"]
+            cached_rate = row["cached_input_micro_usd_per_million"]
+            output_rate = row["output_micro_usd_per_million"]
+            if row["provider"] == "deepseek":
+                if any(
+                    row[name] is None
+                    for name in (
+                        "off_peak_input_micro_usd_per_million",
+                        "off_peak_cached_input_micro_usd_per_million",
+                        "off_peak_output_micro_usd_per_million",
+                    )
+                ):
+                    raise RateCardUnavailable(
+                        "DeepSeek requires reviewed off-peak prices before provider dispatch."
+                    )
+                period = classify_deepseek_pricing_period(instant).value
+                if period == "off_peak":
+                    input_rate = row["off_peak_input_micro_usd_per_million"]
+                    cached_rate = row["off_peak_cached_input_micro_usd_per_million"]
+                    output_rate = row["off_peak_output_micro_usd_per_million"]
+
+            connection.execute(
+                """UPDATE provider_spend_reservations
+                SET pricing_period=?, pricing_dispatched_at=?,
+                    pricing_input_micro_usd_per_million=?,
+                    pricing_cached_input_micro_usd_per_million=?,
+                    pricing_cache_write_micro_usd_per_million=?,
+                    pricing_cache_write_30m_micro_usd_per_million=?,
+                    pricing_cache_write_12h_micro_usd_per_million=?,
+                    pricing_output_micro_usd_per_million=?
+                WHERE reservation_id=? AND status='reserved'
+                  AND pricing_dispatched_at IS NULL""",
+                (
+                    period, timestamp, input_rate, cached_rate,
+                    row["cache_write_micro_usd_per_million"],
+                    row["cache_write_30m_micro_usd_per_million"],
+                    row["cache_write_12h_micro_usd_per_million"],
+                    output_rate, reservation.reservation_id,
+                ),
+            )
+            self._event(
+                connection, reservation.reservation_id, "reservation_dispatch_priced",
+                "provider_executor",
+                {
+                    "pricing_period": period,
+                    "pricing_dispatched_at": timestamp,
+                    "input_micro_usd_per_million": input_rate,
+                    "cached_input_micro_usd_per_million": cached_rate,
+                    "output_micro_usd_per_million": output_rate,
+                },
+                timestamp,
+            )
+            connection.commit()
+            return True
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.close()
+
     def _settle(self, reservation: SpendReservation, usage: TokenUsage,
                 *, now: datetime | None=None) -> None:
         if not isinstance(usage, TokenUsage):
@@ -808,13 +959,10 @@ class ProviderSpendLedger:
         connection, overage = self._connect(), False
         try:
             connection.execute('BEGIN IMMEDIATE')
-            row = connection.execute("""SELECT r.*,c.input_micro_usd_per_million,
-                c.cached_input_micro_usd_per_million,c.cache_write_micro_usd_per_million,
-                c.cache_write_30m_micro_usd_per_million,c.cache_write_12h_micro_usd_per_million,
-                c.output_micro_usd_per_million
-                FROM provider_spend_reservations r JOIN provider_rate_cards c
-                ON c.rate_card_id=r.rate_card_id WHERE r.reservation_id=?""",
-                (reservation.reservation_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
+                (reservation.reservation_id,),
+            ).fetchone()
             if row is None:
                 raise SpendReservationNotFound('Spend reservation was not found.')
             if (row['provider'],row['model'],row['task_id'],row['idempotency_key'],
@@ -831,21 +979,25 @@ class ProviderSpendLedger:
                 raise SpendReservationConflict('A settled reservation cannot be changed.')
             if row['status'] != 'reserved':
                 raise SpendReservationStateError('Only a reserved request can be settled.')
+            if row['provider'] == 'deepseek' and row['pricing_dispatched_at'] is None:
+                raise RateCardUnavailable(
+                    'DeepSeek settlement requires a dispatch-time pricing snapshot.'
+                )
             cache_write_30m = usage.cache_write_30m_tokens or 0
             cache_write_12h = usage.cache_write_12h_tokens or 0
             if usage.cache_write_30m_tokens is None:
                 generic_cache_write = usage.cache_write_input_tokens
             else:
                 generic_cache_write = 0
-            if generic_cache_write and row['cache_write_micro_usd_per_million'] == 0:
+            if generic_cache_write and row['pricing_cache_write_micro_usd_per_million'] == 0:
                 raise RateCardUnavailable(
                     'A positive generic cache-write usage count has no approved price.'
                 )
-            if cache_write_30m and row['cache_write_30m_micro_usd_per_million'] == 0:
+            if cache_write_30m and row['pricing_cache_write_30m_micro_usd_per_million'] == 0:
                 raise RateCardUnavailable(
                     'A positive 30-minute cache-write usage count has no approved price.'
                 )
-            if cache_write_12h and row['cache_write_12h_micro_usd_per_million'] == 0:
+            if cache_write_12h and row['pricing_cache_write_12h_micro_usd_per_million'] == 0:
                 raise RateCardUnavailable(
                     'A positive 12-hour cache-write usage count has no approved price.'
                 )
@@ -855,12 +1007,12 @@ class ProviderSpendLedger:
                 - usage.cache_write_input_tokens
             )
             actual = _cost_micro_usd((
-                (ordinary_input, row['input_micro_usd_per_million']),
-                (usage.cached_input_tokens, row['cached_input_micro_usd_per_million']),
-                (generic_cache_write, row['cache_write_micro_usd_per_million']),
-                (cache_write_30m, row['cache_write_30m_micro_usd_per_million']),
-                (cache_write_12h, row['cache_write_12h_micro_usd_per_million']),
-                (usage.output_tokens, row['output_micro_usd_per_million']),
+                (ordinary_input, row['pricing_input_micro_usd_per_million']),
+                (usage.cached_input_tokens, row['pricing_cached_input_micro_usd_per_million']),
+                (generic_cache_write, row['pricing_cache_write_micro_usd_per_million']),
+                (cache_write_30m, row['pricing_cache_write_30m_micro_usd_per_million']),
+                (cache_write_12h, row['pricing_cache_write_12h_micro_usd_per_million']),
+                (usage.output_tokens, row['pricing_output_micro_usd_per_million']),
             ))
             overage = (usage.input_tokens > row['input_token_ceiling']
                        or usage.output_tokens > row['output_token_ceiling']
