@@ -1087,6 +1087,27 @@ def test_revoked_deepseek_rate_card_cannot_dispatch_existing_reservation(tmp_pat
     assert saved["pricing_dispatched_at"] is None
 
 
+def test_expired_deepseek_rate_card_cannot_dispatch_existing_reservation(tmp_path):
+    _, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
+    reservation = executor.reserve(
+        "deepseek",
+        "deepseek-flash",
+        request(),
+        "task_alpha",
+        "deepseek:expired-before-dispatch",
+        now=NOW,
+    )
+    expiry = NOW + timedelta(days=7)
+    dispatch_after_expiry = expiry + timedelta(seconds=1)
+
+    with pytest.raises(RateCardUnavailable, match="revoked or outside"):
+        executor.mark_dispatched(reservation, now=dispatch_after_expiry)
+
+    saved = admin.get_reservation(reservation.reservation_id)
+    assert saved["status"] == "reserved"
+    assert saved["pricing_dispatched_at"] is None
+
+
 def test_deepseek_settlement_without_dispatch_snapshot_fails_closed(tmp_path):
     _, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
     reservation = executor.reserve(
