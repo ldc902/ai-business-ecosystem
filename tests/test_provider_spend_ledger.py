@@ -364,6 +364,56 @@ def test_concurrent_reservations_cannot_exceed_global_daily_budget(tmp_path):
     assert sum((item is not None for item in results)) == 1
     assert admin.usage_summary()['unresolved_count'] == 1
 
+@pytest.mark.parametrize("scope_type", ["task", "project"])
+def test_concurrent_reservations_cannot_exceed_task_or_project_budget(
+    tmp_path, scope_type
+):
+    ledger, admin = setup_ledger(tmp_path, daily=1000000, monthly=10000000)
+    executor = ProviderSpendExecutor(ledger)
+    project_id = "project_alpha" if scope_type == "project" else None
+
+    if scope_type == "task":
+        # Each request reserves about 868 micro-USD; only one fits in this task cap.
+        task_limit(admin, "task_alpha", limit=1000)
+        task_ids = ("task_alpha", "task_alpha")
+    else:
+        # Distinct tasks compete for one project's shared daily allowance.
+        for task_id in ("task_alpha", "task_beta"):
+            task_limit(admin, task_id, limit=10000)
+        for period in ("per_call", "daily", "monthly"):
+            admin.set_limit(
+                scope_type="project",
+                scope_key=project_id,
+                period=period,
+                limit_micro_usd=1000,
+                configured_by="owner-control-plane",
+                now=NOW,
+            )
+        task_ids = ("task_alpha", "task_beta")
+
+    barrier = threading.Barrier(2)
+
+    def attempt(index, task_id):
+        barrier.wait()
+        try:
+            return executor.reserve(
+                "openai",
+                "unit-test-model",
+                request(project_id=project_id),
+                task_id,
+                f"scoped-parallel:{scope_type}:{index}",
+                now=NOW,
+            )
+        except ProviderBudgetExceeded:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda item: attempt(*item), enumerate(task_ids)))
+
+    assert sum(item is not None for item in results) == 1
+    assert admin.usage_summary()["unresolved_count"] == 1
+
+
 def test_reservation_day_and_month_are_fixed_at_reserve_time(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, 'task_alpha')
