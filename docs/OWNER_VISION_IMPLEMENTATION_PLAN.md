@@ -1,6 +1,7 @@
 # Owner vision — implementation plan
 
-**Source of intent:** `docs/OWNER_VISION_SOURCE_2026-11-28.md`  
+**Source of intent:** `docs/OWNER_VISION_SOURCE_2026-11-29.md` (latest authoritative statement; verbatim)  
+**Historical source:** `docs/OWNER_VISION_SOURCE_2026-11-28.md`  
 **Related historical charter:** `docs/PROJECT_CHARTER.md`  
 **Planning rule:** satisfy the short-term revenue objective with the smallest reliable product/service first; expand the ecosystem only after delivery and customer evidence. This plan translates the owner's vision into testable engineering and business work. It does not claim that unbuilt capabilities already exist.
 
