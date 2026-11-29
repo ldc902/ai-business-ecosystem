@@ -380,11 +380,21 @@ def test_provider_observation_metric_family_and_coverage_must_match():
 
     kind_result = assess_provider_observation_comparability(usage, cost)
     coverage_result = assess_provider_observation_comparability(usage, reduced_usage)
+    explicit_zero = observation(
+        observation_id="openai-observation-request-zero-001",
+        request_count=0,
+    )
+    absent_vs_zero = assess_provider_observation_comparability(
+        reduced_usage, explicit_zero
+    )
 
     assert ProviderObservationComparisonReason.METRIC_KIND_MISMATCH in kind_result.reason_codes
     assert ProviderObservationComparisonReason.METRIC_COVERAGE_MISMATCH in kind_result.reason_codes
     assert coverage_result.comparable is False
     assert coverage_result.reason_codes == (
+        ProviderObservationComparisonReason.METRIC_COVERAGE_MISMATCH,
+    )
+    assert absent_vs_zero.reason_codes == (
         ProviderObservationComparisonReason.METRIC_COVERAGE_MISMATCH,
     )
 
