@@ -220,3 +220,20 @@ The current rate-card/usage contract is **text-token only**: input, cached input
 Before any paid pilot, the owner must independently verify provider-account hard spending limits for each actual account/project and the exact model billing identity, then compare the provider invoice/usage dashboard against the local reservation/receipt settlement. The application ledger cannot enforce a vendor billing limit when the vendor processes a request outside this application. No production provider-side caps or production rate cards have been provisioned by this work.
 
 These findings are source/configuration audit only. They do not establish that live provider accounts have caps, that any model has been contacted, or that tests passed.
+
+
+## OpenAI processing-tier pin and context-priced rate-card boundary
+
+The OpenAI Chat Completions and Responses adapters now send `service_tier="default"` explicitly and require the response to report the same actual tier. They reject missing or different tier values with `service_tier_mismatch`. This prevents OpenAI Project-level `auto` configuration from silently selecting a different processing tier than the standard-rate ledger card. DeepSeek and Groq do not receive this OpenAI-specific request parameter. See the official [Chat Completions reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) and [Responses reference](https://developers.openai.com/api/reference/resources/responses/methods/create).
+
+Focused offline regressions:
+
+```bash
+pytest -q tests/test_openai_compatible_chat_provider.py -k service_tier
+pytest -q tests/test_openai_responses_provider.py -k service_tier
+pytest -q tests/test_llm_gateway_spend_guard.py -k all_supported_gateway_routes
+```
+
+A separate pricing-schema gap remains open: the official OpenAI pricing page presents distinct short-context and long-context prices for some model families, while the current rate-card schema is keyed only by provider/model/version and has no context-tier dimension. The current prompt ceiling is 100,000 UTF-8 bytes plus a conservative token allowance; this runbook does not assume that byte cap is below every model's current short/long pricing boundary. Before an OpenAI model is authorized, the owner must verify its official model-specific context-pricing boundary against the enforced input ceiling and review the exact model price. If that cannot be established, the card must not authorize that model until the ledger supports the applicable context pricing tier or uses a reviewed conservative upper-rate card. Do not infer a threshold from another model family.
+
+These adapter and test changes are source-level only until Python 3.11/3.12 executes them. They do not verify invoice reconciliation, create provider-side hard caps, or unlock live mode.
