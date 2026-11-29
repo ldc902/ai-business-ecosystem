@@ -154,3 +154,145 @@ def test_aggregate_observation_cannot_accept_request_level_identifiers():
 def test_capability_registry_rejects_unknown_providers():
     with pytest.raises(ValueError, match="openai, groq, or deepseek"):
         provider_observation_capabilities("unknown-provider")
+
+
+def test_aggregate_observation_journal_round_trips_after_reopen(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    path = str(tmp_path / "aggregate-observations.sqlite3")
+    first = ProviderUsageObservationJournal(path)
+    saved = first.record(observation(), recorded_by="configured-owner", now=NOW + timedelta(seconds=5))
+    assert saved["created"] is True
+    assert saved["integrity_status"] == "valid"
+    assert saved["settlement_eligible"] is False
+
+    reopened = ProviderUsageObservationJournal(path)
+    loaded = reopened.get("openai-aggregate-observation-001")
+    assert loaded is not None
+    assert loaded["integrity_status"] == "valid"
+    assert loaded["observation"]["request_count"] == 4
+    assert loaded["observation"]["window_start"] == (NOW - timedelta(minutes=1)).isoformat().replace("+00:00", "Z")
+
+
+def test_aggregate_observation_journal_is_idempotent_for_identical_observation_id(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    journal = ProviderUsageObservationJournal(str(tmp_path / "aggregate-idempotent.sqlite3"))
+    item = observation()
+    first = journal.record(item, recorded_by="configured-owner", now=NOW + timedelta(seconds=5))
+    replay = journal.record(item, recorded_by="configured-owner", now=NOW + timedelta(seconds=10))
+
+    assert first["created"] is True
+    assert replay["created"] is False
+    assert replay["recorded_at"] == first["recorded_at"]
+    assert journal.list() and len(journal.list()) == 1
+
+
+def test_aggregate_observation_journal_rejects_same_id_with_different_payload(tmp_path):
+    from ai_company.llm.provider_observations import (
+        ProviderUsageObservationConflict,
+        ProviderUsageObservationJournal,
+    )
+
+    journal = ProviderUsageObservationJournal(str(tmp_path / "aggregate-conflict.sqlite3"))
+    journal.record(observation(), recorded_by="configured-owner", now=NOW + timedelta(seconds=5))
+    changed = observation(request_count=5)
+
+    with pytest.raises(ProviderUsageObservationConflict, match="different"):
+        journal.record(changed, recorded_by="configured-owner", now=NOW + timedelta(seconds=6))
+
+
+def test_aggregate_observation_journal_enforces_ordinary_sql_immutability(tmp_path):
+    import sqlite3
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    path = str(tmp_path / "aggregate-immutable.sqlite3")
+    journal = ProviderUsageObservationJournal(path)
+    journal.record(observation(), recorded_by="configured-owner", now=NOW + timedelta(seconds=5))
+
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        with journal._connect() as connection:
+            connection.execute(
+                "UPDATE provider_usage_aggregate_observations SET request_count=99 "
+                "WHERE observation_id=?",
+                ("openai-aggregate-observation-001",),
+            )
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        with journal._connect() as connection:
+            connection.execute(
+                "DELETE FROM provider_usage_aggregate_observations WHERE observation_id=?",
+                ("openai-aggregate-observation-001",),
+            )
+
+
+def test_aggregate_observation_journal_detects_record_digest_tampering(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    path = str(tmp_path / "aggregate-tamper.sqlite3")
+    journal = ProviderUsageObservationJournal(path)
+    journal.record(observation(), recorded_by="configured-owner", now=NOW + timedelta(seconds=5))
+    with journal._connect() as connection:
+        connection.execute(
+            "DROP TRIGGER provider_usage_aggregate_observations_no_update"
+        )
+        connection.execute(
+            "UPDATE provider_usage_aggregate_observations SET recorded_by=? "
+            "WHERE observation_id=?",
+            ("attacker", "openai-aggregate-observation-001"),
+        )
+
+    damaged = journal.get("openai-aggregate-observation-001")
+    assert damaged is not None
+    assert damaged["integrity_status"] == "invalid"
+    assert damaged["observation"] is None
+    assert damaged["settlement_eligible"] is False
+
+
+def test_incomplete_aggregate_pages_are_preserved_as_incomplete_not_zero_usage(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    journal = ProviderUsageObservationJournal(str(tmp_path / "aggregate-incomplete.sqlite3"))
+    incomplete = observation(
+        observation_id="openai-aggregate-incomplete-001",
+        request_count=None,
+        input_tokens=None,
+        output_tokens=None,
+        cached_input_tokens=None,
+        cache_write_input_tokens=None,
+        cost_microunits=0,
+        currency="USD",
+        pages_retrieved=1,
+        retrieval_complete=False,
+    )
+    saved = journal.record(
+        incomplete,
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=5),
+    )
+    assert saved["integrity_status"] == "valid"
+    assert saved["retrieval_complete"] is False
+    assert saved["observation"]["request_count"] is None
+    assert saved["observation"]["input_tokens"] is None
+
+
+def test_aggregate_observation_journal_validates_actor_and_list_filters(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    journal = ProviderUsageObservationJournal(str(tmp_path / "aggregate-actors.sqlite3"))
+    with pytest.raises(ValueError, match="actor identifier"):
+        journal.record(observation(), recorded_by="invalid owner!")
+    journal.record(observation(), recorded_by="configured-owner", now=NOW + timedelta(seconds=5))
+    assert len(journal.list(provider="openai")) == 1
+    with pytest.raises(ValueError, match="openai, groq, or deepseek"):
+        journal.list(provider="invalid-provider")
+    with pytest.raises(ValueError, match="between 1 and 1000"):
+        journal.list(limit=True)
+
+
+def test_aggregate_observation_requires_a_documented_aggregate_usage_api():
+    with pytest.raises(ValueError, match="no documented aggregate usage API"):
+        observation(
+            provider="deepseek",
+            source=ProviderObservationSource.OFFICIAL_API,
+            source_endpoint="/v1/user/balance",
+        )

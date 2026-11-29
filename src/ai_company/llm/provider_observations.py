@@ -6,6 +6,8 @@ from enum import Enum
 import hashlib
 import json
 import re
+import sqlite3
+from contextlib import closing
 from types import MappingProxyType
 from typing import Mapping
 
@@ -211,6 +213,29 @@ class ProviderUsageAggregateObservation:
             _nonnegative_optional_integer(getattr(self, name), name)
         if not any(getattr(self, name) is not None for name in metrics):
             raise ValueError("At least one aggregate metric must be supplied.")
+        capabilities = provider_observation_capabilities(self.provider)
+        usage_metrics_present = any(
+            getattr(self, name) is not None
+            for name in (
+                "request_count", "input_tokens", "output_tokens",
+                "cached_input_tokens", "cache_write_input_tokens",
+            )
+        )
+        if self.source == ProviderObservationSource.OFFICIAL_API:
+            if (
+                usage_metrics_present
+                and ProviderObservationCapability.AGGREGATE_USAGE_API not in capabilities
+            ):
+                raise ValueError(
+                    "This provider has no documented aggregate usage API in the current capability registry."
+                )
+            if (
+                self.cost_microunits is not None
+                and ProviderObservationCapability.AGGREGATE_COST_API not in capabilities
+            ):
+                raise ValueError(
+                    "This provider has no documented aggregate cost API in the current capability registry."
+                )
         if self.cached_input_tokens is not None and self.input_tokens is None:
             raise ValueError("cached_input_tokens requires input_tokens.")
         if (
@@ -262,3 +287,298 @@ class ProviderUsageAggregateObservation:
             ensure_ascii=True,
         ).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
+
+
+class ProviderUsageObservationError(RuntimeError):
+    """Base class for aggregate-observation journal errors."""
+
+
+class ProviderUsageObservationConflict(ProviderUsageObservationError):
+    """An observation ID was reused for different immutable content."""
+
+
+_OBSERVATION_ACTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$")
+_OBSERVATION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$")
+
+
+def _observation_timestamp(value: datetime | None) -> str:
+    if value is None:
+        value = datetime.now(timezone.utc)
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("recorded_at must be a timezone-aware datetime.")
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _observation_actor(value: str) -> str:
+    if not isinstance(value, str) or not _OBSERVATION_ACTOR.fullmatch(value):
+        raise ValueError("recorded_by must be a safe 1-64 character actor identifier.")
+    return value
+
+
+def _observation_record_digest(payload_json: str, recorded_by: str, recorded_at: str) -> str:
+    envelope = json.dumps(
+        {
+            "observation": json.loads(payload_json),
+            "recorded_by": recorded_by,
+            "recorded_at": recorded_at,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+    ).encode("utf-8")
+    return hashlib.sha256(envelope).hexdigest()
+
+
+def _observation_from_payload(payload: dict[str, object]) -> ProviderUsageAggregateObservation:
+    required = {field.name for field in fields(ProviderUsageAggregateObservation)}
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise ValueError("Aggregate observation payload has unexpected or missing fields.")
+    data = dict(payload)
+    data["source"] = ProviderObservationSource(data["source"])
+    data["scope"] = ProviderObservationScope(data["scope"])
+    data["granularity"] = ProviderObservationGranularity(data["granularity"])
+    for name in ("window_start", "window_end", "observed_at"):
+        value = data[name]
+        if not isinstance(value, str):
+            raise ValueError(f"{name} must be a serialized timestamp.")
+        data[name] = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if not isinstance(data["group_by"], list):
+        raise ValueError("group_by must be a serialized list.")
+    data["group_by"] = tuple(data["group_by"])
+    return ProviderUsageAggregateObservation(**data)
+
+
+class ProviderUsageObservationJournal:
+    """Append-only store for aggregate observations, isolated from reservation accounting.
+
+    The journal intentionally has no foreign key or write path to spend reservations,
+    usage receipts, or per-request provider evidence.
+    """
+
+    def __init__(self, database_path: str) -> None:
+        if not isinstance(database_path, str) or not database_path.strip():
+            raise ValueError("database_path must be a non-empty string.")
+        self.database_path = database_path
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.database_path, timeout=15.0)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=15000")
+        return connection
+
+    def _initialize(self) -> None:
+        with closing(self._connect()) as connection:
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS provider_usage_aggregate_observations(
+                    observation_id TEXT PRIMARY KEY,
+                    provider TEXT NOT NULL CHECK(provider IN ('openai','groq','deepseek')),
+                    scope TEXT NOT NULL CHECK(scope IN ('organization','project','api_key','account')),
+                    scope_reference TEXT NOT NULL,
+                    granularity TEXT NOT NULL CHECK(granularity IN ('minute','hour','day','custom')),
+                    window_start TEXT NOT NULL,
+                    window_end TEXT NOT NULL,
+                    retrieval_complete INTEGER NOT NULL CHECK(retrieval_complete IN (0,1)),
+                    payload_json TEXT NOT NULL,
+                    content_sha256 TEXT NOT NULL CHECK(length(content_sha256)=64),
+                    recorded_by TEXT NOT NULL,
+                    recorded_at TEXT NOT NULL,
+                    record_sha256 TEXT NOT NULL CHECK(length(record_sha256)=64)
+                );
+                CREATE INDEX IF NOT EXISTS provider_usage_aggregate_observations_window_idx
+                    ON provider_usage_aggregate_observations(provider, window_start, window_end);
+                CREATE INDEX IF NOT EXISTS provider_usage_aggregate_observations_scope_idx
+                    ON provider_usage_aggregate_observations(provider, scope, scope_reference, recorded_at);
+                CREATE TRIGGER IF NOT EXISTS provider_usage_aggregate_observations_no_update
+                    BEFORE UPDATE ON provider_usage_aggregate_observations
+                    BEGIN
+                        SELECT RAISE(ABORT, 'provider aggregate observations are immutable');
+                    END;
+                CREATE TRIGGER IF NOT EXISTS provider_usage_aggregate_observations_no_delete
+                    BEFORE DELETE ON provider_usage_aggregate_observations
+                    BEGIN
+                        SELECT RAISE(ABORT, 'provider aggregate observations are immutable');
+                    END;
+                """
+            )
+
+    @staticmethod
+    def _view(row: sqlite3.Row) -> dict[str, object]:
+        result: dict[str, object] = {
+            "observation_id": row["observation_id"],
+            "recorded_by": row["recorded_by"],
+            "recorded_at": row["recorded_at"],
+            "content_sha256": row["content_sha256"],
+            "record_sha256": row["record_sha256"],
+            "observation": None,
+            "integrity_status": "invalid",
+            "integrity_error": "observation_integrity_check_failed",
+            "settlement_eligible": False,
+        }
+        try:
+            payload = json.loads(row["payload_json"])
+            observation = _observation_from_payload(payload)
+            canonical_json = json.dumps(
+                observation.canonical_payload(),
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=True,
+            )
+            if canonical_json != row["payload_json"]:
+                raise ValueError("Aggregate observation JSON is not canonical.")
+            if observation.observation_id != row["observation_id"]:
+                raise ValueError("Observation ID does not match the row key.")
+            if observation.provider != row["provider"]:
+                raise ValueError("Provider does not match the indexed row field.")
+            if observation.scope.value != row["scope"]:
+                raise ValueError("Scope does not match the indexed row field.")
+            if observation.scope_reference != row["scope_reference"]:
+                raise ValueError("Scope reference does not match the indexed row field.")
+            if observation.granularity.value != row["granularity"]:
+                raise ValueError("Granularity does not match the indexed row field.")
+            if observation.window_start.isoformat().replace("+00:00", "Z") != row["window_start"]:
+                raise ValueError("Window start does not match the indexed row field.")
+            if observation.window_end.isoformat().replace("+00:00", "Z") != row["window_end"]:
+                raise ValueError("Window end does not match the indexed row field.")
+            if int(observation.retrieval_complete) != row["retrieval_complete"]:
+                raise ValueError("Pagination state does not match the indexed row field.")
+            if observation.content_sha256 != row["content_sha256"]:
+                raise ValueError("Aggregate observation content digest mismatch.")
+            actor = _observation_actor(row["recorded_by"])
+            recorded_at = _observation_timestamp(
+                datetime.fromisoformat(row["recorded_at"].replace("Z", "+00:00"))
+            )
+            if recorded_at != row["recorded_at"]:
+                raise ValueError("Recorded timestamp is not canonical UTC.")
+            expected_record_digest = _observation_record_digest(
+                row["payload_json"], actor, recorded_at
+            )
+            if expected_record_digest != row["record_sha256"]:
+                raise ValueError("Aggregate observation record digest mismatch.")
+        except (TypeError, ValueError, KeyError, json.JSONDecodeError):
+            return result
+
+        result.update(
+            {
+                "observation": observation.canonical_payload(),
+                "integrity_status": "valid",
+                "integrity_error": None,
+                "retrieval_complete": observation.retrieval_complete,
+            }
+        )
+        return result
+
+    def record(
+        self,
+        observation: ProviderUsageAggregateObservation,
+        *,
+        recorded_by: str,
+        now: datetime | None = None,
+    ) -> dict[str, object]:
+        """Persist one aggregate snapshot; identical observation IDs are idempotent."""
+        if not isinstance(observation, ProviderUsageAggregateObservation):
+            raise ValueError("observation must be a ProviderUsageAggregateObservation.")
+        actor = _observation_actor(recorded_by)
+        recorded_at = _observation_timestamp(now)
+        payload_json = json.dumps(
+            observation.canonical_payload(),
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=True,
+        )
+        content_sha256 = observation.content_sha256
+        record_sha256 = _observation_record_digest(payload_json, actor, recorded_at)
+
+        with closing(self._connect()) as connection:
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                existing = connection.execute(
+                    """SELECT * FROM provider_usage_aggregate_observations
+                    WHERE observation_id=?""",
+                    (observation.observation_id,),
+                ).fetchone()
+                if existing is not None:
+                    existing_view = self._view(existing)
+                    if (
+                        existing_view["integrity_status"] == "valid"
+                        and existing["content_sha256"] == content_sha256
+                    ):
+                        connection.commit()
+                        return {**existing_view, "created": False}
+                    raise ProviderUsageObservationConflict(
+                        "Observation ID already exists with different or invalid immutable content."
+                    )
+
+                connection.execute(
+                    """INSERT INTO provider_usage_aggregate_observations(
+                        observation_id,provider,scope,scope_reference,granularity,
+                        window_start,window_end,retrieval_complete,payload_json,
+                        content_sha256,recorded_by,recorded_at,record_sha256
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        observation.observation_id,
+                        observation.provider,
+                        observation.scope.value,
+                        observation.scope_reference,
+                        observation.granularity.value,
+                        observation.window_start.isoformat().replace("+00:00", "Z"),
+                        observation.window_end.isoformat().replace("+00:00", "Z"),
+                        int(observation.retrieval_complete),
+                        payload_json,
+                        content_sha256,
+                        actor,
+                        recorded_at,
+                        record_sha256,
+                    ),
+                )
+                row = connection.execute(
+                    """SELECT * FROM provider_usage_aggregate_observations
+                    WHERE observation_id=?""",
+                    (observation.observation_id,),
+                ).fetchone()
+                connection.commit()
+                return {**self._view(row), "created": True}
+            except Exception:
+                if connection.in_transaction:
+                    connection.rollback()
+                raise
+
+    def get(self, observation_id: str) -> dict[str, object] | None:
+        if not isinstance(observation_id, str) or not _OBSERVATION_ID.fullmatch(observation_id):
+            raise ValueError("observation_id must be a safe 8-256 character reference.")
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                """SELECT * FROM provider_usage_aggregate_observations
+                WHERE observation_id=?""",
+                (observation_id,),
+            ).fetchone()
+        return self._view(row) if row is not None else None
+
+    def list(
+        self,
+        *,
+        provider: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, object]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise ValueError("limit must be an integer between 1 and 1000.")
+        if provider is not None and (
+            not isinstance(provider, str) or provider not in _PROVIDER_CAPABILITIES
+        ):
+            raise ValueError("provider must be one of openai, groq, or deepseek.")
+        with closing(self._connect()) as connection:
+            if provider is None:
+                rows = connection.execute(
+                    """SELECT * FROM provider_usage_aggregate_observations
+                    ORDER BY recorded_at DESC, rowid DESC LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """SELECT * FROM provider_usage_aggregate_observations
+                    WHERE provider=? ORDER BY recorded_at DESC, rowid DESC LIMIT ?""",
+                    (provider, limit),
+                ).fetchall()
+        return [self._view(row) for row in rows]

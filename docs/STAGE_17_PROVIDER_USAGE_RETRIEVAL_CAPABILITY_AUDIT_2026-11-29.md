@@ -89,3 +89,10 @@ Synthetic regression definitions are in `tests/test_provider_observations.py`. T
 - Groq public API reference: https://console.groq.com/docs/api-reference
 - DeepSeek Responses API: https://api-docs.deepseek.com/api/create-response/
 - DeepSeek Get User Balance: https://api-docs.deepseek.com/api/get-user-balance/
+
+
+## 17B2 — append-only aggregate observation journal
+
+Added `ProviderUsageObservationJournal` and a separate `provider_usage_aggregate_observations` SQLite table. The journal stores canonical aggregate payloads, the non-secret observation scope, retrieval completeness, owner/recorded-at metadata, and content/record digests. Ordinary SQL update/delete operations are blocked by triggers; owner reads revalidate the payload, indexed columns and digest before returning it. Identical IDs/content replay idempotently; a changed payload under an existing ID is rejected. It is intentionally not linked to reservations, receipts or per-request evidence. Incomplete pagination remains explicitly incomplete and cannot be interpreted as zero usage. The source capability registry also blocks use of an undocumented aggregate Usage API for DeepSeek.
+
+Eight synthetic SQLite/contract regression definitions cover persistence across reopen, idempotency, conflicting IDs, ordinary immutability, digest tampering, incomplete results, actor/filter validation, and provider capability enforcement. They are committed but not executed by pytest.
