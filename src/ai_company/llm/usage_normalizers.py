@@ -50,6 +50,10 @@ def _pairs(value: Any) -> list[tuple[str, Any]]:
 
 def _validate_token_fields(value: Any, provider: str, path: str = "usage") -> None:
     """Reject token counters outside the provider's documented usage-object location."""
+    if isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            _validate_token_fields(item, provider, f"{path}[{index}]")
+        return
     if path == "usage":
         allowed = _TOP_LEVEL_TOKEN_FIELDS
     elif path == "usage.prompt_tokens_details":
@@ -126,8 +130,16 @@ def normalize_chat_completion_usage(provider: str, usage: Any) -> TokenUsage:
     completion_details = _field(usage, "completion_tokens_details")
     if prompt_details is _MISSING or prompt_details is None:
         prompt_details = {}
+    elif not isinstance(prompt_details, Mapping) and not hasattr(prompt_details, "__dict__"):
+        raise UsageNormalizationError(
+            f"{provider} usage.prompt_tokens_details must be an object."
+        )
     if completion_details is _MISSING or completion_details is None:
         completion_details = {}
+    elif not isinstance(completion_details, Mapping) and not hasattr(completion_details, "__dict__"):
+        raise UsageNormalizationError(
+            f"{provider} usage.completion_tokens_details must be an object."
+        )
 
     if provider == "deepseek":
         if prompt_details == {}:
