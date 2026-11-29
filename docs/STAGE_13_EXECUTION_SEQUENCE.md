@@ -297,3 +297,11 @@ Current PR #98 head: `5193f05afddafcc5f06a734e296b096c645f8b89`. GitHub read-bac
 **Release limitation:** local renderer execution is not a byte-identical run of the current Git blob, and no full pytest/platform matrix has passed. Current CI run [46301201714](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46301201714) again had zero executed steps across its six Linux/macOS/Windows Python jobs due runner allocation. Keep #98 open/unmerged pending exact-source executable CI, real platform checks, artifact inspection, and human QC.
 
 No generative-media provider, paid credit, external cost, listing, buyer contact, or deployment was used. Do not describe the procedural preview as AI-generated footage.
+
+## 21. Product work log — Creative Pack builder focused local tests (30 November 2026)
+
+The exact current PR #98 `src/ai_company/creative_pack.py` blob (`8f88505b5557033134fb3263e7207a3f0083b2c6`) was executed locally. A locally reconstructed copy of the branch's `tests/test_creative_pack.py` cases passed **23 tests** against the byte-identical builder module. Cases covered the ten-file pack inventory, no-media/no-provider/no-cost flags, overwrite protection, consent and asset-rights review, spreadsheet formula-safe CSV cells, credential/long-number rejection, invalid JSON, multiline/unsafe filename rejection, asset count limits, Markdown escaping, English-only locale, display/caption limits, and subtitle fact selection.
+
+**Verification boundary:** the local test file was reconstructed rather than byte-identically materialized, so this is focused local evidence, not a full repository pytest run or a runner-backed pass. Renderer regression tests and the six-platform matrix remain unexecuted on GitHub. Current PR #98 head: `5193f05afddafcc5f06a734e296b096c645f8b89`; CI run [46301201714](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46301201714) again contains zero steps across all six OS/Python jobs. Keep #98 unmerged pending exact-source CI and platform validation.
+
+No generative media provider, paid credit, external cost, public listing, buyer contact, or deployment was used.
