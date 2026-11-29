@@ -373,3 +373,44 @@ def test_owner_can_list_configured_provider_spend_limits_without_enabling_calls(
     } == set(configured)
     assert all(item["limit_micro_usd"] == 250000 for item in body["limits"])
     assert "not provider account billing caps" in body["note"]
+
+
+def test_owner_project_budget_api_accepts_safe_project_scope_and_rejects_invalid_values(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        created = client.put(
+            "/v1/owner/provider-spend/limits",
+            json={
+                "scope_type": "project",
+                "scope_key": "ai-business-ecosystem",
+                "period": "daily",
+                "limit_micro_usd": 750000,
+            },
+            headers=headers(),
+        )
+        invalid_key = client.put(
+            "/v1/owner/provider-spend/limits",
+            json={
+                "scope_type": "project",
+                "scope_key": "../other",
+                "period": "daily",
+                "limit_micro_usd": 750000,
+            },
+            headers=headers(),
+        )
+        invalid_period = client.put(
+            "/v1/owner/provider-spend/limits",
+            json={
+                "scope_type": "project",
+                "scope_key": "ai-business-ecosystem",
+                "period": "per_task",
+                "limit_micro_usd": 750000,
+            },
+            headers=headers(),
+        )
+
+    assert created.status_code == 200
+    assert created.json()["scope_type"] == "project"
+    assert created.json()["scope_key"] == "ai-business-ecosystem"
+    assert invalid_key.status_code == 422
+    assert invalid_period.status_code == 422
