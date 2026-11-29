@@ -94,48 +94,43 @@ Initially these are internal tools and draft workflows. Public listings, custome
 
 **Acceptance:** the source prompt is present verbatim; documentation links resolve; every capability statement is backed by repository or runtime evidence.
 
-### Phase 1 — First-week revenue experiment (priority updated 2026-11-29)
+### Phase 1 — First-week revenue experiment (current priority, 29 November 2026)
 
-**Current decision and supersession notice:** the earlier CSV Quality Starter / US$15 validation-only pilot described immediately below is retained as a portfolio fallback, not the active first-sale priority. The current primary offer is the already released **CSV Schema Guard local setup service**, as documented in [the 29 November revenue execution sequence in PR #101](https://github.com/ldc902/ai-business-ecosystem/pull/101). Its narrow scope is one recurring CSV export, one buyer-approved known-good baseline, one local daily or weekly scheduled check, private non-overwriting JSON drift reports, one synthetic drift acceptance test, and a handoff guide. US$39 is an unvalidated hypothesis, not a committed price or expected income. The current customer-ready kit (PR #108), offer wording (PR #107), and Windows scheduled-task fix (PR #105) remain open/unmerged; do not claim those PR deliverables are released. The POSIX local runner is the available documented path. Keep the first-week acquisition budget at US$0 unless an exact spend is separately authorized. Seller account/KYC, tax/terms, payout setup, publication, buyer contact, proposal submission, and contract acceptance remain owner-only.
+**Primary offer: CSV Schema Guard local setup service.** The released CLI on main is the first-sale product because its core workflow is already implemented and can run locally without customer-data uploads or paid model calls. The offer is a bounded setup for one recurring CSV export:
 
+- One buyer-approved known-good schema baseline.
+- One local machine and one daily or weekly scheduled comparison.
+- Private, uniquely named, non-overwriting JSON drift reports.
+- One synthetic test demonstrating unchanged (exit 0), drift detected (exit 1), and invalid/error (exit 2) outcomes.
+- One short setup/handoff guide.
 
-**Primary experiment: a validation-only CSV Quality Starter service**, using the already merged local CLI in `main` rather than starting with an unmerged creative renderer or a new generative-media integration. The initial offer is the Pre-import CSV Validation Report described in `docs/STAGE_10G_CSV_VALIDATION_PILOT_PLAYBOOK.md`.
+The current pilot-price hypothesis is **US$39**, unvalidated and subject to owner review of the platform's actual fees, tax treatment, and payout screen. This is a setup/monitoring service, not generic CSV cleaning. It does not repair data, interpret business semantics, fetch exports from remote systems, send alerts, provide a hosted dashboard, or certify data quality.
 
-Exact pilot boundary:
-- One UTF-8 or UTF-8-BOM CSV file, no more than 5,000 nonblank data rows and 30 columns.
-- Up to five rules agreed before processing: required values, duplicate-key groups, numeric ranges, and/or allowed-value sets.
-- One aggregate quality summary, a JSON issue report, a static offline HTML report, and a short interpretation.
-- Local processing only. The source file is not uploaded to an AI provider, committed to GitHub, or altered by the validation-only workflow.
-- Exclude personal data, financial/account information, health data, credentials, confidential records, and any file whose owner has not authorized this processing.
-- Target delivery within two business days after the file, rules, and acceptance criteria are complete. This is a target, not a guaranteed SLA.
-- **US$15 is an unvalidated pilot-price hypothesis**, not a market rate, forecast, or promise of net payout.
+**Release state on 29 November 2026:**
+- The CLI and POSIX runner are already on main; the POSIX scheduled-runner workflow has local functional evidence.
+- [PR #108](https://github.com/ldc902/ai-business-ecosystem/pull/108) packages a buyer-oriented customer kit but remains open/draft; its newly added GitHub packaging workflow has not completed because Actions cannot allocate a runner.
+- [PR #107](https://github.com/ldc902/ai-business-ecosystem/pull/107) refines the first-sale copy and remains open/draft.
+- [PR #105](https://github.com/ldc902/ai-business-ecosystem/pull/105) adds an explicit Windows virtual-environment CLI path, but its Windows-only test has not run. Do not promise automated Windows Task Scheduler setup until a Windows runner verifies it.
+- The earlier CSV Quality Starter / US$15 validation-only pilot remains a separate portfolio fallback. It is not the active primary offer; do not mix its limits, deliverables, or price into the Schema Guard offer.
 
-**Why this is the first experiment:** the CLI and offer are already integrated on `main`, the delivery can run locally without hosting or provider credits, and the scope can be tested without further feature development. This is an operational-risk decision, not a conclusion that CSV validation has an unmet market gap. The repository's Stage 10I/10J competitor review records free/local alternatives and competing paid offers; therefore the experiment must test whether a narrowly scoped, privacy-minimized validation report has a buyer who values its exact workflow. Do not claim superiority over Rowbench, OpenRefine, or any commercial service without comparative evidence.
+**Seven-day commercial target (29 November–6 December 2026; not a guarantee):**
+1. Reproduce the released Schema Guard path from a clean offline environment; verify the synthetic sample, baseline, exit codes, and report non-overwrite behavior.
+2. Finish the customer handoff pack and keep all buyer-facing claims within the verified platform/runner support.
+3. Owner verifies true-identity seller onboarding, KYC/tax requirements, marketplace eligibility, and a VND Direct-to-Local-Bank payout route through secure account settings.
+4. Owner reviews and publishes the listing. The system may prepare drafts and public opportunity research but must not publish, message, or submit proposals.
+5. Owner personally approves/submits any proposal or buyer communication. Do not buy Connects, boosts, subscriptions, ads, or provider credits without action-specific spend approval; acquisition spend defaults to US$0.
+6. Begin work only after an in-scope funded milestone and approved acceptance criteria. Keep real buyer data local and exclude sensitive/confidential records from the initial pilot.
+7. Record listing, lead, buyer interest, submitted proposal, funded order, delivery, acceptance, platform-cleared funds, withdrawal, and actual VND bank credit as separate states. A one-week sale is a stretch objective; a bank credit may occur later than the experiment window.
 
-**Seven-day experiment window:** 29 November–6 December 2026. The target is to complete the offer/sample, finish owner-approved seller setup, attract a qualified buyer, and seek a first funded pilot. A funded escrow/milestone is not the same as cleared earnings, and cleared platform earnings are not the same as a VND bank credit. Platform review, buyer acceptance, security holds, minimum payout thresholds, and transfer schedules can push bank settlement beyond 6 December. Do not promise or imply a bank deposit by that date.
+**Secondary lane: Creative Pack Workbench (PR #98).** Continue to preserve and review it, but do not treat it as released or sell it until current-head tests, cross-platform packaging, and manual visual QC are verified. Its current design is deterministic creative planning and still-image motion graphics; it is not a text-to-video generator and must not be marketed as AI-generated footage.
 
-**One-week execution target (not a guaranteed income date):**
-1. Reproduce the merged CLI workflow from a clean environment and prepare a clearly synthetic sample package; verify every report and checksum before showing it as a sample.
-2. Finalize the buyer-facing scope, exclusions, intake instructions, acceptance checklist, and payout-fee caveat. Keep the listing/proposal as drafts until the owner completes the relevant seller identity, terms, KYC, and account checks.
-3. After owner-authorized publication/outreach, measure qualified views, replies, scoped requests, funded orders, completed delivery, buyer acceptance, platform-cleared funds, and VND bank credit as separate states.
-4. Stop rather than adding features when qualified demand is absent. Record objections and competing substitutes; only change scope after a recurring problem and funded buying signal are evidenced.
+**Dropmax (dropmax.io): defer.** Its subscription, order fees, Stripe Connect payout path, seller eligibility, refunds, and Vietnam payout capability require written confirmation. No account, store, payment method, subscription, or product purchase is authorized. Keep the existing due-diligence record as research, not a go decision.
 
-**Secondary candidate: Creative Pack Workbench (PR #98).** Continue hardening its unmerged branch, but do not count it as an available production offer until the renderer changes pass executable CI on supported platforms, a clean install and manual visual QC pass, packaging is verified, and the PR is safely merged. Its current capability is deterministic, template-based creative planning and local motion graphics using buyer-supplied still images. It makes no LLM or generative-media calls and does not generate AI video footage, product photography, voice, or music. Do not advertise it as generative AI or AI-assisted production. Reassess it as a second product after the current test gate.
+**Provider federation:** continue safe, reviewable engineering in PR #101, including provider-neutral cost reservations and exact-payload sharing controls. Keep live model calls default-deny until the spend guard is integrated and verified across API and worker paths, exact model price cards and all budgets are present, provider-side hard caps are independently confirmed, and tests pass. Do not spend paid API credits or send customer data to models during the first-sale sprint.
 
-**Bank & Ledger Reconciliation Workbench:** keep it frozen as a conditional pilot candidate under the Stage 10J buyer-evidence gate. Do not resume matching-feature work merely because the code exists.
+**Human-only actions:** seller account creation/verification, KYC and tax declarations, acceptance of marketplace/platform terms, payout setup, publication, buyer contact, proposals, contracts, purchases, paid API calls, subscriptions, deployment, and all money movement. The proposed VND 1–2 million (or previous VND 10 million ceiling) is not spending authorization. Never request credentials, OTPs, full bank details, payment-card information, or identity documents in chat or GitHub.
 
-**Generative-media strategy:** a real generative-video/image/software offer is a strategic objective, but not the first-week revenue shortcut while provider spend reservation/settlement and live billing controls are not wired into the application. Do not send buyer assets to providers or make paid generation calls until provider/model price tables, provider-currency reservations, per-call/day/month hard limits, consent, licensing, and human approval are implemented and verified.
-
-Commercial and owner-action gates:
-1. Verify clean local install, sample integrity, format/size/rule limits, deterministic outputs, privacy behavior, and error handling.
-2. Confirm the precise buyer data scope and obtain explicit authorization before receiving or processing any real file.
-3. Compare the offer honestly with free/local and paid substitutes; disclose its limits and do not promise automated repair, accounting sign-off, compliance certification, or outcomes it does not provide.
-4. Prepare (but do not automatically publish) accurate marketplace listing and proposal drafts; confirm country eligibility, platform fees, payout route, tax obligations, refund exposure, and net proceeds on current official/account screens.
-5. Owner-only actions include seller account creation, identity/KYC, acceptance of marketplace terms, payout setup, publication, buyer communication, proposal submission, contracts, and any paid spend. No blanket authority is inferred from the owner's non-interference preference or proposed VND 10,000,000 ceiling.
-6. Track the funnel separately: draft-ready, sample-ready, listing-published, qualified lead, buyer response, proposal submitted, funded order, work delivered, buyer accepted, platform funds cleared, withdrawal initiated, and VND bank credit verified.
-
-The owner's one-week income objective is a target for this experiment, not a guarantee. A first paid order depends on marketplace approval, real buyer demand, trust, pricing, timing, and customer response. Never represent a listing, proposal, unpaid order, pending withdrawal, or unsettled platform balance as revenue.
-
+**Commercial evidence gate:** stop feature expansion in the absence of qualified demand. Record objections and the buyer's recurring operational pain; revise the offer only when independent buyer evidence or funded-pilot results justify it. No sale, revenue, cleared funds, or bank credit is currently verified.
 ### Phase 2 — Actual generative media capability
 
 Only after the first service workflow and provider-cost controls are reliable:
@@ -219,3 +214,4 @@ Every progress report must distinguish:
 - gross order value vs cleared payout vs verified bank credit.
 
 Report exact blockers, dates, links, commit SHAs, test commands/results, actual spending, and confidence. Never promise a guaranteed sale date or claim a system is autonomous/production-ready without evidence.
+
