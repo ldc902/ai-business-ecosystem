@@ -120,3 +120,15 @@ Synthetic tests were added in \`tests/test_openai_aggregate_reader.py\`; they ar
 Official schema references checked on 2026-11-29:
 - OpenAI Completions Usage: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions/
 - OpenAI Costs: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+
+
+## 17C2 — explicitly enabled, injected-transport reader
+
+Added \`OpenAIAggregateReader\` to the offline query/parser module.
+
+- Retrieval is disabled by default. Enabling requires an explicit \`enabled=True\`, an injected transport, and an injected read-only Admin credential provider. The reader does not load environment variables, create a network client, or retain the returned credential.
+- Requests are limited to the fixed \`https://api.openai.com\` host and the two audited paths. The transport contract receives \`follow_redirects=False\`, a bounded timeout, and a bounded page count. The reader makes no automatic retries and does not log request headers, cursors, provider payloads, or credential values.
+- Pagination stops on completion, malformed/missing cursor, repeated cursor, transport/API failure, or configured page cap. If a later page fails, already collected pages are returned as incomplete; the final malformed page is not counted. Failure before the first usable page raises a sanitized error.
+- The only committed transport tests use a fake in-memory response object and a synthetic token label. No HTTP library or default network transport is present.
+
+Seven synthetic transport tests were added. They cover default-off behavior, required dependencies, fixed endpoint/no redirects, cursor progression, mid-read failure, page caps, sanitized errors, non-200 responses, and malformed final pages. These test definitions have not been executed. This increment does not call the provider or persist any observations by itself; an owner-controlled caller must separately choose whether and where to record the returned aggregate records.

@@ -7,7 +7,7 @@ from enum import Enum
 import hashlib
 import json
 import re
-from typing import Mapping, Sequence
+from typing import Callable, Mapping, Protocol, Sequence
 
 from .provider_observations import (
     ProviderObservationGranularity,
@@ -523,3 +523,203 @@ def parse_openai_aggregate_pages(
         observations.append(observation)
 
     return OpenAIAggregateRead(tuple(observations), accepted_page_count, complete)
+
+
+class OpenAIAggregateHTTPResponse(Protocol):
+    """Minimal response contract required from an injected HTTP transport."""
+
+    status_code: int
+
+    def json(self) -> object:
+        ...
+
+
+class OpenAIAggregateHTTPTransport(Protocol):
+    """Injected transport; implementations must use TLS and must not follow redirects."""
+
+    def get(
+        self,
+        *,
+        url: str,
+        params: Mapping[str, object],
+        bearer_token: str,
+        timeout_seconds: float,
+        follow_redirects: bool,
+    ) -> OpenAIAggregateHTTPResponse:
+        ...
+
+
+class OpenAIAggregateReader:
+    """Opt-in, read-only paginated reader with no built-in network client.
+
+    The default instance is disabled and has no transport or credential provider.
+    A caller must explicitly enable it and inject both dependencies. The endpoint
+    host is fixed to api.openai.com; the transport receives a relative query only
+    through the URL constructed here and is instructed not to follow redirects.
+    No retries, logging, persistence, reservation mutation, or settlement occur.
+    """
+
+    _BASE_URL = "https://api.openai.com"
+
+    def __init__(
+        self,
+        *,
+        transport: OpenAIAggregateHTTPTransport | None = None,
+        admin_key_provider: Callable[[], str] | None = None,
+        enabled: bool = False,
+        timeout_seconds: float = 15.0,
+        max_pages: int = 100,
+    ) -> None:
+        if type(enabled) is not bool:
+            raise OpenAIAggregateReadError("enabled must be a boolean.")
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not 1 <= timeout_seconds <= 60
+        ):
+            raise OpenAIAggregateReadError("timeout_seconds must be between 1 and 60.")
+        if (
+            isinstance(max_pages, bool)
+            or not isinstance(max_pages, int)
+            or not 1 <= max_pages <= 1000
+        ):
+            raise OpenAIAggregateReadError("max_pages must be between 1 and 1000.")
+        if enabled and (
+            transport is None
+            or not callable(getattr(transport, "get", None))
+            or not callable(admin_key_provider)
+        ):
+            raise OpenAIAggregateReadError(
+                "Enabled aggregate retrieval requires an injected transport and secret provider."
+            )
+        self._enabled = enabled
+        self._transport = transport
+        self._admin_key_provider = admin_key_provider
+        self._timeout_seconds = float(timeout_seconds)
+        self._max_pages = max_pages
+
+    @staticmethod
+    def _safe_response_shape(payload: object) -> bool:
+        return (
+            isinstance(payload, Mapping)
+            and payload.get("object") == "page"
+            and isinstance(payload.get("data"), list)
+            and type(payload.get("has_more")) is bool
+        )
+
+    @staticmethod
+    def _valid_cursor(cursor: object) -> bool:
+        return (
+            isinstance(cursor, str)
+            and bool(cursor)
+            and len(cursor) <= 1024
+            and not any(ord(character) < 32 for character in cursor)
+        )
+
+    def read(
+        self,
+        query: OpenAIAggregateQuery,
+        *,
+        observed_at: datetime | None = None,
+    ) -> OpenAIAggregateRead:
+        """Retrieve read-only aggregate pages; never treats failure as zero usage."""
+        if not self._enabled:
+            raise OpenAIAggregateReadError("OpenAI aggregate retrieval is disabled.")
+        if not isinstance(query, OpenAIAggregateQuery):
+            raise OpenAIAggregateReadError("query must be an OpenAIAggregateQuery.")
+        if self._transport is None or self._admin_key_provider is None:
+            raise OpenAIAggregateReadError("OpenAI aggregate reader dependencies are unavailable.")
+
+        try:
+            admin_key = self._admin_key_provider()
+        except Exception:
+            raise OpenAIAggregateReadError(
+                "The read-only OpenAI Admin credential provider failed."
+            ) from None
+        if (
+            not isinstance(admin_key, str)
+            or not admin_key
+            or admin_key != admin_key.strip()
+            or len(admin_key) > 1024
+            or any(ord(character) < 32 for character in admin_key)
+        ):
+            raise OpenAIAggregateReadError(
+                "The read-only OpenAI Admin credential provider returned an invalid value."
+            )
+
+        url = self._BASE_URL + query.source_endpoint
+        cursor: str | None = None
+        requested_cursors: set[str] = set()
+        pages: list[OpenAIAggregatePage] = []
+
+        for _ in range(self._max_pages):
+            if cursor is not None:
+                if cursor in requested_cursors:
+                    break
+                requested_cursors.add(cursor)
+            try:
+                response = self._transport.get(
+                    url=url,
+                    params=query.request_params(cursor),
+                    bearer_token=admin_key,
+                    timeout_seconds=self._timeout_seconds,
+                    follow_redirects=False,
+                )
+            except Exception:
+                if pages:
+                    break
+                raise OpenAIAggregateReadError(
+                    "OpenAI aggregate transport failed before receiving a page."
+                ) from None
+
+            status_code = getattr(response, "status_code", None)
+            if isinstance(status_code, bool) or not isinstance(status_code, int):
+                if pages:
+                    break
+                raise OpenAIAggregateReadError("OpenAI aggregate transport returned an invalid status.")
+            if status_code != 200:
+                if pages:
+                    break
+                raise OpenAIAggregateReadError(
+                    f"OpenAI aggregate endpoint returned HTTP {status_code}."
+                )
+            try:
+                payload = response.json()
+            except Exception:
+                if pages:
+                    break
+                raise OpenAIAggregateReadError(
+                    "OpenAI aggregate endpoint returned an unreadable response."
+                ) from None
+
+            if not self._safe_response_shape(payload):
+                if pages:
+                    break
+                raise OpenAIAggregateReadError(
+                    "OpenAI aggregate endpoint returned an invalid page structure."
+                )
+
+            page = OpenAIAggregatePage(requested_cursor=cursor, payload=payload)
+            pages.append(page)
+            if payload["has_more"] is False:
+                break
+
+            next_cursor = payload.get("next_page")
+            if not self._valid_cursor(next_cursor):
+                break
+            if next_cursor in requested_cursors or next_cursor == cursor:
+                break
+            cursor = next_cursor
+
+        if not pages:
+            raise OpenAIAggregateReadError("OpenAI aggregate retrieval returned no usable page.")
+
+        read_time = observed_at or datetime.now(timezone.utc)
+        try:
+            return parse_openai_aggregate_pages(pages, query, observed_at=read_time)
+        except OpenAIAggregateReadError:
+            if len(pages) > 1:
+                # Retain earlier valid pages as an explicitly incomplete observation set;
+                # the malformed final page is not counted or persisted.
+                return parse_openai_aggregate_pages(pages[:-1], query, observed_at=read_time)
+            raise

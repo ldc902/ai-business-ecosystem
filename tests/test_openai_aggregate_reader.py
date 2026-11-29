@@ -456,3 +456,192 @@ def test_observation_identity_binds_scope_and_query_filters():
     ).observations[0]
 
     assert original.observation_id != scoped.observation_id
+
+
+class FakeAggregateResponse:
+    def __init__(self, status_code, payload=None, error=None):
+        self.status_code = status_code
+        self.payload = payload
+        self.error = error
+
+    def json(self):
+        if self.error is not None:
+            raise self.error
+        return self.payload
+
+
+class FakeAggregateTransport:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def get(
+        self, *, url, params, bearer_token, timeout_seconds, follow_redirects
+    ):
+        self.calls.append({
+            "url": url,
+            "params": dict(params),
+            "bearer_token": bearer_token,
+            "timeout_seconds": timeout_seconds,
+            "follow_redirects": follow_redirects,
+        })
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+def enabled_fake_reader(transport, *, max_pages=10, key_provider=None):
+    return OpenAIAggregateReader(
+        transport=transport,
+        admin_key_provider=key_provider or (lambda: "test-only-non-secret-admin-token"),
+        enabled=True,
+        max_pages=max_pages,
+    )
+
+
+def test_reader_is_disabled_by_default_without_touching_transport_or_key_provider():
+    called = {"transport": False, "key": False}
+
+    class NeverTransport:
+        def get(self, **kwargs):
+            called["transport"] = True
+            raise AssertionError("transport must not be called")
+
+    def never_key():
+        called["key"] = True
+        raise AssertionError("key provider must not be called")
+
+    reader = OpenAIAggregateReader(transport=NeverTransport(), admin_key_provider=never_key)
+    with pytest.raises(OpenAIAggregateReadError, match="disabled"):
+        reader.read(usage_query(), observed_at=OBSERVED)
+
+    assert called == {"transport": False, "key": False}
+
+
+def test_enabled_reader_requires_injected_transport_and_secret_provider():
+    with pytest.raises(OpenAIAggregateReadError, match="requires an injected transport"):
+        OpenAIAggregateReader(enabled=True, transport=None, admin_key_provider=lambda: "fake")
+
+
+def test_reader_fetches_cursor_pages_from_fixed_host_without_redirects_or_retries():
+    first = {
+        "object": "page",
+        "data": [usage_bucket(START)],
+        "has_more": True,
+        "next_page": "page_cursor_0001",
+    }
+    second = {
+        "object": "page",
+        "data": [usage_bucket(START + timedelta(minutes=1), input_tokens=50)],
+        "has_more": False,
+        "next_page": None,
+    }
+    transport = FakeAggregateTransport([
+        FakeAggregateResponse(200, first),
+        FakeAggregateResponse(200, second),
+    ])
+    reader = enabled_fake_reader(transport)
+    parsed = reader.read(usage_query(), observed_at=OBSERVED)
+
+    assert parsed.retrieval_complete is True
+    assert len(parsed.observations) == 2
+    assert len(transport.calls) == 2
+    assert transport.calls[0]["url"] == (
+        "https://api.openai.com/v1/organization/usage/completions"
+    )
+    assert transport.calls[1]["params"]["page"] == "page_cursor_0001"
+    assert all(call["follow_redirects"] is False for call in transport.calls)
+    assert all(call["bearer_token"] == "test-only-non-secret-admin-token" for call in transport.calls)
+    assert "test-only-non-secret-admin-token" not in repr(parsed)
+
+
+def test_reader_keeps_first_page_as_incomplete_when_later_transport_fails():
+    first = {
+        "object": "page",
+        "data": [usage_bucket(START)],
+        "has_more": True,
+        "next_page": "page_cursor_0001",
+    }
+    transport = FakeAggregateTransport([
+        FakeAggregateResponse(200, first),
+        RuntimeError("synthetic transport exception with fake credential text"),
+    ])
+    parsed = enabled_fake_reader(transport).read(usage_query(), observed_at=OBSERVED)
+
+    assert parsed.pages_retrieved == 1
+    assert parsed.retrieval_complete is False
+    assert len(parsed.observations) == 1
+    assert parsed.observations[0].retrieval_complete is False
+    assert len(transport.calls) == 2
+
+
+def test_reader_stops_at_configured_page_limit_and_marks_result_incomplete():
+    first = {
+        "object": "page",
+        "data": [usage_bucket(START)],
+        "has_more": True,
+        "next_page": "page_cursor_0001",
+    }
+    transport = FakeAggregateTransport([FakeAggregateResponse(200, first)])
+    parsed = enabled_fake_reader(transport, max_pages=1).read(
+        usage_query(), observed_at=OBSERVED
+    )
+
+    assert len(transport.calls) == 1
+    assert parsed.pages_retrieved == 1
+    assert parsed.retrieval_complete is False
+
+
+def test_reader_sanitizes_transport_and_secret_provider_errors():
+    def bad_key():
+        raise RuntimeError("synthetic secret should not be reflected")
+
+    no_calls = FakeAggregateTransport([])
+    reader = enabled_fake_reader(no_calls, key_provider=bad_key)
+    with pytest.raises(OpenAIAggregateReadError) as captured:
+        reader.read(usage_query(), observed_at=OBSERVED)
+    assert "synthetic secret" not in str(captured.value)
+    assert no_calls.calls == []
+
+    transport = FakeAggregateTransport([
+        RuntimeError("Authorization: fake-token-should-not-leak")
+    ])
+    reader = enabled_fake_reader(transport)
+    with pytest.raises(OpenAIAggregateReadError) as captured:
+        reader.read(usage_query(), observed_at=OBSERVED)
+    assert "fake-token-should-not-leak" not in str(captured.value)
+
+
+def test_reader_rejects_non_200_without_retry_and_never_echoes_credentials():
+    transport = FakeAggregateTransport([FakeAggregateResponse(403, {"error": "forbidden"})])
+    reader = enabled_fake_reader(transport)
+    with pytest.raises(OpenAIAggregateReadError, match="HTTP 403") as captured:
+        reader.read(usage_query(), observed_at=OBSERVED)
+
+    assert "test-only-non-secret-admin-token" not in str(captured.value)
+    assert len(transport.calls) == 1
+
+
+def test_reader_retains_previous_pages_if_final_page_schema_is_malformed():
+    first = {
+        "object": "page",
+        "data": [usage_bucket(START)],
+        "has_more": True,
+        "next_page": "page_cursor_0001",
+    }
+    malformed = {
+        "object": "page",
+        "data": "not-an-array",
+        "has_more": False,
+        "next_page": None,
+    }
+    transport = FakeAggregateTransport([
+        FakeAggregateResponse(200, first),
+        FakeAggregateResponse(200, malformed),
+    ])
+    parsed = enabled_fake_reader(transport).read(usage_query(), observed_at=OBSERVED)
+
+    assert parsed.pages_retrieved == 1
+    assert parsed.retrieval_complete is False
+    assert len(parsed.observations) == 1
