@@ -494,3 +494,36 @@ Official references checked 2026-11-29:
 - Costs daily-only bucket width (`1d`): https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
 
 Tests remain unexecuted because Actions fails before runner allocation. This is an offline constructor validation change: no API requests, credentials, exports, live balances, currency conversion, provider spend, settlement, scheduler or database migration were added.
+
+
+## 17D13 — Duplicate candidates, overlapping windows and source-precedence review (2026-11-29)
+
+**Status: pure pairwise assessment, public exports and nine synthetic regression functions committed on draft PR #101; not test-executed.**
+
+The Stage 17D11 helper establishes whether two complete records describe the same comparison cell. That is not sufficient to authorize adding or discarding records: the same cell may be observed more than once, two windows may partly intersect, and the same time interval may produce conflicting values. A source enum is also not, by itself, an approved precedence policy.
+
+Added `assess_provider_observation_overlap(left, right)` plus immutable `ProviderObservationOverlapAssessment`, `ProviderObservationOverlapKind`, `ProviderObservationWindowRelation` and `ProviderObservationSourceRelation`, exported through `ai_company.llm`.
+
+Window intervals use the half-open convention `[start, end)`:
+- exact same boundaries are `EXACT`;
+- an actual intersection with different boundaries is `PARTIAL_OVERLAP`;
+- touching intervals such as `[09:00, 10:00)` and `[10:00, 11:00)` are `DISJOINT`.
+
+For records describing the same semantic comparison cell, the assessment returns:
+- `EXACT_DUPLICATE_CANDIDATE`: exact same window and identical supplied metric values; this is only a candidate, not permission to discard either record;
+- `SAME_WINDOW_CONFLICT`: exact same window but at least one supplied metric differs;
+- `PARTIAL_OVERLAP`: windows intersect without being identical;
+- `DISJOINT`: windows do not intersect;
+- `INCOMPLETE_RETRIEVAL`: either side is marked incomplete;
+- `INCOMPLETE_GROUPING`: at least one declared group dimension lacks a returned value;
+- `DIFFERENT_CELL`: provider, metric coverage, currency, scope/reference, granularity, grouping identity or model differs.
+
+When the same comparison cell has overlapping windows but the acquisition source enums differ (for example official API versus official console export), the result is marked `DIFFERENT_SOURCE_UNCONFIGURED` and `requires_source_precedence_review=true`. This branch deliberately does not rank API over console export, or vice versa. No provider-wide source precedence has been established by the current evidence audit. Same-source repeats are not automatically trusted either: differing exact-window values are surfaced as conflicts.
+
+Every result sets `automatic_resolution_permitted=false`; the result type rejects attempts to construct a permission-bearing result. The helper has no journal deletion/update path and does not select a winner, suppress a source, merge observations, sum metrics, convert currencies or settle reservations. A same-window/same-value pair from two sources remains two retained records with a precedence review flag. Source references and observation IDs must remain visible to any later operator/reporting layer.
+
+Nine new synthetic test functions cover same-source exact duplicate candidates, cross-source duplicate candidates and precedence review, partial overlaps, partial cross-source overlaps, same-window value conflicts, adjacent half-open windows, incomplete retrieval, missing grouping identity, different comparison cells and invalid inputs. (The two different-cell/invalid-input assertions share one test function.) The focused `tests/test_provider_observations.py` inventory is now 50 functions (source count only; not test-pass evidence).
+
+This pairwise assessment is intentionally not a collection-level reconciliation engine. Before any future roll-up, an independently reviewed layer must handle all candidate pairs, interval partitions, duplicate groups, source-precedence policy authorization, source authenticity and metric-specific summation rules. Pairwise labels alone do not authorize financial aggregation.
+
+Tests remain unexecuted because GitHub Actions jobs still fail before runner allocation. No live data, provider request, credentials, export import, spending, source suppression, record deletion, currency conversion, settlement or deployment was used.
