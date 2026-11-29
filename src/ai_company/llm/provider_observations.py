@@ -585,6 +585,7 @@ class ProviderObservationOverlapKind(str, Enum):
 
     DIFFERENT_CELL = "different_cell"
     INCOMPLETE_GROUPING = "incomplete_grouping"
+    INCOMPLETE_QUERY_FILTER_PROVENANCE = "incomplete_query_filter_provenance"
     INCOMPLETE_RETRIEVAL = "incomplete_retrieval"
     DISJOINT = "disjoint"
     EXACT_DUPLICATE_CANDIDATE = "exact_duplicate_candidate"
@@ -711,6 +712,10 @@ def assess_provider_observation_overlap(
     grouping_identity_complete = (
         left_group_values_complete and right_group_values_complete
     )
+    query_filter_identity_complete = (
+        left.source_filter_sha256 is not None
+        and right.source_filter_sha256 is not None
+    )
     same_comparison_cell = (
         left.provider == right.provider
         and left_metric_coverage == right_metric_coverage
@@ -720,18 +725,22 @@ def assess_provider_observation_overlap(
         and left.granularity == right.granularity
         and left.group_by == right.group_by
         and left.group_dimensions == right.group_dimensions
+        and left.source_filter_sha256 == right.source_filter_sha256
         and left.model == right.model
     )
     overlapping = window_relation != ProviderObservationWindowRelation.DISJOINT
     requires_precedence_review = (
         same_comparison_cell
         and grouping_identity_complete
+        and query_filter_identity_complete
         and overlapping
         and not same_source
     )
 
     if not grouping_identity_complete:
         relationship = ProviderObservationOverlapKind.INCOMPLETE_GROUPING
+    elif not query_filter_identity_complete:
+        relationship = ProviderObservationOverlapKind.INCOMPLETE_QUERY_FILTER_PROVENANCE
     elif not same_comparison_cell:
         relationship = ProviderObservationOverlapKind.DIFFERENT_CELL
     elif not left.retrieval_complete or not right.retrieval_complete:
