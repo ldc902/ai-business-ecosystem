@@ -470,20 +470,22 @@ def test_reservation_revalidates_legacy_groq_card_before_using_cache_discount(tm
     assert admin.usage_summary()["unresolved_count"] == 0
 
 
-def test_openai_static_dispatch_keeps_the_reservation_time_price_snapshot(tmp_path):
+def test_openai_static_dispatch_claims_once_and_keeps_the_reservation_time_price_snapshot(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
     executor = ProviderSpendExecutor(ledger)
     held = reserve(executor, key="static-rate-snapshot:active")
     before = admin.get_reservation(held.reservation_id)
 
-    # Static rates were already frozen at reserve-time. mark_dispatched still
-    # validates card revocation/expiry and snapshot integrity, but does not rewrite them.
-    assert executor.mark_dispatched(held, now=NOW) is False
+    # Static price is frozen at reserve-time, but dispatch ownership is a separate,
+    # atomic claim shared by OpenAI, Groq and DeepSeek.
+    assert executor.mark_dispatched(held, now=NOW) is True
+    assert executor.mark_dispatched(held, now=NOW + timedelta(seconds=1)) is False
 
     after = admin.get_reservation(held.reservation_id)
     assert after["pricing_period"] == "static"
     assert after["pricing_dispatched_at"] == NOW.isoformat(timespec="microseconds")
+    assert after["dispatch_claimed_at"] == NOW.isoformat(timespec="microseconds")
     for field in (
         "pricing_input_micro_usd_per_million",
         "pricing_cached_input_micro_usd_per_million",
@@ -493,6 +495,54 @@ def test_openai_static_dispatch_keeps_the_reservation_time_price_snapshot(tmp_pa
         "pricing_output_micro_usd_per_million",
     ):
         assert after[field] == before[field]
+    with ledger._connect() as connection:
+        claims = connection.execute(
+            "SELECT COUNT(*) FROM provider_spend_events "
+            "WHERE reservation_id=? AND event_type='reservation_dispatch_claimed'",
+            (held.reservation_id,),
+        ).fetchone()[0]
+    assert claims == 1
+
+
+def test_concurrent_workers_can_claim_a_provider_reservation_only_once(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="dispatch-concurrent:1")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(
+            pool.map(
+                lambda _: executor.mark_dispatched(held, now=NOW),
+                range(2),
+            )
+        )
+
+    assert sorted(results) == [False, True]
+    saved = admin.get_reservation(held.reservation_id)
+    assert saved["dispatch_claimed_at"] == NOW.isoformat(timespec="microseconds")
+    with ledger._connect() as connection:
+        claims = connection.execute(
+            "SELECT COUNT(*) FROM provider_spend_events "
+            "WHERE reservation_id=? AND event_type='reservation_dispatch_claimed'",
+            (held.reservation_id,),
+        ).fetchone()[0]
+    assert claims == 1
+
+
+def test_dispatch_claimed_reservation_cannot_be_cancelled_as_unsent(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="dispatch-cancel-denied:1")
+
+    assert executor.mark_dispatched(held, now=NOW) is True
+    with pytest.raises(SpendReservationStateError, match="dispatch-claimed"):
+        executor.cancel_unsent(held, "provider_not_called")
+
+    saved = admin.get_reservation(held.reservation_id)
+    assert saved["status"] == "reserved"
+    assert saved["dispatch_claimed_at"] == NOW.isoformat(timespec="microseconds")
 
 
 @pytest.mark.parametrize(
@@ -564,7 +614,8 @@ def test_static_provider_rate_card_must_still_be_valid_at_dispatch(
 
     saved = admin.get_reservation(reservation.reservation_id)
     assert saved["status"] == "reserved"
-    assert saved["pricing_dispatched_at"] is None
+    assert saved["pricing_dispatched_at"] == NOW.isoformat(timespec="microseconds")
+    assert saved["dispatch_claimed_at"] is None
 
 
 def test_static_dispatch_rejects_rate_card_price_mutation_after_reservation(tmp_path):
@@ -1642,6 +1693,90 @@ def test_legacy_rate_card_schema_upgrade_rolls_back_all_changes_when_audit_write
         assert "legacy-atomic-card-001" in event[1]
 
 
+def test_legacy_unresolved_reservation_is_claimed_conservatively_on_schema_upgrade(
+    tmp_path,
+):
+    database_path = tmp_path / "legacy-dispatch-state.sqlite3"
+    with sqlite3.connect(database_path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE provider_rate_cards (
+                rate_card_id TEXT PRIMARY KEY,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                input_micro_usd_per_million INTEGER NOT NULL,
+                cached_input_micro_usd_per_million INTEGER NOT NULL,
+                output_micro_usd_per_million INTEGER NOT NULL,
+                currency TEXT NOT NULL,
+                valid_from TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                created_by TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                revoked_at TEXT,
+                UNIQUE(provider, model, version)
+            );
+            INSERT INTO provider_rate_cards VALUES (
+                'legacy-dispatch-card-001', 'openai', 'legacy-model', 1,
+                1000000, 100000, 2000000, 'USD',
+                '2026-11-28T00:00:00+00:00',
+                '2026-12-28T00:00:00+00:00',
+                'legacy-owner', '2026-11-28T00:00:00+00:00', NULL
+            );
+            CREATE TABLE provider_spend_reservations (
+                reservation_id TEXT PRIMARY KEY,
+                idempotency_key TEXT NOT NULL UNIQUE,
+                task_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                rate_card_id TEXT NOT NULL REFERENCES provider_rate_cards(rate_card_id),
+                input_token_ceiling INTEGER NOT NULL,
+                output_token_ceiling INTEGER NOT NULL,
+                reserved_cost_micro_usd INTEGER NOT NULL,
+                actual_cost_micro_usd INTEGER,
+                status TEXT NOT NULL,
+                usage_json TEXT,
+                reserved_at TEXT NOT NULL,
+                period_day TEXT NOT NULL,
+                period_month TEXT NOT NULL,
+                settled_at TEXT,
+                released_at TEXT,
+                release_evidence_ref TEXT
+            );
+            INSERT INTO provider_spend_reservations(
+                reservation_id, idempotency_key, task_id, provider, model, rate_card_id,
+                input_token_ceiling, output_token_ceiling, reserved_cost_micro_usd,
+                status, reserved_at, period_day, period_month
+            ) VALUES (
+                'legacy-dispatch-reservation-001', 'legacy-dispatch:1', 'task_alpha',
+                'openai', 'legacy-model', 'legacy-dispatch-card-001',
+                100, 100, 1000, 'reserved',
+                '2026-11-29T00:30:00+00:00', '2026-11-29', '2026-11'
+            );
+            """
+        )
+
+    ledger = ProviderSpendLedger(str(database_path))
+    admin = ProviderSpendAdmin(ledger)
+    saved = admin.get_reservation("legacy-dispatch-reservation-001")
+    assert saved["dispatch_claimed_at"] == "2026-11-29T00:30:00+00:00"
+    with ledger._connect() as connection:
+        event = connection.execute(
+            "SELECT event_type, details_json FROM provider_spend_events "
+            "WHERE reservation_id='legacy-dispatch-reservation-001' "
+            "AND event_type='reservation_dispatch_claim_backfilled'"
+        ).fetchone()
+    assert event is not None
+    assert "legacy_dispatch_state_unknown" in event["details_json"]
+
+    # Ordinary subsequent restarts must not classify newly-created reservations
+    # as legacy dispatches merely because their claim is still NULL.
+    restarted = ProviderSpendLedger(str(database_path))
+    assert ProviderSpendAdmin(restarted).get_reservation(
+        "legacy-dispatch-reservation-001"
+    )["dispatch_claimed_at"] == "2026-11-29T00:30:00+00:00"
+
+
 def test_legacy_rate_cards_are_migrated_and_revoked_until_owner_rereview(tmp_path):
     database_path = tmp_path / "legacy-provider-spend.sqlite3"
     with sqlite3.connect(database_path) as connection:
@@ -2239,7 +2374,8 @@ def test_revoked_deepseek_rate_card_cannot_dispatch_existing_reservation(tmp_pat
         executor.mark_dispatched(reservation, now=NOW)
     saved = admin.get_reservation(reservation.reservation_id)
     assert saved["status"] == "reserved"
-    assert saved["pricing_dispatched_at"] is None
+    assert saved["pricing_dispatched_at"] == NOW.isoformat(timespec="microseconds")
+    assert saved["dispatch_claimed_at"] is None
 
 
 def test_expired_deepseek_rate_card_cannot_dispatch_existing_reservation(tmp_path):
@@ -2260,7 +2396,8 @@ def test_expired_deepseek_rate_card_cannot_dispatch_existing_reservation(tmp_pat
 
     saved = admin.get_reservation(reservation.reservation_id)
     assert saved["status"] == "reserved"
-    assert saved["pricing_dispatched_at"] is None
+    assert saved["pricing_dispatched_at"] == NOW.isoformat(timespec="microseconds")
+    assert saved["dispatch_claimed_at"] is None
 
 
 def test_deepseek_settlement_without_dispatch_snapshot_fails_closed(tmp_path):
@@ -2276,7 +2413,8 @@ def test_deepseek_settlement_without_dispatch_snapshot_fails_closed(tmp_path):
         )
     saved = admin.get_reservation(reservation.reservation_id)
     assert saved["status"] == "reserved"
-    assert saved["pricing_dispatched_at"] is None
+    assert saved["pricing_dispatched_at"] == NOW.isoformat(timespec="microseconds")
+    assert saved["dispatch_claimed_at"] is None
 
 
 def test_deepseek_incomplete_legacy_rate_card_cannot_authorize_new_reservation(tmp_path):
