@@ -122,7 +122,15 @@ def test_json_object_case_validates_object_keys_and_exact_values():
     assert result.accepted is True
 
 
-def test_invalid_json_fails_parse_and_marks_dependent_assertions_unverifiable():
+@pytest.mark.parametrize(
+    "invalid_output",
+    [
+        "{not-json",
+        '{"answer":"yes","answer":"no"}',
+        '{"answer":NaN}',
+    ],
+)
+def test_invalid_json_fails_parse_and_marks_dependent_assertions_unverifiable(invalid_output):
     benchmark_case = case(
         response_format="json_object",
         required_json_keys=("answer",),
