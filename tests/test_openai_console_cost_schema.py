@@ -238,6 +238,7 @@ def test_empty_cost_export_has_no_lines_and_no_zero_cost_inference():
     assert report.empty_export is True
     assert report.line_items == ()
     assert report.as_dict()["automatic_totals_computed"] is False
+    assert report.as_dict()["zero_cost_inferred"] is False
     assert report.as_dict()["invoice_reconciled"] is False
 
 
