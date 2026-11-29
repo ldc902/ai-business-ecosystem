@@ -272,3 +272,14 @@ Current PR #108 head: `aa0dff45990074e78b2a9b60f38ac8c7c6eb7621`.
 
 **Not claimed:** full repository pytest, customer ZIP packaging/offline installation, Windows installer, Windows Task Scheduler, or hosted CI. PR #108 remains draft/unmerged pending full package and platform validation.
 
+
+
+## 19. Product work log — focused Linux customer-kit install and smoke run (30 November 2026)
+
+PR #108's executable customer-kit components were fetched from the current product branch and key files were verified against their Git blob hashes: the CSV Schema Guard module, customer-kit packager, archive writer, wheel verifier, smoke test, POSIX installer, POSIX scheduled runner, CSV samples, baseline manifest, and golden drift report.
+
+**Focused local Linux checks passed:** a pure-Python wheel was manually assembled from the exact current product module and standard wheel metadata (the environment does not have the Python build package needed to run the workflow's official `python -m build` step). The current customer-kit packager assembled a ZIP; ZIP integrity and wheel SHA-256 verification passed; the wheel installed offline into a fresh virtual environment; the packaged smoke test returned no-drift 0, drift 1, invalid input 2, and existing output 2 without overwrite. The POSIX runner returned 0/1/2/2 for clean, drift, invalid input and bad arguments, produced two unique report paths, and the wheel verifier rejected a tampered wheel with exit 2. Repeated ZIP assembly from identical inputs was byte-identical. POSIX shell syntax and Python support-script compilation checks also passed.
+
+**Limitations:** this is focused local Linux evidence, not the official setuptools wheel build, full repository pytest suite, Windows PowerShell install/smoke test, Windows Task Scheduler test, or a release certification. The local wheel was assembled manually, and no Windows host was used. Current PR #108 head: `aa0dff45990074e78b2a9b60f38ac8c7c6eb7621`. Hosted CI run [46299914379](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46299914379) has zero steps in both Python jobs; distribution run [46299914432](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46299914432) has zero build steps and the Windows validation job was skipped. Keep #108 draft and unmerged until the official build and supported-host gates pass.
+
+No billing, payment method, spend limit, public listing, buyer communication, purchase, or deployment action was taken.
