@@ -1754,7 +1754,9 @@ async def record_owner_provider_aggregate_observation(
             "This is an aggregate monitoring observation only. It cannot settle or release "
             "any provider reservation and is not a provider-authenticated signature. Optional "
             "source query/filter SHA-256 values are non-secret caller-supplied fingerprints, "
-            "not proof that a provider returned the data or signed the query."
+            "not proof that a provider returned the data or signed the query. This route always "
+            "classifies incoming data as owner_submitted_unverified; callers cannot choose the "
+            "provenance classification."
         ),
     }
 
@@ -1888,8 +1890,10 @@ def retrieve_owner_openai_aggregate_observations(
             "OpenAI aggregate data was retrieved through read-only GET requests and stored only "
             "in the aggregate observation journal. The stored query fingerprint binds the "
             "non-secret request definition, while the filter fingerprint identifies its "
-            "selection semantics across time windows; neither is a provider signature. These "
-            "observations cannot settle or release any reservation."
+            "selection semantics across time windows; neither is a provider signature. The "
+            "application_connector_captured_unverified label records the ingestion path only; "
+            "it does not authenticate the provider organization or make this request-level "
+            "billing evidence. These observations cannot settle or release any reservation."
         ),
     }
 
