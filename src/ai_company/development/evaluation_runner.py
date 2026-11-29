@@ -167,6 +167,16 @@ class GuardedEvaluationRunner:
                 guarded = self._providers[provider_name]
                 model = guarded.configured_model
                 for trial in range(1, trials + 1):
+                    request = GenerationRequest(
+                        system_prompt=system_prompt,
+                        user_prompt=case.input_text,
+                        max_output_tokens=self._max_output_tokens,
+                        model=model,
+                    )
+                    payload_sha256, payload_bytes = payload_fingerprint(
+                        request.system_prompt,
+                        request.user_prompt,
+                    )
                     identity = {
                         "run_id": run_id,
                         "suite_sha256": suite_sha256,
@@ -174,6 +184,8 @@ class GuardedEvaluationRunner:
                         "case_sha256": _case_fingerprint(case),
                         "provider": provider_name,
                         "model": model,
+                        "adapter_version": self._adapter_versions[provider_name],
+                        "payload_sha256": payload_sha256,
                         "trial": trial,
                     }
                     digest = hashlib.sha256(
@@ -185,16 +197,6 @@ class GuardedEvaluationRunner:
                     ).hexdigest()
                     task_id = "eval-" + digest[:48]
                     idempotency_key = "eval-" + digest
-                    request = GenerationRequest(
-                        system_prompt=system_prompt,
-                        user_prompt=case.input_text,
-                        max_output_tokens=self._max_output_tokens,
-                        model=model,
-                    )
-                    payload_sha256, payload_bytes = payload_fingerprint(
-                        request.system_prompt,
-                        request.user_prompt,
-                    )
                     previews.append(
                         EvaluationDispatchPreview(
                             run_id=run_id,
