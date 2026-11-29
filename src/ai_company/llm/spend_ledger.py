@@ -310,76 +310,83 @@ class ProviderSpendLedger:
 
     @staticmethod
     def _ensure_deepseek_pricing_schema(connection: sqlite3.Connection) -> None:
-        """Add time-tier rate fields and immutable dispatch-price snapshots."""
-        rate_columns = {
-            row["name"]
-            for row in connection.execute("PRAGMA table_info(provider_rate_cards)").fetchall()
-        }
-        for column in (
-            "off_peak_input_micro_usd_per_million",
-            "off_peak_cached_input_micro_usd_per_million",
-            "off_peak_output_micro_usd_per_million",
-        ):
-            if column not in rate_columns:
-                connection.execute(f"ALTER TABLE provider_rate_cards ADD COLUMN {column} INTEGER")
-
-        reservation_definitions = {
-            "pricing_period": "TEXT NOT NULL DEFAULT 'static'",
-            "pricing_dispatched_at": "TEXT",
-            "pricing_input_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
-            "pricing_cached_input_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
-            "pricing_cache_write_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
-            "pricing_cache_write_30m_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
-            "pricing_cache_write_12h_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
-            "pricing_output_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
-        }
-        reservation_columns = {
-            row["name"]
-            for row in connection.execute(
-                "PRAGMA table_info(provider_spend_reservations)"
-            ).fetchall()
-        }
-        for column, definition in reservation_definitions.items():
-            if column not in reservation_columns:
-                connection.execute(
-                    f"ALTER TABLE provider_spend_reservations ADD COLUMN {column} {definition}"
-                )
-
-        # Existing reservations represent calls already dispatched under their original
-        # static rate card. Backfill their exact old prices and mark them as legacy/static.
-        # New DeepSeek reservations have a null dispatch timestamp until mark_dispatched().
-        connection.execute(
-            """
-            UPDATE provider_spend_reservations
-            SET pricing_period='static',
-                pricing_dispatched_at=COALESCE(pricing_dispatched_at, reserved_at),
-                pricing_input_micro_usd_per_million=(
-                    SELECT input_micro_usd_per_million FROM provider_rate_cards
-                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
-                ),
-                pricing_cached_input_micro_usd_per_million=(
-                    SELECT cached_input_micro_usd_per_million FROM provider_rate_cards
-                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
-                ),
-                pricing_cache_write_micro_usd_per_million=(
-                    SELECT cache_write_micro_usd_per_million FROM provider_rate_cards
-                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
-                ),
-                pricing_cache_write_30m_micro_usd_per_million=(
-                    SELECT cache_write_30m_micro_usd_per_million FROM provider_rate_cards
-                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
-                ),
-                pricing_cache_write_12h_micro_usd_per_million=(
-                    SELECT cache_write_12h_micro_usd_per_million FROM provider_rate_cards
-                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
-                ),
-                pricing_output_micro_usd_per_million=(
-                    SELECT output_micro_usd_per_million FROM provider_rate_cards
-                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
-                )
-            WHERE pricing_input_micro_usd_per_million=0
-            """
-        )
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            """Add time-tier rate fields and immutable dispatch-price snapshots."""
+            rate_columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(provider_rate_cards)").fetchall()
+            }
+            for column in (
+                "off_peak_input_micro_usd_per_million",
+                "off_peak_cached_input_micro_usd_per_million",
+                "off_peak_output_micro_usd_per_million",
+            ):
+                if column not in rate_columns:
+                    connection.execute(f"ALTER TABLE provider_rate_cards ADD COLUMN {column} INTEGER")
+    
+            reservation_definitions = {
+                "pricing_period": "TEXT NOT NULL DEFAULT 'static'",
+                "pricing_dispatched_at": "TEXT",
+                "pricing_input_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+                "pricing_cached_input_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+                "pricing_cache_write_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+                "pricing_cache_write_30m_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+                "pricing_cache_write_12h_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+                "pricing_output_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+            }
+            reservation_columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(provider_spend_reservations)"
+                ).fetchall()
+            }
+            for column, definition in reservation_definitions.items():
+                if column not in reservation_columns:
+                    connection.execute(
+                        f"ALTER TABLE provider_spend_reservations ADD COLUMN {column} {definition}"
+                    )
+    
+            # Existing reservations represent calls already dispatched under their original
+            # static rate card. Backfill their exact old prices and mark them as legacy/static.
+            # New DeepSeek reservations have a null dispatch timestamp until mark_dispatched().
+            connection.execute(
+                """
+                UPDATE provider_spend_reservations
+                SET pricing_period='static',
+                    pricing_dispatched_at=COALESCE(pricing_dispatched_at, reserved_at),
+                    pricing_input_micro_usd_per_million=(
+                        SELECT input_micro_usd_per_million FROM provider_rate_cards
+                        WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                    ),
+                    pricing_cached_input_micro_usd_per_million=(
+                        SELECT cached_input_micro_usd_per_million FROM provider_rate_cards
+                        WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                    ),
+                    pricing_cache_write_micro_usd_per_million=(
+                        SELECT cache_write_micro_usd_per_million FROM provider_rate_cards
+                        WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                    ),
+                    pricing_cache_write_30m_micro_usd_per_million=(
+                        SELECT cache_write_30m_micro_usd_per_million FROM provider_rate_cards
+                        WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                    ),
+                    pricing_cache_write_12h_micro_usd_per_million=(
+                        SELECT cache_write_12h_micro_usd_per_million FROM provider_rate_cards
+                        WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                    ),
+                    pricing_output_micro_usd_per_million=(
+                        SELECT output_micro_usd_per_million FROM provider_rate_cards
+                        WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                    )
+                WHERE pricing_input_micro_usd_per_million=0
+                """
+            )
+            connection.commit()
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
 
     @staticmethod
     def _rebuild_zero_cache_write_rate_schema(connection: sqlite3.Connection) -> None:
