@@ -694,3 +694,8 @@ Different acquisition-source enums on an overlapping same-cell pair return `DIFF
 The helper has no delete, update, merge, sum, currency-conversion or settlement path. It does not establish source authenticity. A later collection-level reporting layer still needs an explicitly authorized source policy and rules for partitioning windows, duplicate groups, conflicts, authenticity and metric-specific roll-ups. The focused shared observation test inventory is now 50 functions; tests are authored but unexecuted because Actions has not allocated a runner.
 
 No live provider access, credentials, exports, spending, suppression, currency conversion or settlement was used.
+
+
+## Stage 17D14 — Collection-level observation analysis
+
+The provider-observation layer now has a bounded collection scan for one exact semantic reporting cell and an explicit target interval. It evaluates every distinct pair, exposes connected duplicate-candidate groups for owner review, preserves same-window conflicts and partial overlaps, and reports source-precedence review pairs without ranking sources. Temporal coverage is computed as the union of fully retrieved observation windows; incomplete retrievals do not close gaps. This is interval coverage only, not a metric roll-up. The collection is limited to 100 unique observations and requires complete non-null grouped identity. Automatic deduplication, source selection, metric summation, currency conversion, settlement and deletion remain prohibited. Eight synthetic regression functions were added; the focused test inventory is 58 definitions, not executed results.
