@@ -158,8 +158,9 @@ A process can still terminate after the HTTP response is received but before the
 
 Each successful provider response's normalized `TokenUsage` is persisted to `provider_spend_usage_receipts` in a dedicated SQLite transaction before the reservation is settled. The receipt stores no prompt or response text. It binds:
 - reservation ID, provider, model, and idempotency key;
-- canonical normalized token usage; and
-- the exact rate-card ID plus the reservation's immutable pricing fields, including the DeepSeek dispatch-time tier and timestamp.
+- canonical normalized token usage;
+- the exact rate-card ID, immutable pricing fields, and DeepSeek dispatch-time tier/timestamp; and
+- the original reserved maximum plus input/output token ceilings, which determine overage accounting.
 
 The receipt SHA-256 covers those identity, usage, and pricing values. An identical receipt is idempotent; a different receipt for the same reservation is rejected. The settlement transaction re-reads and validates that receipt against the reservation before applying cost, usage JSON, final state, and settlement event atomically. A usage overage is still committed as an auditable `overage` state; owner reconciliation returns that committed result rather than reporting the recovery itself as failed. Every owner reconciliation requires a durable 8–256 character incident/reference identifier; the configured owner identity and reference are included in the audit trail.
 
@@ -182,5 +183,5 @@ pytest -q tests/test_provider_spend_guard.py -k cancellation
 pytest -q tests/test_provider_spend_admin_api.py -k durable_usage_receipt
 ```
 
-The regressions cover durable receipt persistence before settlement, restart/reconciliation, identical and conflicting receipts, forged reservation identity, altered pricing snapshot, absent receipt, settlement commit with lost acknowledgement, owner-only recovery capability, and the existing cancellation/no-replay boundary. The DeepSeek regression also checks that the receipt carries the exact frozen off-peak snapshot.
+The regressions cover durable receipt persistence before settlement, restart/reconciliation, identical and conflicting receipts, forged reservation identity, altered pricing or reservation-ceiling snapshot, absent receipt, settlement commit with lost acknowledgement, committed-overage recovery semantics, owner-only recovery capability, and the existing cancellation/no-replay boundary. The DeepSeek regression also checks that the receipt carries the exact frozen off-peak snapshot.
 
