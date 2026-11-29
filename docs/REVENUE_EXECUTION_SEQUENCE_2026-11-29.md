@@ -41,7 +41,9 @@ These sources describe marketplace category activity, not buyer demand for this 
 
 Community reports also warn about acquisition friction: one September 2026 video freelancer self-reported 464 proposals, 67 interviews, six hires, and roughly US$1,183 in Connects over the year. This is a single anecdote, not a market-wide conversion benchmark, but it is enough to reject an unbounded paid-bidding strategy for a new seller. A separate editor discussion described low-budget competition and expectations for more complex motion graphics. Therefore, do not buy Connects, ads, or subscriptions to chase the one-week target. Prefer fixed-scope catalog discovery and only a few highly qualified opportunities if the account provides no-cost proposal capacity.
 
-Comparable service listings also show the competitive bar: public Upwork offerings include CSV cleanup with a cleaned deliverable and change report at a US$50 starter tier, and a text-PDF-to-CSV/JSON extraction service at US$350 for a much larger 100-page scope. These are substitutes/adjacent offers, not direct price comparables for recurring schema-drift setup. The differentiator to test is the recurring local schedule, source-preserving behavior, and drift-specific exit codes—not a claim that the tool replaces full data engineering or data-quality platforms.
+Comparable service listings also show the competitive bar: public Upwork offerings include CSV cleanup with a cleaned deliverable and change report at a US$50 starter tier, and a text-PDF-to-CSV/JSON extraction service at US$350 for a much larger 100-page scope. These are substitutes/adjacent offers, not direct price comparables for recurring schema-drift setup. A live snapshot of Upwork Project Catalog on 29 November 2026 found a $35 starter for up to 1,000 rows/15 columns, $39 for a single-file cleanup, $45 for a repeatable validation/cleanup script, $60 for a traceable CSV change report, and $60 for clean/validated CSV with audit trail. Broader workflow services were listed much higher ($95 starter to $425 advanced), but include broader automation and workflow scope. These are seller asking prices, not verified completed-sale prices or evidence of order volume.
+
+The $39 setup hypothesis should therefore stay at the low end for a very narrow first job: one CSV schema, one known-good baseline, one machine, one scheduled monitor and one synthetic acceptance test. Do not compete on generic cleaning. The differentiator to test is recurring local structural-change monitoring, source-preserving behavior, a private non-overwriting drift report, and precise exit codes—not a claim that the tool replaces full data engineering or data-quality platforms.
 
 ### Our actual capability boundary
 
@@ -74,6 +76,21 @@ Therefore, **do not publish an AI-generated-video offer or promise generative sc
 
 A one-week paid contract is a stretch target. Account verification, marketplace discovery, buyer response, contract funding, acceptance, and withdrawal clearing are external dependencies. No sale or payout is claimed.
 
+## 3A. Marketplace economics and proposal spend controls
+
+Current Upwork Help Center information (checked 29 November 2026):
+- Connects cost US$0.15 each; the job post shows the base requirement, which can change while the job is open. Boosting is optional and never part of our default acquisition plan.
+- A proposal does not guarantee views, interviews, an offer or a hire. Invitations can be answered without using Connects, but some new seller accounts must still make a qualifying Connects purchase or join Freelancer Plus before any marketplace proposal can be submitted.
+- Freelancer service fees range from 0% to 15% per contract; the actual rate is displayed before proposal submission/offer and fixed when the contract begins.
+- Upwork fixed-price money is not revenue until the funded milestone is released, the platform clearance period ends, and a withdrawal actually reaches the bank.
+
+Therefore the first-week acquisition budget is **US$0 by default**. Do not buy Connects, boost proposals, subscribe to Freelancer Plus, or run ads without the owner's explicit spend authorization. Prioritize marketplace catalog/listing discovery and legitimately no-Connect invitation/direct-offer opportunities where the seller account is eligible. If the account cannot submit proposals without a qualifying purchase, report that as a seller-onboarding blocker and do not spend automatically.
+
+Official references:
+- Connects price and new-account qualification rules: https://support.upwork.com/hc/en-us/articles/211062898-About-Connects-costs-uses-balances-and-expiration
+- Freelancer fee (0%–15%): https://support.upwork.com/hc/en-us/articles/211062538-Learn-about-the-Freelancer-Service-Fee
+- Proposal submission and any identity verification prompt: https://support.upwork.com/hc/en-us/articles/211062998-How-to-submit-a-proposal-on-Upwork
+
 ## 4. International payout without an international card
 
 The planned first route is Upwork Direct to Local Bank (VND), not an international credit card. Upwork's help pages list Vietnam as supported, a US$0.99 withdrawal fee, and usually up to four business days after the method is active; a new method takes three days to activate and the bank-account beneficiary must match the verified seller name. Reconfirm all details inside the actual eligible account and with the receiving bank before relying on it.
@@ -98,3 +115,31 @@ After the first commercial experiment has real evidence:
 The owner must complete seller identity/KYC, account terms, tax and payout setup, public listing publication, proposal approval/submission, contract acceptance, and any financial authorization. Never store passwords, OTPs, identity documents, card data, or full bank details in source code, issue trackers, or chat.
 
 The system may research, write drafts, compare evidence, prepare product assets, test local code, and recommend the next action. It must not impersonate the owner, bypass platform rules, make purchases, authorize spending, sign contracts, or move money.
+
+
+## 7. Generative-video integration reality check (29 November 2026)
+
+A connected Higgsfield creator workspace is visible through this ChatGPT session, but it currently reports the Free plan, **0 paid credits**, one Genjutsu motion-transfer free generation (which requires one source/driving video plus at least one subject image), and no Marketing Studio product assets. That free allowance is not a general text-to-video or product-ad credit. No generation job has been submitted.
+
+The connected Higgsfield web generation interface quoted a 12-second silent 720p 9:16 Seedance 2.5 text-to-video request at **84 creator credits**. This quote is not an API USD price, and the creator-plan credits and API balance are separate billing products.
+
+Higgsfield's official API is a developer product with separate pay-as-you-go USD balance; its current docs state a minimum $5 top-up and a price-estimate endpoint. The public API catalog lists Seedance 2.5 from US$0.118 per output second, depending on mode, resolution, audio and reference inputs. At the starting rate, a 12-second output is approximately US$1.42 before any additional processing or output revisions; this is a rough lower bound, not the exact cost of the quoted creator-workspace job. A 12-second MAGI-2 clip is documented at US$0.08/second (US$0.96) in the current API documentation, while its output resolution is 1080p only and audio is generated with it. Exact quote-before-submit must be used for every job.
+
+### Integration route
+
+- Treat the current Higgsfield ChatGPT connector as an operator-facing production tool, not yet as an API credential that the user's own repository can call.
+- To embed true generation into the ecosystem, use the official Higgsfield API and store the API key only in the deployment's secret manager. Never put it in code, GitHub issues, PRs, buyer data, or this conversation.
+- Build a provider-neutral media adapter behind the same reservation/grant/reconciliation gate as Stage 14 and issue #103. A model's quoted cost is preflight only; every generation needs an atomic budget reservation before submission, a status poll, settlement from actual API usage, and a durable media asset record.
+- Add an approved-client brief and a rights register before any reference media is uploaded. Do not send buyer source material to a provider without explicit per-client data-transfer permission.
+- Require human approval for product claims, identity/likeness, voice, music, final QC and publication. Do not claim guaranteed views/conversions.
+- Keep `Marketing Studio` one-click workflow and `Seedance 2.5` raw generation as separate adapters/recipes. Marketing Studio needs registered compatible product and optional avatar/hook/settings assets; the current workspace has no registered products.
+- A commercial-use claim is not a blanket license to use third-party trademarks, likenesses, music or source media. Higgsfield's terms state output ownership/commercial use is allowed, but customer/source asset rights must still be confirmed.
+
+Official references:
+- Higgsfield API and separate US-dollar billing (minimum top-up US$5): https://higgsfield.ai/creator-hub/help-center/integrations/what-is-the-higgsfield-api
+- Official API pricing catalog: https://open.higgsfield.ai/pricing?tab=videos
+- Seedance 2.5 API reference: https://open.higgsfield.ai/models/bytedance/seedance-2.5/text-to-video/api-reference
+- MAGI-2 API reference: https://open.higgsfield.ai/models/sand/magi-2/text-to-video/api-reference
+- Higgsfield commercial-use/ownership guidance: https://higgsfield.ai/creator-hub/help-center/account/who-owns-my-generations-and-can-i-use-them-commercially
+
+**Decision:** keep CSV Schema Guard as the first-sale pilot. Treat a true generative-video add-on as a near-term second product once the provider-neutral cost gate, a buyer-authorized product asset set, and an authorized API balance are present. Do not start an account trial, add credits or submit a video job automatically.
