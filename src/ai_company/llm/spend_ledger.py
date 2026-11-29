@@ -256,6 +256,38 @@ def _usage_receipt_digest(
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
+
+def _provider_evidence_digest(
+    evidence_id: str,
+    reservation_id: str,
+    provider: str,
+    model: str,
+    evidence_source: str,
+    disposition: str,
+    evidence_reference: str,
+    provider_request_id: str | None,
+    usage_json: str | None,
+    checked_at: str,
+    recorded_by: str,
+    recorded_at: str,
+) -> str:
+    payload = {
+        "evidence_id": evidence_id,
+        "reservation_id": reservation_id,
+        "provider": provider,
+        "model": model,
+        "evidence_source": evidence_source,
+        "disposition": disposition,
+        "evidence_reference": evidence_reference,
+        "provider_request_id": provider_request_id,
+        "usage_json": usage_json,
+        "checked_at": checked_at,
+        "recorded_by": recorded_by,
+        "recorded_at": recorded_at,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
 class ProviderSpendLedger:
     """SQLite ledger for immutable provider rate cards and atomic USD reservations.
 
