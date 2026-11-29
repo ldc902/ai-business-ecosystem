@@ -94,7 +94,10 @@ Initially these are internal tools and draft workflows. Public listings, custome
 
 **Acceptance:** the source prompt is present verbatim; documentation links resolve; every capability statement is backed by repository or runtime evidence.
 
-### Phase 1 — First-week revenue experiment (lowest integration risk)
+### Phase 1 — First-week revenue experiment (priority updated 2026-11-29)
+
+**Current decision and supersession notice:** the earlier CSV Quality Starter / US$15 validation-only pilot described immediately below is retained as a portfolio fallback, not the active first-sale priority. The current primary offer is the already released **CSV Schema Guard local setup service**, as documented in [the 29 November revenue execution sequence](REVENUE_EXECUTION_SEQUENCE_2026-11-29.md) on PR #101. Its narrow scope is one recurring CSV export, one buyer-approved known-good baseline, one local daily or weekly scheduled check, private non-overwriting JSON drift reports, one synthetic drift acceptance test, and a handoff guide. US$39 is an unvalidated hypothesis, not a committed price or expected income. The current customer-ready kit (PR #108), offer wording (PR #107), and Windows scheduled-task fix (PR #105) remain open/unmerged; do not claim those PR deliverables are released. The POSIX local runner is the available documented path. Keep the first-week acquisition budget at US$0 unless an exact spend is separately authorized. Seller account/KYC, tax/terms, payout setup, publication, buyer contact, proposal submission, and contract acceptance remain owner-only.
+
 
 **Primary experiment: a validation-only CSV Quality Starter service**, using the already merged local CLI in `main` rather than starting with an unmerged creative renderer or a new generative-media integration. The initial offer is the Pre-import CSV Validation Report described in `docs/STAGE_10G_CSV_VALIDATION_PILOT_PLAYBOOK.md`.
 
@@ -195,8 +198,8 @@ As of the repository inspection on 2026-11-29:
 
 ## 11. Immediate next actions
 
-1. Run the first-week validation-only CSV pilot experiment using the merged `csv-quality-starter` product and the exact Stage 10G limits; do not add features before buyer evidence.
-2. Prepare and verify a clearly synthetic sample plus the local intake -> validation -> JSON/HTML report -> QC -> handoff workflow.
+1. Run the first-week CSV Schema Guard setup experiment using the released CLI in `main`: one export, one known-good baseline, one local scheduled monitor, a non-overwriting JSON drift report and a synthetic acceptance test; keep scope and price as an unvalidated pilot hypothesis.
+2. Verify the current POSIX local setup path and prepare a synthetic customer handoff pack. Treat PR #108's customer kit, PR #107's revised listing and PR #105's Windows Task Scheduler fix as unreleased until each is merged after its own validation.
 3. Keep marketplace publication, seller identity/KYC, terms, buyer contact, proposals, contracts, payout setup, and any spend on the owner-only checklist; no account or message is created automatically.
 4. Recheck GitHub Actions budget/runner availability after the billing-period boundary; then execute PR #98's tests on a real runner. Keep the PR unmerged until all required checks and manual visual review pass.
 5. Keep Bank & Ledger feature work frozen until the Stage 10J buyer-evidence gate is satisfied; keep Vietnam order-to-cash as research-only.
