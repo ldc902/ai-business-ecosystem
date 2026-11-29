@@ -2298,6 +2298,422 @@ class ProviderSpendLedger:
                 results.append(item)
         return results
 
+    def _admin_provider_evidence_view(
+        self,
+        evidence_row: sqlite3.Row,
+        reservation_row: sqlite3.Row | None,
+    ) -> dict[str, Any]:
+        """Decode and integrity-check owner-recorded provider evidence without trusting it."""
+        result = dict(evidence_row)
+        usage_json = result.pop("usage_json")
+        result["usage"] = None
+        result["integrity_status"] = "invalid"
+        result["authenticity"] = "owner_attested_not_provider_signed"
+
+        if reservation_row is None:
+            result["integrity_error"] = "reservation_missing"
+            return result
+        if (
+            result["reservation_id"] != reservation_row["reservation_id"]
+            or result["provider"] != reservation_row["provider"]
+            or result["model"] != reservation_row["model"]
+        ):
+            result["integrity_error"] = "reservation_identity_mismatch"
+            return result
+        if (
+            _normalize_provider_request_id(result["provider_request_id"])
+            != result["provider_request_id"]
+        ):
+            result["integrity_error"] = "invalid_provider_request_id"
+            return result
+
+        usage_data = None
+        if result["disposition"] == "usage_confirmed":
+            try:
+                usage_data = json.loads(usage_json)
+                if (
+                    not isinstance(usage_data, dict)
+                    or set(usage_data) != set(TokenUsage.__dataclass_fields__)
+                ):
+                    raise ValueError("Unexpected provider usage fields.")
+                usage = TokenUsage(**usage_data)
+                if _usage_payload(usage) != usage_json:
+                    raise ValueError("Non-canonical provider usage JSON.")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                result["integrity_error"] = "malformed_provider_usage"
+                return result
+        elif usage_json is not None:
+            result["integrity_error"] = "unexpected_provider_usage"
+            return result
+
+        expected_digest = _provider_evidence_digest(
+            result["evidence_id"],
+            result["reservation_id"],
+            result["provider"],
+            result["model"],
+            result["evidence_source"],
+            result["disposition"],
+            result["evidence_reference"],
+            result["provider_request_id"],
+            usage_json,
+            result["checked_at"],
+            result["recorded_by"],
+            result["recorded_at"],
+        )
+        if result["evidence_sha256"] != expected_digest:
+            result["integrity_error"] = "evidence_digest_mismatch"
+            return result
+
+        result["usage"] = usage_data
+        result["integrity_status"] = "valid"
+        result["integrity_error"] = None
+        return result
+
+    def _admin_record_provider_usage_evidence(
+        self,
+        reservation_id: str,
+        *,
+        evidence_source: str,
+        disposition: str,
+        evidence_reference: str,
+        provider_request_id: str | None,
+        usage: TokenUsage | None,
+        checked_at: datetime,
+        recorded_by: str,
+        now: datetime | None = None,
+    ) -> dict[str, Any]:
+        """Append an owner-attested provider-console/usage evidence record."""
+        allowed_sources = {
+            "provider_console",
+            "provider_usage_export",
+            "provider_support_case",
+            "provider_invoice",
+        }
+        allowed_dispositions = {
+            "usage_confirmed",
+            "not_billed_confirmed",
+            "inconclusive",
+        }
+        if evidence_source not in allowed_sources:
+            raise ValueError("Unsupported provider evidence source.")
+        if disposition not in allowed_dispositions:
+            raise ValueError("Unsupported provider evidence disposition.")
+        if (
+            not isinstance(evidence_reference, str)
+            or not _SHA_REFERENCE.fullmatch(evidence_reference)
+        ):
+            raise ValueError("evidence_reference must be a durable 8-256 character reference.")
+        if provider_request_id is not None:
+            normalized_request_id = _normalize_provider_request_id(provider_request_id)
+            if normalized_request_id != provider_request_id:
+                raise ValueError("provider_request_id is malformed or exceeds 256 characters.")
+        if disposition == "usage_confirmed":
+            if not isinstance(usage, TokenUsage):
+                raise ValueError("usage_confirmed evidence requires validated provider usage counters.")
+        elif usage is not None:
+            raise ValueError("Only usage_confirmed evidence may contain usage counters.")
+        if not isinstance(checked_at, datetime):
+            raise ValueError("checked_at must be a timezone-aware datetime.")
+        checked_timestamp = _iso(_now(checked_at))
+        actor = _safe_actor(recorded_by)
+        timestamp = _iso(_now(now))
+        evidence_id = uuid.uuid4().hex
+        usage_json = _usage_payload(usage) if usage is not None else None
+
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            reservation = connection.execute(
+                "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            if reservation is None:
+                raise SpendReservationNotFound("Spend reservation was not found.")
+            if reservation["status"] != "reserved":
+                raise SpendReservationStateError(
+                    "External evidence can only be attached to an unresolved reservation."
+                )
+            if disposition == "usage_confirmed" and reservation["dispatch_claimed_at"] is None:
+                raise SpendReservationStateError(
+                    "Provider usage evidence requires a committed dispatch claim."
+                )
+            receipt = connection.execute(
+                "SELECT 1 FROM provider_spend_usage_receipts WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            if receipt is not None and disposition == "not_billed_confirmed":
+                raise SpendReservationConflict(
+                    "A reservation with a durable usage receipt cannot be marked not billed."
+                )
+
+            digest = _provider_evidence_digest(
+                evidence_id,
+                reservation_id,
+                reservation["provider"],
+                reservation["model"],
+                evidence_source,
+                disposition,
+                evidence_reference,
+                provider_request_id,
+                usage_json,
+                checked_timestamp,
+                actor,
+                timestamp,
+            )
+            connection.execute(
+                """INSERT INTO provider_spend_external_evidence(
+                    evidence_id,reservation_id,provider,model,evidence_source,disposition,
+                    evidence_reference,provider_request_id,usage_json,checked_at,recorded_by,
+                    recorded_at,evidence_sha256
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    evidence_id,
+                    reservation_id,
+                    reservation["provider"],
+                    reservation["model"],
+                    evidence_source,
+                    disposition,
+                    evidence_reference,
+                    provider_request_id,
+                    usage_json,
+                    checked_timestamp,
+                    actor,
+                    timestamp,
+                    digest,
+                ),
+            )
+            self._event(
+                connection,
+                reservation_id,
+                "provider_usage_evidence_recorded",
+                actor,
+                {
+                    "evidence_id": evidence_id,
+                    "evidence_source": evidence_source,
+                    "disposition": disposition,
+                    "evidence_reference": evidence_reference,
+                    "provider_request_id": provider_request_id,
+                    "evidence_sha256": digest,
+                    "authenticity": "owner_attested_not_provider_signed",
+                },
+                timestamp,
+            )
+            connection.commit()
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+        result = self._admin_get_provider_usage_evidence(evidence_id)
+        if result is None:
+            raise SpendReservationNotFound("Provider evidence was not found after recording.")
+        return result
+
+    def _admin_get_provider_usage_evidence(self, evidence_id: str) -> dict[str, Any] | None:
+        with closing(self._connect()) as connection:
+            evidence = connection.execute(
+                "SELECT * FROM provider_spend_external_evidence WHERE evidence_id=?",
+                (evidence_id,),
+            ).fetchone()
+            if evidence is None:
+                return None
+            reservation = connection.execute(
+                "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
+                (evidence["reservation_id"],),
+            ).fetchone()
+        return self._admin_provider_evidence_view(evidence, reservation)
+
+    def _admin_list_provider_usage_evidence(
+        self,
+        reservation_id: str,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100.")
+        with closing(self._connect()) as connection:
+            reservation = connection.execute(
+                "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            if reservation is None:
+                raise SpendReservationNotFound("Spend reservation was not found.")
+            rows = connection.execute(
+                """SELECT * FROM provider_spend_external_evidence
+                WHERE reservation_id=? ORDER BY recorded_at DESC LIMIT ?""",
+                (reservation_id, limit),
+            ).fetchall()
+        return [
+            self._admin_provider_evidence_view(row, reservation)
+            for row in rows
+        ]
+
+    def _admin_reconciliation_cases(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Join unresolved holds, local receipts and owner-recorded provider evidence."""
+        unresolved = self._admin_unresolved(limit=limit)
+        cases = []
+        for reservation in unresolved:
+            reservation_id = reservation["reservation_id"]
+            receipt = self._admin_get_usage_receipt(reservation_id)
+            evidence = self._admin_list_provider_usage_evidence(reservation_id, limit=20)
+            valid_evidence = [
+                item for item in evidence
+                if item["integrity_status"] == "valid"
+            ]
+            latest_evidence = valid_evidence[0] if valid_evidence else None
+
+            if receipt is None:
+                receipt_state = "missing"
+                reconciliation_state = (
+                    "dispatch_claimed_without_receipt"
+                    if reservation["dispatch_claimed_at"] is not None
+                    else "not_dispatch_claimed"
+                )
+                external_match = (
+                    "provider_usage_confirmed_receipt_missing"
+                    if latest_evidence and latest_evidence["disposition"] == "usage_confirmed"
+                    else (
+                        "provider_not_billed_confirmed"
+                        if latest_evidence and latest_evidence["disposition"] == "not_billed_confirmed"
+                        else (
+                            "inconclusive"
+                            if latest_evidence and latest_evidence["disposition"] == "inconclusive"
+                            else "not_checked"
+                        )
+                    )
+                )
+            elif receipt["integrity_status"] != "valid":
+                receipt_state = "invalid"
+                reconciliation_state = "receipt_integrity_hold"
+                external_match = "cannot_compare_invalid_receipt"
+            else:
+                receipt_state = "valid"
+                reconciliation_state = "receipt_pending_settlement"
+                if latest_evidence is None:
+                    external_match = "not_checked"
+                elif latest_evidence["disposition"] == "inconclusive":
+                    external_match = "inconclusive"
+                elif latest_evidence["disposition"] == "not_billed_confirmed":
+                    external_match = "provider_evidence_conflicts_with_receipt"
+                else:
+                    same_usage = latest_evidence["usage"] == receipt["usage"]
+                    local_id = receipt["provider_request_id"]
+                    external_id = latest_evidence["provider_request_id"]
+                    same_id = not (local_id and external_id) or local_id == external_id
+                    external_match = (
+                        "matched" if same_usage and same_id else "mismatch"
+                    )
+
+            cases.append({
+                "reservation": reservation,
+                "receipt": receipt,
+                "receipt_state": receipt_state,
+                "external_evidence": evidence,
+                "latest_valid_external_evidence_id": (
+                    latest_evidence["evidence_id"] if latest_evidence else None
+                ),
+                "reconciliation_state": reconciliation_state,
+                "external_match_status": external_match,
+                "provider_request_id": (
+                    receipt["provider_request_id"] if receipt
+                    else (latest_evidence["provider_request_id"] if latest_evidence else None)
+                ),
+                "next_action": {
+                    "receipt_pending_settlement": "Compare provider evidence, then reconcile the existing receipt.",
+                    "receipt_integrity_hold": "Preserve the hold and investigate the invalid local receipt.",
+                    "dispatch_claimed_without_receipt": "Search provider-side records; attach usage-confirmed, not-billed-confirmed, or inconclusive evidence.",
+                    "not_dispatch_claimed": "Verify the pre-send state; do not infer provider billing from reservation existence alone.",
+                }[reconciliation_state],
+            })
+        return cases
+
+    def _admin_reconcile_provider_usage_evidence(
+        self,
+        reservation_id: str,
+        *,
+        evidence_id: str,
+        reconciled_by: str,
+    ) -> dict[str, Any]:
+        """Import owner-confirmed provider usage when a worker did not persist a local receipt."""
+        actor = _safe_actor(reconciled_by)
+        if not isinstance(evidence_id, str) or not re.fullmatch(r"[a-f0-9]{32}", evidence_id):
+            raise ValueError("evidence_id must be a 32-character lowercase UUID hex value.")
+        evidence = self._admin_get_provider_usage_evidence(evidence_id)
+        if evidence is None or evidence["reservation_id"] != reservation_id:
+            raise SpendReservationNotFound("Provider evidence was not found for this reservation.")
+        if evidence["integrity_status"] != "valid":
+            raise SpendReservationConflict("Provider evidence failed its integrity check.")
+        if evidence["disposition"] != "usage_confirmed" or evidence["usage"] is None:
+            raise SpendReservationStateError(
+                "Only usage_confirmed provider evidence can settle a reservation."
+            )
+
+        reservation = self._admin_get_reservation(reservation_id)
+        if reservation is None:
+            raise SpendReservationNotFound("Spend reservation was not found.")
+        if reservation["status"] != "reserved":
+            if reservation["status"] in {"committed", "overage"}:
+                return reservation
+            raise SpendReservationStateError("Only an unresolved reservation can be reconciled.")
+        if reservation["dispatch_claimed_at"] is None:
+            raise SpendReservationStateError(
+                "Provider usage evidence requires a committed provider dispatch claim."
+            )
+        usage = TokenUsage(**evidence["usage"])
+        existing_receipt = self._admin_get_usage_receipt(reservation_id)
+        if existing_receipt is not None:
+            if existing_receipt["integrity_status"] != "valid":
+                raise SpendReservationConflict("The existing local receipt is invalid.")
+            if existing_receipt["usage"] != evidence["usage"]:
+                raise SpendReservationConflict(
+                    "Provider-side usage does not match the durable local receipt."
+                )
+            local_id = existing_receipt["provider_request_id"]
+            external_id = evidence["provider_request_id"]
+            if local_id and external_id and local_id != external_id:
+                raise SpendReservationConflict(
+                    "Provider request ID does not match the durable local receipt."
+                )
+        else:
+            spend_reservation = SpendReservation(
+                reservation_id=reservation["reservation_id"],
+                provider=reservation["provider"],
+                model=reservation["model"],
+                task_id=reservation["task_id"],
+                idempotency_key=reservation["idempotency_key"],
+                max_cost_micro_usd=reservation["reserved_cost_micro_usd"],
+            )
+            self._record_usage_receipt(
+                spend_reservation,
+                usage,
+                provider_request_id=evidence["provider_request_id"],
+                recorded_by=actor,
+                provider_evidence_id=evidence_id,
+            )
+
+        return self._admin_reconcile_usage_receipt(
+            reservation_id,
+            reconciled_by=actor,
+            reconciliation_reference=evidence["evidence_reference"],
+            reconciliation_evidence_id=evidence_id,
+        )
+
+    def _admin_reconciliation_case(self, reservation_id: str) -> dict[str, Any] | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM provider_spend_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+        if row is None or row["status"] != "reserved":
+            return None
+        return self._admin_reconciliation_cases(limit=1000)[
+            next(
+                i for i, item in enumerate(self._admin_reconciliation_cases(limit=1000))
+                if item["reservation"]["reservation_id"] == reservation_id
+            )
+        ]
+
     @staticmethod
     def _scope_where(scope_type: str, scope_key: str) -> tuple[str, list[Any]]:
         if scope_type == 'global':
