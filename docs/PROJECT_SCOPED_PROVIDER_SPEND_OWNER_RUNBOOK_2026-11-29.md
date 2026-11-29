@@ -101,3 +101,48 @@ At the time this runbook was added:
 - No API credential, provider account setting, payment method, GitHub Actions budget or subscription has been changed.
 - `DEMO_MODE=true` remains the default and live startup remains locked pending test execution and owner-side verification.
 - The current PR is draft/unmerged; no live-provider or production readiness claim is made.
+
+
+## 7. Provider-side controls are not interchangeable
+
+The official provider documentation reviewed on 2026-11-29 describes different external stop mechanisms:
+
+| Provider | Control documented by provider | Scope and eligibility | Known limitation |
+|---|---|---|---|
+| OpenAI | Monthly organization/project spend limit with **Enforce a hard limit** explicitly enabled | Organization-wide or project-level; requires an authorized owner | A budget without hard enforcement, and spend alerts, only monitor. Enforcement follows tracked usage and can allow slight overage. |
+| Groq | Monthly spend limit that blocks organization API access when tracked cap is reached | Organization-wide across all API keys; documented as available on paid tier for organization owners | Usage tracking refreshes every 10–15 minutes and may permit slight overage. The reviewed page does not document per-key or daily spend caps. |
+| DeepSeek | Prepaid/granted account balance; read-only `GET /user/balance` reports `is_available` and CNY/USD balances; insufficient balance returns HTTP 402 | Account balance, not a documented project-scoped monthly cap in the reviewed references | The reviewed docs do not establish automatic-recharge state or a project-level monthly limit. A zero/exhausted balance blocks new requests, but a positive balance is still money available to spend. |
+
+Official references:
+- OpenAI [Managing projects and spend limits](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform) and [Troubleshooting API usage and spend limits](https://help.openai.com/en/articles/6614457-troubleshooting-api-usage-and-spend-limits).
+- Groq [Spend Limits](https://console.groq.com/docs/spend-limits).
+- DeepSeek [Get User Balance](https://api-docs.deepseek.com/api/get-user-balance/) and [Error Codes](https://api-docs.deepseek.com/quick_start/error_codes/).
+
+None of these settings has been inspected in the owner's actual provider accounts. A general `LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED=true` attestation is not sufficient evidence that each configured account has an active and appropriately scoped stop control.
+
+## 8. Required owner evidence record per provider account
+
+Before any live route is considered, create one owner-controlled evidence record for **each billing organization/account** that the API key can charge. Do not store API keys, full account identifiers, payment details, or screenshots containing secrets in this repository.
+
+| Field | Evidence to record (no secrets) |
+|---|---|
+| Provider and billing scope | Provider name; organization/account label; exact project or organization scope used by the key; inference provider vs. publisher identity |
+| Model and pricing | Exact model ID returned by the API; official price URL; rate-card version; currency; context band; processing tier; region; effective date and expiry |
+| External stop control | Control type; configured amount and currency; reset interval; hard-enforcement enabled/disabled; plan eligibility; owner role that can manage it |
+| Provider-specific proof | OpenAI: project/org hard-enforcement switch is ON and correct project selected. Groq: paid-tier org-wide limit saved and owner-visible. DeepSeek: `is_available`, remaining balance by currency, and auto-top-up/recharge state checked directly in the account |
+| Delay and exposure | Published usage-tracking delay, possible in-flight request completion, known overage caveat, shared usage from other keys/users |
+| Application buffer | Application global/provider/model/project/task limits set below the external threshold; per-call maximum and aggregate task/review ceiling approved |
+| Governance and data | Data retention/training terms, region/residency, exact data-sharing grant scope, model availability and billing identity |
+| Accountability | Evidence reference, verifier identity, verification timestamp, next review date, approver and explicit pilot stop condition |
+
+The owner must use account-level evidence rather than a model-generated attestation. If a provider cannot enforce a hard stop at the required scope, record that as a residual risk and do not treat a balance check, budget alert, rate limit, or application ledger as an equivalent replacement.
+
+### OpenAI model-price scope
+
+The Chat Completions and Responses adapters now pin `service_tier="default"` and verify the actual returned tier. The current endpoint allowlist permits only the global `https://api.openai.com/v1` endpoint; regional host prefixes are rejected. The owner must nevertheless verify the exact model, short/long context band, prompt-cache read/write prices, and global processing price source for the current API project. If a single card is used across multiple context bands, use an owner-reviewed conservative upper input rate that covers the maximum allowed request. Do not use regional, Fast/Priority, Flex, Ultrafast, Batch, background, or hosted-tool rates with this default-only route.
+
+The current adapters do not enable hosted tools, regional endpoints, Batch or Responses background mode. Separate per-call/per-page/per-character services such as Search/Fetch, OCR/file parsing and speech are not priced by the text-token ledger and must remain disabled until separately metered and reconciled.
+
+## 9. Re-verification and expiry
+
+Repeat the evidence review whenever an API key is moved to another project/account, the model ID changes, provider prices or tier behavior change, context ceilings change, billing tier/plan changes, auto top-up changes, data residency changes, or a provider reports an unexpected charge. Do not rely indefinitely on an old screenshot or attestation. The owner evidence reference should expire on a defined date and require explicit renewal before the route is enabled.
