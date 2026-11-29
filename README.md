@@ -9,6 +9,7 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 - [Earlier translated/condensed charter reference](docs/PROJECT_CHARTER_ORIGINAL_USER_REQUIREMENTS.md) (historical; the exact source above is authoritative)
 - [Charter implementation plan and first-week revenue sprint](docs/FOUNDING_CHARTER_IMPLEMENTATION_PLAN.md)
 - [Revenue execution sequence](docs/REVENUE_EXECUTION_SEQUENCE_2026-11-29.md)
+- [CSV Schema Guard commercial-readiness review and first-week gates](docs/STAGE_17_CSV_SCHEMA_GUARD_COMMERCIAL_READINESS_2026-11-29.md)
 - [First-revenue human action checklist](docs/FIRST_REVENUE_HUMAN_ACTION_CHECKLIST.md)
 - [Dropmax Vietnam due diligence](docs/DROPMAX_DUE_DILIGENCE_2026-11-29.md)
 
@@ -16,7 +17,7 @@ The charter is the source of product intent; operational constraints and human-o
 
 ## Included
 - Local-only `csv-quality` CLI for privacy-conscious CSV profiling, non-destructive cleanup, configurable required-value/composite-key/Decimal-range/allowed-value validation, row-numbered privacy-minimized exception reports, and standalone escaped HTML validation reports; standalone package `csv-quality-starter` 0.3.0 is in `products/csv-quality-starter/`. The validation-only pilot offer, runbook, intake, and pipeline ledger are documented in `docs/STAGE_10G_CSV_VALIDATION_PILOT_PLAYBOOK.md`.
-- Local-only `csv-schema-guard` CLI for comparing recurring CSV exports against a saved schema baseline; see `products/csv-schema-guard/`.
+- Local-only `csv-schema-guard` CLI candidate package 0.1.1 for comparing recurring CSV exports against a saved schema baseline; the feature branch adds streaming per-column type inference, and no new release artifact is claimed yet. See `products/csv-schema-guard/` and `docs/STAGE_17_CSV_SCHEMA_GUARD_COMMERCIAL_READINESS_2026-11-29.md`.
 - Evidence-adjusted cross-sector opportunity catalog; see `docs/STAGE_08A_CROSS_SECTOR_OPPORTUNITY_REVIEW.md`.
 - Local-only `finance-ops-audit` CLI for invoice/payment export exception review; see `products/finance-ops-exception-auditor/`. The current standalone package is version `0.2.0` and supports privacy-minimized JSON or three-sheet XLSX reports; see `docs/STAGE_10B_FINANCE_OPS_V0_2_0_RELEASE.md`. The CLI can produce either privacy-minimized JSON or a three-sheet Excel review workbook; see `docs/STAGE_10A_INTERNATIONAL_RECONCILIATION_OFFER.md` for the commercial experiment and limits.
 - Local-only `bank-ledger-reconcile` CLI (standalone package `0.1.1`) for conservative bank/ledger CSV matching; reference values must be unique in both inputs, and amount/date-only candidates remain review-only. See `products/bank-ledger-reconciliation/` and `docs/STAGE_10D_REFERENCE_UNIQUENESS_HARDENING.md`.
