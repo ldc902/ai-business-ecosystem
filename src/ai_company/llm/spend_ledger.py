@@ -428,6 +428,51 @@ class ProviderSpendLedger:
             self._ensure_deepseek_pricing_schema(connection)
             self._ensure_model_budget_scope(connection)
             self._ensure_project_budget_scope(connection)
+            self._ensure_rate_card_immutability(connection)
+
+    @staticmethod
+    def _ensure_rate_card_immutability(connection: sqlite3.Connection) -> None:
+        """Protect reviewed rate-card provenance and prices; allow one-way revocation only."""
+        columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(provider_rate_cards)"
+            ).fetchall()
+        }
+        if "revoked_at" not in columns:
+            raise ProviderSpendError(
+                "provider_rate_cards is missing its revocation column."
+            )
+        immutable_columns = sorted(columns - {"revoked_at"})
+        unchanged = " AND ".join(
+            f"NEW.{column} IS OLD.{column}" for column in immutable_columns
+        )
+        revocation_is_one_way = (
+            "(NEW.revoked_at IS OLD.revoked_at OR "
+            "(OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL))"
+        )
+        connection.execute(
+            f"""
+            CREATE TRIGGER IF NOT EXISTS provider_rate_cards_immutable
+            BEFORE UPDATE ON provider_rate_cards
+            WHEN NOT (({unchanged}) AND {revocation_is_one_way})
+            BEGIN
+                SELECT RAISE(
+                    ABORT,
+                    'provider rate cards are immutable except one-way revocation'
+                );
+            END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS provider_rate_cards_no_delete
+            BEFORE DELETE ON provider_rate_cards
+            BEGIN
+                SELECT RAISE(ABORT, 'provider rate cards are immutable');
+            END
+            """
+        )
 
     @staticmethod
     def _ensure_deepseek_pricing_schema(connection: sqlite3.Connection) -> None:
