@@ -622,3 +622,11 @@ The DeepSeek balance focused test inventory is now 23 functions. The Stage 16 se
 Official reference: https://prometheus.io/docs/prometheus/3.12/querying/api/#expression-query-result-formats
 Tests are source definitions only; no execution pass, live Groq call, Enterprise entitlement, accounting conversion, or settlement behavior is claimed.
 
+## Stage 17D7 — Groq selector integrity and matrix-shape validation (2026-11-29)
+
+**Status:** offline validation hardening and two synthetic tests committed on draft PR #101; not test-executed. The series data class now validates the actual MetricsQL expression against a fixed project-scoped vector-selector allowlist matching its metric and returned labels. A matching SHA-256 hash alone is no longer sufficient to authorize an arbitrary expression. The query-range parser also rejects per-series response objects containing unsupported extra keys (including native `histograms`) rather than silently ignoring an additional sample payload alongside float values.
+
+Added two tests for a correctly hashed but unsafe aggregation expression and an unsupported mixed histogram/float response. The focused Groq test module now contains 25 functions. No network transport, provider access, credential use, rate conversion, cost calculation or settlement linkage was introduced.
+
+The offline Prometheus source contract is documented at https://prometheus.io/docs/prometheus/3.12/querying/api/#expression-query-result-formats. Tests remain authored, not executed; no passing result is claimed.
+
