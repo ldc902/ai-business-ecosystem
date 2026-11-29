@@ -29,10 +29,12 @@ TASK = "123e4567-e89b-12d3-a456-426614174000"
 class FakeSpendGate:
     def __init__(self):
         self.reservations = []
+        self.requests = []
         self.settlements = []
         self.cancellations = []
 
     def reserve(self, provider, model, request, task_id, idempotency_key):
+        self.requests.append(request)
         reservation = SpendReservation(
             reservation_id=f"reservation-{len(self.reservations) + 1}",
             provider=provider,
@@ -147,6 +149,7 @@ def test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalize
         demo_mode=False,
         spend_gate=spend,
         data_sharing_gate=sharing,
+        spend_project_id="project_alpha",
     )
 
     result = asyncio.run(
@@ -157,6 +160,7 @@ def test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalize
     )
 
     assert len(spend.reservations) == 1
+    assert spend.requests[0].project_id == "project_alpha"
     assert sharing.roles[0][:4] == ("research", "openai", "openai-test-model", TASK)
     assert len(FakeAsyncOpenAI.instances) == 1
     call = FakeAsyncOpenAI.instances[0].calls[0]
@@ -377,6 +381,11 @@ def test_live_gateway_settles_real_sqlite_spend_and_consumes_real_review_grant(
             scope_type="model", scope_key="openai|openai-test-model", period=period,
             limit_micro_usd=1000000, configured_by="test-owner", now=now,
         )
+    for period, amount in (("per_call", 100000), ("daily", 1000000), ("monthly", 5000000)):
+        spend_admin.set_limit(
+            scope_type="project", scope_key="ai-business-ecosystem", period=period,
+            limit_micro_usd=amount, configured_by="test-owner", now=now,
+        )
     spend_admin.set_limit(
         scope_type="task", scope_key=TASK, period="per_task",
         limit_micro_usd=100000, configured_by="test-owner", now=now,
@@ -403,6 +412,7 @@ def test_live_gateway_settles_real_sqlite_spend_and_consumes_real_review_grant(
         demo_mode=False,
         spend_gate=ProviderSpendExecutor(spend_ledger),
         data_sharing_gate=BusinessReviewSharingExecutor(share_ledger),
+        spend_project_id="ai-business-ecosystem",
     )
     result = asyncio.run(
         gateway.complete(
@@ -417,6 +427,11 @@ def test_live_gateway_settles_real_sqlite_spend_and_consumes_real_review_grant(
     assert summary["committed_count"] == 1
     assert summary["unresolved_count"] == 0
     assert summary["committed_micro_usd"] > 0
+    with spend_ledger._connect() as connection:
+        project_ids = connection.execute(
+            "SELECT project_id FROM provider_spend_reservations"
+        ).fetchall()
+    assert len(project_ids) == 1 and project_ids[0]["project_id"] == "ai-business-ecosystem"
     assert grant["use_count"] == 1
     events = share_admin.list_events()
     assert any(event["event_type"] == "review_prompt_authorized" for event in events)
