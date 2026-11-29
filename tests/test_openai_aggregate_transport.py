@@ -233,3 +233,13 @@ def test_buffered_response_preserves_json_fractional_numbers_as_decimal():
     assert isinstance(payload["amount"]["value"], Decimal)
     assert payload["count"] == 2
 
+@pytest.mark.parametrize("raw_value", [b"NaN", b"Infinity", b"-Infinity"])
+def test_buffered_response_rejects_nonstandard_json_numeric_constants(raw_value):
+    response = BufferedOpenAIResponse(
+        status_code=200,
+        _body=b'{"amount":{"value":' + raw_value + b'}}',
+    )
+
+    with pytest.raises(ValueError, match="Non-standard JSON numeric constant"):
+        response.json()
+
