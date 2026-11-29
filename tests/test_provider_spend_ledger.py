@@ -2888,3 +2888,62 @@ def test_independent_process_reservations_cannot_exceed_any_shared_budget(
         period,
     )
     assert saved_limits[key] == 1_000
+
+def test_provider_request_id_is_persisted_and_bound_to_the_immutable_receipt_digest(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="provider-request-id:1")
+    ensure_dispatch_claim(ledger, held)
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+
+    executor.settle(
+        held,
+        usage,
+        provider_request_id="chatcmpl-reconcile-2026-001",
+    )
+
+    receipt = admin.get_usage_receipt(held.reservation_id)
+    assert receipt["provider_request_id"] == "chatcmpl-reconcile-2026-001"
+    assert receipt["integrity_status"] == "valid"
+    assert admin.get_reservation(held.reservation_id)["status"] == "committed"
+
+    # The ordinary immutability trigger protects the new metadata field too.
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        with ledger._connect() as connection:
+            connection.execute(
+                "UPDATE provider_spend_usage_receipts SET provider_request_id=? "
+                "WHERE reservation_id=?",
+                ("chatcmpl-altered", held.reservation_id),
+            )
+
+    # Simulate lower-level file/DDL tampering to prove the receipt digest also binds this ID.
+    with ledger._connect() as connection:
+        connection.execute("DROP TRIGGER provider_spend_usage_receipts_no_update")
+        connection.execute(
+            "UPDATE provider_spend_usage_receipts SET provider_request_id=? "
+            "WHERE reservation_id=?",
+            ("chatcmpl-altered", held.reservation_id),
+        )
+    damaged = admin.get_usage_receipt(held.reservation_id)
+    assert damaged["integrity_status"] == "invalid"
+    assert damaged["integrity_error"] == "receipt_digest_mismatch"
+
+
+def test_untrusted_provider_request_id_is_not_persisted(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="provider-request-id-invalid:1")
+    ensure_dispatch_claim(ledger, held)
+
+    executor.settle(
+        held,
+        TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4),
+        provider_request_id="request id with whitespace",
+    )
+
+    receipt = admin.get_usage_receipt(held.reservation_id)
+    assert receipt["provider_request_id"] is None
+    assert receipt["integrity_status"] == "valid"
+
