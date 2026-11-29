@@ -12,6 +12,7 @@ from ai_company.llm.provider_observations import (
     ProviderObservationScope,
     ProviderObservationSource,
     ProviderUsageAggregateObservation,
+    ProviderUsageObservationIntegrityAudit,
     ProviderObservationCollectionAssessment,
     ProviderObservationCoverageGap,
     ProviderObservationComparisonReason,
@@ -1570,3 +1571,157 @@ def test_partition_assessment_rejects_mutable_or_noncanonical_blockers():
                 ProviderObservationPartitionBlocker.INCOMPLETE_RETRIEVAL,
             ),
         )
+
+
+
+def test_journal_integrity_audit_verifies_empty_and_valid_journals(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    journal = ProviderUsageObservationJournal(str(tmp_path / "integrity-valid.sqlite3"))
+    empty = journal.audit_integrity()
+    assert empty.scanned_count == 0
+    assert empty.valid_count == 0
+    assert empty.invalid_count == 0
+    assert empty.journal_integrity_verified is True
+    assert empty.source_authenticated is False
+    assert empty.settlement_eligible is False
+
+    journal.record(
+        observation(observation_id="openai-integrity-valid-a-001"),
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=5),
+    )
+    journal.record(
+        observation(observation_id="openai-integrity-valid-b-001"),
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=6),
+    )
+    audit = journal.audit_integrity()
+    assert audit.scanned_count == 2
+    assert audit.valid_count == 2
+    assert audit.invalid_count == 0
+    assert audit.invalid_observation_ids == ()
+    assert audit.journal_integrity_verified is True
+
+
+def test_journal_integrity_audit_reports_tampered_rows_without_repair(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    path = str(tmp_path / "integrity-tampered.sqlite3")
+    journal = ProviderUsageObservationJournal(path)
+    item = observation(observation_id="openai-integrity-tampered-001")
+    journal.record(item, recorded_by="configured-owner", now=NOW + timedelta(seconds=5))
+
+    with journal._connect() as connection:
+        connection.execute(
+            "DROP TRIGGER provider_usage_aggregate_observations_no_update"
+        )
+        connection.execute(
+            "UPDATE provider_usage_aggregate_observations SET recorded_by=? "
+            "WHERE observation_id=?",
+            ("attacker", item.observation_id),
+        )
+
+    audit = journal.audit_integrity()
+    assert audit.scanned_count == 1
+    assert audit.valid_count == 0
+    assert audit.invalid_count == 1
+    assert audit.invalid_observation_ids == (item.observation_id,)
+    assert audit.journal_integrity_verified is False
+    damaged = journal.get(item.observation_id)
+    assert damaged is not None
+    assert damaged["integrity_status"] == "invalid"
+
+
+def test_journal_integrity_audit_marks_bounded_scans_as_truncated(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    journal = ProviderUsageObservationJournal(str(tmp_path / "integrity-truncated.sqlite3"))
+    for index in range(3):
+        journal.record(
+            observation(observation_id=f"openai-integrity-trunc-{index:03d}"),
+            recorded_by="configured-owner",
+            now=NOW + timedelta(seconds=5 + index),
+        )
+
+    partial = journal.audit_integrity(scan_limit=2)
+    assert partial.scanned_count == 2
+    assert partial.valid_count == 2
+    assert partial.invalid_count == 0
+    assert partial.scan_truncated is True
+    assert partial.all_scanned_records_valid is True
+    assert partial.journal_integrity_verified is False
+
+    complete = journal.audit_integrity(scan_limit=3)
+    assert complete.scanned_count == 3
+    assert complete.scan_truncated is False
+    assert complete.journal_integrity_verified is True
+
+
+def test_journal_integrity_audit_bounds_invalid_reference_collection(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    path = str(tmp_path / "integrity-invalid-ref-limit.sqlite3")
+    journal = ProviderUsageObservationJournal(path)
+    observation_ids = (
+        "openai-integrity-invalid-a-001",
+        "openai-integrity-invalid-b-001",
+    )
+    for index, observation_id in enumerate(observation_ids):
+        journal.record(
+            observation(observation_id=observation_id),
+            recorded_by="configured-owner",
+            now=NOW + timedelta(seconds=5 + index),
+        )
+
+    with journal._connect() as connection:
+        connection.execute(
+            "DROP TRIGGER provider_usage_aggregate_observations_no_update"
+        )
+        connection.execute(
+            "UPDATE provider_usage_aggregate_observations SET recorded_by='tampered'"
+        )
+
+    audit = journal.audit_integrity(invalid_reference_limit=1)
+    assert audit.invalid_count == 2
+    assert len(audit.invalid_observation_ids) == 1
+    assert audit.invalid_reference_list_truncated is True
+    assert audit.journal_integrity_verified is False
+
+
+def test_journal_integrity_audit_result_validates_count_and_truncation_invariants():
+    with pytest.raises(ValueError, match="must equal scanned_count"):
+        ProviderUsageObservationIntegrityAudit(
+            provider=None,
+            scanned_count=2,
+            valid_count=1,
+            invalid_count=0,
+            invalid_observation_ids=(),
+            scan_truncated=False,
+            invalid_reference_list_truncated=False,
+        )
+
+    with pytest.raises(ValueError, match="inconsistent with invalid_count"):
+        ProviderUsageObservationIntegrityAudit(
+            provider=None,
+            scanned_count=1,
+            valid_count=0,
+            invalid_count=1,
+            invalid_observation_ids=("openai-integrity-invalid-001",),
+            scan_truncated=False,
+            invalid_reference_list_truncated=True,
+        )
+
+
+def test_journal_integrity_audit_rejects_invalid_limits_and_provider(tmp_path):
+    from ai_company.llm.provider_observations import ProviderUsageObservationJournal
+
+    journal = ProviderUsageObservationJournal(str(tmp_path / "integrity-arguments.sqlite3"))
+    with pytest.raises(ValueError, match="scan_limit"):
+        journal.audit_integrity(scan_limit=True)
+    with pytest.raises(ValueError, match="scan_limit"):
+        journal.audit_integrity(scan_limit=0)
+    with pytest.raises(ValueError, match="invalid_reference_limit"):
+        journal.audit_integrity(invalid_reference_limit=0)
+    with pytest.raises(ValueError, match="provider must be None"):
+        journal.audit_integrity(provider="unknown")
