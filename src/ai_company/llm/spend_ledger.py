@@ -1236,7 +1236,11 @@ class ProviderSpendLedger:
                 raise SpendReservationConflict("Reservation identity does not match the ledger.")
             if row["status"] != "reserved":
                 raise SpendReservationStateError("Only an outstanding reservation may be dispatched.")
-            if row["pricing_dispatched_at"] is not None:
+            # DeepSeek has a genuinely dispatch-time pricing decision. A non-null value
+            # means that decision has already been frozen. Static-provider timestamps are
+            # initialized at reservation time, so they must not short-circuit pre-send
+            # revocation, validity, or snapshot checks below.
+            if row["provider"] == "deepseek" and row["pricing_dispatched_at"] is not None:
                 connection.commit()
                 return False
 
@@ -1279,6 +1283,12 @@ class ProviderSpendLedger:
                 raise RateCardUnavailable(
                     "Rate-card prices changed after reservation; a new reviewed card and reservation are required."
                 )
+
+            if row["provider"] != "deepseek" and row["pricing_dispatched_at"] is not None:
+                # Static provider prices were frozen with the reservation. The checks
+                # above still run on every pre-send path, but the snapshot is not rewritten.
+                connection.commit()
+                return False
 
             period = "static"
             input_rate = row["pricing_input_micro_usd_per_million"]
