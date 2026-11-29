@@ -8,6 +8,15 @@ from .contracts import (
     TokenUsage,
 )
 from .openai_responses import OpenAIResponsesProvider
+from .groq_metrics import (
+    GroqMetricKind,
+    GroqMetricName,
+    GroqMetricSample,
+    GroqMetricSeriesObservation,
+    GroqMetricsError,
+    GroqMetricsQueryRange,
+    parse_groq_query_range_response,
+)
 from .data_sharing import (
     DataSharePermit,
     DenyAllProviderDataSharingGate,
@@ -38,6 +47,13 @@ __all__ = [
     "GenerationResponse",
     "ModelProvider",
     "OpenAIResponsesProvider",
+    "GroqMetricKind",
+    "GroqMetricName",
+    "GroqMetricSample",
+    "GroqMetricSeriesObservation",
+    "GroqMetricsError",
+    "GroqMetricsQueryRange",
+    "parse_groq_query_range_response",
     "ProviderBudgetExceeded",
     "ProviderSpendAdmin",
     "ProviderSpendExecutor",
