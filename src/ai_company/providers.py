@@ -5,6 +5,18 @@ import json
 from typing import Any
 
 from .config import ProviderConfig
+from .llm.contracts import (
+    GenerationRequest,
+    GenerationResponse,
+    ModelProvider,
+    ProviderError,
+)
+from .llm.spend import (
+    ProviderDataSharingGate,
+    ProviderSpendGate,
+    SpendGuardedProvider,
+)
+from .llm.usage_normalizers import UsageNormalizationError, normalize_chat_completion_usage
 
 
 @dataclass
@@ -19,19 +31,112 @@ class ModelResult:
     citation_validation: dict[str, Any] | None = None
 
 
+class OpenAICompatibleChatProvider:
+    """One provider/model chat-completions adapter with strict usage reconciliation."""
+
+    def __init__(self, config: ProviderConfig, timeout_seconds: int = 45) -> None:
+        self.provider_name = config.name
+        self.configured_model = config.model
+        self._config = config
+        self._timeout_seconds = timeout_seconds
+        self._client: Any | None = None
+
+    async def generate(self, request: GenerationRequest) -> GenerationResponse:
+        if request.model is not None and request.model != self.configured_model:
+            raise ProviderError(self.provider_name, "model_not_allowlisted")
+        if not self._config.configured:
+            raise ProviderError(self.provider_name, "provider_not_configured")
+        try:
+            if self._client is None:
+                from openai import AsyncOpenAI
+
+                self._client = AsyncOpenAI(
+                    api_key=self._config.api_key,
+                    base_url=self._config.base_url,
+                    timeout=self._timeout_seconds,
+                    max_retries=0,
+                )
+            response = await self._client.chat.completions.create(
+                model=self.configured_model,
+                messages=[
+                    {"role": "system", "content": request.system_prompt},
+                    {"role": "user", "content": request.user_prompt},
+                ],
+                max_tokens=request.max_output_tokens,
+            )
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderError(
+                self.provider_name,
+                "request_failed",
+                error_type=type(exc).__name__,
+            ) from None
+
+        try:
+            choices = response.choices
+            if not choices:
+                raise ProviderError(self.provider_name, "empty_provider_response")
+            text = choices[0].message.content
+            if not isinstance(text, str) or not text.strip():
+                raise ProviderError(self.provider_name, "empty_provider_message")
+            usage = normalize_chat_completion_usage(self.provider_name, response.usage)
+        except UsageNormalizationError as exc:
+            raise ProviderError(
+                self.provider_name,
+                "usage_unrecognized",
+                error_type=type(exc).__name__,
+            ) from None
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderError(
+                self.provider_name,
+                "response_invalid",
+                error_type=type(exc).__name__,
+            ) from None
+
+        request_id = getattr(response, "id", None)
+        return GenerationResponse(
+            provider=self.provider_name,
+            model=self.configured_model,
+            text=text,
+            usage=usage,
+            request_id=request_id if isinstance(request_id, str) else None,
+        )
+
+    async def close(self) -> None:
+        if self._client is not None:
+            await self._client.close()
+            self._client = None
+
+
 class LLMGateway:
-    """Small OpenAI-compatible gateway for OpenAI, DeepSeek, and Groq APIs."""
+    """Fail-closed OpenAI-compatible gateway for the business-council roles."""
 
     def __init__(
         self,
         providers: dict[str, ProviderConfig],
         demo_mode: bool,
         timeout_seconds: int = 45,
+        *,
+        spend_gate: ProviderSpendGate | None = None,
+        data_sharing_gate: ProviderDataSharingGate | None = None,
     ) -> None:
         self.providers = providers
         self.demo_mode = demo_mode
         self.timeout_seconds = timeout_seconds
-        self._clients: dict[str, Any] = {}
+        self._guarded_providers: dict[str, SpendGuardedProvider] = {}
+        if not demo_mode:
+            for provider_name, config in providers.items():
+                if provider_name != config.name:
+                    raise ValueError("Provider route keys must match their configured provider names.")
+                adapter: ModelProvider = OpenAICompatibleChatProvider(
+                    config, timeout_seconds=timeout_seconds
+                )
+                self._guarded_providers[provider_name] = SpendGuardedProvider(
+                    adapter, spend_gate, data_sharing_gate
+                )
 
     async def complete(
         self,
@@ -40,8 +145,12 @@ class LLMGateway:
         system_prompt: str,
         user_prompt: str,
         max_output_tokens: int,
+        *,
+        task_id: str | None = None,
     ) -> ModelResult:
-        config = self.providers[provider_name]
+        config = self.providers.get(provider_name)
+        if config is None:
+            raise ProviderError(provider_name, "provider_route_not_configured")
         # Demo mode is an absolute no-network/no-billing switch, even if valid keys exist.
         if self.demo_mode:
             return ModelResult(
@@ -51,41 +160,36 @@ class LLMGateway:
                 demo=True,
             )
         if not config.configured:
-            raise RuntimeError(
-                f"Provider '{provider_name}' is missing its API key or model ID. "
-                "Set them in your local .env file."
-            )
-
-        # Import lazily so demo mode can be exercised without installing provider SDKs.
-        from openai import AsyncOpenAI
-
-        client = self._clients.get(provider_name)
-        if client is None:
-            client = AsyncOpenAI(
-                api_key=config.api_key,
-                base_url=config.base_url,
-                timeout=self.timeout_seconds,
-                max_retries=0,
-            )
-            self._clients[provider_name] = client
-
-        response = await client.chat.completions.create(
+            raise ProviderError(provider_name, "provider_not_configured")
+        if not isinstance(task_id, str) or not task_id:
+            raise ProviderError(provider_name, "review_task_id_required")
+        guarded = self._guarded_providers.get(provider_name)
+        if guarded is None:
+            raise ProviderError(provider_name, "guarded_provider_not_configured")
+        request = GenerationRequest(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_output_tokens=max_output_tokens,
             model=config.model,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            max_tokens=max_output_tokens,
         )
-        message = response.choices[0].message.content or ""
-        usage: Any = response.usage
+        response = await guarded.generate(
+            request,
+            task_id=task_id,
+            idempotency_key=f"{task_id}:{role}",
+            role=role,
+        )
         return ModelResult(
-            text=message,
-            provider=provider_name,
-            model=config.model,
-            prompt_tokens=getattr(usage, "prompt_tokens", 0) or 0,
-            completion_tokens=getattr(usage, "completion_tokens", 0) or 0,
+            text=response.text,
+            provider=response.provider,
+            model=response.model,
+            prompt_tokens=response.usage.input_tokens,
+            completion_tokens=response.usage.output_tokens,
+            demo=False,
         )
+
+    async def close(self) -> None:
+        for provider in self._guarded_providers.values():
+            await provider.close()
 
     @staticmethod
     def _demo_answer(role: str, prompt: str) -> str:
