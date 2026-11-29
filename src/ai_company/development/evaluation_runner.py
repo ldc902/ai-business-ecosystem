@@ -122,9 +122,16 @@ class GuardedEvaluationRunner:
                     "Every route must use SpendGuardedProvider; raw adapters are not accepted."
                 )
             if guarded.provider_name != provider_name:
-                raise EvaluationDispatchError("Provider route name does not match guarded identity.")
-            if not isinstance(guarded.configured_model, str) or not guarded.configured_model.strip():
-                raise EvaluationDispatchError("Every guarded provider must expose an exact model ID.")
+                raise EvaluationDispatchError(
+                    "Provider route name does not match guarded identity."
+                )
+            if (
+                not isinstance(guarded.configured_model, str)
+                or not guarded.configured_model.strip()
+            ):
+                raise EvaluationDispatchError(
+                    "Every guarded provider must expose an exact model ID."
+                )
             version = adapter_versions[provider_name]
             if not isinstance(version, str) or not _VERSION.fullmatch(version):
                 raise EvaluationDispatchError("Every adapter version must be a safe version label.")
@@ -346,7 +353,11 @@ class GuardedEvaluationRunner:
             raise EvaluationDispatchError("Benchmark case IDs must be unique.")
         if len({(case.suite_id, case.suite_version) for case in cases}) != 1:
             raise EvaluationDispatchError("A run must contain exactly one benchmark suite/version.")
-        if isinstance(trials, bool) or not isinstance(trials, int) or not 1 <= trials <= _MAX_TRIALS:
+        if (
+            isinstance(trials, bool)
+            or not isinstance(trials, int)
+            or not 1 <= trials <= _MAX_TRIALS
+        ):
             raise EvaluationDispatchError(
                 f"trials must be an integer between 1 and {_MAX_TRIALS}."
             )
