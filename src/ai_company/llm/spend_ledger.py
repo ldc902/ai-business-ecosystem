@@ -310,9 +310,9 @@ class ProviderSpendLedger:
 
     @staticmethod
     def _ensure_deepseek_pricing_schema(connection: sqlite3.Connection) -> None:
+        """Add time-tier rate fields and immutable dispatch-price snapshots."""
         connection.execute("BEGIN IMMEDIATE")
         try:
-            """Add time-tier rate fields and immutable dispatch-price snapshots."""
             rate_columns = {
                 row["name"]
                 for row in connection.execute("PRAGMA table_info(provider_rate_cards)").fetchall()
@@ -760,15 +760,12 @@ class ProviderSpendLedger:
                     raise RateCardUnavailable(
                         "DeepSeek requires a reviewed peak and off-peak rate card before dispatch."
                     )
-                pricing_period = classify_deepseek_pricing_period(instant).value
-                if pricing_period == "off_peak":
-                    pricing_input_rate = card["off_peak_input_micro_usd_per_million"]
-                    pricing_cached_rate = card["off_peak_cached_input_micro_usd_per_million"]
-                    pricing_output_rate = card["off_peak_output_micro_usd_per_million"]
-                else:
-                    pricing_input_rate = card["input_micro_usd_per_million"]
-                    pricing_cached_rate = card["cached_input_micro_usd_per_million"]
-                    pricing_output_rate = card["output_micro_usd_per_million"]
+                # "pending" makes it explicit that reservation-time is not the
+                # provider dispatch time. The exact pricing tier is frozen later.
+                pricing_period = "pending"
+                pricing_input_rate = card["input_micro_usd_per_million"]
+                pricing_cached_rate = card["cached_input_micro_usd_per_million"]
+                pricing_output_rate = card["output_micro_usd_per_million"]
                 # The hold always uses peak prices, even when the current tier is cheaper.
                 # mark_dispatched() refreshes the settlement snapshot immediately before I/O.
                 reservation_input_rate = max(
@@ -872,7 +869,8 @@ class ProviderSpendLedger:
                     c.output_micro_usd_per_million,
                     c.off_peak_input_micro_usd_per_million,
                     c.off_peak_cached_input_micro_usd_per_million,
-                    c.off_peak_output_micro_usd_per_million
+                    c.off_peak_output_micro_usd_per_million,
+                    c.valid_from, c.expires_at, c.revoked_at
                 FROM provider_spend_reservations r
                 JOIN provider_rate_cards c ON c.rate_card_id=r.rate_card_id
                 WHERE r.reservation_id=?""",
@@ -901,6 +899,16 @@ class ProviderSpendLedger:
             cached_rate = row["cached_input_micro_usd_per_million"]
             output_rate = row["output_micro_usd_per_million"]
             if row["provider"] == "deepseek":
+                valid_from = _now(datetime.fromisoformat(row["valid_from"]))
+                expires_at = _now(datetime.fromisoformat(row["expires_at"]))
+                if (
+                    row["revoked_at"] is not None
+                    or valid_from > instant
+                    or expires_at <= instant
+                ):
+                    raise RateCardUnavailable(
+                        "DeepSeek rate card is revoked or outside its validity window at dispatch."
+                    )
                 if any(
                     row[name] is None
                     for name in (
