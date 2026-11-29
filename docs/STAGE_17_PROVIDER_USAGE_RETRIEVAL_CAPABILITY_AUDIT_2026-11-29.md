@@ -216,7 +216,7 @@ The capability-matrix regression now explicitly asserts that Groq Prometheus met
 
 Source-level tests are defined but remain unexecuted because the latest GitHub Actions run failed before runner allocation (`runner_id=0`, no job steps). No passing test count is claimed for this branch. No provider integration or live data read is authorized by this milestone.
 
-**Next:** Stage 17D2 may design the Groq MetricsQL/query-range observation contract; Stage 17D3 may add the separate DeepSeek balance snapshot contract/journal. Both remain opt-in, synthetic-test-first and isolated from request-level settlement.
+Subsequent work has been recorded below: Stage 17D2 adds the offline Groq MetricsQL query-range contract, and Stage 17D3 adds the separate DeepSeek balance snapshot contract/journal. Neither activates provider access; both remain synthetic-test-first and isolated from request-level settlement.
 
 Official references rechecked on 2026-11-29:
 - Groq Prometheus Metrics: https://console.groq.com/docs/prometheus-metrics
@@ -254,7 +254,7 @@ The feature is Enterprise-only. The provider's public page says a Groq API key i
 
 Twenty-one focused test functions now cover the metric allowlist, query construction, scope and label restrictions, UTC/time/step bounds, matrix parsing, Decimal preservation, no settlement eligibility, malformed/non-finite samples, duplicate series, and series/sample caps. They are **authored, not executed**: the repository's latest Actions attempts have failed before runner allocation. No passing test count is claimed.
 
-Next is Stage 17D3: a separate DeepSeek balance snapshot contract and append-only journal. Do not couple it to this Groq metric series or to the aggregate usage/cost/reservation ledgers.
+Stage 17D3 is implemented in the following section as a separate DeepSeek balance snapshot contract and append-only journal. It is not coupled to this Groq metric series or to the aggregate usage/cost/reservation ledgers.
 
 Official references checked 2026-11-29:
 - Groq Prometheus Metrics: https://console.groq.com/docs/prometheus-metrics
