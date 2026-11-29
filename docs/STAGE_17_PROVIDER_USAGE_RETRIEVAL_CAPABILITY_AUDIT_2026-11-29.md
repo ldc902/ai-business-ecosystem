@@ -347,3 +347,17 @@ The Stage 17D3 DeepSeek focused test inventory is now 23 functions. The three fo
 
 No provider calls, credentials, balance retrieval, billing data, account changes, settlement, live deployment or production migration were used. This is a local SQLite query correctness fix only.
 
+## 17D6 — Strict Prometheus matrix sample-value typing (2026-11-29)
+
+**Status: offline parser hardening and synthetic regressions committed on draft PR #101; not test-executed.**
+
+The Prometheus HTTP API specifies matrix sample pairs as `[unix_timestamp, "<sample_value>"]`. Sample values are quoted JSON strings (also allowing special float representations such as `NaN`/`Inf` to be transported as strings); this implementation accepts only finite, non-negative decimal strings. The timestamp remains a numeric Unix-seconds field and is parsed separately.
+
+The previous `_decimal` path accepted raw JSON integers/floats for the sample value as well as strings. For a Python float, converting to `Decimal(str(value))` cannot recover precision already lost when the JSON number was parsed. The parser now rejects non-string sample values, and `GroqMetricSample` requires an actual finite `Decimal` after normalization. Negative rates and non-finite values remain rejected.
+
+Added two tests to `tests/test_groq_metrics.py`: a parameterized parser regression for raw numeric JSON values (float, integer and boolean), and a direct immutable-sample constructor regression that accepts a precise `Decimal` and rejects a float. The focused Groq test inventory is now 23 functions. No rate calculation, integration, pricing, settlement linkage, network transport, or provider access was introduced.
+
+Official Prometheus response format checked 2026-11-29: https://prometheus.io/docs/prometheus/3.12/querying/api/#expression-query-result-formats
+
+Tests are authored but not executed; GitHub Actions still fails before runner steps. This change is parser contract hardening only, not evidence of a live Groq response or Enterprise entitlement.
+
