@@ -35,6 +35,8 @@ A newly added local-bank withdrawal method may take several days to activate, an
 
 ## 3. Zero-upfront listing review
 
+**Technical release gate:** the customer starter-kit ZIP is currently in draft PR #108, not a released customer download. Do not publish the Project Catalog draft as written or promise a packaged kit until its distribution workflow passes on a runner, the Windows PowerShell installer/smoke test is validated on Windows, and the exact customer artifact is available for delivery. The mainline CLI source alone does not satisfy this packaged-delivery gate. If the account holder chooses to offer a narrower mainline-CLI-only setup instead, the listing must be rewritten to remove every customer-kit/ZIP claim and must still be checked against the tested installation path.
+
 - [ ] Open the Project Catalog creation flow and verify the live categories, tags, fields, package constraints and publication requirements.
 - [ ] Use the draft in UPWORK_PROJECT_CATALOG_DRAFT_2026-11-29.md; the UI's actual allowed options take precedence.
 - [ ] Review the current customer-kit release and platform boundary before copying any claim.
