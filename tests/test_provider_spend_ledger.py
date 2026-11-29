@@ -416,6 +416,58 @@ def test_groq_cache_discount_must_equal_the_documented_fifty_percent(tmp_path):
         )
 
 
+def test_reservation_revalidates_legacy_groq_card_before_using_cache_discount(tmp_path):
+    """A pre-guard DB row must not bypass current Groq cache eligibility."""
+    ledger, admin = setup_ledger(tmp_path)
+    model = "llama-3.1-8b-instant"
+    admin.add_rate_card(
+        provider="groq",
+        model=model,
+        version=1,
+        input_micro_usd_per_million=1_000_000,
+        cached_input_micro_usd_per_million=1_000_000,
+        cache_write_micro_usd_per_million=0,
+        cache_write_30m_micro_usd_per_million=0,
+        cache_write_12h_micro_usd_per_million=0,
+        output_micro_usd_per_million=2_000_000,
+        pricing_source_url="https://console.groq.com/docs/models",
+        pricing_review_reference="groq-legacy-cache-review-001",
+        pricing_reviewed_by="configured-owner",
+        valid_from=NOW - timedelta(minutes=1),
+        expires_at=NOW + timedelta(days=7),
+        created_by="owner-control-plane",
+        now=NOW,
+    )
+    for period in ("daily", "monthly"):
+        admin.set_limit(
+            scope_type="provider",
+            scope_key="groq",
+            period=period,
+            limit_micro_usd=10_000_000,
+            configured_by="owner-control-plane",
+            now=NOW,
+        )
+    model_limit(admin, "groq", model)
+    task_limit(admin, "task_alpha")
+
+    # Simulate a persisted card created before the new model-specific guard existed.
+    with ledger._connect() as connection:
+        connection.execute(
+            """
+            UPDATE provider_rate_cards
+            SET cached_input_micro_usd_per_million=500000
+            WHERE provider='groq' AND model=?
+            """,
+            (model,),
+        )
+
+    with pytest.raises(RateCardUnavailable, match="restricted"):
+        ProviderSpendExecutor(ledger).reserve(
+            "groq", model, request(), "task_alpha", "groq:legacy-cache-discount", now=NOW
+        )
+    assert admin.usage_summary()["unresolved_count"] == 0
+
+
 def test_rate_card_revocation_stops_new_reservations_but_keeps_history(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, 'task_alpha')
