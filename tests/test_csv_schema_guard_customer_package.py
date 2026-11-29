@@ -141,6 +141,49 @@ def test_customer_kit_wheel_verifier_rejects_tampering(tmp_path):
     assert tampered.returncode == 2
     assert "SHA-256 does not match" in tampered.stderr
 
+    wheel.write_bytes(original_wheel)
+    manifest.write_text(
+        f"Wheel: {wheel.name}\\nWheel SHA-256: {digest}\\n"
+        f"Wheel SHA-256: {digest}\\n",
+        encoding="utf-8",
+    )
+    duplicate_digest = subprocess.run(
+        [sys.executable, str(verifier), str(manifest), str(wheel)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert duplicate_digest.returncode == 2
+    assert "exactly one valid Wheel SHA-256" in duplicate_digest.stderr
+
+    manifest.write_text(
+        f"Wheel: another-wheel.whl\\nWheel SHA-256: {digest}\\n",
+        encoding="utf-8",
+    )
+    mismatched_name = subprocess.run(
+        [sys.executable, str(verifier), str(manifest), str(wheel)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert mismatched_name.returncode == 2
+    assert "filename does not match" in mismatched_name.stderr
+
+
+def test_customer_distribution_workflow_verifies_wheel_before_install():
+    workflow = (
+        Path(__file__).resolve().parents[1]
+        / ".github"
+        / "workflows"
+        / "build-csv-schema-guard.yml"
+    ).read_text(encoding="utf-8")
+    verify_command = "python dist/customer-kit-check/scripts/verify_wheel.py"
+    install_command = "python -m pip install --no-index \\"$BUNDLED_WHEEL\\""
+
+    assert verify_command in workflow
+    assert install_command in workflow
+    assert workflow.index(verify_command) < workflow.index(install_command)
+
 
 def test_failed_rebuild_preserves_previous_customer_kit(tmp_path, monkeypatch):
     wheel = tmp_path / "csv_schema_guard-0.1.0-py3-none-any.whl"
