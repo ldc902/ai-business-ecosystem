@@ -146,3 +146,28 @@ The current adapters do not enable hosted tools, regional endpoints, Batch or Re
 ## 9. Re-verification and expiry
 
 Repeat the evidence review whenever an API key is moved to another project/account, the model ID changes, provider prices or tier behavior change, context ceilings change, billing tier/plan changes, auto top-up changes, data residency changes, or a provider reports an unexpected charge. Do not rely indefinitely on an old screenshot or attestation. The owner evidence reference should expire on a defined date and require explicit renewal before the route is enabled.
+
+
+### Budget buffer calculation (owner decision; no preset amount)
+
+A vendor-side cap can still be exceeded by requests already in flight or charges posted after the provider's tracking delay. Define:
+
+- (L_v): verified vendor-side monthly stop amount, in USD.
+- (C_{max}): maximum conservative application reservation per provider call, in USD.
+- (N_{inflight}): maximum number of calls that can already be accepted and finish after the stop threshold is crossed.
+- (r_{other}): conservative combined spend rate from other API keys/users sharing that provider account, in USD per minute.
+- (Delta t): documented or owner-measured provider usage-tracking delay, in minutes.
+
+A first-order minimum buffer is:
+
+[
+B ge N_{inflight} 	imes C_{max} + r_{other} 	imes Delta t
+]
+
+The application aggregate limit should then satisfy:
+
+[
+L_{app} le L_v - B
+]
+
+This is a planning bound, not a guarantee of zero overspend: provider enforcement latency and concurrent third-party usage may be uncertain. Increase the buffer where rates, other consumers, or in-flight concurrency are unknown. If (L_v), (N_{inflight}), (r_{other}), or (Delta t) cannot be defensibly established, do not authorize the paid route. Do not configure a numerical cap from an invented estimate.
