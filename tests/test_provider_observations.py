@@ -12,10 +12,13 @@ from ai_company.llm.provider_observations import (
     ProviderObservationScope,
     ProviderObservationSource,
     ProviderUsageAggregateObservation,
+    ProviderObservationCollectionAssessment,
+    ProviderObservationCoverageGap,
     ProviderObservationComparisonReason,
     ProviderObservationOverlapKind,
     ProviderObservationSourceRelation,
     ProviderObservationWindowRelation,
+    assess_provider_observation_collection,
     assess_provider_observation_comparability,
     assess_provider_observation_overlap,
     provider_observation_capabilities,
@@ -1106,3 +1109,236 @@ def test_aggregate_observation_journal_orders_subsecond_record_times_exactly(tmp
     assert latest[0]["observation"]["observation_id"] == "openai-aggregate-record-later-001"
     assert latest[0]["recorded_at"].endswith(".000001Z")
 
+
+
+def test_collection_scan_reports_all_pairs_and_duplicate_candidate_groups():
+    first = comparable_usage_observation(
+        observation_id="openai-collection-duplicate-a-001",
+    )
+    second = comparable_usage_observation(
+        observation_id="openai-collection-duplicate-b-001",
+        source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
+        source_reference="openai-console-duplicate-b-001",
+        source_endpoint="/dashboard/usage/activity-export",
+    )
+    third = comparable_usage_observation(
+        observation_id="openai-collection-duplicate-c-001",
+        source_reference="openai-api-duplicate-c-001",
+    )
+
+    result = assess_provider_observation_collection(
+        (first, second, third),
+        target_window_start=NOW - timedelta(minutes=1),
+        target_window_end=NOW,
+    )
+
+    expected_group = tuple(sorted((first.observation_id, second.observation_id, third.observation_id)))
+    assert result.observation_ids == (first.observation_id, second.observation_id, third.observation_id)
+    assert result.pair_count == 3
+    assert len(result.duplicate_candidate_pairs) == 3
+    assert result.duplicate_candidate_groups == (expected_group,)
+    assert len(result.source_precedence_review_pairs) == 2
+    assert result.automatic_resolution_permitted is False
+
+
+def test_collection_coverage_merges_touching_windows_and_reports_target_gaps():
+    first = comparable_usage_observation(
+        observation_id="openai-coverage-first-001",
+        window_start=NOW - timedelta(minutes=2),
+        window_end=NOW - timedelta(minutes=1),
+        observed_at=NOW + timedelta(seconds=2),
+    )
+    touching = comparable_usage_observation(
+        observation_id="openai-coverage-touching-001",
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW,
+        observed_at=NOW + timedelta(seconds=2),
+    )
+    later = comparable_usage_observation(
+        observation_id="openai-coverage-later-001",
+        window_start=NOW + timedelta(minutes=1),
+        window_end=NOW + timedelta(minutes=2),
+        observed_at=NOW + timedelta(minutes=3),
+    )
+
+    result = assess_provider_observation_collection(
+        (first, touching, later),
+        target_window_start=NOW - timedelta(minutes=3),
+        target_window_end=NOW + timedelta(minutes=3),
+    )
+
+    assert result.coverage_complete is False
+    assert result.coverage_gaps == (
+        ProviderObservationCoverageGap(NOW - timedelta(minutes=3), NOW - timedelta(minutes=2)),
+        ProviderObservationCoverageGap(NOW, NOW + timedelta(minutes=1)),
+        ProviderObservationCoverageGap(NOW + timedelta(minutes=2), NOW + timedelta(minutes=3)),
+    )
+    assert result.duplicate_candidate_groups == ()
+    assert result.pair_count == 3
+
+
+def test_incomplete_observations_are_flagged_and_never_close_coverage_gaps():
+    complete = comparable_usage_observation(
+        observation_id="openai-coverage-complete-001",
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW,
+        observed_at=NOW + timedelta(seconds=2),
+    )
+    incomplete = comparable_usage_observation(
+        observation_id="openai-coverage-incomplete-001",
+        window_start=NOW,
+        window_end=NOW + timedelta(minutes=1),
+        observed_at=NOW + timedelta(minutes=2),
+        retrieval_complete=False,
+    )
+
+    result = assess_provider_observation_collection(
+        (complete, incomplete),
+        target_window_start=NOW - timedelta(minutes=1),
+        target_window_end=NOW + timedelta(minutes=2),
+    )
+
+    assert result.incomplete_observation_ids == (incomplete.observation_id,)
+    assert result.incomplete_retrieval_pairs[0].relationship == ProviderObservationOverlapKind.INCOMPLETE_RETRIEVAL
+    assert result.coverage_gaps == (
+        ProviderObservationCoverageGap(NOW, NOW + timedelta(minutes=2)),
+    )
+    assert result.coverage_complete is False
+
+
+def test_collection_preserves_cross_source_partial_overlap_for_precedence_review():
+    api = comparable_usage_observation(
+        observation_id="openai-collection-api-overlap-001",
+        window_start=NOW - timedelta(minutes=2),
+        window_end=NOW,
+        observed_at=NOW + timedelta(seconds=2),
+    )
+    export = comparable_usage_observation(
+        observation_id="openai-collection-export-overlap-001",
+        source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
+        source_reference="openai-console-overlap-001",
+        source_endpoint="/dashboard/usage/activity-export",
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW + timedelta(minutes=1),
+        observed_at=NOW + timedelta(minutes=2),
+    )
+
+    result = assess_provider_observation_collection(
+        (api, export),
+        target_window_start=NOW - timedelta(minutes=2),
+        target_window_end=NOW + timedelta(minutes=1),
+    )
+
+    assert len(result.partial_overlap_pairs) == 1
+    assert len(result.source_precedence_review_pairs) == 1
+    assert result.source_precedence_review_pairs[0].source_relation == ProviderObservationSourceRelation.DIFFERENT_SOURCE_UNCONFIGURED
+    assert result.automatic_resolution_permitted is False
+
+
+def test_collection_rejects_different_cells_and_incomplete_group_identity():
+    original = comparable_usage_observation(
+        observation_id="openai-collection-cell-left-001",
+    )
+    other_project = comparable_usage_observation(
+        observation_id="openai-collection-cell-right-001",
+        scope_reference="proj_other_001",
+        group_dimensions=(
+            ("project_id", "proj_other_001"),
+            ("api_key_id", "key_example_001"),
+            ("model", "gpt-test-model"),
+        ),
+    )
+
+    with pytest.raises(ValueError, match="same semantic reporting cell"):
+        assess_provider_observation_collection(
+            (original, other_project),
+            target_window_start=NOW - timedelta(minutes=1),
+            target_window_end=NOW,
+        )
+
+    unknown_group = comparable_usage_observation(
+        observation_id="openai-collection-cell-unknown-001",
+        group_dimensions=(
+            ("project_id", "proj_example_001"),
+            ("api_key_id", None),
+            ("model", "gpt-test-model"),
+        ),
+    )
+    with pytest.raises(ValueError, match="non-null returned value"):
+        assess_provider_observation_collection(
+            (unknown_group,),
+            target_window_start=NOW - timedelta(minutes=1),
+            target_window_end=NOW,
+        )
+
+
+def test_collection_rejects_duplicate_ids_unbounded_size_and_mutable_inputs():
+    first = comparable_usage_observation(
+        observation_id="openai-collection-validation-a-001",
+    )
+    with pytest.raises(ValueError, match="IDs must be unique"):
+        assess_provider_observation_collection(
+            (first, first),
+            target_window_start=NOW - timedelta(minutes=1),
+            target_window_end=NOW,
+        )
+    with pytest.raises(ValueError, match="immutable tuple"):
+        assess_provider_observation_collection(
+            [first],
+            target_window_start=NOW - timedelta(minutes=1),
+            target_window_end=NOW,
+        )
+
+    oversized = tuple(
+        comparable_usage_observation(
+            observation_id=f"openai-collection-limit-{index:03d}",
+            source_reference=f"openai-collection-query-{index:03d}",
+        )
+        for index in range(101)
+    )
+    with pytest.raises(ValueError, match="1-100 items"):
+        assess_provider_observation_collection(
+            oversized,
+            target_window_start=NOW - timedelta(minutes=1),
+            target_window_end=NOW,
+        )
+
+
+def test_collection_requires_a_valid_explicit_target_interval():
+    item = comparable_usage_observation(
+        observation_id="openai-collection-window-validation-001",
+    )
+    with pytest.raises(ValueError, match="timezone offset"):
+        assess_provider_observation_collection(
+            (item,),
+            target_window_start=datetime(2026, 11, 29, 1, 0),
+            target_window_end=NOW,
+        )
+    with pytest.raises(ValueError, match="later than target_window_start"):
+        assess_provider_observation_collection(
+            (item,),
+            target_window_start=NOW,
+            target_window_end=NOW,
+        )
+
+
+def test_collection_assessment_constructor_rejects_automatic_resolution():
+    item = comparable_usage_observation(
+        observation_id="openai-collection-constructor-001",
+    )
+    result = assess_provider_observation_collection(
+        (item,),
+        target_window_start=NOW - timedelta(minutes=1),
+        target_window_end=NOW,
+    )
+
+    with pytest.raises(ValueError, match="Automatic collection resolution"):
+        ProviderObservationCollectionAssessment(
+            observation_ids=result.observation_ids,
+            target_window_start=result.target_window_start,
+            target_window_end=result.target_window_end,
+            pair_assessments=result.pair_assessments,
+            coverage_gaps=result.coverage_gaps,
+            incomplete_observation_ids=result.incomplete_observation_ids,
+            automatic_resolution_permitted=True,
+        )
