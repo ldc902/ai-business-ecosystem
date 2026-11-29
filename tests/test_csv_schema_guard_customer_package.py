@@ -125,9 +125,9 @@ def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(t
     (product / "sample.egg-info").mkdir()
     (product / "sample.egg-info" / "PKG-INFO").write_text("generated\n", encoding="utf-8")
     (product / ".DS_Store").write_bytes(b"metadata")
-    (product / ".env").write_text("TOKEN=do-not-archive\\n", encoding="utf-8")
+    (product / ".env").write_text("TOKEN=do-not-archive\n", encoding="utf-8")
     (product / "config").mkdir()
-    (product / "config" / ".env.local").write_text("PASSWORD=do-not-archive\\n", encoding="utf-8")
+    (product / "config" / ".env.local").write_text("PASSWORD=do-not-archive\n", encoding="utf-8")
     (product / "config" / "credentials.json").write_text("{}", encoding="utf-8")
     (product / "config" / "private-key.pem").write_text("PRIVATE KEY", encoding="utf-8")
 
