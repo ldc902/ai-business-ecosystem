@@ -566,7 +566,7 @@ pytest -q \\
 \`\`\`
 
 The group covers:
-- append-only aggregate usage observations, source-label-invariant provider capability checks, and separation from request-level settlement;
+- append-only aggregate usage observations, distinct API/console-export capabilities, and separation from request-level settlement;
 - Groq's fixed metric-name allowlist, bounded project-scoped query construction, Prometheus matrix parsing, Decimal rate preservation and non-settlement classification;
 - DeepSeek's current-balance schema, separate CNY/USD Decimal values, immutable content identity, account-balance journal integrity and no-usage/no-settlement flags.
 
