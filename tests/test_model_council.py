@@ -425,7 +425,6 @@ def test_live_review_persists_one_shared_budget_and_role_scoped_consent_grant(tm
 
     spend = ProviderSpendLedger(settings.database_path)
     sharing = BusinessReviewSharingLedger(settings.database_path)
-    limits = spend.usage_summary()
     with spend._connect() as connection:
         task_budget = connection.execute(
             "SELECT limit_micro_usd FROM provider_spend_limits WHERE scope_type='task' AND scope_key=? AND period='per_task'",
