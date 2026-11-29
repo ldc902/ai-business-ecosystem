@@ -220,3 +220,11 @@ This mapping is based on the current official references:
 A new offline contract-test module covers exact endpoint routing, rejection of unapproved base URLs, token-parameter selection, model allowlisting/response identity, normalized usage, empty/non-text outputs, sanitized provider errors, one-call/no-retry behavior, and client cleanup. All tests use fake clients and synthetic token usage; they do not require credentials or network access.
 
 These are test definitions only. CI run [46237594039](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46237594039) for source/test commit `7c2a3e2b74e45fa102b683848a14305e5bf1be8d` failed before the Python 3.11 or 3.12 jobs produced any steps. The tests have not been executed on a GitHub runner or in this session. The implementation remains draft, live-provider-disabled, and unmerged.
+
+## 11. Synthetic evaluation contract — 29 November 2026
+
+The development-agent package now contains an offline evaluation contract for a versioned synthetic task suite. It accepts completed `GenerationResponse` values as input and does not make provider calls. Explicit phrase and JSON assertions produce a reproducible basis-point score; latency is measured separately. Results retain output SHA-256 digests and normalized token counts, not raw prompts or model output. Aggregates remain separated by exact provider, model and adapter version.
+
+This is an auditable scoring primitive, not a semantic factuality detector or proof of provider superiority. It does not estimate cost: future cost analysis must use the exact effective provider/model rate card and settlement snapshot already enforced by the spend ledger. A future runner, if separately approved and reviewed, must invoke only the shared `SpendGuardedProvider` and exact-payload authorization path. No raw provider adapter path, live runner, or alternate budget/consent mechanism is introduced here.
+
+Contract and usage details are in `docs/STAGE_15_SYNTHETIC_EVALUATION_HARNESS.md`. New regression tests are committed but have not been executed in this environment; Actions jobs are still blocked before runner allocation. No provider request, key, grant, rate card, spend reservation, or payment was created.
