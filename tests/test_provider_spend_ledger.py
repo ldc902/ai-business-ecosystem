@@ -739,6 +739,25 @@ def test_reservation_with_durable_usage_receipt_cannot_be_released_or_cancelled(
     assert admin.usage_summary()["outstanding_micro_usd"] == held.max_cost_micro_usd
 
 
+def test_owner_reconciliation_returns_committed_overage_instead_of_false_failure(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="receipt-overage:1")
+    usage = TokenUsage(input_tokens=10000, output_tokens=1, total_tokens=10001)
+    ledger._record_usage_receipt(held, usage, now=NOW)
+
+    recovered = admin.reconcile_usage_receipt(
+        held.reservation_id,
+        reconciled_by="owner-recovery-test",
+        reconciliation_reference="incident-overage-2026-001",
+    )
+
+    assert recovered["status"] == "overage"
+    assert recovered["actual_cost_micro_usd"] > held.max_cost_micro_usd
+    assert admin.usage_summary()["unresolved_count"] == 0
+    assert admin.usage_summary()["overage_micro_usd"] == recovered["actual_cost_micro_usd"]
+
+
 def test_usage_receipt_reconciliation_fails_closed_when_receipt_is_absent(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
     task_limit(admin, "task_alpha")
