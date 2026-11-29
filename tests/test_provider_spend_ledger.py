@@ -3362,3 +3362,38 @@ def test_case_shows_external_provider_request_id_when_valid_receipt_has_no_id(tm
     assert case["external_match_status"] == "matched"
     assert case["provider_request_id"] == "provider-request-id-from-export-001"
 
+def test_tampered_not_billed_evidence_cannot_release_a_dispatch_claimed_reservation(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-tampered-release:1")
+    ensure_dispatch_claim(ledger, held)
+    evidence = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_support_case",
+        disposition="not_billed_confirmed",
+        evidence_reference="provider-not-billed-tamper-001",
+        provider_request_id="provider-not-billed-id-001",
+        usage=None,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+    with ledger._connect() as connection:
+        connection.execute("DROP TRIGGER provider_spend_external_evidence_no_update")
+        connection.execute(
+            "UPDATE provider_spend_external_evidence SET provider_request_id=? "
+            "WHERE evidence_id=?",
+            ("provider-request-id-tampered-001", evidence["evidence_id"]),
+        )
+
+    damaged = admin.get_provider_usage_evidence(evidence["evidence_id"])
+    assert damaged["integrity_status"] == "invalid"
+    with pytest.raises(SpendReservationStateError, match="integrity-valid"):
+        admin.release_unresolved(
+            held.reservation_id,
+            released_by="configured-owner",
+            evidence_ref="provider-not-billed-tamper-001",
+            provider_evidence_id=evidence["evidence_id"],
+        )
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
