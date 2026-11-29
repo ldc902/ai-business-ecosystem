@@ -361,3 +361,17 @@ Official Prometheus response format checked 2026-11-29: https://prometheus.io/do
 
 Tests are authored but not executed; GitHub Actions still fails before runner steps. This change is parser contract hardening only, not evidence of a live Groq response or Enterprise entitlement.
 
+## 17D7 — Bind Groq series observations to safe query selectors (2026-11-29)
+
+**Status: source-level validation and synthetic regressions committed on draft PR #101; not test-executed.**
+
+A further review found two normalization weaknesses:
+- The immutable `GroqMetricSeriesObservation` checked that `query_sha256` matched `query_expression`, but a caller could supply an arbitrary expression (for example an aggregation expression) and calculate its matching hash. A digest establishes consistency, not query safety.
+- The Prometheus matrix parser read `metric` and `values` but ignored additional per-series keys such as `histograms`. For the documented Groq `rate5m` float-series contract, silently ignoring a second payload shape could discard data without surfacing the schema change.
+
+The series contract now independently verifies that the hashed expression is exactly one of the fixed, project-scoped metric vector selectors supported for its metric and returned labels. Only the project label and validated subsets of matching model/status-code/histogram-bucket filters are permitted; functions, aggregations, alternate selectors and extra labels fail. The parser requires the series object to contain exactly `metric` and `values`, rejecting native-histogram or unknown mixed payloads instead of silently dropping them.
+
+Added two regression tests: one constructs a matching SHA-256 digest over an unsafe aggregation expression and verifies it is rejected; another injects an unsupported `histograms` field into a float-series result and verifies fail-closed behavior. The focused Groq test inventory is now 25 functions (23 after D6 plus these two). No HTTP transport, credentials, live metrics, rate integration, pricing or settlement linkage were added.
+
+Tests are authored but not executed because GitHub Actions still terminates before runner steps. The fixed-query builder remains the only supported query constructor; the direct observation type independently enforces that same selector boundary.
+
