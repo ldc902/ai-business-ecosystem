@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import pytest
 
 from ai_company.development.evaluation import EvaluationCase
+from ai_company.development.orchestrator import DevelopmentOrchestrator
 from ai_company.development.evaluation_runner import (
     EvaluationDispatchError,
     GuardedEvaluationRunner,
@@ -189,6 +190,42 @@ def test_raw_provider_adapter_is_rejected_by_runner_constructor():
     with pytest.raises(EvaluationDispatchError, match="SpendGuardedProvider"):
         GuardedEvaluationRunner(
             {"openai": adapter},
+            adapter_versions={"openai": "adapter-1.0"},
+        )
+
+
+def test_runner_can_borrow_the_exact_guarded_routes_from_development_orchestrator():
+    wrapper, adapter, spend, sharing = guarded()
+    development = DevelopmentOrchestrator(
+        {"architect": wrapper, "reviewer": wrapper}
+    )
+    evaluator = GuardedEvaluationRunner.from_development_orchestrator(
+        development,
+        adapter_versions={"openai": "adapter-1.0"},
+        max_output_tokens=128,
+    )
+
+    preview = evaluator.preview((benchmark_case(),), run_id="borrowed_001")
+
+    assert len(preview) == 1
+    assert preview[0].provider == "openai"
+    assert development.guarded_providers_by_role["architect"] is wrapper
+    assert development.guarded_providers_by_role["reviewer"] is wrapper
+    assert adapter.calls == []
+    assert spend.reservations == []
+    assert sharing.authorizations == []
+
+
+def test_runner_refuses_ambiguous_multiple_guarded_adapters_for_one_provider():
+    first, _, _, _ = guarded("openai", "model-one")
+    second, _, _, _ = guarded("openai", "model-two")
+    development = DevelopmentOrchestrator(
+        {"architect": first, "reviewer": second}
+    )
+
+    with pytest.raises(EvaluationDispatchError, match="multiple guarded adapter instances"):
+        GuardedEvaluationRunner.from_development_orchestrator(
+            development,
             adapter_versions={"openai": "adapter-1.0"},
         )
 
