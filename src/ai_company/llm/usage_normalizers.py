@@ -12,7 +12,17 @@ class UsageNormalizationError(ValueError):
 
 _MISSING = object()
 _SUPPORTED_PROVIDERS = {"openai", "deepseek", "groq"}
-_TOP_LEVEL_TOKEN_FIELDS = {"prompt_tokens", "completion_tokens", "total_tokens"}
+_TOP_LEVEL_TOKEN_FIELDS = {
+    "openai": {"prompt_tokens", "completion_tokens", "total_tokens"},
+    "deepseek": {
+        "prompt_tokens",
+        "completion_tokens",
+        "total_tokens",
+        "prompt_cache_hit_tokens",
+        "prompt_cache_miss_tokens",
+    },
+    "groq": {"prompt_tokens", "completion_tokens", "total_tokens"},
+}
 _PROMPT_DETAIL_FIELDS = {
     "openai": {"cached_tokens", "cache_write_tokens"},
     "deepseek": {"cached_tokens", "prompt_cache_hit_tokens", "prompt_cache_miss_tokens"},
@@ -22,11 +32,6 @@ _COMPLETION_DETAIL_FIELDS = {
     "openai": {"reasoning_tokens", "accepted_prediction_tokens", "rejected_prediction_tokens"},
     "deepseek": {"reasoning_tokens", "safety_tokens"},
     "groq": {"reasoning_tokens"},
-}
-_ALLOWED_TOKEN_FIELDS_BY_PATH = {
-    "usage": _TOP_LEVEL_TOKEN_FIELDS,
-    "usage.prompt_tokens_details": _PROMPT_DETAIL_FIELDS,
-    "usage.completion_tokens_details": _COMPLETION_DETAIL_FIELDS,
 }
 
 
@@ -55,7 +60,7 @@ def _validate_token_fields(value: Any, provider: str, path: str = "usage") -> No
             _validate_token_fields(item, provider, f"{path}[{index}]")
         return
     if path == "usage":
-        allowed = _TOP_LEVEL_TOKEN_FIELDS
+        allowed = _TOP_LEVEL_TOKEN_FIELDS[provider]
     elif path == "usage.prompt_tokens_details":
         allowed = _PROMPT_DETAIL_FIELDS[provider]
     elif path == "usage.completion_tokens_details":
@@ -150,16 +155,38 @@ def normalize_chat_completion_usage(provider: str, usage: Any) -> TokenUsage:
             raise UsageNormalizationError(
                 "DeepSeek usage must include prompt cache hit/miss breakdown."
             )
-        cache_hit = _integer(
-            _field(prompt_details, "prompt_cache_hit_tokens"),
-            provider=provider,
-            field_name="usage.prompt_tokens_details.prompt_cache_hit_tokens",
-        )
-        cache_miss = _integer(
-            _field(prompt_details, "prompt_cache_miss_tokens"),
-            provider=provider,
-            field_name="usage.prompt_tokens_details.prompt_cache_miss_tokens",
-        )
+        hit_values = [
+            _integer(value, provider=provider, field_name=field_name)
+            for field_name, value in (
+                ("usage.prompt_cache_hit_tokens", _field(usage, "prompt_cache_hit_tokens")),
+                (
+                    "usage.prompt_tokens_details.prompt_cache_hit_tokens",
+                    _field(prompt_details, "prompt_cache_hit_tokens"),
+                ),
+            )
+            if value is not _MISSING
+        ]
+        miss_values = [
+            _integer(value, provider=provider, field_name=field_name)
+            for field_name, value in (
+                ("usage.prompt_cache_miss_tokens", _field(usage, "prompt_cache_miss_tokens")),
+                (
+                    "usage.prompt_tokens_details.prompt_cache_miss_tokens",
+                    _field(prompt_details, "prompt_cache_miss_tokens"),
+                ),
+            )
+            if value is not _MISSING
+        ]
+        if not hit_values or not miss_values:
+            raise UsageNormalizationError(
+                "DeepSeek usage must include prompt cache hit and miss counts."
+            )
+        if len(set(hit_values)) != 1 or len(set(miss_values)) != 1:
+            raise UsageNormalizationError(
+                "DeepSeek prompt cache counters conflict across documented field locations."
+            )
+        cache_hit = hit_values[0]
+        cache_miss = miss_values[0]
         if cache_hit + cache_miss != prompt_tokens:
             raise UsageNormalizationError(
                 "DeepSeek prompt cache hit and miss counts do not sum to prompt_tokens."
