@@ -549,3 +549,12 @@ The `GuardedEvaluationRunner` generates exact prompt/hash previews, uses only `S
 The rubric is deterministic but non-semantic; it is not a factuality detector. Token totals are not cost; future cost reporting must use the exact effective provider/model rate card and settlement path. Provider/model identifiers remain declared provenance labels rather than independent identity attestation.
 
 See `docs/STAGE_15_SYNTHETIC_EVALUATION_HARNESS.md`. The 31 test functions across evaluator and runner modules are committed but have not executed: Actions runner allocation remains blocked by exhausted included compute and the $0 hard-stop budget. Keep live provider usage disabled and do not claim model superiority from this work alone.
+
+
+## Stage 17D1 — Provider capability revalidation (2026-11-29)
+
+**Status:** official-schema revalidation and capability-registry scope completed in draft PR #101; not merged to `main`. Groq's Enterprise-only Prometheus endpoint is documented as MetricsQL over model/project-labelled `rate5m` series. It is sampled aggregate telemetry, not raw usage buckets, monetary cost, or per-request evidence. DeepSeek's `GET /user/balance` returns a current multi-currency account snapshot with decimal-string total, granted and topped-up balances; it is not usage or spend evidence. DeepSeek Responses usage distinguishes token counters from separate successful server-tool counts, and safety-review tokens are already included in output tokens.
+
+The capability registry and regression assertions keep these concepts separate: Groq has Prometheus metrics but no aggregate usage/cost capability; DeepSeek has inline response usage and account balance but no aggregate usage/cost capability. Balance snapshots must use a future dedicated journal, preserve currencies/components, and never touch reservation settlement. The official revalidation used public documentation only; no provider account, credential, balance endpoint or live API call was accessed.
+
+The focused tests are source-level definitions, not verified passes. The latest Actions run ended before runner allocation with no job steps, so validation remains unconfirmed. See `docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md` for field-level findings and links. Next gates: Stage 17D2 (Groq query-range contract) and Stage 17D3 (DeepSeek balance observation journal).
