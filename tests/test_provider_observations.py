@@ -1125,19 +1125,25 @@ def test_collection_scan_reports_all_pairs_and_duplicate_candidate_groups():
         observation_id="openai-collection-duplicate-c-001",
         source_reference="openai-api-duplicate-c-001",
     )
+    conflict = comparable_usage_observation(
+        observation_id="openai-collection-conflict-d-001",
+        source_reference="openai-api-conflict-d-001",
+        request_count=9,
+    )
 
     result = assess_provider_observation_collection(
-        (first, second, third),
+        (first, second, third, conflict),
         target_window_start=NOW - timedelta(minutes=1),
         target_window_end=NOW,
     )
 
     expected_group = tuple(sorted((first.observation_id, second.observation_id, third.observation_id)))
     assert result.observation_ids == (first.observation_id, second.observation_id, third.observation_id)
-    assert result.pair_count == 3
+    assert result.pair_count == 6
     assert len(result.duplicate_candidate_pairs) == 3
+    assert len(result.conflict_pairs) == 3
     assert result.duplicate_candidate_groups == (expected_group,)
-    assert len(result.source_precedence_review_pairs) == 2
+    assert len(result.source_precedence_review_pairs) == 3
     assert result.automatic_resolution_permitted is False
 
 
@@ -1156,22 +1162,21 @@ def test_collection_coverage_merges_touching_windows_and_reports_target_gaps():
     )
     later = comparable_usage_observation(
         observation_id="openai-coverage-later-001",
-        window_start=NOW + timedelta(minutes=1),
-        window_end=NOW + timedelta(minutes=2),
-        observed_at=NOW + timedelta(minutes=3),
+        window_start=NOW - timedelta(minutes=1),
+        window_end=NOW + timedelta(minutes=1),
+        observed_at=NOW + timedelta(minutes=2),
     )
 
     result = assess_provider_observation_collection(
         (first, touching, later),
         target_window_start=NOW - timedelta(minutes=3),
-        target_window_end=NOW + timedelta(minutes=3),
+        target_window_end=NOW + timedelta(minutes=2),
     )
 
     assert result.coverage_complete is False
     assert result.coverage_gaps == (
         ProviderObservationCoverageGap(NOW - timedelta(minutes=3), NOW - timedelta(minutes=2)),
-        ProviderObservationCoverageGap(NOW, NOW + timedelta(minutes=1)),
-        ProviderObservationCoverageGap(NOW + timedelta(minutes=2), NOW + timedelta(minutes=3)),
+        ProviderObservationCoverageGap(NOW + timedelta(minutes=1), NOW + timedelta(minutes=2)),
     )
     assert result.duplicate_candidate_groups == ()
     assert result.pair_count == 3
