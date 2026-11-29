@@ -12,6 +12,7 @@ from ai_company.llm.groq_metrics import (
     GROQ_RATE_WINDOW_SECONDS,
     GroqMetricKind,
     GroqMetricName,
+    GroqMetricSample,
     GroqMetricsError,
     GroqMetricsQueryRange,
     parse_groq_query_range_response,
@@ -411,3 +412,21 @@ def test_parser_rejects_duplicate_series_label_sets():
 
     with pytest.raises(GroqMetricsError, match="duplicate metric label set"):
         parse_groq_query_range_response(response, query(), retrieved_at=FETCHED)
+
+@pytest.mark.parametrize("raw_value", [0.1, 1, True])
+def test_parser_rejects_unquoted_numeric_sample_values(raw_value):
+    with pytest.raises(GroqMetricsError, match="quoted decimal string"):
+        parse_groq_query_range_response(
+            matrix_response(values=[[int(START.timestamp()), raw_value]]),
+            query(),
+            retrieved_at=FETCHED,
+        )
+
+
+def test_metric_sample_requires_decimal_value_after_string_parsing():
+    sample = GroqMetricSample(timestamp=START, value=Decimal("0.100000000000000001"))
+    assert sample.value == Decimal("0.100000000000000001")
+
+    with pytest.raises(GroqMetricsError, match="finite Decimal"):
+        GroqMetricSample(timestamp=START, value=0.1)
+
