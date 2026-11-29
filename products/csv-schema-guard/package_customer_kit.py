@@ -4,7 +4,7 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 def sha256(path: Path) -> str:
@@ -13,6 +13,24 @@ def sha256(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+_ARCHIVE_TIMESTAMP = (2020, 1, 1, 0, 0, 0)
+
+
+def _write_archive_entry(bundle: ZipFile, arcname: str, data: bytes) -> None:
+    """Write one entry with stable ZIP metadata so identical inputs reproduce bytes."""
+    info = ZipInfo(arcname, date_time=_ARCHIVE_TIMESTAMP)
+    info.compress_type = ZIP_DEFLATED
+    info.create_system = 3
+    info.external_attr = 0o100644 << 16
+    info.flag_bits = 0
+    bundle.writestr(
+        info,
+        data,
+        compress_type=ZIP_DEFLATED,
+        compresslevel=9,
+    )
 
 
 def main() -> int:
@@ -80,8 +98,12 @@ def main() -> int:
     output.unlink(missing_ok=True)
     with ZipFile(output, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
         for source, arcname in files:
-            bundle.write(source, arcname=arcname)
-        bundle.writestr("BUILD_MANIFEST.txt", "\n".join(manifest_rows))
+            _write_archive_entry(bundle, arcname, source.read_bytes())
+        _write_archive_entry(
+            bundle,
+            "BUILD_MANIFEST.txt",
+            "\n".join(manifest_rows).encode("utf-8"),
+        )
     print(f"Created {output} ({output.stat().st_size} bytes)")
     return 0
 
