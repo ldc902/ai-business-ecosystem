@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .config import Settings
@@ -18,6 +19,8 @@ from .privacy import (
 )
 from .providers import LLMGateway, ModelResult
 from .storage import Store
+from .llm.review_sharing import BusinessReviewSharingAdmin
+from .llm.spend_ledger import ProviderSpendAdmin
 from .structured_outputs import (
     StructuredOutputError,
     evaluate_council_outputs,
@@ -79,10 +82,20 @@ ROLE_PROMPTS = {
 class BusinessOrchestrator:
     """Coordinate independent model roles without confusing agreement with evidence."""
 
-    def __init__(self, settings: Settings, gateway: LLMGateway, store: Store) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        gateway: LLMGateway,
+        store: Store,
+        *,
+        provider_spend_admin: ProviderSpendAdmin | None = None,
+        review_sharing_admin: BusinessReviewSharingAdmin | None = None,
+    ) -> None:
         self.settings = settings
         self.gateway = gateway
         self.store = store
+        self.provider_spend_admin = provider_spend_admin
+        self.review_sharing_admin = review_sharing_admin
         self.claim_ledger = ClaimLedger(settings.database_path)
 
     async def review_opportunity(
@@ -156,6 +169,8 @@ class BusinessOrchestrator:
                 },
             )
         try:
+            if not self.settings.demo_mode:
+                self._prepare_live_review_controls(task_id, data_scope)
             if self.settings.max_agent_calls_per_review < 4:
                 raise RuntimeError("A review requires a configured call limit of at least four.")
 
@@ -420,6 +435,60 @@ class BusinessOrchestrator:
             self.store.fail_task(task_id, type(exc).__name__)
             raise
 
+    def _prepare_live_review_controls(self, task_id: str, data_scope: str) -> None:
+        """Create one task cap and one role-scoped consent grant before any provider call."""
+        if self.provider_spend_admin is None or self.review_sharing_admin is None:
+            raise RuntimeError("live_review_governance_not_configured")
+        budget = self.settings.max_review_spend_micro_usd
+        if isinstance(budget, bool) or not isinstance(budget, int) or budget <= 0:
+            raise RuntimeError("positive_review_spend_cap_required")
+
+        # The task-specific cap is a shared ceiling across the concurrent and sequential
+        # agent calls. Provider/global per-call and calendar limits are checked separately
+        # and atomically by ProviderSpendLedger before each invocation.
+        self.provider_spend_admin.set_limit(
+            scope_type="task",
+            scope_key=task_id,
+            period="per_task",
+            limit_micro_usd=budget,
+            configured_by="business_review_orchestrator",
+        )
+
+        routes = {
+            role: {
+                "provider": provider_name,
+                "model": self.settings.providers[provider_name].model,
+            }
+            for role, provider_name in self.settings.role_provider.items()
+        }
+        secondary_provider = self.settings.secondary_research_provider
+        if self._secondary_research_status(secondary_provider) == "scheduled":
+            routes["research_secondary"] = {
+                "provider": secondary_provider,
+                "model": self.settings.providers[secondary_provider].model,
+            }
+        grant = self.review_sharing_admin.create_review_grant(
+            task_id=task_id,
+            routes=routes,
+            data_scope=data_scope,
+            max_payload_bytes=100000,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=60),
+            approved_by="authenticated_review_request",
+            approval_reference=f"review-consent:{task_id}",
+        )
+        self.store.audit(
+            task_id,
+            "business_review_governance_configured",
+            "review_orchestrator",
+            {
+                "spend_cap_micro_usd": budget,
+                "sharing_grant_id": grant.grant_id,
+                "approved_roles": sorted(routes),
+                "data_scope": data_scope,
+                "prompt_bodies_persisted_in_governance_ledger": False,
+            },
+        )
+
     def _secondary_research_status(self, provider: str) -> str:
         if not provider:
             return "disabled"
@@ -466,6 +535,7 @@ class BusinessOrchestrator:
             system_prompt=ROLE_PROMPTS[role] + structured_output_instruction(role),
             user_prompt=prompt,
             max_output_tokens=self.settings.max_output_tokens_per_agent,
+            task_id=task_id,
         )
         self.store.audit(
             task_id,
