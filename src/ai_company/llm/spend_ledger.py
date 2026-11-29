@@ -1904,6 +1904,65 @@ class ProviderSpendLedger:
         finally:
             connection.close()
 
+    def _assert_provider_evidence_for_reconciliation(
+        self,
+        connection: sqlite3.Connection,
+        reservation_row: sqlite3.Row,
+        evidence_id: str,
+        usage: TokenUsage,
+        local_provider_request_id: str | None,
+    ) -> None:
+        """Revalidate the complete evidence journal inside the receipt/settlement write lock."""
+        rows = connection.execute(
+            """SELECT * FROM provider_spend_external_evidence
+            WHERE reservation_id=? ORDER BY recorded_at DESC, rowid DESC""",
+            (reservation_row["reservation_id"],),
+        ).fetchall()
+        history = [
+            self._admin_provider_evidence_view(item, reservation_row)
+            for item in rows
+        ]
+        summary = self._admin_provider_evidence_consistency(history)
+        if summary["status"] == "integrity_hold":
+            raise SpendReservationConflict(
+                "The provider evidence journal contains an integrity-invalid record."
+            )
+        if summary["status"] == "conflict":
+            raise SpendReservationConflict(
+                "Conflicting provider evidence records prevent usage reconciliation."
+            )
+        selected = next(
+            (item for item in history if item["evidence_id"] == evidence_id),
+            None,
+        )
+        if (
+            selected is None
+            or selected["integrity_status"] != "valid"
+            or selected["disposition"] != "usage_confirmed"
+            or selected["usage"] != json.loads(_usage_payload(usage))
+            or summary["disposition"] != "usage_confirmed"
+        ):
+            raise SpendReservationConflict(
+                "The selected provider evidence does not consistently match the settlement usage."
+            )
+
+        external_request_ids = {
+            item["provider_request_id"]
+            for item in history
+            if item.get("provider_request_id") is not None
+        }
+        normalized_local_id = _normalize_provider_request_id(
+            local_provider_request_id
+        )
+        if (
+            normalized_local_id is not None
+            and external_request_ids
+            and external_request_ids != {normalized_local_id}
+        ):
+            raise SpendReservationConflict(
+                "Provider request ID evidence changed before settlement."
+            )
+
     def _record_usage_receipt(
         self,
         reservation: SpendReservation,
@@ -1949,6 +2008,14 @@ class ProviderSpendLedger:
             if row["dispatch_claimed_at"] is None:
                 raise SpendReservationStateError(
                     "A durable usage receipt requires a committed provider dispatch claim."
+                )
+            if provider_evidence_id is not None:
+                self._assert_provider_evidence_for_reconciliation(
+                    connection,
+                    row,
+                    provider_evidence_id,
+                    usage,
+                    provider_request_id,
                 )
             if row["status"] in {"committed", "overage"} and row["usage_json"] != usage_json:
                 raise SpendReservationConflict("A settled reservation cannot accept different usage.")
@@ -2100,6 +2167,14 @@ class ProviderSpendLedger:
             ):
                 raise SpendReservationConflict(
                     "The durable usage receipt does not match reservation identity, usage, or pricing."
+                )
+            if reconciliation_evidence_id is not None:
+                self._assert_provider_evidence_for_reconciliation(
+                    connection,
+                    row,
+                    reconciliation_evidence_id,
+                    usage,
+                    receipt_request_id,
                 )
             if row['status'] in {'committed','overage'}:
                 if row['usage_json'] == usage_json:

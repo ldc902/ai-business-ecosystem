@@ -3652,3 +3652,95 @@ def test_matching_provider_evidence_can_be_verified_after_reservation_is_settled
     assert receipt["usage"]["total_tokens"] == 4
     assert receipt["provider_request_id"] == provider_request_id
 
+
+
+def test_receipt_import_rechecks_provider_evidence_inside_write_transaction(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="provider-evidence-transaction-import:1")
+    ensure_dispatch_claim(ledger, held)
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    confirmed = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-evidence-transaction-usage-001",
+        provider_request_id="provider-evidence-transaction-id-001",
+        usage=usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+    admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_support_case",
+        disposition="not_billed_confirmed",
+        evidence_reference="provider-evidence-transaction-not-billed-001",
+        provider_request_id="provider-evidence-transaction-id-001",
+        usage=None,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=1),
+    )
+
+    with pytest.raises(SpendReservationConflict, match="Conflicting provider evidence"):
+        ledger._record_usage_receipt(
+            held,
+            usage,
+            provider_request_id="provider-evidence-transaction-id-001",
+            recorded_by="configured-owner",
+            provider_evidence_id=confirmed["evidence_id"],
+            now=NOW + timedelta(seconds=2),
+        )
+    assert admin.get_usage_receipt(held.reservation_id) is None
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+
+
+def test_settlement_boundary_rechecks_complete_provider_evidence_history(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="provider-evidence-transaction-settle:1")
+    ensure_dispatch_claim(ledger, held)
+    local_usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    local_request_id = "provider-evidence-local-settlement-id-001"
+    ledger._record_usage_receipt(
+        held,
+        local_usage,
+        provider_request_id=local_request_id,
+        now=NOW,
+    )
+    matching = admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-evidence-before-settlement-001",
+        provider_request_id=local_request_id,
+        usage=local_usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=1),
+    )
+    admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_console",
+        disposition="usage_confirmed",
+        evidence_reference="provider-evidence-race-conflict-001",
+        provider_request_id="provider-evidence-conflicting-id-001",
+        usage=TokenUsage(input_tokens=3, output_tokens=2, total_tokens=5),
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW + timedelta(seconds=2),
+    )
+
+    with pytest.raises(SpendReservationConflict, match="Conflicting provider evidence"):
+        ledger._settle_recorded_usage(
+            held,
+            local_usage,
+            settled_by="configured-owner",
+            reconciliation_reference="provider-evidence-before-settlement-001",
+            reconciliation_evidence_id=matching["evidence_id"],
+            now=NOW + timedelta(seconds=3),
+        )
+    assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
+    assert admin.get_usage_receipt(held.reservation_id)["integrity_status"] == "valid"
+
