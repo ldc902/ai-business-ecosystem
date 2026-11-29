@@ -167,6 +167,84 @@ def test_positive_unpriced_usage_categories_fail_closed(details_field, counter_f
     assert exc.value.code == "usage_invalid"
 
 
+@pytest.mark.parametrize(
+    ("details_field", "invalid_value"),
+    [
+        ("input_tokens_details", ["not-an-object"]),
+        ("output_tokens_details", "not-an-object"),
+    ],
+)
+def test_usage_detail_containers_must_be_objects(details_field, invalid_value):
+    invalid = response()
+    setattr(invalid.usage, details_field, invalid_value)
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=invalid))
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "usage_invalid"
+
+
+def test_cache_write_detail_container_must_be_an_object():
+    invalid = response()
+    invalid.usage.input_tokens_details.cache_write_tokens_details = ["not-an-object"]
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=invalid))
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "usage_invalid"
+
+
+@pytest.mark.parametrize(
+    ("details_field", "counter_field"),
+    [
+        ("input_tokens_details", "cached_tokens"),
+        ("input_tokens_details", "cache_write_tokens"),
+        ("output_tokens_details", "reasoning_tokens"),
+    ],
+)
+def test_explicit_null_optional_usage_counter_is_not_counted_as_zero(
+    details_field, counter_field
+):
+    invalid = response()
+    setattr(getattr(invalid.usage, details_field), counter_field, None)
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=invalid))
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(provider.generate(request()))
+
+    assert exc.value.code == "usage_invalid"
+
+
+def test_mapping_usage_details_are_normalized_consistently():
+    invalid = response()
+    invalid.usage = {
+        "input_tokens": 120,
+        "output_tokens": 35,
+        "total_tokens": 155,
+        "input_tokens_details": {
+            "cached_tokens": 20,
+            "cache_write_tokens": 2,
+            "cache_write_tokens_details": {
+                "ttl_30m_tokens": 1,
+                "ttl_12h_tokens": 1,
+            },
+        },
+        "output_tokens_details": {"reasoning_tokens": 5},
+    }
+    provider = OpenAIResponsesProvider(config(), client=FakeClient(response=invalid))
+
+    result = asyncio.run(provider.generate(request()))
+
+    assert result.usage.input_tokens == 120
+    assert result.usage.cached_input_tokens == 20
+    assert result.usage.cache_write_input_tokens == 2
+    assert result.usage.cache_write_30m_tokens == 1
+    assert result.usage.cache_write_12h_tokens == 1
+    assert result.usage.reasoning_output_tokens == 5
+
+
 def test_nested_list_with_unpriced_token_counter_fails_closed():
     invalid = response()
     invalid.usage.other_usage_details = [
