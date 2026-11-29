@@ -125,6 +125,9 @@ def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(t
     (product / "sample.egg-info").mkdir()
     (product / "sample.egg-info" / "PKG-INFO").write_text("generated\n", encoding="utf-8")
     (product / ".DS_Store").write_bytes(b"metadata")
+    (product / ".DS_STORE").write_bytes(b"uppercase metadata")
+    (product / "Thumbs.db").write_bytes(b"thumbnail metadata")
+    (product / "THUMBS.DB").write_bytes(b"uppercase thumbnail metadata")
     (product / ".env").write_text("TOKEN=do-not-archive\n", encoding="utf-8")
     (product / ".ENV").write_text("TOKEN=uppercase-do-not-archive\n", encoding="utf-8")
     (product / "config").mkdir()
@@ -165,6 +168,9 @@ def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(t
         assert not any("__pycache__/" in name for name in names)
         assert not any(".egg-info/" in name for name in names)
         assert ".DS_Store" not in names
+        assert ".DS_STORE" not in names
+        assert "Thumbs.db" not in names
+        assert "THUMBS.DB" not in names
         assert ".env" not in names
         assert ".ENV" not in names
         assert "config/.env.local" not in names
