@@ -1,8 +1,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import re
 from typing import Protocol, runtime_checkable
+
+
+def openai_client_request_id(reservation_id: str) -> str:
+    """Derive a stable, opaque OpenAI correlation ID from the durable reservation ID."""
+    if not isinstance(reservation_id, str) or not reservation_id or len(reservation_id) > 256:
+        raise ValueError("reservation_id must be a non-empty bounded string.")
+    digest = hashlib.sha256(reservation_id.encode("utf-8")).hexdigest()
+    return f"aibiz-{digest}"
 
 
 class ProviderError(RuntimeError):
