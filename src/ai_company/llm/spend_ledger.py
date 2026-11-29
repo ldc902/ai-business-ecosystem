@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 from .contracts import TokenUsage
+from .deepseek_pricing import classify_deepseek_pricing_period
 from .spend import SpendReservation
 _PROVIDER = re.compile('^[a-z][a-z0-9_-]{0,63}$')
 _MODEL = re.compile('^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$')
@@ -65,6 +66,9 @@ class RateCard:
     cache_write_30m_micro_usd_per_million: int
     cache_write_12h_micro_usd_per_million: int
     output_micro_usd_per_million: int
+    off_peak_input_micro_usd_per_million: int | None
+    off_peak_cached_input_micro_usd_per_million: int | None
+    off_peak_output_micro_usd_per_million: int | None
     pricing_source_url: str
     pricing_review_reference: str
     pricing_reviewed_by: str
@@ -302,7 +306,80 @@ class ProviderSpendLedger:
                     )
 
             self._rebuild_zero_cache_write_rate_schema(connection)
+            self._ensure_deepseek_pricing_schema(connection)
 
+    @staticmethod
+    def _ensure_deepseek_pricing_schema(connection: sqlite3.Connection) -> None:
+        """Add time-tier rate fields and immutable dispatch-price snapshots."""
+        rate_columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(provider_rate_cards)").fetchall()
+        }
+        for column in (
+            "off_peak_input_micro_usd_per_million",
+            "off_peak_cached_input_micro_usd_per_million",
+            "off_peak_output_micro_usd_per_million",
+        ):
+            if column not in rate_columns:
+                connection.execute(f"ALTER TABLE provider_rate_cards ADD COLUMN {column} INTEGER")
+
+        reservation_definitions = {
+            "pricing_period": "TEXT NOT NULL DEFAULT 'static'",
+            "pricing_dispatched_at": "TEXT",
+            "pricing_input_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+            "pricing_cached_input_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+            "pricing_cache_write_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+            "pricing_cache_write_30m_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+            "pricing_cache_write_12h_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+            "pricing_output_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
+        }
+        reservation_columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(provider_spend_reservations)"
+            ).fetchall()
+        }
+        for column, definition in reservation_definitions.items():
+            if column not in reservation_columns:
+                connection.execute(
+                    f"ALTER TABLE provider_spend_reservations ADD COLUMN {column} {definition}"
+                )
+
+        # Existing reservations represent calls already dispatched under their original
+        # static rate card. Backfill their exact old prices and mark them as legacy/static.
+        # New DeepSeek reservations have a null dispatch timestamp until mark_dispatched().
+        connection.execute(
+            """
+            UPDATE provider_spend_reservations
+            SET pricing_period='static',
+                pricing_dispatched_at=COALESCE(pricing_dispatched_at, reserved_at),
+                pricing_input_micro_usd_per_million=(
+                    SELECT input_micro_usd_per_million FROM provider_rate_cards
+                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                ),
+                pricing_cached_input_micro_usd_per_million=(
+                    SELECT cached_input_micro_usd_per_million FROM provider_rate_cards
+                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                ),
+                pricing_cache_write_micro_usd_per_million=(
+                    SELECT cache_write_micro_usd_per_million FROM provider_rate_cards
+                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                ),
+                pricing_cache_write_30m_micro_usd_per_million=(
+                    SELECT cache_write_30m_micro_usd_per_million FROM provider_rate_cards
+                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                ),
+                pricing_cache_write_12h_micro_usd_per_million=(
+                    SELECT cache_write_12h_micro_usd_per_million FROM provider_rate_cards
+                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                ),
+                pricing_output_micro_usd_per_million=(
+                    SELECT output_micro_usd_per_million FROM provider_rate_cards
+                    WHERE rate_card_id=provider_spend_reservations.rate_card_id
+                )
+            WHERE pricing_input_micro_usd_per_million=0
+            """
+        )
 
     @staticmethod
     def _rebuild_zero_cache_write_rate_schema(connection: sqlite3.Connection) -> None:
@@ -436,7 +513,7 @@ class ProviderSpendLedger:
         if violations:
             raise ProviderSpendError("The cache-write pricing schema migration left invalid foreign keys.")
 
-    def _admin_add_rate_card(self, *, provider: str, model: str, version: int, input_micro_usd_per_million: int, cached_input_micro_usd_per_million: int, cache_write_micro_usd_per_million: int, cache_write_30m_micro_usd_per_million: int, cache_write_12h_micro_usd_per_million: int, output_micro_usd_per_million: int, pricing_source_url: str, pricing_review_reference: str, pricing_reviewed_by: str, valid_from: datetime, expires_at: datetime, created_by: str, now: datetime | None=None) -> RateCard:
+    def _admin_add_rate_card(self, *, provider: str, model: str, version: int, input_micro_usd_per_million: int, cached_input_micro_usd_per_million: int, cache_write_micro_usd_per_million: int, cache_write_30m_micro_usd_per_million: int, cache_write_12h_micro_usd_per_million: int, output_micro_usd_per_million: int, pricing_source_url: str, pricing_review_reference: str, pricing_reviewed_by: str, valid_from: datetime, expires_at: datetime, created_by: str, off_peak_input_micro_usd_per_million: int | None=None, off_peak_cached_input_micro_usd_per_million: int | None=None, off_peak_output_micro_usd_per_million: int | None=None, now: datetime | None=None) -> RateCard:
         if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
             raise ValueError('provider must be a lowercase provider identifier.')
         if provider not in {"openai", "deepseek", "groq"}:
@@ -461,6 +538,27 @@ class ProviderSpendLedger:
             raise ValueError(
                 "Generic cache-write rate must be at least the maximum TTL-specific write rate."
             )
+        off_peak_values = (
+            off_peak_input_micro_usd_per_million,
+            off_peak_cached_input_micro_usd_per_million,
+            off_peak_output_micro_usd_per_million,
+        )
+        if provider == "deepseek":
+            if any(value is None for value in off_peak_values):
+                raise ValueError("DeepSeek rate cards require all three reviewed off-peak rates.")
+            _positive_integer(off_peak_input_micro_usd_per_million, "off_peak_input_micro_usd_per_million", _MAX_RATE)
+            _positive_integer(off_peak_output_micro_usd_per_million, "off_peak_output_micro_usd_per_million", _MAX_RATE)
+            _nonnegative_rate(off_peak_cached_input_micro_usd_per_million, "off_peak_cached_input_micro_usd_per_million")
+            if off_peak_cached_input_micro_usd_per_million > off_peak_input_micro_usd_per_million:
+                raise ValueError("Off-peak cached-input rate cannot exceed off-peak input rate.")
+            if (
+                off_peak_input_micro_usd_per_million > input_micro_usd_per_million
+                or off_peak_cached_input_micro_usd_per_million > cached_input_micro_usd_per_million
+                or off_peak_output_micro_usd_per_million > output_micro_usd_per_million
+            ):
+                raise ValueError("DeepSeek off-peak rates cannot exceed the corresponding peak rates.")
+        elif any(value is not None for value in off_peak_values):
+            raise ValueError("Time-tier off-peak rates are currently supported only for DeepSeek.")
         source_url = _validate_pricing_source(provider, pricing_source_url)
         if not isinstance(pricing_review_reference, str) or not _SHA_REFERENCE.fullmatch(pricing_review_reference):
             raise ValueError('pricing_review_reference must be a durable review reference of 8-256 safe characters.')
@@ -482,14 +580,18 @@ class ProviderSpendLedger:
                 rate_card_id,provider,model,version,input_micro_usd_per_million,
                 cached_input_micro_usd_per_million,cache_write_micro_usd_per_million,
                 cache_write_30m_micro_usd_per_million,cache_write_12h_micro_usd_per_million,
-                output_micro_usd_per_million,pricing_source_url,pricing_review_reference,
+                output_micro_usd_per_million,off_peak_input_micro_usd_per_million,
+                off_peak_cached_input_micro_usd_per_million,off_peak_output_micro_usd_per_million,
+                pricing_source_url,pricing_review_reference,
                 pricing_reviewed_by,pricing_reviewed_at,currency,valid_from,expires_at,
                 created_by,created_at
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'USD',?,?,?,?)""",
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'USD',?,?,?,?)""",
                 (card_id, provider, model, version, input_micro_usd_per_million,
                  cached_input_micro_usd_per_million, cache_write_micro_usd_per_million,
                  cache_write_30m_micro_usd_per_million, cache_write_12h_micro_usd_per_million,
-                 output_micro_usd_per_million, source_url, pricing_review_reference,
+                 output_micro_usd_per_million, off_peak_input_micro_usd_per_million,
+                 off_peak_cached_input_micro_usd_per_million, off_peak_output_micro_usd_per_million,
+                 source_url, pricing_review_reference,
                  reviewer, created_at, _iso(start), _iso(end), actor, created_at))
             self._event(connection, None, 'rate_card_created', actor, {
                 'provider': provider, 'model': model, 'version': version,
@@ -500,6 +602,9 @@ class ProviderSpendLedger:
                 'cache_write_30m_micro_usd_per_million': cache_write_30m_micro_usd_per_million,
                 'cache_write_12h_micro_usd_per_million': cache_write_12h_micro_usd_per_million,
                 'output_micro_usd_per_million': output_micro_usd_per_million,
+                'off_peak_input_micro_usd_per_million': off_peak_input_micro_usd_per_million,
+                'off_peak_cached_input_micro_usd_per_million': off_peak_cached_input_micro_usd_per_million,
+                'off_peak_output_micro_usd_per_million': off_peak_output_micro_usd_per_million,
                 'pricing_source_url': source_url,
                 'pricing_review_reference': pricing_review_reference,
                 'pricing_reviewed_by': reviewer}, created_at)
