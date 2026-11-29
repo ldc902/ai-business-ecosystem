@@ -310,7 +310,10 @@ def test_admin_and_executor_capabilities_are_separate(tmp_path):
     assert not hasattr(executor, 'add_rate_card')
     assert not hasattr(executor, 'set_limit')
     assert not hasattr(executor, 'release_unresolved')
+    assert not hasattr(executor, 'reconcile_usage_receipt')
+    assert not hasattr(executor, 'list_pending_usage_receipts')
     assert hasattr(admin, 'add_rate_card')
+    assert hasattr(admin, 'reconcile_usage_receipt')
 
 def test_rate_card_prices_and_limits_reject_floats_bools_and_invalid_values(tmp_path):
     ledger = ProviderSpendLedger(str(tmp_path / 'invalid.sqlite3'))
@@ -1316,6 +1319,14 @@ def test_deepseek_settlement_uses_model_specific_dispatch_tier(
     assert saved["actual_cost_micro_usd"] == expected_off_peak
     assert saved["pricing_period"] == "off_peak"
     assert saved["status"] == "committed"
+    receipt = admin.get_usage_receipt(reservation.reservation_id)
+    assert receipt["pricing_snapshot"]["pricing_period"] == "off_peak"
+    assert receipt["pricing_snapshot"]["pricing_dispatched_at"] == (
+        NOW.isoformat(timespec="microseconds")
+    )
+    assert receipt["pricing_snapshot"]["pricing_input_micro_usd_per_million"] == (
+        150000 if model == "deepseek-flash" else 660000
+    )
 
 
 @pytest.mark.parametrize(
