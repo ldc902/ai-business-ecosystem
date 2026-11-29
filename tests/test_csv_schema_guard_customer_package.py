@@ -366,3 +366,24 @@ def test_customer_kit_builder_refuses_to_replace_an_input_file(tmp_path, protect
     assert completed.returncode != 0
     assert "Output path must not replace a customer-kit source file or wheel." in completed.stderr
     assert protected_source.read_bytes() == original_content
+
+
+def test_distribution_workflow_requires_windows_installer_and_smoke_validation():
+    workflow = (
+        Path(__file__).resolve().parents[1]
+        / ".github"
+        / "workflows"
+        / "build-csv-schema-guard.yml"
+    ).read_text(encoding="utf-8")
+
+    assert "windows-validate:" in workflow
+    assert "needs: build" in workflow
+    assert "runs-on: windows-latest" in workflow
+    assert "actions/download-artifact@v4" in workflow
+    assert "scripts\\install_windows.ps1" in workflow
+    assert "scripts\\smoke_test.py" in workflow
+    assert "csv-schema-guard-candidate-0.1.0" in workflow
+    assert workflow.index("windows-validate:") < workflow.index(
+        "Publish validated private distribution artifact"
+    )
+    assert "retention-days: 14" in workflow
