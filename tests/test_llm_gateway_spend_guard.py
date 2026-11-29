@@ -110,9 +110,18 @@ class FakeAsyncOpenAI:
 
 
 def provider_config(name="openai"):
+    approved_base_urls = {
+        "openai": "https://api.openai.com/v1",
+        "deepseek": "https://api.deepseek.com",
+        "groq": "https://api.groq.com/openai/v1",
+    }
+    try:
+        base_url = approved_base_urls[name]
+    except KeyError:
+        raise ValueError("Unsupported fake provider name") from None
     return ProviderConfig(
         name=name,
-        base_url=f"https://{name}.example/v1",
+        base_url=base_url,
         api_key="unit-test-secret-not-real",
         model=f"{name}-test-model",
     )
