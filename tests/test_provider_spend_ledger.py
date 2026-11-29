@@ -1040,7 +1040,6 @@ def test_deepseek_dispatch_time_crossing_into_peak_uses_peak_rates(tmp_path):
 
 
 def test_deepseek_pricing_migration_preserves_pending_snapshot_on_second_start(tmp_path):
-    database = tmp_path / "deepseek-migration-idempotent.sqlite3"
     ledger, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
     reservation = executor.reserve(
         "deepseek",
@@ -1055,7 +1054,7 @@ def test_deepseek_pricing_migration_preserves_pending_snapshot_on_second_start(t
     assert before["pricing_dispatched_at"] is None
 
     # A second API/worker process startup runs the additive migration again.
-    restarted_ledger = ProviderSpendLedger(str(database))
+    restarted_ledger = ProviderSpendLedger(ledger.database_path)
     restarted_admin = ProviderSpendAdmin(restarted_ledger)
     after = restarted_admin.get_reservation(reservation.reservation_id)
     assert after["pricing_period"] == "pending"
