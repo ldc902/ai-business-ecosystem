@@ -316,6 +316,16 @@ class ProviderSpendLedger:
                 );
                 CREATE INDEX IF NOT EXISTS provider_spend_receipt_recorded_idx
                     ON provider_spend_usage_receipts(recorded_at);
+                CREATE TRIGGER IF NOT EXISTS provider_spend_usage_receipts_no_update
+                BEFORE UPDATE ON provider_spend_usage_receipts
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider usage receipts are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS provider_spend_usage_receipts_no_delete
+                BEFORE DELETE ON provider_spend_usage_receipts
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider usage receipts are immutable');
+                END;
                 CREATE INDEX IF NOT EXISTS provider_spend_usage_idx
                     ON provider_spend_reservations(status, period_day, period_month, provider, task_id);
                 CREATE TABLE IF NOT EXISTS provider_spend_events (
