@@ -311,3 +311,54 @@ def test_deepseek_and_groq_do_not_receive_openai_only_service_tier_parameter():
         asyncio.run(provider.generate(request()))
 
         assert "service_tier" not in fake.chat.completions.calls[0]
+
+def test_openai_chat_sends_caller_correlation_id_and_prefers_server_request_id():
+    payload = response("openai")
+    payload._request_id = "req_openai_http_001"
+    client = FakeClient(payload)
+    adapter = OpenAICompatibleChatProvider(
+        config("openai"),
+        client=client,
+    )
+
+    result = asyncio.run(
+        adapter.generate(
+            request(client_request_id="aibiz-correlation-test-001")
+        )
+    )
+
+    assert client.chat.completions.calls[0]["extra_headers"] == {
+        "X-Client-Request-Id": "aibiz-correlation-test-001"
+    }
+    assert result.request_id == "req_openai_http_001"
+
+
+def test_groq_prefers_its_vendor_trace_id_over_the_compatibility_response_id():
+    payload = response("groq")
+    payload.x_groq = {"id": "req_groq_vendor_001"}
+    client = FakeClient(payload)
+    adapter = OpenAICompatibleChatProvider(
+        config("groq"),
+        client=client,
+    )
+
+    result = asyncio.run(adapter.generate(request()))
+
+    assert result.request_id == "req_groq_vendor_001"
+    assert "extra_headers" not in client.chat.completions.calls[0]
+
+
+@pytest.mark.parametrize("provider", ["deepseek", "groq"])
+def test_openai_client_request_id_is_never_sent_to_other_providers(provider):
+    client = FakeClient(response(provider))
+    adapter = OpenAICompatibleChatProvider(
+        config(provider),
+        client=client,
+    )
+
+    asyncio.run(
+        adapter.generate(request(client_request_id="aibiz-must-not-be-forwarded"))
+    )
+
+    assert "extra_headers" not in client.chat.completions.calls[0]
+
