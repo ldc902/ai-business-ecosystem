@@ -47,11 +47,14 @@ def source_files(product: Path) -> list[tuple[str, bytes]]:
         if path.is_symlink() or not path.is_file():
             continue
         if any(
-            part in EXCLUDED_DIRECTORY_NAMES or part.endswith(".egg-info")
-            for part in relative.parts[:-1]
+            part in EXCLUDED_DIRECTORY_NAMES
+            or part.endswith(".egg-info")
+            or part == ".env"
+            or part.startswith(".env.")
+            for part in relative.parts
         ):
             continue
-        if path.suffix.lower() in EXCLUDED_SUFFIXES or path.name in EXCLUDED_FILENAMES:
+        if path.suffix.lower() in EXCLUDED_SUFFIXES or path.name.lower() in EXCLUDED_FILENAMES:
             continue
         files.append((relative.as_posix(), path.read_bytes()))
     return files
