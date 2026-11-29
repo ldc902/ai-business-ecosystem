@@ -506,6 +506,8 @@ class OwnerProviderAggregateObservationRequest(BaseModel):
         max_length=256,
         pattern=r"^/[A-Za-z0-9/_-]{1,255}$",
     )
+    source_query_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    source_filter_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     scope: Literal["organization", "project", "api_key", "account"]
     scope_reference: str = Field(
         min_length=8,
