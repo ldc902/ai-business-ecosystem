@@ -150,3 +150,17 @@ Repository issue #102 records the confirmed root cause: the November 1–30 incl
 **No-spend path:** keep the $0 hard stop and missing-payment setting unchanged. After the next included allowance becomes available on 1 December, run only the most important validation workflow first, then inspect its actual runner allocation, steps, logs and artifacts before spending the remaining included quota. Do not add a payment method, increase the budget, or authorize paid overage without explicit owner approval.
 
 Until a real runner has executed the relevant tests and artifact checks, keep affected PRs unmerged and do not describe them as CI-passing.
+
+
+## 9. Product work log — CSV Schema Guard memory review (30 November 2026)
+
+A static review of the current #108 candidate found that schema inference held every cell value in `values_by_column` even though only per-category counts were needed. This created avoidable memory amplification for larger/wider CSV inputs under the existing 25 MiB / 250,000-row / 500-column limits.
+
+A product-scoped fix was committed to the existing #108 branch:
+
+- `src/ai_company/csv_schema_guard.py` and `products/csv-schema-guard/csv_schema_guard.py` now aggregate per-column type-category counters while reading records. The two files were read back from GitHub and confirmed byte-identical.
+- Added a regression test for leading-zero text, boolean, mixed-type inference, null ratios and a short malformed record.
+- Updated product and customer privacy/limits documentation to describe aggregate-only type inference.
+- Current #108 head at this review: `673c4aee4ee838a4c85463d092ca69b0715adb64`.
+
+**Verification status:** this is a source change and regression-test addition, not a test pass. New GitHub Actions runs [46297270863](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297270863) and [46297270843](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46297270843) again failed before runner allocation: required jobs had `runner_id=0` and zero steps; the Windows validation job was skipped because its build dependency could not run. Issue #102 remains the account-level included-compute / $0 hard-stop blocker. Do not mark #108 verified or merge it until the exact current head passes runner-backed CI, packaged install/smoke checks and the supported Windows installer validation.
