@@ -566,6 +566,7 @@ class ProviderObservationOverlapKind(str, Enum):
     """Conservative pairwise classification; never a deduplication command."""
 
     DIFFERENT_CELL = "different_cell"
+    INCOMPLETE_GROUPING = "incomplete_grouping"
     INCOMPLETE_RETRIEVAL = "incomplete_retrieval"
     DISJOINT = "disjoint"
     EXACT_DUPLICATE_CANDIDATE = "exact_duplicate_candidate"
@@ -609,6 +610,34 @@ class ProviderObservationOverlapAssessment:
             raise ValueError("automatic_resolution_permitted must be a boolean.")
         if self.automatic_resolution_permitted:
             raise ValueError("Automatic duplicate or overlap resolution is not permitted.")
+        if self.relationship in (
+            ProviderObservationOverlapKind.EXACT_DUPLICATE_CANDIDATE,
+            ProviderObservationOverlapKind.SAME_WINDOW_CONFLICT,
+        ) and self.window_relation != ProviderObservationWindowRelation.EXACT:
+            raise ValueError("Exact-window classifications require identical windows.")
+        if (
+            self.relationship == ProviderObservationOverlapKind.PARTIAL_OVERLAP
+            and self.window_relation != ProviderObservationWindowRelation.PARTIAL_OVERLAP
+        ):
+            raise ValueError("Partial-overlap classification requires partial window overlap.")
+        if (
+            self.relationship == ProviderObservationOverlapKind.DISJOINT
+            and self.window_relation != ProviderObservationWindowRelation.DISJOINT
+        ):
+            raise ValueError("Disjoint classification requires disjoint windows.")
+        expected_precedence_review = (
+            self.source_relation
+            == ProviderObservationSourceRelation.DIFFERENT_SOURCE_UNCONFIGURED
+            and self.window_relation != ProviderObservationWindowRelation.DISJOINT
+            and self.relationship in (
+                ProviderObservationOverlapKind.INCOMPLETE_RETRIEVAL,
+                ProviderObservationOverlapKind.EXACT_DUPLICATE_CANDIDATE,
+                ProviderObservationOverlapKind.SAME_WINDOW_CONFLICT,
+                ProviderObservationOverlapKind.PARTIAL_OVERLAP,
+            )
+        )
+        if self.requires_source_precedence_review != expected_precedence_review:
+            raise ValueError("Source-precedence review flag is inconsistent with the assessment.")
 
 
 def assess_provider_observation_overlap(
@@ -655,6 +684,15 @@ def assess_provider_observation_overlap(
     right_metric_coverage = tuple(
         name for name in _COMPARISON_METRIC_FIELDS if getattr(right, name) is not None
     )
+    left_group_values_complete = {
+        name for name, _ in left.group_dimensions
+    } == set(left.group_by)
+    right_group_values_complete = {
+        name for name, _ in right.group_dimensions
+    } == set(right.group_by)
+    grouping_identity_complete = (
+        left_group_values_complete and right_group_values_complete
+    )
     same_comparison_cell = (
         left.provider == right.provider
         and left_metric_coverage == right_metric_coverage
@@ -668,10 +706,15 @@ def assess_provider_observation_overlap(
     )
     overlapping = window_relation != ProviderObservationWindowRelation.DISJOINT
     requires_precedence_review = (
-        same_comparison_cell and overlapping and not same_source
+        same_comparison_cell
+        and grouping_identity_complete
+        and overlapping
+        and not same_source
     )
 
-    if not same_comparison_cell:
+    if not grouping_identity_complete:
+        relationship = ProviderObservationOverlapKind.INCOMPLETE_GROUPING
+    elif not same_comparison_cell:
         relationship = ProviderObservationOverlapKind.DIFFERENT_CELL
     elif not left.retrieval_complete or not right.retrieval_complete:
         relationship = ProviderObservationOverlapKind.INCOMPLETE_RETRIEVAL
