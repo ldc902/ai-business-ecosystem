@@ -58,9 +58,10 @@ pytest -q \
 
 This group covers:
 - reserve-before-dispatch and safe release only when the adapter is definitely not called;
-- unresolved reservations after ambiguous post-send failures;
+- unresolved reservations after ambiguous post-send failures, including a real SQLite-backed guarded-provider timeout test that proves the outstanding hold and consumed exact-prompt grant remain recorded and the same idempotency key cannot dispatch again;
 - exact payload/provider/model/task/role matching, grant expiry, one-use behavior, and payload-size limits;
-- project/provider/model/task/global caps, rate-card validity, dispatch-time price snapshots, peak/off-peak pricing, and settlement from the stored snapshot.
+- atomic contention tests for global daily, per-task, and per-project budgets, plus provider/model/task/project/global budget-scope requirements;
+- expired/revoked rate-card denial, dispatch-time price snapshots, DeepSeek peak/off-peak pricing, cache-write pricing, usage overage handling, and settlement from the stored snapshot.
 
 ## 5. Validate the development-agent and synthetic-evaluation path
 
