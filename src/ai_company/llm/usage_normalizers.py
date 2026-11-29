@@ -74,7 +74,10 @@ def _validate_token_fields(value: Any, provider: str, path: str = "usage") -> No
                 raise UsageNormalizationError(
                     f"{provider} returned an unsupported or misplaced token counter at {current}."
                 )
-        if isinstance(item, Mapping) or hasattr(item, "__dict__"):
+        if (
+            isinstance(item, (Mapping, list, tuple))
+            or hasattr(item, "__dict__")
+        ):
             _validate_token_fields(item, provider, current)
 
 
