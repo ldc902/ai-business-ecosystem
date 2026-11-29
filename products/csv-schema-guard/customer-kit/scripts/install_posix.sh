@@ -10,6 +10,7 @@ python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 2
   echo "Python 3.11 or newer is required." >&2
   exit 2
 }
+python3 "$ROOT/scripts/verify_wheel.py" "$ROOT/BUILD_MANIFEST.txt" "$WHEEL"
 python3 -m venv "$ROOT/.venv"
 "$ROOT/.venv/bin/python" -m pip install --no-index "$WHEEL"
 echo "Installed CSV Schema Guard into the local .venv."
