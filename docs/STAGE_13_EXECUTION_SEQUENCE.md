@@ -369,3 +369,19 @@ Current PR #108 head: `2b784ed727b5f6eae7c1b1f5a0d411095a55c355`. Read-back veri
 **Execution limitation:** exact-head Actions runs [46304050719](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46304050719) and [46304050751](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46304050751) failed before any steps executed. No official wheel build, customer-kit ZIP, complete pytest suite, or Windows installer validation ran. The code/docs/test changes remain on draft PR #108 and must not be represented as release certification.
 
 No billing, payment, spend, purchase, deployment, public listing, or buyer contact was used.
+
+## 26. Product work log — Creative Pack preview-font missing-glyph guard (30 November 2026)
+
+A local check showed that Pillow 12.3.0's default Aileron Regular font renders several accented characters (`é`, `ü`, `ã`, `Đ`, `ơ`, `ư`) using the same fallback mask as an unassigned private-use code point. Pillow's ImageFont documentation describes `load_default()` as Aileron Regular with a more limited character set: https://pillow.readthedocs.io/en/stable/reference/ImageFont.html
+
+Because Creative Pack briefs were English-only but did not restrict Unicode display text, accented brand/product names or product facts could have silently appeared as missing-glyph boxes. Updated `src/ai_company/creative_motion_mockup.py` so the renderer validates the displayed brand/product names, CTA and product facts before rendering and rejects characters outside printable basic ASCII with a clear MotionMockupError. The builder can still create a structured pack, but the MP4 renderer now fails clearly rather than producing a corrupt visual. This is a temporary v1 font-coverage constraint, not Vietnamese localization.
+
+Added a parameterized regression for accented brand, product, CTA and product-fact text. Updated the Workbench README, product listing draft and fulfilment playbook with the ASCII display-copy limitation.
+
+**Focused local verification:** 14 pytest cases passed on local Pillow 12.3.0, testing printable ASCII acceptance, Aileron fallback masks for affected accented characters, and rejection by the guard logic. This was an isolated font/guard harness, not the complete renderer module, full repository test suite, MP4 render matrix, or supported-platform verification.
+
+Current PR #98 head: `b2701f4c10de9e4690bc10b116eb047098804cf8`. GitHub read-back verified renderer source blob `958ebcc570cc7305a25a4e62ae6da99074139be3`, test blob `ac4cbcdd5a42af8029982f9dd677f6164ccfb9a8` (32 test function definitions), Workbench README `f5546ae874472498005816c8bc3c4c30b501e68d`, product listing `820372f9e28785d52cae32bb6bf8a937a08ed3f2`, and fulfilment playbook `83d77bf89d5f1945ac8b48889a87266a25c3ade8`. The change and evidence limitations were posted in PR #98 comment 7261815346.
+
+The latest head has no reported check statuses yet; runner-backed CI, exact-source full tests, Linux/macOS/Windows render validation, MP4 playback and human visual QC remain release gates. PR #98 stays open and unmerged.
+
+No provider calls, paid media, spend, public listing, buyer contact, purchase or deployment was involved.
