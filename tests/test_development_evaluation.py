@@ -128,7 +128,7 @@ def test_json_object_case_validates_object_keys_and_exact_values():
         "{not-json",
         '{"answer":"yes","answer":"no"}',
         '{"answer":NaN}',
-        '{"answer":' + "[" * 1100 + "0" + "]" * 1100 + "}",
+        '{"answer":' + "[" * 10000 + "0" + "]" * 10000 + "}",
     ],
 )
 def test_invalid_json_fails_parse_and_marks_dependent_assertions_unverifiable(invalid_output):
