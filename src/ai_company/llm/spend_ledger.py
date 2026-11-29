@@ -374,65 +374,83 @@ class ProviderSpendLedger:
                     SELECT RAISE(ABORT, 'provider spend audit events are immutable');
                 END;
             """)
-            # Additive migration for databases created by earlier development snapshots.
-            reservation_columns = {
-                row["name"]
-                for row in connection.execute(
-                    "PRAGMA table_info(provider_spend_reservations)"
-                ).fetchall()
-            }
-            if "project_id" not in reservation_columns:
-                # Historical reservations remain unattributed; never guess their project.
-                connection.execute(
-                    "ALTER TABLE provider_spend_reservations ADD COLUMN project_id TEXT"
-                )
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS provider_spend_project_usage_idx "
-                "ON provider_spend_reservations(project_id, status, period_day, period_month)"
-            )
-            columns = {
-                row["name"]
-                for row in connection.execute("PRAGMA table_info(provider_rate_cards)").fetchall()
-            }
-            required_rate_columns = (
-                "pricing_source_url",
-                "pricing_review_reference",
-                "pricing_reviewed_by",
-                "pricing_reviewed_at",
-                "cache_write_micro_usd_per_million",
-                "cache_write_30m_micro_usd_per_million",
-                "cache_write_12h_micro_usd_per_million",
-            )
-            missing_rate_columns = [column for column in required_rate_columns if column not in columns]
-            for column in missing_rate_columns:
-                if column.startswith("cache_write_"):
+            # Keep additive schema changes and safety revocations in one write
+            # transaction. Otherwise a crash after ADD COLUMN but before revoking
+            # legacy price cards would make the next startup believe migration finished.
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                reservation_columns = {
+                    row["name"]
+                    for row in connection.execute(
+                        "PRAGMA table_info(provider_spend_reservations)"
+                    ).fetchall()
+                }
+                if "project_id" not in reservation_columns:
+                    # Historical reservations remain unattributed; never guess their project.
                     connection.execute(
-                        f"ALTER TABLE provider_rate_cards ADD COLUMN {column} INTEGER NOT NULL DEFAULT 1"
+                        "ALTER TABLE provider_spend_reservations ADD COLUMN project_id TEXT"
                     )
-                else:
-                    connection.execute(
-                        f"ALTER TABLE provider_rate_cards ADD COLUMN {column} TEXT NOT NULL DEFAULT ''"
-                    )
-            if missing_rate_columns:
-                # A card priced under the previous schema cannot authorize a live call
-                # after cache-write TTL accounting changes. Require explicit owner re-review.
-                timestamp = _iso(_now())
-                legacy = connection.execute(
-                    "SELECT rate_card_id FROM provider_rate_cards WHERE revoked_at IS NULL"
-                ).fetchall()
                 connection.execute(
-                    "UPDATE provider_rate_cards SET revoked_at=? WHERE revoked_at IS NULL",
-                    (timestamp,),
+                    "CREATE INDEX IF NOT EXISTS provider_spend_project_usage_idx "
+                    "ON provider_spend_reservations(project_id, status, period_day, period_month)"
                 )
-                for row in legacy:
-                    self._event(
-                        connection,
-                        None,
-                        "rate_card_revoked_schema_upgrade",
-                        "system_migration",
-                        {"rate_card_id": row["rate_card_id"], "reason": "cache_write_ttl_pricing_schema_changed"},
-                        timestamp,
+                columns = {
+                    row["name"]
+                    for row in connection.execute(
+                        "PRAGMA table_info(provider_rate_cards)"
+                    ).fetchall()
+                }
+                required_rate_columns = (
+                    "pricing_source_url",
+                    "pricing_review_reference",
+                    "pricing_reviewed_by",
+                    "pricing_reviewed_at",
+                    "cache_write_micro_usd_per_million",
+                    "cache_write_30m_micro_usd_per_million",
+                    "cache_write_12h_micro_usd_per_million",
+                )
+                missing_rate_columns = [
+                    column for column in required_rate_columns if column not in columns
+                ]
+                for column in missing_rate_columns:
+                    if column.startswith("cache_write_"):
+                        connection.execute(
+                            f"ALTER TABLE provider_rate_cards ADD COLUMN {column} "
+                            "INTEGER NOT NULL DEFAULT 1"
+                        )
+                    else:
+                        connection.execute(
+                            f"ALTER TABLE provider_rate_cards ADD COLUMN {column} "
+                            "TEXT NOT NULL DEFAULT ''"
+                        )
+                if missing_rate_columns:
+                    # A card priced under the previous schema cannot authorize a live
+                    # call after cache-write TTL accounting changes. Require owner review.
+                    timestamp = _iso(_now())
+                    legacy = connection.execute(
+                        "SELECT rate_card_id FROM provider_rate_cards WHERE revoked_at IS NULL"
+                    ).fetchall()
+                    connection.execute(
+                        "UPDATE provider_rate_cards SET revoked_at=? WHERE revoked_at IS NULL",
+                        (timestamp,),
                     )
+                    for row in legacy:
+                        self._event(
+                            connection,
+                            None,
+                            "rate_card_revoked_schema_upgrade",
+                            "system_migration",
+                            {
+                                "rate_card_id": row["rate_card_id"],
+                                "reason": "cache_write_ttl_pricing_schema_changed",
+                            },
+                            timestamp,
+                        )
+                connection.commit()
+            except Exception:
+                if connection.in_transaction:
+                    connection.rollback()
+                raise
 
             self._rebuild_zero_cache_write_rate_schema(connection)
             self._ensure_deepseek_pricing_schema(connection)
