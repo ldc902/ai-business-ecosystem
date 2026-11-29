@@ -328,8 +328,8 @@ class GuardedEvaluationRunner:
             evaluation=evaluation,
         )
 
-    @staticmethod
     def _validate_batch(
+        self,
         cases: tuple[EvaluationCase, ...],
         run_id: str,
         trials: int,
@@ -350,10 +350,8 @@ class GuardedEvaluationRunner:
             raise EvaluationDispatchError(
                 f"trials must be an integer between 1 and {_MAX_TRIALS}."
             )
-        dispatch_count = len(cases) * len(trials)
-        # Multiply by provider routes here so no run can be expanded beyond the call ceiling.
-        # The route count itself is immutable after runner construction.
-        if dispatch_count * 3 > _MAX_DISPATCHES:
+        dispatch_count = len(cases) * trials * len(self._providers)
+        if dispatch_count > _MAX_DISPATCHES:
             raise EvaluationDispatchError(
                 "The case/trial batch is too large for the maximum three provider routes."
             )
