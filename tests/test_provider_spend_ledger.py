@@ -621,6 +621,7 @@ def test_usage_receipt_survives_worker_restart_and_owner_reconciles_without_disp
 
     receipt = admin.get_usage_receipt(held.reservation_id)
     assert receipt is not None
+    assert receipt["integrity_status"] == "valid"
     assert receipt["usage"] == {
         "input_tokens": 2,
         "output_tokens": 2,
@@ -635,6 +636,7 @@ def test_usage_receipt_survives_worker_restart_and_owner_reconciles_without_disp
     assert len(receipt["receipt_sha256"]) == 64
     assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
     assert admin.list_pending_usage_receipts()[0]["reservation_id"] == held.reservation_id
+    assert admin.list_pending_usage_receipts()[0]["integrity_status"] == "valid"
 
     # A fresh ledger instance represents a restarted API/worker process.
     restarted_ledger = ProviderSpendLedger(ledger.database_path)
