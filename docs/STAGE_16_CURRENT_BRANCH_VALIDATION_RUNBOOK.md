@@ -465,3 +465,66 @@ pytest -q tests/test_provider_spend_ledger.py -k provider_request_id
 
 These are committed regression definitions, not a test pass. The hosted Actions runner allocation was previously unavailable and no repository pytest execution is claimed here.
 
+## Owner reconciliation queue: local receipts, provider records and unresolved reservations
+
+The owner control plane now exposes one joined view at `GET /v1/owner/provider-spend/reconciliation-cases`. It joins each unresolved reservation with its local durable receipt (if present) and the newest owner-recorded external provider evidence. This prevents the operator from having to infer state by comparing separate lists.
+
+The case distinguishes:
+- `receipt_pending_settlement`: a local receipt exists and passes integrity checks, but its reservation remains held.
+- `dispatch_claimed_without_receipt`: the worker committed the one-time dispatch claim but no durable local receipt exists. The provider may have processed the call.
+- `not_dispatch_claimed`: no provider dispatch claim exists in the ledger. This is not evidence that any provider call took place.
+- `receipt_integrity_hold`: the local receipt is malformed or fails its reservation/pricing/digest checks.
+- External match statuses include `not_checked`, `matched`, `mismatch`, `inconclusive`, `provider_usage_confirmed_receipt_missing`, `provider_not_billed_confirmed`, and `provider_evidence_integrity_hold`.
+
+### The two request identifiers
+
+For an OpenAI request, the guard derives a deterministic `provider_client_request_id` from the durable reservation ID:
+`aibiz-<SHA256(reservation_id)>`. It is created only after the reservation wins the dispatch claim and is sent as `X-Client-Request-Id` on the OpenAI Chat Completions and Responses calls. It is not accepted from the caller, and it is never sent to DeepSeek or Groq. The reservation ID lets the owner reconstruct it after a worker crash, even when no response receipt was saved.
+
+The separate nullable `provider_request_id` is the server-generated identifier returned by the provider. The OpenAI adapter prefers the SDK's `_request_id` (the HTTP `x-request-id`) and falls back to the response object ID. The Groq Chat Completions adapter prefers its `x_groq.id` trace ID and falls back to the response ID. DeepSeek retains the response ID returned by its API/SDK. A valid local receipt digest binds the stored provider request ID; the OpenAI client request ID is reproducible from the reservation.
+
+### Provider-specific lookup guidance (reviewed 29 November 2026)
+
+- **OpenAI:** the API Usage dashboard is displayed in UTC and can lag recent activity. Filter by project, API key, model and a narrow UTC time range, and export Activity data where useful. If an activity cannot be matched to local logs, OpenAI instructs owners to contact support with the affected UTC period and include request IDs when available. The `X-Client-Request-Id` header is specifically useful when a timeout or network failure prevents the application from receiving the server `x-request-id`; OpenAI says the client ID is logged internally for supported endpoints and can be supplied to support. Do not confuse aggregate Usage/Spend charts with a per-request invoice line.
+- **Groq:** select the same project that owns the API key and inspect its Logs, Usage and Metrics views. The current Chat Completions response schema documents `x_groq.id`; that vendor trace ID is preferred over the OpenAI-compatible `chat.completion.id` when present. Keep project identity, exact model and the request time window in the reconciliation record.
+- **DeepSeek:** the public API reference documents response IDs and token usage, while the public balance endpoint is an account-balance query rather than a project-scoped request ledger. The public documentation reviewed here does not establish a supported per-request usage export or a client-supplied correlation header equivalent to OpenAI's. Use whatever request-level records are actually available in the owner's platform account or open a provider support case. If only aggregate balance or aggregate spend is available, it is not enough to mark one particular ambiguous reservation as not billed.
+
+Official provider references:
+- OpenAI [API request IDs and X-Client-Request-Id](https://developers.openai.com/api/reference/overview), [Reviewing API usage and costs](https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs).
+- Groq [Projects: usage and request logs](https://console.groq.com/docs/projects), [Chat Completions API response](https://console.groq.com/docs/api-reference).
+- DeepSeek [Responses API response and usage fields](https://api-docs.deepseek.com/api/create-response/), [Get User Balance](https://api-docs.deepseek.com/api/get-user-balance/).
+
+### Owner workflow and state transitions
+
+1. Read `GET /v1/owner/provider-spend/reconciliation-cases`. Use the provider, exact model, reservation time, project, provider request ID and (for OpenAI) client request ID as lookup criteria. Dashboard time zones must be normalized to UTC before comparison.
+2. Record what was actually found with `POST /v1/owner/provider-spend/reservations/{reservation_id}/provider-evidence`. The source must be one of `provider_console`, `provider_usage_export`, `provider_support_case`, or `provider_invoice`. The disposition must be `usage_confirmed`, `not_billed_confirmed`, or `inconclusive`. Attach normalized usage counters only for `usage_confirmed`.
+3. Inspect recorded evidence with `GET /v1/owner/provider-spend/reservations/{reservation_id}/provider-evidence`. Every record has a digest/integrity result and is marked `owner_attested_not_provider_signed`. The digest protects against accidental/ordinary record alteration; it does not authenticate a provider console, screenshot or invoice.
+4. When request-level provider usage is confirmed and a local receipt is missing, submit the selected evidence ID to `POST /v1/owner/provider-spend/reservations/{reservation_id}/reconcile-provider-evidence`. The service imports the normalized usage under the reservation's immutable pricing snapshot, writes the missing durable receipt and settles it locally. It makes no provider call, does not dispatch again, and does not consume another data-sharing grant.
+5. When a local receipt already exists, external usage must match all normalized usage counters; provider request IDs must match when both sides have them. A mismatch, invalid receipt or invalid newest evidence remains on hold. Never overwrite the receipt to force a match.
+6. A dispatch-claimed reservation may be released only after a new `not_billed_confirmed` evidence record with the same durable reference is supplied as `provider_evidence_id` to the owner release endpoint. An `inconclusive` record cannot release it. A monthly aggregate invoice or a zero/unchanged balance by itself is not request-level proof that one specific call was not billed.
+7. If no reliable provider-side evidence is available, keep the reservation held and escalate to provider support. Do not infer “not billed” from a missing dashboard row, local timeout, absent receipt or process crash.
+
+The external evidence journal is append-only through ordinary application SQL triggers. A person with unrestricted SQLite file/DDL access can bypass triggers; its SHA-256 digest is not a cryptographic signature. Restrict the database and backups as trusted financial records.
+
+Focused regression definitions:
+- `test_owner_provider_evidence_imports_missing_receipt_and_settles_without_provider_replay`
+- `test_reconciliation_case_reports_matching_local_receipt_and_provider_evidence`
+- `test_external_provider_usage_mismatch_blocks_reconciliation`
+- `test_repeated_provider_evidence_must_match_even_after_reservation_is_settled`
+- `test_dispatch_claimed_reservation_requires_not_billed_provider_evidence_to_release`
+- `test_provider_external_evidence_is_immutable_and_owner_view_detects_digest_tampering`
+- `test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_keys` now also verifies evidence-table migration and foreign keys.
+- API access/release regressions are in `tests/test_provider_spend_admin_api.py`.
+
+Run:
+
+```bash
+pytest -q tests/test_provider_spend_ledger.py -k 'owner_provider_evidence or reconciliation_case or external_provider_usage_mismatch or repeated_provider_evidence or dispatch_claimed_reservation_requires_not_billed or provider_external_evidence'
+pytest -q tests/test_provider_spend_admin_api.py -k 'owner_reconciliation_case_api or owner_release_of_dispatch_claimed'
+pytest -q tests/test_openai_compatible_chat_provider.py -k 'client_request_id or groq_prefers'
+pytest -q tests/test_openai_responses_provider.py -k client_correlation_id
+pytest -q tests/test_provider_spend_guard.py -k 'client_request_id'
+```
+
+These regression definitions are committed source, not a test pass. The repository's current Actions runner limitation remains separate from whether the code passes pytest. No live provider account lookup, API call, billing, deployment or data-sharing action was performed by this stage.
+
