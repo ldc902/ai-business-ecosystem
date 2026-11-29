@@ -1198,7 +1198,7 @@ class ProviderSpendLedger:
         *,
         now: datetime | None = None,
     ) -> bool:
-        """Freeze the applicable DeepSeek pricing tier immediately before provider I/O."""
+        """Validate the reviewed card before I/O and freeze any dispatch-time price tier."""
         if not isinstance(reservation, SpendReservation):
             raise ValueError("reservation must be a SpendReservation.")
         instant = _now(now)
