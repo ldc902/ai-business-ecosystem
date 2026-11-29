@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 
@@ -302,7 +303,7 @@ def test_cost_parser_converts_usd_to_exact_integer_microunits_and_keeps_line_ite
         "end_time": epoch + 86400,
         "results": [{
             "object": "organization.costs.result",
-            "amount": {"value": 0.06, "currency": "usd"},
+            "amount": {"value": Decimal("0.06"), "currency": "usd"},
             "line_item": "gpt-test-model, input_tokens",
         }],
     }
@@ -715,3 +716,53 @@ def test_parser_rejects_result_group_that_contradicts_exact_project_filter():
     )
     with pytest.raises(OpenAIAggregateReadError, match="contradicts the requested exact filter"):
         parse_openai_aggregate_pages((page,), query, observed_at=OBSERVED)
+
+@pytest.mark.parametrize("raw_value", [0.06, True])
+def test_cost_parser_rejects_binary_float_and_boolean_values(raw_value):
+    start = START.replace(hour=0, minute=0)
+    epoch = int(start.timestamp())
+    bucket = {
+        "object": "bucket",
+        "start_time": epoch,
+        "end_time": epoch + 86400,
+        "results": [{
+            "object": "organization.costs.result",
+            "amount": {"value": raw_value, "currency": "usd"},
+            "line_item": "model, input_tokens",
+        }],
+    }
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={"object": "page", "data": [bucket], "has_more": False, "next_page": None},
+    )
+    with pytest.raises(OpenAIAggregateReadError, match="exact integer, decimal string, or Decimal"):
+        parse_openai_aggregate_pages(
+            (page,), costs_query(), observed_at=start + timedelta(days=1, seconds=2)
+        )
+
+
+def test_cost_parser_scales_large_decimal_without_context_rounding():
+    start = START.replace(hour=0, minute=0)
+    epoch = int(start.timestamp())
+    amount = Decimal("123456789012345678901234567890.123456")
+    bucket = {
+        "object": "bucket",
+        "start_time": epoch,
+        "end_time": epoch + 86400,
+        "results": [{
+            "object": "organization.costs.result",
+            "amount": {"value": amount, "currency": "usd"},
+            "line_item": "model, input_tokens",
+        }],
+    }
+    page = OpenAIAggregatePage(
+        requested_cursor=None,
+        payload={"object": "page", "data": [bucket], "has_more": False, "next_page": None},
+    )
+
+    parsed = parse_openai_aggregate_pages(
+        (page,), costs_query(), observed_at=start + timedelta(days=1, seconds=2)
+    )
+
+    assert parsed.observations[0].cost_microunits == 123456789012345678901234567890123456
+
