@@ -32,6 +32,7 @@ from .privacy import (
     validate_review_data_policy,
 )
 from .providers import LLMGateway
+from .llm.contracts import TokenUsage
 from .llm.spend_ledger import (
     ProviderSpendAdmin,
     ProviderSpendError,
@@ -391,7 +392,69 @@ class OwnerProviderSpendLimitRequest(BaseModel):
 class OwnerProviderReservationReleaseRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    evidence_reference: str = Field(min_length=8, max_length=256)
+    evidence_reference: str = Field(
+        min_length=8,
+        max_length=256,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$",
+    )
+    provider_evidence_id: str | None = Field(
+        default=None,
+        pattern=r"^[a-f0-9]{32}$",
+    )
+
+
+class OwnerProviderUsageCounters(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    total_tokens: int = Field(ge=0)
+    cached_input_tokens: int = Field(default=0, ge=0)
+    cache_write_input_tokens: int = Field(default=0, ge=0)
+    cache_write_30m_tokens: int | None = Field(default=None, ge=0)
+    cache_write_12h_tokens: int | None = Field(default=None, ge=0)
+    reasoning_output_tokens: int = Field(default=0, ge=0)
+
+
+class OwnerProviderExternalEvidenceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_source: Literal[
+        "provider_console",
+        "provider_usage_export",
+        "provider_support_case",
+        "provider_invoice",
+    ]
+    disposition: Literal[
+        "usage_confirmed",
+        "not_billed_confirmed",
+        "inconclusive",
+    ]
+    evidence_reference: str = Field(
+        min_length=8,
+        max_length=256,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$",
+    )
+    provider_request_id: str | None = Field(
+        default=None,
+        max_length=256,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$",
+    )
+    checked_at: datetime
+    usage: OwnerProviderUsageCounters | None = None
+
+    @field_validator("checked_at")
+    @classmethod
+    def require_timezone_aware_provider_evidence_time(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Provider evidence checked_at must include a timezone offset.")
+        return value
+
+
+class OwnerProviderUsageEvidenceApplyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_id: str = Field(pattern=r"^[a-f0-9]{32}$")
 
 
 class OwnerProviderUsageReceiptReconcileRequest(BaseModel):
