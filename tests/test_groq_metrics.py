@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError
+import hashlib
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -404,6 +405,43 @@ def test_series_observation_rejects_mutation_and_query_hash_tampering():
             query_sha256="0" * 64,
             samples=series.samples,
         )
+
+
+def test_series_observation_rejects_hashed_but_unbounded_query_expression():
+    series = parse_groq_query_range_response(
+        matrix_response(),
+        query(),
+        retrieved_at=FETCHED,
+    )[0]
+    from ai_company.llm.groq_metrics import GroqMetricSeriesObservation
+
+    expression = f"sum({series.query_expression})"
+    digest = hashlib.sha256(expression.encode("utf-8")).hexdigest()
+
+    with pytest.raises(GroqMetricsError, match="fixed project-scoped selector"):
+        GroqMetricSeriesObservation(
+            metric=series.metric,
+            project_id=series.project_id,
+            model=series.model,
+            labels=series.labels,
+            window_start=series.window_start,
+            window_end=series.window_end,
+            step_seconds=series.step_seconds,
+            retrieved_at=series.retrieved_at,
+            query_expression=expression,
+            query_sha256=digest,
+            samples=series.samples,
+        )
+
+
+def test_parser_rejects_unsupported_histogram_payload_on_float_metric():
+    response = matrix_response()
+    response["data"]["result"][0]["histograms"] = [
+        [int(START.timestamp()), {"count": "1", "sum": "1", "buckets": []}]
+    ]
+
+    with pytest.raises(GroqMetricsError, match="only the supported metric labels and float values"):
+        parse_groq_query_range_response(response, query(), retrieved_at=FETCHED)
 
 
 def test_parser_rejects_duplicate_series_label_sets():
