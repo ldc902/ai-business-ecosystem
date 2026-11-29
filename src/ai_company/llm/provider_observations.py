@@ -100,6 +100,19 @@ _ALLOWED_GROUPS = frozenset(
 )
 
 
+_OPENAI_GROUPS_BY_ENDPOINT = {
+    "/v1/organization/usage/completions": frozenset(
+        {
+            "project_id", "user_id", "api_key_id", "model",
+            "batch", "service_tier", "api_source",
+        }
+    ),
+    "/v1/organization/costs": frozenset(
+        {"project_id", "user_id", "api_key_id", "api_source", "line_item"}
+    ),
+}
+
+
 _OPENAI_API_SOURCE_VALUES = frozenset(item.value for item in OpenAIAPISource)
 
 
@@ -240,6 +253,21 @@ class ProviderUsageAggregateObservation:
                     "api_source must be agents_api, unlabeled, or None; unknown attribution is not inferred."
                 )
             dimension_names.add(name)
+        dimension_values = dict(self.group_dimensions)
+        if (
+            self.scope == ProviderObservationScope.PROJECT
+            and "project_id" in dimension_values
+            and dimension_values["project_id"] != self.scope_reference
+        ):
+            raise ValueError("Grouped project_id must match the project scope reference.")
+        if (
+            self.scope == ProviderObservationScope.API_KEY
+            and "api_key_id" in dimension_values
+            and dimension_values["api_key_id"] != self.scope_reference
+        ):
+            raise ValueError("Grouped api_key_id must match the API-key scope reference.")
+        if "model" in dimension_values and dimension_values["model"] != self.model:
+            raise ValueError("Top-level model must match the grouped model value.")
         if self.model is not None and (
             not isinstance(self.model, str) or not _SAFE_MODEL.fullmatch(self.model)
         ):
@@ -299,6 +327,13 @@ class ProviderUsageAggregateObservation:
             if endpoint_metric is None:
                 raise ValueError(
                     "source_endpoint is not a recognized OpenAI aggregate API endpoint."
+                )
+            unsupported_groups = set(self.group_by) - _OPENAI_GROUPS_BY_ENDPOINT[
+                self.source_endpoint
+            ]
+            if unsupported_groups:
+                raise ValueError(
+                    "group_by contains dimensions unsupported by the declared OpenAI aggregate endpoint."
                 )
             if endpoint_metric == "usage" and not usage_metrics_present:
                 raise ValueError(
@@ -377,6 +412,7 @@ class ProviderObservationComparisonReason(str, Enum):
     WINDOW_MISMATCH = "window_mismatch"
     GRANULARITY_MISMATCH = "granularity_mismatch"
     GROUPING_MISMATCH = "grouping_mismatch"
+    GROUPING_VALUES_INCOMPLETE = "grouping_values_incomplete"
     MODEL_MISMATCH = "model_mismatch"
     INCOMPLETE_RETRIEVAL = "incomplete_retrieval"
 
@@ -473,6 +509,13 @@ def assess_provider_observation_comparability(
         or left.group_dimensions != right.group_dimensions
     ):
         reasons.append(ProviderObservationComparisonReason.GROUPING_MISMATCH)
+    left_dimension_names = {name for name, _ in left.group_dimensions}
+    right_dimension_names = {name for name, _ in right.group_dimensions}
+    if (
+        left_dimension_names != set(left.group_by)
+        or right_dimension_names != set(right.group_by)
+    ):
+        reasons.append(ProviderObservationComparisonReason.GROUPING_VALUES_INCOMPLETE)
     if left.model != right.model:
         reasons.append(ProviderObservationComparisonReason.MODEL_MISMATCH)
     if not left.retrieval_complete or not right.retrieval_complete:
