@@ -11,7 +11,7 @@
 **For:** Small operations teams, analysts, and freelancers who receive the same CSV export repeatedly from a vendor, marketplace, CRM, or internal system and need an early warning before an import/report breaks.
 
 **Includes:**
-- CSV Schema Guard CLI 0.1.0 (Python 3.11+, standard library only).
+- CSV Schema Guard CLI 0.1.1 (Python 3.11+, standard library only).
 - One baseline created from a buyer-approved known-good export.
 - One local daily or weekly check configured through the buyer's Windows Task Scheduler or cron.
 - A private JSON report directory and a synthetic drift test.
