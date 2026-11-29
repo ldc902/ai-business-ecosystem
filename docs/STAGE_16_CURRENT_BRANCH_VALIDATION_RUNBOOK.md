@@ -157,3 +157,28 @@ The current guard calls the provider, receives `GenerationResponse.usage`, and t
 Therefore, if the process terminates in that narrow interval—or the settlement write fails before commit—the conservative reservation remains outstanding, but the response usage may be lost with the process. The system does not retry the provider call, infer usage, or release the hold. Recovery requires checking the provider's authoritative usage/billing records and reconciling the outstanding reservation using verified evidence; do not release it merely because the caller saw an error.
 
 A separate durable, idempotent usage-receipt journal plus a controlled replay/reconciliation operation is a follow-on reliability change. It must preserve the current invariants: one provider dispatch per idempotency key, no release after ambiguous dispatch, exact provider/model identity, the frozen dispatch-time price snapshot, and atomic final settlement. This is a known limitation, not a completed capability.
+
+
+## Durable provider usage receipts and controlled crash recovery
+
+Each successful provider response's normalized `TokenUsage` is persisted to `provider_spend_usage_receipts` in a dedicated SQLite transaction before the reservation is settled. The receipt stores no prompt or response text. It binds:
+- reservation ID, provider, model, and idempotency key;
+- canonical normalized token usage; and
+- the exact rate-card ID plus the reservation's immutable pricing fields, including the DeepSeek dispatch-time tier and timestamp.
+
+The receipt SHA-256 covers those identity, usage, and pricing values. An identical receipt is idempotent; a different receipt for the same reservation is rejected. The settlement transaction re-reads and validates that receipt against the reservation before applying cost, usage JSON, final state, and settlement event atomically.
+
+Only the trusted owner-side `ProviderSpendAdmin` exposes receipt inspection and `reconcile_usage_receipt(reservation_id, reconciled_by=...)`. This operation settles the already-recorded receipt; it has no provider adapter, does not reserve again, and does not contact or consume another data-sharing grant. Pending receipts can be inspected with `list_pending_usage_receipts()`. The worker-facing `ProviderSpendExecutor` does not expose these admin methods.
+
+Offline regression commands:
+
+```bash
+pytest -q tests/test_provider_spend_ledger.py -k usage_receipt
+pytest -q tests/test_provider_spend_ledger.py -k reconciliation
+pytest -q tests/test_provider_spend_guard.py -k receipt_recovers
+pytest -q tests/test_provider_spend_guard.py -k cancellation
+```
+
+The regressions cover durable receipt persistence before settlement, restart/reconciliation, identical and conflicting receipts, forged reservation identity, altered pricing snapshot, absent receipt, settlement commit with lost acknowledgement, owner-only recovery capability, and the existing cancellation/no-replay boundary. The DeepSeek regression also checks that the receipt carries the exact frozen off-peak snapshot.
+
+**Recovery boundary:** a process can still terminate after the HTTP response is received but before the receipt transaction commits. In that case no durable usage receipt exists; the reservation remains held and requires authoritative provider-side usage evidence. Never infer usage, retry the provider, or release the hold because the local process disappeared. This receipt journal closes the larger interval *after its commit and before settlement commit*, not the irreducible pre-receipt interval.
