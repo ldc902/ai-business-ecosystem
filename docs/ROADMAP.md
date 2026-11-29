@@ -571,11 +571,11 @@ Twenty-one focused tests are authored but unexecuted; GitHub Actions still fails
 
 ## Stage 17D3 — DeepSeek account-balance snapshot contract and journal (2026-11-29)
 
-**Status:** offline parser, immutable CNY/USD snapshot contract, append-only SQLite journal and 22 synthetic test functions implemented on draft PR #101; not merged to \`main\`, not connected to DeepSeek. \`GET /user/balance\` is documented as a current balance snapshot containing \`is_available\` and per-currency decimal strings for total, granted and topped-up balances. The new \`src/ai_company/llm/deepseek_balance.py\` parses these without binary floats, supports only CNY/USD, keeps currencies separate, rejects malformed/unknown fields and preserves a component-total consistency flag without inferring spend.
+**Status:** offline parser, immutable CNY/USD snapshot contract, append-only SQLite journal and 23 synthetic test functions implemented on draft PR #101; not merged to \`main\`, not connected to DeepSeek. \`GET /user/balance\` is documented as a current balance snapshot containing \`is_available\` and per-currency decimal strings for total, granted and topped-up balances. The new \`src/ai_company/llm/deepseek_balance.py\` parses these without binary floats, supports only CNY/USD, keeps currencies separate, rejects malformed/unknown fields and preserves a component-total consistency flag without inferring spend.
 
 The dedicated \`deepseek_account_balance_observations\` journal uses canonical content IDs/digests, idempotent writes, immutable update/delete triggers and integrity-checked reads. It is isolated from aggregate usage, token/cost receipts, reservation and per-request evidence journals. Its records are classified as \`account_balance\`, with \`usage_evidence=false\` and \`settlement_eligible=false\`; no balance delta is treated as expenditure or request disposition.
 
-The 22 focused tests are authored but not executed; runner allocation remains blocked. No provider key, account access, HTTP client, polling schedule, live read, migration or public API was added. See \`docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md\` for the schema, parser bounds and limitations. Next gate: recover executable CI and complete an independent review before any authorized read connector is considered.
+The 23 focused tests are authored but not executed; runner allocation remains blocked. No provider key, account access, HTTP client, polling schedule, live read, migration or public API was added. See \`docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md\` for the schema, parser bounds and limitations. Next gate: recover executable CI and complete an independent review before any authorized read connector is considered.
 
 
 ## 10. Validate the provider-observation additions (Stages 17B–17D3)
@@ -606,4 +606,12 @@ The validator maps `OFFICIAL_API` to the API capabilities and `OFFICIAL_CONSOLE_
 
 Official OpenAI export reference: https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
 See the Stage 17 audit for Groq/DeepSeek source limitations and the complete offline validation command in section 10 below. The release gate remains a Python 3.11/3.12 run and independent review; no live provider access, credentials, spend, settlement or merge is implied.
+
+## Stage 17D5 — Exact sub-second journal ordering (2026-11-29)
+
+**Status:** source-level query fixes and synthetic test definitions committed on draft PR #101; not test-executed. The DeepSeek balance journal and provider aggregate-observation journal both used descending lexical order on UTC strings whose fractional component is omitted at exact seconds. That string form can misorder a timestamp at an exact second relative to a newer timestamp 1 microsecond later, potentially causing a LIMIT 1 latest-observation query to return stale data.
+
+Both list paths now order by the fixed-width UTC second prefix, exact microseconds (missing fraction treated as zero), then row ID. Canonical payloads, content hashes and record digests are unchanged. Added one regression test to each journal which inserts the latest microsecond record first, followed by an older exact-second record, and asserts that limit=1 returns the latest snapshot.
+
+The DeepSeek balance focused test inventory is now 23 functions. The Stage 16 section 10 offline command already includes both updated test modules. Tests remain authored, not executed; no provider data, credentials, network calls, settlement or production database migration was involved.
 
