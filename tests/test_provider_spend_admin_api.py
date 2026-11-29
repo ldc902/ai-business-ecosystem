@@ -234,6 +234,36 @@ def test_owner_budget_route_records_usd_micro_units_without_enabling_provider_ca
     assert summary.json()["paid_provider_calls_enabled"] is False
 
 
+def test_owner_model_budget_api_accepts_exact_provider_model_scope_and_rejects_bad_key(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        created = client.put(
+            "/v1/owner/provider-spend/limits",
+            json={
+                "scope_type": "model",
+                "scope_key": "openai|gpt-test-model",
+                "period": "daily",
+                "limit_micro_usd": 500000,
+            },
+            headers=headers(),
+        )
+        invalid = client.put(
+            "/v1/owner/provider-spend/limits",
+            json={
+                "scope_type": "model",
+                "scope_key": "openai|",
+                "period": "daily",
+                "limit_micro_usd": 500000,
+            },
+            headers=headers(),
+        )
+
+    assert created.status_code == 200
+    assert created.json()["scope_type"] == "model"
+    assert created.json()["scope_key"] == "openai|gpt-test-model"
+    assert invalid.status_code == 422
+
+
 def test_owner_can_revoke_rate_card_and_inspect_unresolved_reservations(monkeypatch, tmp_path):
     ledger = setup_owner(monkeypatch, tmp_path)
     admin = ProviderSpendAdmin(ledger)
@@ -261,6 +291,8 @@ def test_owner_can_revoke_rate_card_and_inspect_unresolved_reservations(monkeypa
         ("global", "global", "monthly"),
         ("provider", "openai", "daily"),
         ("provider", "openai", "monthly"),
+        ("model", "openai|test-model", "daily"),
+        ("model", "openai|test-model", "monthly"),
         ("task", "task_dev_audit", "per_task"),
     ):
         admin.set_limit(
@@ -312,6 +344,8 @@ def test_owner_can_list_configured_provider_spend_limits_without_enabling_calls(
         ("global", "global", "monthly"),
         ("provider", "openai", "daily"),
         ("provider", "openai", "monthly"),
+        ("model", "openai|test-model", "daily"),
+        ("model", "openai|test-model", "monthly"),
         ("task", "task_dev_audit", "per_task"),
     )
     for scope_type, scope_key, period in configured:
@@ -332,7 +366,7 @@ def test_owner_can_list_configured_provider_spend_limits_without_enabling_calls(
 
     assert response.status_code == 200
     body = response.json()
-    assert body["count"] == 6
+    assert body["count"] == 8
     assert {
         (item["scope_type"], item["scope_key"], item["period"])
         for item in body["limits"]
