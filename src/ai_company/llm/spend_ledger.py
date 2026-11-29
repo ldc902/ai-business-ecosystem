@@ -2292,7 +2292,10 @@ class ProviderSpendAdmin:
         )
 
 class ProviderSpendExecutor:
-    """Narrow agent/worker capability: reserve and settle only; never administer policy."""
+    """Narrow worker capability: reserve, claim one dispatch, settle and cancel only when unsent.
+
+    It cannot administer rate cards, budgets, owner reconciliation or evidence-backed release.
+    """
     def __init__(self, ledger: ProviderSpendLedger) -> None:
         self._ledger = ledger
     def reserve(self, provider: str, model: str, request: Any, task_id: str,
@@ -2304,8 +2307,11 @@ class ProviderSpendExecutor:
         *,
         now: datetime | None = None,
     ) -> bool:
+        """Claim the reservation's single provider handoff; False means another claim exists."""
         return self._ledger._mark_dispatched(reservation, now=now)
     def settle(self, reservation: SpendReservation, usage: TokenUsage) -> None:
+        """Persist usage only after a dispatch claim, then settle from the durable receipt."""
         self._ledger._settle(reservation,usage)
     def cancel_unsent(self, reservation: SpendReservation, reason_code: str) -> bool:
+        """Release only before dispatch claim when the wrapper proves no adapter call occurred."""
         return self._ledger._cancel_unsent(reservation,reason_code)
