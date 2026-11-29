@@ -151,9 +151,18 @@ def test_model_budget_migration_preserves_existing_limit_rows(tmp_path):
 
     assert [tuple(row) for row in rows] == old_rows
     assert "'model'" in schema
-    assert not ledger._connect().execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_spend_limits_legacy'"
-    ).fetchone()
+    with ledger._connect() as migrated:
+        legacy_table = migrated.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_spend_limits_legacy'"
+        ).fetchone()
+    assert legacy_table is None
+
+    # The migration is safe to run again on the next API/worker process startup.
+    ProviderSpendLedger(str(path))
+    with ledger._connect() as migrated:
+        assert migrated.execute(
+            "SELECT COUNT(*) FROM provider_spend_limits"
+        ).fetchone()[0] == len(old_rows)
 
 
 def test_rate_cards_are_exact_model_versioned_and_expire(tmp_path):
