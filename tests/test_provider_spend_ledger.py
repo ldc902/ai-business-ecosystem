@@ -640,7 +640,9 @@ def test_usage_receipt_survives_worker_restart_and_owner_reconciles_without_disp
     restarted_ledger = ProviderSpendLedger(ledger.database_path)
     restarted_admin = ProviderSpendAdmin(restarted_ledger)
     recovered = restarted_admin.reconcile_usage_receipt(
-        held.reservation_id, reconciled_by="owner-recovery-test"
+        held.reservation_id,
+        reconciled_by="owner-recovery-test",
+        reconciliation_reference="incident-recovery-2026-001",
     )
 
     assert recovered["status"] == "committed"
@@ -706,7 +708,9 @@ def test_usage_receipt_reconciliation_rejects_pricing_snapshot_tampering(tmp_pat
 
     with pytest.raises(SpendReservationConflict, match="integrity"):
         admin.reconcile_usage_receipt(
-            held.reservation_id, reconciled_by="owner-recovery-test"
+            held.reservation_id,
+            reconciled_by="owner-recovery-test",
+            reconciliation_reference="incident-invalid-pricing-2026-001",
         )
     assert admin.get_reservation(held.reservation_id)["status"] == "reserved"
     assert admin.usage_summary()["unresolved_count"] == 1
@@ -791,7 +795,9 @@ def test_reconciliation_is_idempotent_after_settlement_commit_acknowledgement_lo
 
     monkeypatch.setattr(ledger, "_settle_recorded_usage", commit)
     recovered = admin.reconcile_usage_receipt(
-        held.reservation_id, reconciled_by="owner-recovery-test"
+        held.reservation_id,
+        reconciled_by="owner-recovery-test",
+        reconciliation_reference="incident-ack-loss-2026-001",
     )
     assert recovered["status"] == "committed"
     assert recovered["actual_cost_micro_usd"] == 6
