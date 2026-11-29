@@ -598,3 +598,44 @@ No provider proof format, public signing-key source, trust-root rotation policy,
 A future transition out of blocked requires all of the following before any code can assert independent verification: an official provider-documented evidence format for the exact endpoint/export; a provider-controlled trust anchor and key lifecycle; a verifier with canonicalization and anti-replay checks; a signature covering provider identity, organization/account scope, metric kind, interval, grouping/filter identity and values; independently verified account binding; and an owner-approved evidence policy. Until then, all aggregate evidence remains non-authenticated, non-settlement-eligible and prohibited from automatic financial roll-up.
 
 Tests remain authored, not executed. The GitHub Actions runner allocation block remains unresolved; no test-pass claim is made.
+
+## Stage 17D20 — OpenAI monthly Cost-data CSV export intake manifest (2026-11-30)
+
+**Status:** implemented as an offline, bounded structural intake contract on draft PR #101. No provider export or invoice was imported in this session.
+
+### Official capability evidence
+
+OpenAI's current Help Center documents a dedicated Usage Dashboard **Cost data** CSV export intended to provide a detailed spend breakdown that can reconcile to the invoiced API-consumption amount. For the documented Enterprise invoice workflow, the prescribed settings are: Cost data (not Activity data), Group by Line item, Projects All or one selected project, CSV, invoice service-period start and end dates in UTC, and a 1-day interval. The file is generated and then downloaded from the dashboard. The same Help Center guidance says the relevant organization and UTC invoice service dates must match during reconciliation; a consolidated invoice may require separate exports by organization, including organization-level costs. It also states detailed API costs are no longer on Enterprise API invoices issued from 1 April 2026, with the export flow replacing that monthly detail.
+
+Official references:
+- https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
+- https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs
+- https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+
+The Help Center article documents report settings and reconciliation scope but does not publish a stable CSV header/column contract or a provider-signed evidence envelope. The new parser therefore does not assume column names from third-party tools, does not compute cost totals, and cannot claim the file came from OpenAI merely because the operator declares it did.
+
+Groq's current Billing FAQs say past invoices and receipts can be viewed/downloaded in Groq Console under Settings → Billing → Manage Billing; the usage dashboard is described as near-real-time by model. No machine-readable invoice schema is documented in that FAQ, so no Groq invoice parser is inferred:
+- https://console.groq.com/docs/billing-faqs
+
+DeepSeek's public GET /user/balance contract returns current availability and CNY/USD total, granted and topped-up balance components. It remains a current balance snapshot and is not treated as historical consumption or invoice detail:
+- https://api-docs.deepseek.com/api/get-user-balance/
+
+### Implementation
+
+Added src/ai_company/llm/openai_console_exports.py and exported its public API through ai_company.llm:
+
+- OpenAIConsoleCostExportDeclaration records operator-declared organization, optional project and invoice references, invoice service-period dates, download timestamp, and the exact supported report settings.
+- assess_openai_console_cost_export accepts raw bytes only, bounds input to 20 MiB, 250,000 data rows, 128 columns and 16,384 characters per field, requires strict UTF-8 (optional BOM), rejects NULs, malformed/ragged/blank records, empty/duplicate headers, and validates the documented report-selection settings.
+- It returns immutable OpenAIConsoleCostExportIntake with raw-file SHA-256, canonical header SHA-256, a metadata-bound manifest SHA-256, byte count, row count and column names. Constructor invariants recompute the header and manifest digests.
+- The raw file contents and row values are not retained in the manifest; only metadata, column names and hashes are returned.
+- The intake is explicitly owner_submitted_unverified, verification_status=blocked; blocker codes identify missing provider signature, owner-declared organization binding, and the currently undocumented CSV schema. If the operator does not attest to the official-console origin, a further blocker is added. Attestation is a recorded human assertion, not machine verification.
+- A header-only export is explicitly empty; no zero-cost row or zero balance is synthesized.
+- All source-authentication, independent-verification, invoice-reconciliation, settlement and automatic-roll-up flags remain false. No observation journal, spend ledger or reservation path is modified.
+
+Added 19 synthetic test functions in tests/test_openai_console_exports.py covering report settings, project scope, BOM/quoting, structural validation, bounded parsing, deterministic content/manifest hashes, redaction of row values, empty exports, immutability and fail-closed status. These are test definitions only and have not been executed by a runner.
+
+### Scope exclusions / next gate
+
+No live OpenAI credential, Admin API call, provider dashboard login, export download, invoice attachment, payment data, billing action, spend, settlement, currency conversion, automatic reconciliation or persistent file retention was used. The implementation is currently a pure offline manifest/structure validator; it does not create durable records or aggregate cost rows.
+
+Before adding numeric parsing or invoice tie-out, obtain a genuine owner-supplied sample export with non-sensitive values and confirm the actual headers against the current OpenAI export. Then implement an explicit versioned schema adapter and independent invoice-period/organization matching. The official vendor schema must be treated as version-sensitive; unknown columns should remain unparsed until reviewed. A local file hash binds the manifest to the bytes only if the original file is retained by the operator; it is not a provider signature or proof of account ownership.
