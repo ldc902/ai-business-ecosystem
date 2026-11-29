@@ -447,3 +447,44 @@ def test_distribution_workflow_requires_windows_installer_and_smoke_validation()
     assert "retention-days: 1" in workflow[candidate_upload:windows_validation]
     assert "name: csv-schema-guard-0.1.0" in workflow[final_upload:]
     assert "retention-days: 14" in workflow[final_upload:]
+
+def test_source_bundle_excludes_case_variants_of_generated_directories(tmp_path):
+    product = tmp_path / "product"
+    generated_paths = [
+        ".GIT/config",
+        ".VENV/lib/site-packages/private.py",
+        "BUILD/generated.txt",
+        "DIST/wheel.txt",
+        "VENV/bin/python",
+        "__PYCACHE__/generated.txt",
+        ".PYTEST_CACHE/v/cache/nodeids",
+        ".RUFF_CACHE/0.1/cache.txt",
+        ".MYPY_CACHE/3.11/cache.json",
+        "artifact.EGG-INFO/PKG-INFO",
+    ]
+    for relative in generated_paths:
+        path = product / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("generated content\n", encoding="utf-8")
+    (product / "keep.py").write_text("VALUE = 1\n", encoding="utf-8")
+
+    output = tmp_path / "source.zip"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(PRODUCT / "package_source_bundle.py"),
+            "--product-dir",
+            str(product),
+            "--output",
+            str(output),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    with ZipFile(output) as archive:
+        names = set(archive.namelist())
+        assert "keep.py" in names
+        for relative in generated_paths:
+            assert relative not in names
