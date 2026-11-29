@@ -567,3 +567,12 @@ The focused tests are source-level definitions, not verified passes. The latest 
 Every observation remains \`aggregate_metric_series\` with sampled \`Decimal\` rates and \`settlement_eligible=false\`. Rates are not multiplied by 300 or converted into billable token/request totals. The code has no HTTP client, credential loader, retry, network call or journal write. Groq Enterprise entitlement and API-key permissions remain owner-verification gates.
 
 Twenty-one focused tests are authored but unexecuted; GitHub Actions still fails before runner allocation. No live metric has been retrieved and no test pass is claimed. See \`docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md\`. Next: Stage 17D3, a separate DeepSeek balance snapshot contract/journal.
+
+
+## Stage 17D3 — DeepSeek account-balance snapshot contract and journal (2026-11-29)
+
+**Status:** offline parser, immutable CNY/USD snapshot contract, append-only SQLite journal and 20 synthetic test functions implemented on draft PR #101; not merged to \`main\`, not connected to DeepSeek. \`GET /user/balance\` is documented as a current balance snapshot containing \`is_available\` and per-currency decimal strings for total, granted and topped-up balances. The new \`src/ai_company/llm/deepseek_balance.py\` parses these without binary floats, supports only CNY/USD, keeps currencies separate, rejects malformed/unknown fields and preserves a component-total consistency flag without inferring spend.
+
+The dedicated \`deepseek_account_balance_observations\` journal uses canonical content IDs/digests, idempotent writes, immutable update/delete triggers and integrity-checked reads. It is isolated from aggregate usage, token/cost receipts, reservation and per-request evidence journals. Its records are classified as \`account_balance\`, with \`usage_evidence=false\` and \`settlement_eligible=false\`; no balance delta is treated as expenditure or request disposition.
+
+The 20 focused tests are authored but not executed; runner allocation remains blocked. No provider key, account access, HTTP client, polling schedule, live read, migration or public API was added. See \`docs/STAGE_17_PROVIDER_USAGE_RETRIEVAL_CAPABILITY_AUDIT_2026-11-29.md\` for the schema, parser bounds and limitations. Next gate: recover executable CI and complete an independent review before any authorized read connector is considered.
