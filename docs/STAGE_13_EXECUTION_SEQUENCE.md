@@ -114,3 +114,20 @@ The target of an initial revenue stream within one week is an experiment, not a 
 ## 5. Next concrete work item
 
 Continue with PR #98: verify the latest source tree and identify the smallest remaining blockers, run the tests locally where possible, and prepare the real portfolio MP4 plus truthful sales materials. Keep the new work focused on completing that existing track. Do not start public outreach, publish listings, buy media credits, or merge an unverified build.
+
+
+## 6. Video-generation preflight (30 November 2026)
+
+A read-only Higgsfield catalog and credit-estimate check was performed for one 12-second, vertical 9:16 sample. The following are account-context estimates, not fixed public prices; re-quote immediately before any generation:
+
+| Model | Requested sample settings | Estimated cost |
+|---|---|---:|
+| Grok Video 1.5 Lite | 720p, 12 seconds, 9:16 | 12 credits |
+| MAGI-2 | 1080p, 12 seconds, 9:16 | 30 credits |
+| Marketing Studio | 720p, 12 seconds, 9:16 | 60 credits |
+| Seedance 2.5 | 720p, 12 seconds, 9:16 | 84 credits |
+
+No generation job was submitted and no credits were spent. The connected workspace had 0 credits on the free plan at the time of this check. Its remaining free allowance applied to Genjutsu motion transfer with a supplied driving video, not ordinary text-to-video generation. No trial was started and no plan or credit purchase was made.
+
+**Decision:** use the deterministic local workbench for brief/script/storyboard/prompt/quality and handoff preparation. Do not submit a paid render until the owner explicitly approves the exact credit expenditure or supplies another authorized, commercial-rights-compatible generation path. The lowest quoted model is a cost lead, not a final quality recommendation; it still needs a controlled sample and visual QA before client use.
+
