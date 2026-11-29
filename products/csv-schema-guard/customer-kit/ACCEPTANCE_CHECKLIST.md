@@ -15,3 +15,13 @@ Run this checklist on synthetic samples before configuring a real feed.
 - [ ] Configure a human review process for exit code `1`.
 
 Do not mark a buyer delivery complete until the buyer accepts the agreed test results and handoff.
+
+
+## Buyer handoff checks
+
+- [ ] Buyer intake confirms one supported CSV feed and excludes sensitive/confidential data.
+- [ ] Buyer retains the real CSV, baseline and reports locally; no file upload or remote access is required.
+- [ ] Buyer creates and approves the baseline on their own machine.
+- [ ] Buyer understands Windows manual CLI versus macOS/Linux cron support in this kit.
+- [ ] Buyer has a human reviewer for exit code `1` and will not auto-replace the baseline.
+- [ ] Buyer has received the handoff template and accepted all scope exclusions.
