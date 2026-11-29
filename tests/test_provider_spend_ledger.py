@@ -1356,6 +1356,84 @@ def test_reservation_uses_highest_cache_write_rate_for_every_input_token(tmp_pat
     assert held.max_cost_micro_usd == expected
 
 
+def test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_keys(tmp_path):
+    """A cache-write table rebuild must not orphan durable receipts from reservations."""
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="receipt-schema-migration:1")
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    ledger._record_usage_receipt(held, usage, now=NOW)
+    receipt_before = admin.get_usage_receipt(held.reservation_id)
+    reservation_before = admin.get_reservation(held.reservation_id)
+
+    # Recreate the legacy CHECK expression without rebuilding table data. This models
+    # a database from the older positive-only cache-write schema while retaining a real
+    # usage receipt, immutable triggers, indexes, and non-empty reservation snapshots.
+    legacy_constraints = (
+        "cache_write_micro_usd_per_million",
+        "cache_write_30m_micro_usd_per_million",
+        "cache_write_12h_micro_usd_per_million",
+    )
+    with sqlite3.connect(ledger.database_path) as connection:
+        schema_row = connection.execute(
+            "SELECT sql FROM sqlite_master "
+            "WHERE type='table' AND name='provider_rate_cards'"
+        ).fetchone()
+        legacy_sql = schema_row[0]
+        for column in legacy_constraints:
+            current_check = f"CHECK({column} >= 0)"
+            legacy_check = f"CHECK({column} > 0)"
+            assert current_check in legacy_sql
+            legacy_sql = legacy_sql.replace(current_check, legacy_check)
+        schema_version = connection.execute("PRAGMA schema_version").fetchone()[0]
+        connection.execute("PRAGMA writable_schema=ON")
+        connection.execute(
+            "UPDATE sqlite_master SET sql=? WHERE type='table' AND name='provider_rate_cards'",
+            (legacy_sql,),
+        )
+        connection.execute(f"PRAGMA schema_version={schema_version + 1}")
+
+    restarted = ProviderSpendLedger(ledger.database_path)
+    restarted_admin = ProviderSpendAdmin(restarted)
+
+    receipt_after = restarted_admin.get_usage_receipt(held.reservation_id)
+    reservation_after = restarted_admin.get_reservation(held.reservation_id)
+    assert receipt_after == receipt_before
+    assert reservation_after["rate_card_id"] == reservation_before["rate_card_id"]
+    assert reservation_after["pricing_input_micro_usd_per_million"] == (
+        reservation_before["pricing_input_micro_usd_per_million"]
+    )
+    assert reservation_after["pricing_cached_input_micro_usd_per_million"] == (
+        reservation_before["pricing_cached_input_micro_usd_per_million"]
+    )
+    assert restarted_admin.list_pending_usage_receipts()[0]["integrity_status"] == "valid"
+
+    with restarted._connect() as connection:
+        foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(provider_spend_usage_receipts)"
+        ).fetchall()
+        assert len(foreign_keys) == 1
+        assert foreign_keys[0]["table"] == "provider_spend_reservations"
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        receipt_triggers = {
+            row["name"]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger'"
+            ).fetchall()
+        }
+        assert "provider_spend_usage_receipts_no_update" in receipt_triggers
+        assert "provider_spend_usage_receipts_no_delete" in receipt_triggers
+
+    recovered = restarted_admin.reconcile_usage_receipt(
+        held.reservation_id,
+        reconciled_by="migration-recovery-test",
+        reconciliation_reference="receipt-migration-preserved-001",
+    )
+    assert recovered["status"] == "committed"
+    assert recovered["actual_cost_micro_usd"] == 6
+    assert restarted_admin.usage_summary()["unresolved_count"] == 0
+
+
 def test_legacy_rate_cards_are_migrated_and_revoked_until_owner_rereview(tmp_path):
     database_path = tmp_path / "legacy-provider-spend.sqlite3"
     with sqlite3.connect(database_path) as connection:
