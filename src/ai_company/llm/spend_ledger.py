@@ -2422,6 +2422,16 @@ class ProviderSpendLedger:
         ):
             result["integrity_error"] = "invalid_provider_request_id"
             return result
+        minimum_evidence_time = (
+            reservation_row["dispatch_claimed_at"]
+            if reservation_row["dispatch_claimed_at"] is not None
+            else reservation_row["reserved_at"]
+        )
+        if _now(datetime.fromisoformat(result["checked_at"])) < _now(
+            datetime.fromisoformat(minimum_evidence_time)
+        ):
+            result["integrity_error"] = "provider_evidence_predates_dispatch"
+            return result
 
         usage_data = None
         if result["disposition"] == "usage_confirmed":
@@ -2495,6 +2505,10 @@ class ProviderSpendLedger:
             raise ValueError("Unsupported provider evidence source.")
         if disposition not in allowed_dispositions:
             raise ValueError("Unsupported provider evidence disposition.")
+        if disposition == "not_billed_confirmed" and evidence_source == "provider_invoice":
+            raise ValueError(
+                "An aggregate provider invoice cannot establish that one specific request was not billed."
+            )
         if (
             not isinstance(evidence_reference, str)
             or not _SHA_REFERENCE.fullmatch(evidence_reference)
@@ -2533,6 +2547,12 @@ class ProviderSpendLedger:
             reservation_time = datetime.fromisoformat(reservation["reserved_at"])
             if _now(checked_at) < _now(reservation_time):
                 raise ValueError("checked_at cannot predate the provider reservation.")
+            if reservation["dispatch_claimed_at"] is not None and disposition in {
+                "usage_confirmed", "not_billed_confirmed"
+            }:
+                dispatch_time = datetime.fromisoformat(reservation["dispatch_claimed_at"])
+                if _now(checked_at) < _now(dispatch_time):
+                    raise ValueError("checked_at cannot predate the provider dispatch claim.")
             if disposition == "usage_confirmed" and reservation["dispatch_claimed_at"] is None:
                 raise SpendReservationStateError(
                     "Provider usage evidence requires a committed dispatch claim."
