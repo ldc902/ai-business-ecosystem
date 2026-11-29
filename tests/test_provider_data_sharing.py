@@ -39,7 +39,7 @@ def grant(admin, req=None, *, task_id="task_code_review", provider="openai",
         max_uses=uses,
         approved_by="configured-owner",
         approval_reference="owner-data-review-2026-001",
-        now=now,
+        now=NOW,
     )
 
 
@@ -75,6 +75,15 @@ def test_exact_owner_grant_authorizes_only_the_bound_task_provider_model_and_pay
     ):
         with pytest.raises(DataShareNotAuthorized):
             executor.authorize(provider, model, changed, task_id, now=NOW)
+
+
+def test_uuid_review_ids_are_supported_by_exact_data_sharing_grants(tmp_path):
+    _ledger, admin, executor = setup(tmp_path)
+    approved = request()
+    task_id = "123e4567-e89b-12d3-a456-426614174000"
+    grant(admin, approved, task_id=task_id)
+    permit = executor.authorize("openai", "test-model", approved, task_id, now=NOW)
+    assert permit.task_id == task_id
 
 
 def test_data_sharing_grant_is_consumed_once_and_cannot_be_replayed(tmp_path):
