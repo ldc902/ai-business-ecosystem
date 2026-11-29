@@ -600,3 +600,83 @@ def test_guard_rejects_caller_supplied_project_override_before_reserving():
     assert spend_gate.reservations == []
     assert share_gate.authorizations == []
     assert provider.calls == 0
+
+
+
+def test_real_sqlite_guard_cancellation_keeps_reservation_and_grant_consumption_across_restart(tmp_path):
+    request_payload = GenerationRequest(
+        "bounded system prompt", "exact approved work", 128
+    )
+    started = None
+
+    class BlockingProvider(FakeProvider):
+        def __init__(self, started_event):
+            super().__init__()
+            self.started_event = started_event
+
+        async def generate(self, request):
+            self.calls += 1
+            self.received_requests.append((request.system_prompt, request.user_prompt))
+            self.started_event.set()
+            # A cancellation here is ambiguous: the remote service may already
+            # have accepted and billed the request.
+            await asyncio.Event().wait()
+
+    async def cancel_in_flight():
+        nonlocal started
+        started = asyncio.Event()
+        provider = BlockingProvider(started)
+        guarded, spend_admin, _data_admin, task_id = _configured_real_sqlite_guard(
+            tmp_path, request_payload, provider
+        )
+        call = asyncio.create_task(
+            guarded.generate(
+                request_payload,
+                task_id=task_id,
+                idempotency_key="real-cancel:1",
+            )
+        )
+        await started.wait()
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+        return provider, spend_admin, task_id
+
+    provider, spend_admin, task_id = asyncio.run(cancel_in_flight())
+
+    assert provider.calls == 1
+    assert spend_admin.usage_summary()["unresolved_count"] == 1
+    assert spend_admin.usage_summary()["outstanding_micro_usd"] > 0
+    unresolved = spend_admin.list_unresolved()
+    assert len(unresolved) == 1
+    first_reservation = spend_admin.get_reservation(unresolved[0]["reservation_id"])
+    assert first_reservation["status"] == "reserved"
+    assert first_reservation["pricing_dispatched_at"] is not None
+
+    # Re-open both SQLite ledgers as a new API/worker process would. Cancellation
+    # must not release the spend hold or roll back the one-use data-sharing grant.
+    restarted_spend = ProviderSpendLedger(str(tmp_path / "spend.sqlite3"))
+    restarted_data = ProviderDataSharingLedger(str(tmp_path / "data-share.sqlite3"))
+    restarted_spend_admin = ProviderSpendAdmin(restarted_spend)
+    restarted_data_admin = ProviderDataSharingAdmin(restarted_data)
+    restarted_guard = SpendGuardedProvider(
+        provider,
+        ProviderSpendExecutor(restarted_spend),
+        ProviderDataSharingExecutor(restarted_data),
+    )
+
+    with pytest.raises(SpendReservationConflict, match="Idempotency key already exists"):
+        asyncio.run(
+            restarted_guard.generate(
+                request_payload,
+                task_id=task_id,
+                idempotency_key="real-cancel:1",
+            )
+        )
+
+    assert provider.calls == 1
+    assert restarted_spend_admin.usage_summary()["unresolved_count"] == 1
+    assert restarted_spend_admin.list_unresolved()[0]["reservation_id"] == unresolved[0]["reservation_id"]
+    grants = restarted_data_admin.list_grants()
+    assert len(grants) == 1
+    assert grants[0]["use_count"] == 1
