@@ -661,3 +661,14 @@ The word `unlabeled` is not interpreted as direct API usage, non-Agent traffic, 
 Official references:
 - https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
 - https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+
+
+## Stage 17D11 — Exact aggregate-observation comparability gate (2026-11-29)
+
+**Status:** pure comparison API, public exports and eight synthetic regression functions committed on draft PR #101; not merged or test-executed. Added `assess_provider_observation_comparability`, returning immutable reason-coded eligibility for side-by-side comparison. It requires exact same provider, metric family, currency, UTC window, bucket granularity, scope kind and scope reference, grouping dimensions and values, model, and metric-field coverage; both retrievals must be complete. Missing metric fields are not silently converted to zero.
+
+The result contains only the two observation IDs, a boolean and stable reason codes. It does not merge values, add totals, align/resample windows, convert currencies, authenticate source data or settle reservations. The acquisition source can differ (for example OpenAI API versus its console export) for side-by-side review, but provenance must remain visible and source records are never considered automatically independent or additive. Groq Prometheus rate series and DeepSeek account-balance snapshots remain separate evidence types and are not inputs to this aggregate comparison helper.
+
+Added eight comparison regression functions; the focused shared observation test inventory is now 37 functions. Tests remain authored but unexecuted because Actions still terminates before runner allocation. No live provider access, credentials, billing, conversion or settlement was used.
+
+A future reporting/aggregation layer still requires separate duplicate detection, overlapping-window/partition rules, source precedence, metric semantics and currency policies; comparability alone is not aggregation authorization.
