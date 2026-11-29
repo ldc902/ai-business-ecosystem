@@ -12,18 +12,17 @@ class UsageNormalizationError(ValueError):
 
 _MISSING = object()
 _SUPPORTED_PROVIDERS = {"openai", "deepseek", "groq"}
-_ALLOWED_TOKEN_FIELDS = {
+_COMMON_TOKEN_FIELDS = {
     "prompt_tokens",
     "completion_tokens",
     "total_tokens",
     "cached_tokens",
-    "cache_write_tokens",
-    "prompt_cache_hit_tokens",
-    "prompt_cache_miss_tokens",
     "reasoning_tokens",
-    "safety_tokens",
-    "accepted_prediction_tokens",
-    "rejected_prediction_tokens",
+}
+_PROVIDER_TOKEN_FIELDS = {
+    "openai": {"cache_write_tokens", "accepted_prediction_tokens", "rejected_prediction_tokens"},
+    "deepseek": {"prompt_cache_hit_tokens", "prompt_cache_miss_tokens", "safety_tokens"},
+    "groq": set(),
 }
 
 
@@ -46,15 +45,16 @@ def _pairs(value: Any) -> list[tuple[str, Any]]:
 
 
 def _validate_token_fields(value: Any, provider: str, path: str = "usage") -> None:
-    """Reject positive token counters that the normalized text ledger cannot price."""
+    """Reject positive token counters that this provider's text ledger cannot price."""
+    allowed = _COMMON_TOKEN_FIELDS | _PROVIDER_TOKEN_FIELDS[provider]
     for name, item in _pairs(value):
         current = f"{path}.{name}"
-        if name.endswith("_tokens") and name not in _ALLOWED_TOKEN_FIELDS:
+        if name.endswith("_tokens") and name not in allowed:
             if item is not None and item != 0:
                 raise UsageNormalizationError(
                     f"{provider} returned an unsupported billable token category at {current}."
                 )
-        if isinstance(item, (Mapping,)) or hasattr(item, "__dict__"):
+        if isinstance(item, Mapping) or hasattr(item, "__dict__"):
             _validate_token_fields(item, provider, current)
 
 
