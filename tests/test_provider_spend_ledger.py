@@ -1058,7 +1058,7 @@ def test_uuid_task_ids_are_supported_for_business_review_budget_scopes(tmp_path)
     assert reservation.task_id == task_id
 
 
-def test_usage_receipt_survives_worker_restart_and_owner_reconciles_without_dispatch(
+def test_usage_receipt_survives_worker_restart_and_owner_reconciles_without_provider_replay(
     tmp_path, monkeypatch
 ):
     ledger, admin = setup_ledger(tmp_path)
