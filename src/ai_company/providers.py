@@ -269,6 +269,3 @@ class LLMGateway:
         payload["evidence_citations"] = []
         return json.dumps(payload, ensure_ascii=False)
 
-    async def close(self) -> None:
-        for client in self._clients.values():
-            await client.close()
