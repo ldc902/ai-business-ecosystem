@@ -1,11 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-
-from dataclasses import FrozenInstanceError
 
 from ai_company.llm.groq_metrics import (
     GROQ_PROMETHEUS_BASE_URL,
@@ -345,7 +344,7 @@ def test_parser_enforces_series_and_sample_caps():
             },
             "values": [[int(START.timestamp()), "1"]],
         }
-        for index in 21
+        for index in range(21)
     ]
     with pytest.raises(GroqMetricsError, match="series safety bound"):
         parse_groq_query_range_response(response, query(), retrieved_at=FETCHED)
