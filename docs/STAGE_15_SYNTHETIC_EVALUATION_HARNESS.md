@@ -98,7 +98,9 @@ Each hash-only result records:
 - normalized input, output and total token counts;
 - stable failure codes.
 
-The provider/model/adapter summary reports:
+The evaluator's quality acceptance rate is conditional on a response having completed. It must not be interpreted as availability: failed calls are not part of that quality denominator. The runner therefore produces a separate per-provider execution summary over **all planned dispatches**, including failures, with planned/completed/failed counts, dispatch-success rate, and failure-code counts.
+
+The provider/model/adapter quality summary reports:
 
 - number of observations and distinct cases covered;
 - accepted observations and mean quality score;
@@ -135,7 +137,7 @@ python -m pytest tests/test_development_evaluation.py tests/test_development_eva
 ruff check src/ai_company/development/evaluation.py src/ai_company/development/evaluation_runner.py tests/test_development_evaluation.py tests/test_development_evaluation_runner.py
 ```
 
-The two test modules (30 test functions total) cover assertion scoring, phrase rules, strict JSON handling, hash-only results, independent latency accounting, exact identity grouping, repeated trials, aggregation statistics, malformed contracts, exact grant-preview generation, default-deny dispatch, spend reservation/settlement, pre-send grant denial, no-retry behavior, and hard dispatch caps.
+The two test modules (30 test functions total) cover assertion scoring, phrase rules, strict JSON handling, hash-only results, independent latency accounting, exact identity grouping, repeated trials, suite fingerprint stability, malformed contracts, exact grant-preview generation, shared orchestrator-gate reuse, default-deny dispatch, spend reservation/settlement, pre-send grant denial, no-retry behavior, dispatch completion rates and hard dispatch caps.
 
 **Validation status:** test definitions are committed, but this session has not executed the module. GitHub Actions runner allocation remains blocked by the account's exhausted included compute and $0 hard-stop budget. Do not treat an Actions run that fails before runner allocation as a source-code test result. No live provider call, price-card registration, spend reservation, grant, or paid usage was made by this evaluator increment.
 
@@ -147,6 +149,7 @@ The two test modules (30 test functions total) cover assertion scoring, phrase r
 - `preview()` creates the exact `GenerationRequest`, provider/model identity, case and suite digests, task ID, idempotency key, and exact payload SHA-256/byte count. Preview makes no provider call and consumes no spend or data-sharing authorization.
 - An owner can review the exact request and create one matching data-sharing grant for each preview tuple (task ID, provider, model, payload digest, and byte ceiling), along with the required exact rate card and applicable spend limits. The runner never creates grants or spend limits.
 - `execute()` defaults to `dispatch_enabled=False`. It requires an explicit opt-in, dispatches sequentially, and invokes only `SpendGuardedProvider.generate()`. The shared wrapper performs privacy screening, atomic spend reservation, exact-payload authorization, dispatch-time pricing snapshot and usage settlement. The runner does not retry failed or ambiguous calls.
+- `provider_summaries` report dispatch reliability using planned dispatches as the denominator. Quality acceptance among completed responses is reported separately and never substitutes for availability.
 - Every execution is capped at 30 total provider dispatches and five trials per case. Run IDs must be unique for each intended execution; reusing one produces the same deterministic idempotency keys and is expected to be rejected by the spend ledger rather than billed twice.
 - Results retain aggregate scores and output hashes only. Provider failures are returned as sanitized error codes, and successful responses are scored in memory.
 
