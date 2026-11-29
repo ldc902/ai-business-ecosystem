@@ -16,10 +16,24 @@ def setup_ledger(tmp_path, *, daily=10000000, monthly=100000000, per_call=100000
         admin.set_limit(scope_type='global', scope_key='global', period=period, limit_micro_usd=limit, configured_by='owner-control-plane', now=NOW)
     for period, limit in (('daily', daily), ('monthly', monthly)):
         admin.set_limit(scope_type='provider', scope_key='openai', period=period, limit_micro_usd=limit, configured_by='owner-control-plane', now=NOW)
+    model_limit(admin, "openai", "unit-test-model", daily=daily, monthly=monthly)
     return (ledger, admin)
 
 def task_limit(admin, task_id, *, limit=10000000):
     admin.set_limit(scope_type='task', scope_key=task_id, period='per_task', limit_micro_usd=limit, configured_by='owner-control-plane', now=NOW)
+
+def model_limit(admin, provider, model, *, daily=10000000, monthly=100000000):
+    for period, limit in (("daily", daily), ("monthly", monthly)):
+        admin.set_limit(
+            scope_type="model",
+            scope_key=f"{provider}|{model}",
+            period=period,
+            limit_micro_usd=limit,
+            configured_by="owner-control-plane",
+            now=NOW,
+        )
+
+
 
 def request(system='system', user='hello', output=100):
     class Request:
@@ -30,6 +44,117 @@ def request(system='system', user='hello', output=100):
 
 def reserve(executor, task_id='task_alpha', key='request:1', req=None):
     return executor.reserve('openai', 'unit-test-model', req or request(), task_id, key, now=NOW)
+
+def test_model_daily_and_monthly_budgets_are_required_and_scoped_to_the_exact_provider_model(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    second_model = "unit-test-model-v2"
+    admin.add_rate_card(
+        provider="openai",
+        model=second_model,
+        version=1,
+        input_micro_usd_per_million=1000000,
+        cached_input_micro_usd_per_million=100000,
+        cache_write_micro_usd_per_million=2500000,
+        cache_write_30m_micro_usd_per_million=1250000,
+        cache_write_12h_micro_usd_per_million=2500000,
+        output_micro_usd_per_million=2000000,
+        pricing_source_url="https://openai.com/api/pricing/",
+        pricing_review_reference="pricing-review-model-v2",
+        pricing_reviewed_by="configured-owner",
+        valid_from=NOW - timedelta(minutes=1),
+        expires_at=NOW + timedelta(days=7),
+        created_by="owner-control-plane",
+        now=NOW,
+    )
+    model_limit(admin, "openai", second_model, daily=10000000, monthly=100000000)
+    admin.set_limit(
+        scope_type="model",
+        scope_key="openai|unit-test-model",
+        period="daily",
+        limit_micro_usd=100,
+        configured_by="owner-control-plane",
+        now=NOW,
+    )
+
+    executor = ProviderSpendExecutor(ledger)
+    with pytest.raises(ProviderBudgetExceeded, match="model:openai\\|unit-test-model daily"):
+        reserve(executor, key="model-cap:first")
+    other = executor.reserve(
+        "openai", second_model, request(), "task_alpha", "model-cap:other", now=NOW
+    )
+    assert other.model == second_model
+
+
+def test_missing_model_budget_blocks_reservation(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    with ledger._connect() as connection:
+        connection.execute(
+            "DELETE FROM provider_spend_limits WHERE scope_type='model' "
+            "AND scope_key='openai|unit-test-model' AND period='monthly'"
+        )
+
+    with pytest.raises(SpendLimitMissing, match="model:openai\\|unit-test-model monthly"):
+        reserve(ProviderSpendExecutor(ledger), key="model-cap:missing")
+
+
+def test_model_budget_scope_rejects_ambiguous_provider_model_keys(tmp_path):
+    _, admin = setup_ledger(tmp_path)
+    with pytest.raises(ValueError, match="provider.*model"):
+        admin.set_limit(
+            scope_type="model",
+            scope_key="openai|",
+            period="daily",
+            limit_micro_usd=1000000,
+            configured_by="owner-control-plane",
+            now=NOW,
+        )
+
+
+def test_model_budget_migration_preserves_existing_limit_rows(tmp_path):
+    path = tmp_path / "legacy-model-budget.sqlite3"
+    connection = sqlite3.connect(path)
+    connection.execute(
+        """
+        CREATE TABLE provider_spend_limits (
+            scope_type TEXT NOT NULL CHECK(scope_type IN ('global', 'provider', 'task')),
+            scope_key TEXT NOT NULL,
+            period TEXT NOT NULL CHECK(period IN ('per_call', 'per_task', 'daily', 'monthly')),
+            limit_micro_usd INTEGER NOT NULL CHECK(limit_micro_usd > 0),
+            updated_by TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY(scope_type, scope_key, period)
+        )
+        """
+    )
+    old_rows = [
+        ("global", "global", "daily", 1000, "old-owner", NOW.isoformat()),
+        ("provider", "openai", "monthly", 2000, "old-owner", NOW.isoformat()),
+        ("task", "task_alpha", "per_task", 3000, "old-owner", NOW.isoformat()),
+    ]
+    connection.executemany(
+        "INSERT INTO provider_spend_limits VALUES(?,?,?,?,?,?)", old_rows
+    )
+    connection.commit()
+    connection.close()
+
+    ledger = ProviderSpendLedger(str(path))
+    with ledger._connect() as migrated:
+        rows = migrated.execute(
+            "SELECT scope_type, scope_key, period, limit_micro_usd, updated_by, updated_at "
+            "FROM provider_spend_limits ORDER BY scope_type, scope_key, period"
+        ).fetchall()
+        schema = migrated.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='provider_spend_limits'"
+        ).fetchone()["sql"]
+
+    assert [tuple(row) for row in rows] == old_rows
+    assert "'model'" in schema
+    assert not ledger._connect().execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_spend_limits_legacy'"
+    ).fetchone()
+
 
 def test_rate_cards_are_exact_model_versioned_and_expire(tmp_path):
     ledger, admin = setup_ledger(tmp_path)
@@ -368,6 +493,7 @@ def test_configured_council_providers_accept_exact_reviewed_text_rate_cards(
             configured_by="owner-control-plane",
             now=NOW,
         )
+    model_limit(admin, provider, model)
     task_limit(admin, "task_alpha")
     reservation = ProviderSpendExecutor(ledger).reserve(
         provider, model, request(), "task_alpha", f"{provider}:review:research", now=NOW
@@ -696,6 +822,7 @@ def test_provider_without_cache_write_dimension_can_use_zero_write_rates(
             scope_type="provider", scope_key=provider, period=period,
             limit_micro_usd=10000000, configured_by="owner-control-plane", now=NOW,
         )
+    model_limit(admin, provider, f"{provider}-model")
     task_limit(admin, "task_alpha")
     executor = ProviderSpendExecutor(ledger)
     reservation = executor.reserve(
@@ -741,6 +868,7 @@ def test_positive_cache_write_usage_without_approved_price_fails_closed(tmp_path
             scope_type="provider", scope_key="deepseek", period=period,
             limit_micro_usd=10000000, configured_by="owner-control-plane", now=NOW,
         )
+    model_limit(admin, "deepseek", "deepseek-model")
     task_limit(admin, "task_alpha")
     executor = ProviderSpendExecutor(ledger)
     reservation = executor.reserve(
@@ -925,6 +1053,7 @@ def setup_deepseek_pricing_ledger(tmp_path, model="deepseek-flash"):
             configured_by="owner-control-plane",
             now=NOW,
         )
+    model_limit(admin, "deepseek", model)
     task_limit(admin, "task_alpha")
     return ledger, admin, ProviderSpendExecutor(ledger), rate
 
