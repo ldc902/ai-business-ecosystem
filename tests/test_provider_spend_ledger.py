@@ -1520,6 +1520,128 @@ def test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_ke
     assert restarted_admin.usage_summary()["unresolved_count"] == 0
 
 
+def test_legacy_rate_card_schema_upgrade_rolls_back_all_changes_when_audit_write_fails(
+    tmp_path, monkeypatch
+):
+    database_path = tmp_path / "atomic-legacy-upgrade.sqlite3"
+    with sqlite3.connect(database_path) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE provider_rate_cards (
+                rate_card_id TEXT PRIMARY KEY,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                input_micro_usd_per_million INTEGER NOT NULL,
+                cached_input_micro_usd_per_million INTEGER NOT NULL,
+                output_micro_usd_per_million INTEGER NOT NULL,
+                currency TEXT NOT NULL,
+                valid_from TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                created_by TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                revoked_at TEXT,
+                UNIQUE(provider, model, version)
+            );
+            INSERT INTO provider_rate_cards VALUES (
+                'legacy-atomic-card-001', 'openai', 'legacy-model', 1,
+                1000000, 100000, 2000000, 'USD',
+                '2026-11-28T00:00:00+00:00',
+                '2026-12-28T00:00:00+00:00',
+                'legacy-owner', '2026-11-28T00:00:00+00:00', NULL
+            );
+            CREATE TABLE provider_spend_reservations (
+                reservation_id TEXT PRIMARY KEY,
+                idempotency_key TEXT NOT NULL UNIQUE,
+                task_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                rate_card_id TEXT NOT NULL REFERENCES provider_rate_cards(rate_card_id),
+                input_token_ceiling INTEGER NOT NULL,
+                output_token_ceiling INTEGER NOT NULL,
+                reserved_cost_micro_usd INTEGER NOT NULL,
+                actual_cost_micro_usd INTEGER,
+                status TEXT NOT NULL,
+                usage_json TEXT,
+                reserved_at TEXT NOT NULL,
+                period_day TEXT NOT NULL,
+                period_month TEXT NOT NULL,
+                settled_at TEXT,
+                released_at TEXT,
+                release_evidence_ref TEXT
+            );
+            """
+        )
+
+    original_event = ProviderSpendLedger._event
+
+    def fail_audit_append(*_args, **_kwargs):
+        raise RuntimeError("simulated audit append failure")
+
+    # Fail after the ALTER TABLE statements and rate-card revocation have been
+    # attempted, but before the schema migration can commit.
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            ProviderSpendLedger,
+            "_event",
+            staticmethod(fail_audit_append),
+        )
+        with pytest.raises(RuntimeError, match="simulated audit append failure"):
+            ProviderSpendLedger(str(database_path))
+
+    # The DDL, revocation and event append are one transaction: all roll back.
+    with sqlite3.connect(database_path) as connection:
+        rate_columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(provider_rate_cards)"
+            )
+        }
+        reservation_columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(provider_spend_reservations)"
+            )
+        }
+        card = connection.execute(
+            "SELECT revoked_at FROM provider_rate_cards "
+            "WHERE rate_card_id='legacy-atomic-card-001'"
+        ).fetchone()
+        assert "cache_write_30m_micro_usd_per_million" not in rate_columns
+        assert "pricing_source_url" not in rate_columns
+        assert "project_id" not in reservation_columns
+        assert card[0] is None
+        assert connection.execute(
+            "SELECT COUNT(*) FROM provider_spend_events"
+        ).fetchone()[0] == 0
+
+    # A later startup can safely retry because it still sees the old schema.
+    assert ProviderSpendLedger._event is original_event
+    _ledger = ProviderSpendLedger(str(database_path))
+    with sqlite3.connect(database_path) as connection:
+        rate_columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(provider_rate_cards)"
+            )
+        }
+        reservation_columns = {
+            row[1] for row in connection.execute(
+                "PRAGMA table_info(provider_spend_reservations)"
+            )
+        }
+        card = connection.execute(
+            "SELECT revoked_at FROM provider_rate_cards "
+            "WHERE rate_card_id='legacy-atomic-card-001'"
+        ).fetchone()
+        assert "cache_write_30m_micro_usd_per_million" in rate_columns
+        assert "pricing_source_url" in rate_columns
+        assert "project_id" in reservation_columns
+        assert card[0] is not None
+        event = connection.execute(
+            "SELECT event_type, details_json FROM provider_spend_events"
+        ).fetchone()
+        assert event[0] == "rate_card_revoked_schema_upgrade"
+        assert "legacy-atomic-card-001" in event[1]
+
+
 def test_legacy_rate_cards_are_migrated_and_revoked_until_owner_rereview(tmp_path):
     database_path = tmp_path / "legacy-provider-spend.sqlite3"
     with sqlite3.connect(database_path) as connection:
