@@ -10,6 +10,9 @@ The charter describes one integrated AI-operated business ecosystem, not a colle
 
 The system is to be built in increments. The first increment is a verifiable paid service; the long-term federation comes after the revenue and governance foundations exist.
 
+**Provider terminology:** OpenAI, Groq and DeepSeek are currently routed by the council code. Meta is a model publisher; Llama is a model family, not automatically a separately callable inference endpoint. The provider registry must keep `model_publisher`, `inference_provider`, `endpoint/region`, `model_id` and `adapter_version` as separate facts. A Llama model served by Groq or another host is billed and governed through that inference provider's account, not as a direct Meta API call. A Meta-hosted or self-hosted route is added only after its current availability, terms, usage fields, prices and data handling are verified.
+
+
 ### Core capabilities and their implementation tracks
 
 | Charter requirement | Implementation track | Acceptance evidence |
@@ -106,7 +109,7 @@ A critic must challenge claims and search for failure modes; an executive synthe
 
 The system can autonomously research, draft, code within authorized repositories, create tests, build local artifacts, inspect public information, maintain project plans and propose reversible changes. It must not pretend to possess legal identity, financial authority, personal consent, or guaranteed access to external accounts.
 
-The owner must complete or explicitly authorize identity/KYC, account creation, platform terms, tax declarations, payment/payout methods, purchases, contracts, public publishing, buyer communication from an owner account, refunds, and money movement. Do not request or store passwords, OTPs, card numbers, bank credentials or identity documents in GitHub or chat.
+The owner must complete or explicitly authorize identity/KYC, account creation, platform terms, tax declarations, payment/payout methods, purchases, contracts, public publishing, proposal approval/submission, buyer communication from an owner account, refunds, and money movement. The current plugin search returned no dedicated Upwork connector; do not claim automated Upwork account access, listing publication, proposal submission or payout setup unless a supported connection becomes available and is verified. Do not request or store passwords, OTPs, card numbers, bank credentials or identity documents in GitHub or chat.
 
 Every human checkpoint must be presented as a concrete action with the reason, exact screen/workflow and data needed. Do not ask the owner to re-enter information already documented. If an action is not available through the connected tools, prepare the artifact and report the blocker.
 
