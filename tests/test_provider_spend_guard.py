@@ -9,6 +9,7 @@ from ai_company.llm.contracts import (
     GenerationResponse,
     ProviderError,
     TokenUsage,
+    openai_client_request_id,
 )
 from ai_company.llm.data_sharing import (
     ProviderDataSharingAdmin,
@@ -43,10 +44,12 @@ class FakeProvider:
         self.calls = 0
         self.closed = False
         self.received_requests = []
+        self.received_client_request_ids = []
 
     async def generate(self, request):
         self.calls += 1
         self.received_requests.append((request.system_prompt, request.user_prompt))
+        self.received_client_request_ids.append(request.client_request_id)
         if self.error:
             raise self.error
         return self.result
@@ -165,6 +168,9 @@ def test_reserved_call_requires_data_grant_and_settles_actual_token_usage():
     assert len(spend_gate.settlements) == 1
     assert spend_gate.settlements[0][1] == response.usage
     assert spend_gate.settlement_request_ids == ["chatcmpl-guard-test-001"]
+    assert provider.received_client_request_ids == [
+        openai_client_request_id("reservation-1")
+    ]
 
 
 def test_already_claimed_dispatch_is_not_sent_or_cancelled():
@@ -820,4 +826,45 @@ def test_guard_does_not_forward_malformed_provider_request_ids_to_spend_gate():
     run(guarded, "provider-request-id-filter:1")
 
     assert spend_gate.settlement_request_ids == [None]
+
+def test_guard_ignores_caller_supplied_client_request_id_and_derives_one_from_reservation():
+    provider = FakeProvider()
+    spend_gate = FakeSpendGate()
+    guarded = SpendGuardedProvider(provider, spend_gate, FakeDataSharingGate())
+    caller_request = GenerationRequest(
+        "system",
+        "task",
+        128,
+        client_request_id="caller-controlled-id",
+    )
+
+    asyncio.run(
+        guarded.generate(
+            caller_request,
+            task_id="task_dev_review",
+            idempotency_key="client-request-id-trust-boundary:1",
+        )
+    )
+
+    assert provider.received_client_request_ids == [
+        openai_client_request_id("reservation-1")
+    ]
+    assert provider.received_client_request_ids[0] != "caller-controlled-id"
+
+
+def test_non_openai_spend_guard_does_not_create_openai_client_request_id():
+    provider = FakeProvider()
+    provider.provider_name = "deepseek"
+    spend_gate = FakeSpendGate()
+    guarded = SpendGuardedProvider(provider, spend_gate, FakeDataSharingGate())
+
+    asyncio.run(
+        guarded.generate(
+            request(),
+            task_id="task_dev_review",
+            idempotency_key="non-openai-client-request-id:1",
+        )
+    )
+
+    assert provider.received_client_request_ids == [None]
 
