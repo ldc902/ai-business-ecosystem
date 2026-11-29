@@ -60,20 +60,13 @@ def test_live_mode_requires_strong_api_key_and_provider_operator_attestations():
     assert "provider-secret" not in checks
 
 
-def test_live_mode_accepts_two_or_more_configured_provider_routes():
-    readiness = validate_live_mode_readiness(_valid_live_settings())
+def test_live_mode_stays_blocked_until_business_council_spend_guard_is_integrated():
+    # Even complete provider routes and human attestations cannot bypass the
+    # missing application-enforced reservation and review-sharing controls.
+    with pytest.raises(LiveModeConfigurationError) as captured:
+        validate_live_mode_readiness(_valid_live_settings())
 
-    assert readiness["mode"] == "live"
-    assert readiness["ready"] is True
-    assert readiness["checks"]["api_authentication"] == "configured"
-    assert readiness["checks"]["required_provider_routes"] == "configured"
-    assert readiness["checks"]["distinct_provider_count"] == 3
-    assert readiness["checks"]["provider_billing_limits"] == (
-        "operator_attested_not_independently_verified"
-    )
-    assert readiness["checks"]["data_sharing_review"] == (
-        "operator_attested_not_independently_verified"
-    )
+    assert "business_council_spend_guard_not_integrated" in captured.value.checks
 
 
 def test_live_mode_rejects_missing_required_role_provider():
