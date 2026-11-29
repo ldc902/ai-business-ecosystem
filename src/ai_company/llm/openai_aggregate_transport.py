@@ -22,7 +22,15 @@ class BufferedOpenAIResponse:
 
     def json(self) -> object:
         # Preserve JSON fractional numbers exactly for downstream accounting.
-        return json.loads(self._body.decode("utf-8"), parse_float=Decimal)
+        # Python's default decoder also accepts NaN/Infinity, which are not JSON.
+        def reject_nonstandard_constant(value: str) -> object:
+            raise ValueError("Non-standard JSON numeric constant is not permitted.")
+
+        return json.loads(
+            self._body.decode("utf-8"),
+            parse_float=Decimal,
+            parse_constant=reject_nonstandard_constant,
+        )
 
 
 class OpenAIAggregateHTTPSConnectionTransport:
