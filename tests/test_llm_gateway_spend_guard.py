@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from ai_company.config import ProviderConfig
-from ai_company.llm.contracts import ProviderError, TokenUsage
+from ai_company.llm.contracts import ProviderError, TokenUsage, openai_client_request_id
 from ai_company.llm.data_sharing import DataSharePermit, payload_fingerprint
 from ai_company.llm.spend import SpendReservation
 from ai_company.providers import LLMGateway
@@ -112,6 +112,11 @@ class FakeAsyncOpenAI:
                 SimpleNamespace(message=SimpleNamespace(content=type(self).next_content))
             ],
             usage=type(self).next_usage,
+            x_groq=(
+                {"id": "req_groq_test_001"}
+                if type(self).next_model == "groq-test-model"
+                else None
+            ),
         )
 
     async def close(self):
@@ -186,6 +191,11 @@ def test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalize
     assert call["model"] == "openai-test-model"
     assert call["max_completion_tokens"] == 256
     assert call["service_tier"] == "default"
+    assert call["extra_headers"] == {
+        "X-Client-Request-Id": openai_client_request_id(
+            spend.reservations[0].reservation_id
+        )
+    }
     assert spend.settlement_request_ids == ["chatcmpl-test-1"]
     assert spend.settlements[0][1] == TokenUsage(
         input_tokens=20,
@@ -270,8 +280,18 @@ def test_all_supported_gateway_routes_share_spend_and_review_sharing_gates(monke
         assert call[expected_token_limit] == 256
         if provider_name == "openai":
             assert call["service_tier"] == "default"
+            assert call["extra_headers"] == {
+                "X-Client-Request-Id": openai_client_request_id(
+                    next(
+                        reservation.reservation_id
+                        for reservation in spend.reservations
+                        if reservation.provider == "openai"
+                    )
+                )
+            }
         else:
             assert "service_tier" not in call
+            assert "extra_headers" not in call
 
     expected_usage = TokenUsage(
         input_tokens=20,
@@ -283,6 +303,11 @@ def test_all_supported_gateway_routes_share_spend_and_review_sharing_gates(monke
     assert len(spend.settlements) == 3
     assert spend.settlement_request_ids == ["chatcmpl-test-1"] * 3
     assert all(item[1] == expected_usage for item in spend.settlements)
+    assert spend.settlement_request_ids == [
+        "chatcmpl-test-1",
+        "chatcmpl-test-1",
+        "req_groq_test_001",
+    ]
     asyncio.run(gateway.close())
 
 
