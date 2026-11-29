@@ -554,7 +554,7 @@ These regression definitions are committed source, not a test pass. The reposito
 
 
 
-## 10. Validate the provider-observation additions (Stages 17B–17D7)
+## 10. Validate the provider-observation additions (Stages 17B–17D10)
 
 The following group is completely offline. It must use only synthetic fixtures and temporary SQLite paths:
 
@@ -566,7 +566,7 @@ pytest -q \\
 \`\`\`
 
 The group covers:
-- append-only aggregate usage observations, distinct API/console-export capabilities, exact sub-second journal ordering, and separation from request-level settlement;
+- append-only aggregate usage observations, distinct API/console-export capabilities, endpoint-to-metric consistency, strict OpenAI api_source attribution labels, exact sub-second journal ordering, and separation from request-level settlement;
 - Groq's fixed metric-name allowlist, bounded project-scoped query construction, strict quoted-string matrix sample parsing, fixed-selector/hash binding, rejection of unsupported mixed histogram payloads, Decimal rate preservation and non-settlement classification;
 - DeepSeek's current-balance schema, separate CNY/USD Decimal values, immutable content identity, account-balance journal integrity and no-usage/no-settlement flags.
 
@@ -580,5 +580,5 @@ Offline only; uses synthetic pages and fake HTTPS connections. Run:
 pytest -q tests/test_openai_aggregate_reader.py tests/test_openai_aggregate_transport.py
 ```
 
-The tests cover bounded query construction, exact project/API-key scope, UTC bucket validation, cursor-chain completeness, duplicate and malformed bucket rejection, integer micro-unit conversion without float input, strict JSON Decimal decoding, non-standard JSON constant rejection, fixed-host TLS transport, redirect denial, response-size bounds and connection cleanup. They do not perform an OpenAI request or prove Admin credential permissions. Source/test definitions remain unexecuted until a runner executes this exact branch head.
+The tests cover bounded query construction, exact project/API-key scope, UTC bucket validation, cursor-chain completeness, duplicate and malformed bucket rejection, endpoint-to-result-type matching, exact api_source label allowlisting (agents_api/unlabeled, with no inferred direct_api class), integer micro-unit conversion without float input, strict JSON Decimal decoding, non-standard JSON constant rejection, fixed-host TLS transport, redirect denial, response-size bounds and connection cleanup. They do not perform an OpenAI request or prove Admin credential permissions. Source/test definitions remain unexecuted until a runner executes this exact branch head.
 
