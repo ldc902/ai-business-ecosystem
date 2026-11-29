@@ -675,6 +675,15 @@ def test_provider_without_cache_write_dimension_can_use_zero_write_rates(
         valid_from=NOW - timedelta(minutes=1),
         expires_at=NOW + timedelta(days=7),
         created_by="owner-control-plane",
+        **(
+            {
+                "off_peak_input_micro_usd_per_million": 500000,
+                "off_peak_cached_input_micro_usd_per_million": 250000,
+                "off_peak_output_micro_usd_per_million": 1000000,
+            }
+            if provider == "deepseek"
+            else {}
+        ),
         now=NOW,
     )
     for period, limit in (("per_call", 1000000), ("daily", 10000000), ("monthly", 100000000)):
@@ -688,10 +697,13 @@ def test_provider_without_cache_write_dimension_can_use_zero_write_rates(
             limit_micro_usd=10000000, configured_by="owner-control-plane", now=NOW,
         )
     task_limit(admin, "task_alpha")
-    reservation = ProviderSpendExecutor(ledger).reserve(
+    executor = ProviderSpendExecutor(ledger)
+    reservation = executor.reserve(
         provider, f"{provider}-model", request(), "task_alpha",
         f"{provider}:zero-write", now=NOW,
     )
+    if provider == "deepseek":
+        assert executor.mark_dispatched(reservation, now=NOW) is True
     assert reservation.provider == provider
 
 
@@ -714,6 +726,9 @@ def test_positive_cache_write_usage_without_approved_price_fails_closed(tmp_path
         valid_from=NOW - timedelta(minutes=1),
         expires_at=NOW + timedelta(days=7),
         created_by="owner-control-plane",
+        off_peak_input_micro_usd_per_million=500000,
+        off_peak_cached_input_micro_usd_per_million=250000,
+        off_peak_output_micro_usd_per_million=1000000,
         now=NOW,
     )
     for period, limit in (("per_call", 1000000), ("daily", 10000000), ("monthly", 100000000)):
@@ -732,6 +747,7 @@ def test_positive_cache_write_usage_without_approved_price_fails_closed(tmp_path
         "deepseek", "deepseek-model", request(), "task_alpha", "deepseek:write-mismatch", now=NOW
     )
 
+    assert executor.mark_dispatched(reservation, now=NOW) is True
     with pytest.raises(RateCardUnavailable, match="generic cache-write usage count"):
         executor.settle(
             reservation,
