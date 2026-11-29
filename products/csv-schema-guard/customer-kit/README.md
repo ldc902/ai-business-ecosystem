@@ -7,7 +7,7 @@ A local command-line tool for monitoring structural changes in recurring CSV exp
 - The verified `csv-schema-guard` 0.1.0 Python wheel.
 - Synthetic baseline and changed-CSV examples with an expected drift report.
 - Windows PowerShell and POSIX installation scripts.
-- Cross-platform smoke tests for no-drift, drift, and invalid-input outcomes.
+- Cross-platform smoke tests for no-drift, drift, and invalid-input outcomes; non-overwriting reports; and unchanged bundled sample inputs/baseline.
 - Scope, privacy, and limitations notes.
 - Buyer intake and a reusable delivery handoff template; the buyer keeps the real CSV, baseline and reports locally.
 
