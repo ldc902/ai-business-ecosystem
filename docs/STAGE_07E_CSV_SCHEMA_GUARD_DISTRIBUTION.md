@@ -8,7 +8,7 @@ Turn the Stage 07D product folder into repeatable, self-contained artifacts with
 
 ## Build outputs
 
-- A Python wheel built from `products/csv-schema-guard/pyproject.toml`.
+- A Python wheel built from `products/csv-schema-guard/pyproject.toml` (current candidate package version 0.1.1).
 - A source ZIP containing the standalone script, project metadata, setup guide, sample CSVs, baseline manifest, sample drift report, and listing draft.
 - An isolated virtual-environment smoke test that installs the wheel, runs `csv-schema-guard --help`, and checks the sample comparison's expected exit code and golden JSON output.
 - A private GitHub Actions artifact with 14-day retention, visible to repository users with Actions artifact access.
