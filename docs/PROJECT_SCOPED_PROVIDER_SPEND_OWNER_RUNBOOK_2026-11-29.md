@@ -333,3 +333,69 @@ pytest -q tests/test_llm_gateway_spend_guard.py -k 'live_gateway_reserves or liv
 
 These regression definitions are source-level until executed by a working test runner; they do not authorize live provider calls or change the current `DEMO_MODE=true` release lock.
 
+## 18. Joined provider reconciliation: operational procedure
+
+Use the unified owner-only queue:
+
+`GET /v1/owner/provider-spend/reconciliation-cases?limit=100`
+
+It joins the outstanding reservation, the integrity-checked local receipt (if one exists), and the latest owner-recorded external evidence. Important states:
+
+| State | Meaning | Safe next step |
+|---|---|---|
+| `receipt_pending_settlement` | A valid local receipt exists; local settlement is still pending | Compare exact usage and identifiers, then reconcile |
+| `dispatch_claimed_without_receipt` | The worker claimed the one-time provider handoff but did not persist a receipt | Search provider records; do not replay |
+| `not_dispatch_claimed` | The ledger has no dispatch claim | Inspect local dispatch/audit state; do not infer a provider charge |
+| `receipt_integrity_hold` | Local receipt failed identity, pricing, JSON or digest validation | Preserve DB and investigate; do not edit the receipt |
+| `provider_evidence_integrity_hold` | The newest manually entered provider evidence failed integrity validation | Keep the hold; record fresh evidence only after a new provider check |
+
+The case contains `provider_request_id` when a valid local/provider response ID exists, and `provider_client_request_id` for OpenAI reservations whose dispatch claim was committed.
+
+### Request IDs to search
+
+- **OpenAI client ID:** The guard sends `X-Client-Request-Id: aibiz-<SHA256(reservation_id)>` to Chat Completions and Responses. It is derived from the durable reservation, not supplied by an agent or API caller. The owner can reconstruct it from the case after a worker crash. The OpenAI API documents that this header is logged internally for supported endpoints and can help support locate a request when the server-generated `x-request-id` was not returned. If a response was saved, use the provider-generated `provider_request_id` first; the client ID is the pre-response recovery key.
+- **OpenAI server ID:** the adapter prefers the SDK's `_request_id` (the `x-request-id` HTTP header). If the SDK did not expose it, it falls back to the response object's ID. Keep UTC start/end, project, model and API-key scope together when filtering dashboard Activity.
+- **Groq:** use project-specific Console Logs / Usage / Metrics and the exact model/time. Chat Completions `x_groq.id` is stored as `provider_request_id` when available; it is more useful for Groq trace correlation than the OpenAI-compatible completion ID.
+- **DeepSeek:** the adapter stores the response ID when exposed. The public docs reviewed document response usage and account balance, but do not establish an OpenAI-style caller-supplied correlation header or a supported per-request usage export. If the account UI does not show request-level records, ask provider support. A balance read or aggregate balance delta does not by itself establish whether one ambiguous reservation was billed.
+
+Provider documentation:
+- OpenAI: https://developers.openai.com/api/reference/overview and https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs
+- Groq: https://console.groq.com/docs/projects and https://console.groq.com/docs/api-reference
+- DeepSeek: https://api-docs.deepseek.com/api/create-response/ and https://api-docs.deepseek.com/api/get-user-balance/
+
+### Record external evidence
+
+`POST /v1/owner/provider-spend/reservations/{reservation_id}/provider-evidence`
+
+Required fields are:
+- `evidence_source`: `provider_console`, `provider_usage_export`, `provider_support_case`, or `provider_invoice`.
+- `disposition`: `usage_confirmed`, `not_billed_confirmed`, or `inconclusive`.
+- `evidence_reference`: stable, non-secret reference to the source record/case/export.
+- `checked_at`: timezone-aware time when the owner checked the provider source.
+- `provider_request_id`: optional provider-generated ID when available.
+- `usage`: required normalized counters only for `usage_confirmed`; must be absent for other dispositions.
+
+The record is immutable and contains provider/model, evidence source/disposition/reference, checked/recorded times, owner identity, optional request ID, optional normalized usage, and a SHA-256 consistency digest. It is explicitly labelled `owner_attested_not_provider_signed`. The API does not fetch or cryptographically authenticate the provider source. Do not store screenshots, raw invoices, account secrets, keys, or customer content in GitHub; keep the referenced source in the owner's controlled records.
+
+### Apply confirmed usage when the local receipt is missing
+
+`POST /v1/owner/provider-spend/reservations/{reservation_id}/reconcile-provider-evidence`
+
+Supply the evidence ID. The operation requires:
+- the reservation still be unresolved and dispatch-claimed;
+- evidence integrity to be valid and disposition to be `usage_confirmed`;
+- normalized usage counters to match the TokenUsage contract;
+- if a local receipt already exists, exact usage equality and equality of both request IDs whenever both are present.
+
+When there is no local receipt, the service creates one using the reservation's immutable, dispatch-time pricing snapshot, then settles it. The audit trail identifies the owner and external evidence ID. It makes no provider call, no second dispatch, and no additional provider-sharing authorization. Repeating the same evidence is idempotent but still verifies it against the existing settled receipt; mismatched evidence is rejected even after settlement.
+
+### Release only with provider not-billed evidence
+
+A dispatch-claimed reservation may no longer be released based on a free-text incident reference alone. Record a `not_billed_confirmed` evidence row and pass both the same `evidence_reference` and its `provider_evidence_id` to:
+
+`POST /v1/owner/provider-spend/reservations/{reservation_id}/release`
+
+A `usage_confirmed` or `inconclusive` evidence record cannot release the hold. Any reservation that already has a durable usage receipt must be settled/reconciled or investigated; it cannot be released. A monthly aggregate invoice, unchanged account balance, missing dashboard line or local timeout is not enough to establish that a particular request was not billed. Where provider records are not sufficiently granular, keep the reservation unresolved and request clarification from provider support.
+
+This evidence process records owner findings; it does not convert them into provider-signed proof. Hashes and ordinary SQLite immutability triggers provide tamper detection against normal application operations but do not protect against unrestricted database-file or DDL access. Treat the ledger and backups as sensitive accounting assets.
+
