@@ -299,3 +299,23 @@ Official source checked 2026-11-29:
 - DeepSeek API error codes (including insufficient-balance response behavior): https://api-docs.deepseek.com/quick_start/error_codes/
 
 Next work should validate the whole branch through an available runner and independent review. Only after that should a separate owner-authorized read adapter or alerting integration be considered.
+
+## 17D4 — Aggregate-observation source-label capability bypass closure (2026-11-29)
+
+**Status: source-level guard and synthetic regression definitions committed on draft PR #101; not test-executed.**
+
+A focused review found that `ProviderUsageAggregateObservation` applied provider aggregate-usage and aggregate-cost capability checks only when `source=OFFICIAL_API`. Because `OFFICIAL_CONSOLE_EXPORT` uses the same aggregate observation contract, changing the provenance label could bypass the provider capability registry. That could allow an unsupported Groq or DeepSeek aggregate token/request/cost claim to enter the aggregate journal under a console-export label.
+
+The guard now applies the same provider capability requirements regardless of whether the source is labelled `OFFICIAL_API` or `OFFICIAL_CONSOLE_EXPORT`:
+- request/token aggregate fields require the provider's documented `AGGREGATE_USAGE_API` capability;
+- monetary aggregate fields require the provider's documented `AGGREGATE_COST_API` capability;
+- Groq's Prometheus `rate5m` telemetry and console request-log capability do not satisfy either aggregate accounting requirement;
+- DeepSeek's current account-balance endpoint does not satisfy either aggregate accounting requirement;
+- OpenAI remains accepted for the documented aggregate source capability set.
+
+Regression coverage adds one parameterized test function (eight cases across both source labels, Groq/DeepSeek and usage/cost claims) plus a positive OpenAI console-export case. The checks are deliberately source-label invariant; the label remains provenance, not authority to elevate evidence capability.
+
+No provider requests, account access, credentials, API calls, billing data, live data, test execution, or settlement changes were made. Tests remain authored but unexecuted because current Actions jobs still terminate before any runner steps. This fix does not make an aggregate observation settlement-eligible.
+
+Next gate: execute the focused provider-observation tests on a functioning Python 3.11/3.12 runner and obtain independent review of the complete PR before considering any live read connector.
+
