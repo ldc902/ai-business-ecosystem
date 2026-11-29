@@ -2954,8 +2954,20 @@ class ProviderSpendAdmin:
         return self._ledger._admin_set_limit(**kwargs)
     def revoke_rate_card(self, rate_card_id: str, *, revoked_by: str) -> bool:
         return self._ledger._admin_revoke_rate_card(rate_card_id,revoked_by=revoked_by)
-    def release_unresolved(self, reservation_id: str, *, released_by: str, evidence_ref: str) -> bool:
-        return self._ledger._admin_release(reservation_id,released_by=released_by,evidence_ref=evidence_ref)
+    def release_unresolved(
+        self,
+        reservation_id: str,
+        *,
+        released_by: str,
+        evidence_ref: str,
+        provider_evidence_id: str | None = None,
+    ) -> bool:
+        return self._ledger._admin_release(
+            reservation_id,
+            released_by=released_by,
+            evidence_ref=evidence_ref,
+            provider_evidence_id=provider_evidence_id,
+        )
     def get_reservation(self, reservation_id: str) -> dict[str,Any] | None:
         return self._ledger._admin_get_reservation(reservation_id)
     def list_unresolved(self, limit: int=100) -> list[dict[str,Any]]:
@@ -2981,6 +2993,41 @@ class ProviderSpendAdmin:
             reservation_id,
             reconciled_by=reconciled_by,
             reconciliation_reference=reconciliation_reference,
+        )
+    def record_provider_usage_evidence(
+        self,
+        reservation_id: str,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._ledger._admin_record_provider_usage_evidence(
+            reservation_id, **kwargs
+        )
+    def get_provider_usage_evidence(
+        self,
+        evidence_id: str,
+    ) -> dict[str, Any] | None:
+        return self._ledger._admin_get_provider_usage_evidence(evidence_id)
+    def list_provider_usage_evidence(
+        self,
+        reservation_id: str,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        return self._ledger._admin_list_provider_usage_evidence(
+            reservation_id, limit=limit
+        )
+    def reconciliation_cases(self, limit: int = 100) -> list[dict[str, Any]]:
+        return self._ledger._admin_reconciliation_cases(limit=limit)
+    def reconcile_provider_usage_evidence(
+        self,
+        reservation_id: str,
+        *,
+        evidence_id: str,
+        reconciled_by: str,
+    ) -> dict[str, Any]:
+        return self._ledger._admin_reconcile_provider_usage_evidence(
+            reservation_id,
+            evidence_id=evidence_id,
+            reconciled_by=reconciled_by,
         )
 
 class ProviderSpendExecutor:
