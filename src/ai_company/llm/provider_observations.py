@@ -626,13 +626,30 @@ class ProviderUsageObservationJournal:
             if provider is None:
                 rows = connection.execute(
                     """SELECT * FROM provider_usage_aggregate_observations
-                    ORDER BY recorded_at DESC, rowid DESC LIMIT ?""",
+                    ORDER BY substr(recorded_at, 1, 19) DESC,
+                        CAST(
+                            CASE WHEN length(recorded_at) = 20
+                                THEN '0'
+                                ELSE substr(recorded_at, 21, 6)
+                            END AS INTEGER
+                        ) DESC,
+                        rowid DESC
+                    LIMIT ?""",
                     (limit,),
                 ).fetchall()
             else:
                 rows = connection.execute(
                     """SELECT * FROM provider_usage_aggregate_observations
-                    WHERE provider=? ORDER BY recorded_at DESC, rowid DESC LIMIT ?""",
+                    WHERE provider=?
+                    ORDER BY substr(recorded_at, 1, 19) DESC,
+                        CAST(
+                            CASE WHEN length(recorded_at) = 20
+                                THEN '0'
+                                ELSE substr(recorded_at, 21, 6)
+                            END AS INTEGER
+                        ) DESC,
+                        rowid DESC
+                    LIMIT ?""",
                     (provider, limit),
                 ).fetchall()
         return [self._view(row) for row in rows]
