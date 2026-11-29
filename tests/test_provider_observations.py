@@ -810,11 +810,17 @@ def test_aggregate_observation_journal_round_trips_after_reopen(tmp_path):
     assert saved["created"] is True
     assert saved["integrity_status"] == "valid"
     assert saved["settlement_eligible"] is False
+    assert saved["source_authenticated"] is False
+    assert saved["independently_verified"] is False
+    assert saved["request_level_evidence"] is False
 
     reopened = ProviderUsageObservationJournal(path)
     loaded = reopened.get("openai-aggregate-observation-001")
     assert loaded is not None
     assert loaded["integrity_status"] == "valid"
+    assert loaded["source_authenticated"] is False
+    assert loaded["independently_verified"] is False
+    assert loaded["request_level_evidence"] is False
     assert loaded["observation"]["request_count"] == 4
     assert loaded["observation"]["window_start"] == (NOW - timedelta(minutes=1)).isoformat().replace("+00:00", "Z")
 
@@ -1804,6 +1810,8 @@ def test_journal_integrity_audit_verifies_empty_and_valid_journals(tmp_path):
     assert empty.invalid_count == 0
     assert empty.journal_integrity_verified is True
     assert empty.source_authenticated is False
+    assert empty.independently_verified is False
+    assert empty.request_level_evidence is False
     assert empty.settlement_eligible is False
 
     journal.record(
