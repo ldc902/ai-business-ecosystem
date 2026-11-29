@@ -538,12 +538,14 @@ The provider-call boundary is fail-closed. A request would require (1) a strongl
 
 **Activation gate:** first implement a hermetic patch verifier and isolated no-network test executor, then require independent review and successful CI. Any future live provider call also requires explicit owner authorization; this Stage 12D implementation itself does not authorize one.
 
-## Stage 15 — Synthetic provider/agent evaluation contract
+## Stage 15 — Synthetic provider/agent evaluation and guarded runner
 
-**Status:** deterministic, offline evaluation contracts and tests are implemented on draft PR #101; no benchmark runner, provider request, test pass, or comparative result is claimed.
+**Status:** deterministic evaluator, content fingerprints, and a preview-first guarded runner are implemented on draft PR #101. No provider request, live benchmark result, or comparative result is claimed.
 
 Adds immutable synthetic benchmark cases, provider-response observations, canonical case/suite fingerprints, deterministic assertion scoring, hash-only result records, and exact provider/model/adapter-version aggregation. Text assertions use explicit required/prohibited phrases; JSON-object cases validate parseability, unique keys, required top-level keys, and strict-type exact values. Latency thresholds are reported separately from quality acceptance, and summaries expose repeated-trial coverage, acceptance rate, median/p95 latency and normalized token totals.
 
-The evaluator never constructs a provider client, sends a request, or bypasses the existing spend/data-sharing gates. Raw model output and input prompts are not copied into result records. The evaluator is not a semantic truth detector and token totals are not cost; future cost reporting must use the exact existing provider/model rate-card and settlement path. Any future runner must dispatch only through the shared `SpendGuardedProvider` with exact prompt authorization.
+The `GuardedEvaluationRunner` generates exact prompt/hash previews, uses only `SpendGuardedProvider` routes, defaults dispatch to disabled, and enforces a 30-dispatch ceiling with sequential no-retry execution. Each actual request must pass through the same privacy scan, atomic spend reservation, exact-payload data-sharing grant, dispatch-time pricing snapshot and settlement used by the rest of the application. The runner never creates grants, pricing cards or spend limits. Raw model outputs are evaluated in memory and only output hashes/metrics are retained in results.
 
-See `docs/STAGE_15_SYNTHETIC_EVALUATION_HARNESS.md`. Regression tests are committed but have not executed: Actions runner allocation remains blocked by the exhausted included compute and $0 hard-stop budget. Keep live provider usage disabled and do not claim model superiority from this contract alone.
+The rubric is deterministic but non-semantic; it is not a factuality detector. Token totals are not cost; future cost reporting must use the exact effective provider/model rate card and settlement path. Provider/model identifiers remain declared provenance labels rather than independent identity attestation.
+
+See `docs/STAGE_15_SYNTHETIC_EVALUATION_HARNESS.md`. The 28 test functions across evaluator and runner modules are committed but have not executed: Actions runner allocation remains blocked by exhausted included compute and the $0 hard-stop budget. Keep live provider usage disabled and do not claim model superiority from this work alone.
