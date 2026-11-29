@@ -40,6 +40,14 @@ class Settings:
     providers: dict[str, ProviderConfig]
     role_provider: dict[str, str]
     secondary_research_provider: str
+    development_role_provider: dict[str, str] = field(
+        default_factory=lambda: {
+            "architect": "openai",
+            "implementer": "openai",
+            "test_engineer": "openai",
+            "reviewer": "openai",
+        }
+    )
     live_provider_billing_limits_confirmed: bool = False
     live_data_sharing_review_confirmed: bool = False
     max_review_spend_micro_usd: int = 0
@@ -122,6 +130,19 @@ def get_settings() -> Settings:
             + ", ".join(sorted(providers))
         )
 
+    development_role_provider = {
+        "architect": os.getenv("DEVELOPMENT_ARCHITECT_PROVIDER", "openai").strip().lower(),
+        "implementer": os.getenv("DEVELOPMENT_IMPLEMENTER_PROVIDER", "openai").strip().lower(),
+        "test_engineer": os.getenv("DEVELOPMENT_TEST_ENGINEER_PROVIDER", "openai").strip().lower(),
+        "reviewer": os.getenv("DEVELOPMENT_REVIEWER_PROVIDER", "openai").strip().lower(),
+    }
+    unknown_development = set(development_role_provider.values()) - set(providers)
+    if unknown_development:
+        raise ValueError(
+            "Unknown provider(s) in development role routing: "
+            + ", ".join(sorted(unknown_development))
+        )
+
     demo_mode = _bool_env("DEMO_MODE", True)
     embedded_worker_enabled = _bool_env("EMBEDDED_WORKER_ENABLED", False)
     provider_spend_project_id = os.getenv(
@@ -183,6 +204,7 @@ def get_settings() -> Settings:
         providers=providers,
         role_provider=role_provider,
         secondary_research_provider=secondary_research_provider,
+        development_role_provider=development_role_provider,
         live_provider_billing_limits_confirmed=live_provider_billing_limits_confirmed,
         live_data_sharing_review_confirmed=live_data_sharing_review_confirmed,
         max_review_spend_micro_usd=_nonnegative_int_env("MAX_REVIEW_SPEND_MICRO_USD", 0),
