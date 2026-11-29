@@ -1375,7 +1375,7 @@ async def list_owner_pending_provider_usage_receipts(
     return {
         "count": len(receipts),
         "receipts": receipts,
-        "note": "Receipts contain normalized token counts and pricing snapshots, never prompts or response text.",
+        "note": "Receipts contain normalized token counts, optional provider request IDs and pricing snapshots, never prompts or response text.",
     }
 
 
