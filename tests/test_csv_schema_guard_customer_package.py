@@ -163,6 +163,17 @@ def test_source_bundle_is_recursive_deterministic_and_excludes_generated_files(t
         assert f"{expected_digest}  customer-kit/scripts/verify_wheel.py" in manifest
 
 
+def test_distribution_workflow_uses_recursive_source_bundle_builder():
+    workflow = (
+        Path(__file__).resolve().parents[1]
+        / ".github"
+        / "workflows"
+        / "build-csv-schema-guard.yml"
+    ).read_text(encoding="utf-8")
+    assert "package_source_bundle.py" in workflow
+    assert "--output dist/csv-schema-guard-source.zip" in workflow
+
+
 def test_source_bundle_builder_rejects_output_inside_source_tree(tmp_path):
     product = tmp_path / "product"
     product.mkdir()
