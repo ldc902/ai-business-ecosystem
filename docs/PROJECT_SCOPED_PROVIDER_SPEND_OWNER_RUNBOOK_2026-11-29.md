@@ -327,7 +327,7 @@ The request ID is supporting correlation metadata. The local checksum is not a k
 Focused offline test command:
 
 ```bash
-pytest -q tests/test_provider_spend_ledger.py -k 'provider_request_id or owner_provider_evidence or reconciliation_case or provider_evidence_checked_after_reservation or aggregate_invoice_cannot'
+pytest -q tests/test_provider_spend_ledger.py -k 'provider_request_id or owner_provider_evidence or reconciliation_case or provider_evidence_checked_after_reservation or aggregate_invoice_cannot or provider_evidence_cannot_claim_a_future_check_time or case_shows_external_provider_request_id'
 pytest -q tests/test_provider_spend_admin_api.py -k 'owner_reconciliation_case_api or owner_release_of_dispatch_claimed'
 pytest -q tests/test_provider_spend_guard.py -k client_request_id
 pytest -q tests/test_openai_compatible_chat_provider.py -k 'client_request_id or groq_prefers'
@@ -378,7 +378,7 @@ Required fields are:
 - `provider_request_id`: optional provider-generated ID when available.
 - `usage`: required normalized counters only for `usage_confirmed`; must be absent for other dispositions.
 
-The record is immutable and contains provider/model, evidence source/disposition/reference, checked/recorded times, owner identity, optional request ID, optional normalized usage, and a SHA-256 consistency digest. It is explicitly labelled `owner_attested_not_provider_signed`. The API does not fetch or cryptographically authenticate the provider source. Do not store screenshots, raw invoices, account secrets, keys, or customer content in GitHub; keep the referenced source in the owner's controlled records.
+The record is immutable and contains provider/model, evidence source/disposition/reference, checked/recorded times, owner identity, optional request ID, optional normalized usage, and a SHA-256 consistency digest. The timezone-aware check time cannot predate the reservation/dispatch claim or postdate the evidence recording time. It is explicitly labelled `owner_attested_not_provider_signed`. The API does not fetch or cryptographically authenticate the provider source. Do not store screenshots, raw invoices, account secrets, keys, or customer content in GitHub; keep the referenced source in the owner's controlled records.
 
 ### Apply confirmed usage when the local receipt is missing
 
@@ -388,7 +388,7 @@ Supply the evidence ID. The operation requires:
 - the reservation still be unresolved and dispatch-claimed;
 - evidence integrity to be valid and disposition to be `usage_confirmed`;
 - normalized usage counters to match the TokenUsage contract;
-- if a local receipt already exists, exact usage equality and equality of both request IDs whenever both are present.
+- if a local receipt already exists, exact usage equality and equality of both request IDs whenever both are present. If a valid external record provides a provider ID while the immutable local receipt has none, the joined case exposes the external ID without altering the receipt.
 
 When there is no local receipt, the service creates one using the reservation's immutable, dispatch-time pricing snapshot, then settles it. The audit trail identifies the owner and external evidence ID. It makes no provider call, no second dispatch, and no additional provider-sharing authorization. Repeating the same evidence is idempotent but still verifies it against the existing settled receipt; mismatched evidence is rejected even after settlement.
 
