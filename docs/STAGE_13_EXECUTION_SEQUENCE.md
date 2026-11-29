@@ -131,3 +131,22 @@ Do not represent this future system as conscious, human, continuously running or
 2. In parallel only where safely separable, review and execute local tests for PR #100 and #98 without spending GitHub Actions compute or paid media credits.
 3. Keep PR #107's listing/proposal as drafts until the corresponding CSV Schema Guard package and launch scope are verified.
 4. Keep PR #101 on hold. Do not develop the AI ecosystem until the existing product queue is complete and its handover package is accepted.
+
+
+## 8. Verified CI capacity blocker (30 November 2026)
+
+The latest reviewed product PR runs are blocked before test execution because GitHub Actions cannot allocate hosted runners. This is an account/billing-capacity issue, not evidence of failing test assertions or broken workflow YAML.
+
+- Product PR #108 latest reviewed head: `46f1ec2b5902ca0f5180ae6bdbacd64b3447b34b`.
+  - CI run: https://github.com/ldc902/ai-business-ecosystem/actions/runs/46287040644
+  - Distribution run: https://github.com/ldc902/ai-business-ecosystem/actions/runs/46287040684
+  - Jobs show `runner_id=0`, empty runner names and no execution steps. The Windows validation job was skipped because its Ubuntu build dependency did not complete.
+- Product PR #100 latest reviewed head: `2b656a1b68859549bf95b6cb43c3d661596b3b39`; its CI and distribution runs similarly have no allocated runner/steps.
+- Product PR #98 latest reviewed head: `269f7fae9b3197308d84e186412044a5317d473b`; the six-job cross-platform CI run shows zero executed steps.
+- Product PR #105 latest reviewed head: `91c7a5da92d9703c60f22dd8095190f2b92db024`; its CI run likewise failed before test steps.
+
+Repository issue #102 records the confirmed root cause: the November 1–30 included GitHub Actions compute allowance was exhausted, the account Actions budget was `$0.00` with stop-at-limit enabled, and the payment method was missing. GitHub's run annotation says hosted jobs were not started because recent account payments failed or the spending limit needed to be increased; the issue explicitly notes that this wording does not prove a card payment was declined. The account billing inspection in that issue states the included compute allowance resets on **1 December 2026**.
+
+**No-spend path:** keep the $0 hard stop and missing-payment setting unchanged. After the next included allowance becomes available on 1 December, run only the most important validation workflow first, then inspect its actual runner allocation, steps, logs and artifacts before spending the remaining included quota. Do not add a payment method, increase the budget, or authorize paid overage without explicit owner approval.
+
+Until a real runner has executed the relevant tests and artifact checks, keep affected PRs unmerged and do not describe them as CI-passing.
