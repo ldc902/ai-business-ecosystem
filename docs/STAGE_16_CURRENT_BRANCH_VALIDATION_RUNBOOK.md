@@ -501,7 +501,7 @@ Official provider references:
 3. Inspect recorded evidence with `GET /v1/owner/provider-spend/reservations/{reservation_id}/provider-evidence`. Every record has a digest/integrity result and is marked `owner_attested_not_provider_signed`. The digest protects against accidental/ordinary record alteration; it does not authenticate a provider console, screenshot or invoice.
 4. When request-level provider usage is confirmed and a local receipt is missing, submit the selected evidence ID to `POST /v1/owner/provider-spend/reservations/{reservation_id}/reconcile-provider-evidence`. The service imports the normalized usage under the reservation's immutable pricing snapshot, writes the missing durable receipt and settles it locally. It makes no provider call, does not dispatch again, and does not consume another data-sharing grant.
 5. When a local receipt already exists, external usage must match all normalized usage counters; provider request IDs must match when both sides have them. A mismatch, invalid receipt or invalid newest evidence remains on hold. Never overwrite the receipt to force a match.
-6. A dispatch-claimed reservation may be released only after a new `not_billed_confirmed` evidence record with the same durable reference is supplied as `provider_evidence_id` to the owner release endpoint. An `inconclusive` record cannot release it. A monthly aggregate invoice or a zero/unchanged balance by itself is not request-level proof that one specific call was not billed.
+6. A dispatch-claimed reservation may be released only after a new `not_billed_confirmed` evidence record with the same durable reference is supplied as `provider_evidence_id` to the owner release endpoint. The evidence check timestamp must be at or after the dispatch claim. An `inconclusive` record cannot release it, and the ledger rejects an aggregate `provider_invoice` as a not-billed source. A monthly aggregate invoice or a zero/unchanged balance by itself is not request-level proof that one specific call was not billed.
 7. If no reliable provider-side evidence is available, keep the reservation held and escalate to provider support. Do not infer “not billed” from a missing dashboard row, local timeout, absent receipt or process crash.
 
 The external evidence journal is append-only through ordinary application SQL triggers. A person with unrestricted SQLite file/DDL access can bypass triggers; its SHA-256 digest is not a cryptographic signature. Restrict the database and backups as trusted financial records.
@@ -513,13 +513,17 @@ Focused regression definitions:
 - `test_repeated_provider_evidence_must_match_even_after_reservation_is_settled`
 - `test_dispatch_claimed_reservation_requires_not_billed_provider_evidence_to_release`
 - `test_provider_external_evidence_is_immutable_and_owner_view_detects_digest_tampering`
+- `test_provider_evidence_checked_after_reservation_but_before_dispatch_is_rejected`
+- `test_aggregate_invoice_cannot_be_used_as_not_billed_request_evidence`
+- `test_openai_client_request_id_is_stable_across_owner_views_and_provider_specific`
 - `test_cache_write_schema_migration_preserves_receipts_and_rebuilds_foreign_keys` now also verifies evidence-table migration and foreign keys.
 - API access/release regressions are in `tests/test_provider_spend_admin_api.py`.
+- Adapter/guard regressions cover OpenAI client header scope, Groq `x_groq.id` priority, and caller-ID rejection.
 
 Run:
 
 ```bash
-pytest -q tests/test_provider_spend_ledger.py -k 'owner_provider_evidence or reconciliation_case or external_provider_usage_mismatch or repeated_provider_evidence or dispatch_claimed_reservation_requires_not_billed or provider_external_evidence'
+pytest -q tests/test_provider_spend_ledger.py -k 'owner_provider_evidence or reconciliation_case or external_provider_usage_mismatch or repeated_provider_evidence or dispatch_claimed_reservation_requires_not_billed or provider_external_evidence or provider_evidence_checked_after_reservation or aggregate_invoice_cannot or openai_client_request_id'
 pytest -q tests/test_provider_spend_admin_api.py -k 'owner_reconciliation_case_api or owner_release_of_dispatch_claimed'
 pytest -q tests/test_openai_compatible_chat_provider.py -k 'client_request_id or groq_prefers'
 pytest -q tests/test_openai_responses_provider.py -k client_correlation_id
