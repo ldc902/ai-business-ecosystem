@@ -131,3 +131,20 @@ A valid verification record must identify the tested commit. A run on an earlier
 ## 9. Current known constraint
 
 The repository's previously inspected GitHub Actions runs terminated before Python 3.11 or Python 3.12 executed test steps. This runbook is therefore an available offline procedure, not evidence that the tests have been run. If the local operator cannot run it, preserve the exact blocker and do not change billing settings or add paid compute automatically.
+
+
+## Provider task-cancellation boundary regression
+
+The focused guard suite now includes a real-SQLite cancellation test. It blocks a fake provider after entry, cancels the awaiting task, and verifies that:
+- the spend reservation remains unresolved with its conservative hold;
+- the exact-payload data-sharing grant use remains consumed;
+- both facts survive reopening the SQLite ledgers as a new API/worker process; and
+- replaying the same idempotency key is rejected before a second provider invocation.
+
+Run it without provider credentials or network access:
+
+```bash
+pytest -q tests/test_provider_spend_guard.py -k cancellation
+```
+
+A cancellation after entering the provider adapter is ambiguous, not proof of a no-send outcome. The test must not release the reservation or return the grant use. A human reconciliation process may release a hold only with durable evidence that the provider did not process the request. This regression is a test definition until executed by an available runner; it does not establish a pass.
