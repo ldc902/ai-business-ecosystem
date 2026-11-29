@@ -1,133 +1,133 @@
-# Stage 13 — Owner vision and staged execution sequence
+# Stage 13 — Product completion before AI ecosystem development
 
 **Prepared:** 30 November 2026  
-**Status:** active planning record; no external business action, sale, payout, or new deployment is claimed.
+**Status:** Current sequencing plan. Product work is active; new ecosystem/platform development is paused by the owner's latest instruction.
 
-## 1. Objective
+## 1. Controlling direction
 
-Use the owner's expanded statement, preserved verbatim in \`docs/OWNER_VISION_VERBATIM_2026-11-30.md\`, as the long-term product direction. Build toward a real multi-provider AI business operating system, while prioritizing a small, verifiable first-revenue experiment before attempting a broad autonomous platform.
+The owner's original expanded vision remains preserved in `docs/OWNER_VISION_VERBATIM_2026-11-30.md`. The subsequent correction is preserved verbatim in `docs/OWNER_CORRECTION_PRODUCTS_FIRST_2026-11-30.md`.
 
-The target of an initial revenue stream within one week is an experiment, not a guarantee. A seven-day window can produce a completed offer, sample, listing draft, submitted owner-approved proposals, or a funded pilot only if the necessary platform access, buyer response, and approvals are available. Record those states separately; do not describe preparation as revenue.
+The correction changes the order of work, not the long-term destination:
 
-## 2. Verified repository baseline
+1. Pause development of the AI business ecosystem and its broad autonomous operating capabilities.
+2. Complete the products already in progress.
+3. Produce a product handover package and verify each product's release state.
+4. Resume AI ecosystem construction.
+5. Transfer the products and their operational responsibilities into the ecosystem through explicit, tested interfaces and permission boundaries.
 
-- Repository: \`ldc902/ai-business-ecosystem\` (private); default branch: \`main\`.
-- Main head observed during this review: \`de985523603b54c7a47bea64ee977550558ed422\`.
-- The main README describes version 0.3.4 as a governed multi-provider orchestration starter, not a production-ready autonomous company.
-- Existing capabilities include OpenAI/DeepSeek/Groq provider routing, a five-role council, bounded work queue and worker libraries, evidence/approval primitives, local CSV/finance tools, and an opt-in runtime. These components do not by themselves prove that a persistent worker, paid provider runtime, external action executor, or unattended business is deployed.
-- Stage 12B selected a narrow short-form product-ad service as the first-revenue experiment. Its initial offer hypothesis is one human-reviewed 10–20 second 9:16 ad with agreed concept, two hook variants, captions, CTA, cover, and one in-scope revision. US$25 is an unvalidated test price, not a published tariff.
-- PR #98 (\`feature/stage-12c-ai-creative-pack-workbench\`) is open, draft, and unmerged. Its observed head is \`269f7fae9b3197308d84e186412044a5317d473b\`. The commit-status endpoint returned no status entries for that head at review time; an empty status response is not a passing CI result.
-- PR #98's review notes distinguish the current deterministic/template-based Creative Pack generator from actual LLM-based creative generation. Do not market it as an AI model producing bespoke content until an approved provider integration has actually been implemented and tested. A storyboard, prompt pack, or motion-graphics mockup is not a rendered AI video.
-- No seller account/KYC, published offer, buyer message, submitted proposal, funded contract, customer acceptance, cleared platform funds, withdrawal, or VND bank credit is verified by this review. No paid subscription, generation credit, or advertising spend is authorized.
+During the pause, only the product-specific engineering, testing, packaging, documentation and delivery work necessary to finish existing products should proceed. Do not build new broad multi-agent infrastructure or new business-operation automation.
 
-## 3. Delivery stages and acceptance gates
+## 2. Current GitHub inventory (reviewed 30 November 2026)
 
-### Stage 13A — Preserve the vision and synchronize project records
+The repository is private: `ldc902/ai-business-ecosystem`.
 
-**Goal:** keep the owner's wording intact and make the execution plan discoverable from the existing charter.
+| PR | Workstream | Current state | Product-first disposition |
+|---|---|---|---|
+| #108 | CSV Schema Guard customer starter kit | Open draft; offline local ZIP/install checks described, but required CI/distribution workflow and Windows validation are not yet fully verified on the current head | **Top release priority:** finish package workflow and verify actual CI/artifacts; retain Windows Task Scheduler as excluded unless separately validated |
+| #107 | CSV Schema Guard first-sale offer and launch materials | Open draft; references #108 as a release dependency; listing and proposals remain drafts | Complete after #108 artifact is verified; preserve owner-only publication/outreach gates |
+| #105 | CSV Schema Guard Windows Task Scheduler CLI-path fix | Open draft; Windows-only runtime regression still needs actual Windows execution | Resolve only if the current supported product scope requires Windows Task Scheduler; do not hold the cross-platform manual installer release hostage if Task Scheduler is expressly excluded |
+| #100 | CSV Quality memory/output-integrity hardening | Open draft; static read-back done; PR description says no tests have run on the current head | Complete as an existing product maintenance item; run full tests and parity checks before merge |
+| #98 | AI Creative Pack Workbench and short-form motion-graphics tooling | Open, non-draft, unmerged; 33 changed files; current generator is deterministic/template-based; current combined-status lookup returned no status entries | Complete product-specific implementation and tests; verify local MP4/cover output, visual QA, text layout and rights; never describe it as AI-generated footage or an LLM product unless that capability is actually implemented and verified |
+| #101 | Mixed multi-agent development foundation and local short-video helper | Open draft; includes broad provider/spend/agent infrastructure plus product materials | **Paused:** do not merge the mixed-scope PR or continue ecosystem development; extract only essential product-specific assets through a separate narrow change if needed |
+| #99 | Earlier owner-vision / product-priority documentation | Open draft; older overlapping documentation branch | Do not merge wholesale; use the newer canonical owner wording and this product-first sequencing record |
 
-**Acceptance:**
-- Store the complete statement and the supplemental instructions verbatim in a dedicated GitHub document.
-- Link that document from \`docs/PROJECT_CHARTER.md\`.
-- Keep this staged plan separate from the exact quotation so later decisions do not silently rewrite the owner's words.
+PR #110 is this documentation/owner-instruction PR. It is not a product deliverable and does not authorize a merge of any product branch.
 
-### Stage 13B — Complete and verify the first-revenue MVP
+This inventory is a snapshot of GitHub PR metadata and descriptions, not a claim that any PR has passed tests or shipped.
 
-**Priority:** finish the existing Creative Pack Workbench track rather than starting a duplicate product.
+## 3. Ordered product completion stages
 
-**Work:**
-1. Inspect PR #98's current diff and the exact latest source tree.
-2. Run source review, unit tests, package checks, and cross-platform checks on the current head using available non-billable/local execution first.
-3. Resolve correctness, localization, text layout, file-safety, media, and packaging issues before calling the deliverable ready.
-4. Produce one fictional, rights-cleared portfolio example. Generate and inspect a real MP4 only when the available tool/account tier permits the intended commercial use. Record the actual tool, tier/license, render type, dimensions, duration, time, and cost.
-5. Preserve the distinction between a template-based pack, a storyboard, a motion-graphics mockup, and a generated/edited MP4.
-6. Merge only when the repository's review and CI gates are satisfied. Do not trigger metered compute or paid media credits without a verified authorized cost path.
+### Stage 13A — CSV Schema Guard customer-ready release
 
-**Acceptance:** reproducible tests; packaged artifact can be installed and run; a genuine MP4 exists if the offer promises MP4 delivery; asset rights are recorded; visual QC is signed off by a human; exact production time and cost are measured.
+**Relevant PRs:** #108, #107, with #105 only if its Windows Task Scheduler behavior is part of the promised scope.
 
-### Stage 13C — Prepare a truthful commercial offer
+Work:
+1. Re-check the branch heads and workflow definitions; do not rely on old status claims.
+2. Execute the customer-kit build workflow on a real allocated runner. Verify ZIP integrity, source-manifest consistency, wheel digest, offline wheel installation and bundled smoke test.
+3. Execute Windows installer/runtime validation on Windows. Keep Task Scheduler explicitly outside v1 until #105 has passed its Windows-only checks.
+4. Ensure the actual artifact includes the files promised by the customer README, with install steps consistent across Windows, macOS and Linux.
+5. Update #107 copy only to the exact verified package and supported platform behavior. Keep price figures labelled as unvalidated hypotheses.
+6. Record release artifact URL, digest, source commit, CI run, supported Python/OS matrix, known limitations and reproducible install steps.
 
-**Work:**
-- Prepare a concise portfolio page/sample, scope, pricing hypothesis, turnaround assumptions, exclusions, buyer intake, rights checklist, revision policy, and delivery checklist.
-- Prepare tailored marketplace profile/listing and proposal drafts for suitable current opportunities.
-- Make all claims match the actual output and verified tool licenses. Do not promise reach, views, leads, sales, conversion lift, or ROAS.
-- Keep the CSV Schema Guard and other existing tools as fallback assets; do not expand them without evidence of recurring buyer pain.
+Exit gate: actual workflow/CI passes on supported environments; an exact customer artifact exists and can be installed offline; Windows scope is accurately bounded; launch documents match the artifact.
 
-**Acceptance:** offer and sample are internally checked and ready for owner review. Drafting does not equal publishing or marketplace activation.
+### Stage 13B — CSV Quality product hardening
 
-### Stage 13D — Owner-approved marketplace activation and first paid pilot
+**Relevant PR:** #100.
 
-**Owner-only gates:** account creation or changes, identity/KYC checks, acceptance of marketplace terms, public listing, buyer messages, proposal submissions, paid tool credits, subscriptions, contracts, and any other binding action require the owner's explicit action-specific approval or direct execution.
+Work:
+1. Review bounded-memory and transactional-output changes.
+2. Run the complete CSV Quality test suite and compare packaged/source copies byte-for-byte.
+3. Exercise malformed/overflow rows, high-cardinality profiles, duplicate keys, formula-like values and partial output-publication failures.
+4. Verify no existing destination is overwritten and temporary outputs are cleaned on failures.
+5. Update product version/release notes only after tests pass.
 
-**Work that can be prepared independently:** shortlist public opportunities, assess fit, tailor proposal drafts, prepare answers to likely buyer questions, define scope, and maintain a privacy-minimized pipeline ledger.
+Exit gate: real test execution on the current head, repeatable package behavior and documented resource limits.
 
-**Acceptance:** distinguish (1) listing drafted, (2) listing live, (3) buyer replied, (4) proposal drafted, (5) proposal submitted by the owner, (6) contract funded, (7) work delivered, (8) buyer accepted, (9) platform funds cleared, (10) withdrawal completed, and (11) VND bank credit confirmed. Count revenue only at a supported cleared-funds stage; distinguish platform balance from bank settlement.
+### Stage 13C — AI Creative Pack Workbench / short-form ad deliverable
 
-### Stage 13E — Cross-border payout readiness
+**Relevant PR:** #98.
 
-**Work:**
-- Compare only payment/payout methods officially supported for the selected marketplace, the owner's country, and the owner's account type.
-- Confirm current fees, minimums, payout currency, beneficiary-name rules, activation delay, tax/KYC requirements, and local bank compatibility from primary sources and the actual eligible account screen.
-- Prefer a lawful platform-supported local-bank payout when available; do not assume a domestic debit card alone establishes international payout eligibility.
-- Prepare owner instructions and stop at identity, account, beneficiary, or financial confirmation steps.
+Work:
+1. Continue only the existing creative-product scope; do not start ecosystem-level agent infrastructure.
+2. Inspect current code and tests for the deterministic brief-to-creative-pack flow and the local still-image motion-graphics renderer.
+3. Run the relevant Python tests, package/build checks and supported OS checks on the exact current head.
+4. Generate a fictional, rights-cleared sample using only a permitted generation/render path. If no authorized generation credits are available, complete and verify the local deterministic pack and clearly state that a genuine AI-generated video sample is blocked.
+5. Review output MP4/cover for correct dimensions, duration, encoding, text-safe margins, captions, product fidelity, spelling, visual defects and audio behavior.
+6. Keep claims accurate: a template pack, storyboard, prompt pack, still-image motion graphic, and provider-generated AI video are different deliverables.
+7. Do not integrate a live LLM/media provider merely to make the product sound more intelligent. Any such integration must be necessary for the existing product, separately consented, cost-bounded and tested.
 
-**Acceptance:** one verified, owner-controlled, eligible payout route with the actual fee and settlement timing recorded. Never bypass country restrictions, identity verification, tax, sanctions, or payment-provider controls.
+Exit gate: exact release build is repeatable; tests pass; sample assets and output rights are documented; human visual review is complete; marketing text matches actual capabilities and scope.
 
-### Stage 13F — Turn the repeatable service into a product
+### Stage 13D — Cross-product packaging, release records and handover
 
-**Trigger:** at least one funded and completed paid pilot, or three independent qualified buyers describing the same repeated workflow problem, plus measured positive unit economics.
+Work:
+- Build a product inventory with version, source PR/commit, artifacts, checksums, supported platforms, dependencies, install/upgrade/rollback instructions, data/privacy boundaries, license/rights notes, costs and open defects.
+- Make each README, listing and fulfillment playbook consistent with tested behavior.
+- Distinguish release candidate, verified release, published listing and customer delivery.
+- Produce one operator handover guide per product: inputs, outputs, failure modes, support steps, data deletion/retention, backup/restore and escalation.
+- Keep commercial copy and proposals as drafts until the owner performs or explicitly approves the external action.
 
-**Work:**
-- Turn the proven steps into a reusable brief-to-delivery workflow: intake, audience/offer summary, hooks, script/storyboard, prompt pack, captions/SRT, rights manifest, QA, revision tracking, exports, and handoff.
-- Add customer accounts, secure project storage, quotas, audit logs, deletion controls, billing, support, and service-level boundaries only after privacy/security review.
-- Evaluate recurring service tiers/subscriptions only when actual repeated use and support costs justify them.
+Exit gate: every active product is either a verified release or explicitly deferred with a documented reason and owner-visible decision. All known limitations and owner-only launch steps are documented.
 
-**Acceptance:** buyers repeat or pay for the same workflow; delivery is reproducible; margins account for labor, platform fees, model/media costs, revisions, and support; security and data-handling gates pass.
+## 4. Ecosystem development hold
 
-### Stage 13G — Expand the multi-provider AI ecosystem
+Until Stage 13D is complete:
+- No new provider-federation or multi-agent foundation expansion.
+- No new autonomous business-operation workflows, account/publishing/payment automation or production deployment.
+- No expansion of general-purpose orchestration, agent factories, provider spend dashboards or background autonomy unless an existing released product cannot otherwise be completed and the change is narrowly product-specific.
+- Preserve draft PR #101 as historical/reviewable work. Keep it unmerged and do not add new ecosystem scope.
+- Continue only read-only assessment of the future architecture when required for the handover design; do not implement it during the hold.
 
-**Work:**
-- Implement provider adapters only for documented APIs with lawful credentials, user consent, explicit model IDs, rate limits, provider-specific cost caps, timeouts, structured outputs, and evaluation tests.
-- Coordinate role-specialized agents through shared task contracts, evidence, state, and disagreement records. Treat consensus as a decision aid, never as proof.
-- Add a policy-enforced tool registry, scoped approvals, idempotent external actions, audit trails, durable worker deployment, observability, recovery, and human escalation.
-- Add more providers or specialized models only when benchmarks show a measurable quality, latency, cost, reliability, or capability advantage.
-- Keep the system cross-platform through supported APIs and browser-based/local clients; avoid tying core business logic to one vendor.
+## 5. Ecosystem resumption and product transfer
 
-**Acceptance:** measured provider evaluation; repeatable task execution; reliable recovery; default-deny external tools; independently verified outcomes; deployment and security review; transparent operating costs.
+After product exit criteria pass, resume the ecosystem in a separate phase.
 
-### Stage 13H — Broader portfolio and recurring revenue
+The resumed ecosystem should take responsibility for operating the products, not require the current assistant to act as a manual business operator. The transfer sequence is:
 
-**Work:** use measured demand to select additional products and channels, such as creator tooling, generative micro-apps, workflow automation, or vertical SaaS. Rank each by real buyer pain, reachability, willingness-to-pay evidence, differentiation, distribution cost, compliance burden, and unit economics.
+1. **Product adapters:** define a stable product/service contract for each released product, with typed inputs/outputs, versioning and health checks.
+2. **Permission model:** grant least-privilege access by product and action; default-deny all external writes. The ecosystem cannot authorize its own spending, publication, legal commitments or financial actions.
+3. **Shared operations:** introduce a product registry, job ledger, customer-safe telemetry, incident records, support queues and release inventory.
+4. **Commercial operation:** connect approved billing, marketplace, customer-support and payout adapters only after legal/account-owner authorization and provider terms review.
+5. **Autonomous internal operations:** allow research, triage, draft creation, product-health monitoring and bounded internal maintenance with audit and rollback.
+6. **Controlled external actions:** require scoped human approval for account/KYC, publishing, outreach, contracts, paid usage, customer data transfer, refunds and money movement.
+7. **Handover proof:** demonstrate the ecosystem can identify product state, run approved health checks, prepare releases, route support, respect spend limits and recover from failure. Require an explicit owner-visible handover record.
 
-**Acceptance:** no new vertical is built merely because it is technically interesting; each has buyer evidence, a small test, a stop condition, and measured contribution margin.
+Do not represent this future system as conscious, human, continuously running or unrestricted. Its capability must be established by tests, deployment evidence, monitoring and verified outcomes.
 
-## 4. Operating rules for every stage
+## 6. Continuing operating constraints
 
-- Continue research, documentation, coding, local tests, draft preparation, and reversible repository work without requesting routine prompts.
-- Do not claim an action, test, deployment, sale, payout, or capability unless a primary artifact or independent result verifies it.
-- Do not create accounts as the owner, complete KYC, accept contracts/terms, publish, message buyers, submit proposals, purchase services, spend credits, transfer funds, change payout destinations, or make commitments without explicit action-specific owner approval.
-- Do not request or store passwords, OTPs, full bank credentials, card details, buyer personal data, or identity documents in GitHub, prompts, logs, or model context.
-- Treat the 10 million VND figure as a possible funding ceiling only, not permission to spend. Default to free/local execution and record zero cost when no cost was incurred.
-- Provider/model agreement is not independent validation. Public market signals are not a guaranteed path to the first sale.
-- Human intervention should be requested only when an exact owner-only step is reached; identify the action, why it is needed, what account/platform screen or decision is involved, and what safe work can continue meanwhile.
+- No routine prompt should be required for safe product coding, local testing, documentation, packaging and evidence recording.
+- Never invent test passes, CI status, deployed services, buyers, sales, cleared revenue or bank credits.
+- Do not create/verify owner accounts, complete KYC, accept terms, publish listings, contact buyers, submit proposals, incur costs, buy credits/subscriptions, sign contracts, transfer funds or change payout destinations without explicit action-specific approval.
+- The 10 million VND amount is a possible funding ceiling, not spending authorization.
+- Never store passwords, OTPs, full bank/card credentials, identity documents or customer-sensitive exports in GitHub, prompts, logs or unapproved model-provider context.
+- Preserve all branch histories. Do not force-push, delete branches, bulk-merge PRs or merge mixed-scope work without review.
+- At each stage, report exact PRs/commits, tests actually executed, artifact hashes, unresolved blockers, costs and the exact owner-only step (if any).
 
-## 5. Next concrete work item
+## 7. Immediate next actions
 
-Continue with PR #98: verify the latest source tree and identify the smallest remaining blockers, run the tests locally where possible, and prepare the real portfolio MP4 plus truthful sales materials. Keep the new work focused on completing that existing track. Do not start public outreach, publish listings, buy media credits, or merge an unverified build.
-
-
-## 6. Video-generation preflight (30 November 2026)
-
-A read-only Higgsfield catalog and credit-estimate check was performed for one 12-second, vertical 9:16 sample. The following are account-context estimates, not fixed public prices; re-quote immediately before any generation:
-
-| Model | Requested sample settings | Estimated cost |
-|---|---|---:|
-| Grok Video 1.5 Lite | 720p, 12 seconds, 9:16 | 12 credits |
-| MAGI-2 | 1080p, 12 seconds, 9:16 | 30 credits |
-| Marketing Studio | 720p, 12 seconds, 9:16 | 60 credits |
-| Seedance 2.5 | 720p, 12 seconds, 9:16 | 84 credits |
-
-No generation job was submitted and no credits were spent. The connected workspace had 0 credits on the free plan at the time of this check. Its remaining free allowance applied to Genjutsu motion transfer with a supplied driving video, not ordinary text-to-video generation. No trial was started and no plan or credit purchase was made.
-
-**Decision:** use the deterministic local workbench for brief/script/storyboard/prompt/quality and handoff preparation. Do not submit a paid render until the owner explicitly approves the exact credit expenditure or supplies another authorized, commercial-rights-compatible generation path. The lowest quoted model is a cost lead, not a final quality recommendation; it still needs a controlled sample and visual QA before client use.
-
+1. Work on PR #108's current-head release workflow and runner verification; this is the clearest near-term customer-deliverable dependency.
+2. In parallel only where safely separable, review and execute local tests for PR #100 and #98 without spending GitHub Actions compute or paid media credits.
+3. Keep PR #107's listing/proposal as drafts until the corresponding CSV Schema Guard package and launch scope are verified.
+4. Keep PR #101 on hold. Do not develop the AI ecosystem until the existing product queue is complete and its handover package is accepted.
