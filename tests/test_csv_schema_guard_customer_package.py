@@ -90,6 +90,7 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
         intake = archive.read("BUYER_INTAKE_TEMPLATE.md").decode("utf-8")
         handoff = archive.read("DELIVERY_HANDOFF_TEMPLATE.md").decode("utf-8")
         manifest = archive.read("BUILD_MANIFEST.txt").decode("utf-8")
+        packaged_wheel = archive.read(f"wheel/{wheel.name}")
 
     assert "15 7 * * 1-5 /bin/bash" in readme
     assert "15 7 * * 1-5 /usr/bin/bash" not in readme
@@ -101,7 +102,6 @@ def test_customer_starter_kit_includes_intake_and_delivery_documents(tmp_path):
     assert "the real file and generated baseline remain under the buyer's control" in intake.lower()
     assert "The buyer selects a known-good export" in handoff
     assert "Windows Task Scheduler automation is not included" in handoff
-    packaged_wheel = ZipFile(output).read(f"wheel/{wheel.name}")
     assert packaged_wheel == wheel.read_bytes()
     expected_wheel_digest = hashlib.sha256(packaged_wheel).hexdigest()
     assert f"Wheel SHA-256: {expected_wheel_digest}" in manifest
@@ -157,10 +157,15 @@ def test_failed_rebuild_preserves_previous_customer_kit(tmp_path, monkeypatch):
     assert list(tmp_path.glob(f".{output.name}.*.tmp")) == []
 
 
-def test_customer_kit_builder_refuses_to_replace_a_source_document(tmp_path):
+@pytest.mark.parametrize("protected_kind", ["source-document", "wheel"])
+def test_customer_kit_builder_refuses_to_replace_an_input_file(tmp_path, protected_kind):
     wheel = tmp_path / "csv_schema_guard-0.1.0-py3-none-any.whl"
     wheel.write_bytes(b"synthetic package-builder fixture")
-    protected_source = PRODUCT / "customer-kit" / "README.md"
+    protected_source = (
+        PRODUCT / "customer-kit" / "README.md"
+        if protected_kind == "source-document"
+        else wheel
+    )
     original_content = protected_source.read_bytes()
 
     completed = subprocess.run(
