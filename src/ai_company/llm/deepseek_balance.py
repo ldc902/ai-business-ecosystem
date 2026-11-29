@@ -518,13 +518,30 @@ class DeepSeekAccountBalanceJournal:
             if account_reference is None:
                 rows = connection.execute(
                     """SELECT * FROM deepseek_account_balance_observations
-                    ORDER BY observed_at DESC, rowid DESC LIMIT ?""",
+                    ORDER BY substr(observed_at, 1, 19) DESC,
+                        CAST(
+                            CASE WHEN length(observed_at) = 20
+                                THEN '0'
+                                ELSE substr(observed_at, 21, 6)
+                            END AS INTEGER
+                        ) DESC,
+                        rowid DESC
+                    LIMIT ?""",
                     (limit,),
                 ).fetchall()
             else:
                 rows = connection.execute(
                     """SELECT * FROM deepseek_account_balance_observations
-                    WHERE account_reference=? ORDER BY observed_at DESC, rowid DESC LIMIT ?""",
+                    WHERE account_reference=?
+                    ORDER BY substr(observed_at, 1, 19) DESC,
+                        CAST(
+                            CASE WHEN length(observed_at) = 20
+                                THEN '0'
+                                ELSE substr(observed_at, 21, 6)
+                            END AS INTEGER
+                        ) DESC,
+                        rowid DESC
+                    LIMIT ?""",
                     (account_reference, limit),
                 ).fetchall()
         return [self._view(row) for row in rows]
