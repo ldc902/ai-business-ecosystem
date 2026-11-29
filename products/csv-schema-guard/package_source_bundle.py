@@ -47,8 +47,8 @@ def source_files(product: Path) -> list[tuple[str, bytes]]:
         if path.is_symlink() or not path.is_file():
             continue
         if any(
-            part in EXCLUDED_DIRECTORY_NAMES
-            or part.endswith(".egg-info")
+            part.lower() in EXCLUDED_DIRECTORY_NAMES
+            or part.lower().endswith(".egg-info")
             or part.lower() == ".env"
             or part.lower().startswith(".env.")
             for part in relative.parts
