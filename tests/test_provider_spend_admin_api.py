@@ -755,6 +755,8 @@ def aggregate_observation_payload(**overrides):
         "source": "official_api",
         "source_reference": "openai-owner-usage-query-001",
         "source_endpoint": "/v1/organization/usage/completions",
+        "source_query_sha256": "a" * 64,
+        "source_filter_sha256": "b" * 64,
         "scope": "project",
         "scope_reference": "proj_example_001",
         "granularity": "minute",
@@ -801,6 +803,8 @@ def test_owner_aggregate_observation_api_records_separate_non_settlement_data(mo
     assert body["settlement_eligible"] is False
     assert body["observation"]["integrity_status"] == "valid"
     assert body["observation"]["observation"]["request_count"] == 4
+    assert body["observation"]["observation"]["source_query_sha256"] == "a" * 64
+    assert body["observation"]["observation"]["source_filter_sha256"] == "b" * 64
     assert body["observation"]["observation"]["group_dimensions"] == [
         ["project_id", "proj_example_001"],
         ["api_key_id", "key_example_001"],
@@ -819,6 +823,22 @@ def test_owner_aggregate_observation_api_records_separate_non_settlement_data(mo
         ).fetchone()["n"]
     assert reservations == 0
     assert receipts == 0
+
+
+def test_owner_aggregate_observation_api_rejects_malformed_query_fingerprints(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    for field, value in (
+        ("source_query_sha256", "not-a-digest"),
+        ("source_filter_sha256", "A" * 64),
+    ):
+        payload = aggregate_observation_payload(**{field: value})
+        with TestClient(api.app) as client:
+            response = client.post(
+                "/v1/owner/provider-spend/aggregate-observations",
+                json=payload,
+                headers=headers(),
+            )
+        assert response.status_code == 422
 
 
 def test_owner_aggregate_observation_api_rejects_normal_app_key(monkeypatch, tmp_path):
