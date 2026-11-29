@@ -124,8 +124,8 @@ class EvaluationCase:
         for item in self.exact_json_values:
             if not isinstance(item, tuple) or len(item) != 2:
                 raise EvaluationContractError(
-                "Each exact_json_values item must be a (key, value) pair."
-            )
+                    "Each exact_json_values item must be a (key, value) pair."
+                )
             key, expected = item
             _bounded_text(key, "exact JSON key", 256)
             if not _is_json_scalar(expected):
@@ -306,7 +306,7 @@ def evaluate_observation(
             )
             if isinstance(candidate, dict):
                 parsed = candidate
-        except (json.JSONDecodeError, TypeError, ValueError):
+        except (json.JSONDecodeError, TypeError, ValueError, RecursionError):
             parsed = None
         if parsed is None:
             failures.append("invalid_json_object")
