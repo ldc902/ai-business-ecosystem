@@ -471,3 +471,26 @@ The earlier endpoint-faithful fixture correction is retained: the default shared
 Tests are authored but not executed because GitHub Actions still fails before Python jobs receive a runner. No live data, provider request, credential, export import, currency conversion, aggregation, settlement, or reservation operation was added.
 
 This assessment is a conservative comparison gate only. Before a later reporting layer is allowed to aggregate totals, that layer needs its own explicit deduplication, partition/overlap, source-precedence, metric semantics and currency policy; a positive comparability result is not permission to add records.
+
+
+## 17D12 — Enforce official API bucket-width and UTC-window alignment (2026-11-29)
+
+**Status: aggregate observation constructor guard and synthetic regression committed on draft PR #101; not test-executed.**
+
+The OpenAI aggregate page parser already builds requests on whole UTC bucket boundaries, but the shared immutable observation type could still be instantiated directly and journaled with a mismatched granularity or a partial interval. For example, an object could claim to represent a Costs API bucket at minute granularity, or use a Completions Usage minute window beginning at second 05.
+
+The shared observation model now independently enforces the official API's bucket contract:
+- Completions Usage permits only minute, hour and day granularity;
+- Costs permits day granularity only;
+- both window boundaries must have zero microseconds and align to the declared UTC bucket width;
+- day boundaries therefore align to UTC midnight for Costs.
+
+This guard applies to official API observations. Console exports retain their distinct source contract because the current export ingestion interface does not yet define an equivalent machine-validated bucket-width schema. Exact window equality and granularity equality remain required by the comparison gate.
+
+One new synthetic regression function covers misaligned start and end boundaries, unsupported custom Usage granularity, hourly Costs rejection, and a valid full-day Costs observation. The focused `tests/test_provider_observations.py` inventory is now 41 functions (source count only; not test-pass evidence).
+
+Official references checked 2026-11-29:
+- Completions Usage bucket widths (`1m`, `1h`, `1d`): https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions
+- Costs daily-only bucket width (`1d`): https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+
+Tests remain unexecuted because Actions fails before runner allocation. This is an offline constructor validation change: no API requests, credentials, exports, live balances, currency conversion, provider spend, settlement, scheduler or database migration were added.
