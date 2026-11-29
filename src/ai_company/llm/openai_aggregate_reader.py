@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, localcontext
 from enum import Enum
@@ -12,6 +12,7 @@ from typing import Callable, Mapping, Protocol, Sequence
 from .provider_observations import (
     OpenAIAPISource,
     ProviderObservationGranularity,
+    ProviderObservationProvenance,
     ProviderObservationScope,
     ProviderObservationSource,
     ProviderUsageAggregateObservation,
@@ -485,6 +486,7 @@ def _parse_result(
         observation_id=_observation_id(query, start, end, observed_at, dimensions),
         provider="openai",
         source=ProviderObservationSource.OFFICIAL_API,
+        provenance=ProviderObservationProvenance.CALLER_SUPPLIED_PAGE_SNAPSHOT,
         source_reference=query.query_reference,
         source_endpoint=query.source_endpoint,
         source_query_sha256=query.query_sha256,
@@ -811,10 +813,27 @@ class OpenAIAggregateReader:
             raise OpenAIAggregateReadError("OpenAI aggregate retrieval returned no usable page.")
 
         try:
-            return parse_openai_aggregate_pages(pages, query, observed_at=read_time)
+            parsed = parse_openai_aggregate_pages(pages, query, observed_at=read_time)
         except OpenAIAggregateReadError:
             if len(pages) > 1:
                 # Retain earlier valid pages as an explicitly incomplete observation set;
                 # the malformed final page is not counted or persisted.
-                return parse_openai_aggregate_pages(pages[:-1], query, observed_at=read_time)
-            raise
+                parsed = parse_openai_aggregate_pages(pages[:-1], query, observed_at=read_time)
+            else:
+                raise
+
+        # The parser alone accepts caller-supplied snapshots. Only this reader path
+        # upgrades the acquisition label after receiving pages through its injected
+        # HTTPS connector. This remains unverified provider data, not a signature.
+        captured = tuple(
+            replace(
+                item,
+                provenance=ProviderObservationProvenance.APPLICATION_CONNECTOR_CAPTURED,
+            )
+            for item in parsed.observations
+        )
+        return OpenAIAggregateRead(
+            observations=captured,
+            pages_retrieved=parsed.pages_retrieved,
+            retrieval_complete=parsed.retrieval_complete,
+        )
