@@ -31,6 +31,8 @@ class FakeSpendGate:
         self.reservations = []
         self.requests = []
         self.settlements = []
+        self.settlement_request_ids = []
+        self.dispatch_claims = []
         self.cancellations = []
 
     def reserve(self, provider, model, request, task_id, idempotency_key):
@@ -46,8 +48,13 @@ class FakeSpendGate:
         self.reservations.append(reservation)
         return reservation
 
-    def settle(self, reservation, usage):
+    def mark_dispatched(self, reservation):
+        self.dispatch_claims.append(reservation)
+        return True
+
+    def settle(self, reservation, usage, *, provider_request_id=None):
         self.settlements.append((reservation, usage))
+        self.settlement_request_ids.append(provider_request_id)
 
     def cancel_unsent(self, reservation, reason_code):
         self.cancellations.append((reservation, reason_code))
@@ -179,6 +186,7 @@ def test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalize
     assert call["model"] == "openai-test-model"
     assert call["max_completion_tokens"] == 256
     assert call["service_tier"] == "default"
+    assert spend.settlement_request_ids == ["chatcmpl-test-1"]
     assert spend.settlements[0][1] == TokenUsage(
         input_tokens=20,
         output_tokens=10,
@@ -273,6 +281,7 @@ def test_all_supported_gateway_routes_share_spend_and_review_sharing_gates(monke
         reasoning_output_tokens=2,
     )
     assert len(spend.settlements) == 3
+    assert spend.settlement_request_ids == ["chatcmpl-test-1"] * 3
     assert all(item[1] == expected_usage for item in spend.settlements)
     asyncio.run(gateway.close())
 
