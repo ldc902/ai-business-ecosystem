@@ -328,7 +328,8 @@ class ProviderSpendLedger:
                     period_month TEXT NOT NULL,
                     settled_at TEXT,
                     released_at TEXT,
-                    release_evidence_ref TEXT
+                    release_evidence_ref TEXT,
+                    dispatch_claimed_at TEXT
                 );
                 CREATE TABLE IF NOT EXISTS provider_spend_usage_receipts (
                     reservation_id TEXT PRIMARY KEY
@@ -555,6 +556,7 @@ class ProviderSpendLedger:
             reservation_definitions = {
                 "pricing_period": "TEXT NOT NULL DEFAULT 'static'",
                 "pricing_dispatched_at": "TEXT",
+                "dispatch_claimed_at": "TEXT",
                 "pricing_input_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
                 "pricing_cached_input_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
                 "pricing_cache_write_micro_usd_per_million": "INTEGER NOT NULL DEFAULT 0",
@@ -609,6 +611,40 @@ class ProviderSpendLedger:
                 WHERE pricing_input_micro_usd_per_million=0
                 """
             )
+
+            # A legacy unresolved reservation may already have crossed the network
+            # boundary before this column existed. We cannot prove it was unsent, so
+            # claim it conservatively and require owner reconciliation rather than
+            # risking an accidental duplicate provider call after an upgrade.
+            legacy_unresolved = connection.execute(
+                """
+                SELECT reservation_id, provider, pricing_dispatched_at, reserved_at
+                FROM provider_spend_reservations
+                WHERE status='reserved' AND dispatch_claimed_at IS NULL
+                """
+            ).fetchall()
+            connection.execute(
+                """
+                UPDATE provider_spend_reservations
+                SET dispatch_claimed_at=COALESCE(
+                    dispatch_claimed_at, pricing_dispatched_at, reserved_at
+                )
+                WHERE status IN ('reserved', 'committed', 'overage')
+                  AND dispatch_claimed_at IS NULL
+                """
+            )
+            for legacy_row in legacy_unresolved:
+                self._event(
+                    connection,
+                    legacy_row["reservation_id"],
+                    "reservation_dispatch_claim_backfilled",
+                    "system_migration",
+                    {
+                        "reason": "legacy_dispatch_state_unknown",
+                        "provider": legacy_row["provider"],
+                    },
+                    _iso(_now()),
+                )
             connection.commit()
         except Exception:
             if connection.in_transaction:
@@ -864,6 +900,7 @@ class ProviderSpendLedger:
                     release_evidence_ref TEXT,
                     pricing_period TEXT NOT NULL DEFAULT 'static',
                     pricing_dispatched_at TEXT,
+                    dispatch_claimed_at TEXT,
                     pricing_input_micro_usd_per_million INTEGER NOT NULL DEFAULT 0,
                     pricing_cached_input_micro_usd_per_million INTEGER NOT NULL DEFAULT 0,
                     pricing_cache_write_micro_usd_per_million INTEGER NOT NULL DEFAULT 0,
@@ -877,7 +914,7 @@ class ProviderSpendLedger:
                 "reservation_id,idempotency_key,task_id,project_id,provider,model,rate_card_id,"
                 "input_token_ceiling,output_token_ceiling,reserved_cost_micro_usd,actual_cost_micro_usd,"
                 "status,usage_json,reserved_at,period_day,period_month,settled_at,released_at,"
-                "release_evidence_ref,pricing_period,pricing_dispatched_at,"
+                "release_evidence_ref,pricing_period,pricing_dispatched_at,dispatch_claimed_at,"
                 "pricing_input_micro_usd_per_million,pricing_cached_input_micro_usd_per_million,"
                 "pricing_cache_write_micro_usd_per_million,pricing_cache_write_30m_micro_usd_per_million,"
                 "pricing_cache_write_12h_micro_usd_per_million,pricing_output_micro_usd_per_million"
@@ -1422,11 +1459,10 @@ class ProviderSpendLedger:
                 raise SpendReservationConflict("Reservation identity does not match the ledger.")
             if row["status"] != "reserved":
                 raise SpendReservationStateError("Only an outstanding reservation may be dispatched.")
-            # DeepSeek has a genuinely dispatch-time pricing decision. A non-null value
-            # means that decision has already been frozen. Static-provider timestamps are
-            # initialized at reservation time, so they must not short-circuit pre-send
-            # revocation, validity, or snapshot checks below.
-            if row["provider"] == "deepseek" and row["pricing_dispatched_at"] is not None:
+            # Claim the right to dispatch exactly once for every provider. Pricing
+            # timestamps have different meanings for static and dynamic providers and
+            # must never double as an at-most-once dispatch marker.
+            if row["dispatch_claimed_at"] is not None:
                 connection.commit()
                 return False
 
@@ -1471,10 +1507,30 @@ class ProviderSpendLedger:
                 )
 
             if row["provider"] != "deepseek" and row["pricing_dispatched_at"] is not None:
-                # Static provider prices were frozen with the reservation. The checks
-                # above still run on every pre-send path, but the snapshot is not rewritten.
+                # Static prices were frozen at reservation time. Atomically claim the
+                # one allowed handoff without rewriting their pricing snapshot.
+                cursor = connection.execute(
+                    """
+                    UPDATE provider_spend_reservations
+                    SET dispatch_claimed_at=?
+                    WHERE reservation_id=? AND status='reserved'
+                      AND dispatch_claimed_at IS NULL
+                    """,
+                    (timestamp, reservation.reservation_id),
+                )
+                if cursor.rowcount != 1:
+                    connection.commit()
+                    return False
+                self._event(
+                    connection,
+                    reservation.reservation_id,
+                    "reservation_dispatch_claimed",
+                    "provider_executor",
+                    {"provider": row["provider"], "model": row["model"]},
+                    timestamp,
+                )
                 connection.commit()
-                return False
+                return True
 
             period = "static"
             input_rate = row["pricing_input_micro_usd_per_million"]
@@ -1500,7 +1556,7 @@ class ProviderSpendLedger:
 
             connection.execute(
                 """UPDATE provider_spend_reservations
-                SET pricing_period=?, pricing_dispatched_at=?,
+                SET pricing_period=?, pricing_dispatched_at=?, dispatch_claimed_at=?,
                     pricing_input_micro_usd_per_million=?,
                     pricing_cached_input_micro_usd_per_million=?,
                     pricing_cache_write_micro_usd_per_million=?,
@@ -1508,14 +1564,22 @@ class ProviderSpendLedger:
                     pricing_cache_write_12h_micro_usd_per_million=?,
                     pricing_output_micro_usd_per_million=?
                 WHERE reservation_id=? AND status='reserved'
-                  AND pricing_dispatched_at IS NULL""",
+                  AND dispatch_claimed_at IS NULL""",
                 (
-                    period, timestamp, input_rate, cached_rate,
+                    period, timestamp, timestamp, input_rate, cached_rate,
                     row["cache_write_micro_usd_per_million"],
                     row["cache_write_30m_micro_usd_per_million"],
                     row["cache_write_12h_micro_usd_per_million"],
                     output_rate, reservation.reservation_id,
                 ),
+            )
+            self._event(
+                connection,
+                reservation.reservation_id,
+                "reservation_dispatch_claimed",
+                "provider_executor",
+                {"provider": row["provider"], "model": row["model"]},
+                timestamp,
             )
             self._event(
                 connection, reservation.reservation_id, "reservation_dispatch_priced",
@@ -2107,7 +2171,7 @@ class ProviderSpendLedger:
                 rate_card_id,input_token_ceiling,output_token_ceiling,reserved_cost_micro_usd,
                 actual_cost_micro_usd,status,usage_json,reserved_at,period_day,period_month,project_id,
                 settled_at,released_at,release_evidence_ref,pricing_period,pricing_dispatched_at,
-                pricing_input_micro_usd_per_million,pricing_cached_input_micro_usd_per_million,
+                dispatch_claimed_at,pricing_input_micro_usd_per_million,pricing_cached_input_micro_usd_per_million,
                 pricing_cache_write_micro_usd_per_million,pricing_cache_write_30m_micro_usd_per_million,
                 pricing_cache_write_12h_micro_usd_per_million,pricing_output_micro_usd_per_million
                 FROM provider_spend_reservations
@@ -2124,8 +2188,9 @@ class ProviderSpendLedger:
         with closing(self._connect()) as connection:
             rows = connection.execute("""SELECT reservation_id,idempotency_key,task_id,project_id,provider,model,
                 reserved_cost_micro_usd,reserved_at,period_day,period_month,pricing_period,
-                pricing_dispatched_at,pricing_input_micro_usd_per_million,
-                pricing_cached_input_micro_usd_per_million,pricing_output_micro_usd_per_million
+                pricing_dispatched_at,dispatch_claimed_at,
+                pricing_input_micro_usd_per_million,pricing_cached_input_micro_usd_per_million,
+                pricing_output_micro_usd_per_million
                 FROM provider_spend_reservations WHERE status='reserved'
                 ORDER BY reserved_at LIMIT ?""",(limit,)).fetchall()
         return [dict(row) for row in rows]
