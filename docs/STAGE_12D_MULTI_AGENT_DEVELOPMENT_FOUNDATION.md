@@ -4,7 +4,7 @@
 
 ## Objective
 
-Introduce a separate software-development-agent foundation without changing the existing business opportunity council. The first provider is OpenAI, selected by the owner. Other provider integrations remain deferred until the first adapter contract and spending boundary are stable.
+Introduce a separate software-development-agent foundation without changing the existing business opportunity council. The first adapter is OpenAI Responses, with provider-neutral request/response contracts and an explicit spend/data-sharing boundary. Development roles now support individually configured OpenAI, DeepSeek and Groq routes; the defaults remain OpenAI for all four roles. Additional providers require an implemented adapter, normalized usage, reviewed pricing and contract tests.
 
 ## Included in this stage
 
@@ -89,3 +89,29 @@ Future adapters need additional cost categories before they can be enabled:
 - Groq has its own provider/model pricing and usage rules.
 
 No provider price is hard-coded here. Each approved OpenAI model requires a manually reviewed, expiring rate card and external account-level spend limits. Before the request, the ledger reserves the complete input-token ceiling at the highest of the standard, generic-write, 30-minute-write, and 12-hour-write rates, plus the full output-token ceiling at the output rate. This is deliberately conservative because the eventual cache-write TTL mix is unknown before a response is returned. The other providers remain outside the live spend schema until their costs can be bounded and reconciled without undercounting.
+
+
+## Per-role multi-provider routing — 29 November 2026
+
+The development-agent factory now supports four independent route settings:
+
+- `DEVELOPMENT_ARCHITECT_PROVIDER`
+- `DEVELOPMENT_IMPLEMENTER_PROVIDER`
+- `DEVELOPMENT_TEST_ENGINEER_PROVIDER`
+- `DEVELOPMENT_REVIEWER_PROVIDER`
+
+Each accepts only `openai`, `deepseek`, or `groq`. The default for every role is `openai`, preserving the previous behavior until an operator deliberately selects other routes.
+
+Adapter behavior is explicit:
+- OpenAI uses the stateless Responses API adapter with `store=False`, no tools and retries disabled.
+- DeepSeek and Groq use the OpenAI-compatible Chat Completions adapter, including their provider-specific output-token parameter and usage normalization.
+- A provider adapter is instantiated once and reused only by the roles assigned to that exact provider.
+- The preview path reports the configured provider/model identity without creating a client or sending a request.
+
+The factory selects one shared spend executor and exact-payload data-sharing executor for all role routes. Live development calls remain deny-all unless **every selected provider** has a configured credential/model, application and owner controls are configured, both operator attestations are present, and each invocation independently passes the exact model rate card, applicable spend limits and matching data-sharing grant. A missing credential on one selected route denies all development roles rather than leaving a partially live council.
+
+The development routing settings do not enable live calls. `DEMO_MODE=true` remains the default; no key, rate card, budget, grant or provider call was added by this routing change. Provider/model identity is route metadata, not independent verification of the upstream model publisher. Meta/Llama is not silently represented as a direct Meta API: a hosted Llama model is attributed to the actual inference provider account that serves it. A future Meta-specific endpoint requires its own reviewed adapter and terms/pricing/usage contract.
+
+A preview defect was also corrected: `SpendGuardedProvider` now exposes read-only `provider_name` and `configured_model` properties so owner previews can report route metadata without reaching into private adapter internals.
+
+Regression coverage now checks mixed OpenAI/DeepSeek/Groq role routing, adapter selection, exact route/model preview output, reuse of one adapter for repeated roles, and deny-all behavior if any selected provider credential is missing. These are test definitions only until the branch suite executes.
