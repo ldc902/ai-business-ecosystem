@@ -1,12 +1,12 @@
 # Stage 15 — Synthetic Evaluation Harness
 
-**Status:** offline evaluator and contracts implemented on draft PR #101; no provider runner, benchmark result, or live evaluation is claimed.
+**Status:** offline evaluator and preview-first guarded runner implemented on draft PR #101; no live benchmark or comparative result is claimed.
 
 ## 1. Purpose and boundary
 
 A multi-provider system needs repeatable evidence about output quality before it can claim that one model, provider, role, or agent arrangement is better than another. Adding agent roles or observing agreement does not provide that evidence.
 
-Stage 15 adds a deterministic evaluator for a versioned set of synthetic tasks. It consumes already-created `GenerationResponse` objects and scores explicit assertions. The evaluator:
+Stage 15 adds a deterministic evaluator for a versioned set of synthetic tasks. It consumes already-created `GenerationResponse` objects and scores explicit assertions. The evaluator itself:
 
 - does not construct an SDK client;
 - does not send HTTP requests or call a provider;
@@ -14,7 +14,7 @@ Stage 15 adds a deterministic evaluator for a versioned set of synthetic tasks. 
 - does not persist raw prompts or model outputs;
 - does not infer semantic truth, factuality, or general intelligence from string checks.
 
-This boundary is deliberate. Any future benchmark runner must reuse the existing `SpendGuardedProvider` and its spend reservation plus exact-payload data-sharing authorization. It must not call the raw adapter directly or create a separate budget/consent path. That runner is not part of this increment.
+The separate `GuardedEvaluationRunner` plans exact prompts and grant hashes without dispatch. Its optional execution method accepts only `SpendGuardedProvider` objects; it has no raw-adapter route and cannot create a separate budget/consent path. Dispatch defaults to disabled and is not enabled or invoked by this session.
 
 Use synthetic fixtures only. Do not put customer data, secrets, internal source code, or other private material into benchmark cases or observations.
 
@@ -131,28 +131,40 @@ Install the project development dependencies and run:
 
 ```bash
 python -m pip install -e ".[dev]"
-python -m pytest tests/test_development_evaluation.py -q
-ruff check src/ai_company/development/evaluation.py tests/test_development_evaluation.py
+python -m pytest tests/test_development_evaluation.py tests/test_development_evaluation_runner.py -q
+ruff check src/ai_company/development/evaluation.py src/ai_company/development/evaluation_runner.py tests/test_development_evaluation.py tests/test_development_evaluation_runner.py
 ```
 
 The new test module covers assertion scoring, phrase rules, strict JSON handling, hash-only results, independent latency accounting, exact identity grouping, repeated trials, aggregation statistics, and malformed contracts.
 
 **Validation status:** test definitions are committed, but this session has not executed the module. GitHub Actions runner allocation remains blocked by the account's exhausted included compute and $0 hard-stop budget. Do not treat an Actions run that fails before runner allocation as a source-code test result. No live provider call, price-card registration, spend reservation, grant, or paid usage was made by this evaluator increment.
 
-## 7. Next gate
+## 7. Preview-first guarded runner
 
-A future, separately reviewed increment may add a bounded benchmark runner. It must:
+`GuardedEvaluationRunner` adds the next bounded execution boundary:
 
-1. accept only versioned synthetic cases and approved provider/model routes;
-2. build the exact request and preview the data-sharing payload before dispatch;
-3. use the same `SpendGuardedProvider`, exact-payload grant and shared spend executor used by normal agent calls;
-4. enforce trial, concurrency, token and project/task limits;
-5. store results without raw prompts or provider outputs;
-6. settle usage against the dispatch-time rate-card snapshot;
-7. fail closed on missing price, missing usage, model identity mismatch, ambiguous dispatch, or absent authorization;
-8. keep all live evaluation disabled until owner-side billing and data-retention controls are independently verified.
+- Constructor accepts only a mapping of `SpendGuardedProvider` instances. It rejects raw model adapters and requires one explicit adapter-version label per provider route.
+- `preview()` creates the exact `GenerationRequest`, provider/model identity, case and suite digests, task ID, idempotency key, and exact payload SHA-256/byte count. Preview makes no provider call and consumes no spend or data-sharing authorization.
+- An owner can review the exact request and create one matching data-sharing grant for each preview tuple (task ID, provider, model, payload digest, and byte ceiling), along with the required exact rate card and applicable spend limits. The runner never creates grants or spend limits.
+- `execute()` defaults to `dispatch_enabled=False`. It requires an explicit opt-in, dispatches sequentially, and invokes only `SpendGuardedProvider.generate()`. The shared wrapper performs privacy screening, atomic spend reservation, exact-payload authorization, dispatch-time pricing snapshot and usage settlement. The runner does not retry failed or ambiguous calls.
+- Every execution is capped at 30 total provider dispatches and five trials per case. Run IDs must be unique for each intended execution; reusing one produces the same deterministic idempotency keys and is expected to be rejected by the spend ledger rather than billed twice.
+- Results retain aggregate scores and output hashes only. Provider failures are returned as sanitized error codes, and successful responses are scored in memory.
 
-This increment stops before provider dispatch. Its deliverable is an auditable scoring contract, not a live model tournament.
+The runner code has been committed but this session has not enabled dispatch, created grants or rate cards, or made provider requests. Its test module uses synthetic adapters and in-memory fake gates only.
+
+## 8. Remaining activation gates
+
+Before any actual benchmark dispatch, require all of the following:
+
+1. successful local or runner-backed execution of the full relevant test suite, including SQLite migration tests;
+2. independent review of provider spend reservations, dispatch snapshots, ambiguous failures and exact-payload authorization;
+3. independently verified provider-side account spend limits, current exact model IDs, provider retention terms and data-sharing approval;
+4. owner review of every preview prompt, task ID, model route and payload digest;
+5. exact effective rate cards and applicable global/provider/model/project/task limits;
+6. synthetic non-customer inputs only, bounded output tokens and no automatic retry;
+7. a controlled first run with one or very few cases, followed by invoice and ledger reconciliation.
+
+Do not claim model superiority from this runner alone. The rubric remains explicit, synthetic and non-semantic; independent provider/model identity attestation is still absent.
 
 ### Provider identity is not attestation
 
