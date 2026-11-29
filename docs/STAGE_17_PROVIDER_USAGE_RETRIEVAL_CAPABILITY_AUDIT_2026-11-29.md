@@ -375,3 +375,22 @@ Added two regression tests: one constructs a matching SHA-256 digest over an uns
 
 Tests are authored but not executed because GitHub Actions still terminates before runner steps. The fixed-query builder remains the only supported query constructor; the direct observation type independently enforces that same selector boundary.
 
+## 17D8 — Exact decimal handling for OpenAI aggregate cost responses (2026-11-29)
+
+**Status: transport/parser hardening and synthetic regressions committed on draft PR #101; not test-executed.**
+
+The current OpenAI Costs API reference defines `amount.value` as a JSON number and shows a fractional example (`0.06`). The standard-library response wrapper previously used `json.loads()` defaults, which decode JSON fractional numbers into binary `float`; converting that float to `Decimal(str(value))` cannot restore the original decimal value.
+
+The HTTPS transport now decodes JSON fractional number tokens directly with `parse_float=Decimal`. It rejects Python's non-standard `NaN`, `Infinity`, and `-Infinity` constants rather than accepting them as JSON. The aggregate cost normalizer rejects float values from alternate/injected transports, accepts exact integer/decimal-string/Decimal inputs, bounds significant digits and integer magnitude, and uses a sufficiently large local Decimal context before scaling into integer micro-units. Values with more than six exact fractional places still fail closed; no rounding is performed.
+
+Regression coverage added:
+- Buffered JSON decoding preserves `0.123456` as `Decimal("0.123456")`.
+- The JSON decoder rejects `NaN`, `Infinity`, and `-Infinity`.
+- Cost normalization rejects raw Python float and boolean values.
+- A large 30-digit whole component plus six fractional digits scales to its exact 36-digit micro-unit integer without default Decimal-context rounding.
+- The valid Costs API fixture now uses an exact `Decimal` value rather than a binary float.
+
+The focused inventories now contain 34 functions in `tests/test_openai_aggregate_reader.py` and 8 in `tests/test_openai_aggregate_transport.py`. These tests are authored but unexecuted while GitHub Actions stops before runner steps. This stage does not make a provider request, load a key, persist a production observation, or settle/release any reservation.
+
+Official OpenAI Costs schema checked 2026-11-29: https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+
