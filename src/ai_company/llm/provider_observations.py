@@ -256,27 +256,6 @@ class ProviderUsageAggregateObservation:
                 "One aggregate observation must not mix usage metrics with cost metrics."
             )
 
-        # The official API exposes distinct endpoint/result contracts. Checking
-        # capabilities alone is insufficient: a Costs endpoint must not be
-        # represented as token usage (or vice versa) in the shared journal.
-        if self.source == ProviderObservationSource.OFFICIAL_API:
-            endpoint_metric = {
-                "/v1/organization/usage/completions": "usage",
-                "/v1/organization/costs": "cost",
-            }.get(self.source_endpoint)
-            if endpoint_metric is None:
-                raise ValueError(
-                    "source_endpoint is not a recognized OpenAI aggregate API endpoint."
-                )
-            if endpoint_metric == "usage" and not usage_metrics_present:
-                raise ValueError(
-                    "The OpenAI Completions Usage endpoint requires usage metrics only."
-                )
-            if endpoint_metric == "cost" and not cost_metric_present:
-                raise ValueError(
-                    "The OpenAI Costs endpoint requires cost metrics only."
-                )
-
         capabilities = provider_observation_capabilities(self.provider)
         # API and console exports are separate provider capabilities. One source
         # type must never inherit accounting authority from the other.
@@ -294,6 +273,27 @@ class ProviderUsageAggregateObservation:
             raise ValueError(
                 "This provider has no documented aggregate cost API or console-export capability in the current capability registry."
             )
+
+        # The official API exposes distinct endpoint/result contracts. Checking
+        # capabilities first ensures non-OpenAI providers fail on their actual
+        # missing capability, rather than being described as unknown OpenAI paths.
+        if self.source == ProviderObservationSource.OFFICIAL_API:
+            endpoint_metric = {
+                "/v1/organization/usage/completions": "usage",
+                "/v1/organization/costs": "cost",
+            }.get(self.source_endpoint)
+            if endpoint_metric is None:
+                raise ValueError(
+                    "source_endpoint is not a recognized OpenAI aggregate API endpoint."
+                )
+            if endpoint_metric == "usage" and not usage_metrics_present:
+                raise ValueError(
+                    "The OpenAI Completions Usage endpoint requires usage metrics only."
+                )
+            if endpoint_metric == "cost" and not cost_metric_present:
+                raise ValueError(
+                    "The OpenAI Costs endpoint requires cost metrics only."
+                )
         if self.cached_input_tokens is not None and self.input_tokens is None:
             raise ValueError("cached_input_tokens requires input_tokens.")
         if (
