@@ -35,6 +35,9 @@ Each immutable `EvaluationCase` is identified by:
 
 A case must have at least one measurable assertion. Required and prohibited strings cannot overlap. JSON assertions are accepted only in JSON-object mode. Input and expected-value sizes are bounded.
 
+The evaluator also fingerprints the canonical case definition and complete suite definition. `EvaluationResult.case_sha256` identifies the exact prompt/rubric for one case; `EvaluationReport.suite_sha256` and each summary's `suite_sha256` identify the complete case set. Cases are sorted by `case_id` before hashing, so tuple order does not change the fingerprint. Reusing a human-readable suite version after changing a prompt, rubric, or latency target therefore produces a different digest.
+
+
 For a case, let:
 
 - (R) be the set of required substrings;
