@@ -470,6 +470,29 @@ def test_reservation_revalidates_legacy_groq_card_before_using_cache_discount(tm
     assert admin.usage_summary()["unresolved_count"] == 0
 
 
+def test_openai_static_dispatch_keeps_the_reservation_time_price_snapshot(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    executor = ProviderSpendExecutor(ledger)
+    held = reserve(executor, key="static-rate-snapshot:active")
+    before = admin.get_reservation(held.reservation_id)
+
+    assert executor.mark_dispatched(held, now=NOW) is True
+
+    after = admin.get_reservation(held.reservation_id)
+    assert after["pricing_period"] == "static"
+    assert after["pricing_dispatched_at"] == NOW.isoformat(timespec="microseconds")
+    for field in (
+        "pricing_input_micro_usd_per_million",
+        "pricing_cached_input_micro_usd_per_million",
+        "pricing_cache_write_micro_usd_per_million",
+        "pricing_cache_write_30m_micro_usd_per_million",
+        "pricing_cache_write_12h_micro_usd_per_million",
+        "pricing_output_micro_usd_per_million",
+    ):
+        assert after[field] == before[field]
+
+
 @pytest.mark.parametrize(
     ("provider", "model"),
     [
