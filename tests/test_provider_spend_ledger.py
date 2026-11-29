@@ -3318,3 +3318,47 @@ def test_aggregate_invoice_cannot_be_used_as_not_billed_request_evidence(tmp_pat
             now=NOW,
         )
 
+def test_provider_evidence_cannot_claim_a_future_check_time(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-future-time:1")
+    ensure_dispatch_claim(ledger, held)
+
+    with pytest.raises(ValueError, match="cannot be later than"):
+        admin.record_provider_usage_evidence(
+            held.reservation_id,
+            evidence_source="provider_console",
+            disposition="inconclusive",
+            evidence_reference="provider-evidence-future-time-001",
+            provider_request_id=None,
+            usage=None,
+            checked_at=NOW + timedelta(seconds=1),
+            recorded_by="configured-owner",
+            now=NOW,
+        )
+
+
+def test_case_shows_external_provider_request_id_when_valid_receipt_has_no_id(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    held = reserve(ProviderSpendExecutor(ledger), key="owner-evidence-external-id-only:1")
+    ensure_dispatch_claim(ledger, held)
+    usage = TokenUsage(input_tokens=2, output_tokens=2, total_tokens=4)
+    ledger._record_usage_receipt(held, usage, now=NOW)
+    admin.record_provider_usage_evidence(
+        held.reservation_id,
+        evidence_source="provider_usage_export",
+        disposition="usage_confirmed",
+        evidence_reference="provider-evidence-external-id-only-001",
+        provider_request_id="provider-request-id-from-export-001",
+        usage=usage,
+        checked_at=NOW,
+        recorded_by="configured-owner",
+        now=NOW,
+    )
+
+    case = admin.reconciliation_cases()[0]
+    assert case["receipt_state"] == "valid"
+    assert case["external_match_status"] == "matched"
+    assert case["provider_request_id"] == "provider-request-id-from-export-001"
+
