@@ -426,3 +426,74 @@ def test_deepseek_balance_api_does_not_authorize_aggregate_spend_or_usage():
             cost_microunits=1250,
             currency="USD",
         )
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        ProviderObservationSource.OFFICIAL_API,
+        ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
+    ],
+)
+@pytest.mark.parametrize(
+    "provider,metrics,error",
+    [
+        (
+            "groq",
+            {"request_count": 4, "cost_microunits": None, "currency": None},
+            "no documented aggregate usage API",
+        ),
+        (
+            "groq",
+            {
+                "request_count": None,
+                "input_tokens": None,
+                "output_tokens": None,
+                "cached_input_tokens": None,
+                "cache_write_input_tokens": None,
+                "cost_microunits": 1250,
+                "currency": "USD",
+            },
+            "no documented aggregate cost API",
+        ),
+        (
+            "deepseek",
+            {"request_count": 4, "cost_microunits": None, "currency": None},
+            "no documented aggregate usage API",
+        ),
+        (
+            "deepseek",
+            {
+                "request_count": None,
+                "input_tokens": None,
+                "output_tokens": None,
+                "cached_input_tokens": None,
+                "cache_write_input_tokens": None,
+                "cost_microunits": 1250,
+                "currency": "USD",
+            },
+            "no documented aggregate cost API",
+        ),
+    ],
+)
+def test_aggregate_capability_checks_cannot_be_bypassed_by_source_label(
+    source, provider, metrics, error
+):
+    with pytest.raises(ValueError, match=error):
+        observation(
+            provider=provider,
+            source=source,
+            source_reference="provider-console-export-001",
+            source_endpoint="/console/export",
+            **metrics,
+        )
+
+
+def test_openai_capability_allows_official_console_export_source():
+    value = observation(
+        source=ProviderObservationSource.OFFICIAL_CONSOLE_EXPORT,
+        source_reference="openai-console-export-001",
+        source_endpoint="/console/export",
+    )
+    assert value.provider == "openai"
+    assert value.settlement_eligible is False
+
