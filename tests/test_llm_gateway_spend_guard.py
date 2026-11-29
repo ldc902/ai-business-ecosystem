@@ -99,6 +99,7 @@ class FakeAsyncOpenAI:
         return SimpleNamespace(
             id="chatcmpl-test-1",
             model=type(self).next_model,
+            service_tier="default",
             choices=[
                 SimpleNamespace(message=SimpleNamespace(content=type(self).next_content))
             ],
@@ -175,6 +176,7 @@ def test_live_gateway_reserves_and_authorizes_before_chat_then_settles_normalize
     call = FakeAsyncOpenAI.instances[0].calls[0]
     assert call["model"] == "openai-test-model"
     assert call["max_completion_tokens"] == 256
+    assert call["service_tier"] == "default"
     assert spend.settlements[0][1] == TokenUsage(
         input_tokens=20,
         output_tokens=10,
@@ -256,6 +258,10 @@ def test_all_supported_gateway_routes_share_spend_and_review_sharing_gates(monke
         )
         assert call["model"] == f"{provider_name}-test-model"
         assert call[expected_token_limit] == 256
+        if provider_name == "openai":
+            assert call["service_tier"] == "default"
+        else:
+            assert "service_tier" not in call
 
     expected_usage = TokenUsage(
         input_tokens=20,
