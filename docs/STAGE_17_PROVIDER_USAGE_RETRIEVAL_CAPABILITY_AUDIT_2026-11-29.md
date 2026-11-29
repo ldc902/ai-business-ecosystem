@@ -639,3 +639,39 @@ Added 19 synthetic test functions in tests/test_openai_console_exports.py coveri
 No live OpenAI credential, Admin API call, provider dashboard login, export download, invoice attachment, payment data, billing action, spend, settlement, currency conversion, automatic reconciliation or persistent file retention was used. The implementation is currently a pure offline manifest/structure validator; it does not create durable records or aggregate cost rows.
 
 Before adding numeric parsing or invoice tie-out, obtain a genuine owner-supplied sample export with non-sensitive values and confirm the actual headers against the current OpenAI export. Then implement an explicit versioned schema adapter and independent invoice-period/organization matching. The official vendor schema must be treated as version-sensitive; unknown columns should remain unparsed until reviewed. A local file hash binds the manifest to the bytes only if the original file is retained by the operator; it is not a provider signature or proof of account ownership.
+
+## Stage 17D21 — versioned operator-mapped CSV parsing (2026-11-30)
+
+**Status:** parser/report contract and synthetic regression definitions committed on draft PR #101. No real dashboard export/sample has been supplied or parsed.
+
+### Vendor schema boundary
+
+OpenAI's current dashboard guide says daily cost/usage exports are emitted in files covering 31-day increments and dates are full UTC days. The monthly-cost workflow still prescribes Cost data, Line item grouping, All projects or one selected project, CSV, and invoice service-period dates. Recent or older dashboard ranges and the one-year export horizon are described separately from the API invoice reconciliation process.
+
+The published OpenAI Costs API JSON schema is a separate contract: it documents fields such as bucket start time, amount value/currency, line item, quantity and quantity unit. That JSON schema is **not** the dashboard CSV schema and is not used to guess CSV headers.
+
+Official references:
+- https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
+- https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs
+- https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs
+
+The current Help Center article still does not provide a stable ordered header/column contract for the monthly dashboard CSV. Numeric parsing is therefore gated by an explicit operator-mapped schema profile.
+
+### Implementation
+
+Added `src/ai_company/llm/openai_console_cost_schema.py` and exported its public API through `ai_company.llm`:
+
+- `OpenAIConsoleCostCSVSchemaProfile` requires a positive version, profile ID, SHA-256 of the sample CSV reviewed by the operator, operator reference and UTC confirmation time, the exact ordered header tuple, and explicit column mappings for service date, line item, amount and either a currency column or a fixed currency. Optional project and quantity/unit mappings must be configured consistently.
+- Operator sample confirmation defaults to false and must be explicitly set true. This remains a human assertion; it does not authenticate the operator, sample source, OpenAI organization or billing data.
+- The parser first applies the D20 bounded intake checks, then requires exact ordered-header equality with the reviewed profile. A changed, missing, reordered or added column fails closed until a new profile version is reviewed.
+- Dates must be exact ISO `YYYY-MM-DD` values within the declared invoice service period. Amounts are parsed as exact `Decimal` values from plain decimal strings; thousands separators, exponent notation, non-finite values and ambiguous formats are rejected. Currency codes remain per-row and are never converted. Negative adjustments are preserved as negative values, not discarded or relabeled.
+- Duplicate line-item rows are preserved in source order. No de-duplication, daily aggregation, currency conversion, totals, invoice tie-out or settlement is performed.
+- The immutable structured report retains the mapped daily line-item fields and content/profile fingerprints, but has no total field. It explicitly reports no source authentication, independent verification, invoice reconciliation, settlement eligibility or automatic roll-up. Header-only exports remain empty and never imply zero cost.
+
+Added 27 synthetic test functions in `tests/test_openai_console_cost_schema.py` for sample/profile requirements, header drift/order, mapping constraints, exact Decimal amounts, negative adjustments, multiple currencies, dates, quantities, empty exports, immutability, and blocked report flags. Test definitions have not been executed.
+
+### Required owner input before production mapping
+
+A genuine but non-sensitive export sample is still required to create the first real profile. Until its actual ordered headers and field semantics are inspected, the repository contains no vendor-specific/default header names and no profile is preconfigured. Do not put live amounts, organization/project identifiers, invoice references or the original export into a public repository. The operator can keep the source file private, record its SHA-256 locally, and provide only a redacted sample preserving the exact header names/order and representative value formats for review.
+
+A profile mapping is a locally versioned transformation contract, not provider attestation. A successful parse means only that the current file matches the operator-reviewed mapping and values pass structural/type rules. It does not say that the data is from OpenAI, that the export covers every invoiced org/project, or that its rows equal the invoice. Invoice comparison remains a separate future assessment requiring the invoice service dates, billed organization(s), currency, exact invoice consumption amount and any applicable credits/adjustments, all independently reviewed.
