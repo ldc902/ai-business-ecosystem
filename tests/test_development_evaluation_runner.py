@@ -17,16 +17,22 @@ from ai_company.llm.spend import SpendGuardedProvider, SpendReservation
 
 
 class FakeAdapter:
-    def __init__(self, provider="openai", model="test-model", *, error=None, response=None):
+    def __init__(
+        self, provider="openai", model="test-model", *, error=None, response=None,
+        fail_on_calls=(),
+    ):
         self.provider_name = provider
         self.configured_model = model
         self.error = error
         self.response_override = response
+        self.fail_on_calls = set(fail_on_calls)
         self.calls = []
         self.closed = False
 
     async def generate(self, request):
         self.calls.append(request)
+        if len(self.calls) in self.fail_on_calls:
+            raise RuntimeError("synthetic request failure")
         if self.error is not None:
             raise self.error
         if self.response_override is not None:
@@ -349,6 +355,42 @@ def test_provider_failure_is_not_retried_and_reservation_is_not_released():
     assert len(adapter.calls) == 1
     assert len(spend.reservations) == 1
     assert spend.settlements == []
+    assert spend.cancelled == []
+
+
+def test_mixed_success_and_failure_count_both_calls_in_dispatch_rate_denominator():
+    adapter = FakeAdapter(fail_on_calls={2})
+    wrapper, _, spend, _ = guarded(adapter=adapter)
+    evaluator = runner({"openai": (wrapper,)})
+
+    result = asyncio.run(
+        evaluator.execute(
+            (
+                benchmark_case("case_alpha"),
+                benchmark_case(
+                    "case_beta",
+                    input_text="Return the second synthetic answer 42.",
+                ),
+            ),
+            run_id="mixed_001",
+            dispatch_enabled=True,
+        )
+    )
+
+    provider_summary = result.provider_summaries[0]
+    assert result.planned_dispatches == 2
+    assert result.completed_dispatches == 1
+    assert len(result.failures) == 1
+    assert provider_summary.planned_dispatches == 2
+    assert provider_summary.completed_dispatches == 1
+    assert provider_summary.failed_dispatches == 1
+    assert provider_summary.dispatch_success_rate_bps == 5_000
+    assert provider_summary.failure_codes == (("request_failed", 1),)
+    assert result.evaluation is not None
+    assert result.evaluation.summaries[0].acceptance_rate_bps == 10_000
+    assert len(adapter.calls) == 2
+    assert len(spend.reservations) == 2
+    assert len(spend.settlements) == 1
     assert spend.cancelled == []
 
 
