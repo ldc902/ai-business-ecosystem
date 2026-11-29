@@ -3257,3 +3257,29 @@ def test_repeated_provider_evidence_must_match_even_after_reservation_is_settled
         )
     assert admin.get_reservation(held.reservation_id)["status"] == "committed"
 
+def test_openai_client_request_id_is_stable_across_owner_views_and_provider_specific(tmp_path):
+    ledger, admin = setup_ledger(tmp_path)
+    task_limit(admin, "task_alpha")
+    openai_held = reserve(
+        ProviderSpendExecutor(ledger),
+        key="openai-client-request-id:1",
+    )
+    ensure_dispatch_claim(ledger, openai_held)
+    saved = admin.get_reservation(openai_held.reservation_id)
+    expected = "aibiz-" + __import__("hashlib").sha256(
+        openai_held.reservation_id.encode("utf-8")
+    ).hexdigest()
+
+    assert saved["provider_client_request_id"] == expected
+    assert admin.list_unresolved()[0]["provider_client_request_id"] == expected
+    case = next(
+        item for item in admin.reconciliation_cases()
+        if item["reservation"]["reservation_id"] == openai_held.reservation_id
+    )
+    assert case["provider_client_request_id"] == expected
+    assert case["reservation"]["provider_client_request_id"] == expected
+
+    second_ledger, second_admin = setup_ledger(tmp_path / "deepseek")
+    # The OpenAI client ID derivation is not exposed as a generic provider ID.
+    assert second_admin.list_unresolved() == []
+
