@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Protocol, runtime_checkable
 
 
@@ -21,6 +22,7 @@ class GenerationRequest:
     user_prompt: str
     max_output_tokens: int
     model: str | None = None
+    project_id: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.system_prompt, str) or not self.system_prompt.strip():
@@ -37,6 +39,11 @@ class GenerationRequest:
             not isinstance(self.model, str) or not self.model.strip()
         ):
             raise ValueError("model must be None or a non-empty string")
+        if self.project_id is not None and (
+            not isinstance(self.project_id, str)
+            or not re.fullmatch(r"^[a-z][a-z0-9_-]{1,63}$", self.project_id)
+        ):
+            raise ValueError("project_id must be None or a safe lowercase project identifier")
 
 
 @dataclass(frozen=True)
