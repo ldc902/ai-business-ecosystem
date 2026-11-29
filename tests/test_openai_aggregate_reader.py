@@ -14,6 +14,7 @@ from ai_company.llm.openai_aggregate_reader import (
 )
 from ai_company.llm.provider_observations import (
     ProviderObservationScope,
+    ProviderObservationProvenance,
     ProviderUsageAggregateObservation,
 )
 
@@ -177,6 +178,8 @@ def test_usage_parser_preserves_group_dimensions_and_aggregate_metrics():
     assert observation.model == "gpt-test-model"
     assert observation.source_query_sha256 == usage_query().query_sha256
     assert observation.source_filter_sha256 == usage_query().source_filter_sha256
+    assert observation.provenance == ProviderObservationProvenance.CALLER_SUPPLIED_PAGE_SNAPSHOT
+    assert observation.source_authenticated is False
     assert observation.settlement_eligible is False
 
 
@@ -599,6 +602,11 @@ def test_reader_fetches_cursor_pages_from_fixed_host_without_redirects_or_retrie
 
     assert parsed.retrieval_complete is True
     assert len(parsed.observations) == 2
+    assert all(
+        item.provenance == ProviderObservationProvenance.APPLICATION_CONNECTOR_CAPTURED
+        for item in parsed.observations
+    )
+    assert all(item.source_authenticated is False for item in parsed.observations)
     assert len(transport.calls) == 2
     assert transport.calls[0]["url"] == (
         "https://api.openai.com/v1/organization/usage/completions"
@@ -626,6 +634,8 @@ def test_reader_keeps_first_page_as_incomplete_when_later_transport_fails():
     assert parsed.retrieval_complete is False
     assert len(parsed.observations) == 1
     assert parsed.observations[0].retrieval_complete is False
+    assert parsed.observations[0].provenance == ProviderObservationProvenance.APPLICATION_CONNECTOR_CAPTURED
+    assert parsed.observations[0].source_authenticated is False
     assert len(transport.calls) == 2
 
 
@@ -698,6 +708,7 @@ def test_reader_retains_previous_pages_if_final_page_schema_is_malformed():
     assert parsed.pages_retrieved == 1
     assert parsed.retrieval_complete is False
     assert len(parsed.observations) == 1
+    assert parsed.observations[0].provenance == ProviderObservationProvenance.APPLICATION_CONNECTOR_CAPTURED
 
 
 def test_parser_rejects_out_of_range_epoch_before_datetime_conversion():
