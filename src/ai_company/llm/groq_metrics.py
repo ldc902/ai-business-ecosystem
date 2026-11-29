@@ -408,6 +408,7 @@ def parse_groq_query_range_response(
     if fetched_at < query.window_end:
         raise GroqMetricsError("retrieved_at cannot predate the query window end.")
     observations: list[GroqMetricSeriesObservation] = []
+    seen_label_sets: set[tuple[tuple[str, str], ...]] = set()
     sample_total = 0
     for item in results:
         if not isinstance(item, Mapping):
@@ -434,7 +435,13 @@ def parse_groq_query_range_response(
         if query.model is not None and model != query.model:
             raise GroqMetricsError("Prometheus response model does not match the requested model filter.")
         if labels.get("__name__") != query.metric.value:
-            raise GroqMetricsError("Prometheus response is missing the requested metric name or contains a different metric.")
+            raise GroqMetricsError(
+                "Prometheus response is missing the requested metric name or contains a different metric."
+            )
+        label_set = tuple(sorted(labels.items()))
+        if label_set in seen_label_sets:
+            raise GroqMetricsError("Prometheus response contains a duplicate metric label set.")
+        seen_label_sets.add(label_set)
         if query.status_code is not None and labels.get("status_code") != query.status_code:
             raise GroqMetricsError("Prometheus response does not match the requested status_code filter.")
         if query.le is not None and labels.get("le") != query.le:
