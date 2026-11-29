@@ -726,3 +726,22 @@ The result explicitly keeps `source_authenticated=false` and `settlement_eligibl
 Six focused test functions cover empty/valid journals, modified record metadata, scan truncation, invalid-reference output truncation, audit-result invariants, and invalid arguments. The focused test module now contains 71 test function definitions; tests remain authored and unexecuted, not passes. No Actions runner-backed validation is claimed.
 
 No provider credentials, external API reads, exports, spending, data-sharing grants, currency conversion, settlement or production database migration was used.
+
+
+
+## Stage 17D17 — query and filter provenance fingerprints (2026-11-30)
+
+**Status:** source-query/filter fingerprints, comparison/collection safeguards, owner-ingestion schema support and regression definitions are committed on draft PR #101; not merged or test-executed.
+
+The OpenAI aggregate reader now persists two distinct non-secret SHA-256 values:
+
+- `source_query_sha256` hashes the exact GET query definition: caller query reference, endpoint, and canonical request parameters including the UTC time range, bucket width, page limit and exact filter parameters. Pagination cursor values and all credentials/headers are excluded.
+- `source_filter_sha256` hashes the semantic selection identity: method/endpoint, scope/scope reference, bucket width, grouping and non-time filter parameters. It intentionally excludes time boundaries, page size and query reference so separately retrieved adjacent windows with identical filters can be recognized as one selection cell.
+
+The observation model validates both as lowercase 64-character digests and includes them in its canonical content checksum and generated observation identity. The journal retains compatibility with earlier payloads that do not contain one or both optional hashes. The owner ingestion request accepts both fields but explicitly describes manually supplied values as caller-provided consistency fingerprints, not provider signatures.
+
+Comparability now rejects differing filter fingerprints and returns a dedicated unknown-provenance reason when a fingerprint is absent. Pairwise overlap classification fails closed when filter provenance is unknown, and collection/partition analysis requires a known, identical selection fingerprint. This prevents snapshots with different ungrouped filters from being treated as the same semantic reporting cell. The exact query hash is not required to match across adjacent time windows; the stable filter hash is the grouping key.
+
+These hashes do **not** authenticate the provider, verify TLS identity or organization binding, prove that a request was actually sent, establish source independence, or provide request-level billing evidence. They cannot drive reservation settlement, release, cost aggregation or currency conversion.
+
+Regression definitions now cover exact-query changes, selection-hash stability across date/query-reference/page-size changes, parser attachment, comparison mismatch/unknown cases, overlap/collection fail-closed behavior, journal round-trips, legacy payload compatibility and API digest validation. The relevant focused suites have authored tests but have not been run on an Actions runner. No provider API call, secret, export or paid usage was used.
