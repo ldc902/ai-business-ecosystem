@@ -42,6 +42,7 @@ Added or removed fields, reordering, likely type changes, increased missing-valu
 - Column names and filenames can still be sensitive; do not publish real manifests.
 - Supported input: UTF-8/UTF-8-BOM, maximum 25 MiB, 250,000 nonblank data rows, and 500 columns.
 - Type inference is heuristic. Dates and numbers in unusual formats may be classified as text or mixed.
+- The comparison reads records sequentially and retains per-column type counters rather than every source cell; this keeps auxiliary analysis state bounded by column/type count.
 - Drift is a review signal, not proof that an export is wrong.
 
 See `PRODUCT_LISTING.md` for draft positioning and limitations.
