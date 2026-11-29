@@ -607,8 +607,6 @@ def test_real_sqlite_guard_cancellation_keeps_reservation_and_grant_consumption_
     request_payload = GenerationRequest(
         "bounded system prompt", "exact approved work", 128
     )
-    started = None
-
     class BlockingProvider(FakeProvider):
         def __init__(self, started_event):
             super().__init__()
@@ -623,7 +621,6 @@ def test_real_sqlite_guard_cancellation_keeps_reservation_and_grant_consumption_
             await asyncio.Event().wait()
 
     async def cancel_in_flight():
-        nonlocal started
         started = asyncio.Event()
         provider = BlockingProvider(started)
         guarded, spend_admin, _data_admin, task_id = _configured_real_sqlite_guard(
@@ -676,7 +673,12 @@ def test_real_sqlite_guard_cancellation_keeps_reservation_and_grant_consumption_
 
     assert provider.calls == 1
     assert restarted_spend_admin.usage_summary()["unresolved_count"] == 1
-    assert restarted_spend_admin.list_unresolved()[0]["reservation_id"] == unresolved[0]["reservation_id"]
+    restarted_unresolved = restarted_spend_admin.list_unresolved()
+    assert len(restarted_unresolved) == 1
+    assert (
+        restarted_unresolved[0]["reservation_id"]
+        == unresolved[0]["reservation_id"]
+    )
     grants = restarted_data_admin.list_grants()
     assert len(grants) == 1
     assert grants[0]["use_count"] == 1
