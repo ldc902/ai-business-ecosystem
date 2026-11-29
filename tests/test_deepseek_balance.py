@@ -423,3 +423,19 @@ def test_journal_view_exposes_component_total_quality_flag(tmp_path):
     assert loaded["integrity_status"] == "valid"
     assert loaded["balance_infos"][0]["components_match_total"] is False
     assert loaded["balance_infos"][0]["total_balance"] == "100.00"
+
+def test_journal_orders_subsecond_observation_times_exactly(tmp_path):
+    journal = DeepSeekAccountBalanceJournal(str(tmp_path / "subsecond-order.sqlite3"))
+    later = observation(timestamp=NOW + timedelta(microseconds=1))
+    earlier = observation(timestamp=NOW)
+
+    # Insert newest first so insertion order cannot hide a timestamp-sort defect.
+    journal.record(later, recorded_by=ACTOR, now=NOW + timedelta(seconds=2))
+    journal.record(earlier, recorded_by=ACTOR, now=NOW + timedelta(seconds=3))
+
+    latest = journal.list(account_reference=ACCOUNT, limit=1)
+
+    assert len(latest) == 1
+    assert latest[0]["observation_id"] == later.observation_id
+    assert latest[0]["observation"]["observed_at"].endswith(".000001Z")
+
