@@ -290,7 +290,7 @@ The contract intentionally contains no API key, authorization header, customer c
 
 ### Test and operational boundary
 
-Twenty-two focused synthetic test functions are authored in \`tests/test_deepseek_balance.py\`. They cover exact Decimal parsing, CNY/USD separation, false availability, component mismatch visibility, unknown/malformed schema fields, numeric precision, duplicate currencies, UTC identity, immutability, idempotent journal writes, update/delete blocking, tamper detection, safe account labels, filtered reads and component-total quality-flag visibility.
+Twenty-three focused synthetic test functions are authored in \`tests/test_deepseek_balance.py\`. They cover exact Decimal parsing, CNY/USD separation, false availability, component mismatch visibility, unknown/malformed schema fields, numeric precision, duplicate currencies, UTC identity, immutability, idempotent journal writes, update/delete blocking, tamper detection, safe account labels, filtered reads and component-total quality-flag visibility.
 
 These tests are **authored but not executed**. GitHub Actions runner allocation remains unavailable for the current branch; no test pass is claimed. No production database migration, API integration, credentials, live balance retrieval, scheduler, alert, or financial action was added. A future read connector requires explicit owner authorization, a verified least-authority DeepSeek credential and bounded fixed-host GET transport. An automated periodic poller is a separate operational approval gate.
 
@@ -325,4 +325,25 @@ Groq Prometheus reference: https://console.groq.com/docs/prometheus-metrics
 DeepSeek balance reference: https://api-docs.deepseek.com/api/get-user-balance/
 
 No provider requests, account access, credentials, live data, test execution, or settlement changes were made. Next gate: execute the focused provider-observation tests on a functioning Python 3.11/3.12 runner and obtain independent review of the complete PR before considering any live read connector.
+
+## 17D5 — Exact sub-second ordering in observation journals (2026-11-29)
+
+**Status: query ordering fixes and synthetic regressions committed on draft PR #101; not test-executed.**
+
+A source review found that Python's ISO timestamp formatting omits the fractional component when microseconds equal zero, while including six fractional digits for nonzero microseconds. Lexicographically sorting these UTC strings in descending order can place an exact-second timestamp ahead of a later timestamp in the same second. A LIMIT 1 query could therefore return the older snapshot as the latest balance. The aggregate-observation journal had the same issue for its recorded_at ordering.
+
+Both journal list queries now sort by:
+1. the fixed-width UTC whole-second prefix;
+2. the exact six-digit microsecond component, treating an absent fraction as zero;
+3. descending row ID as a deterministic tie-breaker.
+
+This preserves microsecond ordering without changing the canonical observation payload, content IDs, record digests, or existing timestamp strings. Both unfiltered and account/provider-filtered list paths use the same exact ordering expression.
+
+Added regression coverage:
+- DeepSeek balance journal: records a later +1 microsecond snapshot before an older exact-second snapshot, then verifies limit=1 returns the later observation.
+- Aggregate usage journal: repeats the same insertion-order inversion for recorded_at and verifies the newest record is returned.
+
+The Stage 17D3 DeepSeek focused test inventory is now 23 functions. The three focused provider-observation test files remain the prescribed offline validation group in Stage 16 section 10. Tests are authored but unexecuted; no passing result is claimed while GitHub Actions fails before job steps.
+
+No provider calls, credentials, balance retrieval, billing data, account changes, settlement, live deployment or production migration were used. This is a local SQLite query correctness fix only.
 
