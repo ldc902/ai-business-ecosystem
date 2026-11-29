@@ -194,6 +194,17 @@ def test_all_supported_gateway_routes_share_spend_and_review_sharing_gates(
     reset_provider_fake()
     install_fake_sdk(monkeypatch)
     FakeAsyncOpenAI.next_model = f"{provider_name}-test-model"
+    if provider_name == "deepseek":
+        # DeepSeek requires explicit cache-hit and cache-miss usage counters.
+        FakeAsyncOpenAI.next_usage = {
+            "prompt_tokens": 20,
+            "completion_tokens": 10,
+            "total_tokens": 30,
+            "prompt_cache_hit_tokens": 5,
+            "prompt_cache_miss_tokens": 15,
+            "prompt_tokens_details": {"cached_tokens": 5},
+            "completion_tokens_details": {"reasoning_tokens": 2},
+        }
     spend = FakeSpendGate()
     # DeepSeek's dynamic rate tier must be frozen immediately before dispatch.
     # The fake confirms that boundary without consulting a clock or external service.
