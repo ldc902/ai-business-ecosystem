@@ -430,8 +430,8 @@ def _write_minimal_pack_for_renderer(tmp_path: Path) -> Path:
         ("cta", ["not", "text"], "cta"),
         ("product_facts", "a single string", "product_facts"),
         ("product_facts", [None], "product_facts"),
-        ("product_name", "unsafe\\nname", "product_name"),
-        ("product_facts", ["unsafe\\nfact"], "product_facts"),
+        ("product_name", "unsafe\nname", "product_name"),
+        ("product_facts", ["unsafe\nfact"], "product_facts"),
     ],
 )
 def test_pack_loader_rejects_malformed_renderer_fields(
@@ -444,6 +444,47 @@ def test_pack_loader_rejects_malformed_renderer_fields(
     payload = json.loads(pack_path.read_text(encoding="utf-8"))
     payload["brief"][field] = value
     pack_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(MotionMockupError, match=message):
+        _load_pack(pack_path)
+
+
+def test_pack_loader_accepts_exact_text_and_fact_count_limits(tmp_path: Path) -> None:
+    pack_path = _write_minimal_pack_for_renderer(tmp_path)
+    payload = json.loads(pack_path.read_text(encoding="utf-8"))
+    payload["brief"]["product_name"] = "P" * 600
+    payload["brief"]["brand_name"] = "B" * 600
+    payload["brief"]["cta"] = "C" * 600
+    payload["brief"]["product_facts"] = [f"Fact {index}" for index in range(1, 13)]
+    pack_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    loaded = _load_pack(pack_path)
+
+    assert len(loaded["product_name"]) == 600
+    assert len(loaded["brand_name"]) == 600
+    assert len(loaded["cta"]) == 600
+    assert len(loaded["product_facts"]) == 12
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("product_name", "P" * 601, "product_name"),
+        ("brand_name", "B" * 601, "brand_name"),
+        ("cta", "C" * 601, "cta"),
+        ("product_facts", [f"Fact {index}" for index in range(1, 14)], "product_facts"),
+    ],
+)
+def test_pack_loader_rejects_text_or_fact_count_over_renderer_limit(
+    tmp_path: Path,
+    field: str,
+    value: object,
+    message: str,
+) -> None:
+    pack_path = _write_minimal_pack_for_renderer(tmp_path)
+    payload = json.loads(pack_path.read_text(encoding="utf-8"))
+    payload["brief"][field] = value
+    pack_path.write_text(json.dumps(payload), encoding="utf-8")
+
     with pytest.raises(MotionMockupError, match=message):
         _load_pack(pack_path)
 
@@ -490,6 +531,18 @@ def test_local_image_loader_rejects_mismatched_decoded_format(tmp_path: Path) ->
     (assets_dir / "mismatch.png").write_bytes((assets_dir / "actual.jpg").read_bytes())
     with pytest.raises(MotionMockupError, match="does not match"):
         _load_local_images({"assets": [{"file_name": "mismatch.png"}]}, assets_dir, 360, 640)
+
+
+def test_local_image_loader_rejects_png_bytes_named_jpeg(tmp_path: Path) -> None:
+    from PIL import Image
+
+    assets_dir = tmp_path / "assets"
+    assets_dir.mkdir()
+    Image.new("RGB", (20, 20), (20, 40, 60)).save(assets_dir / "actual.png", format="PNG")
+    (assets_dir / "mismatch.jpg").write_bytes((assets_dir / "actual.png").read_bytes())
+
+    with pytest.raises(MotionMockupError, match="does not match"):
+        _load_local_images({"assets": [{"file_name": "mismatch.jpg"}]}, assets_dir, 360, 640)
 
 
 def test_local_image_loader_rejects_oversized_image_before_decode(
