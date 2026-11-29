@@ -1749,6 +1749,9 @@ async def record_owner_provider_aggregate_observation(
     return {
         "observation": saved,
         "provider_call_made": False,
+        "source_authenticated": False,
+        "independently_verified": False,
+        "request_level_evidence": False,
         "settlement_eligible": False,
         "note": (
             "This is an aggregate monitoring observation only. It cannot settle or release "
@@ -1778,6 +1781,9 @@ async def list_owner_provider_aggregate_observations(
         "count": len(observations),
         "observations": observations,
         "provider_call_made": False,
+        "source_authenticated": False,
+        "independently_verified": False,
+        "request_level_evidence": False,
         "settlement_eligible": False,
         "note": "Aggregate observations are kept separate from request-level provider evidence.",
     }
@@ -1884,6 +1890,8 @@ def retrieve_owner_openai_aggregate_observations(
         "observation_count": len(saved),
         "observations": saved,
         "provider_call_made": True,
+        "source_authenticated": False,
+        "independently_verified": False,
         "settlement_eligible": False,
         "request_level_evidence": False,
         "note": (
