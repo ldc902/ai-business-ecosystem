@@ -363,6 +363,16 @@ class ProviderSpendLedger:
                     details_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TRIGGER IF NOT EXISTS provider_spend_events_no_update
+                BEFORE UPDATE ON provider_spend_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider spend audit events are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS provider_spend_events_no_delete
+                BEFORE DELETE ON provider_spend_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider spend audit events are immutable');
+                END;
             """)
             # Additive migration for databases created by earlier development snapshots.
             reservation_columns = {
@@ -432,47 +442,80 @@ class ProviderSpendLedger:
 
     @staticmethod
     def _ensure_rate_card_immutability(connection: sqlite3.Connection) -> None:
-        """Protect reviewed rate-card provenance and prices; allow one-way revocation only."""
-        columns = {
-            row["name"]
-            for row in connection.execute(
-                "PRAGMA table_info(provider_rate_cards)"
-            ).fetchall()
-        }
-        if "revoked_at" not in columns:
-            raise ProviderSpendError(
-                "provider_rate_cards is missing its revocation column."
+        """Protect every current rate-card column; allow one-way revocation only.
+
+        SQLite does not rewrite an existing trigger when ALTER TABLE adds a column.
+        Verify the installed trigger against the live table schema and atomically
+        recreate it when a later migration adds another price/provenance field.
+        """
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(provider_rate_cards)"
+                ).fetchall()
+            }
+            if "revoked_at" not in columns:
+                raise ProviderSpendError(
+                    "provider_rate_cards is missing its revocation column."
+                )
+            immutable_columns = sorted(columns - {"revoked_at"})
+            required_checks = [
+                f"new.{column.lower()} is old.{column.lower()}"
+                for column in immutable_columns
+            ]
+            trigger_row = connection.execute(
+                "SELECT sql FROM sqlite_master "
+                "WHERE type='trigger' AND name='provider_rate_cards_immutable'"
+            ).fetchone()
+            installed_sql = (trigger_row["sql"] or "").lower() if trigger_row else ""
+            revocation_markers = (
+                "new.revoked_at is old.revoked_at",
+                "old.revoked_at is null and new.revoked_at is not null",
             )
-        immutable_columns = sorted(columns - {"revoked_at"})
-        unchanged = " AND ".join(
-            f"NEW.{column} IS OLD.{column}" for column in immutable_columns
-        )
-        revocation_is_one_way = (
-            "(NEW.revoked_at IS OLD.revoked_at OR "
-            "(OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL))"
-        )
-        connection.execute(
-            f"""
-            CREATE TRIGGER IF NOT EXISTS provider_rate_cards_immutable
-            BEFORE UPDATE ON provider_rate_cards
-            WHEN NOT (({unchanged}) AND {revocation_is_one_way})
-            BEGIN
-                SELECT RAISE(
-                    ABORT,
-                    'provider rate cards are immutable except one-way revocation'
-                );
-            END
-            """
-        )
-        connection.execute(
-            """
-            CREATE TRIGGER IF NOT EXISTS provider_rate_cards_no_delete
-            BEFORE DELETE ON provider_rate_cards
-            BEGIN
-                SELECT RAISE(ABORT, 'provider rate cards are immutable');
-            END
-            """
-        )
+            trigger_matches_schema = (
+                trigger_row is not None
+                and all(check in installed_sql for check in required_checks)
+                and all(marker in installed_sql for marker in revocation_markers)
+            )
+            if not trigger_matches_schema:
+                immutable_columns_sql = " AND ".join(
+                    f"NEW.{column} IS OLD.{column}"
+                    for column in immutable_columns
+                )
+                connection.execute(
+                    "DROP TRIGGER IF EXISTS provider_rate_cards_immutable"
+                )
+                connection.execute(
+                    f"""
+                    CREATE TRIGGER provider_rate_cards_immutable
+                    BEFORE UPDATE ON provider_rate_cards
+                    WHEN NOT (({immutable_columns_sql}) AND
+                        (NEW.revoked_at IS OLD.revoked_at OR
+                         (OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL)))
+                    BEGIN
+                        SELECT RAISE(
+                            ABORT,
+                            'provider rate cards are immutable except one-way revocation'
+                        );
+                    END
+                    """
+                )
+            connection.execute(
+                """
+                CREATE TRIGGER IF NOT EXISTS provider_rate_cards_no_delete
+                BEFORE DELETE ON provider_rate_cards
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider rate cards are immutable');
+                END
+                """
+            )
+            connection.commit()
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
+            raise
 
     @staticmethod
     def _ensure_deepseek_pricing_schema(connection: sqlite3.Connection) -> None:
