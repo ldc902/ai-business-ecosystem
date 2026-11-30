@@ -51,7 +51,7 @@ python -m pip wheel . --no-deps --no-build-isolation --wheel-dir /mnt/data/aib-w
 
 - Wheel: `ai_business_ecosystem-0.3.5-py3-none-any.whl`
 - Size: 325,427 bytes
-- SHA-256: `654887110e4ce72550f6d31feaf9f08bed81b0c51254814f6d`
+- SHA-256: `3dbb5e93b64416d9aa9cab90c494fcfb188332e86c4510748c2e211bb1f31eed` (rebuilt from a fresh extraction after both patches were applied)
 
 This is a successful wheel build, not a fully dependency-installed production install.
 
