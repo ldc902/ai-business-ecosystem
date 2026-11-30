@@ -252,3 +252,130 @@ def test_cli_restores_only_to_an_explicit_new_database_path(tmp_path, capsys):
         assert result["live_database_overwritten"] is False
     finally:
         connection.close()
+from datetime import datetime, timezone
+from pathlib import Path
+
+from ai_company.portfolio_registry import PortfolioRegistry
+from ai_company.work_queue import LeaseOwnershipError, WorkQueue
+
+
+def test_application_database_backup_restores_portfolio_queue_and_audit_state(tmp_path):
+    database = tmp_path / "application.sqlite3"
+    archive = tmp_path / "application-backup.zip"
+    restored = tmp_path / "recovery" / "application-restored.sqlite3"
+    registry = PortfolioRegistry(str(database))
+    queue = WorkQueue(str(database))
+    # Keep a WAL connection open across the backup so committed app-store rows are
+    # snapshotted from the WAL, not merely from a fully checkpointed main DB file.
+    wal_keeper = sqlite3.connect(database)
+    wal_keeper.execute("PRAGMA journal_mode=WAL")
+    wal_keeper.execute("PRAGMA wal_autocheckpoint=0")
+
+    product = registry.register_product(
+        product_id="recovery_product",
+        name="Recovery Test Product",
+        description="Synthetic product used to verify application database recovery.",
+        repository_url="https://github.com/example/recovery-product",
+        branch="main",
+        lifecycle_status="development",
+        base_sha="a" * 40,
+        head_sha="b" * 40,
+        actor="test_operator",
+    )
+    work = registry.create_work_item(
+        product_id=product["product_id"],
+        objective="Verify durable portfolio state survives a complete database restore.",
+        acceptance_criteria=["Product, work item, audit records and queue lease are restored."],
+        path_allowlist=["docs/recovery-test.md"],
+        idempotency_key="recovery:portfolio-work-item",
+        actor="test_operator",
+    )
+    work = registry.transition_work_item(
+        work["work_item_id"],
+        new_status="queued",
+        actor="test_operator",
+        reason="Queue the synthetic recovery validation task.",
+    )
+    queued = queue.enqueue(
+        "portfolio_preflight",
+        {"work_item_id": work["work_item_id"], "source_head_sha": "b" * 40},
+        idempotency_key="recovery:queue-item",
+        max_attempts=3,
+        available_at=datetime(2026, 11, 28, tzinfo=timezone.utc),
+    )
+    claimed = queue.claim_next(
+        "worker-before-backup",
+        lease_seconds=30,
+        now=datetime(2026, 11, 28, tzinfo=timezone.utc),
+    )
+    assert claimed is not None and claimed.id == queued.id
+
+    # Record schema objects before backup, including the indexes owned by both stores.
+    def schema_objects(path):
+        connection = sqlite3.connect(path)
+        try:
+            return connection.execute(
+                "SELECT type, name, tbl_name, sql FROM sqlite_master "
+                "WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name"
+            ).fetchall()
+        finally:
+            connection.close()
+
+    schema_before = schema_objects(database)
+    assert Path(str(database) + "-wal").exists()
+    created = create_backup(database, archive)
+    assert created["sqlite_integrity_check"] == "ok"
+    assert verify_backup(archive)["database_sha256"] == created["database_sha256"]
+    restored_result = restore_backup(archive, restored)
+    assert restored_result["status"] == "restored_to_new_path"
+    assert restored_result["live_database_overwritten"] is False
+
+    # Re-running both store initializers must not change schema or erase records.
+    restored_registry = PortfolioRegistry(str(restored))
+    restored_queue = WorkQueue(str(restored))
+    PortfolioRegistry(str(restored))
+    WorkQueue(str(restored))
+    assert schema_objects(restored) == schema_before
+
+    assert restored_registry.get_product(product["product_id"]) == product
+    restored_work = restored_registry.get_work_item(work["work_item_id"])
+    assert restored_work is not None
+    assert restored_work["status"] == "queued"
+    events = restored_registry.list_events(
+        entity_type="work_item",
+        entity_id=work["work_item_id"],
+    )
+    chronological = list(reversed(events))
+    assert [event["event_type"] for event in chronological] == ["created", "status_changed"]
+    assert chronological[1]["details"] == {
+        "from": "backlog",
+        "to": "queued",
+        "reason": "Queue the synthetic recovery validation task.",
+    }
+    assert len({event["event_id"] for event in events}) == len(events)
+
+    restored_claim = restored_queue.get(queued.id)
+    assert restored_claim is not None
+    assert restored_claim.status == "running"
+    assert restored_claim.lease_owner == "worker-before-backup"
+    assert restored_claim.lease_expires_at == claimed.lease_expires_at
+
+    recovered = restored_queue.claim_next(
+        "worker-after-restore",
+        lease_seconds=30,
+        now=datetime(2026, 11, 28, 0, 0, 31, tzinfo=timezone.utc),
+    )
+    assert recovered is not None
+    assert recovered.id == queued.id
+    assert recovered.attempts == 2
+    assert recovered.lease_owner == "worker-after-restore"
+
+    with pytest.raises(LeaseOwnershipError):
+        restored_queue.complete(
+            queued.id,
+            "worker-before-backup",
+            {"status": "stale"},
+            now=datetime(2026, 11, 28, 0, 0, 32, tzinfo=timezone.utc),
+        )
+
+    wal_keeper.close()

@@ -39,7 +39,7 @@ def test_task_graph_builds_deterministic_parallel_layers():
         task(
             "tests",
             "test_engineer",
-            paths=("tests/test_development_contracts.py",),
+            paths=("tests/test_product_example.py",),
             dependencies=("architecture",),
         ),
         task(
@@ -84,14 +84,14 @@ def test_patch_must_match_exact_task_allowlist():
     implementer = task("impl", "implementer", paths=("src/ai_company/features/*.py",))
     validate_patch_manifest(implementer, (change("src/ai_company/features/adapter.py"),))
     with pytest.raises(DevelopmentContractError, match="outside the task allowlist"):
-        validate_patch_manifest(implementer, (change("src/ai_company/config.py"),))
+        validate_patch_manifest(implementer, (change("src/ai_company/other.py"),))
 
 
 def test_patch_manifest_rejects_case_colliding_paths():
-    implementer = task("impl", "implementer", paths=("src/*/*.py",))
+    implementer = task("impl", "implementer", paths=("src/ai_company/*/*.py",))
     changes = (
-        change("src/Features/Adapter.py"),
-        change("src/features/adapter.py"),
+        change("src/ai_company/Features/Adapter.py"),
+        change("src/ai_company/features/adapter.py"),
     )
     with pytest.raises(DevelopmentContractError, match="case-colliding"):
         validate_patch_manifest(implementer, changes)
@@ -272,12 +272,14 @@ def test_feature_write_scopes_remain_available_without_crossing_into_control_pla
     )
     assert implementer.permits_path("src/ai_company/features/exporter.py")
     assert implementer.permits_path("src/ai_company/features/csv/validator.py")
-    assert not implementer.permits_path("src/ai_company/llm/spend.py")
-    assert not implementer.permits_path("src/ai_company/development/contracts.py")
+    with pytest.raises(DevelopmentContractError, match="owner review"):
+        implementer.permits_path("src/ai_company/llm/spend.py")
+    with pytest.raises(DevelopmentContractError, match="owner review"):
+        implementer.permits_path("src/ai_company/development/contracts.py")
 
 
 def test_agent_managed_roles_cannot_modify_provider_or_development_security_tests():
-    test_engineer = task("test_engineer_task", "test_engineer", paths=("tests/**/*.py",))
+    test_engineer = task("test_engineer_task", "test_engineer", paths=("tests/unit/**/*.py",))
     protected = (
         "tests/test_development_contracts.py",
         "tests/test_development_factory.py",

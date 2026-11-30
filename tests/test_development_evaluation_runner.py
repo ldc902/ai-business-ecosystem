@@ -54,6 +54,11 @@ class FakeSpendGate:
         self.reservations = []
         self.settlements = []
         self.cancelled = []
+        self.dispatch_claims = []
+
+    def mark_dispatched(self, reservation):
+        self.dispatch_claims.append(reservation)
+        return True
 
     def reserve(self, provider, model, request, task_id, idempotency_key):
         reservation = SpendReservation(
@@ -67,7 +72,7 @@ class FakeSpendGate:
         self.reservations.append(reservation)
         return reservation
 
-    def settle(self, reservation, usage):
+    def settle(self, reservation, usage, *, provider_request_id=None):
         self.settlements.append((reservation, usage))
 
     def cancel_unsent(self, reservation, reason_code):
@@ -263,6 +268,7 @@ def test_guarded_execution_uses_shared_spend_and_exact_payload_gates():
     assert len(adapter.calls) == 1
     assert len(spend.reservations) == 1
     assert len(spend.settlements) == 1
+    assert spend.dispatch_claims == spend.reservations
     assert spend.cancelled == []
     assert sharing.authorizations == [
         ("openai", "test-model", spend.reservations[0].task_id, "evaluation")
@@ -391,6 +397,7 @@ def test_mixed_success_and_failure_count_both_calls_in_dispatch_rate_denominator
     assert len(adapter.calls) == 2
     assert len(spend.reservations) == 2
     assert len(spend.settlements) == 1
+    assert spend.dispatch_claims == spend.reservations
     assert spend.cancelled == []
 
 

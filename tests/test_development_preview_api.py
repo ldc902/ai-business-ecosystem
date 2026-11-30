@@ -35,7 +35,7 @@ def setup_owner(monkeypatch, tmp_path):
             demo_mode=True,
         ),
     )
-    return spend, sharing
+    return api.provider_spend_admin, sharing
 
 
 def headers():

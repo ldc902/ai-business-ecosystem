@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from ai_company.development.contracts import DevelopmentTask
+from ai_company.development.contracts import DevelopmentContractError, DevelopmentTask
 from ai_company.development.orchestrator import DevelopmentOrchestrator
 from ai_company.llm.contracts import GenerationRequest, GenerationResponse, ProviderError, TokenUsage
 from ai_company.llm.data_sharing import (
@@ -21,7 +21,12 @@ class FakeSpendGate:
         self.reservations = []
         self.settlements = []
         self.cancelled = []
+        self.dispatch_claims = []
         self.fail_settle = fail_settle
+
+    def mark_dispatched(self, reservation):
+        self.dispatch_claims.append(reservation)
+        return True
 
     def reserve(self, provider, model, request, task_id, idempotency_key):
         reservation = SpendReservation(
@@ -35,7 +40,7 @@ class FakeSpendGate:
         self.reservations.append((reservation, request))
         return reservation
 
-    def settle(self, reservation, usage):
+    def settle(self, reservation, usage, *, provider_request_id=None):
         if self.fail_settle:
             raise RuntimeError("private settlement state")
         self.settlements.append((reservation, usage))
@@ -50,7 +55,7 @@ class FakeDataSharingGate:
         self.deny = deny
         self.authorized = []
 
-    def authorize(self, provider, model, request, task_id):
+    def authorize(self, provider, model, request, task_id, *, role=None):
         if self.deny:
             raise DataShareNotAuthorized("No exact owner grant.")
         digest, byte_count = payload_fingerprint(

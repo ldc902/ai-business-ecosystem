@@ -5,7 +5,14 @@ from fastapi.testclient import TestClient
 from ai_company import api
 
 
-def _ready_live_settings():
+def _ready_live_settings(monkeypatch):
+    # Route-policy tests deliberately bypass the separate global live-mode startup gate;
+    # startup rejection is covered by tests/test_live_mode_startup.py.
+    monkeypatch.setattr(
+        api,
+        "validate_live_mode_readiness",
+        lambda _settings: {"mode": "test_route_policy", "ready": True},
+    )
     providers = {
         name: replace(
             provider,
@@ -28,6 +35,7 @@ def _ready_live_settings():
         },
         live_provider_billing_limits_confirmed=True,
         live_data_sharing_review_confirmed=True,
+        max_review_spend_micro_usd=1_000_000,
     )
 
 
@@ -366,7 +374,7 @@ def test_live_review_rejects_missing_public_attestation_and_provider_consent(mon
             called.append((args, kwargs))
             return {"ok": True}
 
-    live_settings = _ready_live_settings()
+    live_settings = _ready_live_settings(monkeypatch)
     monkeypatch.setattr(api, "settings", live_settings)
     monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
     monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
@@ -402,7 +410,7 @@ def test_live_review_blocks_detected_pii_even_with_public_attestation_and_consen
             called.append((args, kwargs))
             return {"ok": True}
 
-    live_settings = _ready_live_settings()
+    live_settings = _ready_live_settings(monkeypatch)
     monkeypatch.setattr(api, "settings", live_settings)
     monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
     monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
@@ -434,7 +442,7 @@ def test_live_review_passes_consent_and_classification_to_orchestrator(monkeypat
             calls.append({"args": args, "kwargs": kwargs})
             return {"task_id": "test-task", "ok": True}
 
-    live_settings = _ready_live_settings()
+    live_settings = _ready_live_settings(monkeypatch)
     monkeypatch.setattr(api, "settings", live_settings)
     monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
     monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))

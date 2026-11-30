@@ -72,8 +72,9 @@ def test_caption_file_has_valid_non_overlapping_timeline() -> None:
 def test_explicit_hook_options_are_preserved() -> None:
     brief = {**SAMPLE_BRIEF, "hook_options": ["Your everyday carry, simplified.", "Meet your new bottle."]}
     files = build_pack(brief)
-    assert "Your everyday carry, simplified." in files["hooks.md"]
-    assert "Meet your new bottle." in files["hooks.md"]
+    # Markdown punctuation is backslash-escaped to keep buyer copy literal and inert.
+    assert r"Your everyday carry, simplified\." in files["hooks.md"]
+    assert r"Meet your new bottle\." in files["hooks.md"]
 
 
 def test_caption_text_is_escaped_as_literal_not_srt_markup() -> None:
@@ -160,7 +161,10 @@ def test_rejects_rejected_asset_marked_commercially_approved() -> None:
 
 
 def test_csv_formula_like_values_are_neutralized() -> None:
-    brief = {**SAMPLE_BRIEF, "product_name": "=HYPERLINK(\"https://example.test\")"}
+    brief = {
+        **SAMPLE_BRIEF,
+        "hook_options": ["=HYPERLINK(\"https://example.test\")", "A safe alternative."],
+    }
     files = build_pack(brief)
     rows = list(csv.DictReader(files["storyboard.csv"].splitlines()))
     assert rows[0]["on_screen_text"].startswith("'=")
