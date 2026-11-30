@@ -15,7 +15,7 @@
 
 The directive is now preserved in GitHub. Repository-wide AI contributor instructions and a short continuation prompt are committed. The implementation target and a small-stage roadmap are committed. The current integration branch contains the governed provider/development foundation plus the persistent portfolio registry, owner-only portfolio routes, a demo-only preflight queue/worker, full source-SHA binding, local activation instructions, and a proposal/sandbox security design. A database-scoped OS process lock now guards both continuous and one-shot worker execution; its implementation and regression tests are committed, but the repository tests have not been run.
 
-This is not yet a live production ecosystem. The test suite has not been executed on the integrated head. This session could not obtain a working private-repository checkout for local test execution; all tests therefore remain unexecuted and the CI gate remains pending. Provider dispatch remains disabled for the product preflight path. Railway remains unprovisioned.
+This is not yet a live production ecosystem. The exact integration-branch archive was validated locally against GitHub blob hashes. Compilation and wheel building succeed; 1,409 of 1,410 collected tests pass when executed module-by-module. One PostgreSQL-driver test is blocked because psycopg is absent, Ruff is unavailable, and this environment uses pytest 9 despite the project's pytest<9 pin. The source/test fixes are saved in the Stage 46A patch, but have not yet been applied to the branch tree; the CI gate remains pending. Provider dispatch remains disabled for the product preflight path. Railway remains unprovisioned.
 
 ## Stage register
 
@@ -28,6 +28,7 @@ This is not yet a live production ecosystem. The test suite has not been execute
 | 4 | Local one-process/one-SQLite activation procedure | **Runbook recorded; software not started from this session** | [Stage 44](STAGE_44_LOCAL_DEMO_ACTIVATION_RUNBOOK_2026-11-30.md) |
 | 5 | Durable full proposal artifacts and OS-enforced isolated validator | **Design/acceptance criteria recorded; implementation pending** | [Stage 45](STAGE_45_PROPOSAL_ARTIFACT_AND_SANDBOX_DESIGN_2026-11-30.md) |
 | 6 | Integrated runtime, API/worker recovery tests, DB backup/restore and owner emergency pause verification | **In progress — database process lock added; runtime tests pending** | [Stage 46B](STAGE_46B_DATABASE_PROCESS_LOCK_2026-11-30.md) |
+| 6A | Exact-source compile, test and package validation | **Partial — 1,409/1,410 tests pass module-by-module; one test blocked by missing psycopg; Ruff and target CI matrix pending** | [Stage 46A report](STAGE_46A_LOCAL_VALIDATION_2026-11-30.md); [local fixes patch](STAGE_46A_LOCAL_FIXES.patch.gz) |
 | 7 | Provider federation/cross-agent collaboration evaluation using real connected adapters | **Pending** | Implementation target, Phase 2 |
 | 8 | Product-by-product release completion | **Pending** | Implementation target, Phase 4 |
 | 9 | First-week market/revenue experiment and owner-account payout reconciliation | **Offer research exists; sale and payout not verified** | [Revenue execution sequence](REVENUE_EXECUTION_SEQUENCE_2026-11-29.md) |
@@ -35,7 +36,7 @@ This is not yet a live production ecosystem. The test suite has not been execute
 
 ## Next actions — small, independent steps
 
-1. **Stage 46A — source correctness.** Obtain a checkout of the exact current integration HEAD (the owner can use the [private branch source archive](https://github.com/ldc902/ai-business-ecosystem/archive/refs/heads/feat/ecosystem-bootstrap-integration.zip) and attach it when an executable checkout is unavailable); run compileall, Ruff check/format, focused portfolio/runtime tests, the full suite, and package build. Fix only observed failures and record command exit codes.
+1. **Stage 46A — source correctness.** Exact-source compilation, package build and 1,409/1,410 module-level tests are recorded in the [validation report](STAGE_46A_LOCAL_VALIDATION_2026-11-30.md). Apply the [saved local fixes patch](STAGE_46A_LOCAL_FIXES.patch.gz) to this branch; then repeat Ruff and the Python 3.11/3.12 suite with all declared dependencies installed. One database-driver test still needs psycopg, Ruff is unavailable in the current environment, and the source patch is not yet applied to the branch.
 2. **Stage 46B — runtime lifecycle.** The database-scoped lock is implemented for `run_once()` and `run_forever()`; verify it with repository tests and validate API start/readiness/graceful stop/restart on Linux and Windows. See the [Stage 46B report](STAGE_46B_DATABASE_PROCESS_LOCK_2026-11-30.md).
 3. **Stage 46C — persistence recovery.** Add database backup/restore smoke tests, schema migration checks, queue lease recovery, and portfolio audit-chain consistency tests.
 4. **Stage 46D — operator controls.** Verify owner authentication, worker pause/resume, spend pause, publishing pause, and an auditable emergency-stop state.
