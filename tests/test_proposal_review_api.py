@@ -220,7 +220,10 @@ def make_source_checkout(tmp_path: Path) -> tuple[Path, str]:
     source_file.parent.mkdir(parents=True)
     source_file.write_text("EXISTING = True\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(checkout), "add", "src/app/existing.py"], check=True)
-    subprocess.run(["git", "-C", str(checkout), "commit", "-q", "-m", "source snapshot"], check=True)
+    subprocess.run(
+        ["git", "-C", str(checkout), "commit", "-q", "-m", "source snapshot"],
+        check=True,
+    )
     sha = subprocess.run(
         ["git", "-C", str(checkout), "rev-parse", "HEAD"],
         check=True,
