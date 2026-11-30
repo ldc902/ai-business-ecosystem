@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import json
 import re
 import shutil
@@ -403,9 +404,11 @@ def load_project(brief_path: Path, assets_root: Path) -> dict[str, Any]:
 
 def _run(command: list[str], timeout: int = 300) -> subprocess.CompletedProcess[str]:
     try:
+        child_env = os.environ.copy()
+        child_env.pop("SHORTFORM_DELIVERY_HMAC_KEY", None)
         return subprocess.run(
             command, check=True, capture_output=True, text=True,
-            timeout=timeout, stdin=subprocess.DEVNULL,
+            timeout=timeout, stdin=subprocess.DEVNULL, env=child_env,
         )
     except FileNotFoundError as exc:
         raise ClientEditError(f"Required media executable not found: {exc.filename}") from None
