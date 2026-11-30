@@ -34,6 +34,30 @@ KEY_ENV = "SHORTFORM_DELIVERY_HMAC_KEY"
 APPROVAL_SCHEMA = "shortform-final-delivery-approval/v1"
 MAX_JSON_BYTES = 1024 * 1024
 MAX_APPROVAL_EVIDENCE_BYTES = 8 * 1024 * 1024
+APPROVAL_PAYLOAD_KEYS = frozenset({
+    "schema",
+    "project_id",
+    "contract_reference",
+    "project_sha256",
+    "review_manifest_sha256",
+    "review_video_sha256",
+    "approval",
+})
+SIGNED_APPROVAL_KEYS = frozenset({
+    "owner_id",
+    "approval_timestamp",
+    "buyer_final_approval_reference",
+    "buyer_final_approval_evidence",
+    "owner_release_authorized",
+    "buyer_final_approval_confirmed",
+    "human_quality_review_passed",
+    "source_rights_review_complete",
+    "ffmpeg_codec_review_complete",
+    "h264_patent_review_complete",
+    "approved_platforms",
+    "legal_review_reference",
+    "approval_notes",
+})
 APPROVAL_INPUT_KEYS = frozenset({
     "owner_id",
     "approval_timestamp",
@@ -334,6 +358,75 @@ def create_delivery_approval(
     }
 
 
+def _validate_signed_payload(
+    payload: dict[str, Any],
+    project: dict[str, Any],
+) -> None:
+    if set(payload) != APPROVAL_PAYLOAD_KEYS:
+        raise DeliveryApprovalError("Signed approval payload contains missing or unsupported fields.")
+    for field in ("project_id", "contract_reference"):
+        _text(payload.get(field), field, 200)
+    for field in ("project_sha256", "review_manifest_sha256", "review_video_sha256"):
+        value = payload.get(field)
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+            raise DeliveryApprovalError(f"Signed approval {field} must be a SHA-256 digest.")
+    if payload.get("schema") != APPROVAL_SCHEMA:
+        raise DeliveryApprovalError("Delivery approval payload schema is invalid.")
+    if payload.get("project_id") != project["project_id"]:
+        raise DeliveryApprovalError("Signed approval project_id does not match.")
+    if payload.get("contract_reference") != project["contract_reference"]:
+        raise DeliveryApprovalError("Signed approval contract reference does not match.")
+
+    approval = payload.get("approval")
+    if not isinstance(approval, dict) or set(approval) != SIGNED_APPROVAL_KEYS:
+        raise DeliveryApprovalError("Signed approval data contains missing or unsupported fields.")
+    _text(approval.get("owner_id"), "owner_id", 120)
+    _text(approval.get("buyer_final_approval_reference"), "buyer_final_approval_reference", 200)
+    _text(approval.get("legal_review_reference"), "legal_review_reference", 500)
+    _text(approval.get("approval_notes"), "approval_notes", 1000)
+
+    timestamp = _text(approval.get("approval_timestamp"), "approval_timestamp", 50)
+    try:
+        parsed_time = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    except ValueError:
+        raise DeliveryApprovalError("Signed approval timestamp is invalid.") from None
+    if parsed_time.tzinfo is None or parsed_time.utcoffset() is None:
+        raise DeliveryApprovalError("Signed approval timestamp must include a timezone.")
+
+    for check in (
+        "owner_release_authorized",
+        "buyer_final_approval_confirmed",
+        "human_quality_review_passed",
+        "source_rights_review_complete",
+        "ffmpeg_codec_review_complete",
+        "h264_patent_review_complete",
+    ):
+        if approval.get(check) is not True:
+            raise DeliveryApprovalError(f"Signed approval is missing {check}.")
+
+    platforms = approval.get("approved_platforms")
+    if (
+        not isinstance(platforms, list)
+        or not platforms
+        or any(not isinstance(item, str) for item in platforms)
+        or len(platforms) != len(set(platforms))
+        or not set(platforms).issubset(set(project["platforms"]))
+    ):
+        raise DeliveryApprovalError("Signed approval platform scope is invalid.")
+
+    evidence = approval.get("buyer_final_approval_evidence")
+    if (
+        not isinstance(evidence, dict)
+        or set(evidence) != {"relative_path", "size_bytes", "sha256"}
+        or not isinstance(evidence.get("relative_path"), str)
+        or type(evidence.get("size_bytes")) is not int
+        or evidence.get("size_bytes", 0) <= 0
+        or not isinstance(evidence.get("sha256"), str)
+        or not re.fullmatch(r"[0-9a-f]{64}", evidence["sha256"])
+    ):
+        raise DeliveryApprovalError("Signed buyer final-approval evidence record is malformed.")
+
+
 def verify_delivery_approval(
     project: dict[str, Any],
     review_manifest_path: Path,
@@ -350,8 +443,9 @@ def verify_delivery_approval(
     if receipt.get("signature_algorithm") != "HMAC-SHA256" or receipt.get("key_env_var") != KEY_ENV:
         raise DeliveryApprovalError("Delivery approval signature metadata is unsupported.")
     payload = receipt.get("payload")
-    if not isinstance(payload, dict) or payload.get("schema") != APPROVAL_SCHEMA:
+    if not isinstance(payload, dict):
         raise DeliveryApprovalError("Delivery approval payload schema is invalid.")
+    _validate_signed_payload(payload, project)
     signature = receipt.get("signature")
     if not isinstance(signature, str) or not re.fullmatch(r"[0-9a-f]{64}", signature):
         raise DeliveryApprovalError("Delivery approval signature is malformed.")
@@ -359,10 +453,6 @@ def verify_delivery_approval(
     if not hmac.compare_digest(signature, expected):
         raise DeliveryApprovalError("Delivery approval signature verification failed.")
 
-    if payload.get("project_id") != project["project_id"]:
-        raise DeliveryApprovalError("Signed approval project_id does not match.")
-    if payload.get("contract_reference") != project["contract_reference"]:
-        raise DeliveryApprovalError("Signed approval contract reference does not match.")
     if payload.get("project_sha256") != project_fingerprint(project):
         raise DeliveryApprovalError("Current source files or approved project changed after authorization.")
 
@@ -372,39 +462,17 @@ def verify_delivery_approval(
     if payload.get("review_video_sha256") != video_hash:
         raise DeliveryApprovalError("Review video changed after approval was signed.")
 
-    approval = payload.get("approval")
-    if not isinstance(approval, dict):
-        raise DeliveryApprovalError("Signed approval data is missing.")
-    required_checks = (
-        "owner_release_authorized",
-        "buyer_final_approval_confirmed",
-        "human_quality_review_passed",
-        "source_rights_review_complete",
-        "ffmpeg_codec_review_complete",
-        "h264_patent_review_complete",
-    )
-    if any(approval.get(check) is not True for check in required_checks):
-        raise DeliveryApprovalError("Signed approval is missing a required release check.")
-    platforms = approval.get("approved_platforms")
-    if (
-        not isinstance(platforms, list)
-        or not platforms
-        or not set(platforms).issubset(set(project["platforms"]))
-    ):
-        raise DeliveryApprovalError("Signed approval platform scope is invalid.")
-
-    evidence = approval.get("buyer_final_approval_evidence")
-    if not isinstance(evidence, dict):
-        raise DeliveryApprovalError("Signed buyer approval evidence record is missing.")
+    approval = payload["approval"]
+    evidence = approval["buyer_final_approval_evidence"]
     _, current_evidence = _local_file(
         project["asset_root"],
         evidence.get("relative_path"),
         "buyer_final_approval_evidence",
         max_bytes=MAX_APPROVAL_EVIDENCE_BYTES,
     )
-    if (
-        current_evidence.get("sha256") != evidence.get("sha256")
-        or current_evidence.get("size_bytes") != evidence.get("size_bytes")
+    if any(
+        current_evidence.get(field) != evidence.get(field)
+        for field in ("relative_path", "sha256", "size_bytes")
     ):
         raise DeliveryApprovalError("Buyer final-approval evidence changed after signing.")
     return payload
