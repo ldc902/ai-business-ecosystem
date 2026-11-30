@@ -274,6 +274,17 @@ class ProposalValidationLedger:
             payload = {}
         if not isinstance(payload, dict):
             raise ProposalValidationLedgerError("Validation event payload must be an object.")
+        if event_type == "attempt_finished":
+            if set(payload) != {"status", "failure_code"}:
+                raise ProposalValidationLedgerError("Final validation event payload is invalid.")
+            if payload["status"] not in _RUN_STATUS:
+                raise ProposalValidationLedgerError("Final validation event status is invalid.")
+            failure_code = payload["failure_code"]
+            if failure_code is not None and (
+                not isinstance(failure_code, str)
+                or not re.fullmatch(r"[a-z0-9_:-]{1,96}", failure_code)
+            ):
+                raise ProposalValidationLedgerError("Final validation event failure code is invalid.")
         payload_json = _canonical_json(payload)
         if len(payload_json.encode("utf-8")) > _MAX_EVENT_BYTES:
             raise ProposalValidationLedgerError("Validation event payload exceeds its size limit.")

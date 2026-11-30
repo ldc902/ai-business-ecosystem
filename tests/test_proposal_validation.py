@@ -199,7 +199,10 @@ def test_validation_fails_closed_when_cleanup_fails(tmp_path, monkeypatch):
         lambda _snapshot: (_ for _ in ()).throw(OSError("synthetic cleanup failure")),
     )
 
-    with pytest.raises(ProposalValidationCleanupError, match="proposal_snapshot_cleanup_failed"):
+    with pytest.raises(
+        ProposalValidationCleanupError,
+        match="proposal_snapshot_cleanup_failed",
+    ):
         ProposalValidationService(materializer, runner, ledger).validate(
             "123e4567-e89b-42d3-a456-426614174000"
         )

@@ -1656,8 +1656,17 @@ async def list_owner_proposal_validation_runs(
         status = 404 if "not found" in str(exc).lower() else 422
         detail = "Proposal was not found." if status == 404 else "Proposal identifier is invalid."
         raise HTTPException(status_code=status, detail=detail) from None
-    except (ProposalValidationLedgerError, RuntimeError, OSError, sqlite3.Error, ValueError):
-        raise HTTPException(status_code=503, detail="Proposal validation journal is unavailable.") from None
+    except (
+        ProposalValidationLedgerError,
+        RuntimeError,
+        OSError,
+        sqlite3.Error,
+        ValueError,
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="Proposal validation journal is unavailable.",
+        ) from None
     return {"count": len(runs), "runs": runs}
 
 
@@ -1670,7 +1679,10 @@ async def get_owner_proposal_validation_run(run_id: str) -> dict[str, Any]:
     try:
         UUID(run_id)
     except (TypeError, ValueError):
-        raise HTTPException(status_code=422, detail="Validation run identifier is invalid.") from None
+        raise HTTPException(
+            status_code=422,
+            detail="Validation run identifier is invalid.",
+        ) from None
     try:
         result = proposal_validation_ledger.get_run(run_id)
     except ProposalValidationLedgerError:
