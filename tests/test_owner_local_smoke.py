@@ -4,6 +4,7 @@ import pytest
 
 from scripts.owner_local_smoke import (
     SmokeCheckError,
+    _is_graceful_exit,
     validate_local_settings,
     validate_runtime_status,
 )
@@ -97,3 +98,39 @@ def test_runtime_status_accepts_exactly_one_worker_and_no_external_capabilities(
 def test_runtime_status_rejects_incomplete_or_unsafe_state(override, message):
     with pytest.raises(SmokeCheckError, match=message):
         validate_runtime_status(runtime_status(**override))
+
+
+
+@pytest.mark.parametrize(
+    ("return_code", "windows", "log_text", "expected"),
+    [
+        (0, False, "", True),
+        (
+            3,
+            True,
+            "Application shutdown complete.\nFinished server process [1234]",
+            True,
+        ),
+        (3, True, "Finished server process [1234]", False),
+        (3, True, "Application shutdown complete.", False),
+        (
+            3,
+            False,
+            "Application shutdown complete.\nFinished server process [1234]",
+            False,
+        ),
+        (
+            1,
+            True,
+            "Application shutdown complete.\nFinished server process [1234]",
+            False,
+        ),
+    ],
+)
+def test_graceful_shutdown_exit_interpretation(
+    return_code, windows, log_text, expected
+):
+    assert (
+        _is_graceful_exit(return_code, windows=windows, log_text=log_text)
+        is expected
+    )

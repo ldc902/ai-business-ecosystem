@@ -4,7 +4,7 @@
 **Branch:** `feat/ecosystem-bootstrap-integration`  
 **Helper:** `scripts/owner_local_smoke.py`  
 **Focused tests:** `tests/test_owner_local_smoke.py`  
-**Status:** **Helper and tests committed; neither has been executed in this session. Owner-machine activation remains pending.**
+**Status:** **Owner-run Windows smoke attempt received. API, console, runtime and worker checks passed. Uvicorn completed the application shutdown sequence, but the original helper misclassified Windows exit code 3; a guarded correction is committed and the owner must rerun the updated helper to close MVP-01B.**
 
 ## Purpose
 
@@ -46,7 +46,7 @@ After following the environment preparation section of [Stage 44](STAGE_44_LOCAL
 python scripts/owner_local_smoke.py
 ```
 
-Expected passing evidence includes `"result": "passed"`, a ready worker count of 1, zero configured provider routes, disabled external/financial capabilities, and a graceful shutdown with exit code 0.
+Expected passing evidence includes `"result": "passed"`, a ready worker count of 1, zero configured provider routes, disabled external/financial capabilities, and `shutdown.graceful: true`. On Windows, `shutdown.exit_code` may be 3 with `shutdown.exit_code_interpretation: "uvicorn_sigbreak_reraised_after_clean_shutdown"`.
 
 Do not apply `scripts/seed_initial_portfolio.py --apply` during this smoke step.
 
@@ -54,9 +54,11 @@ Do not apply `scripts/seed_initial_portfolio.py --apply` during this smoke step.
 
 - The GitHub Actions allowance remains a cost gate; no workflow was triggered.
 - The current assistant execution environment has no mounted repository checkout at `/mnt/data/ai-business-ecosystem-work`, and this session cannot start a process on the owner's Windows computer.
-- The harness and its unit tests were committed and source-read-back only. **No Python execution, pytest result, local API startup, endpoint response, or worker heartbeat is claimed.**
+- The owner ran the original helper on Windows with Python 3.12 and supplied its JSON output. The API/worker runtime checks passed, both UI/documentation routes returned HTTP 200, and the log showed `Application shutdown complete.` followed by `Finished server process`. The original helper still marked the run failed because Windows reported exit code 3 after this clean Uvicorn shutdown sequence.
+- The helper now recognizes exit code 3 only on Windows and only when both clean-shutdown log markers exist. This correction and its regression tests are committed, but the updated helper has **not** been executed here or rerun by the owner. MVP-01B therefore remains pending until the corrected helper reports `"result": "passed"`.
+- The original harness and tests had only been source-read-back before the owner run. This report does not claim the new regression tests passed.
 - The next evidence must come from running the command on the owner machine and preserving the JSON output and any failure log. This proves only a local demo runtime, not live provider collaboration, autonomous product work, safe code execution, deployment, or revenue.
 
 ## Next
 
-Record the owner's local smoke result. Then continue with MVP-02: durable owner-goal task intake, planning, assignment, status, evidence, and review. Keep live provider calls and proposal execution disabled until their separate acceptance gates are satisfied.
+Have the owner rerun the corrected local smoke helper and record its passing JSON result. Then continue with MVP-02: durable owner-goal task intake, planning, assignment, status, evidence, and review. Keep live provider calls and proposal execution disabled until their separate acceptance gates are satisfied.

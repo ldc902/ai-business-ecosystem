@@ -49,7 +49,9 @@ Run the bounded smoke harness from the repository root:
 python scripts/owner_local_smoke.py
 ```
 
-The harness starts one Uvicorn process, waits for `/health` and `/ready`, authenticates to `/v1/runtime/status` with the configured `APP_API_KEY` only when present, verifies exactly one ready embedded worker and zero configured provider routes, checks `/console` and `/docs`, and then requests a graceful shutdown. It prints a JSON result and exits non-zero if any check or shutdown fails. It does not seed portfolio records or make provider calls.
+The harness starts one Uvicorn process, waits for `/health` and `/ready`, authenticates to `/v1/runtime/status` with the configured `APP_API_KEY` only when present, verifies exactly one ready embedded worker and zero configured provider routes, checks `/console` and `/docs`, and then requests a graceful shutdown. On Windows, Uvicorn may re-raise the captured `SIGBREAK` after its application shutdown has completed; in that case the process can report exit code `3`. The helper accepts that Windows status only when the server log contains both `Application shutdown complete.` and `Finished server process`, and it preserves the actual exit code in its JSON report. It still exits non-zero if any check fails or a clean shutdown cannot be verified. It does not seed portfolio records or make provider calls.
+
+This behavior follows Uvicorn's Windows `SIGBREAK` handling and signal-capture implementation: [Uvicorn release notes](https://uvicorn.dev/release-notes/#0220-april-28-2023) and [Uvicorn server signal handling](https://github.com/Kludex/uvicorn/blob/main/uvicorn/server.py). Python documents delivery of `CTRL_BREAK_EVENT` to a subprocess started with `CREATE_NEW_PROCESS_GROUP` [here](https://docs.python.org/3/library/subprocess.html#subprocess.Popen.send_signal).
 
 The equivalent manual checks are:
 

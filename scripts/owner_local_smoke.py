@@ -131,7 +131,33 @@ def _wait_for_ready(base_url: str, process: subprocess.Popen[bytes], settings: A
     )
 
 
-def _stop_process(process: subprocess.Popen[bytes]) -> tuple[bool, int | None]:
+def _is_graceful_exit(
+    return_code: int | None,
+    *,
+    windows: bool,
+    log_text: str = "",
+) -> bool:
+    """Recognize normal exit, or Uvicorn's clean Windows SIGBREAK exit.
+
+    Uvicorn restores and re-raises captured signals after completing its ASGI
+    lifespan shutdown. On Windows this may produce exit code 3 for CTRL_BREAK.
+    Accept that status only when both final shutdown log markers are present.
+    """
+    if return_code == 0:
+        return True
+    return (
+        windows
+        and return_code == 3
+        and "Application shutdown complete." in log_text
+        and "Finished server process" in log_text
+    )
+
+
+def _stop_process(
+    process: subprocess.Popen[bytes],
+    *,
+    log_path: Path,
+) -> tuple[bool, int | None]:
     if process.poll() is not None:
         return False, process.returncode
     try:
@@ -140,7 +166,13 @@ def _stop_process(process: subprocess.Popen[bytes]) -> tuple[bool, int | None]:
         else:
             os.killpg(process.pid, signal.SIGINT)
         return_code = process.wait(timeout=15)
-        return return_code == 0, return_code
+        log_text = ""
+        if os.name == "nt" and return_code == 3:
+            try:
+                log_text = log_path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
+        return _is_graceful_exit(return_code, windows=os.name == "nt", log_text=log_text), return_code
     except (OSError, subprocess.TimeoutExpired, AttributeError):
         try:
             process.terminate()
@@ -223,11 +255,11 @@ def run_smoke(startup_timeout: float = 45.0) -> dict[str, Any]:
         failure = str(exc)
     finally:
         if process is not None:
-            shutdown_graceful, shutdown_exit_code = _stop_process(process)
+            shutdown_graceful, shutdown_exit_code = _stop_process(process, log_path=log_path)
         log_stream.close()
 
     log_tail = _tail(log_path)
-    shutdown_ok = process is not None and shutdown_graceful and shutdown_exit_code == 0
+    shutdown_ok = process is not None and shutdown_graceful
     succeeded = failure is None and shutdown_ok
     report = {
         "result": "passed" if succeeded else "failed",
@@ -235,6 +267,11 @@ def run_smoke(startup_timeout: float = 45.0) -> dict[str, Any]:
         "shutdown": {
             "graceful": shutdown_graceful,
             "exit_code": shutdown_exit_code,
+            "exit_code_interpretation": (
+                "uvicorn_sigbreak_reraised_after_clean_shutdown"
+                if os.name == "nt" and shutdown_graceful and shutdown_exit_code == 3
+                else "normal_exit" if shutdown_graceful else "not_gracefully_verified"
+            ),
         },
         "failure": failure,
         "server_log_tail": [] if succeeded else log_tail,
