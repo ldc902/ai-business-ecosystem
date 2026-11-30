@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -54,6 +56,41 @@ class Settings:
     provider_spend_project_id: str = "ai-business-ecosystem"
     openai_aggregate_reads_enabled: bool = False
     openai_admin_api_key: str = field(default="", repr=False)
+    proposal_repository_checkouts: dict[str, str] = field(default_factory=dict)
+
+
+def _proposal_repository_checkouts_env() -> dict[str, str]:
+    """Load trusted repository URL -> absolute local checkout paths from process config."""
+    raw = os.getenv("PROPOSAL_REPOSITORY_CHECKOUTS_JSON", "").strip()
+    if not raw:
+        return {}
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("PROPOSAL_REPOSITORY_CHECKOUTS_JSON must be valid JSON.") from exc
+    if not isinstance(value, dict) or len(value) > 25:
+        raise ValueError("PROPOSAL_REPOSITORY_CHECKOUTS_JSON must be an object with at most 25 entries.")
+    result: dict[str, str] = {}
+    for repository_url, configured_path in value.items():
+        if not isinstance(repository_url, str) or len(repository_url) > 500:
+            raise ValueError("Proposal checkout map contains an invalid repository URL.")
+        parsed = urlsplit(repository_url)
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("Proposal checkout keys must be public HTTPS repository URLs.")
+        if not isinstance(configured_path, str) or not configured_path.strip():
+            raise ValueError("Proposal checkout paths must be non-empty absolute directory paths.")
+        checkout = Path(configured_path).expanduser()
+        if not checkout.is_absolute() or not checkout.is_dir():
+            raise ValueError("Proposal checkout paths must point to existing absolute directories.")
+        result[repository_url] = str(checkout.resolve())
+    return result
 
 
 def _int_env(name: str, default: int) -> int:
@@ -228,6 +265,7 @@ def get_settings() -> Settings:
         provider_spend_project_id=provider_spend_project_id,
         openai_aggregate_reads_enabled=openai_aggregate_reads_enabled,
         openai_admin_api_key=openai_admin_api_key,
+        proposal_repository_checkouts=_proposal_repository_checkouts_env(),
     )
 
 
