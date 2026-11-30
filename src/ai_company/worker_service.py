@@ -19,7 +19,7 @@ from .config import get_settings, validate_live_mode_readiness
 from .development.contracts import DevelopmentContractError, DevelopmentTask
 from .development.factory import build_development_orchestrator
 from .llm.data_sharing import ProviderDataSharingLedger
-from .portfolio_registry import PortfolioError, PortfolioRegistry
+from .portfolio_registry import PortfolioError, PortfolioRegistry, is_full_git_sha
 from .council_queue import CouncilReviewTaskHandler, enqueue_council_review
 from .providers import LLMGateway
 from .llm.review_sharing import (
@@ -350,12 +350,12 @@ class WorkerService:
                 "error_code": "linked_product_not_found",
                 "provider_call_made": False,
             }
-        if not product.get("head_sha"):
+        if not is_full_git_sha(product.get("head_sha")):
             self.portfolio_registry.transition_work_item(
                 work_item_id,
                 new_status="blocked",
                 actor="worker_service",
-                reason="The linked product has no pinned source commit SHA.",
+                reason="The linked product does not have a full lowercase Git commit SHA.",
             )
             return {
                 "work_item_id": work_item_id,
