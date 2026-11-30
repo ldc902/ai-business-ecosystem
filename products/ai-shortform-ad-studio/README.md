@@ -190,7 +190,7 @@ The editor:
 - Requires a buyer-approved brief evidence file, plus per-asset rights-holder, license description, permission evidence, explicit commercial-use confirmation, and coverage for all selected platforms.
 - Rejects unsupported schema fields, duplicate IDs/JSON keys, unapproved overlay copy, timeline gaps/overlaps, source out-points beyond the probed source duration, oversized files and unsupported media types.
 - Reframes each scene to 9:16 without stretching, overlays only approved copy, and strips all audio.
-- Produces client_review.mp4, cover.jpg and render_manifest.json.
+- Produces client_review.mp4, cover.jpg, captions.srt, an unchecked quality_gate.md and render_manifest.json.
 - Verifies H.264, yuv420p, dimensions, frame rate, expected duration and absence of audio.
 
 **The export is always watermarked:** CLIENT REVIEW - NOT APPROVED FOR PUBLICATION. The manifest hard-codes production_authorized=false and commercial_delivery_allowed=false. There is no clean/final export option in this version. Human review and explicit buyer acceptance are still required, and the tool cannot assess whether permission documents are legally adequate.
