@@ -194,7 +194,7 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
             "Verify the exact main-branch package version, artifact digest, clean installation instructions and local dependencies.",
             "Verify the included unchanged sample returns exit code 0, known-drift sample returns 1, and invalid configuration/input returns 2.",
             "State the one-export, one-baseline, one-machine, one-scheduled-check scope and all exclusions accurately.",
-            "Create the private report directory and configure one daily or weekly scheduled check using the buyer's approved OS and path.",
+            "Supply the buyer-run PowerShell/cron command with the explicit virtual-environment executable path; the buyer creates the approved baseline and runs the schedule locally under their own account.",
             "Keep buyer CSV files local; do not upload customer data to GitHub, third-party services or a model provider.",
             "Prepare a truthful listing, acceptance checklist and buyer-response draft without publishing or contacting anyone.",
             "Measure actual setup/support time and actual platform/payment fees against the USD 39 price hypothesis before accepting additional work.",
