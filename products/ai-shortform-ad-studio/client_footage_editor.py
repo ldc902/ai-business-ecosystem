@@ -473,7 +473,13 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_width: int) -> list[st
 
 
 def _overlay_image(
-    output: Path, copy: str, width: int, height: int, font_path: Path | None
+    output: Path,
+    copy: str,
+    width: int,
+    height: int,
+    font_path: Path | None,
+    *,
+    include_watermark: bool = True,
 ) -> None:
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
@@ -495,18 +501,19 @@ def _overlay_image(
             ((width - line_width) / 2, box_top + int(height * 0.018) + idx * line_height),
             line, font=font, fill=(255, 250, 235, 255),
         )
-    footer_top = int(height * 0.925)
-    draw.rectangle((0, footer_top, width, height), fill=(28, 45, 38, 235))
-    watermark_width = draw.textbbox((0, 0), WATERMARK, font=small_font)[2]
-    while watermark_width > width - 24 and small_font.size > 8:
-        small_font = _font_for(font_path, small_font.size - 1)
+    if include_watermark:
+        footer_top = int(height * 0.925)
+        draw.rectangle((0, footer_top, width, height), fill=(28, 45, 38, 235))
         watermark_width = draw.textbbox((0, 0), WATERMARK, font=small_font)[2]
-    if watermark_width > width - 24:
-        raise ClientEditError("Output width is too small for the review watermark.")
-    draw.text(
-        ((width - watermark_width) / 2, footer_top + int(height * 0.020)),
-        WATERMARK, font=small_font, fill=(255, 246, 225, 255),
-    )
+        while watermark_width > width - 24 and small_font.size > 8:
+            small_font = _font_for(font_path, small_font.size - 1)
+            watermark_width = draw.textbbox((0, 0), WATERMARK, font=small_font)[2]
+        if watermark_width > width - 24:
+            raise ClientEditError("Output width is too small for the review watermark.")
+        draw.text(
+            ((width - watermark_width) / 2, footer_top + int(height * 0.020)),
+            WATERMARK, font=small_font, fill=(255, 246, 225, 255),
+        )
     image.save(output, format="PNG", optimize=True)
 
 
