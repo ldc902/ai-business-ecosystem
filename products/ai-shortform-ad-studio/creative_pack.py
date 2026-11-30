@@ -192,7 +192,7 @@ def _validate_tool(raw: Any) -> dict[str, Any]:
             "A commercially approved generation tool requires terms_url and verified_on."
         )
     if confirmed:
-        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", tool["verified_on"]):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", tool["verified_on"]):
             raise CreativePackError(
                 "generation_tool.verified_on must use the exact ISO YYYY-MM-DD format."
             )
