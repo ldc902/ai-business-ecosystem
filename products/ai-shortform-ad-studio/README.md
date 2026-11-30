@@ -33,7 +33,15 @@ Python 3.11 or later. No third-party package installation is required.
 
 ## Run the fictional sample
 
-From the repository root:
+From the repository root, validate the sample without writing files:
+
+**Windows PowerShell**
+
+```powershell
+python .\products\ai-shortform-ad-studio\creative_pack.py --brief .\products\ai-shortform-ad-studio\examples\sunbeam_cold_brew.json --validate-only
+```
+
+**macOS / Linux**
 
 ```bash
 python products/ai-shortform-ad-studio/creative_pack.py \
@@ -43,10 +51,20 @@ python products/ai-shortform-ad-studio/creative_pack.py \
 
 Create the local production pack:
 
+**Windows PowerShell**
+
+```powershell
+New-Item -ItemType Directory -Force -Path .\build | Out-Null
+python .\products\ai-shortform-ad-studio\creative_pack.py --brief .\products\ai-shortform-ad-studio\examples\sunbeam_cold_brew.json --output .\build\sunbeam-cold-brew-pack
+```
+
+**macOS / Linux**
+
 ```bash
+mkdir -p build
 python products/ai-shortform-ad-studio/creative_pack.py \
   --brief products/ai-shortform-ad-studio/examples/sunbeam_cold_brew.json \
-  --output ./build/sunbeam-cold-brew-pack
+  --output build/sunbeam-cold-brew-pack
 ```
 
 The parent directory `./build` must exist. The destination directory must not already exist. The script prints a JSON summary and returns exit code 2 for an invalid brief or file operation error.
