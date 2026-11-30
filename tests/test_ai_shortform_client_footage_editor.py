@@ -271,3 +271,28 @@ def test_text_wrapper_rejects_a_single_unbreakable_word_that_exceeds_safe_area()
     font = ImageFont.load_default(size=20)
     with pytest.raises(editor.ClientEditError, match="single word"):
         editor._wrap(drawing, "W" * 200, font, 80)
+
+
+def test_ffmpeg_build_review_detects_gpl_and_nonfree_flags(monkeypatch):
+    def fake_run(command, timeout=300):
+        if command[-1] == "-buildconf":
+            return subprocess.CompletedProcess(
+                command, 0,
+                stdout="configuration: --enable-gpl --enable-libx264 --enable-nonfree",
+                stderr="",
+            )
+        return subprocess.CompletedProcess(
+            command, 0, stdout="ffmpeg version test-build", stderr=""
+        )
+
+    monkeypatch.setattr(editor, "_run", fake_run)
+    result = editor._inspect_ffmpeg_build("ffmpeg")
+
+    assert result["build_flags"]["enable_gpl"] is True
+    assert result["build_flags"]["enable_libx264"] is True
+    assert result["build_flags"]["enable_nonfree"] is True
+    assert result["gpl_component_indicated"] is True
+    assert result["nonfree_component_indicated"] is True
+    assert result["commercial_license_review"] == "required_before_paid_delivery"
+    assert result["h264_patent_review"] == "required_for_target_jurisdictions"
+    assert len(result["configuration_sha256"]) == 64
