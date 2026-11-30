@@ -175,7 +175,7 @@ def validate_project(raw: Any, assets_root: Path) -> dict[str, Any]:
         raise ClientEditError("approved_copy cannot contain duplicates.")
     normalized["approved_copy"] = copy_values
 
-    approval_path, approval_record = _local_file(
+    _, approval_record = _local_file(
         root, raw.get("buyer_brief_approval_evidence"),
         "buyer_brief_approval_evidence", max_bytes=MAX_EVIDENCE_BYTES,
     )
@@ -505,6 +505,8 @@ def render_review(
     parent = destination.parent.resolve()
     if not parent.is_dir():
         raise ClientEditError("Output parent directory must already exist.")
+    if parent == root or parent.is_relative_to(root):
+        raise ClientEditError("Output directory must be outside the customer asset root.")
     destination = parent / destination.name
     if destination.name in {"", ".", ".."}:
         raise ClientEditError("Output directory name is invalid.")
