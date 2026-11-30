@@ -284,7 +284,9 @@ class ProposalValidationLedger:
                 not isinstance(failure_code, str)
                 or not re.fullmatch(r"[a-z0-9_:-]{1,96}", failure_code)
             ):
-                raise ProposalValidationLedgerError("Final validation event failure code is invalid.")
+                raise ProposalValidationLedgerError(
+                    "Final validation event failure code is invalid."
+                )
         payload_json = _canonical_json(payload)
         if len(payload_json.encode("utf-8")) > _MAX_EVENT_BYTES:
             raise ProposalValidationLedgerError("Validation event payload exceeds its size limit.")
