@@ -69,7 +69,9 @@ def _proposal_repository_checkouts_env() -> dict[str, str]:
     except json.JSONDecodeError as exc:
         raise ValueError("PROPOSAL_REPOSITORY_CHECKOUTS_JSON must be valid JSON.") from exc
     if not isinstance(value, dict) or len(value) > 25:
-        raise ValueError("PROPOSAL_REPOSITORY_CHECKOUTS_JSON must be an object with at most 25 entries.")
+        raise ValueError(
+            "PROPOSAL_REPOSITORY_CHECKOUTS_JSON must be an object with at most 25 entries."
+        )
     result: dict[str, str] = {}
     for repository_url, configured_path in value.items():
         if not isinstance(repository_url, str) or len(repository_url) > 500:
