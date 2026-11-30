@@ -2,6 +2,8 @@
 
 **Last maintained:** 30 November 2026  
 **Canonical directive:** [Owner-supplied founding directive (verbatim)](FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md)  
+**Repository AI instructions:** [\`AGENTS.md\`](../AGENTS.md)  
+**Short continuation prompt:** [\`docs/ECOSYSTEM_CONTINUATION_PROMPT.md\`](ECOSYSTEM_CONTINUATION_PROMPT.md)  
 **Implementation target:** [Phased target and acceptance roadmap](FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md)  
 **Integration branch:** `feat/ecosystem-bootstrap-integration`  
 **Starting point:** PR #101 head `89fdd64bfb75544240db96cae7c5f002a29cf476`  
@@ -11,9 +13,9 @@
 
 <badge>Integration candidate — not yet validated or deployed</badge>
 
-The directive is now preserved in GitHub. The implementation target and a small-stage roadmap are committed. The current integration branch contains the governed provider/development foundation plus the persistent portfolio registry, owner-only portfolio routes, a demo-only preflight queue/worker, full source-SHA binding, local activation instructions, and a proposal/sandbox security design.
+The directive is now preserved in GitHub. Repository-wide AI contributor instructions and a short continuation prompt are committed. The implementation target and a small-stage roadmap are committed. The current integration branch contains the governed provider/development foundation plus the persistent portfolio registry, owner-only portfolio routes, a demo-only preflight queue/worker, full source-SHA binding, local activation instructions, and a proposal/sandbox security design.
 
-This is not yet a live production ecosystem. The test suite has not been executed on the integrated head. Provider dispatch remains disabled for the product preflight path. Railway remains unprovisioned.
+This is not yet a live production ecosystem. The test suite has not been executed on the integrated head. This session could not obtain a working private-repository checkout for local test execution; all tests therefore remain unexecuted and the CI gate remains pending. Provider dispatch remains disabled for the product preflight path. Railway remains unprovisioned.
 
 ## Stage register
 
