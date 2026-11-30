@@ -19,7 +19,7 @@ A `ProposedFileChange` manifest containing only path/hash/size is not enough to 
 Implement an append-only proposal artifact store in the same SQLite database used by the portfolio registry and work queue. Each artifact must bind to:
 
 - canonical proposal ID and portfolio work-item ID;
-- product ID, repository URL, branch and exact 40-character source commit SHA;
+- product ID, repository URL, branch and exact 40-character source commit SHA, equal to the branch/SHA snapshot captured by the queue job; reject the run if the product record changes after enqueue;
 - exact plan/task ID, role, provider/model identity and adapter version;
 - objective/acceptance-criteria fingerprint and exact prompt SHA-256/byte count;
 - immutable per-file manifest (path, create/modify, content SHA-256, UTF-8 byte count);
