@@ -191,6 +191,8 @@ def test_validate_only_cli_writes_no_files(capsys):
     assert result == 0
     assert status["valid"] is True
     assert status["project_id"] == "sunbeam-cold-brew-demo"
+    assert status["rights_status"] == "blocked_pending_rights_review"
+    assert status["production_authorized"] is False
     assert "No generation" in status["note"]
 
 
