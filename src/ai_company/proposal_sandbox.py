@@ -482,4 +482,38 @@ class ProposalSandboxRunner:
                 cleanup_verified = self._cleanup(container_name, container_id)
 
             finished = self._now()
-            if not clean
+            if not cleanup_verified:
+                failure_code = "sandbox_cleanup_unverified"
+            step_results.append(
+                ValidatorStepResult(
+                    command_id=command.command_id,
+                    started_at=started,
+                    finished_at=finished,
+                    exit_code=exit_code,
+                    timed_out=timed_out,
+                    output=output.decode("utf-8", errors="replace"),
+                    output_truncated=output_truncated,
+                    cleanup_verified=cleanup_verified,
+                    failure_code=failure_code,
+                )
+            )
+            if failure_code is not None:
+                return ValidatorRunResult(
+                    success=False,
+                    failure_code=failure_code,
+                    image_ref=self.config.image_ref,
+                    validator_version=self.config.validator_version,
+                    source_sha=source_sha,
+                    manifest_sha256=manifest_sha256,
+                    steps=tuple(step_results),
+                )
+
+        return ValidatorRunResult(
+            success=True,
+            failure_code=None,
+            image_ref=self.config.image_ref,
+            validator_version=self.config.validator_version,
+            source_sha=source_sha,
+            manifest_sha256=manifest_sha256,
+            steps=tuple(step_results),
+        )
