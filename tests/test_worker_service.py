@@ -716,7 +716,7 @@ def test_portfolio_preflight_worker_is_demo_only_and_restart_idempotent(tmp_path
         assert result["payload_sha256"] == "a" * 64
         assert "user_prompt" not in result
         assert service.portfolio_registry.get_work_item(work["work_item_id"])["status"] == "planning"
-        assert service.provider_spend_ledger.usage_summary()["unresolved_count"] == 0
+        assert service.provider_spend_admin.usage_summary()["unresolved_count"] == 0
         assert len(preview_calls) == 1
         assert len(close_calls) == 1
     finally:
