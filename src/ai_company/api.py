@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import logging
+import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from hmac import compare_digest
@@ -26,6 +27,7 @@ from pydantic import (
 
 from .agents import BusinessOrchestrator
 from .autonomy import AutonomyController, AutonomyError
+from .operational_controls import OperationalControlError, OperationalControlLedger
 from .council_queue import enqueue_council_review
 from .claim_ledger import ClaimLedger
 from .claim_review import ClaimReviewError, ClaimReviewLedger
@@ -133,6 +135,7 @@ provider_data_sharing_ledger = ProviderDataSharingLedger(settings.database_path)
 provider_data_sharing_admin = ProviderDataSharingAdmin(provider_data_sharing_ledger)
 provider_data_sharing_executor = ProviderDataSharingExecutor(provider_data_sharing_ledger)
 autonomy_controller = AutonomyController(settings.database_path)
+operational_control_ledger = OperationalControlLedger(settings.database_path)
 portfolio_registry = PortfolioRegistry(settings.database_path)
 
 
@@ -745,6 +748,20 @@ class OwnerDevelopmentTaskPreviewRequest(BaseModel):
     allowed_paths: list[str] = Field(default_factory=list, max_length=100)
 
 
+class OwnerOperationalControlRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    reason_code: Literal[
+        "owner_requested",
+        "safety_review",
+        "maintenance",
+        "security_incident",
+        "budget_limit",
+        "provider_incident",
+        "operational_recovery",
+    ] = "owner_requested"
+
+
 class OwnerProviderDataShareGrantRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1179,6 +1196,132 @@ async def get_task(task_id: str) -> dict[str, Any]:
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
+
+
+def _owner_operational_actor() -> str:
+    """Use only the server-configured owner identity for durable control audit."""
+    actor = settings.owner_approver_id
+    if not actor:
+        raise HTTPException(
+            status_code=503,
+            detail="Owner operational-control identity is not configured.",
+        )
+    return actor
+
+
+def _apply_owner_operational_control(method_name: str, request: OwnerOperationalControlRequest) -> dict[str, Any]:
+    """Apply a validated owner transition without accepting client-supplied authority."""
+    actor = _owner_operational_actor()
+    method = getattr(operational_control_ledger, method_name, None)
+    if not callable(method):
+        raise HTTPException(status_code=503, detail="Operational control is unavailable.")
+    try:
+        return method(actor=actor, reason_code=request.reason_code)
+    except OperationalControlError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except (RuntimeError, OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Operational control state is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/operational-controls/status",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def owner_operational_control_status() -> dict[str, Any]:
+    """Return durable execution-control flags; no secrets or job payloads are exposed."""
+    try:
+        return operational_control_ledger.get_state()
+    except (RuntimeError, OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Operational control state is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/operational-controls/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_operational_control_events(
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    """Return append-only control transitions with before/after state snapshots."""
+    try:
+        events = operational_control_ledger.list_events(limit=limit)
+    except OperationalControlError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except (RuntimeError, OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Operational control audit is unavailable.") from None
+    return {"count": len(events), "events": events}
+
+
+@app.post(
+    "/v1/owner/operational-controls/worker/pause",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def pause_owner_worker_control(request: OwnerOperationalControlRequest) -> dict[str, Any]:
+    return _apply_owner_operational_control("pause_worker", request)
+
+
+@app.post(
+    "/v1/owner/operational-controls/worker/resume",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def resume_owner_worker_control(request: OwnerOperationalControlRequest) -> dict[str, Any]:
+    return _apply_owner_operational_control("resume_worker", request)
+
+
+@app.post(
+    "/v1/owner/operational-controls/spend/pause",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def pause_owner_spend_control(request: OwnerOperationalControlRequest) -> dict[str, Any]:
+    return _apply_owner_operational_control("pause_spend", request)
+
+
+@app.post(
+    "/v1/owner/operational-controls/spend/resume",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def resume_owner_spend_control(request: OwnerOperationalControlRequest) -> dict[str, Any]:
+    return _apply_owner_operational_control("resume_spend", request)
+
+
+@app.post(
+    "/v1/owner/operational-controls/autonomy/pause",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def pause_owner_autonomy_control(request: OwnerOperationalControlRequest) -> dict[str, Any]:
+    return _apply_owner_operational_control("pause_autonomy", request)
+
+
+@app.post(
+    "/v1/owner/operational-controls/autonomy/resume",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def resume_owner_autonomy_control(request: OwnerOperationalControlRequest) -> dict[str, Any]:
+    return _apply_owner_operational_control("resume_autonomy", request)
+
+
+@app.post(
+    "/v1/owner/operational-controls/publishing/pause",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def pause_owner_publishing_control(request: OwnerOperationalControlRequest) -> dict[str, Any]:
+    return _apply_owner_operational_control("pause_publishing", request)
+
+
+@app.post(
+    "/v1/owner/operational-controls/emergency-stop",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def activate_owner_emergency_stop(request: OwnerOperationalControlRequest) -> dict[str, Any]:
+    return _apply_owner_operational_control("emergency_stop", request)
+
+
+@app.post(
+    "/v1/owner/operational-controls/emergency-stop/clear",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def clear_owner_emergency_stop(request: OwnerOperationalControlRequest) -> dict[str, Any]:
+    return _apply_owner_operational_control("clear_emergency_stop", request)
 
 
 @app.get(
