@@ -86,3 +86,33 @@ def test_console_does_not_bypass_production_api_authentication(monkeypatch):
 
     assert page.status_code == 200
     assert status.status_code == 401
+
+
+
+def test_console_owner_commands_use_a_separate_in_memory_credential():
+    from pathlib import Path
+
+    static_dir = Path(api.__file__).resolve().parent / "static"
+    page = (static_dir / "console.html").read_text(encoding="utf-8")
+    script = (static_dir / "console.js").read_text(encoding="utf-8")
+
+    assert 'id="owner-admin-key" type="password" autocomplete="off"' in page
+    assert 'id="owner-connect-form"' in page
+    assert 'id="owner-lock-button"' in page
+    assert 'id="owner-goal-list"' in page
+    assert 'const state = { apiKey: "", ownerAdminKey: "", runtime: null, connected: false };' in script
+    owner_request = script.split("async function ownerApiRequest", 1)[1].split("function addMessage", 1)[0]
+    assert 'Authorization: "Bearer " + key' in owner_request
+    normal_auth = script.split("function authHeaders", 1)[1].split("async function apiRequest", 1)[0]
+    assert "state.apiKey" in normal_auth
+    assert "state.ownerAdminKey" not in normal_auth
+    assert '"/v1/owner/goals"' in script
+    assert '"/v1/owner/goals?limit=50"' in script
+    assert '"/goal-status "' in script
+    assert '"/goal-events "' in script
+    assert "function lockOwnerAccess()" in script
+    assert "state.ownerAdminKey = \"\";" in script
+    assert "elements.ownerAdminKey.value = \"\";" in script
+    assert "localStorage" not in script
+    assert "sessionStorage" not in script
+    assert "innerHTML" not in script
