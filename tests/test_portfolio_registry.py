@@ -257,3 +257,13 @@ def test_invalid_product_transition_is_rejected_without_mutation(tmp_path):
 
     assert registry.get_product("csv_schema_guard")["lifecycle_status"] == "pilot_ready"
     assert registry.list_events(entity_type="product", entity_id="csv_schema_guard") == before
+
+
+def test_full_git_sha_validator_requires_exact_lowercase_40_character_hash():
+    from ai_company.portfolio_registry import is_full_git_sha
+
+    assert is_full_git_sha("b89d7702d79a8d066581e72b67483c7e21ea3fb1")
+    assert not is_full_git_sha("b89d770")
+    assert not is_full_git_sha("B89D7702D79A8D066581E72B67483C7E21EA3FB1")
+    assert not is_full_git_sha("g89d7702d79a8d066581e72b67483c7e21ea3fb1")
+    assert not is_full_git_sha(None)
