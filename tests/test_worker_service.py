@@ -794,5 +794,50 @@ def test_portfolio_preflight_worker_is_demo_only_and_restart_idempotent(tmp_path
         assert resumed.result["provider_call_made"] is False
         assert restarted.portfolio_registry.get_work_item(recovery_work["work_item_id"])["status"] == "planning"
         assert len(preview_calls) == 2
+
+        stale_work = restarted.portfolio_registry.create_work_item(
+            product_id="csv_schema_guard",
+            objective="Reject a queued task whose source revision became stale.",
+            acceptance_criteria=[
+                "The queue snapshot must match the current product source revision.",
+            ],
+            path_allowlist=["docs/STAGE_43.md", "products/csv-schema-guard/**"],
+            idempotency_key="portfolio-worker-stale-source-work",
+        )
+        restarted.portfolio_registry.transition_work_item(
+            stale_work["work_item_id"],
+            new_status="queued",
+            actor="test_owner",
+            reason="Test owner authorized the stale-source regression case.",
+        )
+        stale_job = restarted.queue.enqueue(
+            "portfolio_work_item_preflight",
+            {
+                "work_item_id": stale_work["work_item_id"],
+                "plan_id": "worker-preflight-stale-source",
+                "role": "implementer",
+                "source_branch": "main",
+                "source_head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            },
+            idempotency_key="portfolio-worker-stale-source-job",
+            max_attempts=3,
+            max_outstanding=1,
+        )
+
+        async def finish_stale_case():
+            for _ in range(10):
+                await restarted.run_once()
+                current = restarted.queue.get(stale_job.id)
+                if current is not None and current.status in {"succeeded", "failed", "cancelled"}:
+                    return current
+            raise AssertionError("Stale-source preflight did not reach a terminal queue state.")
+
+        stale_result = asyncio.run(finish_stale_case())
+        assert stale_result.status == "succeeded"
+        assert stale_result.result["status"] == "blocked"
+        assert stale_result.result["error_code"] == "stale_product_source_revision"
+        assert stale_result.result["provider_call_made"] is False
+        assert restarted.portfolio_registry.get_work_item(stale_work["work_item_id"])["status"] == "blocked"
+        assert len(preview_calls) == 2
     finally:
         asyncio.run(restarted.close())
