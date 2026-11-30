@@ -30,7 +30,7 @@ class ProposalValidationBlocked(RuntimeError):
 
 
 class ProposalValidationCleanupError(RuntimeError):
-    """The disposable snapshot could not be safely removed after validation."""
+    """Snapshot or OCI container cleanup could not be safely verified."""
 
 
 @dataclass(frozen=True)
@@ -107,6 +107,8 @@ class ProposalValidationService:
 
     @staticmethod
     def _validate_runner_result_contract(result: ValidatorRunResult) -> None:
+        if not isinstance(result.success, bool):
+            raise ProposalValidationError("Validator success flag is not a boolean.")
         expected_ids = [command.command_id for command in VALIDATOR_PROFILE]
         actual_ids = [step.command_id for step in result.steps]
         if (
@@ -331,7 +333,10 @@ class ProposalValidationService:
                     "validation_failed",
                     {
                         "failure_code": run_result.failure_code or "validator_failed",
-                        "cleanup_verified": True,
+                        "snapshot_cleanup_verified": True,
+                        "validator_cleanup_verified": all(
+                            step.cleanup_verified for step in run_result.steps
+                        ),
                     },
                 )
             failure_code = None
