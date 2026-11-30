@@ -220,3 +220,40 @@ def test_work_item_rejects_unsafe_path_allowlists(tmp_path, paths):
             path_allowlist=paths,
             idempotency_key="unsafe-path-" + str(len(paths[0])),
         )
+
+
+def test_product_lifecycle_transition_is_audited_and_persistent(tmp_path):
+    registry = make_registry(tmp_path)
+    register_product(registry)
+
+    updated = registry.transition_product(
+        "csv_schema_guard",
+        new_status="live",
+        actor="owner",
+        reason="Only a fully reviewed product can be marked live.",
+    )
+    assert updated["lifecycle_status"] == "live"
+
+    reopened = PortfolioRegistry(str(tmp_path / "portfolio.sqlite3"))
+    assert reopened.get_product("csv_schema_guard")["lifecycle_status"] == "live"
+    events = reopened.list_events(entity_type="product", entity_id="csv_schema_guard")
+    assert [event["event_type"] for event in reversed(events)] == ["created", "lifecycle_changed"]
+    assert events[0]["details"]["from"] == "pilot_ready"
+    assert events[0]["details"]["to"] == "live"
+
+
+def test_invalid_product_transition_is_rejected_without_mutation(tmp_path):
+    registry = make_registry(tmp_path)
+    register_product(registry)
+    before = registry.list_events(entity_type="product", entity_id="csv_schema_guard")
+
+    with pytest.raises(PortfolioError):
+        registry.transition_product(
+            "csv_schema_guard",
+            new_status="retired",
+            actor="owner",
+            reason="Cannot skip the required lifecycle review.",
+        )
+
+    assert registry.get_product("csv_schema_guard")["lifecycle_status"] == "pilot_ready"
+    assert registry.list_events(entity_type="product", entity_id="csv_schema_guard") == before
