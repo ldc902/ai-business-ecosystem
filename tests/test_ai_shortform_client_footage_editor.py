@@ -308,3 +308,16 @@ def test_project_source_and_rights_evidence_are_rehashed_before_render(tmp_path)
     )
     with pytest.raises(editor.ClientEditError, match="Permission evidence"):
         editor.verify_project_sources_unchanged(project)
+
+
+def test_project_loader_rejects_symlinked_brief(tmp_path):
+    raw, root = project_fixture(tmp_path)
+    real_brief = tmp_path / "real-brief.json"
+    real_brief.write_text(json.dumps(raw), encoding="utf-8")
+    linked_brief = tmp_path / "linked-brief.json"
+    try:
+        linked_brief.symlink_to(real_brief)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is unavailable on this system")
+    with pytest.raises(editor.ClientEditError, match="not a symlink"):
+        editor.load_project(linked_brief, root)
