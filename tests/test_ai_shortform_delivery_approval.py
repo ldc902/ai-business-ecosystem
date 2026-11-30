@@ -106,6 +106,7 @@ def review_manifest_fixture(tmp_path: Path, project: dict) -> Path:
     video.write_bytes(b"synthetic watermarked review video fixture")
     import hashlib
     manifest = {
+        "schema_version": 1,
         "project_id": project["project_id"],
         "contract_reference": project["contract_reference"],
         "project_sha256": editor.project_fingerprint(project),
