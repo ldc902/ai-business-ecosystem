@@ -137,7 +137,7 @@ def test_duplicate_asset_ids_are_rejected():
         "license": "Commercial license",
         "commercial_use_confirmed": True,
         "permission_evidence": "evidence-1",
-        "allowed_platforms": [],
+        "allowed_platforms": ["tiktok", "instagram_reels", "youtube_shorts"],
     }
     brief["assets"] = [asset, {**asset}]
     with pytest.raises(creative_pack.CreativePackError, match="asset_id values must be unique"):
