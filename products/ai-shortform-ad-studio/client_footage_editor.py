@@ -927,6 +927,21 @@ This file is an unchecked checklist. The renderer does not approve the output.
                         "size_bytes": len(payload),
                         "sha256": _sha256_file(path),
                     }
+            verify_project_sources_unchanged(project)
+            if final_authorization is not None:
+                try:
+                    from delivery_approval import verify_delivery_approval
+                    revalidated_authorization = verify_delivery_approval(
+                        project, review_manifest_path, delivery_approval_path
+                    )
+                except (ImportError, ValueError, OSError) as exc:
+                    raise ClientEditError(
+                        f"Approval/source integrity changed during rendering: {exc}"
+                    ) from None
+                if revalidated_authorization != final_authorization:
+                    raise ClientEditError(
+                        "Signed release authorization changed during rendering; output is discarded."
+                    )
             final_build_check = _inspect_ffmpeg_build(ffmpeg)
             for field in ("binary_sha256", "configuration_sha256", "version"):
                 if final_build_check.get(field) != ffmpeg_build_review.get(field):
