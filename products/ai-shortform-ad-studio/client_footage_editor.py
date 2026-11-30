@@ -862,6 +862,8 @@ This file is an unchecked checklist. The renderer does not approve the output.
                 "fps": fps,
                 "audio": "omitted_by_design",
                 "watermarked_review": include_watermark,
+                "production_authorized": not include_watermark,
+                "commercial_delivery_allowed": False,
                 "owner_authorized_final_export": not include_watermark,
                 "commercial_delivery_status": (
                     "not_authorized"
