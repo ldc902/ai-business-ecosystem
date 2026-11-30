@@ -706,6 +706,22 @@ class PortfolioWorkItemTransitionRequest(BaseModel):
     reason: str = Field(min_length=5, max_length=500)
 
 
+class PortfolioWorkItemPreflightEnqueueRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+    )
+    role: Literal["architect", "implementer", "test_engineer", "reviewer"]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
 class PortfolioDevelopmentPreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1630,6 +1646,110 @@ async def list_owner_governance_events(limit: int = 100) -> list[dict[str, Any]]
     if not 1 <= limit <= 500:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 500.")
     return approval_ledger.list_events(limit=limit)
+
+
+@app.post(
+    "/v1/owner/portfolio/work-items/{work_item_id}/enqueue-preflight",
+    status_code=202,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def enqueue_owner_portfolio_work_item_preflight(
+    work_item_id: str,
+    request: PortfolioWorkItemPreflightEnqueueRequest,
+) -> dict[str, Any]:
+    """Queue one idempotent, demo-only prompt preflight for the durable worker."""
+    try:
+        item = portfolio_registry.get_work_item(work_item_id)
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Work-item identifier is invalid.") from None
+    if item is None:
+        raise HTTPException(status_code=404, detail="Work item was not found.")
+
+    if item["status"] == "backlog":
+        try:
+            item = portfolio_registry.transition_work_item(
+                work_item_id,
+                new_status="queued",
+                actor=settings.owner_approver_id,
+                reason="Owner authorized a no-provider development preflight.",
+            )
+        except PortfolioError:
+            raise HTTPException(
+                status_code=409,
+                detail="Work item could not enter the queued state.",
+            ) from None
+    elif item["status"] not in {"queued", "planning"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Only backlog, queued or planning work items can be preflighted.",
+        )
+
+    try:
+        queued = work_queue.enqueue(
+            "portfolio_work_item_preflight",
+            {
+                "work_item_id": work_item_id,
+                "plan_id": request.plan_id,
+                "role": request.role,
+            },
+            idempotency_key=request.idempotency_key,
+            max_attempts=3,
+            max_outstanding=1,
+        )
+    except IdempotencyConflict:
+        raise HTTPException(
+            status_code=409,
+            detail="Idempotency key already belongs to a different queue request.",
+        ) from None
+    except QueueCapacityExceeded:
+        raise HTTPException(
+            status_code=429,
+            detail="Another portfolio preflight is already pending or running.",
+        ) from None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Preflight queue request failed validation.") from None
+
+    return {
+        "job_id": queued.id,
+        "task_type": queued.task_type,
+        "queue_status": queued.status,
+        "work_item_id": work_item_id,
+        "work_item_status": item["status"],
+        "idempotency_key": queued.idempotency_key,
+        "provider_call_made": False,
+        "paid_usage_authorized": False,
+        "note": (
+            "The worker performs a demo-only prompt/privacy preflight. It does not generate "
+            "a patch, execute code, run tests, push a branch or deploy."
+        ),
+    }
+
+
+@app.get(
+    "/v1/owner/portfolio/preflight-jobs/{job_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_portfolio_preflight_job(job_id: str) -> dict[str, Any]:
+    """Read one preflight job without exposing payloads for unrelated queue task types."""
+    try:
+        canonical_id = str(UUID(job_id))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=404, detail="Preflight job was not found.") from None
+    if canonical_id != job_id:
+        raise HTTPException(status_code=404, detail="Preflight job was not found.")
+    queued = work_queue.get(canonical_id)
+    if queued is None or queued.task_type != "portfolio_work_item_preflight":
+        raise HTTPException(status_code=404, detail="Preflight job was not found.")
+    return {
+        "job_id": queued.id,
+        "status": queued.status,
+        "attempts": queued.attempts,
+        "max_attempts": queued.max_attempts,
+        "created_at": queued.created_at,
+        "updated_at": queued.updated_at,
+        "result": queued.result if queued.status == "succeeded" else None,
+        "error_code": queued.error_code if queued.status == "failed" else None,
+    }
 
 
 @app.post(
