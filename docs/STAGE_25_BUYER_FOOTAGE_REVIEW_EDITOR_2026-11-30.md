@@ -42,7 +42,7 @@ Every frame carries:
 
 > CLIENT REVIEW - NOT APPROVED FOR PUBLICATION
 
-The output and manifest always state:
+The output contains the MP4, cover, SRT sidecar, unchecked quality checklist and manifest. The output and manifest always state:
 - `production_authorized: false`
 - `commercial_delivery_allowed: false`
 - `buyer_final_approval: pending`
