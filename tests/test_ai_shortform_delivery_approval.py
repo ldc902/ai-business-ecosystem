@@ -413,3 +413,21 @@ def test_signed_receipt_rejects_unsupported_payload_fields_even_with_valid_hmac(
 
     with pytest.raises(approval.DeliveryApprovalError, match="missing or unsupported fields"):
         approval.verify_delivery_approval(project, review_manifest, receipt_path)
+
+
+def test_signer_rejects_malformed_review_manifest_file_inventory(
+    tmp_path, monkeypatch
+):
+    raw, root, _ = project_fixture(tmp_path)
+    project = editor.validate_project(raw, root)
+    review_manifest = review_manifest_fixture(tmp_path, project)
+    manifest = json.loads(review_manifest.read_text(encoding="utf-8"))
+    manifest["files"] = []
+    review_manifest.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+    input_path = write_approval_input(tmp_path, root)
+    monkeypatch.setenv(approval.KEY_ENV, TEST_KEY)
+    with pytest.raises(approval.DeliveryApprovalError, match="file inventory is missing or malformed"):
+        approval.create_delivery_approval(
+            project, review_manifest, input_path, tmp_path / "release-receipt.json"
+        )
