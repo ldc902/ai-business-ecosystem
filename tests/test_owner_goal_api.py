@@ -160,3 +160,45 @@ def test_owner_goal_transition_cannot_skip_planning(monkeypatch, tmp_path):
         )
 
     assert invalid.status_code == 422
+
+def test_owner_can_record_reviewable_non_executable_goal_plan(monkeypatch, tmp_path):
+    ledger = setup_owner(monkeypatch, tmp_path)
+    headers = {"Authorization": f"Bearer {OWNER_KEY}"}
+    plan = {"rationale": "Owner authored a small plan for review.", "tasks": [
+        {"task_id": "design", "title": "Define the design", "objective": "Specify the bounded architecture and interfaces.", "assigned_role": "architect", "depends_on": [], "acceptance_criteria": ["Interfaces are documented."]},
+        {"task_id": "tests", "title": "Define verification", "objective": "Specify regression tests for the planned change.", "assigned_role": "test_engineer", "depends_on": ["design"], "acceptance_criteria": ["Tests cover the acceptance criteria."]},
+    ]}
+    with TestClient(api.app) as client:
+        created = client.post("/v1/owner/goals", json=goal_payload(), headers=headers)
+        goal_id = created.json()["goal_id"]
+        denied = client.post(f"/v1/owner/goals/{goal_id}/plan", json=plan, headers={"Authorization": f"Bearer {APP_KEY}"})
+        started = client.post(f"/v1/owner/goals/{goal_id}/transition", json={"new_status": "planning", "reason": "Owner begins planning."}, headers=headers)
+        planned = client.post(f"/v1/owner/goals/{goal_id}/plan", json=plan, headers=headers)
+        history = client.get(f"/v1/owner/goals/{goal_id}/events", headers=headers)
+    assert created.status_code == 201
+    assert denied.status_code == 401
+    assert started.status_code == 200
+    assert planned.status_code == 200
+    assert planned.json()["status"] == "planned"
+    assert planned.json()["dependency_plan"][1]["assigned_role"] == "test_engineer"
+    assert history.json()["events"][-1]["event_type"] == "plan_recorded"
+    assert history.json()["events"][-1]["details"]["execution_enabled"] is False
+    assert ledger.get_goal(goal_id)["status"] == "planned"
+
+
+def test_owner_goal_plan_rejects_cycles_and_unapproved_roles(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    headers = {"Authorization": f"Bearer {OWNER_KEY}"}
+    plan = {"rationale": "Owner supplied a plan with invalid dependencies.", "tasks": [
+        {"task_id": "first", "title": "First task", "objective": "Define the first bounded implementation task.", "assigned_role": "architect", "depends_on": ["second"], "acceptance_criteria": ["First task is specified."]},
+        {"task_id": "second", "title": "Second task", "objective": "Define the second bounded implementation task.", "assigned_role": "reviewer", "depends_on": ["first"], "acceptance_criteria": ["Second task is specified."]},
+    ]}
+    with TestClient(api.app) as client:
+        created = client.post("/v1/owner/goals", json=goal_payload(), headers=headers)
+        goal_id = created.json()["goal_id"]
+        client.post(f"/v1/owner/goals/{goal_id}/transition", json={"new_status": "planning", "reason": "Owner begins planning."}, headers=headers)
+        cycle = client.post(f"/v1/owner/goals/{goal_id}/plan", json=plan, headers=headers)
+        invalid_role = {**plan, "tasks": [{**plan["tasks"][0], "depends_on": [], "assigned_role": "root"}]}
+        role = client.post(f"/v1/owner/goals/{goal_id}/plan", json=invalid_role, headers=headers)
+    assert cycle.status_code == 422
+    assert role.status_code == 422

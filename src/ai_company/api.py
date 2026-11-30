@@ -702,6 +702,22 @@ class OwnerGoalCreateRequest(BaseModel):
     )
 
 
+class OwnerGoalPlanTask(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    task_id: str = Field(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_-]{1,63}$")
+    title: Annotated[str, StringConstraints(min_length=3, max_length=120, strip_whitespace=True)]
+    objective: Annotated[str, StringConstraints(min_length=10, max_length=1000, strip_whitespace=True)]
+    assigned_role: Literal["architect", "implementer", "test_engineer", "reviewer"]
+    depends_on: list[str] = Field(default_factory=list, max_length=20)
+    acceptance_criteria: list[Annotated[str, StringConstraints(min_length=3, max_length=300, strip_whitespace=True)]] = Field(min_length=1, max_length=10)
+
+
+class OwnerGoalPlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rationale: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+    tasks: list[OwnerGoalPlanTask] = Field(min_length=1, max_length=20)
+
+
 class OwnerGoalTransitionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1822,6 +1838,34 @@ async def list_owner_goal_events(
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Owner-goal audit is unavailable.") from None
     return {"count": len(events), "events": events}
+
+
+@app.post(
+    "/v1/owner/goals/{goal_id}/plan",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def record_owner_goal_plan(goal_id: str, request: OwnerGoalPlanRequest) -> dict[str, Any]:
+    """Persist an owner-authored plan for review; this does not dispatch or execute tasks."""
+    try:
+        texts = [request.rationale]
+        for task in request.tasks:
+            texts.extend([task.title, task.objective, *task.acceptance_criteria])
+        require_provider_safe_texts(texts)
+        return owner_goal_ledger.record_plan(
+            goal_id, tasks=[task.model_dump() for task in request.tasks],
+            actor=_owner_operational_actor(), rationale=request.rationale,
+        )
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(status_code=403, detail={
+            "message": "Plan content was blocked before local persistence.",
+            "finding_categories": list(exc.categories),
+        }) from None
+    except OwnerGoalNotFound:
+        raise HTTPException(status_code=404, detail="Owner goal was not found.") from None
+    except OwnerGoalError:
+        raise HTTPException(status_code=422, detail="Owner goal plan was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
 
 
 @app.post(

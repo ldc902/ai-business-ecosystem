@@ -43,6 +43,8 @@ _TRANSITIONS = {
     "cancelled": frozenset(),
 }
 _MAX_JSON_BYTES = 24_000
+_PLAN_TASK_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
+_PLAN_ROLES = frozenset({"architect", "implementer", "test_engineer", "reviewer"})
 
 
 class OwnerGoalError(ValueError):
@@ -83,6 +85,66 @@ def _clean_constraints(values: Any) -> tuple[str, ...]:
     if len(set(cleaned)) != len(cleaned):
         raise OwnerGoalError("constraints cannot contain duplicates.")
     return cleaned
+
+
+def _clean_dependency_plan(values: Any) -> list[dict[str, Any]]:
+    if isinstance(values, (str, bytes)) or not isinstance(values, (list, tuple)):
+        raise OwnerGoalError("dependency_plan must be a list of task objects.")
+    if not 1 <= len(values) <= 20:
+        raise OwnerGoalError("dependency_plan must contain 1-20 tasks.")
+    tasks: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    expected = {"task_id", "title", "objective", "assigned_role", "depends_on", "acceptance_criteria"}
+    for item in values:
+        if not isinstance(item, dict) or set(item) != expected:
+            raise OwnerGoalError("Each plan task must contain exactly the documented fields.")
+        task_id = item["task_id"]
+        if not isinstance(task_id, str) or not _PLAN_TASK_ID.fullmatch(task_id):
+            raise OwnerGoalError("task_id must be a lowercase identifier.")
+        if task_id in seen:
+            raise OwnerGoalError("dependency_plan task identifiers must be unique.")
+        seen.add(task_id)
+        title = _clean_text(item["title"], "task title", minimum=3, maximum=120)
+        objective = _clean_text(item["objective"], "task objective", minimum=10, maximum=1000)
+        role = item["assigned_role"]
+        if not isinstance(role, str) or role not in _PLAN_ROLES:
+            raise OwnerGoalError("assigned_role is not an allowed planning role.")
+        dependencies = item["depends_on"]
+        if isinstance(dependencies, (str, bytes)) or not isinstance(dependencies, (list, tuple)) or len(dependencies) > 20:
+            raise OwnerGoalError("depends_on must be a list of at most 20 task identifiers.")
+        clean_dependencies = []
+        for dependency in dependencies:
+            if not isinstance(dependency, str) or not _PLAN_TASK_ID.fullmatch(dependency):
+                raise OwnerGoalError("Dependency identifiers must be lowercase identifiers.")
+            clean_dependencies.append(dependency)
+        if len(set(clean_dependencies)) != len(clean_dependencies):
+            raise OwnerGoalError("A task cannot repeat a dependency.")
+        criteria = item["acceptance_criteria"]
+        if isinstance(criteria, (str, bytes)) or not isinstance(criteria, (list, tuple)) or not 1 <= len(criteria) <= 10:
+            raise OwnerGoalError("Each task must have 1-10 acceptance criteria.")
+        clean_criteria = [_clean_text(v, "acceptance criterion", minimum=3, maximum=300) for v in criteria]
+        if len(set(clean_criteria)) != len(clean_criteria):
+            raise OwnerGoalError("Acceptance criteria cannot contain duplicates.")
+        tasks.append({"task_id": task_id, "title": title, "objective": objective, "assigned_role": role, "depends_on": clean_dependencies, "acceptance_criteria": clean_criteria})
+    task_ids = {task["task_id"] for task in tasks}
+    graph = {task["task_id"]: task["depends_on"] for task in tasks}
+    visiting: set[str] = set()
+    visited: set[str] = set()
+    def visit(task_id: str) -> None:
+        if task_id in visiting:
+            raise OwnerGoalError("dependency_plan cannot contain a dependency cycle.")
+        if task_id in visited:
+            return
+        visiting.add(task_id)
+        for dependency in graph[task_id]:
+            if dependency not in task_ids:
+                raise OwnerGoalError("Every dependency must reference a task in this plan.")
+            visit(dependency)
+        visiting.remove(task_id)
+        visited.add(task_id)
+    for task_id in graph:
+        visit(task_id)
+    return tasks
 
 
 def _json_value(value: Any, field: str) -> str:
@@ -374,6 +436,46 @@ class OwnerGoalLedger:
         with closing(self._connect()) as conn:
             rows = conn.execute(query, params).fetchall()
         return [record for row in rows if (record := _goal_from_row(row)) is not None]
+
+    def record_plan(self, goal_id: str, *, tasks: list[dict[str, Any]], actor: str, rationale: str) -> dict[str, Any]:
+        if not isinstance(goal_id, str) or not _GOAL_ID.fullmatch(goal_id):
+            raise OwnerGoalError("goal_id must be a canonical UUID.")
+        clean_actor = _clean_actor(actor)
+        clean_rationale = _clean_text(rationale, "rationale", minimum=5, maximum=500)
+        clean_tasks = _clean_dependency_plan(tasks)
+        plan_json = _json_value(clean_tasks, "dependency_plan")
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            current = conn.execute("SELECT * FROM owner_goals WHERE goal_id=?", (goal_id,)).fetchone()
+            if current is None:
+                raise OwnerGoalNotFound("Owner goal was not found.")
+            if current["status"] != "planning":
+                raise OwnerGoalError("A plan can only be recorded while the goal is planning.")
+            if current["dependency_plan_json"] != "[]":
+                raise OwnerGoalError("A dependency plan has already been recorded.")
+            now = _now()
+            conn.execute(
+                "UPDATE owner_goals SET dependency_plan_json=?, status='planned', updated_at=? WHERE goal_id=?",
+                (plan_json, now, goal_id),
+            )
+            self._record_event(
+                conn, goal_id=goal_id, event_type="plan_recorded", actor=clean_actor,
+                details={"from": "planning", "to": "planned", "planning_mode": "owner_authored",
+                         "execution_enabled": False, "task_count": len(clean_tasks),
+                         "rationale": clean_rationale, "dependency_plan": clean_tasks},
+                created_at=now,
+            )
+            row = conn.execute("SELECT * FROM owner_goals WHERE goal_id=?", (goal_id,)).fetchone()
+            conn.commit()
+            record = _goal_from_row(row)
+            assert record is not None
+            return record
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def transition_goal(
         self,

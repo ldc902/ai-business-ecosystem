@@ -158,3 +158,50 @@ def test_invalid_goal_fields_are_rejected(tmp_path, overrides, message):
     ledger = OwnerGoalLedger(str(tmp_path / "owner-goals.sqlite3"))
     with pytest.raises(OwnerGoalError, match=message):
         create_goal(ledger, **overrides)
+
+def test_owner_authored_plan_persists_role_assignments_and_advances_to_planned(tmp_path):
+    ledger = OwnerGoalLedger(str(tmp_path / "owner-goals.sqlite3"))
+    goal, _ = create_goal(ledger)
+    ledger.transition_goal(goal["goal_id"], new_status="planning", actor="local-human-owner", reason="Begin explicit plan authoring.")
+    tasks = [
+        {"task_id": "design", "title": "Define the design", "objective": "Specify the bounded architecture and interfaces.", "assigned_role": "architect", "depends_on": [], "acceptance_criteria": ["Interfaces are documented."]},
+        {"task_id": "tests", "title": "Define verification", "objective": "Specify regression tests for the planned change.", "assigned_role": "test_engineer", "depends_on": ["design"], "acceptance_criteria": ["Tests cover the acceptance criteria."]},
+    ]
+    planned = ledger.record_plan(goal["goal_id"], tasks=tasks, actor="local-human-owner", rationale="Owner supplied a bounded dependency plan.")
+    assert planned["status"] == "planned"
+    assert planned["dependency_plan"] == tasks
+    event = ledger.list_events(goal["goal_id"])[-1]
+    assert event["event_type"] == "plan_recorded"
+    assert event["details"]["execution_enabled"] is False
+    assert event["details"]["planning_mode"] == "owner_authored"
+
+
+@pytest.mark.parametrize("tasks", [
+    [{"task_id": "one", "title": "Task one", "objective": "A sufficiently long objective.", "assigned_role": "architect", "depends_on": ["missing"], "acceptance_criteria": ["Done."]}],
+    [
+        {"task_id": "one", "title": "Task one", "objective": "A sufficiently long objective.", "assigned_role": "architect", "depends_on": ["two"], "acceptance_criteria": ["Done."]},
+        {"task_id": "two", "title": "Task two", "objective": "Another sufficiently long objective.", "assigned_role": "reviewer", "depends_on": ["one"], "acceptance_criteria": ["Reviewed."]},
+    ],
+    [{"task_id": "one", "title": "Task one", "objective": "A sufficiently long objective.", "assigned_role": "root", "depends_on": [], "acceptance_criteria": ["Done."]}],
+])
+def test_invalid_dependency_plan_is_rejected_without_mutation(tmp_path, tasks):
+    ledger = OwnerGoalLedger(str(tmp_path / "owner-goals.sqlite3"))
+    goal, _ = create_goal(ledger)
+    ledger.transition_goal(goal["goal_id"], new_status="planning", actor="local-human-owner", reason="Begin explicit plan authoring.")
+    before = ledger.get_goal(goal["goal_id"])
+    with pytest.raises(OwnerGoalError):
+        ledger.record_plan(goal["goal_id"], tasks=tasks, actor="local-human-owner", rationale="Validate the supplied dependency plan.")
+    assert ledger.get_goal(goal["goal_id"]) == before
+    assert len(ledger.list_events(goal["goal_id"])) == 2
+
+
+def test_plan_can_only_be_recorded_once_while_planning(tmp_path):
+    ledger = OwnerGoalLedger(str(tmp_path / "owner-goals.sqlite3"))
+    goal, _ = create_goal(ledger)
+    with pytest.raises(OwnerGoalError, match="planning"):
+        ledger.record_plan(goal["goal_id"], tasks=[{
+            "task_id": "design", "title": "Define the design",
+            "objective": "Specify the bounded architecture and interfaces.",
+            "assigned_role": "architect", "depends_on": [],
+            "acceptance_criteria": ["Interfaces are documented."],
+        }], actor="local-human-owner", rationale="Attempt to plan before the planning state.")
