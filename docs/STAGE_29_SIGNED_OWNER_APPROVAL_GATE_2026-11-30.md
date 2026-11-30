@@ -73,7 +73,7 @@ Generate a high-entropy secret locally and keep it in a password manager or OS s
 - source code or shell scripts committed to Git;
 - chat messages or customer folders.
 
-The receipt and approval input are also local customer/owner records and must remain outside Git and outside the source asset root.
+The receipt, approval input and review manifest are local customer/owner records and must remain outside Git and outside the source asset root. The signer enforces that boundary for its input/output paths.
 
 ## Owner workflow
 
