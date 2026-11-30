@@ -482,6 +482,20 @@ def render_review(
         raise ClientEditError("FFmpeg and FFprobe must both be installed and available on PATH.")
 
     root: Path = project["asset_root"]
+    destination = output_dir.expanduser()
+    if destination.exists():
+        raise ClientEditError("Output directory already exists; refusing to overwrite it.")
+    if destination.is_symlink():
+        raise ClientEditError("Output directory cannot be a symlink.")
+    parent = destination.parent.resolve()
+    if not parent.is_dir():
+        raise ClientEditError("Output parent directory must already exist.")
+    if parent == root or parent.is_relative_to(root):
+        raise ClientEditError("Output directory must be outside the customer asset root.")
+    destination = parent / destination.name
+    if destination.name in {"", ".", ".."}:
+        raise ClientEditError("Output directory name is invalid.")
+
     asset_by_id = {asset["asset_id"]: asset for asset in project["assets"]}
     source_metadata: dict[str, dict[str, Any]] = {}
     for asset in project["assets"]:
@@ -497,19 +511,6 @@ def render_review(
                 f"Scene {index + 1} reads beyond source asset {scene['asset_id']} duration."
             )
 
-    destination = output_dir.expanduser()
-    if destination.exists():
-        raise ClientEditError("Output directory already exists; refusing to overwrite it.")
-    if destination.is_symlink():
-        raise ClientEditError("Output directory cannot be a symlink.")
-    parent = destination.parent.resolve()
-    if not parent.is_dir():
-        raise ClientEditError("Output parent directory must already exist.")
-    if parent == root or parent.is_relative_to(root):
-        raise ClientEditError("Output directory must be outside the customer asset root.")
-    destination = parent / destination.name
-    if destination.name in {"", ".", ".."}:
-        raise ClientEditError("Output directory name is invalid.")
     try:
         destination.mkdir(exist_ok=False)
     except FileExistsError:
