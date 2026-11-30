@@ -296,3 +296,15 @@ def test_ffmpeg_build_review_detects_gpl_and_nonfree_flags(monkeypatch):
     assert result["commercial_license_review"] == "required_before_paid_delivery"
     assert result["h264_patent_review"] == "required_for_target_jurisdictions"
     assert len(result["configuration_sha256"]) == 64
+
+
+def test_project_source_and_rights_evidence_are_rehashed_before_render(tmp_path):
+    raw, root = project_fixture(tmp_path)
+    project = editor.validate_project(raw, root)
+    editor.verify_project_sources_unchanged(project)
+
+    (root / "rights" / "camera.txt").write_text(
+        "Changed permission evidence after validation.", encoding="utf-8"
+    )
+    with pytest.raises(editor.ClientEditError, match="Permission evidence"):
+        editor.verify_project_sources_unchanged(project)
