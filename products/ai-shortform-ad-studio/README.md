@@ -186,7 +186,7 @@ python products/ai-shortform-ad-studio/client_footage_editor.py \
 ~~~
 
 The editor:
-- Resolves every input beneath --assets-root, rejecting traversal and symlinks.
+- Resolves every input beneath --assets-root, rejecting traversal and symlinks; source video is capped at 15 minutes, 7680x4320 and 33.2 megapixels.
 - Requires a buyer-approved brief evidence file, plus per-asset rights-holder, license description, permission evidence, explicit commercial-use confirmation, and coverage for all selected platforms.
 - Rejects unsupported schema fields, duplicate IDs/JSON keys, unapproved overlay copy, timeline gaps/overlaps, source out-points beyond the probed source duration, oversized files, source videos above 7680x4320 or 33.2 megapixels, and unsupported media types.
 - Reframes each scene to 9:16 without stretching, overlays only approved copy, and strips all audio.
