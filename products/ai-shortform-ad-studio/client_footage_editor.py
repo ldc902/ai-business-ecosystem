@@ -840,14 +840,14 @@ This file is an unchecked checklist. The renderer does not approve the output.
             else:
                 approval_data = final_authorization["approval"]
                 quality_gate = (
-                    "# Owner-signed final export candidate\\n\\n"
-                    "**STATUS: OWNER-ATTESTED RELEASE CHECKS COMPLETE**\\n\\n"
-                    f"- Owner: {approval_data['owner_id']}\\n"
-                    f"- Buyer approval reference: {approval_data['buyer_final_approval_reference']}\\n"
-                    f"- Approved platforms: {', '.join(approval_data['approved_platforms'])}\\n"
-                    f"- Approval timestamp: {approval_data['approval_timestamp']}\\n"
-                    "- Source rights, human QC, buyer acceptance, FFmpeg codec review and H.264 patent review were attested by the owner in the signed receipt.\\n\\n"
-                    "**The tool does not independently assess legal sufficiency. No upload or publication occurred.**\\n"
+                    "# Owner-signed final export candidate\n\n"
+                    "**STATUS: OWNER-ATTESTED RELEASE CHECKS COMPLETE**\n\n"
+                    f"- Owner: {approval_data['owner_id']}\n"
+                    f"- Buyer approval reference: {approval_data['buyer_final_approval_reference']}\n"
+                    f"- Approved platforms: {', '.join(approval_data['approved_platforms'])}\n"
+                    f"- Approval timestamp: {approval_data['approval_timestamp']}\n"
+                    "- Source rights, human QC, buyer acceptance, FFmpeg codec review and H.264 patent review were attested by the owner in the signed receipt.\n\n"
+                    "**The tool does not independently assess legal sufficiency. No upload or publication occurred.**\n"
                 )
             (destination / "quality_gate.md").write_text(quality_gate, encoding="utf-8")
 
