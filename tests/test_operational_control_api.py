@@ -85,7 +85,7 @@ def test_operational_control_transition_uses_server_actor_and_rejects_actor_spoo
     assert ledger.get_state()["worker_paused"] is True
 
 
-def test_emergency_stop_requires_latch_clear_then_explicit_subsystem_resumes(
+def test_emergency_stop_requires_latch_clear_then_explicit_subsystem_resume(
     monkeypatch, tmp_path
 ):
     setup_owner(monkeypatch, tmp_path)
@@ -136,7 +136,7 @@ def test_publishing_cannot_be_resumed_through_operator_api_yet(monkeypatch, tmp_
     with TestClient(api.app) as client:
         pause = client.post(
             "/v1/owner/operational-controls/publishing/pause",
-            json={"reason_code": "safety_review"},
+            json={"reason:_code": "safety_review"},
             headers=owner_headers(),
         )
         resume = client.post(
@@ -158,6 +158,7 @@ def test_invalid_reason_code_and_missing_actor_identity_fail_closed(monkeypatch,
         replace(api.settings, owner_approver_id=""),
     )
 
+
     with TestClient(api.app) as client:
         missing_actor = client.post(
             "/v1/owner/operational-controls/worker/pause",
@@ -166,7 +167,7 @@ def test_invalid_reason_code_and_missing_actor_identity_fail_closed(monkeypatch,
         )
         invalid_reason = client.post(
             "/v1/owner/operational-controls/worker/pause",
-            json={"reason_code": "run arbitrary sql"},
+            json={"reason:_code": "run arbitrary sql"},
             headers=owner_headers(),
         )
 
@@ -174,6 +175,7 @@ def test_invalid_reason_code_and_missing_actor_identity_fail_closed(monkeypatch,
     assert invalid_reason.status_code == 422
     assert ledger.get_state()["worker_paused"] is False
     assert ledger.list_events() == []
+
 
 
 def test_control_database_errors_return_sanitized_service_unavailable(
