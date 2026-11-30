@@ -53,6 +53,15 @@ _TRANSITIONS = {
 _MAX_JSON_BYTES = 24_000
 
 
+def is_full_git_sha(value: Any) -> bool:
+    """Return whether value is a full lowercase SHA-1 Git commit identifier."""
+    return (
+        isinstance(value, str)
+        and len(value) == 40
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
 class PortfolioError(ValueError):
     """A portfolio record or transition failed validation."""
 
