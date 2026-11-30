@@ -299,3 +299,39 @@ def test_owner_can_enqueue_portfolio_preflight_idempotently_and_read_job_status(
     assert job.status_code == 200
     assert job.json()["status"] == "pending"
     assert registry.get_work_item(work["work_item_id"])["status"] == "queued"
+
+
+def test_portfolio_preflight_queue_is_disabled_outside_demo_mode(monkeypatch, tmp_path):
+    registry = setup_owner(monkeypatch, tmp_path)
+    registry.register_product(
+        product_id="csv_schema_guard",
+        name="CSV Schema Guard",
+        description="Detect recurring CSV export schema drift locally.",
+        repository_url="https://github.com/example/ai-business-ecosystem",
+        branch="main",
+        lifecycle_status="development",
+    )
+    work = registry.create_work_item(
+        product_id="csv_schema_guard",
+        objective="Check that live mode cannot enqueue a preflight.",
+        acceptance_criteria=["The state must remain unchanged when demo mode is disabled."],
+        path_allowlist=["docs/STAGE_43.md", "products/csv-schema-guard/**"],
+        idempotency_key="portfolio-api-live-mode-gate-work",
+    )
+    monkeypatch.setattr(api, "settings", replace(api.settings, demo_mode=False))
+    headers = {"Authorization": f"Bearer {OWNER_KEY}"}
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            f"/v1/owner/portfolio/work-items/{work['work_item_id']}/enqueue-preflight",
+            json={
+                "plan_id": "portfolio-live-mode-rejected",
+                "role": "implementer",
+                "idempotency_key": "portfolio-live-mode-rejected-job",
+            },
+            headers=headers,
+        )
+
+    assert response.status_code == 503
+    assert registry.get_work_item(work["work_item_id"])["status"] == "backlog"
+    assert api.work_queue.status_counts()["pending"] == 0
