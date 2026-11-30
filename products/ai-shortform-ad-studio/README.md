@@ -188,10 +188,10 @@ python products/ai-shortform-ad-studio/client_footage_editor.py \
 The editor:
 - Resolves every input beneath --assets-root, rejecting traversal and symlinks.
 - Requires a buyer-approved brief evidence file, plus per-asset rights-holder, license description, permission evidence, explicit commercial-use confirmation, and coverage for all selected platforms.
-- Rejects unsupported schema fields, duplicate IDs/JSON keys, unapproved overlay copy, timeline gaps/overlaps, source out-points beyond the probed source duration, oversized files and unsupported media types.
+- Rejects unsupported schema fields, duplicate IDs/JSON keys, unapproved overlay copy, timeline gaps/overlaps, source out-points beyond the probed source duration, oversized files, source videos above 7680x4320 or 33.2 megapixels, and unsupported media types.
 - Reframes each scene to 9:16 without stretching, overlays only approved copy, and strips all audio.
 - Produces client_review.mp4, cover.jpg, captions.srt, an unchecked quality_gate.md and render_manifest.json.
-- Verifies H.264, yuv420p, dimensions, frame rate, expected duration and absence of audio.
+- Verifies H.264, yuv420p, expected duration, exact frame rate and absence of audio. The Python renderer enforces an even 9:16 output between 270x480 and 1080x1920 even when imported directly, not only through the CLI.
 
 **The export is always watermarked:** CLIENT REVIEW - NOT APPROVED FOR PUBLICATION. The manifest hard-codes production_authorized=false and commercial_delivery_allowed=false. There is no clean/final export option in this version. Human review and explicit buyer acceptance are still required, and the tool cannot assess whether permission documents are legally adequate.
 
