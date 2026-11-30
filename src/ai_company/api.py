@@ -2340,11 +2340,19 @@ def retrieve_owner_openai_aggregate_observations(
             batch=request.batch,
             limit=request.limit,
         )
-        reader = OpenAIAggregateReader(
-            transport=openai_aggregate_http_transport,
-            admin_key_provider=lambda: settings.openai_admin_api_key,
-            enabled=settings.openai_aggregate_reads_enabled,
-        )
+    except (OpenAIAggregateReadError, ValueError, TypeError):
+        # Query-contract failures are caller input errors, not upstream provider failures.
+        raise HTTPException(
+            status_code=422,
+            detail="OpenAI aggregate query failed strict validation.",
+        ) from None
+
+    reader = OpenAIAggregateReader(
+        transport=openai_aggregate_http_transport,
+        admin_key_provider=lambda: settings.openai_admin_api_key,
+        enabled=settings.openai_aggregate_reads_enabled,
+    )
+    try:
         read_result = reader.read(query)
     except OpenAIAggregateReadError:
         raise HTTPException(
@@ -2353,8 +2361,8 @@ def retrieve_owner_openai_aggregate_observations(
         ) from None
     except (ValueError, TypeError):
         raise HTTPException(
-            status_code=422,
-            detail="OpenAI aggregate query failed strict validation.",
+            status_code=502,
+            detail="OpenAI aggregate provider response failed validation.",
         ) from None
 
     saved: list[dict[str, Any]] = []
