@@ -7,12 +7,12 @@
 
 For the current first-sale priority, use [Stage 30 — First-revenue focus reset](STAGE_30_FIRST_REVENUE_PIVOT_TO_CSV_SCHEMA_GUARD_2026-11-30.md).
 
-The current portfolio and backlog follow the owner's 30 November commercial directive and the Stage 12B opportunity review:
+The current commercial priority is set by Stage 30 — First-revenue focus reset:
 
-1. **Priority 100 — AI-assisted short-form product ad service.** First revenue experiment.
-2. **Priority 95 — Governed multi-agent development handover.** Build the safe internal product-development lifecycle in parallel, but do not call it autonomous until acceptance tests pass.
-3. **Priority 90 — CSV Schema Guard setup.** Retained as the technically complete fallback offer; do not spend another feature cycle unless the video offer is blocked by rights, cost, quality or buyer fit.
-4. **Priority 70 — Creative Pack Workbench.** Build after repeated customer demand and measured economics, not before.
+1. **Priority 100 — CSV Schema Guard local setup.** Primary first-week revenue experiment; one export, one baseline, one local machine and one scheduled comparison.
+2. **Priority 95 — Governed multi-agent development handover.** Continue the safe internal proposal/validation/review lifecycle, but do not call it autonomous until acceptance tests pass.
+3. **Priority 85 — AI-assisted short-form product ad service.** Secondary offer pending AI-generation, audio, longer-edit and editable-project capability gaps, rights clearance and measured unit economics.
+4. **Priority 70 — Creative Pack Workbench.** Later opportunity after repeated demand and measured economics, not before.
 
 The current listing at `products/ai-shortform-ad-studio/PRODUCT_LISTING.md` is a draft. The current `SAMPLE_CREATIVE_PACK.md` is only a fictional concept, script and storyboard. **There is no rendered final MP4, client project, published seller listing, buyer, funded contract, revenue or payout recorded.** Never describe the fictional concept as a finished client ad or as proven campaign performance.
 
