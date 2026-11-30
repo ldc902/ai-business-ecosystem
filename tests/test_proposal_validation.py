@@ -9,6 +9,7 @@ from ai_company.proposal_sandbox import (
     SandboxConfig,
     ValidatorRunResult,
     ValidatorStepResult,
+    VALIDATOR_PROFILE,
 )
 from ai_company.proposal_snapshot import (
     MaterializedProposalSnapshot,
@@ -80,6 +81,20 @@ def build_components(tmp_path: Path, monkeypatch, *, enabled: bool = True, attes
         cleanup_verified=True,
         failure_code=None,
     )
+    profile_steps = tuple(
+        ValidatorStepResult(
+            command_id=command.command_id,
+            started_at=step.started_at,
+            finished_at=step.finished_at,
+            exit_code=0,
+            timed_out=False,
+            output="",
+            output_truncated=False,
+            cleanup_verified=True,
+            failure_code=None,
+        )
+        for command in VALIDATOR_PROFILE
+    )
     result = ValidatorRunResult(
         success=True,
         failure_code=None,
@@ -87,7 +102,7 @@ def build_components(tmp_path: Path, monkeypatch, *, enabled: bool = True, attes
         validator_version="python-fixed-v1",
         source_sha=SOURCE_SHA,
         manifest_sha256=MANIFEST_SHA,
-        steps=(step,),
+        steps=profile_steps,
     )
     return materializer, runner, ledger, snapshot, result
 
@@ -160,6 +175,9 @@ def test_validation_runs_fixed_runner_and_cleans_snapshot(tmp_path, monkeypatch)
     assert journal["image_digest"] == "d" * 64
     assert journal["artifact_sha256"] == ARTIFACT_SHA
     assert journal["validator_profile_sha256"]
+    assert [step["command_id"] for step in journal["events"][2]["payload"]["steps"]] == [
+        command.command_id for command in VALIDATOR_PROFILE
+    ]
     assert outcome.artifact_sha256 == ARTIFACT_SHA
     assert outcome.source_sha == SOURCE_SHA
     assert outcome.manifest_sha256 == MANIFEST_SHA
@@ -316,7 +334,7 @@ def test_validation_fails_closed_when_validator_container_cleanup_is_unverified(
         validator_version="python-fixed-v1",
         source_sha=SOURCE_SHA,
         manifest_sha256=MANIFEST_SHA,
-        steps=(unclean_step,),
+        steps=(unclean_step, *result.steps[1:]),
     )
     monkeypatch.setattr(materializer, "materialize", lambda _proposal_id: snapshot)
     monkeypatch.setattr(materializer, "cleanup", lambda value: cleaned.append(value))
