@@ -205,3 +205,34 @@ A clean client delivery workflow, licensed music/voiceover, approval-record veri
 ### Processing untrusted source files
 
 FFmpeg and FFprobe parse complex media formats and run with the permissions of the current operating-system user. Do not process unknown uploads on a workstation that contains API keys, payment credentials, private customer data or production secrets. Run the editor in a disposable, unprivileged, offline environment with only the required source folder mounted read-only and a separate output folder mounted writable. Review the installed FFmpeg build and security updates before processing customer media. Path checks and timeouts reduce risk but do not sandbox media decoders.
+
+
+## Price the pilot from actual unit economics
+
+Use the dependency-free calculator before accepting a fixed price:
+
+~~~bash
+python products/ai-shortform-ad-studio/unit_economics.py \
+  --labor-hours 2 \
+  --target-hourly-rate 12 \
+  --direct-costs 1 \
+  --fixed-costs 0.50 \
+  --platform-fee-percent 10 \
+  --quote-price 25
+~~~
+
+It computes:
+
+\[
+P_{\min} = \frac{H \times R + C + F}{1-f}
+\]
+
+\[
+E = \frac{P(1-f)-C-F}{H}
+\]
+
+where H is total labor hours, R is the target hourly rate, C is direct costs, F is fixed per-order costs, f is the fee rate as a decimal, and P is the proposed price. The minimum quote is rounded upward to the next currency cent.
+
+For the example above, the floor is 28.34 currency units and a 25.00 quote yields only 10.50 per labor hour before tax, below the target of 12. Replace every example input with measured project-specific time, the actual marketplace fee, tool costs and any allocated payout/FX/overhead costs.
+
+The calculator does not infer marketplace fees or taxes. Its result is not take-home pay and does not include taxes, FX spread, refunds, chargebacks or unallocated overhead unless entered in the cost inputs. It makes no external calls and does not submit a quote.
