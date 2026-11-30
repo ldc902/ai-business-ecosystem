@@ -13,7 +13,7 @@
 
 <badge>Integration candidate — not yet validated or deployed</badge>
 
-The directive is now preserved in GitHub. Repository-wide AI contributor instructions and a short continuation prompt are committed. The implementation target and a small-stage roadmap are committed. The current integration branch contains the governed provider/development foundation plus the persistent portfolio registry, owner-only portfolio routes, a demo-only preflight queue/worker, full source-SHA binding, local activation instructions, and a proposal/sandbox security design.
+The directive is now preserved in GitHub. Repository-wide AI contributor instructions and a short continuation prompt are committed. The implementation target and a small-stage roadmap are committed. The current integration branch contains the governed provider/development foundation plus the persistent portfolio registry, owner-only portfolio routes, a demo-only preflight queue/worker, full source-SHA binding, local activation instructions, and a proposal/sandbox security design. A database-scoped OS process lock now guards both continuous and one-shot worker execution; its implementation and regression tests are committed, but the repository tests have not been run.
 
 This is not yet a live production ecosystem. The test suite has not been executed on the integrated head. This session could not obtain a working private-repository checkout for local test execution; all tests therefore remain unexecuted and the CI gate remains pending. Provider dispatch remains disabled for the product preflight path. Railway remains unprovisioned.
 
@@ -27,7 +27,7 @@ This is not yet a live production ecosystem. The test suite has not been execute
 | 3 | Portfolio-to-worker demo preflight and immutable source revision binding | **Implemented in candidate source; tests not executed** | [Stage 43](STAGE_43_PORTFOLIO_API_INTEGRATION_2026-11-30.md) |
 | 4 | Local one-process/one-SQLite activation procedure | **Runbook recorded; software not started from this session** | [Stage 44](STAGE_44_LOCAL_DEMO_ACTIVATION_RUNBOOK_2026-11-30.md) |
 | 5 | Durable full proposal artifacts and OS-enforced isolated validator | **Design/acceptance criteria recorded; implementation pending** | [Stage 45](STAGE_45_PROPOSAL_ARTIFACT_AND_SANDBOX_DESIGN_2026-11-30.md) |
-| 6 | Integrated runtime, API/worker recovery tests, DB backup/restore and owner emergency pause verification | **Next implementation stage** | See next actions below |
+| 6 | Integrated runtime, API/worker recovery tests, DB backup/restore and owner emergency pause verification | **In progress — database process lock added; runtime tests pending** | [Stage 46B](STAGE_46B_DATABASE_PROCESS_LOCK_2026-11-30.md) |
 | 7 | Provider federation/cross-agent collaboration evaluation using real connected adapters | **Pending** | Implementation target, Phase 2 |
 | 8 | Product-by-product release completion | **Pending** | Implementation target, Phase 4 |
 | 9 | First-week market/revenue experiment and owner-account payout reconciliation | **Offer research exists; sale and payout not verified** | [Revenue execution sequence](REVENUE_EXECUTION_SEQUENCE_2026-11-29.md) |
@@ -35,8 +35,8 @@ This is not yet a live production ecosystem. The test suite has not been execute
 
 ## Next actions — small, independent steps
 
-1. **Stage 46A — source correctness.** Obtain a checkout of the exact integration HEAD; run compileall, Ruff, the focused portfolio tests, then the full suite. Fix only failures found and record command exit codes.
-2. **Stage 46B — runtime lifecycle.** Add or verify API/worker start, readiness, graceful stop, single-instance lock, and no-duplicate-worker behavior.
+1. **Stage 46A — source correctness.** Obtain a checkout of the exact current integration HEAD; run compileall, Ruff check/format, focused portfolio/runtime tests, the full suite, and package build. Fix only observed failures and record command exit codes.
+2. **Stage 46B — runtime lifecycle.** The database-scoped lock is implemented for `run_once()` and `run_forever()`; verify it with repository tests and validate API start/readiness/graceful stop/restart on Linux and Windows. See the [Stage 46B report](STAGE_46B_DATABASE_PROCESS_LOCK_2026-11-30.md).
 3. **Stage 46C — persistence recovery.** Add database backup/restore smoke tests, schema migration checks, queue lease recovery, and portfolio audit-chain consistency tests.
 4. **Stage 46D — operator controls.** Verify owner authentication, worker pause/resume, spend pause, publishing pause, and an auditable emergency-stop state.
 5. **Stage 47 — proposal artifact ledger.** Persist complete structured proposals immutably, bound to task/prompt/source hashes and strict path manifests. Keep it local and demo-only initially.
