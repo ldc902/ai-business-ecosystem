@@ -11,12 +11,10 @@ import argparse
 import csv
 import hashlib
 import json
-import os
 import re
 import shutil
 import sys
-import tempfile
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Iterable
@@ -134,11 +132,22 @@ def _validate_asset(raw: Any, index: int) -> dict[str, Any]:
     platforms = _list_of_text(
         raw.get("allowed_platforms", []),
         f"{field}.allowed_platforms",
+        minimum_items=1,
         maximum_items=3,
         maximum_text=40,
     )
     if any(platform not in SUPPORTED_PLATFORMS for platform in platforms):
         raise CreativePackError(f"{field}.allowed_platforms contains an unsupported platform.")
+
+    permission_evidence = _text(
+        raw.get("permission_evidence", "not_recorded"),
+        f"{field}.permission_evidence",
+        maximum=500,
+    )
+    if confirmed and permission_evidence.lower() in {"not_recorded", "none", "pending"}:
+        raise CreativePackError(
+            f"{field}.permission_evidence is required when commercial use is confirmed."
+        )
 
     return {
         "asset_id": asset_id,
@@ -147,11 +156,7 @@ def _validate_asset(raw: Any, index: int) -> dict[str, Any]:
         "rights_holder": _text(raw.get("rights_holder"), f"{field}.rights_holder", maximum=200),
         "license": _text(raw.get("license"), f"{field}.license", maximum=300),
         "commercial_use_confirmed": confirmed,
-        "permission_evidence": _text(
-            raw.get("permission_evidence", "not_recorded"),
-            f"{field}.permission_evidence",
-            maximum=500,
-        ),
+        "permission_evidence": permission_evidence,
         "allowed_platforms": platforms,
     }
 
@@ -178,6 +183,13 @@ def _validate_tool(raw: Any) -> dict[str, Any]:
         raise CreativePackError(
             "A commercially approved generation tool requires terms_url and verified_on."
         )
+    if confirmed:
+        try:
+            date.fromisoformat(tool["verified_on"])
+        except ValueError:
+            raise CreativePackError(
+                "generation_tool.verified_on must be an ISO YYYY-MM-DD date."
+            ) from None
     return tool
 
 
@@ -478,7 +490,7 @@ def build_outputs(brief: dict[str, Any]) -> dict[str, bytes]:
     quality_lines = [
         f"# Human quality gate — {brief['project_id']}",
         "",
-        "<badge>Not approved</badge>",
+        "**STATUS: NOT APPROVED — HUMAN REVIEW REQUIRED**",
         "",
         "- [ ] Rights manifest is complete and no item remains blocked.",
         "- [ ] Provider terms and commercial rights are verified for the exact account/tier.",
@@ -550,16 +562,19 @@ def write_pack(output_dir: Path, outputs: dict[str, bytes]) -> Path:
     if destination.name in {"", ".", ".."}:
         raise CreativePackError("Output directory name is invalid.")
 
-    temporary = Path(tempfile.mkdtemp(prefix=".creative-pack-", dir=str(parent)))
+    try:
+        # Reserve the destination first so concurrent calls cannot overwrite one another.
+        destination.mkdir(exist_ok=False)
+    except FileExistsError:
+        raise CreativePackError("Output directory already exists; refusing to overwrite it.") from None
+
     try:
         for name, content in outputs.items():
             if Path(name).name != name:
                 raise CreativePackError("Generated output filename is not safe.")
-            (temporary / name).write_bytes(content)
-        # rename is atomic on the same filesystem and will not merge into an existing directory.
-        temporary.rename(destination)
+            (destination / name).write_bytes(content)
     except Exception:
-        shutil.rmtree(temporary, ignore_errors=True)
+        shutil.rmtree(destination, ignore_errors=True)
         raise
     return destination
 
