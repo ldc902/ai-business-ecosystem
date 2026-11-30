@@ -15,6 +15,7 @@ from typing import Any, Sequence
 
 from .research_catalog import ALLOWED_RESEARCH_HOSTS, ALLOWED_RESEARCH_URLS, SOURCE_BY_ID, SOURCE_CATALOG
 from .autonomy import AutonomyController
+from .operational_controls import OperationalControlLedger
 from .config import get_settings, validate_live_mode_readiness
 from .development.contracts import DevelopmentContractError, DevelopmentTask
 from .development.factory import build_development_orchestrator
@@ -131,7 +132,8 @@ class WorkerService:
         self.settings = replace(get_settings(), database_path=database_path)
         self.runtime_lock = DatabaseProcessLock(database_path)
         validate_live_mode_readiness(self.settings)
-        self.queue = WorkQueue(database_path)
+        self.operational_controls = OperationalControlLedger(database_path)
+        self.queue = WorkQueue(database_path, enforce_operational_controls=True)
         self.provider_spend_ledger = ProviderSpendLedger(database_path)
         self.provider_data_sharing_ledger = ProviderDataSharingLedger(database_path)
         self.provider_spend_admin = ProviderSpendAdmin(self.provider_spend_ledger)

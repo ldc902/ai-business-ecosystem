@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Sequence
 
 from .config import ensure_database_directory
+from .operational_controls import execution_control_allows
 from .work_queue import WorkQueue
 
 
@@ -358,6 +359,12 @@ class DurableScheduler:
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
+            if (
+                self.queue.enforce_operational_controls
+                and not execution_control_allows(conn, include_autonomy=True)
+            ):
+                conn.commit()
+                return []
             due = conn.execute(
                 """
                 SELECT * FROM scheduled_jobs

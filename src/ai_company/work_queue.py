@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .config import ensure_database_directory
+from .operational_controls import execution_control_allows
 
 
 _TASK_TYPE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -84,8 +85,16 @@ class WorkQueue:
     and a dedicated worker service before running multiple replicas or high-volume workloads.
     """
 
-    def __init__(self, database_path: str) -> None:
+    def __init__(
+        self,
+        database_path: str,
+        *,
+        enforce_operational_controls: bool = False,
+    ) -> None:
+        if not isinstance(enforce_operational_controls, bool):
+            raise ValueError("enforce_operational_controls must be a boolean.")
         self.database_path = database_path
+        self.enforce_operational_controls = enforce_operational_controls
         ensure_database_directory(database_path)
         self._initialize()
 
@@ -264,6 +273,9 @@ class WorkQueue:
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
+            if self.enforce_operational_controls and not execution_control_allows(conn):
+                conn.commit()
+                return None
             expire_query = """
                 UPDATE work_items
                 SET status='failed', error_code='lease_expired_max_attempts',

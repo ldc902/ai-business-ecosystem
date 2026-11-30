@@ -61,6 +61,47 @@ def _state_json(state: dict[str, Any]) -> str:
     )
 
 
+def execution_control_allows(
+    connection: sqlite3.Connection,
+    *,
+    include_autonomy: bool = False,
+) -> bool:
+    """Read worker/scheduler gates inside the caller's existing SQLite transaction.
+
+    Callers use BEGIN IMMEDIATE before invoking this helper. The operational-control
+    transition uses the same SQLite write lock, so a committed pause is ordered against
+    a queue claim or schedule materialization rather than relying on a stale process-local
+    snapshot. Missing or malformed control state fails closed.
+    """
+    try:
+        row = connection.execute(
+            """SELECT worker_paused, emergency_stopped, autonomy_paused
+               FROM operational_control_state WHERE singleton_id=1"""
+        ).fetchone()
+    except sqlite3.Error:
+        raise RuntimeError(
+            "Operational control state is unavailable; execution must fail closed."
+        ) from None
+    if row is None:
+        raise RuntimeError(
+            "Operational control state is missing; execution must fail closed."
+        )
+    values: dict[str, bool] = {}
+    fields = ("worker_paused", "emergency_stopped", "autonomy_paused")
+    for index, field in enumerate(fields):
+        raw = row[field] if isinstance(row, sqlite3.Row) else row[index]
+        if isinstance(raw, bool) or not isinstance(raw, int) or raw not in (0, 1):
+            raise RuntimeError(
+                "Operational control state is corrupt; execution must fail closed."
+            )
+        values[field] = bool(raw)
+    if values["worker_paused"] or values["emergency_stopped"]:
+        return False
+    if include_autonomy and values["autonomy_paused"]:
+        return False
+    return True
+
+
 class OperationalControlLedger:
     """Durable owner control state with atomic, append-only transition auditing.
 
