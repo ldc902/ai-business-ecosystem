@@ -35,7 +35,7 @@ Failure, blocked, rejected, and cancelled paths are explicit; illegal transition
 
 ## Initial portfolio seed
 
-Preview the five-product/three-task seed:
+Preview the seven-product/four-task seed:
 
 ```bash
 python scripts/seed_initial_portfolio.py
@@ -49,10 +49,15 @@ python scripts/seed_initial_portfolio.py --apply
 
 The script is idempotent for identical records and deliberately refuses to overwrite a record when a branch SHA, description, or blocker has changed. Review current GitHub branch and PR heads before changing the seed snapshot. It writes only the local SQLite database; it does not contact GitHub, call a model, start a worker, publish anything, or spend money. Keep the database and its backups private.
 
-The initial backlog covers:
-- CSV Schema Guard first paid pilot readiness (the existing first-sale candidate; offer remains unpublished).
-- Governed multi-agent product-development handover (PR #101; CI, spend, receipts, and safe-executor blockers remain).
-- Generative-media pilot feasibility (PR #98 is not a verified AI-video generator).
+The initial product portfolio registers seven existing assets: AI-assisted short-form ads, CSV Schema Guard, CSV Quality Starter, Finance Ops Exception Auditor, Bank & Ledger Reconciliation Workbench, Creative Pack Workbench, and the Governed Multi-Agent Development Council.
+
+The four tasks follow the latest owner direction and the existing Stage 12B market review:
+- **Priority 100 — AI-assisted short-form product-ad pilot:** first-week revenue experiment. The existing listing is only a draft, and its current fictional sample is a concept/storyboard—not a rendered MP4. Rights, actual creation cost/time, sample quality, and buyer demand must be validated.
+- **Priority 95 — Multi-agent product-development handover:** complete the safe proposal/validation/review lifecycle; PR #101, provider spend/receipt issues, and hosted CI remain blockers.
+- **Priority 90 — CSV Schema Guard:** technically complete fallback offer, retained without further feature work unless the video pilot cannot be delivered economically or with clear rights.
+- **Priority 70 — Creative Pack Workbench:** reusable generative-media workflow/tooling is the second opportunity, only after demand and production costs are demonstrated. PR #98 remains a deterministic creative-workbench candidate, not a verified AI-video generator.
+
+Bank & Ledger and Finance Ops are registered as portfolio assets, but further development and real financial-data pilots remain paused until a qualified buyer validates a specific scope and privacy controls are satisfied.
 
 ## Hard boundaries
 
