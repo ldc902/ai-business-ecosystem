@@ -376,6 +376,26 @@ def _font_for(font_path: Path | None, size: int):
         raise ClientEditError("Could not load the selected font. Provide a licensed TTF/OTF asset.") from None
 
 
+def _srt_timestamp(seconds: str) -> str:
+    milliseconds = int((Decimal(seconds) * Decimal(1000)).quantize(Decimal("1")))
+    hours, remainder = divmod(milliseconds, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    whole_seconds, millis = divmod(remainder, 1000)
+    return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d},{millis:03d}"
+
+
+def _build_srt(scenes: list[dict[str, Any]]) -> str:
+    entries: list[str] = []
+    for index, scene in enumerate(scenes, start=1):
+        entries.extend([
+            str(index),
+            f"{_srt_timestamp(scene['start_seconds'])} --> {_srt_timestamp(scene['end_seconds'])}",
+            scene["on_screen_copy"],
+            "",
+        ])
+    return "\n".join(entries)
+
+
 def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_width: int) -> list[str]:
     lines: list[str] = []
     current = ""
@@ -425,6 +445,9 @@ def _overlay_image(
     footer_top = int(height * 0.925)
     draw.rectangle((0, footer_top, width, height), fill=(28, 45, 38, 235))
     watermark_width = draw.textbbox((0, 0), WATERMARK, font=small_font)[2]
+    while watermark_width > width - 24 and small_font.size > 8:
+        small_font = _font_for(font_path, small_font.size - 1)
+        watermark_width = draw.textbbox((0, 0), WATERMARK, font=small_font)[2]
     if watermark_width > width - 24:
         raise ClientEditError("Output width is too small for the review watermark.")
     draw.text(
@@ -594,18 +617,37 @@ def render_review(
             cover.convert("RGB").save(destination / "cover.jpg", quality=92, optimize=True)
 
             # Store only local file hashes and metadata; no source footage is copied into the pack.
+            (destination / "captions.srt").write_text(
+                _build_srt(project["scenes"]), encoding="utf-8"
+            )
+            quality_gate = """# Human review gate
+
+**STATUS: NOT APPROVED - REVIEW REQUIRED**
+
+- [ ] Verify buyer approval and every asset permission document.
+- [ ] Confirm product identity, packaging, colors and footage continuity.
+- [ ] Review every crop, frame, overlay and mobile safe area.
+- [ ] Verify approved copy, spelling, captions and timing.
+- [ ] Confirm no source audio or unlicensed music is present.
+- [ ] Check the complete MP4 on a mobile-sized player.
+- [ ] Obtain buyer's written approval for this review version.
+- [ ] Record any requested changes and remain within the agreed revision scope.
+
+This file is an unchecked checklist. The renderer does not approve the output.
+"""
+            (destination / "quality_gate.md").write_text(quality_gate, encoding="utf-8")
+
             source_records = []
             for asset in project["assets"]:
-                if asset["asset_type"] != "video":
-                    continue
                 source_records.append({
                     "asset_id": asset["asset_id"],
+                    "asset_type": asset["asset_type"],
                     "asset": asset["file"],
                     "permission_evidence": asset["permission_evidence"],
                     "rights_holder": asset["rights_holder"],
                     "license_description": asset["license"],
                     "allowed_platforms": asset["allowed_platforms"],
-                    "ffprobe": source_metadata[asset["asset_id"]],
+                    "ffprobe": source_metadata.get(asset["asset_id"]),
                 })
             approval_path = project["asset_root"] / project["buyer_brief_approval_evidence"]["relative_path"]
             manifest = {
