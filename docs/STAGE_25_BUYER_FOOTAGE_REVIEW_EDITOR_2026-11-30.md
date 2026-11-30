@@ -31,7 +31,7 @@ The template deliberately starts with `commercial_use_confirmed: false`. An owne
 - Only local relative paths under `--assets-root` are accepted. Absolute paths, traversal, symlinks, unsupported file types and files outside size bounds are rejected.
 - The output directory must not exist and must be outside the customer asset root.
 - The program uses subprocess argument arrays (no shell) and fixed FFmpeg filter graphs; user-supplied copy is rendered into local Pillow overlay images, not interpolated into filter expressions.
-- FFprobe checks each source video and the finished output. Source clips are bounded to 15 minutes; individual files are bounded to 750 MiB and total assets/evidence to 2 GiB.
+- FFprobe checks each source video and the finished output. Source clips are bounded to 15 minutes, each file to 750 MiB, combined assets/evidence to 2 GiB, source dimensions to 7680x4320 and 33.2 megapixels, and review output to at most 1080x1920. The callable Python renderer enforces the same output cap as the CLI, rejects non-integer dimensions/frame rates, and verifies the encoded frame rate.
 - Each scene is center-cropped to 9:16 without stretching, overlays exact approved copy, and concatenates into an H.264/yuv420p MP4.
 - Source audio and music are omitted by design. Licensed TTF/OTF fonts may be provided as separately permission-recorded assets.
 - The editor creates a cover frame and a manifest with source/evidence SHA-256 hashes, FFprobe metadata, FFmpeg version, and output checks.
@@ -56,7 +56,7 @@ FFmpeg and FFprobe parse complex media and execute with the current OS user's pe
 
 ## Test coverage and outstanding validation
 
-The test module covers valid project normalization, malformed schemas, path traversal, symlinks, rights flags/platform scope, approved-copy mismatches, timeline discontinuities, font declarations, duplicate JSON keys, output-directory isolation, and an optional FFmpeg integration render.
+The test module covers valid project normalization, malformed schemas, path traversal, symlinks, rights flags/platform scope, approved-copy mismatches, timeline discontinuities, font declarations, duplicate JSON keys, output-directory isolation, source pixel/dimension caps, output resolution/frame-rate bounds, overlong unbroken words, and an optional FFmpeg integration render.
 
 The GitHub Actions hosted runners are still blocked by the account-level usage/billing limit tracked in issue #102. The test definitions are committed, but do not call them passed until Python 3.11 and 3.12 jobs actually start and execute pytest. Owner-local validation remains required.
 
