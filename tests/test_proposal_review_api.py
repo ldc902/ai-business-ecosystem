@@ -1,5 +1,7 @@
 from dataclasses import replace
 import hashlib
+from pathlib import Path
+import subprocess
 
 from fastapi.testclient import TestClient
 
@@ -18,7 +20,14 @@ CRITERIA = ("Proposal metadata is visible to the owner.",)
 PATHS = ("src/app/*.py",)
 
 
-def setup_review_api(monkeypatch, tmp_path, *, content="PRIVATE_PROPOSAL_CONTENT\n"):
+def setup_review_api(
+    monkeypatch,
+    tmp_path,
+    *,
+    content="PRIVATE_PROPOSAL_CONTENT\n",
+    source_sha=SOURCE_SHA,
+    repository_checkouts=None,
+):
     database = str(tmp_path / "proposal-review.sqlite3")
     registry = PortfolioRegistry(database)
     product = registry.register_product(
@@ -29,7 +38,7 @@ def setup_review_api(monkeypatch, tmp_path, *, content="PRIVATE_PROPOSAL_CONTENT
         branch="main",
         lifecycle_status="development",
         base_sha="a" * 40,
-        head_sha=SOURCE_SHA,
+        head_sha=source_sha,
         actor="test_operator",
     )
     work = registry.create_work_item(
@@ -64,7 +73,7 @@ def setup_review_api(monkeypatch, tmp_path, *, content="PRIVATE_PROPOSAL_CONTENT
     proposal = store.store_proposal(
         work_item_id=work["work_item_id"],
         source_branch="main",
-        source_sha=SOURCE_SHA,
+        source_sha=source_sha,
         plan_id="review_plan",
         task=task,
         provider="local",
@@ -96,6 +105,7 @@ def setup_review_api(monkeypatch, tmp_path, *, content="PRIVATE_PROPOSAL_CONTENT
             demo_mode=True,
             embedded_worker_enabled=False,
             database_path=database,
+            proposal_repository_checkouts=repository_checkouts or {},
         ),
     )
     return proposal, store
@@ -114,9 +124,17 @@ def test_proposal_review_routes_require_the_separate_owner_key(monkeypatch, tmp_
             headers={"Authorization": f"Bearer {APP_KEY}"},
         )
         accepted = client.get("/v1/owner/proposals", headers=owner_headers())
+        diff_missing_auth = client.get(
+            "/v1/owner/proposals/00000000-0000-4000-8000-000000000001/diff"
+        )
+        diff_ordinary_auth = client.get(
+            "/v1/owner/proposals/00000000-0000-4000-8000-000000000001/diff",
+            headers={"Authorization": f"Bearer {APP_KEY}"},
+        )
 
     assert missing.status_code == 401
     assert ordinary.status_code == 401
+    assert diff_missing_auth.status_code == diff_ordinary_auth.status_code == 401
     assert accepted.status_code == 200
     assert accepted.json()["count"] == 1
 
@@ -187,3 +205,66 @@ def test_owner_review_returns_sanitized_not_found_and_validation_errors(monkeypa
     assert missing.json() == {"detail": "Proposal was not found."}
     assert invalid.status_code == 422
     assert invalid.json() == {"detail": "Proposal identifier is invalid."}
+
+
+def make_source_checkout(tmp_path: Path) -> tuple[Path, str]:
+    checkout = tmp_path / "source-checkout"
+    checkout.mkdir()
+    subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+    subprocess.run(["git", "-C", str(checkout), "config", "user.name", "Test Owner"], check=True)
+    subprocess.run(
+        ["git", "-C", str(checkout), "config", "user.email", "owner@example.test"],
+        check=True,
+    )
+    source_file = checkout / "src" / "app" / "existing.py"
+    source_file.parent.mkdir(parents=True)
+    source_file.write_text("EXISTING = True\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(checkout), "add", "src/app/existing.py"], check=True)
+    subprocess.run(["git", "-C", str(checkout), "commit", "-q", "-m", "source snapshot"], check=True)
+    sha = subprocess.run(
+        ["git", "-C", str(checkout), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    return checkout, sha
+
+
+def test_owner_diff_route_returns_bounded_source_relative_diff_without_path_leakage(
+    monkeypatch, tmp_path
+):
+    checkout, source_sha = make_source_checkout(tmp_path)
+    proposal, _store = setup_review_api(
+        monkeypatch,
+        tmp_path,
+        source_sha=source_sha,
+        repository_checkouts={"https://github.com/example/review-product": str(checkout)},
+    )
+
+    with TestClient(api.app) as client:
+        response = client.get(
+            f"/v1/owner/proposals/{proposal['proposal_id']}/diff?max_bytes=128",
+            headers=owner_headers(),
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source_sha"] == source_sha
+    assert body["artifact_sha256"] == proposal["artifact_sha256"]
+    assert body["read_only"] is True
+    assert body["returned_bytes"] <= 128
+    assert "+PRIVATE_PROPOSAL_CONTENT" in body["files"][0]["patch"]
+    assert str(checkout) not in response.text
+
+
+def test_owner_diff_route_fails_closed_without_server_configured_checkout(monkeypatch, tmp_path):
+    proposal, _store = setup_review_api(monkeypatch, tmp_path)
+
+    with TestClient(api.app) as client:
+        response = client.get(
+            f"/v1/owner/proposals/{proposal['proposal_id']}/diff",
+            headers=owner_headers(),
+        )
+
+    assert response.status_code == 503
+    assert "Trusted source checkout is unavailable" in response.json()["detail"]
