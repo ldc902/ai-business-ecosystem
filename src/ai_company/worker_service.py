@@ -297,7 +297,7 @@ class WorkerService:
         role = item.payload.get("role")
         if not isinstance(work_item_id, str) or not isinstance(plan_id, str):
             raise SafeTaskError("invalid_portfolio_preflight_identity")
-        if role not in {"architect", "implementer", "test_engineer", "reviewer"}:
+        if not isinstance(role, str) or role not in {"architect", "implementer", "test_engineer", "reviewer"}:
             raise SafeTaskError("invalid_portfolio_development_role")
 
         try:
@@ -422,6 +422,8 @@ class WorkerService:
             "role": preview.role,
             "provider": preview.provider,
             "model": preview.model,
+            "source_branch": product["branch"],
+            "source_head_sha": product["head_sha"],
             "payload_sha256": preview.payload_sha256,
             "payload_bytes": preview.payload_bytes,
             "privacy_allowed": preview.privacy_allowed,
