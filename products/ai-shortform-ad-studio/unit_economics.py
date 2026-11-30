@@ -11,7 +11,6 @@ from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
 from typing import Any
 
 
-CENT = Decimal("0.01")
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
 
@@ -31,14 +30,14 @@ def _number(value: Any, field: str) -> Decimal:
     return number
 
 
-def _money(value: Decimal) -> str:
-    return str(value.quantize(CENT, rounding=ROUND_HALF_UP))
+def _money(value: Decimal, quantum: Decimal) -> str:
+    return str(value.quantize(quantum, rounding=ROUND_HALF_UP))
 
 
-def _minimum_quote(value: Decimal) -> str:
-    # Round upward to the next cent so a quoted cent value never undercuts P_min.
-    rounded = (value * 100).to_integral_value(rounding=ROUND_CEILING) / 100
-    return _money(rounded)
+def _minimum_quote(value: Decimal, quantum: Decimal) -> str:
+    # Round upward to the smallest minor currency unit so the quote never undercuts P_min.
+    rounded = (value / quantum).to_integral_value(rounding=ROUND_CEILING) * quantum
+    return _money(rounded, quantum)
 
 
 def calculate_unit_economics(
@@ -50,6 +49,7 @@ def calculate_unit_economics(
     platform_fee_percent: Any,
     quote_price: Any | None = None,
     currency: str = "USD",
+    minor_units: int = 2,
 ) -> dict[str, Any]:
     """Return quote floor and, when supplied, expected unit economics.
 
@@ -74,6 +74,9 @@ def calculate_unit_economics(
         raise PricingError("platform_fee_percent must be at least 0 and below 100.")
     if not isinstance(currency, str) or not CURRENCY_RE.fullmatch(currency):
         raise PricingError("currency must be a three-letter uppercase currency code.")
+    if isinstance(minor_units, bool) or not isinstance(minor_units, int) or not 0 <= minor_units <= 4:
+        raise PricingError("minor_units must be an integer between 0 and 4.")
+    quantum = Decimal("1").scaleb(-minor_units)
 
     fee_rate = fee_percent / Decimal("100")
     labor_target = hours * rate
@@ -83,16 +86,17 @@ def calculate_unit_economics(
         "currency": currency,
         "inputs": {
             "labor_hours": str(hours),
-            "target_hourly_rate": _money(rate),
-            "direct_costs": _money(direct),
-            "fixed_costs": _money(fixed),
+            "target_hourly_rate": _money(rate, quantum),
+            "direct_costs": _money(direct, quantum),
+            "fixed_costs": _money(fixed, quantum),
             "platform_fee_percent": str(fee_percent),
+            "currency_minor_units": minor_units,
         },
         "formula": "P_min = (H * R + C + F) / (1 - f)",
         "minimum_quote_exact": str(minimum_exact),
-        "minimum_quote_price": _minimum_quote(minimum_exact),
-        "target_labor_compensation": _money(labor_target),
-        "total_cost_before_platform_fee": _money(total_nonfee_cost),
+        "minimum_quote_price": _minimum_quote(minimum_exact, quantum),
+        "target_labor_compensation": _money(labor_target, quantum),
+        "total_cost_before_platform_fee": _money(total_nonfee_cost, quantum),
         "exclusions": [
             "taxes and statutory obligations",
             "foreign-exchange spread and receiving-bank charges unless included in costs",
@@ -111,12 +115,12 @@ def calculate_unit_economics(
         earnings = contribution_after_direct_costs / hours
         surplus = contribution_after_direct_costs - labor_target
         result["quote_evaluation"] = {
-            "quote_price": _money(quote),
-            "platform_fee_amount": _money(fee_amount),
-            "proceeds_after_platform_fee": _money(proceeds_after_fee),
-            "contribution_after_direct_and_fixed_costs": _money(contribution_after_direct_costs),
-            "effective_hourly_earnings_before_tax": _money(earnings),
-            "surplus_after_target_labor": _money(surplus),
+            "quote_price": _money(quote, quantum),
+            "platform_fee_amount": _money(fee_amount, quantum),
+            "proceeds_after_platform_fee": _money(proceeds_after_fee, quantum),
+            "contribution_after_direct_and_fixed_costs": _money(contribution_after_direct_costs, quantum),
+            "effective_hourly_earnings_before_tax": _money(earnings, quantum),
+            "surplus_after_target_labor": _money(surplus, quantum),
             "meets_target_hourly_rate": earnings >= rate,
         }
     return result
@@ -133,6 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--platform-fee-percent", required=True, help="Marketplace/payment fee as a percent.")
     parser.add_argument("--quote-price", help="Optional proposed quote to evaluate.")
     parser.add_argument("--currency", default="USD", help="Three-letter currency code (default USD).")
+    parser.add_argument("--minor-units", type=int, default=2, help="Currency minor units, e.g. 2 for USD or 0 for VND.")
     args = parser.parse_args(argv)
     try:
         result = calculate_unit_economics(
@@ -143,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
             platform_fee_percent=args.platform_fee_percent,
             quote_price=args.quote_price,
             currency=args.currency,
+            minor_units=args.minor_units,
         )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
