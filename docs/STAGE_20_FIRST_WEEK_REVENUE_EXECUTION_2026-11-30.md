@@ -1,9 +1,11 @@
-# Stage 20 — First-week short-form AI video pilot and cashflow plan
+# Stage 20 — First-week short-form AI video pilot and cashflow plan (secondary offer reference)
 
 **Plan window:** 30 November–7 December 2026  
-**Decision:** test the existing AI-assisted short-form product-ad service first. Keep CSV Schema Guard as the no-generation fallback. This is a seven-day sales experiment—not a forecast, a promise of an order, or a promise that funds will clear at a bank within seven days.
+**Superseded commercial decision:** Stage 30 now makes CSV Schema Guard local setup the primary first-revenue experiment and short-form ads the secondary offer. The detailed video scope and restrictions below remain as historical product and future-readiness reference; they are not the current first-sale priority. The first-week target is still one funded, fixed-scope pilot, not a guaranteed order or bank-cleared payout.
 
-## 1. Priority and current truth
+## 1. Historical priority and current truth
+
+For the current first-sale priority, use [Stage 30 — First-revenue focus reset](STAGE_30_FIRST_REVENUE_PIVOT_TO_CSV_SCHEMA_GUARD_2026-11-30.md).
 
 The current portfolio and backlog follow the owner's 30 November commercial directive and the Stage 12B opportunity review:
 
