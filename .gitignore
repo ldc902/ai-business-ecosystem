@@ -8,5 +8,6 @@ __pycache__/
 *.db
 .DS_Store
 
-# Generated static-site packages
+# Generated local output and static-site packages
+build/
 dist/
