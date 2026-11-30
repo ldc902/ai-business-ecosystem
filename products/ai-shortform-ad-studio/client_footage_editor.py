@@ -477,6 +477,30 @@ def _overlay_image(
     image.save(output, format="PNG", optimize=True)
 
 
+def _inspect_ffmpeg_build(ffmpeg: str) -> dict[str, Any]:
+    """Capture FFmpeg build flags; this is evidence for human review, not a legal conclusion."""
+    configuration = _run([ffmpeg, "-buildconf"], timeout=20).stdout
+    configuration += _run([ffmpeg, "-version"], timeout=20).stdout
+    flags = {
+        "enable_gpl": "--enable-gpl" in configuration,
+        "enable_nonfree": "--enable-nonfree" in configuration,
+        "enable_libx264": "--enable-libx264" in configuration,
+    }
+    return {
+        "configuration_sha256": hashlib.sha256(configuration.encode("utf-8")).hexdigest(),
+        "build_flags": flags,
+        "selected_h264_encoder": "libx264",
+        "gpl_component_indicated": flags["enable_gpl"] or flags["enable_libx264"],
+        "nonfree_component_indicated": flags["enable_nonfree"],
+        "commercial_license_review": "required_before_paid_delivery",
+        "h264_patent_review": "required_for_target_jurisdictions",
+        "note": (
+            "Build flags do not establish legal compliance. Review the exact binary, "
+            "enabled components, distribution/use model and applicable codec patent obligations."
+        ),
+    }
+
+
 def _probe_output(ffprobe: str, path: Path) -> dict[str, Any]:
     result = _run([
         ffprobe, "-v", "error",
@@ -659,6 +683,8 @@ def render_review(
 **STATUS: NOT APPROVED - REVIEW REQUIRED**
 
 - [ ] Verify buyer approval and every asset permission document.
+- [ ] Review the installed FFmpeg build flags, GPL/nonfree components, x264 terms and any distribution obligations.
+- [ ] Assess H.264 patent obligations for the target jurisdictions before paid/commercial delivery.
 - [ ] Confirm product identity, packaging, colors and footage continuity.
 - [ ] Review every crop, frame, overlay and mobile safe area.
 - [ ] Verify approved copy, spelling, captions and timing.
@@ -699,6 +725,7 @@ This file is an unchecked checklist. The renderer does not approve the output.
                 "buyer_brief_approval_evidence": project["buyer_brief_approval_evidence"],
                 "source_assets": source_records,
                 "ffmpeg_version": _run([ffmpeg, "-version"], timeout=15).stdout.splitlines()[0],
+                "ffmpeg_build_review": _inspect_ffmpeg_build(ffmpeg),
                 "uses_model_generation": False,
                 "production_authorized": False,
                 "commercial_delivery_allowed": False,
