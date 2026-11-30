@@ -94,10 +94,12 @@ class WorkerService:
     """Supervise bounded allowlisted workers and a durable recurring-job scheduler.
 
     The service is intentionally single-node and local-first. It emits structured health
-    events to stdout for a future process supervisor. Automatic tasks are limited to one
-    internal aggregate health report and a fixed catalog of read-only public-source fetches.
-    No model provider, browser session, private account, public-write, or financial handler
-    is registered. Research content is stored as untrusted evidence and is not sent to an LLM.
+    events to stdout for a future process supervisor. Registered handlers cover internal
+    health reports, deterministic autonomy, a fixed catalog of read-only public-source fetches,
+    gated business-opportunity review, and demo-only portfolio prompt preflight. The portfolio
+    preflight never calls a model provider or executes generated code. No browser session,
+    private-account, public-write, or financial handler is registered. Research content is
+    stored as untrusted evidence and is not sent to an LLM.
     """
 
     def __init__(
