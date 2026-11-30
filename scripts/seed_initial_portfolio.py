@@ -171,6 +171,7 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
             "Do not treat the watermarked review cut as a final client delivery; the editor hard-codes production_authorized=false and commercial_delivery_allowed=false.",
             "Do not claim AI-generated video: both current renderers are deterministic local FFmpeg/Pillow tools and make no model calls.",
             "If a separate generative tool is later proposed, verify the exact account, plan, region, commercial terms and unit cost before requesting owner approval.",
+            "Use unit_economics.py with measured labor, direct costs, allocated fixed costs and the actual platform fee; do not submit a quote below the target earnings floor without explicit owner approval.",
             "Measure actual labor, local compute costs, revisions, export quality, and contribution margin after platform and payment fees.",
             "Label fictional portfolio material as a concept/sample; never imply client work, real results, or guaranteed views/sales.",
             "Do not publish, post, contact buyers, create accounts, subscribe, purchase credits, or spend on ads without owner approval.",
