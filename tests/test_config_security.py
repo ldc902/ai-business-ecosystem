@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from ai_company.config import get_settings
@@ -162,3 +164,37 @@ def test_openai_aggregate_read_opt_in_accepts_separate_admin_key_and_owner_contr
     assert settings.openai_admin_api_key == admin_key
     assert admin_key not in repr(settings)
     assert owner_key not in repr(settings)
+
+
+def test_proposal_checkout_map_is_empty_by_default(monkeypatch):
+    monkeypatch.delenv("PROPOSAL_REPOSITORY_CHECKOUTS_JSON", raising=False)
+    assert get_settings().proposal_repository_checkouts == {}
+
+
+def test_proposal_checkout_map_accepts_only_trusted_absolute_https_checkouts(monkeypatch, tmp_path):
+    checkout = tmp_path / "repo"
+    checkout.mkdir()
+    repository_url = "https://github.com/example/review-product"
+    monkeypatch.setenv(
+        "PROPOSAL_REPOSITORY_CHECKOUTS_JSON",
+        json.dumps({repository_url: str(checkout)}),
+    )
+    assert get_settings().proposal_repository_checkouts == {repository_url: str(checkout.resolve())}
+
+    monkeypatch.setenv("PROPOSAL_REPOSITORY_CHECKOUTS_JSON", "not-json")
+    with pytest.raises(ValueError, match="valid JSON"):
+        get_settings()
+
+    monkeypatch.setenv(
+        "PROPOSAL_REPOSITORY_CHECKOUTS_JSON",
+        json.dumps({"http://github.com/example/repo": str(checkout)}),
+    )
+    with pytest.raises(ValueError, match="public HTTPS"):
+        get_settings()
+
+    monkeypatch.setenv(
+        "PROPOSAL_REPOSITORY_CHECKOUTS_JSON",
+        json.dumps({repository_url: "relative/repo"}),
+    )
+    with pytest.raises(ValueError, match="absolute directories"):
+        get_settings()
