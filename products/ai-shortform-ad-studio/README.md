@@ -263,7 +263,7 @@ References: FFmpeg License and Legal Considerations (https://www.ffmpeg.org/lega
 
 ## Owner-signed clean final export candidate (separate approval gate)
 
-The review editor still defaults to the watermarked review copy. A clean **final export candidate** can be rendered only after the owner creates a signed HMAC approval receipt. This is a separate action after the buyer has accepted the review edit and the owner has completed QC, rights and codec/legal review.
+The review editor still defaults to the watermarked review copy. A clean **final export candidate** can be rendered only after the owner creates a signed HMAC approval receipt. This is an owner attestation backed by a symmetric secret, not a cryptographic signature from the buyer. This is a separate action after the buyer has accepted the review edit and the owner has completed QC, rights and codec/legal review.
 
 ### Step 1 — prepare owner approval input
 
@@ -299,11 +299,11 @@ python products/ai-shortform-ad-studio/delivery_approval.py \
   --output /path/private-approvals/delivery-approval.json
 ~~~
 
-The signer verifies the project fingerprint, exact review manifest and MP4 hashes, per-asset evidence hashes, buyer final-approval evidence, and the owner's required attestations. It creates an HMAC-SHA256 receipt; it never writes the HMAC key to disk.
+The signer verifies the project fingerprint, exact review manifest and MP4 hashes, per-asset evidence hashes, buyer final-approval evidence, and the owner's required attestations. The owner must personally inspect the buyer evidence; the hash records which bytes were inspected but does not authenticate the buyer or prove legal sufficiency. HMAC-SHA256 is symmetric: anyone with the secret can create a valid receipt, so it is an owner-controlled local release gate, not public-key non-repudiation. The signer never writes the HMAC key to disk.
 
 ### Step 3 — render the clean final candidate
 
-Use the same brief, assets, FFmpeg binary and review manifest. The editor verifies the signature and checks that the source files and FFmpeg binary/build are unchanged:
+Use the same brief, assets, FFmpeg binary and review manifest. The editor verifies the owner receipt, checks that the source files and FFmpeg binary/build are unchanged, and requires the final resolution, frame rate, codec and duration to match the exact buyer-reviewed profile:
 
 ~~~bash
 python products/ai-shortform-ad-studio/client_footage_editor.py \
@@ -315,7 +315,7 @@ python products/ai-shortform-ad-studio/client_footage_editor.py \
   --resolution 720x1280 --fps 24
 ~~~
 
-A successful result writes client_final_candidate.mp4 without the review watermark, plus cover, captions, a release record and manifest. It remains silent-only. The output records owner_authorized_final_export=true, but keeps commercial_delivery_allowed=false and records that legal sufficiency is not independently assessed. No upload, buyer-account action, marketplace delivery or publication occurs.
+A successful result writes client_final_candidate.mp4 without the review watermark, plus cover, captions, a release record and manifest. It remains silent-only. The output records owner_authorized_final_export=true, but keeps commercial_delivery_allowed=false and records that legal sufficiency is not independently assessed. This does not create a buyer-signed receipt, and it does not upload, deliver or publish the file. No upload, buyer-account action, marketplace delivery or publication occurs.
 
 ### What invalidates a signed receipt
 
