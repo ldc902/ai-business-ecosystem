@@ -375,3 +375,17 @@ def test_receipt_signing_rejects_review_duration_different_from_project(
         approval.create_delivery_approval(
             project, review_manifest, input_path, tmp_path / "release-receipt.json"
         )
+
+
+def test_owner_approval_input_must_be_outside_asset_root(tmp_path, monkeypatch):
+    raw, root, _ = project_fixture(tmp_path)
+    project = editor.validate_project(raw, root)
+    review_manifest = review_manifest_fixture(tmp_path, project)
+    input_path = root / "approvals" / "owner-approval.json"
+    input_path.write_text(json.dumps(approval_input(root)), encoding="utf-8")
+    monkeypatch.setenv(approval.KEY_ENV, TEST_KEY)
+
+    with pytest.raises(approval.DeliveryApprovalError, match="outside the customer asset root"):
+        approval.create_delivery_approval(
+            project, review_manifest, input_path, tmp_path / "release-receipt.json"
+        )
