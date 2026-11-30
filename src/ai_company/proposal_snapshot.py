@@ -396,6 +396,26 @@ class ProposalSnapshotMaterializer:
             for item in sorted(content_records, key=lambda value: value["path"].casefold())
         ]
 
+    def validation_identity(self, proposal_id: str) -> dict[str, str]:
+        """Read immutable proposal identity before allocating any disposable snapshot."""
+        try:
+            metadata = self._artifact_store.get_metadata(proposal_id)
+        except ProposalArtifactError as exc:
+            raise ProposalSnapshotError(str(exc)) from None
+        manifest = metadata.get("manifest")
+        if not isinstance(manifest, list):
+            raise ProposalSnapshotError("Proposal manifest is corrupt.")
+        try:
+            manifest_sha256 = self._manifest_digest(manifest)
+        except (TypeError, ValueError):
+            raise ProposalSnapshotError("Proposal manifest cannot be fingerprinted.") from None
+        return {
+            "proposal_id": proposal_id,
+            "artifact_sha256": metadata["artifact_sha256"],
+            "source_sha": metadata["source_sha"],
+            "manifest_sha256": manifest_sha256,
+        }
+
     def materialize(self, proposal_id: str) -> MaterializedProposalSnapshot:
         try:
             metadata = self._artifact_store.get_metadata(proposal_id)
