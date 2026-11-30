@@ -49,6 +49,14 @@ def test_console_assets_are_served_from_the_same_origin():
     assert "worker_backoff_seconds" in script.text
     assert "scheduler_backoff_seconds" in script.text
     assert "worker_observability" in script.text
+    assert 'id="owner-admin-key"' in page.text
+    assert 'id="owner-connect-form"' in page.text
+    assert "state.ownerAdminKey" in script.text
+    assert "function ownerApiRequest" in script.text
+    assert '/v1/owner/goals' in script.text
+    assert '/goal-status ' in script.text
+    assert '/goal-events ' in script.text
+    assert "The key exists only in page memory" in script.text
     assert '/v1/runtime/status' in script.text
     assert "localStorage" not in script.text
     assert "sessionStorage" not in script.text

@@ -54,6 +54,31 @@
       <p id="connection-message" class="helper" role="status">The key stays in this page's memory only. It is not written to browser storage.</p>
     </section>
 
+    <section class="owner-auth-panel panel" aria-labelledby="owner-auth-title">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">OWNER CONTROL</p>
+          <h2 id="owner-auth-title">Unlock owner commands</h2>
+        </div>
+        <span class="tag">Separate owner-admin credential</span>
+      </div>
+      <form id="owner-connect-form" class="connect-form">
+        <label class="sr-only" for="owner-admin-key">Owner-admin API key</label>
+        <input id="owner-admin-key" type="password" autocomplete="off" placeholder="Owner-admin API key">
+        <button class="button button-primary" type="submit">Unlock owner access</button>
+        <button id="owner-lock-button" class="button button-quiet" type="button">Lock owner access</button>
+      </form>
+      <p id="owner-connection-message" class="helper" role="status">Owner access is locked. The separate key is held in page memory only after successful validation; reload or lock to clear it.</p>
+      <div class="owner-goal-heading">
+        <strong>Durable owner goals</strong>
+        <button id="owner-goals-refresh" class="button button-outline" type="button" disabled>Refresh goals</button>
+      </div>
+      <div id="owner-goal-list" class="owner-goal-list" aria-live="polite">
+        <p class="muted">Unlock owner access to view your recorded goals.</p>
+      </div>
+      <p class="helper">Use <code>/goal your objective</code> to record a durable owner goal, <code>/goals</code> to list goals, <code>/goal-status UUID</code> for a goal, and <code>/goal-events UUID</code> for its audit history. These commands do not dispatch or execute work.</p>
+    </section>
+
     <section class="workspace">
       <section class="chat-panel panel" aria-labelledby="console-title">
         <div class="panel-heading">
@@ -68,6 +93,7 @@
           <button class="chip" type="button" data-command="/help">Help</button>
           <button class="chip" type="button" data-command="/status">Runtime status</button>
           <button class="chip" type="button" data-command="/agents">AI council</button>
+          <button class="chip" type="button" data-command="/goals">Owner goals</button>
         </div>
 
         <div id="transcript" class="transcript" role="log" aria-live="polite" aria-relevant="additions">

@@ -92,3 +92,12 @@ input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px
 @media (max-width: 900px) { .workspace { grid-template-columns: minmax(0, 1fr); } .side-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .boundary-card { grid-column: 1 / -1; } }
 @media (max-width: 620px) { .shell { width: min(100% - 24px, 1440px); padding-top: 18px; } .intro { flex-direction: column; align-items: stretch; padding-top: 34px; gap: 18px; } .mode-card { min-width: 0; } .auth-panel, .chat-panel { padding: 16px; } .connect-form { flex-wrap: wrap; } .connect-form input { flex-basis: 100%; } .composer-footer { align-items: stretch; flex-direction: column; } .composer-footer .button { width: 100%; } .side-panel { grid-template-columns: 1fr; } .boundary-card { grid-column: auto; } .footer { flex-direction: column; align-items: flex-start; gap: 6px; } .transcript { min-height: 300px; } .panel-heading { align-items: flex-start; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
+.owner-auth-panel { padding: 20px 22px; margin: 0 0 20px; }
+.owner-goal-heading, .owner-goal-item-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.owner-goal-heading { margin-top: 18px; padding-top: 15px; border-top: 1px solid #26344d; font-size: 12px; }
+.owner-goal-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 12px; }
+.owner-goal-item { min-width: 0; padding: 12px; border: 1px solid #2d405e; border-radius: 10px; background: #0e192b; }
+.owner-goal-item-heading { color: #cfe0fa; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.owner-goal-item-heading span { color: var(--muted); font-size: 10px; font-weight: 500; text-transform: none; letter-spacing: 0; }
+.owner-goal-item p { margin: 8px 0; color: #d7e1f0; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.owner-goal-item code { color: var(--muted); font-size: 9px; overflow-wrap: anywhere; }

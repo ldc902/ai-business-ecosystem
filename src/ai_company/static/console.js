@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const state = { apiKey: "", runtime: null, connected: false };
+  const state = { apiKey: "", ownerAdminKey: "", runtime: null, connected: false };
   const elements = {
     connectionDot: document.getElementById("connection-dot"),
     connectionLabel: document.getElementById("connection-label"),
@@ -9,6 +9,12 @@
     connectForm: document.getElementById("connect-form"),
     apiKey: document.getElementById("api-key"),
     disconnect: document.getElementById("disconnect-button"),
+    ownerConnectForm: document.getElementById("owner-connect-form"),
+    ownerAdminKey: document.getElementById("owner-admin-key"),
+    ownerLock: document.getElementById("owner-lock-button"),
+    ownerConnectionMessage: document.getElementById("owner-connection-message"),
+    ownerGoalsRefresh: document.getElementById("owner-goals-refresh"),
+    ownerGoalList: document.getElementById("owner-goal-list"),
     commandForm: document.getElementById("command-form"),
     commandInput: document.getElementById("command-input"),
     providerConsent: document.getElementById("provider-consent"),
@@ -58,6 +64,33 @@
       let detail = body && body.detail;
       if (detail && typeof detail === "object") detail = detail.message || JSON.stringify(detail);
       throw new Error((detail || ("Request failed with HTTP " + response.status)) + " (HTTP " + response.status + ")");
+    }
+    return body;
+  }
+
+  async function ownerApiRequest(path, options, candidateKey) {
+    const key = typeof candidateKey === "string" ? candidateKey : state.ownerAdminKey;
+    if (!key) throw new Error("Unlock owner access with the separate owner-admin key first.");
+    const config = Object.assign({
+      method: "GET",
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error"
+    }, options || {});
+    config.headers = Object.assign({}, config.headers || {}, {
+      Authorization: "Bearer " + key
+    });
+    const response = await fetch(path, config);
+    const raw = await response.text();
+    let body = null;
+    if (raw) {
+      try { body = JSON.parse(raw); }
+      catch (_error) { body = { detail: "The owner API returned a non-JSON response." }; }
+    }
+    if (!response.ok) {
+      let detail = body && body.detail;
+      if (detail && typeof detail === "object") detail = detail.message || JSON.stringify(detail);
+      throw new Error((detail || ("Owner request failed with HTTP " + response.status)) + " (HTTP " + response.status + ")");
     }
     return body;
   }
@@ -168,6 +201,83 @@
     });
   }
 
+  function renderOwnerGoals(goals) {
+    elements.ownerGoalList.replaceChildren();
+    if (!Array.isArray(goals) || goals.length === 0) {
+      elements.ownerGoalList.textContent = "No owner goals have been recorded yet.";
+      return;
+    }
+    goals.forEach(function (goal) {
+      const item = document.createElement("article");
+      item.className = "owner-goal-item";
+      const heading = document.createElement("div");
+      heading.className = "owner-goal-item-heading";
+      const status = document.createElement("strong");
+      status.textContent = goal.status || "unknown";
+      const priority = document.createElement("span");
+      priority.textContent = "Priority " + String(goal.priority);
+      heading.appendChild(status);
+      heading.appendChild(priority);
+      const objective = document.createElement("p");
+      objective.textContent = goal.objective || "Objective unavailable";
+      const identifier = document.createElement("code");
+      identifier.textContent = goal.goal_id || "ID unavailable";
+      item.appendChild(heading);
+      item.appendChild(objective);
+      item.appendChild(identifier);
+      elements.ownerGoalList.appendChild(item);
+    });
+  }
+
+  async function refreshOwnerGoals(announce) {
+    const result = await ownerApiRequest("/v1/owner/goals?limit=50");
+    renderOwnerGoals(result.goals);
+    if (announce) addMessage("result", "OWNER GOALS", pretty(result));
+    return result;
+  }
+
+  async function createOwnerGoal(objective) {
+    if (objective.length < 10 || objective.length > 5000) {
+      throw new Error("An owner goal must contain between 10 and 5,000 characters.");
+    }
+    const result = await ownerApiRequest("/v1/owner/goals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        objective: objective,
+        constraints: [],
+        priority: 50,
+        idempotency_key: makeIdempotencyKey()
+      })
+    });
+    addMessage("result", "OWNER GOAL RECORDED", pretty(result));
+    await refreshOwnerGoals(false);
+  }
+
+  async function inspectOwnerGoal(goalId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(goalId)) {
+      throw new Error("Provide the canonical UUID returned when the owner goal was created.");
+    }
+    const goal = await ownerApiRequest("/v1/owner/goals/" + encodeURIComponent(goalId));
+    addMessage("result", "OWNER GOAL STATUS", pretty(goal));
+  }
+
+  async function inspectOwnerGoalEvents(goalId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(goalId)) {
+      throw new Error("Provide the canonical UUID returned when the owner goal was created.");
+    }
+    const events = await ownerApiRequest("/v1/owner/goals/" + encodeURIComponent(goalId) + "/events");
+    addMessage("result", "OWNER GOAL AUDIT HISTORY", pretty(events));
+  }
+
+  function lockOwnerAccess() {
+    state.ownerAdminKey = "";
+    elements.ownerAdminKey.value = "";
+    elements.ownerGoalsRefresh.disabled = true;
+    elements.ownerConnectionMessage.textContent = "Owner access is locked. The owner-admin key has been cleared from page memory.";
+    elements.ownerGoalList.textContent = "Unlock owner access to view your recorded goals.";
+  }
+
   function helpText() {
     return [
       "Available commands:",
@@ -177,8 +287,12 @@
       "/review <objective> — run an immediate bounded council review",
       "/queue <objective> — enqueue a review only when the embedded worker is running",
       "/job <uuid> — inspect a previously queued job",
+      "/goal <objective> — save a durable owner goal (requires separate owner-admin unlock)",
+      "/goals — list durable owner goals",
+      "/goal-status <uuid> — inspect an owner goal and its current plan/status",
+      "/goal-events <uuid> — inspect the append-only owner-goal audit history",
       "",
-      "You can also type a plain-language objective; it is treated as /review.",
+      "You can also type a plain-language objective; it is treated as /review. Prefix it with /goal to save it as a durable owner goal instead.",
       "This is a governed strategy/research console, not an unrestricted shell or general-purpose chat endpoint."
     ].join("\n");
   }
@@ -289,6 +403,22 @@
       await refreshStatus(false);
       return;
     }
+    if (command === "/goals") {
+      await refreshOwnerGoals(true);
+      return;
+    }
+    if (command.indexOf("/goal-status ") === 0) {
+      await inspectOwnerGoal(command.slice(13).trim());
+      return;
+    }
+    if (command.indexOf("/goal-events ") === 0) {
+      await inspectOwnerGoalEvents(command.slice(13).trim());
+      return;
+    }
+    if (command.indexOf("/goal ") === 0) {
+      await createOwnerGoal(command.slice(6).trim());
+      return;
+    }
     if (command === "/agents") {
       const agents = await apiRequest("/v1/agents");
       renderAgents(agents);
@@ -321,8 +451,43 @@
     catch (_error) { state.apiKey = ""; }
   });
 
+  elements.ownerConnectForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const candidateKey = elements.ownerAdminKey.value.trim();
+    elements.ownerAdminKey.value = "";
+    state.ownerAdminKey = "";
+    if (!candidateKey) {
+      elements.ownerConnectionMessage.textContent = "Enter the separate owner-admin key to unlock owner commands.";
+      return;
+    }
+    elements.ownerConnectionMessage.textContent = "Checking owner access…";
+    try {
+      const result = await ownerApiRequest("/v1/owner/goals?limit=50", {}, candidateKey);
+      state.ownerAdminKey = candidateKey;
+      elements.ownerGoalsRefresh.disabled = false;
+      elements.ownerConnectionMessage.textContent = "Owner access unlocked. The key exists only in page memory and is not added to the transcript or browser storage.";
+      renderOwnerGoals(result.goals);
+    } catch (_error) {
+      state.ownerAdminKey = "";
+      elements.ownerGoalsRefresh.disabled = true;
+      elements.ownerConnectionMessage.textContent = "Owner access was not accepted. Check the key and server-side OWNER_APPROVER_ID configuration.";
+      elements.ownerGoalList.textContent = "Owner goals are unavailable until owner access is unlocked.";
+    }
+  });
+
+  elements.ownerLock.addEventListener("click", function () {
+    lockOwnerAccess();
+  });
+
+  elements.ownerGoalsRefresh.addEventListener("click", function () {
+    refreshOwnerGoals(false).catch(function (error) {
+      elements.ownerConnectionMessage.textContent = "Owner request failed: " + error.message;
+    });
+  });
+
   elements.disconnect.addEventListener("click", function () {
     state.apiKey = "";
+    lockOwnerAccess();
     state.runtime = null;
     renderAgents([]);
     elements.agentList.textContent = "Disconnected.";
@@ -335,7 +500,7 @@
     elements.writesValue.textContent = "Unknown";
     elements.financeValue.textContent = "Unknown";
     setConnection(false, "Not connected", false);
-    elements.connectionMessage.textContent = "Disconnected. The API key has been cleared from page memory.";
+    elements.connectionMessage.textContent = "Disconnected. The application API key has been cleared from page memory.";
     addMessage("system", "CONNECTION", "Disconnected.");
   });
 
