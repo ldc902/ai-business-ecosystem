@@ -321,7 +321,11 @@ def verify_project_sources_unchanged(project: dict[str, Any]) -> None:
         "buyer_brief_approval_evidence",
         max_bytes=MAX_EVIDENCE_BYTES,
     )
-    if brief_evidence != project["buyer_brief_approval_evidence"]:
+    expected_brief = project["buyer_brief_approval_evidence"]
+    if any(
+        brief_evidence.get(key) != expected_brief.get(key)
+        for key in ("relative_path", "size_bytes", "sha256")
+    ):
         raise ClientEditError("Buyer brief approval evidence changed after project validation.")
     for asset in project["assets"]:
         _, current_file = _local_file(
@@ -336,7 +340,11 @@ def verify_project_sources_unchanged(project: dict[str, Any]) -> None:
             f"assets.{asset['asset_id']}.permission_evidence",
             max_bytes=MAX_EVIDENCE_BYTES,
         )
-        if current_evidence != asset["permission_evidence"]:
+        expected_evidence = asset["permission_evidence"]
+        if any(
+            current_evidence.get(key) != expected_evidence.get(key)
+            for key in ("relative_path", "size_bytes", "sha256")
+        ):
             raise ClientEditError(
                 f"Permission evidence for asset {asset['asset_id']} changed after validation."
             )
