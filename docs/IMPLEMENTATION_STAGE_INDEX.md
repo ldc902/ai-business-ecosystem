@@ -14,11 +14,11 @@
 
 **Current objective:** complete and activate the minimum governed AI ecosystem, then hand the existing product portfolio to that ecosystem for completion. This priority comes from the owner's latest directive (1 Dec 2026) and supersedes the older next-action ordering below it.
 
-**Current truth:** the integration branch remains an unvalidated, undeployed candidate. The most recent documented work is Stage 48D owner-gated proposal validation. Prior context records no real OCI runtime in the recovered engineering environment, no verified live multi-provider calls, no production worker, and no hosted deployment. Do not infer any of those states have changed without a fresh check.
+**Current truth:** MVP-01 static boot-path audit is complete in [MVP-01 report](MVP_01_RUNTIME_BOOT_AUDIT_2026-12-01.md). The source contains a FastAPI console, opt-in embedded worker, durable database/queue/portfolio foundations, multi-role council, and OpenAI/DeepSeek/Groq adapters. The owner-run local process has not been started or verified. Live mode is unconditionally locked pending end-to-end validation; demo responses are deterministic placeholders. Real OCI security acceptance, live provider calls, cross-provider collaboration, and hosted deployment remain unverified. Do not infer any of those states have changed without fresh evidence.
 
 **Immediate sequence:**
 
-1. **MVP-01 — audit and boot:** inspect source/runbooks and establish the shortest repeatable local API + worker + persistent-database startup; prove readiness, graceful stop, restart persistence, backup/restore, and emergency pause.
+1. **MVP-01B — owner-run local smoke:** use [Stage 44 runbook](STAGE_44_LOCAL_DEMO_ACTIVATION_RUNBOOK_2026-11-30.md) to start one local API process with its embedded worker in demo mode; verify health, readiness, runtime status, console, and clean shutdown. Static audit is complete; runtime activation remains an owner-machine step.
 2. **MVP-02 — owner command path:** make a natural-language owner goal create a durable task, ID, plan, assignment, status, audit trail, and reviewable result.
 3. **MVP-03 — real AI collaboration:** prove at least two addressable agents communicate through typed messages and shared state. OpenAI is the preferred first live provider; use a second vendor for actual cross-provider proof when credentials are available. Never substitute mocked calls for connectivity evidence.
 4. **MVP-04 — safe operations:** enforce spend/data-sharing/tool/repository policies and finish real OCI security acceptance before enabling model-generated code execution. No host fallback.
@@ -64,17 +64,15 @@ The directive is now preserved in GitHub. Repository-wide AI contributor instruc
 
 ## Next actions — small, independent steps
 
-The following MVP queue is now the active next-action list and supersedes earlier ordering while retaining the historical Stage register above.
-
-1. **MVP-01 — audit and start-up path.** Reconcile the actual branch head, source, runbooks, PRs, local environment, and test evidence. Identify and prove a repeatable local API + worker + persistent database startup with readiness, graceful shutdown, restart persistence, backup/restore, and pause visibility.
-2. **MVP-02 — owner command interface.** Convert plain-language goals into durable tasks with IDs, plans, dependencies, agent assignment, status, artifact pointers, review, and audit.
-3. **MVP-03 — real multi-agent and provider collaboration.** Validate provider adapters; OpenAI is preferred first. Establish real second-vendor connectivity when available and prove actual cross-provider message/task traces. Record cost, model/version, privacy route, latency, provenance, and quality.
-4. **MVP-04 — safety gates.** Verify budget/data-sharing/tool/repository gates and emergency controls. Complete Stage 48E journal and real-host OCI isolation acceptance before enabling code execution. Do not use the host as a fallback sandbox.
-5. **MVP-05 — operational pilot.** Execute synthetic and narrowly scoped real tasks; verify state recovery, failure handling, pause/stop, review, and capability reporting. Record whether the system is a local demo, provider-connected pilot, or operational MVP.
+1. **MVP-01B — owner-run local smoke test.** Start the local demo on the owner's computer using the [Stage 44 runbook](STAGE_44_LOCAL_DEMO_ACTIVATION_RUNBOOK_2026-11-30.md). Keep demo mode on, provider keys blank, proposal sandbox disabled, and do not seed product records. Verify `/health`, `/ready`, `/v1/runtime/status`, and `/console`; record exact output and a clean shutdown.
+2. **MVP-02 — durable owner-goal task lifecycle.** Extend the current strategy-review console into a governed task-intake path: durable task ID, goal, constraints, dependency plan, agent assignment, status, artifact references, review, and audit. Do not grant general shell access.
+3. **MVP-03 — actual multi-agent/provider collaboration.** Validate real provider adapters and role routing. OpenAI is the preferred first provider; prove an actual second-vendor path before claiming cross-provider federation. Keep live mode locked until end-to-end tests and owner-side billing/privacy gates are complete.
+4. **MVP-04 — safe development execution.** Complete Stage 48E validation journaling and real-host OCI security acceptance before enabling model-generated code execution. No host fallback.
+5. **MVP-05 — operational pilot.** Verify restart/recovery, failure handling, pause/stop, cost limits, data-sharing gates, and owner review; classify the system honestly as local demo, provider-connected pilot, or operational MVP.
 6. **MVP-06 — product handoff.** Register every existing product/repository/backlog/test/release requirement and demonstrate one safe delegated product task. Only then resume product completion through ecosystem agents.
-7. **MVP-07 — first-week revenue attempt.** Begin the seven-day measurement period from the verified operational activation timestamp. Let the ecosystem choose an evidence-backed product/service and channel; no revenue promise. Keep public, paid, contractual, advertising, and payout actions behind exact authorization gates.
+7. **MVP-07 — first-week revenue attempt.** Begin the seven-day measurement period from verified operational activation. Let the ecosystem choose an evidence-backed product/service and channel; no revenue promise. Keep public, paid, contractual, advertising, and payout actions behind exact authorization gates.
 
-All steps remain small, with their own commit and evidence report. The old Stage 48E task is required for safe code execution, but it is not the sole next priority: first establish the basic runtime, owner command path, and real agent/provider vertical slice.
+All steps remain small, with their own commit and evidence report. MVP-01 source audit is complete; MVP-01B requires one local activation on the owner's machine.
 
 ## Owner-intervention policy
 

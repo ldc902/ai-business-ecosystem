@@ -4,10 +4,11 @@ All AI agents and human contributors working in this repository must follow thes
 
 ## Read first
 
-1. `docs/FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md` — the owner's permanent founding directive, preserved verbatim.
-2. `docs/FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md` — the target architecture, autonomy policy, financial boundaries and phased acceptance criteria.
-3. `docs/IMPLEMENTATION_STAGE_INDEX.md` — current stage, verified status, blockers and next small task.
-4. The latest relevant `docs/STAGE_*.md` implementation report.
+1. `docs/FOUNDING_DIRECTIVE_USER_VERBATIM_2026-12-01.md` — the owner's latest directive and current execution priority, preserved verbatim.
+2. `docs/FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md` — the earlier founding directive, preserved verbatim as project history.
+3. `docs/FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md` — the target architecture, autonomy policy, financial boundaries and phased acceptance criteria.
+4. `docs/IMPLEMENTATION_STAGE_INDEX.md` — current MVP stage, verified status, blockers and next small task.
+5. The latest relevant `docs/STAGE_*.md` or `docs/MVP_*.md` implementation report.
 
 Do not ask the owner to repeat project context that is already recorded in these files.
 
