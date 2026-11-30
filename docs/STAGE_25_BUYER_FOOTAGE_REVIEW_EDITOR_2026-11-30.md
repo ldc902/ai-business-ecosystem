@@ -70,3 +70,19 @@ The GitHub Actions hosted runners are still blocked by the account-level usage/b
 5. Licensed audio/voiceover, multi-format exports, real generative video providers and automated approval verification remain future work.
 
 This stage narrows the media-rendering gap but does not make the service ready to accept an unqualified delivery obligation. No buyer has been contacted, no proposal submitted, no paid contract or final customer delivery is claimed, and no revenue is reported.
+
+
+## Stage 25B — signed final-export approval extension
+
+Added products/ai-shortform-ad-studio/delivery_approval.py and products/ai-shortform-ad-studio/examples/delivery_approval_input.template.json. A new review-to-final path requires a local HMAC-SHA256 receipt signed with SHORTFORM_DELIVERY_HMAC_KEY. The key must be at least 32 bytes and is read from the environment only; no command-line key parameter exists.
+
+The receipt binds:
+- project fingerprint, brief/copy/timeline/platform scope;
+- source media, font, brief evidence and each permission-evidence file hashes;
+- exact watermarked review manifest and review MP4 hashes;
+- buyer final-approval evidence file hash;
+- owner attestations for release authorization, QC, rights, FFmpeg codec review and H.264 patent review.
+
+The renderer re-hashes project inputs before use, verifies the HMAC, and confirms the current FFmpeg binary hash, version and build configuration match the signed review. A clean client_final_candidate.mp4 is created only after all checks pass. It has no review watermark but remains silent-only and records commercial_delivery_allowed=false plus commercial_delivery_status=owner_attested_release_checks_complete; legal sufficiency not independently assessed. It is a clean final candidate, not an autonomous publication or legal-clearance action.
+
+Test definitions were added in tests/test_ai_shortform_delivery_approval.py for signature validation, missing keys, incomplete approvals, tampered receipt/video, changed project or buyer approval evidence, and an optional end-to-end review-to-final-candidate render. These tests remain unexecuted until GitHub Actions obtains runners.
