@@ -136,3 +136,10 @@ Record these independently:
 **Realized revenue** is not a draft offer, estimate, proposal, verbal interest, unfunded contract or pending platform balance. It is money actually received and not reversed; bank cashflow is separately counted only when the VND credit is visible in the owner's bank account.
 
 Stop the offer or revise it if there is no buyer interest, generation rights are ambiguous, the deliverable quality is poor, production cost erases the margin, the buyer expects unfunded labor or unlimited revisions, or the work requires unsupported claims or unauthorized assets. Do not respond to a zero-sale week by buying more tools or increasing ad spend automatically.
+
+
+## Implementation update — 30 November 2026
+
+The new local short-form production-preparation CLI is documented in [Stage 21](STAGE_21_AI_SHORTFORM_CREATIVE_PACK_TOOL.md). It validates a buyer-approved brief and prepares the storyboard, shot list, SRT, scene prompts, rights manifest, quality checklist and SHA-256 manifest. It does not generate/render an MP4, call a provider, publish, or spend credits. The example is fictional and intentionally remains blocked for production rights review.
+
+The feature branch also adds test coverage for the tool and updates CI with source/test path filters, manual dispatch and per-PR concurrency cancellation. The latest run remains blocked before runner allocation due to issue #102; none of the new tests are yet reported as passing.
