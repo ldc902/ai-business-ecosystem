@@ -57,12 +57,12 @@ These are competitor listing prices and one low-budget job snapshot, **not verif
 1. One UTF-8/UTF-8-BOM CSV format, up to the existing 25 MiB / 250,000-row / 500-column limits.
 2. One buyer-approved, known-good baseline.
 3. One local machine (Windows, macOS or Linux) with Python 3.11+.
-4. One daily or weekly scheduled comparison using the supplied runner.
+4. One schedule-ready daily or weekly comparison command; the buyer configures and runs it under their own Task Scheduler/cron account using the handoff guide.
 5. One private, non-overwriting JSON report directory.
 6. One synthetic drift demonstration and one concise handoff guide.
 7. One clarification/revision round within the same agreed schema and machine.
 
-The buyer retains the raw data and runs the workflow on their own machine. For the first pilot, the seller only needs a redacted schema description and synthetic or non-sensitive sample rows where feasible. No live CRM, account credentials, API keys, private databases or customer exports need to be shared.
+The buyer retains the source CSV, creates the approved baseline and runs the scheduled workflow on their own machine. The seller provides the handoff guide and written clarification; the seller does not require remote-desktop access or admin control. For the first pilot, the seller only needs a redacted schema description and synthetic or non-sensitive sample rows where feasible. No live CRM, account credentials, API keys, private databases or customer exports need to be shared.
 
 ### Explicit exclusions
 
