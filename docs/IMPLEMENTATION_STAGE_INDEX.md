@@ -1,0 +1,77 @@
+# Implementation stage index — AI Business Ecosystem
+
+**Last maintained:** 30 November 2026  
+**Canonical directive:** [Owner-supplied founding directive (verbatim)](FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md)  
+**Implementation target:** [Phased target and acceptance roadmap](FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md)  
+**Integration branch:** `feat/ecosystem-bootstrap-integration`  
+**Starting point:** PR #101 head `89fdd64bfb75544240db96cae7c5f002a29cf476`  
+**Current repository default branch:** `main` (not modified by this integration stage)
+
+## Current status
+
+<badge>Integration candidate — not yet validated or deployed</badge>
+
+The directive is now preserved in GitHub. The implementation target and a small-stage roadmap are committed. The current integration branch contains the governed provider/development foundation plus the persistent portfolio registry, owner-only portfolio routes, a demo-only preflight queue/worker, full source-SHA binding, local activation instructions, and a proposal/sandbox security design.
+
+This is not yet a live production ecosystem. The test suite has not been executed on the integrated head. Provider dispatch remains disabled for the product preflight path. Railway remains unprovisioned.
+
+## Stage register
+
+| Stage | Scope | Status | Evidence |
+|---|---|---|---|
+| 0 | Capture the owner's full directive and translate it into a permanent target | **Recorded** | [Verbatim directive](FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md); [implementation target](FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md) |
+| 1 | Governed provider council, spend/data-sharing controls, approvals, durable queue/worker foundations | **Implemented on PR #101; runner validation pending** | [PR #101](https://github.com/ldc902/ai-business-ecosystem/pull/101) |
+| 2 | Persistent product/work-item portfolio and owner audit APIs | **Integrated into separate candidate branch; validation pending** | [Stage 43](STAGE_43_PORTFOLIO_API_INTEGRATION_2026-11-30.md) |
+| 3 | Portfolio-to-worker demo preflight and immutable source revision binding | **Implemented in candidate source; tests not executed** | [Stage 43](STAGE_43_PORTFOLIO_API_INTEGRATION_2026-11-30.md) |
+| 4 | Local one-process/one-SQLite activation procedure | **Runbook recorded; software not started from this session** | [Stage 44](STAGE_44_LOCAL_DEMO_ACTIVATION_RUNBOOK_2026-11-30.md) |
+| 5 | Durable full proposal artifacts and OS-enforced isolated validator | **Design/acceptance criteria recorded; implementation pending** | [Stage 45](STAGE_45_PROPOSAL_ARTIFACT_AND_SANDBOX_DESIGN_2026-11-30.md) |
+| 6 | Integrated runtime, API/worker recovery tests, DB backup/restore and owner emergency pause verification | **Next implementation stage** | See next actions below |
+| 7 | Provider federation/cross-agent collaboration evaluation using real connected adapters | **Pending** | Implementation target, Phase 2 |
+| 8 | Product-by-product release completion | **Pending** | Implementation target, Phase 4 |
+| 9 | First-week market/revenue experiment and owner-account payout reconciliation | **Offer research exists; sale and payout not verified** | [Revenue execution sequence](REVENUE_EXECUTION_SEQUENCE_2026-11-29.md) |
+| 10 | Scale, reinvestment, specialist agents and measurable self-improvement | **Long-term target** | Implementation target, Phase 6 |
+
+## Next actions — small, independent steps
+
+1. **Stage 46A — source correctness.** Obtain a checkout of the exact integration HEAD; run compileall, Ruff, the focused portfolio tests, then the full suite. Fix only failures found and record command exit codes.
+2. **Stage 46B — runtime lifecycle.** Add or verify API/worker start, readiness, graceful stop, single-instance lock, and no-duplicate-worker behavior.
+3. **Stage 46C — persistence recovery.** Add database backup/restore smoke tests, schema migration checks, queue lease recovery, and portfolio audit-chain consistency tests.
+4. **Stage 46D — operator controls.** Verify owner authentication, worker pause/resume, spend pause, publishing pause, and an auditable emergency-stop state.
+5. **Stage 47 — proposal artifact ledger.** Persist complete structured proposals immutably, bound to task/prompt/source hashes and strict path manifests. Keep it local and demo-only initially.
+6. **Stage 48 — isolated validation.** Implement the pinned networkless sandbox and fixed validator profile described in Stage 45. Test hostile paths, network attempts, resource exhaustion, timeouts, and cleanup.
+7. **Stage 49 — owner review handoff.** Present exact diffs and signed validation evidence; acceptance must bind to the exact artifact hash.
+8. **Stage 50 — provider federation.** Register connected providers, measure actual capability/quality/cost/latency, and test collaboration with synthetic tasks. Unavailable providers remain explicitly disconnected.
+9. **Stage 51 — first product revenue lane.** Complete CSV Schema Guard's outstanding Windows/cross-platform and buyer handoff gates, then prepare the smallest truthful offer and a measured seven-day experiment. Do not promise a sale.
+10. **Later product stages.** Complete CSV Quality Starter, Finance Ops, Bank/Ledger, Creative Pack Workbench, and AI Short-Form Ad Studio independently against product-level release criteria.
+
+Each step should be a small Git commit and stage note. Avoid mixing code integration, sandbox design, and product feature development in one large change.
+
+## Owner-intervention policy
+
+Do not ask the owner to repeat the vision, choose routine implementation details, or approve reversible local engineering work. Make the best evidence-based decision and record it.
+
+Ask for a human action only when a capability boundary makes it necessary: connecting a provider/plugin, completing identity verification, entering a secret into the correct secret manager, accepting platform terms, authorizing a paid service/ad/upgrade, or confirming a financial/legal/public action. Give exact, minimal steps and expected effect. Never request bank account details, phone numbers, OTPs, identity documents, or credentials in GitHub, chat logs, or source code.
+
+## Cost and validation gates
+
+- Keep GitHub Actions hard-stop behavior and the zero overage budget until the owner verifies the next included-usage reset in Billing. Do not create repeated failed workflow runs.
+- Do not provision Railway or another paid service until local validation and separate cost approval.
+- Keep `DEMO_MODE=true`, provider keys blank, and preflight as no-provider until provider spend, account limits, privacy policy, usage receipts, and integration tests are proven.
+- User's possible funding amount of up to VND 10,000,000 is a ceiling to discuss, not permission to spend it.
+- Paid model plans, hosting, domains, media APIs, ads, marketplaces, and other subscriptions require exact-scope owner authorization.
+
+## Revenue acceptance rule
+
+A first-week revenue experiment is complete only when its outcome is evidenced. Record outreach, response, offer, accepted/funded order, delivery, platform fees/taxes/refunds, withdrawal, and confirmed credit to the owner's designated account separately. No sale, account balance, payout, or profit may be inferred from activity metrics or a model's narrative.
+
+## Resume instruction
+
+At the start of every continuation session:
+
+1. Read this index and the canonical directive.
+2. Inspect the current branch HEAD and the most recent stage report.
+3. Reconcile GitHub PR, CI, billing, and deployment state.
+4. Continue the first incomplete numbered action above.
+5. Commit the next small, independently reviewable stage and update this index.
+
+The canonical directive is permanent. The stage index is the operational resume pointer.
