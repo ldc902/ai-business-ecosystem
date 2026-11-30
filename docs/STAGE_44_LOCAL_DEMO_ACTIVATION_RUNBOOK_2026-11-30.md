@@ -2,7 +2,7 @@
 
 **Date:** 30 November 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** ready for owner-run local activation; no local process or hosted resource was started from this session.
+**Status:** owner-run local demo smoke passed on Windows/Python 3.12 on 1 December 2026. No hosted resource was started.
 
 ## 1. Operating model
 
@@ -40,6 +40,20 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
 Keep `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, and `GROQ_API_KEY` blank. Do not set either live-mode attestation to true. Never commit `.env` or put owner/provider secrets into the portfolio, work-item or queue payloads.
+
+## 3A. Owner-run activation evidence — 1 December 2026
+
+The owner executed the corrected helper on Windows with Python 3.12 and returned:
+
+- `result: passed`, with `failure: null`;
+- local runtime in demo mode and exactly one embedded worker in `ready` state;
+- zero configured provider routes;
+- external writes, financial actions and automatic provider retries all disabled;
+- `/console` returned HTTP 200 with `text/html`; `/docs` returned HTTP 200;
+- `provider_calls_enabled: false`, `portfolio_seed_applied: false`, `proposal_sandbox_execution_enabled: false`;
+- shutdown `graceful: true`, process exit code `3`, interpreted by the guarded helper as `uvicorn_sigbreak_reraised_after_clean_shutdown`.
+
+This closes the MVP-01B local smoke acceptance gate. It does not establish provider connectivity, cross-provider collaboration, autonomous planning, model-generated code execution, production deployment, or revenue. The full Python test suite and host/container security acceptance remain separate gates.
 
 ## 3. Start and verify the process
 

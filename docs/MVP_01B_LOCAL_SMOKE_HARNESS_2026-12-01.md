@@ -4,7 +4,7 @@
 **Branch:** `feat/ecosystem-bootstrap-integration`  
 **Helper:** `scripts/owner_local_smoke.py`  
 **Focused tests:** `tests/test_owner_local_smoke.py`  
-**Status:** **Owner-run Windows smoke attempt received. API, console, runtime and worker checks passed. Uvicorn completed the application shutdown sequence, but the original helper misclassified Windows exit code 3; a guarded correction is committed and the owner must rerun the updated helper to close MVP-01B.**
+**Status:** **MVP-01B passed on the owner's Windows machine (Python 3.12) on 1 December 2026.**
 
 ## Purpose
 
@@ -55,7 +55,8 @@ Do not apply `scripts/seed_initial_portfolio.py --apply` during this smoke step.
 - The GitHub Actions allowance remains a cost gate; no workflow was triggered.
 - The current assistant execution environment has no mounted repository checkout at `/mnt/data/ai-business-ecosystem-work`, and this session cannot start a process on the owner's Windows computer.
 - The owner ran the original helper on Windows with Python 3.12 and supplied its JSON output. The API/worker runtime checks passed, both UI/documentation routes returned HTTP 200, and the log showed `Application shutdown complete.` followed by `Finished server process`. The original helper still marked the run failed because Windows reported exit code 3 after this clean Uvicorn shutdown sequence.
-- The helper now recognizes exit code 3 only on Windows and only when both clean-shutdown log markers exist. This correction and its regression tests are committed, but the updated helper has **not** been executed here or rerun by the owner. MVP-01B therefore remains pending until the corrected helper reports `"result": "passed"`.
+- The owner reran the corrected helper and supplied a passing JSON result. Observed values: `result: passed`; runtime `demo_mode: true`; `worker_enabled: true`; `worker_state: ready`; `worker_count: 1`; `configured_provider_routes: 0`; external writes, financial actions and automatic provider retries all `false`; console HTTP 200 (`text/html`); API docs HTTP 200; `failure: null`; no portfolio seed, provider calls or proposal sandbox execution; shutdown `graceful: true`, exit code `3`, interpretation `uvicorn_sigbreak_reraised_after_clean_shutdown`.
+- This is verified owner-machine local demo evidence. It does not prove provider connectivity, cross-provider collaboration, general task planning, code execution, production deployment, or revenue.
 - The original harness and tests had only been source-read-back before the owner run. This report does not claim the new regression tests passed.
 - The next evidence must come from running the command on the owner machine and preserving the JSON output and any failure log. This proves only a local demo runtime, not live provider collaboration, autonomous product work, safe code execution, deployment, or revenue.
 
