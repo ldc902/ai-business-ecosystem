@@ -7,11 +7,13 @@ import argparse
 import json
 import re
 import sys
-from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP, localcontext
 from typing import Any
 
 
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+MAX_ABS_INPUT = Decimal("1e18")
+MIN_ADJUSTED_EXPONENT = -18
 
 
 class PricingError(ValueError):
@@ -21,17 +23,29 @@ class PricingError(ValueError):
 def _number(value: Any, field: str) -> Decimal:
     if isinstance(value, bool):
         raise PricingError(f"{field} must be a finite number.")
+    raw = str(value)
+    if len(raw) > 100:
+        raise PricingError(f"{field} is too long to be a supported numeric input.")
     try:
-        number = Decimal(str(value))
+        number = Decimal(raw)
     except (InvalidOperation, ValueError):
         raise PricingError(f"{field} must be a finite number.") from None
     if not number.is_finite():
         raise PricingError(f"{field} must be a finite number.")
+    if abs(number) > MAX_ABS_INPUT:
+        raise PricingError(f"{field} exceeds the supported magnitude.")
+    if number and number.adjusted() < MIN_ADJUSTED_EXPONENT:
+        raise PricingError(f"{field} has excessive fractional precision.")
     return number
 
 
 def _money(value: Decimal, quantum: Decimal) -> str:
-    return str(value.quantize(quantum, rounding=ROUND_HALF_UP))
+    try:
+        with localcontext() as context:
+            context.prec = 50
+            return str(value.quantize(quantum, rounding=ROUND_HALF_UP))
+    except InvalidOperation:
+        raise PricingError("A monetary result exceeds supported precision.") from None
 
 
 def _minimum_quote(value: Decimal, quantum: Decimal) -> str:
@@ -78,10 +92,12 @@ def calculate_unit_economics(
         raise PricingError("minor_units must be an integer between 0 and 4.")
     quantum = Decimal("1").scaleb(-minor_units)
 
-    fee_rate = fee_percent / Decimal("100")
-    labor_target = hours * rate
-    total_nonfee_cost = labor_target + direct + fixed
-    minimum_exact = total_nonfee_cost / (Decimal("1") - fee_rate)
+    with localcontext() as context:
+        context.prec = 50
+        fee_rate = fee_percent / Decimal("100")
+        labor_target = hours * rate
+        total_nonfee_cost = labor_target + direct + fixed
+        minimum_exact = total_nonfee_cost / (Decimal("1") - fee_rate)
     result: dict[str, Any] = {
         "currency": currency,
         "inputs": {
@@ -109,11 +125,13 @@ def calculate_unit_economics(
         quote = _number(quote_price, "quote_price")
         if quote < 0:
             raise PricingError("quote_price cannot be negative.")
-        fee_amount = quote * fee_rate
-        proceeds_after_fee = quote - fee_amount
-        contribution_after_direct_costs = proceeds_after_fee - direct - fixed
-        earnings = contribution_after_direct_costs / hours
-        surplus = contribution_after_direct_costs - labor_target
+        with localcontext() as context:
+            context.prec = 50
+            fee_amount = quote * fee_rate
+            proceeds_after_fee = quote - fee_amount
+            contribution_after_direct_costs = proceeds_after_fee - direct - fixed
+            earnings = contribution_after_direct_costs / hours
+            surplus = contribution_after_direct_costs - labor_target
         result["quote_evaluation"] = {
             "quote_price": _money(quote, quantum),
             "platform_fee_amount": _money(fee_amount, quantum),
