@@ -4,7 +4,7 @@
 **Branch:** `feat/ecosystem-bootstrap-integration`  
 **Implementation commit:** `10c1865853398840767c69291063f9b4d81a3446`  
 **Regression-test commit:** `514a85e72bcfa74d60451cfb385dc405fb40bde2`  
-**Status:** console implementation and static regression coverage committed; owner-run validation pending.
+**Status:** implementation and owner-run focused Windows/Python 3.12 automated validation complete: **31 passed, 1 non-failing dependency warning, in 4.15 seconds**. Manual browser acceptance remains pending.
 
 ## Scope delivered
 
@@ -30,7 +30,15 @@ This UI only invokes the existing owner-goal intake, read and audit APIs. The ow
 
 `tests/test_console.py` now verifies the separate password input/form, distinct owner request helper and bearer header, isolation from the ordinary app-key helper, owner goal commands, explicit memory clearing, and absence of browser storage or `innerHTML` use.
 
-**Not yet executed:** the updated console tests have not yet been run against this commit by the owner. The existing owner-goal test results remain 26 passed on the prior validated implementation. This UI commit does not alter their API or ledger source.
+**Owner-run execution evidence — UI source at commit `10bfed14aaa01ee764a214fbb88db23e85ca0960`:**
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests\test_console.py tests\test_owner_goal_ledger.py tests\test_owner_goal_api.py
+```
+
+Result: **31 passed, 1 warning, in 4.15 seconds** on Windows. The only warning is the existing non-failing Starlette/httpx TestClient dependency deprecation. The owner downloaded the console HTML, JavaScript, CSS and console test file from the implementation commit before running the combined selection.
+
+**Manual browser acceptance remains unverified:** the owner has not yet reported a browser walkthrough of owner-key unlock, `/goal` creation, `/goals` listing, UUID status and event history, explicit lock, and global disconnect clearing. The automated tests do not prove a full browser session.
 
 Run on Windows from the repository root after downloading the four updated files:
 
@@ -38,7 +46,7 @@ Run on Windows from the repository root after downloading the four updated files
 .\.venv\Scripts\python.exe -m pytest -q tests\test_console.py tests\test_owner_goal_ledger.py tests\test_owner_goal_api.py
 ```
 
-Expected focused selection: 31 cases (5 console tests + 26 owner-goal tests). This is an expected count, not a recorded result. Also check the served console in a browser: unlock with the configured owner-admin key, create a goal with `/goal ...`, list it, inspect its UUID/status/history, lock owner access, and confirm the ordinary app-key connection remains separate. Do not paste either key into chat.
+Automated focused validation passed as described above. Also check the served console in a browser: unlock with the configured owner-admin key, create a goal with `/goal ...`, list it, inspect its UUID/status/history, lock owner access, and confirm the ordinary app-key connection remains separate. Do not paste either key into chat.
 
 ## Next increment
 
