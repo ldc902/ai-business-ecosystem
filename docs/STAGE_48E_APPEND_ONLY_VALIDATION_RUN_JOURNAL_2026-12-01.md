@@ -2,8 +2,8 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Implementation commit:** `8cac3d24e70d4fff471c0b797d0532b3613f83c6`  
-**Current source update:** pending commit for final event-schema hardening and this report  
+**Primary implementation commit:** `8cac3d24e70d4fff471c0b797d0532b3613f83c6`  
+**Latest integration commit:** recorded in the implementation stage index; this report is maintained alongside the implementation  
 **Status:** **Journal implementation integrated; regression tests authored but not executed. Real-host OCI acceptance remains blocked/unverified.**
 
 ## 1. Scope
