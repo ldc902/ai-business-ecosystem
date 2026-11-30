@@ -253,6 +253,7 @@ def test_owner_can_enqueue_portfolio_preflight_idempotently_and_read_job_status(
         repository_url="https://github.com/example/ai-business-ecosystem",
         branch="main",
         lifecycle_status="development",
+        head_sha="b89d7702d79a8d066581e72b67483c7e21ea3fb1",
     )
     work = registry.create_work_item(
         product_id="csv_schema_guard",
