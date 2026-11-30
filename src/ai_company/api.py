@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
 import logging
 import sqlite3
@@ -51,6 +52,25 @@ from .portfolio_registry import (
 )
 from .proposal_artifacts import ProposalArtifactError, ProposalArtifactStore
 from .proposal_diff import ProposalDiffBuilder, ProposalDiffError, ProposalDiffUnavailable
+from .proposal_sandbox import (
+    ProposalSandboxRunner,
+    SandboxBlocked,
+    SandboxConfig,
+    SandboxConfigurationError,
+    SandboxLaunchError,
+)
+from .proposal_snapshot import (
+    ProposalSnapshotError,
+    ProposalSnapshotMaterializer,
+    ProposalSnapshotUnavailable,
+)
+from .proposal_validation import (
+    ProposalValidationBlocked,
+    ProposalValidationCleanupError,
+    ProposalValidationError,
+    ProposalValidationService,
+    ProposalValidationUnavailable,
+)
 from .llm.contracts import TokenUsage
 from .llm.provider_observations import (
     ProviderObservationGranularity,
@@ -1491,6 +1511,127 @@ async def preview_owner_proposal_diff(
         raise HTTPException(status_code=status, detail=detail) from None
     except (RuntimeError, OSError, sqlite3.Error, ValueError):
         raise HTTPException(status_code=503, detail="Proposal diff is unavailable.") from None
+
+
+def _build_proposal_validation_service() -> ProposalValidationService:
+    """Build the owner-configured validation boundary without accepting request paths."""
+    if (
+        not settings.proposal_repository_checkouts
+        or not settings.proposal_snapshot_workspace_root
+        or not settings.proposal_sandbox_runtime_executable
+        or not settings.proposal_sandbox_image_ref
+    ):
+        raise ProposalValidationUnavailable("proposal_validation_not_configured")
+
+    materializer = ProposalSnapshotMaterializer(
+        proposal_artifact_store,
+        portfolio_registry,
+        settings.proposal_repository_checkouts,
+        settings.proposal_snapshot_workspace_root,
+    )
+    runner = ProposalSandboxRunner(
+        SandboxConfig(
+            runtime_executable=settings.proposal_sandbox_runtime_executable,
+            image_ref=settings.proposal_sandbox_image_ref,
+            enabled=settings.proposal_sandbox_enabled,
+            security_attested=settings.proposal_sandbox_security_attested,
+        )
+    )
+    return ProposalValidationService(materializer, runner)
+
+
+@app.post(
+    "/v1/owner/proposals/{proposal_id}/validate",
+    dependencies=[Depends(require_owner_admin)],
+)
+def validate_owner_proposal(proposal_id: str) -> dict[str, Any]:
+    """Run only the fixed OCI validation profile against a disposable trusted snapshot."""
+    try:
+        service = _build_proposal_validation_service()
+        result = service.validate(proposal_id)
+    except ProposalValidationUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Proposal validation is not configured on this host.",
+        ) from None
+    except (ProposalValidationBlocked, SandboxBlocked):
+        raise HTTPException(
+            status_code=503,
+            detail="Proposal validation is blocked by its sandbox safety gates.",
+        ) from None
+    except ProposalSnapshotUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="The trusted source checkout or pinned revision is unavailable.",
+        ) from None
+    except ProposalSnapshotError as exc:
+        status = 404 if "not found" in str(exc).lower() else 422
+        detail = (
+            "Proposal was not found."
+            if status == 404
+            else "Proposal snapshot failed validation."
+        )
+        raise HTTPException(status_code=status, detail=detail) from None
+    except ProposalValidationCleanupError:
+        raise HTTPException(
+            status_code=503,
+            detail="Proposal snapshot cleanup could not be verified.",
+        ) from None
+    except ProposalValidationError:
+        raise HTTPException(
+            status_code=503,
+            detail="Proposal validation returned inconsistent provenance.",
+        ) from None
+    except (
+        SandboxConfigurationError,
+        SandboxLaunchError,
+        RuntimeError,
+        OSError,
+        sqlite3.Error,
+        TypeError,
+        ValueError,
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="The isolated proposal validator is unavailable.",
+        ) from None
+
+    validator = result.validator
+    return {
+        "proposal_id": result.proposal_id,
+        "artifact_sha256": result.artifact_sha256,
+        "source_sha": result.source_sha,
+        "manifest_sha256": result.manifest_sha256,
+        "snapshot": {
+            "file_count": result.snapshot_file_count,
+            "total_bytes": result.snapshot_total_bytes,
+        },
+        "validator": {
+            "success": validator.success,
+            "failure_code": validator.failure_code,
+            "image_ref": validator.image_ref,
+            "validator_version": validator.validator_version,
+            "source_sha": validator.source_sha,
+            "manifest_sha256": validator.manifest_sha256,
+            "steps": [
+                {
+                    "command_id": step.command_id,
+                    "started_at": step.started_at,
+                    "finished_at": step.finished_at,
+                    "exit_code": step.exit_code,
+                    "timed_out": step.timed_out,
+                    "output": step.output,
+                    "output_sha256": hashlib.sha256(
+                        step.output.encode("utf-8", errors="strict")
+                    ).hexdigest(),
+                    "output_truncated": step.output_truncated,
+                    "cleanup_verified": step.cleanup_verified,
+                    "failure_code": step.failure_code,
+                }
+                for step in validator.steps
+            ],
+        },
+    }
 
 
 @app.get(

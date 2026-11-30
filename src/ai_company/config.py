@@ -57,6 +57,11 @@ class Settings:
     openai_aggregate_reads_enabled: bool = False
     openai_admin_api_key: str = field(default="", repr=False)
     proposal_repository_checkouts: dict[str, str] = field(default_factory=dict)
+    proposal_snapshot_workspace_root: str = ""
+    proposal_sandbox_runtime_executable: str = ""
+    proposal_sandbox_image_ref: str = ""
+    proposal_sandbox_enabled: bool = False
+    proposal_sandbox_security_attested: bool = False
 
 
 def _proposal_repository_checkouts_env() -> dict[str, str]:
@@ -268,6 +273,13 @@ def get_settings() -> Settings:
         openai_aggregate_reads_enabled=openai_aggregate_reads_enabled,
         openai_admin_api_key=openai_admin_api_key,
         proposal_repository_checkouts=_proposal_repository_checkouts_env(),
+        proposal_snapshot_workspace_root=os.getenv("PROPOSAL_SNAPSHOT_WORKSPACE_ROOT", "").strip(),
+        proposal_sandbox_runtime_executable=os.getenv(
+            "PROPOSAL_SANDBOX_RUNTIME_EXECUTABLE", ""
+        ).strip(),
+        proposal_sandbox_image_ref=os.getenv("PROPOSAL_SANDBOX_IMAGE_REF", "").strip(),
+        proposal_sandbox_enabled=_bool_env("PROPOSAL_SANDBOX_ENABLED", False),
+        proposal_sandbox_security_attested=_bool_env("PROPOSAL_SANDBOX_SECURITY_ATTESTED", False),
     )
 
 
