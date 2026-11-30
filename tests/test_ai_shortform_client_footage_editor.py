@@ -321,3 +321,23 @@ def test_project_loader_rejects_symlinked_brief(tmp_path):
         pytest.skip("Symlink creation is unavailable on this system")
     with pytest.raises(editor.ClientEditError, match="not a symlink"):
         editor.load_project(linked_brief, root)
+
+
+def test_media_subprocesses_do_not_inherit_release_hmac_key(monkeypatch):
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured.update(kwargs)
+        return subprocess.CompletedProcess(
+            command, 0, stdout="ok", stderr=""
+        )
+
+    monkeypatch.setenv("SHORTFORM_DELIVERY_HMAC_KEY", "a" * 48)
+    monkeypatch.setenv("PATH", "test-path")
+    monkeypatch.setattr(editor.subprocess, "run", fake_run)
+
+    result = editor._run(["ffmpeg", "-version"])
+
+    assert result.stdout == "ok"
+    assert "SHORTFORM_DELIVERY_HMAC_KEY" not in captured["env"]
+    assert captured["env"]["PATH"] == "test-path"
