@@ -709,7 +709,7 @@ class OwnerGoalTransitionRequest(BaseModel):
         "planning", "planned", "queued", "in_progress", "owner_review",
         "accepted", "rejected", "blocked", "done", "cancelled", "received"
     ]
-    reason: str = Field(min_length=5, max_length=500, strip_whitespace=True)
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
 class PortfolioProductCreateRequest(BaseModel):

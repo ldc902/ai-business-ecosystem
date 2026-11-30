@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** implementation committed; focused tests authored but not executed in this session.
+**Status:** the owner ran the focused Windows test selection successfully: **19 passed in 2.43 seconds**. A follow-up commit moves whitespace validation to Pydantic `StringConstraints` to remove the code-owned deprecation warning; rerunning the tests against that exact commit remains pending.
 
 ## Scope
 
@@ -37,7 +37,17 @@ Creation is idempotent: first creation returns HTTP 201; an identical replay ret
 
 Authored focused coverage for persistence across ledger instances, idempotency, conflicting reuse, lifecycle transition rules, append-only audit/immutable identity triggers, field validation, separate owner authentication, route list/detail/history, client-authority rejection and sensitive-content screening.
 
-**Not yet verified:** no Python compile, pytest execution, Windows run, GitHub Actions run, provider call or interactive-console integration is claimed. The current assistant environment has no repository checkout mounted; Actions remain behind the owner's cost gate. The next step is exact-source local validation on the owner's Windows/Python 3.12 environment, followed by an additive console integration.
+**Owner-run validation evidence — first implementation commit `a86f423511d2de9463430b9e4454443df7bbc903`:**
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests\test_owner_goal_ledger.py tests\test_owner_goal_api.py
+```
+
+Result: **19 passed, 2 warnings, in 2.43 seconds** on Windows. The tests cover ledger persistence across instances, idempotent replay/conflict, valid and invalid state transitions, identity/audit immutability, input validation, owner-key authorization, create/list/detail/transition/history routes, rejection of client-supplied authority, and sensitive-content screening.
+
+The Pydantic warning identified the `reason` field's deprecated `Field(strip_whitespace=True)` declaration. The follow-up commit replaces it with `Annotated[str, StringConstraints(...)]`; this corrected source still needs the same focused test command rerun. The separate Starlette warning states that using `httpx` with `starlette.testclient` is deprecated in the currently installed dependency combination and recommends `httpx2`. It did not fail the 19 tests; dependency compatibility is tracked separately and was not changed in this code fix.
+
+**Still not verified:** full repository suite, GitHub Actions, provider connectivity, multi-agent collaboration, worker task assignment, console integration, hosted deployment, or code execution. The current assistant environment has no mounted repository checkout; Actions remain behind the owner's cost gate.
 
 ## Next increment
 
