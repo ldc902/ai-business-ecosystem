@@ -173,7 +173,11 @@ def _validate_tool(raw: Any) -> dict[str, Any]:
         "name": _text(raw.get("name"), "generation_tool.name", maximum=120),
         "plan": _text(raw.get("plan"), "generation_tool.plan", maximum=120),
         "commercial_use_confirmed": confirmed,
-        "verified_on": _text(raw.get("verified_on", "not_verified"), "generation_tool.verified_on", maximum=40),
+        "verified_on": _text(
+            raw.get("verified_on", "not_verified"),
+            "generation_tool.verified_on",
+            maximum=40,
+        ),
         "terms_url": None,
     }
     terms_url = raw.get("terms_url")
@@ -312,9 +316,15 @@ def validate_brief(raw: Any) -> dict[str, Any]:
         raise CreativePackError("asset_id values must be unique.")
 
     generation_tool = _validate_tool(raw.get("generation_tool"))
-    music_policy = _text(raw.get("music_policy", "silent_until_licensed"), "music_policy", maximum=40)
+    music_policy = _text(
+        raw.get("music_policy", "silent_until_licensed"),
+        "music_policy",
+        maximum=40,
+    )
     if music_policy not in {"silent_until_licensed", "buyer_supplied_licensed"}:
-        raise CreativePackError("music_policy must be silent_until_licensed or buyer_supplied_licensed.")
+        raise CreativePackError(
+            "music_policy must be silent_until_licensed or buyer_supplied_licensed."
+        )
     if music_policy == "buyer_supplied_licensed" and not any(
         asset["asset_type"] == "audio" and asset["commercial_use_confirmed"] for asset in assets
     ):
@@ -444,7 +454,7 @@ def build_outputs(brief: dict[str, Any]) -> dict[str, bytes]:
     storyboard.extend([
         "## Production boundaries",
         "",
-        "- This package contains prompts and production metadata only; it contains no rendered media.",
+        "- This package contains prompts and production metadata only; no media is rendered.",
         "- Do not add unapproved product facts, claims, endorsements or testimonials.",
         "- Keep music silent until its commercial license is recorded.",
         "- A human must approve the script, generated scenes, product fidelity and final export.",
@@ -471,15 +481,15 @@ def build_outputs(brief: dict[str, Any]) -> dict[str, bytes]:
         "status": rights_status,
         "production_authorized": False,
         "reason": (
-            "Commercial-use rights are not yet confirmed for the generator and/or every supplied asset."
+            "Commercial-use rights are not confirmed for the generator and/or all supplied assets."
             if not rights_clear
-            else "Rights metadata is recorded; separate human approval and output inspection are still required."
+            else "Rights metadata is recorded; human approval and output inspection remain required."
         ),
         "generation_tool": brief["generation_tool"],
         "assets": brief["assets"],
         "music_policy": brief["music_policy"],
         "required_human_checks": [
-            "Confirm provider terms for the exact account, plan, region and intended advertising use.",
+            "Confirm provider terms for the exact account, plan, region and advertising use.",
             "Confirm rights and permission evidence for every source asset.",
             "Confirm all approved copy matches the buyer-approved factual brief.",
             "Inspect every rendered frame and audio track before delivery.",
@@ -495,7 +505,7 @@ def build_outputs(brief: dict[str, Any]) -> dict[str, bytes]:
         "- [ ] Rights manifest is complete and no item remains blocked.",
         "- [ ] Provider terms and commercial rights are verified for the exact account/tier.",
         "- [ ] Buyer has approved product facts, script, CTA and storyboard.",
-        "- [ ] Every generated frame is free of material visual defects and incorrect product details.",
+        "- [ ] Every generated frame is free of visual defects and incorrect product details.",
         "- [ ] Product appearance, packaging, color and continuity match approved references.",
         "- [ ] Captions, spelling, timing and safe margins are reviewed on a mobile-sized preview.",
         "- [ ] Audio is silent or uses a commercially licensed approved track.",
@@ -566,7 +576,9 @@ def write_pack(output_dir: Path, outputs: dict[str, bytes]) -> Path:
         # Reserve the destination first so concurrent calls cannot overwrite one another.
         destination.mkdir(exist_ok=False)
     except FileExistsError:
-        raise CreativePackError("Output directory already exists; refusing to overwrite it.") from None
+        raise CreativePackError(
+            "Output directory already exists; refusing to overwrite it."
+        ) from None
 
     try:
         for name, content in outputs.items():
@@ -583,8 +595,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate a short-form video brief and create a local production pack."
     )
-    parser.add_argument("--brief", required=True, type=Path, help="Path to the UTF-8 JSON creative brief.")
-    parser.add_argument("--output", type=Path, help="New output directory; existing directories are never overwritten.")
+    parser.add_argument(
+        "--brief",
+        required=True,
+        type=Path,
+        help="Path to the UTF-8 JSON creative brief.",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help="New output directory; existing directories are never overwritten.",
+    )
     parser.add_argument(
         "--validate-only",
         action="store_true",
