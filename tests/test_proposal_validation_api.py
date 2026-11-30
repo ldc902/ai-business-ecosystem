@@ -57,6 +57,7 @@ def validation_result():
         steps=(step,),
     )
     return ProposalValidationResult(
+        run_id="123e4567-e89b-42d3-a456-426614174000",
         proposal_id="proposal-123",
         artifact_sha256=ARTIFACT_SHA,
         source_sha=SOURCE_SHA,
@@ -126,6 +127,7 @@ def test_validation_route_returns_bounded_provenance_and_step_output(monkeypatch
 
     assert response.status_code == 200
     payload = response.json()
+    assert payload["run_id"] == "123e4567-e89b-42d3-a456-426614174000"
     assert payload["artifact_sha256"] == ARTIFACT_SHA
     assert payload["source_sha"] == SOURCE_SHA
     assert payload["manifest_sha256"] == MANIFEST_SHA

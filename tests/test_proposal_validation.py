@@ -14,6 +14,7 @@ from ai_company.proposal_snapshot import (
     MaterializedProposalSnapshot,
     ProposalSnapshotMaterializer,
 )
+from ai_company.proposal_validation_ledger import ProposalValidationLedger
 from ai_company.proposal_validation import (
     ProposalValidationBlocked,
     ProposalValidationCleanupError,
@@ -28,7 +29,7 @@ ARTIFACT_SHA = "c" * 64
 IMAGE_REF = "registry.example/validator@sha256:" + "d" * 64
 
 
-def build_components(tmp_path: Path, *, enabled: bool = True, attested: bool = True):
+def build_components(tmp_path: Path, monkeypatch, *, enabled: bool = True, attested: bool = True):
     database = str(tmp_path / "validation.sqlite3")
     checkout = tmp_path / "source-checkout"
     checkout.mkdir()
@@ -41,6 +42,17 @@ def build_components(tmp_path: Path, *, enabled: bool = True, attested: bool = T
         {REPOSITORY_URL: checkout},
         workspace_root,
     )
+    monkeypatch.setattr(
+        materializer,
+        "validation_identity",
+        lambda proposal_id: {
+            "proposal_id": proposal_id,
+            "artifact_sha256": ARTIFACT_SHA,
+            "source_sha": SOURCE_SHA,
+            "manifest_sha256": MANIFEST_SHA,
+        },
+    )
+    ledger = ProposalValidationLedger(database)
     runner = ProposalSandboxRunner(
         SandboxConfig(
             runtime_executable=str(tmp_path / "oci-runtime"),
@@ -77,12 +89,12 @@ def build_components(tmp_path: Path, *, enabled: bool = True, attested: bool = T
         manifest_sha256=MANIFEST_SHA,
         steps=(step,),
     )
-    return materializer, runner, snapshot, result
+    return materializer, runner, ledger, snapshot, result
 
 
 def test_validation_blocks_before_snapshot_when_execution_is_disabled(tmp_path, monkeypatch):
-    materializer, runner, _snapshot, _result = build_components(
-        tmp_path, enabled=False, attested=False
+    materializer, runner, ledger, _snapshot, _result = build_components(
+        tmp_path, monkeypatch, enabled=False, attested=False
     )
     called = False
 
@@ -92,28 +104,28 @@ def test_validation_blocks_before_snapshot_when_execution_is_disabled(tmp_path, 
         raise AssertionError("snapshot must not be materialized while disabled")
 
     monkeypatch.setattr(materializer, "materialize", unexpected_materialize)
-    service = ProposalValidationService(materializer, runner)
+    service = ProposalValidationService(materializer, runner, ledger)
     with pytest.raises(ProposalValidationBlocked, match="sandbox_execution_disabled"):
-        service.validate("proposal-123")
+        service.validate("123e4567-e89b-42d3-a456-426614174000")
     assert called is False
 
 
 def test_validation_requires_security_attestation_before_snapshot(tmp_path, monkeypatch):
-    materializer, runner, _snapshot, _result = build_components(
-        tmp_path, enabled=True, attested=False
+    materializer, runner, ledger, _snapshot, _result = build_components(
+        tmp_path, monkeypatch, enabled=True, attested=False
     )
     monkeypatch.setattr(
         materializer,
         "materialize",
         lambda _proposal_id: pytest.fail("unattested sandbox must not materialize a snapshot"),
     )
-    service = ProposalValidationService(materializer, runner)
+    service = ProposalValidationService(materializer, runner, ledger)
     with pytest.raises(ProposalValidationBlocked, match="sandbox_security_not_attested"):
-        service.validate("proposal-123")
+        service.validate("123e4567-e89b-42d3-a456-426614174000")
 
 
 def test_validation_runs_fixed_runner_and_cleans_snapshot(tmp_path, monkeypatch):
-    materializer, runner, snapshot, result = build_components(tmp_path)
+    materializer, runner, ledger, snapshot, result = build_components(tmp_path, monkeypatch)
     cleaned = []
     calls = []
 
@@ -131,11 +143,21 @@ def test_validation_runs_fixed_runner_and_cleans_snapshot(tmp_path, monkeypatch)
 
     monkeypatch.setattr(runner, "run_profile", run_profile)
     monkeypatch.setattr(materializer, "cleanup", lambda value: cleaned.append(value))
-    outcome = ProposalValidationService(materializer, runner).validate("proposal-123")
+    outcome = ProposalValidationService(materializer, runner, ledger).validate("123e4567-e89b-42d3-a456-426614174000")
 
-    assert calls == ["proposal-123"]
+    assert calls == ["123e4567-e89b-42d3-a456-426614174000"]
     assert cleaned == [snapshot]
-    assert outcome.proposal_id == "proposal-123"
+    assert outcome.run_id
+    assert outcome.proposal_id == "123e4567-e89b-42d3-a456-426614174000"
+    journal = ledger.get_run(outcome.run_id)
+    assert journal["status"] == "succeeded"
+    assert [event["event_type"] for event in journal["events"]] == [
+        "attempt_started", "snapshot_materialized", "validator_completed",
+        "snapshot_cleanup_verified", "attempt_finished",
+    ]
+    assert journal["image_digest"] == "d" * 64
+    assert journal["artifact_sha256"] == ARTIFACT_SHA
+    assert journal["validator_profile_sha256"]
     assert outcome.artifact_sha256 == ARTIFACT_SHA
     assert outcome.source_sha == SOURCE_SHA
     assert outcome.manifest_sha256 == MANIFEST_SHA
@@ -145,7 +167,7 @@ def test_validation_runs_fixed_runner_and_cleans_snapshot(tmp_path, monkeypatch)
 
 
 def test_validation_cleans_snapshot_when_runner_raises(tmp_path, monkeypatch):
-    materializer, runner, snapshot, _result = build_components(tmp_path)
+    materializer, runner, ledger, snapshot, _result = build_components(tmp_path, monkeypatch)
     cleaned = []
     monkeypatch.setattr(materializer, "materialize", lambda _proposal_id: snapshot)
     monkeypatch.setattr(materializer, "cleanup", lambda value: cleaned.append(value))
@@ -155,12 +177,16 @@ def test_validation_cleans_snapshot_when_runner_raises(tmp_path, monkeypatch):
 
     monkeypatch.setattr(runner, "run_profile", fail_run)
     with pytest.raises(RuntimeError, match="synthetic runner failure"):
-        ProposalValidationService(materializer, runner).validate("proposal-123")
+        ProposalValidationService(materializer, runner, ledger).validate("123e4567-e89b-42d3-a456-426614174000")
     assert cleaned == [snapshot]
+    journal = ledger.list_recent()[0]
+    assert journal["status"] == "failed"
+    assert journal["failure_code"] == "validator_execution_error"
+    assert journal["events"][-2]["event_type"] == "snapshot_cleanup_verified"
 
 
 def test_validation_fails_closed_when_cleanup_fails(tmp_path, monkeypatch):
-    materializer, runner, snapshot, result = build_components(tmp_path)
+    materializer, runner, ledger, snapshot, result = build_components(tmp_path, monkeypatch)
     monkeypatch.setattr(materializer, "materialize", lambda _proposal_id: snapshot)
     monkeypatch.setattr(runner, "run_profile", lambda *_args, **_kwargs: result)
     monkeypatch.setattr(
@@ -170,11 +196,15 @@ def test_validation_fails_closed_when_cleanup_fails(tmp_path, monkeypatch):
     )
 
     with pytest.raises(ProposalValidationCleanupError, match="proposal_snapshot_cleanup_failed"):
-        ProposalValidationService(materializer, runner).validate("proposal-123")
+        ProposalValidationService(materializer, runner, ledger).validate("123e4567-e89b-42d3-a456-426614174000")
+    journal = ledger.list_recent()[0]
+    assert journal["status"] == "cleanup_failed"
+    assert journal["failure_code"] == "snapshot_cleanup_unverified"
+    assert journal["events"][-2]["event_type"] == "snapshot_cleanup_failed"
 
 
 def test_validation_rejects_runner_result_for_another_snapshot(tmp_path, monkeypatch):
-    materializer, runner, snapshot, result = build_components(tmp_path)
+    materializer, runner, ledger, snapshot, result = build_components(tmp_path, monkeypatch)
     cleaned = []
     wrong_result = ValidatorRunResult(
         success=True,
@@ -190,16 +220,61 @@ def test_validation_rejects_runner_result_for_another_snapshot(tmp_path, monkeyp
     monkeypatch.setattr(runner, "run_profile", lambda *_args, **_kwargs: wrong_result)
 
     with pytest.raises(ProposalValidationError, match="identity did not match"):
-        ProposalValidationService(materializer, runner).validate("proposal-123")
+        ProposalValidationService(materializer, runner, ledger).validate("123e4567-e89b-42d3-a456-426614174000")
     assert cleaned == [snapshot]
 
 
 def test_validation_rejects_blank_proposal_id_before_materialization(tmp_path, monkeypatch):
-    materializer, runner, _snapshot, _result = build_components(tmp_path)
+    materializer, runner, ledger, _snapshot, _result = build_components(tmp_path, monkeypatch)
     monkeypatch.setattr(
         materializer,
         "materialize",
         lambda *_args: pytest.fail("blank proposal ID must not reach the materializer"),
     )
     with pytest.raises(ValueError, match="non-empty string"):
-        ProposalValidationService(materializer, runner).validate(" ")
+        ProposalValidationService(materializer, runner, ledger).validate(" ")
+
+
+
+def test_blocked_attempt_is_journaled_without_materializing_snapshot(tmp_path, monkeypatch):
+    materializer, runner, ledger, _snapshot, _result = build_components(
+        tmp_path, monkeypatch, enabled=False, attested=False
+    )
+    monkeypatch.setattr(
+        materializer,
+        "materialize",
+        lambda *_args: pytest.fail("disabled validator must not materialize"),
+    )
+    with pytest.raises(ProposalValidationBlocked):
+        ProposalValidationService(materializer, runner, ledger).validate(
+            "123e4567-e89b-42d3-a456-426614174000"
+        )
+    journal = ledger.list_recent()[0]
+    assert journal["status"] == "blocked"
+    assert journal["failure_code"] == "sandbox_execution_disabled"
+    assert [event["event_type"] for event in journal["events"]] == [
+        "attempt_started", "attempt_blocked", "attempt_finished"
+    ]
+
+
+def test_validation_rejects_wrong_image_and_validator_identity(tmp_path, monkeypatch):
+    materializer, runner, ledger, snapshot, result = build_components(tmp_path, monkeypatch)
+    cleaned = []
+    wrong = ValidatorRunResult(
+        success=True,
+        failure_code=None,
+        image_ref="registry.example/other@sha256:" + "e" * 64,
+        validator_version="python-fixed-v2",
+        source_sha=SOURCE_SHA,
+        manifest_sha256=MANIFEST_SHA,
+        steps=result.steps,
+    )
+    monkeypatch.setattr(materializer, "materialize", lambda _proposal_id: snapshot)
+    monkeypatch.setattr(materializer, "cleanup", lambda value: cleaned.append(value))
+    monkeypatch.setattr(runner, "run_profile", lambda *_args, **_kwargs: wrong)
+    with pytest.raises(ProposalValidationError, match="identity did not match"):
+        ProposalValidationService(materializer, runner, ledger).validate(
+            "123e4567-e89b-42d3-a456-426614174000"
+        )
+    assert cleaned == [snapshot]
+    assert ledger.list_recent()[0]["failure_code"] == "validator_provenance_mismatch"
