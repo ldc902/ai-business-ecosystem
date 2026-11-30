@@ -102,6 +102,22 @@ def execution_control_allows(
     return True
 
 
+def emergency_stop_is_latched(connection: sqlite3.Connection) -> bool:
+    """Fail closed when the emergency-stop latch cannot be read safely."""
+    try:
+        row = connection.execute(
+            "SELECT emergency_stopped FROM operational_control_state WHERE singleton_id=1"
+        ).fetchone()
+    except sqlite3.Error:
+        return True
+    if row is None:
+        return True
+    raw = row["emergency_stopped"] if isinstance(row, sqlite3.Row) else row[0]
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw not in (0, 1):
+        return True
+    return bool(raw)
+
+
 def spend_execution_allows(connection: sqlite3.Connection) -> bool:
     """Return whether a new spend reservation or provider dispatch may proceed.
 

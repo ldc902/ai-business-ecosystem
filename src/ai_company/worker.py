@@ -23,6 +23,10 @@ class SafeTaskError(RuntimeError):
         super().__init__(code)
 
 
+class EmergencyStopRequested(RuntimeError):
+    """The durable emergency-stop latch requests cooperative handler cancellation."""
+
+
 class HandlerRegistry:
     """Explicit allowlist of async internal task handlers.
 
@@ -108,6 +112,8 @@ class QueueWorker:
         handler: QueueHandler,
         item: WorkItem,
     ) -> dict[str, Any]:
+        if self.queue.emergency_stop_requested():
+            raise EmergencyStopRequested("emergency stop is latched")
         handler_task = asyncio.create_task(handler(item))
         try:
             while True:
@@ -117,7 +123,10 @@ class QueueWorker:
                 )
                 if handler_task in done:
                     return await handler_task
-                # A lease loss cancels in-flight local work. The old worker cannot commit.
+                # Worker pause drains current work. Emergency stop instead cooperatively
+                # cancels at a heartbeat boundary; the queue lease remains recoverable.
+                if self.queue.emergency_stop_requested():
+                    raise EmergencyStopRequested("emergency stop is latched")
                 self.queue.renew_lease(
                     item.id,
                     self.worker_id,
@@ -163,6 +172,10 @@ class QueueWorker:
         except asyncio.CancelledError:
             # Leave the lease to expire; a restart can reclaim the item.
             raise
+        except EmergencyStopRequested:
+            # The handler was cancelled cooperatively, but it may have initiated an
+            # external request. Keep its lease and result untouched for safe recovery.
+            return self.queue.get(item.id)
         except asyncio.TimeoutError:
             return self._fail_if_current(item, "task_timeout")
         except LeaseOwnershipError:

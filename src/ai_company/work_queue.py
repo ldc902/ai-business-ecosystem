@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .config import ensure_database_directory
-from .operational_controls import execution_control_allows
+from .operational_controls import emergency_stop_is_latched, execution_control_allows
 
 
 _TASK_TYPE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -234,6 +234,19 @@ class WorkQueue:
         except Exception:
             conn.rollback()
             raise
+        finally:
+            conn.close()
+
+    def emergency_stop_requested(self) -> bool:
+        """Read the durable emergency latch; unreadable state is treated as stopped."""
+        if not self.enforce_operational_controls:
+            return False
+        try:
+            conn = self._connect()
+        except sqlite3.Error:
+            return True
+        try:
+            return emergency_stop_is_latched(conn)
         finally:
             conn.close()
 
