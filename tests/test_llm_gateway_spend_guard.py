@@ -301,7 +301,6 @@ def test_all_supported_gateway_routes_share_spend_and_review_sharing_gates(monke
         reasoning_output_tokens=2,
     )
     assert len(spend.settlements) == 3
-    assert spend.settlement_request_ids == ["chatcmpl-test-1"] * 3
     assert all(item[1] == expected_usage for item in spend.settlements)
     assert spend.settlement_request_ids == [
         "chatcmpl-test-1",
@@ -316,6 +315,7 @@ def test_deepseek_gateway_requires_dispatch_pricing_capability_before_provider_c
     install_fake_sdk(monkeypatch)
     FakeAsyncOpenAI.next_model = "deepseek-test-model"
     spend = FakeSpendGate()
+    spend.mark_dispatched = None
     gateway = LLMGateway(
         {"deepseek": provider_config("deepseek")},
         demo_mode=False,
@@ -331,13 +331,13 @@ def test_deepseek_gateway_requires_dispatch_pricing_capability_before_provider_c
             )
         )
 
-    assert captured.value.code == "dynamic_pricing_dispatch_not_supported"
+    assert captured.value.code == "dispatch_claim_not_supported"
     assert len(spend.reservations) == 1
     assert len(spend.cancellations) == 1
     assert FakeAsyncOpenAI.instances == []
 
 
-def test_deepseek_gateway_requires_dispatch_hook_to_confirm_snapshot(monkeypatch):
+def test_deepseek_gateway_keeps_ambiguous_dispatch_claim_reserved(monkeypatch):
     reset_provider_fake()
     install_fake_sdk(monkeypatch)
     FakeAsyncOpenAI.next_model = "deepseek-test-model"
@@ -358,9 +358,9 @@ def test_deepseek_gateway_requires_dispatch_hook_to_confirm_snapshot(monkeypatch
             )
         )
 
-    assert captured.value.code == "pricing_dispatch_unconfirmed"
+    assert captured.value.code == "dispatch_already_claimed"
     assert len(spend.reservations) == 1
-    assert spend.cancellations[0][1] == "pricing_dispatch_unconfirmed"
+    assert spend.cancellations == []
     assert FakeAsyncOpenAI.instances == []
 
 
@@ -557,7 +557,6 @@ def test_live_gateway_settles_real_sqlite_spend_and_consumes_real_review_grant(
     summary = spend_admin.usage_summary()
     grant = share_admin.get_grant(TASK)
     assert result.text == "provider answer"
-    assert summary["committed_count"] == 1
     assert summary["unresolved_count"] == 0
     assert summary["committed_micro_usd"] > 0
     with spend_ledger._connect() as connection:

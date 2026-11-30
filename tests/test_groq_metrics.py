@@ -62,7 +62,7 @@ def matrix_response(*, labels=None, values=None, result_type="matrix", status="s
 
 
 def test_query_range_uses_exact_documented_metric_and_fixed_endpoint():
-    value = query()
+    value = query(model=MODEL)
 
     assert value.request_url == GROQ_PROMETHEUS_BASE_URL + GROQ_QUERY_RANGE_PATH
     assert value.request_params == {
@@ -268,7 +268,7 @@ def test_parser_rejects_mismatched_model_filter():
         ([[int(START.timestamp()), "NaN"]], "finite"),
         ([[int(START.timestamp()), "+Inf"]], "finite"),
         ([[int(START.timestamp()), "-0.1"]], "non-negative"),
-        ([[int(START.timestamp()), None]], "finite decimal"),
+        ([[int(START.timestamp()), None]], "quoted decimal string"),
         ([[int(START.timestamp())]], "timestamp, value"),
         ([[int(START.timestamp()) + 60, "1"]], "align"),
         ([[int(START.timestamp()) - 300, "1"]], "outside the requested window"),

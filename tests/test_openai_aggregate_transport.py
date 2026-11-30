@@ -189,7 +189,7 @@ def test_https_transport_rejects_bad_params_credentials_and_redirect_mode(monkey
     }
     for changes, message in (
         ({"params": {"reservation_id": "secret-ref"}}, "unsupported parameter"),
-        ({"params": {"start_time": {"bad": "shape"}}}, "parameter shape"),
+        ({"params": {"start_time": {"bad": "shape"}}}, "integer parameter value"),
         ({"bearer_token": " token "}, "credential value"),
         ({"follow_redirects": True}, "never follows redirects"),
     ):

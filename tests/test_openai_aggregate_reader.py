@@ -7,6 +7,7 @@ import pytest
 
 from ai_company.llm.openai_aggregate_reader import (
     OpenAIAggregateMetric,
+    OpenAIAggregateReader,
     OpenAIAggregatePage,
     OpenAIAggregateQuery,
     OpenAIAggregateReadError,
@@ -731,8 +732,8 @@ def test_reader_rejects_future_window_before_secret_provider_or_transport():
 
     transport = FakeAggregateTransport([])
     future_query = usage_query(
-        window_start=OBSERVED + timedelta(minutes=1),
-        window_end=OBSERVED + timedelta(minutes=3),
+        window_start=END + timedelta(minutes=1),
+        window_end=END + timedelta(minutes=3),
     )
     reader = OpenAIAggregateReader(
         transport=transport,

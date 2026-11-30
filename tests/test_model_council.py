@@ -369,7 +369,10 @@ def test_secondary_research_is_skipped_when_provider_credentials_are_missing(tmp
         api_key="",
         model="",
     )
-    settings = replace(settings, providers=providers)
+    # Groq is the optional secondary researcher here, not a required primary role.
+    routes = dict(settings.role_provider)
+    routes["critic"] = "openai"
+    settings = replace(settings, providers=providers, role_provider=routes)
     gateway = FakeCouncilGateway()
     orchestrator = _business_orchestrator(settings, gateway, Store(settings.database_path))
 
