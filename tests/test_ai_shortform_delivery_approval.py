@@ -112,6 +112,16 @@ def review_manifest_fixture(tmp_path: Path, project: dict) -> Path:
         "production_authorized": False,
         "commercial_delivery_allowed": False,
         "watermark": editor.WATERMARK,
+        "audio": "omitted_by_design",
+        "output_profile": {
+            "codec": "h264", "pixel_format": "yuv420p",
+            "width": 720, "height": 1280, "frame_rate": "24/1",
+        },
+        "ffmpeg_build_review": {
+            "binary_sha256": "a" * 64,
+            "configuration_sha256": "b" * 64,
+            "version": "ffmpeg version test-fixture",
+        },
         "files": {
             "client_review.mp4": {
                 "size_bytes": video.stat().st_size,
