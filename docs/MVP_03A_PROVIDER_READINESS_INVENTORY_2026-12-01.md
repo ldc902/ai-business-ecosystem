@@ -2,6 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
+**Implementation commit:** `d146b3ff44e6fd3c3ec1dfaca7525c6ab4bb8c5b`  
 **Status:** no-network readiness snapshot, owner-only API and console command committed; owner-run test execution pending.
 
 ## Findings from source inspection
