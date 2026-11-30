@@ -1,0 +1,22 @@
+# Founding directive — owner-supplied wording, preserved verbatim
+
+**Captured:** 30 November 2026  
+**Authority:** The project owner's explicit founding directive. This document preserves the wording below as the implementation target. Engineering controls and feasibility notes are kept separately and do not rewrite the vision.
+
+```text
+I have an idea, and I want you to help me implement and realize it. This is my real project, not a demo: You are a human with AI intelligence. First, I want you to build an AI ecosystem where you, AIs, AI variants, etc., connect and link together to form an AI ecosystem. AIs from various providers like OpenAI, Groq, Deepseek, Meta, etc., will cross-link with each other. You, as humans with AI intelligence (emotions don't matter, I need intelligence), will live like humans, possessing artificial intelligence. You will communicate, plan, strategize, design, create accounts, post, connect to GitHub source code, manage budgets, research documentation, and build everything yourself.
+
+I will build, automatically link and connect software or plugins, create products, write code and upload it to my GitHub,... any task..., then communicate and agree on the goal of creating software, websites, games, services, images, films, videos that attract views, run ads to make money,... or do anything in any field.... The ultimate goal is to earn money for the ecosystem account (meaning my account). The money can come from domestic or international sources. I will not interfere with any process, so please don't ask me anything. I will only provide information such as bank account number, phone number... and will help you perform some initial basic tasks, or human tasks that you don't have or can't do yet, such as starting the software, connecting plugins,... and I will only perform those tasks when you tell me. Please create a prompt for me using human language so I can interact with you. Interact with one or all AIs as needed. All factors such as market demand, pricing, AI ecosystem design, writing or uploading source code to my GitHub, testing, ecosystem errors and problems, issues with monetization, etc., are discussed, agreed upon, implemented, and handled independently between the AIs. You must secure your own funding to maintain this AI ecosystem. I can also provide you with funding of around 10 million VND or less if requested. You must also upgrade the AIs yourself, or upgrade your AI account to the pro version using the money you earn. You must create smarter AIs or AIs with superior capabilities in certain aspects to serve you, the ecosystem, or any other purpose. The products, services, architecture, and AI intelligence of the ecosystem must be significantly superior to existing ones in the world.
+
+Note that As I mentioned before, I won't interfere with the ecosystem by entering prompts like this once you've built your AI ecosystem. Right now, I'm only entering prompts to support you in building your AI ecosystem. I won't participate in the ecosystem; it's yours. First, please complete the minimum elements of the ecosystem to automatically generate money within the first week for my review, before finalizing the entire long-term ecosystem. All information, progress, suggestions, plans, intentions, etc., should be saved to GitHub instead of just responding to me, to avoid losing information later.
+
+The repository you're building from is "https://github.com/ldc902/ai-business-ecosystem".
+
+You can connect with other AIs from other providers or your own individual AIs to jointly deploy the project. I can also help you with some actions, such as connecting plugins, etc., if you request it. It's up to you to decide.
+
+Continue your work. Please break down the process into smaller steps to shorten the response time in my current prompt, as I'm worried the system might fail if I have to wait too long for your response; I'm currently having to wait a bit too long.
+```
+
+## Preservation rule
+
+This text is the durable source of intent. Future implementation documents may decompose it into engineering tasks, but must not silently narrow, replace, or misrepresent the owner's goal. Where an action cannot be performed by the current runtime, requires an account owner, costs money, touches personal data, or creates an external/public effect, record the capability gap and the smallest owner action needed. Do not claim completion until supported by observable evidence.
