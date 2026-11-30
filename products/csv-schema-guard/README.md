@@ -69,11 +69,11 @@ After creating a baseline from a **known-good export that a human has approved**
 
     powershell.exe -NoProfile -File .\run_csv_schema_guard.ps1 -InputCsv "D:\Exports\latest.csv" -BaselineJson "D:\Config\baseline.json" -ReportDirectory "D:\Reports\csv-schema-guard"
 
-Use Windows Task Scheduler to run that command daily or weekly under the intended local user account. Follow the machine's existing PowerShell execution policy; do not weaken organization-wide security settings just to run this script.
+Use Windows Task Scheduler to run that command daily or weekly under the intended local user account. When installed in a virtual environment, pass its executable path with -ExecutablePath so the task does not depend on an activated shell. Follow the machine's existing PowerShell execution policy; do not weaken organization-wide security settings just to run this script.
 
 **Linux / macOS**
 
-    bash ./run_csv_schema_guard.sh /data/exports/latest.csv /data/config/baseline.json /data/reports/schema-guard
+    CSV_SCHEMA_GUARD_BIN=/opt/csv-schema-guard/.venv/bin/csv-schema-guard bash ./run_csv_schema_guard.sh /data/exports/latest.csv /data/config/baseline.json /data/reports/schema-guard
 
 Example weekday cron entry (adapt paths and schedule to the buyer's environment):
 
