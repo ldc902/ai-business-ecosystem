@@ -479,8 +479,9 @@ def _overlay_image(
 
 def _inspect_ffmpeg_build(ffmpeg: str) -> dict[str, Any]:
     """Capture FFmpeg build flags; this is evidence for human review, not a legal conclusion."""
-    configuration = _run([ffmpeg, "-buildconf"], timeout=20).stdout
-    configuration += _run([ffmpeg, "-version"], timeout=20).stdout
+    buildconf = _run([ffmpeg, "-buildconf"], timeout=20)
+    version = _run([ffmpeg, "-version"], timeout=20)
+    configuration = buildconf.stdout + buildconf.stderr + version.stdout + version.stderr
     flags = {
         "enable_gpl": "--enable-gpl" in configuration,
         "enable_nonfree": "--enable-nonfree" in configuration,
