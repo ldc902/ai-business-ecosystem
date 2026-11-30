@@ -320,3 +320,37 @@ def test_buyer_final_approval_evidence_tampering_invalidates_receipt(tmp_path, m
     )
     with pytest.raises(approval.DeliveryApprovalError, match="changed after signing"):
         approval.verify_delivery_approval(project, review_manifest, receipt_path)
+
+
+def test_final_candidate_must_keep_the_exact_buyer_reviewed_export_profile(
+    tmp_path, monkeypatch
+):
+    raw, root, _ = project_fixture(tmp_path)
+    project = editor.validate_project(raw, root)
+    review_manifest = review_manifest_fixture(tmp_path, project)
+    input_path = write_approval_input(tmp_path, root)
+    monkeypatch.setenv(approval.KEY_ENV, TEST_KEY)
+    receipt_path = tmp_path / "release-receipt.json"
+    approval.create_delivery_approval(project, review_manifest, input_path, receipt_path)
+
+    monkeypatch.setattr(
+        editor,
+        "_inspect_ffmpeg_build",
+        lambda path: {
+            "binary_sha256": "a" * 64,
+            "configuration_sha256": "b" * 64,
+            "version": "ffmpeg version test-fixture",
+        },
+    )
+    with pytest.raises(editor.ClientEditError, match="must exactly match the buyer-reviewed"):
+        editor.render_review(
+            project,
+            tmp_path / "different-profile",
+            width=540,
+            height=960,
+            fps=24,
+            ffmpeg_path="unused",
+            ffprobe_path="unused",
+            delivery_approval_path=receipt_path,
+            review_manifest_path=review_manifest,
+        )
