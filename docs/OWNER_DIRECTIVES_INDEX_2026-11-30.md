@@ -4,7 +4,7 @@ The two verbatim source files in this directory are the current authoritative ow
 - OWNER_PROMPT_PRIMARY_2026-11-30.txt
 - OWNER_PROMPT_COMMERCIAL_EXECUTION_2026-11-30.txt
 
-They supersede earlier owner-vision, product-first, and revenue-sequencing reminder files. Earlier files have been removed from active review branches where possible; their historical commits and GitHub comments are not erased.
+They supersede earlier owner-vision, product-first, and revenue-sequencing reminders. The default branch did not contain the three named legacy reminder files at the time of this update. GitHub's historical commits and PR/issue comments are retained; this project update does not erase repository history.
 
 Implementation authority:
 - Build the minimum governed AI ecosystem first.
