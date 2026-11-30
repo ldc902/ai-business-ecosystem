@@ -103,4 +103,112 @@ class SandboxConfig:
     def __post_init__(self) -> None:
         if (
             not isinstance(self.runtime_executable, str)
-            or not Path(self.runtime_executable).is_
+            or not Path(self.runtime_executable).is_absolute()
+        ):
+            raise SandboxConfigurationError(
+                "runtime_executable must be an absolute executable path."
+            )
+        if not isinstance(self.image_ref, str) or not _IMAGE_DIGEST.fullmatch(self.image_ref):
+            raise SandboxConfigurationError(
+                "image_ref must be pinned to an immutable sha256 digest."
+            )
+        if not isinstance(self.enabled, bool) or not isinstance(self.security_attested, bool):
+            raise SandboxConfigurationError("enabled and security_attested must be booleans.")
+        if not isinstance(self.validator_version, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}", self.validator_version
+        ):
+            raise SandboxConfigurationError("validator_version is invalid.")
+        for name, value in (("uid", self.uid), ("gid", self.gid)):
+            if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 2**31 - 1:
+                raise SandboxConfigurationError(f"{name} must be a non-root numeric identity.")
+        if not isinstance(self.limits, SandboxLimits):
+            raise SandboxConfigurationError("limits must be a SandboxLimits instance.")
+
+
+@dataclass(frozen=True)
+class ValidatorCommand:
+    command_id: str
+    argv: tuple[str, ...]
+
+
+# Fixed repository-owned profile. Model output cannot supply commands or arguments.
+VALIDATOR_PROFILE: tuple[ValidatorCommand, ...] = (
+    ValidatorCommand("compile", ("python", "-m", "compileall", "-q", "src", "tests", "scripts")),
+    ValidatorCommand("lint", ("python", "-m", "ruff", "check", "src", "tests", "scripts")),
+    ValidatorCommand(
+        "format",
+        ("python", "-m", "ruff", "format", "--check", "src", "tests", "scripts"),
+    ),
+    ValidatorCommand("tests", ("python", "-m", "pytest", "-q", "-p", "no:cacheprovider")),
+)
+
+
+@dataclass(frozen=True)
+class ValidatorStepResult:
+    command_id: str
+    started_at: str
+    finished_at: str
+    exit_code: int | None
+    timed_out: bool
+    output: str
+    output_truncated: bool
+    cleanup_verified: bool
+    failure_code: str | None
+
+
+@dataclass(frozen=True)
+class ValidatorRunResult:
+    success: bool
+    failure_code: str | None
+    image_ref: str
+    validator_version: str
+    source_sha: str
+    manifest_sha256: str
+    steps: tuple[ValidatorStepResult, ...]
+
+
+@dataclass(frozen=True)
+class _AttachedResult:
+    exit_code: int | None
+    output: bytes
+    output_truncated: bool
+    timed_out: bool
+
+
+class ProposalSandboxRunner:
+    """Fail-closed runner for fixed validation commands in an OCI container.
+
+    The input workspace must already be a disposable, allowlisted snapshot prepared by a
+    separate trusted materializer. It is mounted read-only. This class has no copy-back,
+    patch-apply, shell-string, provider, or deployment capability.
+    """
+
+    def __init__(self, config: SandboxConfig) -> None:
+        if not isinstance(config, SandboxConfig):
+            raise TypeError("config must be SandboxConfig.")
+        self.config = config
+
+    @staticmethod
+    def _minimal_environment() -> dict[str, str]:
+        return {
+            "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "HOME": "/nonexistent",
+            "LANG": "C",
+            "LC_ALL": "C",
+        }
+
+    def _capture_process(
+        self,
+        argv: tuple[str, ...] | list[str],
+        *,
+        output_limit: int,
+        timeout_seconds: float,
+        start_failure_code: str,
+    ) -> _AttachedResult:
+        try:
+            process = subprocess.Popen(
+                list(argv),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+            
