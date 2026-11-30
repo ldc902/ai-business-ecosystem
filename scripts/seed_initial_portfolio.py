@@ -26,8 +26,9 @@ PRODUCTS: tuple[dict[str, Any], ...] = (
         "lifecycle_status": "validation",
         "platforms": ["tiktok", "instagram_reels", "youtube_shorts"],
         "release_blockers": [
-            "No rendered final MP4 sample or paid customer pilot is recorded.",
+            "The only local rendered sample is a separate fictional vector-motion artifact, not output from the repository renderer or client work; the client-footage editor remains test-unverified.",
             "No listing has been published and buyer demand remains unvalidated.",
+            "Current buyer briefs ask for AI generation, music, longer video or editable CapCut/Premiere projects that the current editor does not support.",
             "Every generation tool, asset, music track, template, and output tier needs a commercial-rights check.",
             "No paid subscription, AI credits, paid asset, posting, or advertising is approved.",
             "Buyer-owned assets and final factual/visual approval are required before delivery.",
@@ -184,27 +185,30 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
     {
         "product_id": "csv_schema_guard",
         "objective": (
-            "Keep the technically complete CSV Schema Guard as the secondary first-week paid-pilot "
-            "offer if the generative-video pilot cannot be delivered economically or with clear rights."
+            "Run the primary first-week revenue experiment: set up one buyer-approved recurring CSV "
+            "export drift check locally on one machine, with one baseline, one scheduled comparison "
+            "and a private non-overwriting report directory. The USD 39 pilot price is a hypothesis."
         ),
         "acceptance_criteria": [
-            "Verify the exact main-branch package version, artifact digest, "
-            "and clean installation instructions.",
-            "State the one-export, one-baseline, one-scheduled-check scope and all exclusions accurately.",
-            "Keep buyer CSV files local; do not upload customer data to GitHub or a model provider.",
-            "Prepare a truthful listing and buyer-response draft without publishing or contacting anyone.",
-            "Record account, KYC, payout, publication, contract, and buyer-contact "
-            "steps as owner-only actions.",
+            "Verify the exact main-branch package version, artifact digest, clean installation instructions and local dependencies.",
+            "Verify the included unchanged sample returns exit code 0, known-drift sample returns 1, and invalid configuration/input returns 2.",
+            "State the one-export, one-baseline, one-machine, one-scheduled-check scope and all exclusions accurately.",
+            "Create the private report directory and configure one daily or weekly scheduled check using the buyer's approved OS and path.",
+            "Keep buyer CSV files local; do not upload customer data to GitHub, third-party services or a model provider.",
+            "Prepare a truthful listing, acceptance checklist and buyer-response draft without publishing or contacting anyone.",
+            "Measure actual setup/support time and actual platform/payment fees against the USD 39 price hypothesis before accepting additional work.",
+            "Record account, KYC, payout, publication, contract, and buyer-contact steps as owner-only actions.",
         ],
         "path_allowlist": ["docs", "products/csv-schema-guard"],
-        "priority": 90,
-        "idempotency_key": "bootstrap-second-offer-csv-schema-guard-v1",
+        "priority": 100,
+        "idempotency_key": "bootstrap-primary-csv-schema-guard-v2",
     },
     {
         "product_id": "multi_agent_development_council",
         "objective": (
             "Complete the governed product-development handover lifecycle without enabling paid "
-            "provider calls or unattended external writes."
+            "provider calls or unattended external writes; keep this engineering milestone separate "
+            "from the first-sale CSV service."
         ),
         "acceptance_criteria": [
             "Resolve or explicitly document CI, provider spend, and durable usage-receipt blockers.",
@@ -223,18 +227,18 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
     {
         "product_id": "creative_pack_workbench",
         "objective": (
-            "Assess the shortest truthful path from the existing deterministic creative tools "
-            "to a real paid generative-media pilot."
+            "Maintain the short-form video offer as a secondary experiment and close its actual "
+            "buyer-capability gaps before returning it to first-sale priority."
         ),
         "acceptance_criteria": [
             "Verify current PR #98 source and CI state before using the workbench commercially.",
             "Separate deterministic rendering from actual model-generated video/audio capabilities.",
-            "Identify a real provider, rate card, rights policy, unit cost, and human quality-control path.",
-            "Prepare a sample pack using synthetic/licensed assets only; do not publish "
-            "it without owner approval.",
+            "Do not apply to listings requiring 30-45 seconds, licensed music or CapCut/Premiere project export until those capabilities are implemented and validated.",
+            "Identify a real provider, rate card, rights policy, unit cost, and human quality-control path before claiming AI generation.",
+            "Prepare sample packs using synthetic/licensed assets only; label them as concepts, not client work.",
         ],
         "path_allowlist": ["products/ai-shortform-ad-studio", "src/ai_company", "tests", "docs"],
-        "priority": 70,
+        "priority": 85,
         "idempotency_key": "bootstrap-generative-media-pilot-review-v1",
     },
 )
