@@ -1669,6 +1669,17 @@ async def enqueue_owner_portfolio_work_item_preflight(
         raise HTTPException(status_code=422, detail="Work-item identifier is invalid.") from None
     if item is None:
         raise HTTPException(status_code=404, detail="Work item was not found.")
+    try:
+        product = portfolio_registry.get_product(item["product_id"])
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Linked product identifier is invalid.") from None
+    if product is None:
+        raise HTTPException(status_code=404, detail="Linked product was not found.")
+    if not product.get("head_sha"):
+        raise HTTPException(
+            status_code=409,
+            detail="A pinned product source commit SHA is required before preflight enqueue.",
+        )
 
     if item["status"] == "backlog":
         try:
@@ -1785,6 +1796,11 @@ async def preview_owner_portfolio_work_item_development(
         raise HTTPException(status_code=422, detail="Linked product identifier is invalid.") from None
     if product is None:
         raise HTTPException(status_code=404, detail="Linked product was not found.")
+    if not product.get("head_sha"):
+        raise HTTPException(
+            status_code=409,
+            detail="A pinned product source commit SHA is required before development preview.",
+        )
 
     role = request.role
     if role in {"architect", "reviewer"}:
