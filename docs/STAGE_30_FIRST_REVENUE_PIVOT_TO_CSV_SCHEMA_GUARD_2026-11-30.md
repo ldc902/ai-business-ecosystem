@@ -50,7 +50,7 @@ These are competitor listings and advertised package prices, **not verified sale
 
 **Buyer problem:** a recurring vendor, marketplace, CRM or internal export can change its columns, order, data types or completeness without warning, causing downstream imports and reports to fail.
 
-**Fixed scope — USD 39 hypothesis:**
+**Fixed scope — USD 39 hypothesis (buyer-operated local setup):**
 1. One UTF-8/UTF-8-BOM CSV format, up to the existing 25 MiB / 250,000-row / 500-column limits.
 2. One buyer-approved, known-good baseline.
 3. One local machine (Windows, macOS or Linux) with Python 3.11+.
