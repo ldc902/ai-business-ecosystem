@@ -371,7 +371,7 @@ def test_task_id_is_required_and_validated_before_reservation():
 
 
 def _configured_real_sqlite_guard(tmp_path, request_payload, provider):
-    now = datetime(2026, 11, 29, 1, 0, tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
     spend_ledger = ProviderSpendLedger(str(tmp_path / "spend.sqlite3"))
     spend_admin = ProviderSpendAdmin(spend_ledger)
     spend_executor = ProviderSpendExecutor(spend_ledger)

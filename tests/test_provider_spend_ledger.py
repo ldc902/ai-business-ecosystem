@@ -621,7 +621,7 @@ def test_static_provider_rate_card_must_still_be_valid_at_dispatch(
     dispatch_at = NOW
     if block_kind == "revoked":
         assert admin.revoke_rate_card(
-            card["rate_card_id"], revoked_by="owner-emergency-stop", now=NOW
+            card["rate_card_id"], revoked_by="owner-emergency-stop"
         ) is True
     else:
         dispatch_at = datetime.fromisoformat(card["expires_at"]) + timedelta(seconds=1)
@@ -805,7 +805,9 @@ def test_prompt_size_is_bounded_before_reservation(tmp_path):
     assert admin.usage_summary()['unresolved_count'] == 0
 
 def test_concurrent_reservations_cannot_exceed_global_daily_budget(tmp_path):
-    ledger, admin = setup_ledger(tmp_path, daily=500)
+    # One conservative reservation (including the cache-write worst-case rate) fits;
+    # a second reservation must exceed the same shared daily budget.
+    ledger, admin = setup_ledger(tmp_path, daily=1000)
     for task_id in ('task_alpha', 'task_beta', 'task_gamma'):
         task_limit(admin, task_id, limit=10000)
     executor = ProviderSpendExecutor(ledger)
@@ -877,6 +879,7 @@ def test_reservation_day_and_month_are_fixed_at_reserve_time(tmp_path):
     executor = ProviderSpendExecutor(ledger)
     reserve_at = datetime(2026, 11, 29, 23, 59, tzinfo=timezone.utc)
     held = executor.reserve('openai', 'unit-test-model', request(), 'task_alpha', 'clock:1', now=reserve_at)
+    assert executor.mark_dispatched(held, now=reserve_at) is True
     after_midnight = datetime(2026, 11, 30, 0, 1, tzinfo=timezone.utc)
     ledger._settle(held, TokenUsage(input_tokens=1, output_tokens=1, total_tokens=2), now=after_midnight)
     saved = admin.get_reservation(held.reservation_id)
@@ -913,6 +916,7 @@ def test_rate_card_requires_provider_official_pricing_domain_and_review_referenc
         cache_write_30m_micro_usd_per_million=1250000,
         cache_write_12h_micro_usd_per_million=2500000,
         output_micro_usd_per_million=1000000,
+        pricing_source_url="https://openai.com/api/pricing/",
         pricing_review_reference="pricing-review-2026-001",
         pricing_reviewed_by="configured-owner",
         valid_from=NOW - timedelta(minutes=1),
@@ -988,6 +992,15 @@ def test_configured_council_providers_accept_exact_reviewed_text_rate_cards(
     ledger, admin = setup_ledger(tmp_path)
     model = "openai/gpt-oss-20b" if provider == "groq" else f"{provider}-unit-test-model"
     cached_input_rate = 500000 if provider == "groq" else 100000
+    off_peak_rates = (
+        {
+            "off_peak_input_micro_usd_per_million": 500000,
+            "off_peak_cached_input_micro_usd_per_million": 50000,
+            "off_peak_output_micro_usd_per_million": 1000000,
+        }
+        if provider == "deepseek"
+        else {}
+    )
     admin.add_rate_card(
         provider=provider,
         model=model,
@@ -998,6 +1011,7 @@ def test_configured_council_providers_accept_exact_reviewed_text_rate_cards(
         cache_write_30m_micro_usd_per_million=1250000,
         cache_write_12h_micro_usd_per_million=2500000,
         output_micro_usd_per_million=2000000,
+        **off_peak_rates,
         pricing_source_url=pricing_url,
         pricing_review_reference=f"{provider}-pricing-review-001",
         pricing_reviewed_by="configured-owner",
@@ -2408,7 +2422,7 @@ def test_deepseek_settlement_uses_model_specific_dispatch_tier(
 def test_deepseek_peak_settlement_uses_model_specific_rates(
     tmp_path, model, expected_peak
 ):
-    _, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path, model)
+    ledger, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path, model)
     peak_at = datetime(2026, 11, 30, 2, 0, tzinfo=timezone.utc)
     reservation = executor.reserve(
         "deepseek",
@@ -2437,7 +2451,7 @@ def test_deepseek_peak_settlement_uses_model_specific_rates(
 
 
 def test_deepseek_dispatch_time_crossing_into_peak_uses_peak_rates(tmp_path):
-    _, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
+    ledger, admin, executor, _ = setup_deepseek_pricing_ledger(tmp_path)
     reserve_at = datetime(2026, 11, 30, 0, 59, tzinfo=timezone.utc)
     dispatch_at = datetime(2026, 11, 30, 1, 1, tzinfo=timezone.utc)
     reservation = executor.reserve(

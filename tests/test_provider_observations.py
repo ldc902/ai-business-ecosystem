@@ -20,6 +20,7 @@ from ai_company.llm.provider_observations import (
     ProviderObservationCoverageGap,
     ProviderObservationComparisonReason,
     ProviderObservationOverlapKind,
+    ProviderObservationOverlapAssessment,
     ProviderObservationPartitionAssessment,
     ProviderObservationPartitionBlocker,
     ProviderObservationSourceRelation,
@@ -100,9 +101,9 @@ def test_capability_matrix_contains_only_documented_provider_surfaces():
 
 def test_aggregate_observation_normalizes_times_to_utc_and_hashes_canonically():
     value = observation(
-        window_start=datetime(2026, 11, 29, 8, 59, tzinfo=timezone(timedelta(hours=7))),
-        window_end=datetime(2026, 11, 29, 9, 0, tzinfo=timezone(timedelta(hours=7))),
-        observed_at=datetime(2026, 11, 29, 9, 0, 2, tzinfo=timezone(timedelta(hours=7))),
+        window_start=datetime(2026, 11, 29, 7, 59, tzinfo=timezone(timedelta(hours=7))),
+        window_end=datetime(2026, 11, 29, 8, 0, tzinfo=timezone(timedelta(hours=7))),
+        observed_at=datetime(2026, 11, 29, 8, 0, 2, tzinfo=timezone(timedelta(hours=7))),
     )
 
     assert value.window_start == NOW - timedelta(minutes=1)
@@ -172,8 +173,25 @@ def test_aggregate_observation_is_immutable():
     ],
 )
 def test_aggregate_observation_rejects_invalid_fields(field, value, match):
+    overrides = {field: value}
+    if field == "currency":
+        overrides.update(
+            source_endpoint="/v1/organization/costs",
+            granularity=ProviderObservationGranularity.DAY,
+            window_start=DAY_START,
+            window_end=DAY_END,
+            observed_at=DAY_END + timedelta(seconds=2),
+            group_by=("project_id", "api_key_id", "line_item"),
+            model=None,
+            request_count=None,
+            input_tokens=None,
+            output_tokens=None,
+            cached_input_tokens=None,
+            cache_write_input_tokens=None,
+            cost_microunits=1,
+        )
     with pytest.raises(ValueError, match=match):
-        observation(**{field: value})
+        observation(**overrides)
 
 
 def test_aggregate_observation_requires_a_metric_and_currency_pair():
@@ -197,6 +215,7 @@ def test_aggregate_observation_requires_a_metric_and_currency_pair():
             source_endpoint="/v1/organization/costs",
             window_start=DAY_START,
             window_end=DAY_END,
+            observed_at=DAY_END + timedelta(seconds=2),
             granularity=ProviderObservationGranularity.DAY,
             group_by=("project_id", "api_key_id", "line_item"),
             model=None,
@@ -232,6 +251,7 @@ def test_aggregate_observation_requires_endpoint_matching_metric_kind():
         source_endpoint="/v1/organization/costs",
         window_start=DAY_START,
         window_end=DAY_END,
+        observed_at=DAY_END + timedelta(seconds=2),
         granularity=ProviderObservationGranularity.DAY,
         group_by=("project_id", "api_key_id", "line_item"),
         model=None,
@@ -373,6 +393,7 @@ def cost_observation(**overrides):
         "source_endpoint": "/v1/organization/costs",
         "window_start": DAY_START,
         "window_end": DAY_END,
+        "observed_at": DAY_END + timedelta(seconds=2),
         "granularity": ProviderObservationGranularity.DAY,
         "group_by": ("project_id", "api_key_id", "line_item"),
         "group_dimensions": (
@@ -867,7 +888,7 @@ def test_aggregate_observation_journal_enforces_ordinary_sql_immutability(tmp_pa
     with pytest.raises(sqlite3.IntegrityError, match="immutable"):
         with journal._connect() as connection:
             connection.execute(
-                "UPDATE provider_usage_aggregate_observations SET request_count=99 "
+                "UPDATE provider_usage_aggregate_observations SET payload_json='{}' "
                 "WHERE observation_id=?",
                 ("openai-aggregate-observation-001",),
             )
@@ -916,6 +937,7 @@ def test_incomplete_aggregate_pages_are_preserved_as_incomplete_not_zero_usage(t
         source_endpoint="/v1/organization/costs",
         window_start=DAY_START,
         window_end=DAY_END,
+        observed_at=DAY_END + timedelta(seconds=2),
         granularity=ProviderObservationGranularity.DAY,
         group_by=("project_id", "api_key_id", "line_item"),
         model=None,
