@@ -236,3 +236,15 @@ where H is total labor hours, R is the target hourly rate, C is direct costs, F 
 For the example above, the floor is 28.34 currency units and a 25.00 quote yields only 10.50 per labor hour before tax, below the target of 12. Replace every example input with measured project-specific time, the actual marketplace fee, tool costs and any allocated payout/FX/overhead costs.
 
 The calculator does not infer marketplace fees or taxes. Its result is not take-home pay and does not include taxes, FX spread, refunds, chargebacks or unallocated overhead unless entered in the cost inputs. It makes no external calls and does not submit a quote.
+
+
+For zero-decimal currencies such as VND, specify whole-unit rounding explicitly:
+
+~~~bash
+python products/ai-shortform-ad-studio/unit_economics.py \
+  --labor-hours 2 --target-hourly-rate 200000 \
+  --direct-costs 10000 --fixed-costs 5000 \
+  --platform-fee-percent 10 --currency VND --minor-units 0
+~~~
+
+Currency precision is an operator-supplied setting; the tool does not infer ISO 4217 minor units.
