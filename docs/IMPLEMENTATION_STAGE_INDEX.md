@@ -35,7 +35,7 @@ This is not yet a live production ecosystem. The test suite has not been execute
 
 ## Next actions — small, independent steps
 
-1. **Stage 46A — source correctness.** Obtain a checkout of the exact current integration HEAD; run compileall, Ruff check/format, focused portfolio/runtime tests, the full suite, and package build. Fix only observed failures and record command exit codes.
+1. **Stage 46A — source correctness.** Obtain a checkout of the exact current integration HEAD (the owner can use the [private branch source archive](https://github.com/ldc902/ai-business-ecosystem/archive/refs/heads/feat/ecosystem-bootstrap-integration.zip) and attach it when an executable checkout is unavailable); run compileall, Ruff check/format, focused portfolio/runtime tests, the full suite, and package build. Fix only observed failures and record command exit codes.
 2. **Stage 46B — runtime lifecycle.** The database-scoped lock is implemented for `run_once()` and `run_forever()`; verify it with repository tests and validate API start/readiness/graceful stop/restart on Linux and Windows. See the [Stage 46B report](STAGE_46B_DATABASE_PROCESS_LOCK_2026-11-30.md).
 3. **Stage 46C — persistence recovery.** Add database backup/restore smoke tests, schema migration checks, queue lease recovery, and portfolio audit-chain consistency tests.
 4. **Stage 46D — operator controls.** Verify owner authentication, worker pause/resume, spend pause, publishing pause, and an auditable emergency-stop state.
