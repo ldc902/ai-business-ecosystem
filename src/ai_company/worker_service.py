@@ -16,6 +16,10 @@ from typing import Any, Sequence
 from .research_catalog import ALLOWED_RESEARCH_HOSTS, ALLOWED_RESEARCH_URLS, SOURCE_BY_ID, SOURCE_CATALOG
 from .autonomy import AutonomyController
 from .config import get_settings, validate_live_mode_readiness
+from .development.contracts import DevelopmentContractError, DevelopmentTask
+from .development.factory import build_development_orchestrator
+from .llm.data_sharing import ProviderDataSharingLedger
+from .portfolio_registry import PortfolioError, PortfolioRegistry
 from .council_queue import CouncilReviewTaskHandler, enqueue_council_review
 from .providers import LLMGateway
 from .llm.review_sharing import (
@@ -125,6 +129,7 @@ class WorkerService:
         validate_live_mode_readiness(self.settings)
         self.queue = WorkQueue(database_path)
         self.provider_spend_ledger = ProviderSpendLedger(database_path)
+        self.provider_data_sharing_ledger = ProviderDataSharingLedger(database_path)
         self.provider_spend_admin = ProviderSpendAdmin(self.provider_spend_ledger)
         self.provider_spend_executor = ProviderSpendExecutor(self.provider_spend_ledger)
         self.review_sharing_ledger = BusinessReviewSharingLedger(database_path)
@@ -140,6 +145,7 @@ class WorkerService:
         )
         self.store = Store(database_path)
         self.autonomy = AutonomyController(database_path)
+        self.portfolio_registry = PortfolioRegistry(database_path)
         self.council_handler = CouncilReviewTaskHandler(
             self.settings,
             self.gateway,
@@ -158,6 +164,7 @@ class WorkerService:
         self.registry.register("fetch_public_source", self._fetch_public_source)
         self.registry.register("autonomy_cycle", self._autonomy_cycle)
         self.registry.register("business_opportunity_review", self.council_handler.handle)
+        self.registry.register("portfolio_work_item_preflight", self._portfolio_work_item_preflight)
         self.scheduler = DurableScheduler(
             self.queue,
             allowed_task_types=self.registry.task_types,
@@ -271,6 +278,158 @@ class WorkerService:
             await self.gateway.close()
         finally:
             self.store.close()
+
+    async def _portfolio_work_item_preflight(self, item: WorkItem) -> dict[str, Any]:
+        """Build a no-provider development prompt preview from one persisted portfolio item.
+
+        This handler deliberately stops in the planning state. It does not call .run(),
+        apply a patch, execute a command, or change Git refs. Demo mode is mandatory.
+        """
+        if not self.settings.demo_mode:
+            raise SafeTaskError("demo_mode_required")
+        if set(item.payload) != {"work_item_id", "plan_id", "role"}:
+            raise SafeTaskError("invalid_portfolio_preflight_payload")
+
+        work_item_id = item.payload.get("work_item_id")
+        plan_id = item.payload.get("plan_id")
+        role = item.payload.get("role")
+        if not isinstance(work_item_id, str) or not isinstance(plan_id, str):
+            raise SafeTaskError("invalid_portfolio_preflight_identity")
+        if role not in {"architect", "implementer", "test_engineer", "reviewer"}:
+            raise SafeTaskError("invalid_portfolio_development_role")
+
+        try:
+            work = self.portfolio_registry.get_work_item(work_item_id)
+        except PortfolioError:
+            raise SafeTaskError("invalid_portfolio_work_item_id") from None
+        if work is None:
+            raise SafeTaskError("portfolio_work_item_not_found")
+        if work["status"] == "queued":
+            try:
+                work = self.portfolio_registry.transition_work_item(
+                    work_item_id,
+                    new_status="planning",
+                    actor="worker_service",
+                    reason="Demo-mode development preflight started.",
+                )
+            except (PortfolioError, ValueError):
+                raise SafeTaskError("portfolio_work_item_transition_rejected") from None
+        elif work["status"] != "planning":
+            raise SafeTaskError("portfolio_work_item_not_queued")
+
+        try:
+            product = self.portfolio_registry.get_product(work["product_id"])
+        except PortfolioError:
+            product = None
+        if product is None:
+            self.portfolio_registry.transition_work_item(
+                work_item_id,
+                new_status="blocked",
+                actor="worker_service",
+                reason="The linked product record is unavailable.",
+            )
+            return {
+                "work_item_id": work_item_id,
+                "product_id": work["product_id"],
+                "status": "blocked",
+                "error_code": "linked_product_not_found",
+                "provider_call_made": False,
+            }
+
+        if role in {"architect", "reviewer"}:
+            allowed_paths: tuple[str, ...] = ()
+        elif role == "test_engineer":
+            allowed_paths = tuple(
+                path for path in work["path_allowlist"] if path.startswith("tests/")
+            )
+            if not allowed_paths:
+                self.portfolio_registry.transition_work_item(
+                    work_item_id,
+                    new_status="blocked",
+                    actor="worker_service",
+                    reason="A test engineer requires an explicitly allowlisted tests/ path.",
+                )
+                return {
+                    "work_item_id": work_item_id,
+                    "product_id": work["product_id"],
+                    "status": "blocked",
+                    "error_code": "test_path_allowlist_required",
+                    "provider_call_made": False,
+                }
+        else:
+            allowed_paths = tuple(work["path_allowlist"])
+
+        task_id = "work_" + work_item_id.replace("-", "")
+        orchestrator = None
+        try:
+            task = DevelopmentTask(
+                task_id=task_id,
+                role=role,
+                objective=work["objective"],
+                acceptance_criteria=tuple(work["acceptance_criteria"]),
+                allowed_paths=allowed_paths,
+                depends_on=(),
+            )
+            orchestrator = build_development_orchestrator(
+                self.settings,
+                self.provider_spend_ledger,
+                self.provider_data_sharing_ledger,
+            )
+            preview = orchestrator.preview(plan_id, task)
+        except (DevelopmentContractError, ValueError, TypeError):
+            self.portfolio_registry.transition_work_item(
+                work_item_id,
+                new_status="blocked",
+                actor="worker_service",
+                reason="The development contract or prompt failed validation.",
+            )
+            return {
+                "work_item_id": work_item_id,
+                "product_id": work["product_id"],
+                "status": "blocked",
+                "error_code": "development_contract_rejected",
+                "provider_call_made": False,
+            }
+        finally:
+            if orchestrator is not None:
+                await orchestrator.close()
+
+        if not preview.privacy_allowed:
+            self.portfolio_registry.transition_work_item(
+                work_item_id,
+                new_status="blocked",
+                actor="worker_service",
+                reason="The prompt did not pass the provider-data privacy preflight.",
+            )
+            return {
+                "work_item_id": work_item_id,
+                "product_id": work["product_id"],
+                "status": "blocked",
+                "error_code": "development_privacy_preflight_failed",
+                "payload_sha256": preview.payload_sha256,
+                "privacy_findings": preview.privacy_findings,
+                "provider_call_made": False,
+            }
+
+        return {
+            "work_item_id": work_item_id,
+            "product_id": work["product_id"],
+            "status": "planning",
+            "plan_id": preview.plan_id,
+            "task_id": preview.task_id,
+            "role": preview.role,
+            "provider": preview.provider,
+            "model": preview.model,
+            "payload_sha256": preview.payload_sha256,
+            "payload_bytes": preview.payload_bytes,
+            "privacy_allowed": preview.privacy_allowed,
+            "privacy_findings": preview.privacy_findings,
+            "portfolio_dependencies_unresolved": list(work["dependencies"]),
+            "provider_call_made": False,
+            "paid_usage_authorized": False,
+            "patch_applied": False,
+            "tests_executed": False,
+        }
 
     async def _system_health_report(self, item: WorkItem) -> dict[str, Any]:
         if item.payload:
