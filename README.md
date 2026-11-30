@@ -1,4 +1,4 @@
-# AI Business Ecosystem — Starter 0.3.4
+# AI Business Ecosystem — Starter 0.3.5
 
 A governed multi-provider AI business orchestration prototype. It is not an autonomous company and is not production-ready.
 
@@ -31,6 +31,7 @@ The charter is the source of product intent; operational constraints and human-o
 - Unapplied Railway IaC blueprint for a single-replica, persistent-volume API with an embedded worker in demo mode; see `docs/STAGE_09B_PERSISTENT_SINGLE_INSTANCE_RUNTIME.md`.
 - Local-only SQLite backup, verification, and safe restore-to-new-path CLI; see `docs/STAGE_09C_SQLITE_BACKUP_VERIFICATION.md` and `docs/STAGE_09D_SAFE_SQLITE_RESTORE.md`. Backups are sensitive local files and are never uploaded automatically.
 - Configurable OpenAI, DeepSeek, and Groq API routing.
+- Integrated portfolio preflight candidate: SQLite products/work items are exposed through owner-only API routes and a durable demo-only worker task. The worker renders a prompt/privacy fingerprint from persisted task fields and stops at `planning`; it does not make provider calls, generate/apply patches, execute tests, push code, or deploy. See `docs/STAGE_43_PORTFOLIO_API_INTEGRATION_2026-11-30.md`.
 - Experimental Stage 12D software-development agent foundation: bounded architect/implementer/test/reviewer task DAGs, owner-only exact-prompt preview, OpenAI Responses adapter, separate spend and data-sharing gates, and inert patch proposals. It cannot write files, run shell commands/tests, open PRs, merge code, or deploy. See docs/STAGE_12D_MULTI_AGENT_DEVELOPMENT_FOUNDATION.md.
 - Stage 12E provider usage/pricing validation for OpenAI, DeepSeek, and Groq Chat Completions; Stage 12F's DeepSeek UTC peak/off-peak classifier; and Stage 12G's DeepSeek spend-ledger integration with model-specific dual-tier rate cards, conservative peak reservations, dispatch-time immutable price snapshots, owner-only rate-card API support, and migration coverage. No prices are auto-seeded, no holiday calendar or invoice feed is maintained, and repository-wide CI remains unverified. See `docs/STAGE_12E_PROVIDER_USAGE_AND_PRICING_VALIDATION.md`, `docs/STAGE_12F_DEEPSEEK_TIME_AWARE_PRICING_POLICY.md`, and `docs/STAGE_12G_DEEPSEEK_TIME_AWARE_LEDGER_INTEGRATION.md`, with a local Python validation procedure in `docs/STAGE_12G_LOCAL_VALIDATION_RUNBOOK.md`.
 - Cross-provider primary/secondary research and strategy run in parallel, followed by a critic and executive synthesis that preserve disagreements.
@@ -47,7 +48,30 @@ The system is not yet an unattended business: the queue, allowlisted worker, sup
 Stages 12D, 12E, 12F, 12G and 13B remain unmerged engineering work on feat/multi-agent-openai-foundation; the creative-pack helper has 21 test functions but has not been executed in CI; its complete branch test suite has not been executed and GitHub Actions has not assigned a runner for it. The draft spend ledger now requires global, provider, exact provider/model and per-task limits before every reservation, but no owner credentials, rate cards, spend budgets, or data-sharing grants are configured; no repository content has been sent to an AI provider and no paid provider calls are enabled. Keep DEMO_MODE=true for ordinary application use. The preview endpoint only displays the exact outbound prompt for owner review and never sends it.
 
 ## Run locally
-Use Python 3.11 or 3.12. Create a virtual environment, install development dependencies with `python -m pip install -e ".[dev]"`, copy `.env.example` to `.env`, keep DEMO_MODE=true, and run `uvicorn ai_company.api:app --reload` from the project root. Open http://127.0.0.1:8000/docs.
+
+Use Python 3.11 or 3.12. Create and activate a virtual environment, then install the application and development tools:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+Copy-Item .env.example .env
+```
+
+Edit `.env` locally (never commit it). For the single-instance local demo, set `APP_ENV=development`, `HOST=127.0.0.1`, `PORT=8000`, `DATABASE_PATH=./data/ai_company.sqlite3`, `DEMO_MODE=true`, and `EMBEDDED_WORKER_ENABLED=true`. Set `OWNER_ADMIN_API_KEY` to a unique random secret of at least 32 characters and `OWNER_APPROVER_ID` to your chosen operator identifier. Keep all provider API keys blank and do not set live-mode attestations. Generate a secret locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+
+Start one API process; its embedded worker shares the same SQLite database:
+
+```powershell
+python -m uvicorn ai_company.api:app --host 127.0.0.1 --port 8000
+```
+
+Verify `/health` returns HTTP 200 and `/ready` reports the worker as ready. Open http://127.0.0.1:8000/docs. The owner-only portfolio routes require the separate `OWNER_ADMIN_API_KEY` as a bearer token; owner-admin requests must use HTTPS or loopback. Do not start a second worker or a second API replica against this SQLite database.
+
+Before writing any initial portfolio records, run `python scripts/seed_initial_portfolio.py` to inspect the preview. Only pass `--apply` after checking the target database and deciding to create those local records. The seed command is idempotent, but `--apply` is still a database write.
+
+A portfolio preflight is submitted through `POST /v1/owner/portfolio/work-items/{work_item_id}/enqueue-preflight` with `plan_id`, a development `role`, and a unique `idempotency_key`. Poll `GET /v1/owner/portfolio/preflight-jobs/{job_id}`. A successful job ends with the work item in `planning`; use the separate `development-preview` route to inspect the exact prompt. This stage does not call a model, produce a patch, run tests, or change repository files.
 
 ## Interactive command console
 
