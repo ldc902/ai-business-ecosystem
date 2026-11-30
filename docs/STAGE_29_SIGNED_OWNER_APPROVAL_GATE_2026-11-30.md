@@ -106,3 +106,8 @@ These tests have **not been executed** on hosted GitHub Actions because the acco
 - `commercial_delivery_allowed` remains false even on a clean candidate; the tool does not publish, transfer or invoice.
 
 The next valid milestone is a controlled local test using buyer-authorized source footage and genuine approval documents only after the hosted suite and codec/legal release gates are resolved.
+
+
+### HMAC secret isolation from media subprocesses
+
+The editor's subprocess wrapper now copies the local environment and removes SHORTFORM_DELIVERY_HMAC_KEY before invoking FFmpeg or FFprobe. The Python process can verify the owner receipt, but media executables do not inherit the signing key. A regression test captures the subprocess environment and asserts that the HMAC key is absent while PATH remains available. Continue to run in an unprivileged, isolated, offline environment with no unrelated API keys or credentials.
