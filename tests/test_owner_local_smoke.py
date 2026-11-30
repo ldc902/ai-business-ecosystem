@@ -2,7 +2,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from owner_local_smoke import SmokeCheckError, validate_local_settings, validate_runtime_status
+from scripts.owner_local_smoke import (
+    SmokeCheckError,
+    validate_local_settings,
+    validate_runtime_status,
+)
 
 
 def settings(**overrides):
