@@ -663,6 +663,7 @@ def test_portfolio_preflight_worker_is_demo_only_and_restart_idempotent(tmp_path
         repository_url="https://github.com/example/ai-business-ecosystem",
         branch="main",
         lifecycle_status="development",
+        head_sha="b89d7702d79a8d066581e72b67483c7e21ea3fb1",
     )
     work = service.portfolio_registry.create_work_item(
         product_id="csv_schema_guard",
