@@ -24,7 +24,7 @@ def test_minimum_quote_rounds_up_to_the_next_cent():
         platform_fee_percent="10",
     )
 
-    assert result["minimum_quote_exact"] == "28.33333333333333333333333333"
+    assert result["minimum_quote_exact"].startswith("28.333333333333333333333333333333333333")
     assert result["minimum_quote_price"] == "28.34"
     assert result["target_labor_compensation"] == "24.00"
 
@@ -150,4 +150,36 @@ def test_minor_units_must_be_bounded_integer():
             target_hourly_rate=10,
             platform_fee_percent=10,
             minor_units=5,
+        )
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("labor_hours", "1e-20", "excessive fractional precision"),
+        ("target_hourly_rate", "1e30", "exceeds the supported magnitude"),
+        ("direct_costs", "9" * 101, "too long"),
+    ],
+)
+def test_numeric_input_magnitude_and_precision_are_bounded(field, value, message):
+    base = {
+        "labor_hours": 2,
+        "target_hourly_rate": 12,
+        "direct_costs": 1,
+        "fixed_costs": 0.5,
+        "platform_fee_percent": 10,
+    }
+    base[field] = value
+    with pytest.raises(economics.PricingError, match=message):
+        economics.calculate_unit_economics(**base)
+
+
+def test_calculated_minimum_quote_is_bounded_even_when_fee_is_near_100_percent():
+    with pytest.raises(economics.PricingError, match="Calculated quote exceeds"):
+        economics.calculate_unit_economics(
+            labor_hours=1,
+            target_hourly_rate="1e18",
+            direct_costs=0,
+            fixed_costs=0,
+            platform_fee_percent="99.999999999999999",
         )
