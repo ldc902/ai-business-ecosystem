@@ -36,6 +36,11 @@ MAX_ASSET_BYTES = 750 * 1024 * 1024
 MAX_EVIDENCE_BYTES = 8 * 1024 * 1024
 MAX_TOTAL_ASSET_BYTES = 2 * 1024 * 1024 * 1024
 MAX_SOURCE_DURATION_SECONDS = 900
+MAX_SOURCE_WIDTH = 7680
+MAX_SOURCE_HEIGHT = 4320
+MAX_SOURCE_PIXELS = 33_177_600
+MAX_OUTPUT_WIDTH = 1080
+MAX_OUTPUT_HEIGHT = 1920
 BRIEF_KEYS = frozenset({
     "project_id", "contract_reference", "brand", "product_name",
     "duration_seconds", "platforms", "approved_copy",
@@ -359,6 +364,14 @@ def _probe(ffprobe: str, path: Path) -> dict[str, Any]:
         raise ClientEditError("Source video metadata is incomplete.") from None
     if not 0 < duration <= MAX_SOURCE_DURATION_SECONDS or width <= 0 or height <= 0:
         raise ClientEditError("Source video duration or dimensions are outside supported limits.")
+    if (
+        width > MAX_SOURCE_WIDTH
+        or height > MAX_SOURCE_HEIGHT
+        or width * height > MAX_SOURCE_PIXELS
+    ):
+        raise ClientEditError(
+            "Source video dimensions exceed the 7680x4320 / 33.2-megapixel input limit."
+        )
     return {
         "duration_seconds": duration,
         "width": width,
@@ -402,12 +415,19 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font, max_width: int) -> list[st
     for word in text.split():
         candidate = word if not current else f"{current} {word}"
         try:
-            width = draw.textbbox((0, 0), candidate, font=font)[2]
+            bounds = draw.textbbox((0, 0), candidate, font=font)
+            candidate_width = bounds[2] - bounds[0]
+            word_bounds = draw.textbbox((0, 0), word, font=font)
+            word_width = word_bounds[2] - word_bounds[0]
         except (UnicodeEncodeError, OSError):
             raise ClientEditError(
                 "The selected font cannot render this copy. Supply a licensed font asset."
             ) from None
-        if current and width > max_width:
+        if word_width > max_width:
+            raise ClientEditError(
+                "A single word is wider than the text safe area; shorten the approved copy."
+            )
+        if current and candidate_width > max_width:
             lines.append(current)
             current = word
         else:
@@ -495,10 +515,23 @@ def render_review(
     ffprobe_path: str | None = None,
 ) -> dict[str, Any]:
     """Render a watermarked, silent review MP4. Never emits an approved final export."""
-    if width % 2 or height % 2 or width < 270 or height < 480 or width * 16 != height * 9:
-        raise ClientEditError("Resolution must be an even 9:16 size of at least 270x480.")
-    if fps not in {24, 30}:
-        raise ClientEditError("Review renderer supports 24 or 30 fps.")
+    if (
+        isinstance(width, bool) or not isinstance(width, int)
+        or isinstance(height, bool) or not isinstance(height, int)
+    ):
+        raise ClientEditError("Resolution dimensions must be integers.")
+    if (
+        width % 2 or height % 2
+        or width < 270 or height < 480
+        or width > MAX_OUTPUT_WIDTH or height > MAX_OUTPUT_HEIGHT
+        or width * height > MAX_OUTPUT_WIDTH * MAX_OUTPUT_HEIGHT
+        or width * 16 != height * 9
+    ):
+        raise ClientEditError(
+            "Resolution must be an even 9:16 size between 270x480 and 1080x1920."
+        )
+    if isinstance(fps, bool) or not isinstance(fps, int) or fps not in {24, 30}:
+        raise ClientEditError("Review renderer supports integer frame rates of 24 or 30 fps.")
     ffmpeg = ffmpeg_path or shutil.which("ffmpeg")
     ffprobe = ffprobe_path or shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
@@ -596,6 +629,7 @@ def render_review(
                 or output_meta["pixel_format"] != "yuv420p"
                 or output_meta["width"] != width
                 or output_meta["height"] != height
+                or output_meta["frame_rate"] != f"{fps}/1"
                 or abs(output_meta["duration_seconds"] - total_duration) > 0.25
             ):
                 raise ClientEditError("Rendered MP4 failed the expected export profile checks.")
