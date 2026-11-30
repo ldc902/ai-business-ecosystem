@@ -55,7 +55,7 @@ The receipt is canonical JSON with an HMAC-SHA256 signature over:
 - explicit owner attestations for release authorization, buyer final approval, human QC, source rights, FFmpeg codec licensing review and H.264 patent review;
 - legal-review reference and approval notes.
 
-At the time of rendering the candidate, the editor re-hashes all project sources and rights evidence. It verifies the receipt, review manifest and review MP4. It also re-hashes the active FFmpeg executable and compares its version/build configuration with the approved review manifest. If any file, evidence, project metadata, review artifact or FFmpeg build changes, the receipt is invalidated.
+At the time of rendering the candidate, the editor requires review-manifest schema version 1, validates its H.264/yuv420p 9:16 profile and confirms duration/platform scope against the project. It re-hashes all project sources and rights evidence, verifies the receipt, review manifest and review MP4, and compares the active FFmpeg executable hash/version/build configuration with the approved review manifest. It repeats source, receipt/review and FFmpeg identity checks after FFmpeg finishes and before writing the final manifest. If any file, evidence, project metadata, review artifact, export profile or FFmpeg build changes during the process, the output directory is removed and no final manifest is written.
 
 ## Critical cryptographic limitation
 
@@ -92,7 +92,7 @@ The new tests define cases for:
 - missing or short HMAC key and incomplete owner attestations;
 - receipt tampering, review-video tampering, source/project changes and buyer-evidence changes;
 - export profile mismatch;
-- optional end-to-end review-to-clean-candidate rendering with FFmpeg/FFprobe.
+- optional end-to-end review-to-clean-candidate rendering with FFmpeg/FFprobe, exact reviewed-profile matching, and duration-mismatch rejection.
 
 These tests have **not been executed** on hosted GitHub Actions because the account-level runner-allocation block remains open in issue #102. A test definition is not test evidence. Keep PR #111 Draft and unmerged until both Python 3.11 and 3.12 jobs actually execute and pass, followed by owner-local verification in an isolated environment.
 
