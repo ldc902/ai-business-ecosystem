@@ -706,6 +706,17 @@ class PortfolioWorkItemTransitionRequest(BaseModel):
     reason: str = Field(min_length=5, max_length=500)
 
 
+class PortfolioDevelopmentPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+    )
+    role: Literal["architect", "implementer", "test_engineer", "reviewer"]
+
+
 class OwnerDevelopmentTaskPreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1619,6 +1630,110 @@ async def list_owner_governance_events(limit: int = 100) -> list[dict[str, Any]]
     if not 1 <= limit <= 500:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 500.")
     return approval_ledger.list_events(limit=limit)
+
+
+@app.post(
+    "/v1/owner/portfolio/work-items/{work_item_id}/development-preview",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def preview_owner_portfolio_work_item_development(
+    work_item_id: str,
+    request: PortfolioDevelopmentPreviewRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Render the exact governed-agent prompt for a portfolio item without calling a provider."""
+    try:
+        item = portfolio_registry.get_work_item(work_item_id)
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Work-item identifier is invalid.") from None
+    if item is None:
+        raise HTTPException(status_code=404, detail="Work item was not found.")
+    if item["status"] not in {"backlog", "queued", "planning"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Only backlog, queued or planning work items can be previewed.",
+        )
+
+    try:
+        product = portfolio_registry.get_product(item["product_id"])
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Linked product identifier is invalid.") from None
+    if product is None:
+        raise HTTPException(status_code=404, detail="Linked product was not found.")
+
+    role = request.role
+    if role in {"architect", "reviewer"}:
+        allowed_paths: tuple[str, ...] = ()
+    elif role == "test_engineer":
+        allowed_paths = tuple(
+            path for path in item["path_allowlist"] if path.startswith("tests/")
+        )
+        if not allowed_paths:
+            raise HTTPException(
+                status_code=422,
+                detail="A test-engineer preview requires at least one tests/ path in the work-item allowlist.",
+            )
+    else:
+        allowed_paths = tuple(item["path_allowlist"])
+
+    task_id = "work_" + item["work_item_id"].replace("-", "")
+    orchestrator = None
+    try:
+        task = DevelopmentTask(
+            task_id=task_id,
+            role=role,
+            objective=item["objective"],
+            acceptance_criteria=tuple(item["acceptance_criteria"]),
+            allowed_paths=allowed_paths,
+            depends_on=(),
+        )
+        orchestrator = build_development_orchestrator(
+            settings,
+            provider_spend_ledger,
+            provider_data_sharing_ledger,
+        )
+        preview = orchestrator.preview(request.plan_id, task)
+    except (DevelopmentContractError, ValueError, TypeError):
+        raise HTTPException(
+            status_code=422,
+            detail="Portfolio development preview failed task, path or prompt validation.",
+        ) from None
+    finally:
+        if orchestrator is not None:
+            await orchestrator.close()
+
+    # Preview text can contain confidential owner-provided objectives; never cache it.
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Vary"] = "Authorization"
+
+    return {
+        "plan_id": preview.plan_id,
+        "work_item_id": item["work_item_id"],
+        "product_id": item["product_id"],
+        "work_item_status": item["status"],
+        "portfolio_dependencies": list(item["dependencies"]),
+        "source_branch": product["branch"],
+        "source_head_sha": product["head_sha"],
+        "task_id": preview.task_id,
+        "role": preview.role,
+        "provider": preview.provider,
+        "model": preview.model,
+        "system_prompt": preview.system_prompt,
+        "user_prompt": preview.user_prompt,
+        "payload_sha256": preview.payload_sha256,
+        "payload_bytes": preview.payload_bytes,
+        "max_output_tokens": preview.max_output_tokens,
+        "privacy_allowed": preview.privacy_allowed,
+        "privacy_findings": preview.privacy_findings,
+        "provider_call_made": False,
+        "paid_usage_authorized": False,
+        "note": (
+            "This is a single-item prompt preview only. Portfolio dependencies are reported as "
+            "metadata and are not executed or injected as task results. No provider request, spend "
+            "reservation, work-item transition or repository write occurs."
+        ),
+    }
 
 
 @app.post(
