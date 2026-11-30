@@ -161,8 +161,9 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
     {
         "product_id": "ai_shortform_ad_studio",
         "objective": (
-            "Prepare the first bounded AI-assisted short-form product-ad pilot and a truthful "
-            "seller-ready listing package, without unapproved subscriptions or publication."
+            "Maintain the AI-assisted short-form product-ad offer as a secondary experiment; "
+            "close the current buyer-capability gaps and validate rights/economics before returning "
+            "it to first-revenue priority."
         ),
         "acceptance_criteria": [
             "Run the local creative-pack CLI and verify its storyboard, timecoded shot list, SRT, prompt file, rights manifest, QC checklist, and SHA-256 package manifest.",
@@ -179,7 +180,7 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
             "Do not publish, post, contact buyers, create accounts, subscribe, purchase credits, or spend on ads without owner approval.",
         ],
         "path_allowlist": ["products/ai-shortform-ad-studio", "docs"],
-        "priority": 100,
+        "priority": 85,
         "idempotency_key": "bootstrap-ai-shortform-ad-pilot-v1",
     },
     {
