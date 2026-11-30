@@ -117,7 +117,9 @@ def review_manifest_fixture(tmp_path: Path, project: dict) -> Path:
         "output_profile": {
             "codec": "h264", "pixel_format": "yuv420p",
             "width": 720, "height": 1280, "frame_rate": "24/1",
+            "duration_seconds": 15.0,
         },
+        "platforms": project["platforms"],
         "ffmpeg_build_review": {
             "binary_sha256": "a" * 64,
             "configuration_sha256": "b" * 64,
@@ -147,7 +149,7 @@ def test_project_fingerprint_changes_when_approved_copy_changes(tmp_path):
     project = editor.validate_project(raw, root)
     before = editor.project_fingerprint(project)
     changed = dict(raw)
-    changed["approved_copy"] = ["Different approved text"]
+    changed["approved_copy"] = ["Different approved text", "Try our iced coffee."]
     changed["scenes"] = [
         {**raw["scenes"][0], "on_screen_copy": "Different approved text"},
         raw["scenes"][1],
