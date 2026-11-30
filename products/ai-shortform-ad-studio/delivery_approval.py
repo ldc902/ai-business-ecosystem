@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Create/verify an owner-signed release receipt for a clean final video export.
+"""Create/verify an owner-attested release receipt for a clean final video candidate.
 
-The HMAC key is read only from SHORTFORM_DELIVERY_HMAC_KEY. It is never
-written to disk, logged, or accepted as a command-line argument.
+HMAC-SHA256 is symmetric: any holder of the key can sign. This is not a buyer
+signature or public-key non-repudiation. The owner must inspect buyer evidence
+and attest to its authenticity. The key is read only from the environment.
 """
+
 
 from __future__ import annotations
 
