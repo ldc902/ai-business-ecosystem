@@ -51,11 +51,11 @@ The script is idempotent for identical records and deliberately refuses to overw
 
 The initial product portfolio registers seven existing assets: AI-assisted short-form ads, CSV Schema Guard, CSV Quality Starter, Finance Ops Exception Auditor, Bank & Ledger Reconciliation Workbench, Creative Pack Workbench, and the Governed Multi-Agent Development Council.
 
-The four tasks follow the latest owner direction and the existing Stage 12B market review:
-- **Priority 100 — AI-assisted short-form product-ad pilot:** first-week revenue experiment. The existing listing is only a draft, and its current fictional sample is a concept/storyboard—not a rendered MP4. Rights, actual creation cost/time, sample quality, and buyer demand must be validated.
-- **Priority 95 — Multi-agent product-development handover:** complete the safe proposal/validation/review lifecycle; PR #101, provider spend/receipt issues, and hosted CI remain blockers.
-- **Priority 90 — CSV Schema Guard:** technically complete fallback offer, retained without further feature work unless the video pilot cannot be delivered economically or with clear rights.
-- **Priority 70 — Creative Pack Workbench:** reusable generative-media workflow/tooling is the second opportunity, only after demand and production costs are demonstrated. PR #98 remains a deterministic creative-workbench candidate, not a verified AI-video generator.
+The current commercial priority is governed by Stage 30 — First-revenue focus reset. The initial seed work items now rank:
+- **Priority 100 — CSV Schema Guard local setup:** primary first-week revenue experiment. Existing CLI, baseline/compare workflow and local scheduled runners support a bounded one-export/one-baseline/one-machine pilot. The listing remains a draft, and no buyer demand or revenue is validated.
+- **Priority 95 — Multi-agent product-development handover:** continue the safe proposal/validation/review lifecycle; PR #111, hosted CI and provider spend/receipt issues remain blockers.
+- **Priority 85 — AI-assisted short-form product-ad pilot:** retain as a secondary offer. Current local tools do not generate video or produce the longer, audio-rich/editable deliverables requested by many live buyer leads; no client portfolio or paid pilot is recorded.
+- **Priority 70 — Creative Pack Workbench:** reusable generative-media workflow/tooling is a later opportunity, only after demand and production costs are demonstrated. PR #98 remains a deterministic creative-workbench candidate, not a verified AI-video generator.
 
 Bank & Ledger and Finance Ops are registered as portfolio assets, but further development and real financial-data pilots remain paused until a qualified buyer validates a specific scope and privacy controls are satisfied.
 
