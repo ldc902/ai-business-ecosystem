@@ -1,0 +1,52 @@
+{
+  "project_id": "replace-with-project-slug",
+  "contract_reference": "REPLACE_WITH_MARKETPLACE_CONTRACT_REFERENCE",
+  "brand": "REPLACE_WITH_BUYER_APPROVED_BRAND",
+  "product_name": "REPLACE_WITH_PRODUCT_NAME",
+  "duration_seconds": 15,
+  "platforms": [
+    "tiktok",
+    "instagram_reels",
+    "youtube_shorts"
+  ],
+  "approved_copy": [
+    "REPLACE_WITH_BUYER_APPROVED_HOOK",
+    "REPLACE_WITH_BUYER_APPROVED_PRODUCT_COPY",
+    "REPLACE_WITH_BUYER_APPROVED_CALL_TO_ACTION"
+  ],
+  "buyer_brief_approval_evidence": "approvals/buyer-approved-brief.pdf",
+  "assets": [
+    {
+      "asset_id": "product-footage-01",
+      "asset_type": "video",
+      "path": "footage/product-shot-01.mp4",
+      "rights_holder": "REPLACE_WITH_CONFIRMED_RIGHTS_HOLDER",
+      "license": "REPLACE_WITH_EXACT_PERMISSION_OR_LICENSE_DESCRIPTION",
+      "commercial_use_confirmed": false,
+      "permission_evidence": "rights/product-shot-01-permission.pdf",
+      "allowed_platforms": [
+        "tiktok",
+        "instagram_reels",
+        "youtube_shorts"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "start_seconds": 0,
+      "end_seconds": 6,
+      "asset_id": "product-footage-01",
+      "source_in_seconds": 0,
+      "on_screen_copy": "REPLACE_WITH_BUYER_APPROVED_HOOK"
+    },
+    {
+      "start_seconds": 6,
+      "end_seconds": 15,
+      "asset_id": "product-footage-01",
+      "source_in_seconds": 6,
+      "on_screen_copy": "REPLACE_WITH_BUYER_APPROVED_CALL_TO_ACTION"
+    }
+  ],
+  "music_policy": "silent_only",
+  "font_asset_id": null
+}
