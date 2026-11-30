@@ -65,3 +65,8 @@ The demonstration bundle is shared separately from the repository. It is not par
 
 
 Buyer fit and pre-sale scope checks are in [PILOT_READINESS_CHECKLIST.md](PILOT_READINESS_CHECKLIST.md). It deliberately asks for high-level setup facts only; exact file paths, column names, raw exports, credentials and sensitive data stay with the buyer.
+
+
+## Consolidated buyer evaluation bundle
+
+Stage 35 documents the consolidated 0.1.0 buyer evaluation kit, which combines the release distribution, buyer setup guide, readiness checklist, synthetic demonstration, reports and SHA-256 manifest. The ZIP is shared separately in the conversation; it is not committed as a binary or published to a marketplace. Its package SHA-256 is `763354890059645478bf465a841fc84dc79aa0d9a1fa0830f81bd1b5ad9c6408`.
