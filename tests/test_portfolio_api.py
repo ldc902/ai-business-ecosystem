@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from ai_company import api
 from ai_company.portfolio_registry import PortfolioRegistry
+from ai_company.work_queue import WorkQueue
 from ai_company.llm.data_sharing import ProviderDataSharingAdmin, ProviderDataSharingLedger
 from ai_company.llm.spend_ledger import ProviderSpendLedger
 
@@ -14,6 +15,8 @@ APP_KEY = "ordinary-app-secret"
 
 def setup_owner(monkeypatch, tmp_path):
     registry = PortfolioRegistry(str(tmp_path / "portfolio-api.sqlite3"))
+    queue = WorkQueue(str(tmp_path / "portfolio-api.sqlite3"))
+    monkeypatch.setattr(api, "work_queue", queue)
     spend = ProviderSpendLedger(str(tmp_path / "portfolio-spend.sqlite3"))
     sharing = ProviderDataSharingLedger(str(tmp_path / "portfolio-sharing.sqlite3"))
     monkeypatch.setattr(api, "provider_spend_ledger", spend)
@@ -238,3 +241,61 @@ def test_portfolio_test_engineer_preview_requires_tests_path_allowlist(monkeypat
     assert registry.get_work_item(item["work_item_id"])["status"] == "backlog"
     assert spend.usage_summary()["unresolved_count"] == 0
     assert ProviderDataSharingAdmin(sharing).list_grants() == []
+
+
+def test_owner_can_enqueue_portfolio_preflight_idempotently_and_read_job_status(monkeypatch, tmp_path):
+    registry = setup_owner(monkeypatch, tmp_path)
+    headers = {"Authorization": f"Bearer {OWNER_KEY}"}
+    registry.register_product(
+        product_id="csv_schema_guard",
+        name="CSV Schema Guard",
+        description="Detect recurring CSV export schema drift locally.",
+        repository_url="https://github.com/example/ai-business-ecosystem",
+        branch="main",
+        lifecycle_status="development",
+    )
+    work = registry.create_work_item(
+        product_id="csv_schema_guard",
+        objective="Prepare a bounded local development preflight.",
+        acceptance_criteria=["Do not call a provider or change repository source."],
+        path_allowlist=["docs/STAGE_43.md", "products/csv-schema-guard/**"],
+        idempotency_key="portfolio-api-enqueue-work",
+    )
+    request = {
+        "plan_id": "portfolio-api-enqueue-001",
+        "role": "implementer",
+        "idempotency_key": "portfolio-api-enqueue-job-001",
+    }
+
+    with TestClient(api.app) as client:
+        unauthorized = client.post(
+            f"/v1/owner/portfolio/work-items/{work['work_item_id']}/enqueue-preflight",
+            json=request,
+            headers={"Authorization": f"Bearer {APP_KEY}"},
+        )
+        accepted = client.post(
+            f"/v1/owner/portfolio/work-items/{work['work_item_id']}/enqueue-preflight",
+            json=request,
+            headers=headers,
+        )
+        duplicate = client.post(
+            f"/v1/owner/portfolio/work-items/{work['work_item_id']}/enqueue-preflight",
+            json=request,
+            headers=headers,
+        )
+        job = client.get(
+            f"/v1/owner/portfolio/preflight-jobs/{accepted.json()['job_id']}",
+            headers=headers,
+        )
+
+    assert unauthorized.status_code == 401
+    assert accepted.status_code == 202
+    assert duplicate.status_code == 202
+    assert duplicate.json()["job_id"] == accepted.json()["job_id"]
+    assert accepted.json()["queue_status"] == "pending"
+    assert accepted.json()["work_item_status"] == "queued"
+    assert accepted.json()["provider_call_made"] is False
+    assert accepted.json()["paid_usage_authorized"] is False
+    assert job.status_code == 200
+    assert job.json()["status"] == "pending"
+    assert registry.get_work_item(work["work_item_id"])["status"] == "queued"
