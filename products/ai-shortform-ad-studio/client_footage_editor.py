@@ -673,13 +673,29 @@ def render_review(
                 review_manifest_path.read_text(encoding="utf-8")
             )
             reviewed_build = reviewed_manifest["ffmpeg_build_review"]
+            reviewed_profile = reviewed_manifest["output_profile"]
         except (OSError, UnicodeError, KeyError, TypeError, json.JSONDecodeError):
-            raise ClientEditError("Signed review manifest has no valid FFmpeg build record.") from None
+            raise ClientEditError("Signed review manifest has no valid FFmpeg build/output record.") from None
         for field in ("binary_sha256", "configuration_sha256", "version"):
             if reviewed_build.get(field) != ffmpeg_build_review.get(field):
                 raise ClientEditError(
                     "Active FFmpeg binary/build differs from the one used for the signed review."
                 )
+        expected_profile = {
+            "codec": "h264",
+            "pixel_format": "yuv420p",
+            "width": width,
+            "height": height,
+            "frame_rate": f"{fps}/1",
+        }
+        if any(reviewed_profile.get(field) != value for field, value in expected_profile.items()):
+            raise ClientEditError(
+                "Final export profile must exactly match the buyer-reviewed resolution and frame rate."
+            )
+        if abs(float(reviewed_profile.get("duration_seconds", 0)) - float(project["duration_seconds"])) > 0.25:
+            raise ClientEditError(
+                "Final export duration must match the buyer-reviewed project duration."
+            )
 
     root: Path = project["asset_root"]
     destination = output_dir.expanduser()
