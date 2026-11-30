@@ -95,3 +95,53 @@ Each asset carries source, rights holder, license, commercial-use confirmation, 
 ## Commercial next step
 
 Use this tool to prepare an approved production packet before choosing a generation service. Compare the exact plan's commercial rights and total credit cost first. Only the owner may approve paid generation credits, subscriptions, media spend, publication or external customer communications.
+
+
+## Render a watermarked fictional concept MP4
+
+The optional renderer proves the local vertical-video export path using original vector-style shapes and the fictional Sunbeam sample. It is deliberately restricted to that exact demo brief. It refuses other project IDs, changed brand identity, missing fictional disclaimer, buyer assets, and a commercially confirmed generation tool.
+
+It does **not** call an AI model, create photographic/generative footage, use source assets, include audio, or produce a client-ready commercial ad. Every frame carries the watermark **FICTIONAL CONCEPT | NOT CLIENT WORK**. The output manifest explicitly records commercial_delivery_allowed=false and production_authorized=false.
+
+### Requirements
+
+- Python 3.11 or later.
+- Install the optional Pillow dependency:
+
+~~~bash
+python -m pip install -e '.[video]'
+~~~
+
+- Install FFmpeg with libx264 encoding support and FFprobe, and ensure both are on PATH.
+
+### Render
+
+From the repository root:
+
+**Windows PowerShell**
+
+~~~powershell
+New-Item -ItemType Directory -Force -Path .\build | Out-Null
+python .\products\ai-shortform-ad-studio\render_concept_demo.py --brief .\products\ai-shortform-ad-studio\examples\sunbeam_cold_brew.json --output-dir .\build\sunbeam-concept --resolution 720x1280 --fps 24
+~~~
+
+**macOS / Linux**
+
+~~~bash
+mkdir -p build
+python products/ai-shortform-ad-studio/render_concept_demo.py \
+  --brief products/ai-shortform-ad-studio/examples/sunbeam_cold_brew.json \
+  --output-dir build/sunbeam-concept \
+  --resolution 720x1280 --fps 24
+~~~
+
+The output folder is created only if it does not already exist. It contains:
+- concept_demo.mp4 — silent H.264 / yuv420p vertical video;
+- cover.png — the first scene as a review cover;
+- captions.srt — captions derived from the approved sample copy;
+- quality_gate.md and rights_manifest.json — the human-review and rights records;
+- render_manifest.json — FFprobe metadata and SHA-256 hashes.
+
+The default resolution is 720x1280; 1080x1920 is also supported. FPS choices are 24, 30, or 60. A successful render verifies the video codec, pixel format, dimensions, duration, and absence of an audio stream. These technical checks do not approve the visuals, product truth, rights, or commercial use.
+
+**Commercial boundary:** This is an internal concept-render test, not a marketplace portfolio claim and not a deliverable for a buyer. Do not remove the watermark or pass the sample off as AI-generated footage or client work. A real buyer project needs its own approved brief, buyer-authorized source imagery/footage, documented asset permissions, provider terms, generation/editing path, human quality review, and buyer acceptance. The demo renderer intentionally cannot process those inputs.
