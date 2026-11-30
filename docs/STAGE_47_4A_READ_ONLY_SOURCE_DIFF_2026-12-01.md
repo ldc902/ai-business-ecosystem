@@ -1,7 +1,7 @@
 # Stage 47.4a — read-only source-bound proposal diff engine
 
 **Date:** 1 December 2026  
-**Branch:** \`feat/ecosystem-bootstrap-integration\`  
+**Branch:** `feat/ecosystem-bootstrap-integration`  
 **Status:** implemented, locally validated, committed, and verified by GitHub blob read-back.
 
 ## Scope
@@ -14,18 +14,18 @@ The repository checkout mapping is supplied to the class by trusted server-side 
 
 The engine uses only Git object-inspection commands:
 
-- \`git rev-parse --show-toplevel\` to verify that the configured directory is the worktree root;
-- \`git rev-parse --verify <full-sha>^{commit}\` to verify that the exact stored source commit exists;
-- \`git ls-tree\` with a literal pathspec to resolve the path at that commit;
-- \`git cat-file -s\` and \`git cat-file blob\` to inspect regular-file blobs.
+- `git rev-parse --show-toplevel` to verify that the configured directory is the worktree root;
+- `git rev-parse --verify <full-sha>^{commit}` to verify that the exact stored source commit exists;
+- `git ls-tree` with a literal pathspec to resolve the path at that commit;
+- `git cat-file -s` and `git cat-file blob` to inspect regular-file blobs.
 
-The subprocess environment removes inherited \`GIT_*\` variables that could redirect object or worktree lookup, disables replace refs and optional locks, and uses a bounded command timeout. It does not invoke Git network operations.
+The subprocess environment removes inherited `GIT_*` variables that could redirect object or worktree lookup, disables replace refs and optional locks, and uses a bounded command timeout. It does not invoke Git network operations.
 
 ## Fail-closed boundaries
 
 - The source SHA must be a full lowercase 40-character commit SHA and must resolve to itself.
 - A missing trusted checkout or missing source commit fails closed.
-- \`create\` must target a path absent from the pinned source tree; \`modify\` must target a path present there.
+- `create` must target a path absent from the pinned source tree; `modify` must target a path present there.
 - Only regular file blobs are accepted. Symlinks, submodules, binary/non-UTF-8 files, and text containing NUL bytes are rejected.
 - Source files are limited to 1 MB. Proposed files are independently limited by the existing development contract to 1 MB.
 - Proposal paths are revalidated, must be unique, and cannot contain control characters.
@@ -39,8 +39,8 @@ The diff builder is not connected to the API in this substage. There is no patch
 
 Executed against the project workspace:
 
-- \`python -m pytest -q tests/test_proposal_diff.py\`: **9 passed**.
-- \`python -m compileall -q src/ai_company/proposal_diff.py tests/test_proposal_diff.py\`: **exit 0**.
+- `python -m pytest -q tests/test_proposal_diff.py`: **9 passed**.
+- `python -m compileall -q src/ai_company/proposal_diff.py tests/test_proposal_diff.py`: **exit 0**.
 
 The tests cover exact source-SHA binding, creation and modification semantics, unchanged checkout/worktree state, missing trusted checkout, stale source commit, symlink/submodule rejection, binary and NUL-byte rejection, bounded output, Git environment redirection, literal Git pathspec handling, and control characters in paths.
 
@@ -50,13 +50,13 @@ After committing, both files were fetched from the integration branch. Their Git
 
 | File | Git blob SHA |
 |---|---|
-| \`src/ai_company/proposal_diff.py\` | \`352942d8ebe94063be44d1f3029211d6071d39d9\` |
-| \`tests/test_proposal_diff.py\` | \`b00795eb5669865bf29c5cc7b36d3920c8edc8e0\` |
+| `src/ai_company/proposal_diff.py` | `352942d8ebe94063be44d1f3029211d6071d39d9` |
+| `tests/test_proposal_diff.py` | `b00795eb5669865bf29c5cc7b36d3920c8edc8e0` |
 
 The two commits are:
 
-- Source: \`dc34d7cb03e0c5eb0ccdccc7370f83196c5fdf05\`
-- Tests: \`123b7440155d8fbebab1de078c8f9648802fb7c9\`
+- Source: `dc34d7cb03e0c5eb0ccdccc7370f83196c5fdf05`
+- Tests: `123b7440155d8fbebab1de078c8f9648802fb7c9`
 
 ## Limitations and next step
 
