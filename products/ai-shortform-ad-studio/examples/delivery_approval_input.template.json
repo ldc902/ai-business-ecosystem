@@ -1,0 +1,17 @@
+{
+  "owner_id": "REPLACE_WITH_OWNER_IDENTIFIER",
+  "approval_timestamp": "2026-11-30T12:00:00+07:00",
+  "buyer_final_approval_reference": "REPLACE_WITH_BUYER_APPROVAL_REFERENCE",
+  "buyer_final_approval_evidence": "approvals/buyer-final-approval.pdf",
+  "owner_release_authorized": false,
+  "buyer_final_approval_confirmed": false,
+  "human_quality_review_passed": false,
+  "source_rights_review_complete": false,
+  "ffmpeg_codec_review_complete": false,
+  "h264_patent_review_complete": false,
+  "approved_platforms": [
+    "tiktok"
+  ],
+  "legal_review_reference": "REPLACE_WITH_REVIEW_REFERENCE",
+  "approval_notes": "REPLACE_WITH_SCOPE_AND_REVISION_SUMMARY"
+}
