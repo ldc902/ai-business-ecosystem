@@ -280,17 +280,20 @@ class ProposalValidationLedger:
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute(
-                "SELECT COALESCE(MAX(sequence), 0) + 1 AS next_sequence "
-                "FROM proposal_validation_events WHERE run_id=?",
-                (run_id,),
-            ).fetchone()
             exists = connection.execute(
                 "SELECT 1 FROM proposal_validation_runs WHERE run_id=?",
                 (run_id,),
             ).fetchone()
             if exists is None:
                 raise ProposalValidationLedgerError("Validation run was not found.")
+            last_event = connection.execute(
+                """SELECT sequence, event_type FROM proposal_validation_events
+                   WHERE run_id=? ORDER BY sequence DESC LIMIT 1""",
+                (run_id,),
+            ).fetchone()
+            if last_event is not None and last_event["event_type"] == "attempt_finished":
+                raise ProposalValidationLedgerError("Validation run is already finalized.")
+            next_sequence = 1 if last_event is None else int(last_event["sequence"]) + 1
             connection.execute(
                 """INSERT INTO proposal_validation_events (
                     event_id, run_id, sequence, event_type, occurred_at, payload_json
@@ -298,7 +301,7 @@ class ProposalValidationLedger:
                 (
                     str(uuid.uuid4()),
                     run_id,
-                    int(row["next_sequence"]),
+                    next_sequence,
                     event_type,
                     _utc_now(),
                     payload_json,
@@ -378,7 +381,7 @@ class ProposalValidationLedger:
                     (run_id,),
                 ).fetchone()
                 return None if row is None else self._read_run(connection, row)
-        except (sqlite3.Error, ValueError, TypeError):
+        except (sqlite3.Error, ValueError, TypeError, KeyError):
             raise ProposalValidationLedgerError("Validation journal read failed.") from None
 
     def list_for_proposal(self, proposal_id: str, *, limit: int = 50) -> list[dict[str, Any]]:

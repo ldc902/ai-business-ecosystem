@@ -122,3 +122,16 @@ def test_validation_ledger_marks_incomplete_attempt_as_started(tmp_path):
     assert record is not None
     assert record["status"] == "started"
     assert len(record["events"]) == 1
+
+
+
+def test_validation_ledger_rejects_events_after_finalization(tmp_path):
+    ledger = ProposalValidationLedger(str(tmp_path / "validation.sqlite3"))
+    run_id = create_attempt(ledger)
+    ledger.finish(run_id, "blocked", "sandbox_execution_disabled")
+    with pytest.raises(ProposalValidationLedgerError, match="already finalized"):
+        ledger.append_event(run_id, "validation_failed", {"failure_code": "late_event"})
+    record = ledger.get_run(run_id)
+    assert record is not None
+    assert record["status"] == "blocked"
+    assert record["events"][-1]["event_type"] == "attempt_finished"

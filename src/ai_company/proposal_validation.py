@@ -214,9 +214,14 @@ class ProposalValidationService:
                     cleanup_error = exc
                     cleanup_verified = False
                 try:
+                    cleanup_event = (
+                        "snapshot_cleanup_verified"
+                        if cleanup_verified
+                        else "snapshot_cleanup_failed"
+                    )
                     self._ledger.append_event(
                         run_id,
-                        "snapshot_cleanup_verified" if cleanup_verified else "snapshot_cleanup_failed",
+                        cleanup_event,
                         {"verified": cleanup_verified},
                     )
                 except BaseException as exc:
@@ -273,9 +278,10 @@ class ProposalValidationService:
                         "cleanup_verified": True,
                     },
                 )
-            self._ledger.finish(run_id, status, None if run_result.success else (
-                run_result.failure_code or "validator_failed"
-            ))
+            failure_code = None
+            if not run_result.success:
+                failure_code = run_result.failure_code or "validator_failed"
+            self._ledger.finish(run_id, status, failure_code)
         except ProposalValidationLedgerError as exc:
             raise ProposalValidationLedgerError(
                 "Validation result could not be journaled."
