@@ -50,12 +50,12 @@ After committing, both files were fetched from the integration branch. Their Git
 
 | File | Git blob SHA |
 |---|---|
-| `src/ai_company/proposal_diff.py` | `352942d8ebe94063be44d1f3029211d6071d39d9` |
+| `src/ai_company/proposal_diff.py` | `c5837ea8131029911cfcb07728f022bbae321a9c` |
 | `tests/test_proposal_diff.py` | `b00795eb5669865bf29c5cc7b36d3920c8edc8e0` |
 
 The two commits are:
 
-- Source: `dc34d7cb03e0c5eb0ccdccc7370f83196c5fdf05`
+- Source: `66993c91d64e85bc26abff73a7aa980c1cfde02e` (final formatting/hardening commit)
 - Tests: `123b7440155d8fbebab1de078c8f9648802fb7c9`
 
 ## Limitations and next step
