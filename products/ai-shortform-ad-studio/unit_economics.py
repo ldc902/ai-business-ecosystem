@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Calculate a minimum viable quote for a short-form ad pilot."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_HALF_UP
+from typing import Any
+
+
+CENT = Decimal("0.01")
+CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+
+
+class PricingError(ValueError):
+    """Pricing inputs are invalid or inconsistent."""
+
+
+def _number(value: Any, field: str) -> Decimal:
+    if isinstance(value, bool):
+        raise PricingError(f"{field} must be a finite number.")
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        raise PricingError(f"{field} must be a finite number.") from None
+    if not number.is_finite():
+        raise PricingError(f"{field} must be a finite number.")
+    return number
+
+
+def _money(value: Decimal) -> str:
+    return str(value.quantize(CENT, rounding=ROUND_HALF_UP))
+
+
+def _minimum_quote(value: Decimal) -> str:
+    # Round upward to the next cent so a quoted cent value never undercuts P_min.
+    rounded = (value * 100).to_integral_value(rounding=ROUND_CEILING) / 100
+    return _money(rounded)
+
+
+def calculate_unit_economics(
+    *,
+    labor_hours: Any,
+    target_hourly_rate: Any,
+    direct_costs: Any,
+    fixed_costs: Any,
+    platform_fee_percent: Any,
+    quote_price: Any | None = None,
+    currency: str = "USD",
+) -> dict[str, Any]:
+    """Return quote floor and, when supplied, expected unit economics.
+
+    P_min = (H * R + C + F) / (1 - f)
+    E = (P * (1 - f) - C - F) / H
+
+    Taxes, FX costs, chargebacks, refunds and owner overhead must be added to
+    fixed/direct costs when relevant; they are not inferred by this calculator.
+    """
+    hours = _number(labor_hours, "labor_hours")
+    rate = _number(target_hourly_rate, "target_hourly_rate")
+    direct = _number(direct_costs, "direct_costs")
+    fixed = _number(fixed_costs, "fixed_costs")
+    fee_percent = _number(platform_fee_percent, "platform_fee_percent")
+    if hours <= 0:
+        raise PricingError("labor_hours must be greater than zero.")
+    if rate <= 0:
+        raise PricingError("target_hourly_rate must be greater than zero.")
+    if direct < 0 or fixed < 0:
+        raise PricingError("direct_costs and fixed_costs cannot be negative.")
+    if fee_percent < 0 or fee_percent >= 100:
+        raise PricingError("platform_fee_percent must be at least 0 and below 100.")
+    if not isinstance(currency, str) or not CURRENCY_RE.fullmatch(currency):
+        raise PricingError("currency must be a three-letter uppercase currency code.")
+
+    fee_rate = fee_percent / Decimal("100")
+    labor_target = hours * rate
+    total_nonfee_cost = labor_target + direct + fixed
+    minimum_exact = total_nonfee_cost / (Decimal("1") - fee_rate)
+    result: dict[str, Any] = {
+        "currency": currency,
+        "inputs": {
+            "labor_hours": str(hours),
+            "target_hourly_rate": _money(rate),
+            "direct_costs": _money(direct),
+            "fixed_costs": _money(fixed),
+            "platform_fee_percent": str(fee_percent),
+        },
+        "formula": "P_min = (H * R + C + F) / (1 - f)",
+        "minimum_quote_exact": str(minimum_exact),
+        "minimum_quote_price": _minimum_quote(minimum_exact),
+        "target_labor_compensation": _money(labor_target),
+        "total_cost_before_platform_fee": _money(total_nonfee_cost),
+        "exclusions": [
+            "taxes and statutory obligations",
+            "foreign-exchange spread and receiving-bank charges unless included in costs",
+            "refunds, chargebacks and unpaid-dispute risk unless included in costs",
+            "general business overhead not allocated to fixed_costs",
+        ],
+    }
+
+    if quote_price is not None:
+        quote = _number(quote_price, "quote_price")
+        if quote < 0:
+            raise PricingError("quote_price cannot be negative.")
+        fee_amount = quote * fee_rate
+        proceeds_after_fee = quote - fee_amount
+        contribution_after_direct_costs = proceeds_after_fee - direct - fixed
+        earnings = contribution_after_direct_costs / hours
+        surplus = contribution_after_direct_costs - labor_target
+        result["quote_evaluation"] = {
+            "quote_price": _money(quote),
+            "platform_fee_amount": _money(fee_amount),
+            "proceeds_after_platform_fee": _money(proceeds_after_fee),
+            "contribution_after_direct_and_fixed_costs": _money(contribution_after_direct_costs),
+            "effective_hourly_earnings_before_tax": _money(earnings),
+            "surplus_after_target_labor": _money(surplus),
+            "meets_target_hourly_rate": earnings >= rate,
+        }
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Calculate the minimum viable quote for a short-form ad pilot."
+    )
+    parser.add_argument("--labor-hours", required=True, help="Estimated total labor hours.")
+    parser.add_argument("--target-hourly-rate", required=True, help="Target earnings per labor hour.")
+    parser.add_argument("--direct-costs", default="0", help="Generation, assets, storage, etc.")
+    parser.add_argument("--fixed-costs", default="0", help="Allocated overhead and per-order fees.")
+    parser.add_argument("--platform-fee-percent", required=True, help="Marketplace/payment fee as a percent.")
+    parser.add_argument("--quote-price", help="Optional proposed quote to evaluate.")
+    parser.add_argument("--currency", default="USD", help="Three-letter currency code (default USD).")
+    args = parser.parse_args(argv)
+    try:
+        result = calculate_unit_economics(
+            labor_hours=args.labor_hours,
+            target_hourly_rate=args.target_hourly_rate,
+            direct_costs=args.direct_costs,
+            fixed_costs=args.fixed_costs,
+            platform_fee_percent=args.platform_fee_percent,
+            quote_price=args.quote_price,
+            currency=args.currency,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    except PricingError as exc:
+        print(f"unit-economics: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
