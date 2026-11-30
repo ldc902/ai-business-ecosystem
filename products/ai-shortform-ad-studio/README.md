@@ -200,3 +200,8 @@ The editor:
 Keep source footage, contracts, rights documents and outputs outside Git. Do not add real customer assets or permission files to this repository. Use a separate local project folder for every customer. The editor does not accept URLs, fetch remote media, run arbitrary commands, access buyer accounts, use secrets, or pass source audio into the output.
 
 A clean client delivery workflow, licensed music/voiceover, approval-record verification and real generative-video integrations are not implemented yet.
+
+
+### Processing untrusted source files
+
+FFmpeg and FFprobe parse complex media formats and run with the permissions of the current operating-system user. Do not process unknown uploads on a workstation that contains API keys, payment credentials, private customer data or production secrets. Run the editor in a disposable, unprivileged, offline environment with only the required source folder mounted read-only and a separate output folder mounted writable. Review the installed FFmpeg build and security updates before processing customer media. Path checks and timeouts reduce risk but do not sandbox media decoders.
