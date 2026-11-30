@@ -49,7 +49,7 @@ Refresh the short-form ad revenue lead list using publicly indexed listings and 
 | AI-generated footage | Not implemented | Cannot claim or promise |
 | 30–45s video | Brief/editor currently capped at 10–20s | No-apply for roles requiring 30–45s |
 | Licensed music / audio mix | Silent-only | No-apply where music/audio is mandatory |
-| Clean final MP4 with watermark removed | No release/approval workflow | Not available |
+| Clean final export candidate with watermark removed | HMAC-SHA256 owner receipt binds the exact reviewed MP4/manifest, source/evidence hashes, FFmpeg build and owner attestations; final profile must match review | Candidate only; silent, not uploaded/published, commercial_delivery_allowed remains false; buyer evidence is owner-verified, not cryptographically buyer-signed |
 | CapCut/Premiere editable project | Not implemented | No-apply where mandatory |
 | 9:16 H.264 technical export | Code implemented; hosted tests blocked; codec licensing review pending | Not production-cleared |
 | Commercial FFmpeg/libx264 deployment | Exact build and legal obligations not reviewed | Must be cleared before paid production |
@@ -60,7 +60,7 @@ Refresh the short-form ad revenue lead list using publicly indexed listings and 
 1. Keep the primary revenue focus on a small, buyer-supplied-footage editing pilot, not an AI-generation promise.
 2. Prioritize lead B for owner inspection because its public summary is editing-oriented and less prescriptive. Confirm paid-test terms and exact output requirements before any application.
 3. Keep lead A as a conditional fallback only if the client can supply finished generated scenes or provide an approved generation workflow, and the USD 7 unit economics meet the operator's minimum.
-4. Mark lead C no-apply until duration, audio, clean final approval and editable-project requirements are honestly supported.
+4. Mark lead C no-apply until duration, licensed audio and editable-project requirements are honestly supported; the signed final-candidate gate does not solve those gaps.
 5. Treat lead D as a higher-value but portfolio-dependent secondary opportunity; check country eligibility and test terms before any decision.
 6. Build no custom unpaid sample for an individual buyer. Use only the clearly labelled fictional concept demo until a paid contract and authorized footage are in place.
 
