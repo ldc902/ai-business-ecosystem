@@ -556,6 +556,15 @@ def build_outputs(brief: dict[str, Any]) -> dict[str, bytes]:
     return outputs
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise CreativePackError(f"Brief contains a duplicate JSON field: {key}.")
+        result[key] = value
+    return result
+
+
 def load_brief(path: Path) -> dict[str, Any]:
     try:
         size = path.stat().st_size
@@ -564,7 +573,10 @@ def load_brief(path: Path) -> dict[str, Any]:
     if size > MAX_BRIEF_BYTES:
         raise CreativePackError(f"Brief exceeds the {MAX_BRIEF_BYTES}-byte limit.")
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_reject_duplicate_json_keys,
+        )
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise CreativePackError(f"Brief is not readable UTF-8 JSON: {exc}") from None
     return validate_brief(raw)
