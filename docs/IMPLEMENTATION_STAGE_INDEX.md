@@ -2,8 +2,8 @@
 
 **Last maintained:** 1 December 2026  
 **Canonical directive:** [Owner-supplied founding directive (verbatim)](FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md)  
-**Repository AI instructions:** [\`AGENTS.md\`](../AGENTS.md)  
-**Short continuation prompt:** [\`docs/ECOSYSTEM_CONTINUATION_PROMPT.md\`](ECOSYSTEM_CONTINUATION_PROMPT.md)  
+**Repository AI instructions:** [`AGENTS.md`](../AGENTS.md)  
+**Short continuation prompt:** [`docs/ECOSYSTEM_CONTINUATION_PROMPT.md`](ECOSYSTEM_CONTINUATION_PROMPT.md)  
 **Implementation target:** [Phased target and acceptance roadmap](FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md)  
 **Integration branch:** `feat/ecosystem-bootstrap-integration`  
 **Starting point:** PR #101 head `89fdd64bfb75544240db96cae7c5f002a29cf476`  
