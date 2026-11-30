@@ -55,3 +55,8 @@ The embedded worker's registry is limited to the existing council-review, fixed 
 - [Railway Infrastructure as Code reference](https://docs.railway.com/infrastructure-as-code/reference) documents the `volume(name, config)` resource, `volumeMounts`, and that a volume attaches to one service.
 - [Railway regions](https://docs.railway.com/deployments/regions) identifies `asia-southeast1-eqsg3a` as the Singapore deployment region and states that an attached volume follows its service region.
 - [Railway volume backups](https://docs.railway.com/volumes/backups) documents configurable daily, weekly, and monthly backup schedules.
+
+
+## Stage 43 integration-branch addendum — 30 Nov 2026
+
+The later unmerged `feat/ecosystem-bootstrap-integration` candidate adds one allowlisted `portfolio_work_item_preflight` handler to the embedded worker. It performs only a demo-mode prompt/privacy preflight from persisted portfolio fields, records a small queue receipt, and leaves the item in `planning`. It does not call a model, apply a patch, run tests, or write to Git. The original deployment topology remains unchanged: one API service, one embedded worker, one persistent volume and one replica. The Railway blueprint remains unapplied; no service, volume or deployment was created by this addendum.
