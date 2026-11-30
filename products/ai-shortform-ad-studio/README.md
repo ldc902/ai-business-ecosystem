@@ -204,7 +204,7 @@ A clean client delivery workflow, licensed music/voiceover, approval-record veri
 
 ### Processing untrusted source files
 
-FFmpeg and FFprobe parse complex media formats and run with the permissions of the current operating-system user. Do not process unknown uploads on a workstation that contains API keys, payment credentials, private customer data or production secrets. Run the editor in a disposable, unprivileged, offline environment with only the required source folder mounted read-only and a separate output folder mounted writable. Review the installed FFmpeg build and security updates before processing customer media. Path checks and timeouts reduce risk but do not sandbox media decoders.
+FFmpeg/FFprobe parse complex media formats and Pillow parses font/image files; all run with the permissions of the current operating-system user. Do not process unknown uploads on a workstation that contains API keys, payment credentials, private customer data or production secrets. Run the editor in a disposable, unprivileged, offline environment with only the required source folder mounted read-only and a separate output folder mounted writable. Review the installed FFmpeg build and security updates before processing customer media. Path checks and timeouts reduce risk but do not sandbox media decoders.
 
 
 ## Price the pilot from actual unit economics
