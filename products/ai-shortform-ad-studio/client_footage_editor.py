@@ -312,6 +312,36 @@ def validate_project(raw: Any, assets_root: Path) -> dict[str, Any]:
     return normalized
 
 
+def verify_project_sources_unchanged(project: dict[str, Any]) -> None:
+    """Re-hash every source and rights-evidence file immediately before use."""
+    root: Path = project["asset_root"]
+    _, brief_evidence = _local_file(
+        root,
+        project["buyer_brief_approval_evidence"]["relative_path"],
+        "buyer_brief_approval_evidence",
+        max_bytes=MAX_EVIDENCE_BYTES,
+    )
+    if brief_evidence != project["buyer_brief_approval_evidence"]:
+        raise ClientEditError("Buyer brief approval evidence changed after project validation.")
+    for asset in project["assets"]:
+        _, current_file = _local_file(
+            root, asset["file"]["relative_path"], f"assets.{asset['asset_id']}.path",
+            max_bytes=MAX_ASSET_BYTES,
+        )
+        if current_file != asset["file"]:
+            raise ClientEditError(f"Asset {asset['asset_id']} changed after project validation.")
+        _, current_evidence = _local_file(
+            root,
+            asset["permission_evidence"]["relative_path"],
+            f"assets.{asset['asset_id']}.permission_evidence",
+            max_bytes=MAX_EVIDENCE_BYTES,
+        )
+        if current_evidence != asset["permission_evidence"]:
+            raise ClientEditError(
+                f"Permission evidence for asset {asset['asset_id']} changed after validation."
+            )
+
+
 def project_fingerprint(project: dict[str, Any]) -> str:
     """Hash the exact approved project scope, local inputs, rights metadata and timeline."""
     payload = {
