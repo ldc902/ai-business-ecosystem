@@ -706,11 +706,6 @@ class PortfolioWorkItemTransitionRequest(BaseModel):
     reason: str = Field(min_length=5, max_length=500)
 
 
-@app.get("/health")
-async def health() -> dict[str, str]:
-    """Public liveness endpoint; reports only basic process availability."""
-
-
 class OwnerDevelopmentTaskPreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
