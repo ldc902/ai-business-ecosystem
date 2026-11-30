@@ -136,7 +136,7 @@ def test_publishing_cannot_be_resumed_through_operator_api_yet(monkeypatch, tmp_
     with TestClient(api.app) as client:
         pause = client.post(
             "/v1/owner/operational-controls/publishing/pause",
-            json={"reason:_code": "safety_review"},
+            json={"reason_code": "safety_review"},
             headers=owner_headers(),
         )
         resume = client.post(
@@ -167,7 +167,7 @@ def test_invalid_reason_code_and_missing_actor_identity_fail_closed(monkeypatch,
         )
         invalid_reason = client.post(
             "/v1/owner/operational-controls/worker/pause",
-            json={"reason:_code": "run arbitrary sql"},
+            json={"reason_code": "run arbitrary sql"},
             headers=owner_headers(),
         )
 
