@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
@@ -7,8 +8,10 @@ from types import SimpleNamespace
 import pytest
 
 from ai_company.research_catalog import SOURCE_CATALOG
+from ai_company.portfolio_registry import PortfolioRegistry
 from ai_company.source_evidence import SourceDocument, SourceIngestionError, UNTRUSTED_SOURCE_LABEL
 from ai_company.config import get_settings
+import ai_company.worker_service as worker_service_module
 from ai_company.worker_service import (
     WorkerService,
     WorkerServiceHealth,
@@ -56,6 +59,7 @@ def test_worker_service_executes_health_report_and_keeps_unknown_writes_pending(
         "autonomy_cycle",
         "business_opportunity_review",
         "fetch_public_source",
+        "portfolio_work_item_preflight",
         "system_health_report",
     ]
     assert results[0].result["queue"]["running"] == 1
@@ -74,6 +78,7 @@ def test_health_snapshot_contains_aggregate_metadata_only(tmp_path):
         "autonomy_cycle",
         "business_opportunity_review",
         "fetch_public_source",
+        "portfolio_work_item_preflight",
         "system_health_report",
     ]
     assert snapshot["queue"]["pending"] == 1
@@ -177,6 +182,7 @@ def test_worker_service_processes_a_due_health_schedule(tmp_path):
         "autonomy_cycle",
         "business_opportunity_review",
         "fetch_public_source",
+        "portfolio_work_item_preflight",
         "system_health_report",
     ]
     assert service.health.scheduled_occurrences_enqueued == 1
@@ -303,7 +309,7 @@ def test_worker_service_cli_once_mode_materializes_internal_work_without_network
     assert exit_code == 0
     output = capsys.readouterr().out
     assert '"event": "worker_service_once_finished"' in output
-    assert '"registered_task_types": ["autonomy_cycle", "business_opportunity_review", "fetch_public_source", "system_health_report"]' in output
+    assert '"registered_task_types": ["autonomy_cycle", "business_opportunity_review", "fetch_public_source", "portfolio_work_item_preflight", "system_health_report"]' in output
 
 
 
@@ -617,3 +623,112 @@ def test_daily_autonomy_cycle_is_durable_and_read_only(tmp_path, monkeypatch):
     assert saved is not None
     assert saved.status == "completed"
     assert service.autonomy.status()["cycle_count"] == 1
+
+def test_portfolio_preflight_worker_is_demo_only_and_restart_idempotent(tmp_path, monkeypatch):
+    database = str(tmp_path / "portfolio-worker.sqlite3")
+    settings = replace(get_settings(), demo_mode=True)
+    monkeypatch.setattr(worker_service_module, "get_settings", lambda: settings)
+
+    preview_calls = []
+    close_calls = []
+
+    class PreviewOrchestrator:
+        def preview(self, plan_id, task):
+            preview_calls.append((plan_id, task))
+            return SimpleNamespace(
+                plan_id=plan_id,
+                task_id=task.task_id,
+                role=task.role,
+                provider="openai",
+                model="configured-model",
+                payload_sha256="a" * 64,
+                payload_bytes=512,
+                privacy_allowed=True,
+                privacy_findings={},
+            )
+
+        async def close(self):
+            close_calls.append(True)
+
+    monkeypatch.setattr(
+        worker_service_module,
+        "build_development_orchestrator",
+        lambda settings, spend_ledger, data_sharing_ledger: PreviewOrchestrator(),
+    )
+
+    service = WorkerService(database, worker_count=1)
+    service.portfolio_registry.register_product(
+        product_id="csv_schema_guard",
+        name="CSV Schema Guard",
+        description="Detect recurring CSV export schema drift locally.",
+        repository_url="https://github.com/example/ai-business-ecosystem",
+        branch="main",
+        lifecycle_status="development",
+    )
+    work = service.portfolio_registry.create_work_item(
+        product_id="csv_schema_guard",
+        objective="Prepare a bounded local product development preflight.",
+        acceptance_criteria=[
+            "Keep model output inert and never execute generated code.",
+            "Record the prompt fingerprint without exposing prompt text.",
+        ],
+        path_allowlist=["docs/STAGE_43.md", "products/csv-schema-guard/**"],
+        idempotency_key="portfolio-worker-preflight-test",
+    )
+    service.portfolio_registry.transition_work_item(
+        work["work_item_id"],
+        new_status="queued",
+        actor="test_owner",
+        reason="Test owner authorized the demo preflight.",
+    )
+    queued = service.queue.enqueue(
+        "portfolio_work_item_preflight",
+        {
+            "work_item_id": work["work_item_id"],
+            "plan_id": "worker-preflight-test",
+            "role": "implementer",
+        },
+        idempotency_key="portfolio-worker-job-test",
+        max_attempts=3,
+        max_outstanding=1,
+    )
+
+    try:
+        results = asyncio.run(service.run_once())
+        assert results[0] is not None
+        assert results[0].id == queued.id
+        assert results[0].status == "succeeded"
+        result = results[0].result
+        assert result["status"] == "planning"
+        assert result["provider_call_made"] is False
+        assert result["paid_usage_authorized"] is False
+        assert result["patch_applied"] is False
+        assert result["tests_executed"] is False
+        assert result["payload_sha256"] == "a" * 64
+        assert "user_prompt" not in result
+        assert service.portfolio_registry.get_work_item(work["work_item_id"])["status"] == "planning"
+        assert service.provider_spend_ledger.usage_summary()["unresolved_count"] == 0
+        assert len(preview_calls) == 1
+        assert len(close_calls) == 1
+    finally:
+        asyncio.run(service.close())
+
+    restarted = WorkerService(database, worker_count=1)
+    try:
+        duplicate = restarted.queue.enqueue(
+            "portfolio_work_item_preflight",
+            {
+                "work_item_id": work["work_item_id"],
+                "plan_id": "worker-preflight-test",
+                "role": "implementer",
+            },
+            idempotency_key="portfolio-worker-job-test",
+            max_attempts=3,
+            max_outstanding=1,
+        )
+        assert duplicate.id == queued.id
+        assert duplicate.status == "succeeded"
+        assert duplicate.result == queued.result
+        assert len(preview_calls) == 1
+    finally:
+        asyncio.run(restarted.close())
