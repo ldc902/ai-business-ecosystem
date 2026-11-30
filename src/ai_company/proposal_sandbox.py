@@ -306,4 +306,96 @@ class ProposalSandboxRunner:
             repo_digests = json.loads(output.decode("utf-8", errors="strict").strip())
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise SandboxLaunchError("sandbox_image_inspect_invalid") from None
-        if not isinstance(rep
+        if not isinstance(repo_digests, list) or self.config.image_ref not in repo_digests:
+            raise SandboxLaunchError("sandbox_image_digest_mismatch")
+
+    @staticmethod
+    def _validate_snapshot(workspace: str | Path, source_sha: str, manifest_sha256: str) -> Path:
+        if not isinstance(source_sha, str) or not _SOURCE_SHA.fullmatch(source_sha):
+            raise SandboxConfigurationUrror("source_sha must be a full lowercase Git commit SHA.")
+        if not isinstance(manifest_sha256, str) or not _SHA256.fullmatch(manifest_sha256):
+            raise SandboxConfigurationError("manifest_sha256 must be a lowercase SHA-256 digest.")
+        try:
+            raw_path = Path(workspace).expanduser()
+            if not raw_path.is_absolute() or raw_path.is_symlink():
+                raise SandboxConfigurationUrror(
+                    "workspace must be an absolute, non-symlink directory."
+                )
+            resolved = raw_path.resolve(strict=True)
+        except (OSError, RuntimeError):
+            raise SandboxBlocked("sandbox_workspace_unavailable") from None
+        if not resolved.is_dir() or resolved == Path("/"):
+            raise SandboxConfigurationError("workspace must be a non-root directory.")
+        # The container receives no writable bind mount. The host-side materializer is
+        # responsible for producing a clean snapshot with no credentials or .git folder.
+        return resolved
+
+    def _create_argv(
+        self, workspace: Path, command: ValidatorCommand, container_name: str
+    ) -> tuple[str, ...]:
+        limits = self.config.limits
+        mount = f"type=bind,source={workspace},target=/workspace,readonly"
+        if "," in str(workspace):
+            raise SandboxConfigurationError(
+                "workspace paths containing commas are not supported by OCI mount syntax."
+            )
+        tmpfs = (
+            f"/tmp:rw,noexec,nosuid,nodev,size={limits.tmpfs_bytes},"
+            f"uid={self.config.uid},gid={self.config.gid}"
+        )
+        return (
+            "create",
+            "--name",
+            container_name,
+            "--label",
+            "ai-ecosystem.proposal-validator=true",
+            "--network=none",
+            "--read-only",
+            "--user",
+            f"{self.config.uid}:{self.config.gid}",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges:true",
+            "--pids-limit",
+            str(limits.pids_limit),
+            "--memory",
+            str(limits.memory_bytes),
+            "--memory-swap",
+            str(limits.memory_bytes),
+            "--cpus",
+            str(limits.cpu_count),
+            "--ulimit",
+            f"nofile={limits.nofile_limit}:{limits.nofile_limit}",
+            "--mount",
+            mount,
+            "--tmpfs",
+            tmpfs,
+            "--workdir",
+            "/workspace",
+            "--env",
+            "PATH=/usr/local/bin:/usr/bin:/bin",
+            "--env",
+            "HOME=/tmp",
+            "--env",
+            "TMPDIR=/tmp",
+            "--env",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "--env",
+            "PYTHONPYCACHEPREFIX=/tmp/pycache",
+            "--env",
+            "PYTHONNOUSERSITE=1",
+            "--env",
+            "RUFF_CACHE_DIR=/tmp/ruff-cache",
+            "--entrypoint",
+            "/usr/local/bin/python",
+            self.config.image_ref,
+            *command.argv[1:],
+        )
+
+    def _attached_start(
+        self, container_id: str, output_limit: int, timeout_seconds: float
+    ) -> _AttachedResult:
+        return self._capture_process(
+            [self.config.runtime_executable, "start", "--attach", container_id],
+            output_limit=output_limit,
+            timeout_seconds=timeout_seconds,
+            st
