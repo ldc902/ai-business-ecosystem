@@ -43,6 +43,7 @@ from .privacy import (
     validate_review_data_policy,
 )
 from .providers import LLMGateway
+from .provider_readiness import build_provider_readiness_snapshot
 from .owner_goal_ledger import (
     OwnerGoalConflict,
     OwnerGoalError,
@@ -2592,6 +2593,28 @@ async def preview_owner_development_task(
             "data-sharing grant. A preview is not a spend approval and does not send data."
         ),
     }
+
+
+@app.get(
+    "/v1/owner/providers/readiness",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_provider_readiness() -> dict[str, Any]:
+    """Return local provider/gate metadata only; never probe a provider or dispatch a call."""
+    try:
+        return build_provider_readiness_snapshot(
+            settings,
+            rate_cards=provider_spend_admin.list_rate_cards(limit=1000),
+            spend_limits=provider_spend_admin.list_limits(),
+            unresolved_reservations=provider_spend_admin.list_unresolved(limit=1000),
+            usage_summary=provider_spend_admin.usage_summary(),
+            data_share_grants=provider_data_sharing_admin.list_grants(limit=1000),
+        )
+    except (OSError, sqlite3.Error, ValueError, TypeError):
+        raise HTTPException(
+            status_code=503,
+            detail="Provider readiness metadata is temporarily unavailable.",
+        ) from None
 
 
 @app.get(
