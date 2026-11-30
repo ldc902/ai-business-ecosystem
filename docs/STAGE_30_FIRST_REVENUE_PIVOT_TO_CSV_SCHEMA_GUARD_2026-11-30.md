@@ -36,13 +36,16 @@ The setup offer is deliberately one CSV, one baseline, one local machine and one
 
 The latest search did **not** identify a clear, newly posted Upwork job specifically asking for recurring CSV schema-drift monitoring. Therefore demand for this precise setup service is still unvalidated.
 
-However, public Upwork Project Catalog pages show that buyers can purchase adjacent CSV quality, validation and import-automation services. Examples include:
-- repeatable CSV report and exception-tracking services around USD 99;
-- CSV import dashboard/validation services around USD 150;
-- validated CSV import scripts advertised from USD 49 to USD 279;
-- data-quality packages with tier prices around USD 35, USD 75 and USD 120.
+However, current public Upwork Project Catalog pages show adjacent CSV validation and automation offers at several price points:
+- A repeatable CSV report with validation and exception tracking: USD 99, one CSV, up to 10,000 rows, reusable Python script and one revision (https://www.upwork.com/services/product/development-it-a-repeatable-csv-report-with-validation-and-exception-tracking-2113640063952854040).
+- A clean CSV plus reusable Python validation script: USD 45, one file, up to 5,000 rows/20 columns and up to three agreed rules (https://www.upwork.com/services/product/development-it-a-cleaned-transformed-and-validated-csv-or-excel-dataset-with-python-2091391652728295556).
+- A Python script for a recurring Excel/CSV report: starter package USD 40, delivery shown as three days (https://www.upwork.com/services/product/development-it-a-python-script-that-automates-your-excel-or-csv-report-2126680209632889985).
+- A CSV/XML/JSON parser with validation reports: starter package USD 40 (https://www.upwork.com/services/product/development-it-a-csv-xml-or-json-parser-with-clear-validation-reports-2113757306934643921).
+- A local repeatable CSV cleanup/validation script offer: USD 60/120/180 tiers (https://www.upwork.com/services/product/development-it-clean-csv-files-and-a-reusable-python-cleaning-script-2118149797398434575).
 
-These are competitor listings and advertised package prices, **not verified sales, completed orders or proof of demand**. They also include broader functionality than our narrow monitor. Our existing USD 39 pilot price remains an unvalidated introductory hypothesis, not a market-established price.
+One separate Upwork job for Excel-to-CRM transfer showed a USD 20 fixed budget, but it requires contact/company data preparation and HubSpot/Pipedrive import; it is not a fit for this privacy-minimized first pilot and should not be pursued (https://www.upwork.com/freelance-jobs/apply/Excel-CRM-Data-Transfer-Specialist-HubSpot-Pipedrive_~022112236260583569272/).
+
+These are competitor listing prices and one low-budget job snapshot, **not verified sales, completed orders or proof of demand**. They also include broader or different functionality than our schema-drift monitor. Our USD 39 pilot remains an unvalidated price hypothesis, not a market-established price. No direct job specifically requesting recurring CSV schema-drift monitoring was identified in this search snapshot.
 
 ## Updated first-sale offer
 
@@ -111,6 +114,15 @@ If no buyer funds the service by 7 December, record zero realized revenue and re
 - No funded contract, revenue or payout is claimed.
 - No paid account, advertising, subscription, external service or infrastructure spend was initiated.
 
+## Additional market snapshot reviewed on 30 November 2026
+
+- Upwork Project Catalog, repeatable CSV report/exception tracking, USD 99: https://www.upwork.com/services/product/development-it-a-repeatable-csv-report-with-validation-and-exception-tracking-2113640063952854040
+- Upwork Project Catalog, clean CSV and reusable Python script, USD 45: https://www.upwork.com/services/product/development-it-a-cleaned-transformed-and-validated-csv-or-excel-dataset-with-python-2091391652728295556
+- Upwork Project Catalog, recurring CSV/Excel report Python script, USD 40: https://www.upwork.com/services/product/development-it-a-python-script-that-automates-your-excel-or-csv-report-2126680209632889985
+- Upwork Project Catalog, CSV/XML/JSON validation parser, USD 40: https://www.upwork.com/services/product/development-it-a-csv-xml-or-json-parser-with-clear-validation-reports-2113757306934643921
+- Upwork Project Catalog, CSV cleaning and reusable Python script, USD 60/120/180: https://www.upwork.com/services/product/development-it-clean-csv-files-and-a-reusable-python-cleaning-script-2118149797398434575
+- Upwork job, Excel-to-CRM transfer, USD 20 fixed; excluded because it requires contact/company data and CRM import: https://www.upwork.com/freelance-jobs/apply/Excel-CRM-Data-Transfer-Specialist-HubSpot-Pipedrive_~022112236260583569272/
+
 ## Sources reviewed on 30 November 2026
 
 - Upwork restaurant AI-video listing: https://www.upwork.com/freelance-jobs/apply/Video-Editor-for-Short-Form-Restaurant-Ads-per-Video-Videos-Week-Long-Term_~022125900527493849322/
@@ -122,3 +134,17 @@ If no buyer funds the service by 7 December, record zero realized revenue and re
 - Upwork validated CSV import-script package: https://www.upwork.com/services/product/development-it-a-validated-csv-import-script-for-your-products-or-business-data-2115394325323254715
 
 The online listing snapshots are leads and competitor offers only; the owner must inspect current pages and terms before any platform action.
+
+
+## Buyer-operated local delivery correction (30 November 2026)
+
+The setup service does not require seller access to the buyer's machine. The buyer retains and operates the source CSV, baseline, report directory and scheduled job. The seller provides:
+- a buyer-run installation and handoff guide;
+- OS-specific baseline/compare instructions;
+- a schedule-ready PowerShell or cron command;
+- explicit virtual-environment executable overrides for both runners;
+- the synthetic drift and exit-code acceptance checklist.
+
+The Windows runner accepts -ExecutablePath for the virtualenv CLI. The POSIX runner accepts CSV_SCHEMA_GUARD_BIN. This avoids depending on a shell session that was manually activated. Tests now cover the POSIX runner's explicit executable path, argument forwarding, drift exit code and invalid executable handling; these new test definitions remain unexecuted until CI allocates runners.
+
+The buyer executes the baseline creation and scheduled task locally. No remote-desktop connection, admin credentials, raw customer CSV, CRM login or OTP is required for the first pilot.
