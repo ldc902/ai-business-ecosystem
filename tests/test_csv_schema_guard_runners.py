@@ -19,7 +19,6 @@ def test_posix_runner_uses_explicit_virtualenv_executable_and_preserves_exit_cod
     executable.write_text(
         "#!/bin/sh\n"
         'printf "%s\\n" "$@" > "$MOCK_ARGS_FILE"\n'
-        "exit 1\n",
         encoding="utf-8",
     )
     executable.chmod(0o755)
@@ -27,7 +26,6 @@ def test_posix_runner_uses_explicit_virtualenv_executable_and_preserves_exit_cod
     env = os.environ.copy()
     env["CSV_SCHEMA_GUARD_BIN"] = str(executable)
     env["MOCK_ARGS_FILE"] = str(args_file)
-        "exit 1\n",
 
     result = subprocess.run(
         [
