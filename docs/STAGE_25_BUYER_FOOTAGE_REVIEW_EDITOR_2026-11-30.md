@@ -93,3 +93,6 @@ Test definitions were added in tests/test_ai_shortform_delivery_approval.py for 
 HMAC-SHA256 is a symmetric message-authentication code: anyone possessing the secret can create a valid receipt. The receipt therefore proves that someone with the locally configured owner key signed the recorded attestations; it is not public-key non-repudiation and it is not a buyer-originated digital signature. Buyer acceptance is represented by a locally stored evidence file and owner attestation after the owner reads and verifies that evidence. The tool hashes the evidence bytes but cannot validate the identity of the signer, the authenticity of a document, or its legal effect.
 
 The final render must match the exact resolution, frame rate, codec/pixel format and duration in the signed review manifest. Changing the edit profile requires a new review render, human inspection and a new approval receipt.
+
+
+The editor removes SHORTFORM_DELIVERY_HMAC_KEY from the environment passed to FFmpeg/FFprobe subprocesses. The Python process retains the key for receipt verification; external media executables do not inherit it. This does not replace the requirement to process untrusted media in a disposable, unprivileged, offline environment with no unrelated secrets.
