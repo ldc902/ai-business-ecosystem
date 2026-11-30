@@ -45,6 +45,7 @@ from .portfolio_registry import (
     PortfolioError,
     PortfolioNotFound,
     PortfolioRegistry,
+    is_full_git_sha,
 )
 from .llm.contracts import TokenUsage
 from .llm.provider_observations import (
@@ -1675,10 +1676,10 @@ async def enqueue_owner_portfolio_work_item_preflight(
         raise HTTPException(status_code=422, detail="Linked product identifier is invalid.") from None
     if product is None:
         raise HTTPException(status_code=404, detail="Linked product was not found.")
-    if not product.get("head_sha"):
+    if not is_full_git_sha(product.get("head_sha")):
         raise HTTPException(
             status_code=409,
-            detail="A pinned product source commit SHA is required before preflight enqueue.",
+            detail="A full 40-character lowercase Git commit SHA is required before preflight enqueue.",
         )
 
     if item["status"] == "backlog":
@@ -1800,10 +1801,10 @@ async def preview_owner_portfolio_work_item_development(
         raise HTTPException(status_code=422, detail="Linked product identifier is invalid.") from None
     if product is None:
         raise HTTPException(status_code=404, detail="Linked product was not found.")
-    if not product.get("head_sha"):
+    if not is_full_git_sha(product.get("head_sha")):
         raise HTTPException(
             status_code=409,
-            detail="A pinned product source commit SHA is required before development preview.",
+            detail="A full 40-character lowercase Git commit SHA is required before development preview.",
         )
 
     role = request.role
