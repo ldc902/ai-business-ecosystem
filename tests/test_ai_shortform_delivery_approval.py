@@ -304,3 +304,19 @@ def test_final_export_requires_signed_receipt_and_removes_review_watermark_only_
     assert manifest["buyer_final_approval"] == "TEST-BUYER-APPROVAL-001"
     assert manifest["human_quality_review"] == "owner_attested_passed"
     assert manifest["delivery_approval_receipt_sha256"]
+
+
+def test_buyer_final_approval_evidence_tampering_invalidates_receipt(tmp_path, monkeypatch):
+    raw, root, _ = project_fixture(tmp_path)
+    project = editor.validate_project(raw, root)
+    review_manifest = review_manifest_fixture(tmp_path, project)
+    input_path = write_approval_input(tmp_path, root)
+    monkeypatch.setenv(approval.KEY_ENV, TEST_KEY)
+    receipt_path = tmp_path / "release-receipt.json"
+    approval.create_delivery_approval(project, review_manifest, input_path, receipt_path)
+
+    (root / "approvals" / "final-approval.txt").write_text(
+        "Changed buyer approval evidence.", encoding="utf-8"
+    )
+    with pytest.raises(approval.DeliveryApprovalError, match="changed after signing"):
+        approval.verify_delivery_approval(project, review_manifest, receipt_path)
