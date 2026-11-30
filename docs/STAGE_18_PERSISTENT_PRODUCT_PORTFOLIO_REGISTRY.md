@@ -47,7 +47,7 @@ After reviewing the product references and database path, seed the local databas
 python scripts/seed_initial_portfolio.py --apply
 ```
 
-The script is idempotent for identical records and deliberately refuses to overwrite a record when a branch SHA, description, or blocker has changed. Review current GitHub branch and PR heads before changing the seed snapshot. It writes only the local SQLite database; it does not contact GitHub, call a model, start a worker, publish anything, or spend money. Keep the database and its backups private.
+The script is idempotent for identical records and deliberately refuses to overwrite a record when a branch SHA, description, or blocker has changed. Review current GitHub branch and PR heads before changing the seed snapshot. The Stage 30 priority pivot also changes work-item criteria under the same seed idempotency keys; an existing local database seeded from an earlier snapshot will fail closed with an idempotency conflict rather than silently update or duplicate that item. Do not rerun `--apply` against an existing seeded database until its prior work items are reviewed and manually reconciled. This branch's updated seed script is preview-only unless the owner explicitly runs `--apply`; the script has not been applied by this work. It writes only the local SQLite database; it does not contact GitHub, call a model, start a worker, publish anything, or spend money. Keep the database and its backups private.
 
 The initial product portfolio registers seven existing assets: AI-assisted short-form ads, CSV Schema Guard, CSV Quality Starter, Finance Ops Exception Auditor, Bank & Ledger Reconciliation Workbench, Creative Pack Workbench, and the Governed Multi-Agent Development Council.
 
