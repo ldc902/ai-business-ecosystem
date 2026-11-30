@@ -359,3 +359,54 @@ def test_filtered_worker_does_not_terminalize_another_types_expired_lease(tmp_pa
     assert saved is not None
     assert saved.status == "running"
     assert saved.error_code is None
+
+
+def test_expired_lease_is_recovered_after_queue_process_restart(tmp_path):
+    database = str(tmp_path / "queue.sqlite3")
+    first_process_queue = WorkQueue(database)
+    created = enqueue_at_test_time(
+        first_process_queue,
+        "portfolio_preflight",
+        {"work_item_id": "work-123"},
+        idempotency_key="restart:lease-recovery",
+        max_attempts=3,
+    )
+    first_claim = first_process_queue.claim_next(
+        "worker-before-restart",
+        lease_seconds=10,
+        now=instant(),
+    )
+    assert first_claim is not None
+    assert first_claim.id == created.id
+
+    # A new queue object models a clean process restart against the same durable DB.
+    restarted_queue = WorkQueue(database)
+    assert restarted_queue.get(created.id) == first_claim
+    assert restarted_queue.claim_next(
+        "worker-after-restart",
+        lease_seconds=10,
+        now=instant() + timedelta(seconds=11),
+    ) is not None
+
+    recovered = restarted_queue.get(created.id)
+    assert recovered is not None
+    assert recovered.status == "running"
+    assert recovered.attempts == 2
+    assert recovered.lease_owner == "worker-after-restart"
+
+    with pytest.raises(LeaseOwnershipError):
+        restarted_queue.complete(
+            created.id,
+            "worker-before-restart",
+            {"status": "stale"},
+            now=instant() + timedelta(seconds=12),
+        )
+
+    completed = restarted_queue.complete(
+        created.id,
+        "worker-after-restart",
+        {"status": "recovered"},
+        now=instant() + timedelta(seconds=12),
+    )
+    assert completed.status == "succeeded"
+    assert completed.result == {"status": "recovered"}
