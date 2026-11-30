@@ -382,3 +382,39 @@ def test_preflight_enqueue_rejects_product_without_pinned_source_sha(monkeypatch
     assert response.status_code == 409
     assert registry.get_work_item(work["work_item_id"])["status"] == "backlog"
     assert api.work_queue.status_counts()["pending"] == 0
+
+
+def test_preflight_enqueue_rejects_abbreviated_product_source_sha(monkeypatch, tmp_path):
+    registry = setup_owner(monkeypatch, tmp_path)
+    registry.register_product(
+        product_id="abbreviated_source_product",
+        name="Abbreviated Source Product",
+        description="A product with only an abbreviated source identifier.",
+        repository_url="https://github.com/example/ai-business-ecosystem",
+        branch="main",
+        lifecycle_status="development",
+        head_sha="abc1234",
+    )
+    work = registry.create_work_item(
+        product_id="abbreviated_source_product",
+        objective="Attempt a preflight with a shortened source hash.",
+        acceptance_criteria=["A moving or abbreviated source revision is not acceptable."],
+        path_allowlist=["docs/STAGE_45.md", "products/example-product/**"],
+        idempotency_key="abbreviated-source-work-item",
+    )
+    headers = {"Authorization": f"Bearer {OWNER_KEY}"}
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            f"/v1/owner/portfolio/work-items/{work['work_item_id']}/enqueue-preflight",
+            json={
+                "plan_id": "abbreviated-source-rejected",
+                "role": "implementer",
+                "idempotency_key": "abbreviated-source-job",
+            },
+            headers=headers,
+        )
+
+    assert response.status_code == 409
+    assert registry.get_work_item(work["work_item_id"])["status"] == "backlog"
+    assert api.work_queue.status_counts()["pending"] == 0
