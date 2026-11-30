@@ -52,10 +52,10 @@ The related test adjustments align fixtures with current contracts: admin-only s
 The patch also fixes a pytest 9 parametrization issue and the test fake's `None` usage semantics.
 
 **Patch:** [`STAGE_46A_LOCAL_FIXES.patch.gz`](STAGE_46A_LOCAL_FIXES.patch.gz)  
-**Uncompressed patch SHA-256:** `30b85ab3967d90cebee24047c9ed091a4b5bc36427d822282a174388931fbcc4`  
-**Compressed patch SHA-256:** `8ebbae6baf03c833df83fefe50263f8a940ff65d6b975d93f2ebec11cad52be5`
+**Uncompressed patch SHA-256:** `13c3dbcda67abbc1311206e8694064ef6fb5a3023d9bd24c299f76edaf3ebd3c`  
+**Compressed patch SHA-256:** `ad57435fa5e996678f96832cd0f4ec4f1620dadc3bc7da2cb75c256f514c3bd4`
 
-The patch was checked with `git apply --check` against a clean extraction of the validated source archive; the check exited 0. It must be applied to the same integration branch snapshot before treating these local edits as branch source. The GitHub branch itself still contains the pre-patch source at the validation snapshot; this report and patch are the durable handoff.
+The zero-context patch was checked with `git apply --check --unidiff-zero` against a clean extraction of the validated source archive; the check exited 0. Apply it with `git apply --unidiff-zero` to the same integration branch snapshot before treating these local edits as branch source. The GitHub branch itself still contains the pre-patch source at the validation snapshot; this report and patch are the durable handoff.
 
 ## 4. Package artifact
 
