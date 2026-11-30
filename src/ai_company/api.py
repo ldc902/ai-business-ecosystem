@@ -919,7 +919,10 @@ async def create_owner_portfolio_product(
             actor=settings.owner_approver_id,
         )
     except PortfolioConflict:
-        raise HTTPException(status_code=409, detail="Product identity already exists with different data.") from None
+        raise HTTPException(
+            status_code=409,
+            detail="Product identity already exists with different data.",
+        ) from None
     except PortfolioError:
         raise HTTPException(status_code=422, detail="Product record failed validation.") from None
 
