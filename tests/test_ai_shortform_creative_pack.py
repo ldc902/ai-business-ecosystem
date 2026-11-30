@@ -250,3 +250,17 @@ def test_asset_must_declare_which_platforms_are_licensed():
     }]
     with pytest.raises(creative_pack.CreativePackError, match="allowed_platforms must contain"):
         creative_pack.validate_brief(brief)
+
+
+def test_non_finite_duration_is_rejected():
+    brief = valid_brief()
+    brief["duration_seconds"] = float("nan")
+    with pytest.raises(creative_pack.CreativePackError, match="finite number"):
+        creative_pack.validate_brief(brief)
+
+
+def test_unencodable_unicode_is_rejected_with_a_validation_error():
+    brief = valid_brief()
+    brief["brand"] = "Brand with invalid surrogate " + chr(0xD800)
+    with pytest.raises(creative_pack.CreativePackError, match="UTF-8"):
+        creative_pack.validate_brief(brief)
