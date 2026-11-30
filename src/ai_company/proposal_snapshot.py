@@ -352,4 +352,50 @@ class ProposalSnapshotMaterializer:
             task = DevelopmentTask(
                 task_id=metadata["task_id"],
                 role=metadata["role"],
-                objective=wo
+                objective=work_item["objective"],
+                acceptance_criteria=tuple(work_item["acceptance_criteria"]),
+                allowed_paths=tuple(work_item["path_allowlist"]),
+            )
+            changes: list[ProposedFileChange] = []
+            for item in content_records:
+                content = item.get("content")
+                path = item.get("path")
+                if not isinstance(content, str) or not isinstance(path, str):
+                    raise ProposalSnapshotError("Proposal content record is malformed.")
+                encoded = content.encode("utf-8", errors="strict")
+                digest = hashlib.sha256(encoded).hexdigest()
+                byte_count = len(encoded)
+                record = manifest_by_path.get(path)
+                if (
+                    record is None
+                    or item.get("content_sha256") != digest
+                    or item.get("content_bytes") != byte_count
+                    or record.get("content_sha256") != digest
+                    or record.get("content_bytes") != byte_count
+                    or record.get("operation") != item.get("operation")
+                ):
+                    raise ProposalSnapshotError("Proposal content failed its manifest integrity check.")
+                changes.append(
+                    ProposedFileChange(
+                        path=path,
+                        operation=item.get("operation"),
+                        content_sha256=digest,
+                        content_bytes=byte_count,
+                    )
+                )
+            validate_patch_manifest(task, tuple(changes))
+        except (KeyError, TypeError, UnicodeEncodeError, DevelopmentContractError) as exc:
+            raise ProposalSnapshotError(str(exc) or "Proposal task or manifest is invalid.") from None
+        return [
+            {
+                "path": item["path"],
+                "operation": item["operation"],
+                "content_sha256": item["content_sha256"],
+                "content_bytes": item["content_bytes"],
+            }
+            for item in sorted(content_records, key=lambda value: value["path"].casefold())
+        ]
+
+    def materialize(self, proposal_id: str) -> MaterializedProposalSnapshot:
+        try:
+           
