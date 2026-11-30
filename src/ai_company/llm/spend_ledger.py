@@ -12,7 +12,8 @@ from typing import Any
 from urllib.parse import urlsplit
 from .contracts import TokenUsage, openai_client_request_id
 from .deepseek_pricing import classify_deepseek_pricing_period
-from .spend import SpendReservation
+from ..operational_controls import spend_execution_allows
+from .spend import ProviderSpendPaused, SpendReservation
 _PROVIDER = re.compile('^[a-z][a-z0-9_-]{0,63}$')
 _MODEL = re.compile('^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$')
 _TASK = re.compile('^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$')
@@ -296,12 +297,34 @@ class ProviderSpendLedger:
     micro-units. Reservations are conservative estimates, not provider-side billing caps.
     """
 
-    def __init__(self, database_path: str) -> None:
+    def __init__(
+        self,
+        database_path: str,
+        *,
+        enforce_operational_controls: bool = False,
+    ) -> None:
         if not isinstance(database_path, str) or not database_path.strip():
             raise ValueError('database_path must be a non-empty path.')
+        if not isinstance(enforce_operational_controls, bool):
+            raise ValueError('enforce_operational_controls must be a boolean.')
         self.database_path = str(Path(database_path).expanduser())
+        self.enforce_operational_controls = enforce_operational_controls
         Path(self.database_path).resolve().parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
+
+    def _assert_spend_execution_allowed(self, connection: sqlite3.Connection) -> None:
+        if not self.enforce_operational_controls:
+            return
+        try:
+            allowed = spend_execution_allows(connection)
+        except RuntimeError:
+            raise ProviderSpendPaused(
+                'Operational spend control is unavailable; provider execution is blocked.'
+            ) from None
+        if not allowed:
+            raise ProviderSpendPaused(
+                'Provider spend is paused by owner operational control.'
+            )
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.database_path, timeout=15.0, isolation_level=None)
@@ -1564,6 +1587,7 @@ class ProviderSpendLedger:
         reservation_id, connection = str(uuid.uuid4()), self._connect()
         try:
             connection.execute('BEGIN IMMEDIATE')
+            self._assert_spend_execution_allowed(connection)
             existing = connection.execute('SELECT 1 FROM provider_spend_reservations WHERE idempotency_key=?',
                                            (idempotency_key,)).fetchone()
             if existing:
@@ -1714,6 +1738,7 @@ class ProviderSpendLedger:
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
+            self._assert_spend_execution_allowed(connection)
             row = connection.execute(
                 """SELECT r.*, c.input_micro_usd_per_million,
                     c.cached_input_micro_usd_per_million,

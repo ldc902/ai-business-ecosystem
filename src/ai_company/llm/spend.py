@@ -29,6 +29,11 @@ _PROJECT_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 _PROVIDER_REQUEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
 
 
+class ProviderSpendPaused(RuntimeError):
+    """Owner controls currently prohibit new reservations or provider dispatch."""
+
+
+
 @dataclass(frozen=True)
 class SpendReservation:
     reservation_id: str
@@ -243,13 +248,16 @@ class SpendGuardedProvider:
         except (ProviderDataPolicyError, ValueError, TypeError):
             raise ProviderError(provider_name, "provider_data_policy_blocked") from None
 
-        reservation = self._spend_gate.reserve(
-            provider_name,
-            configured_model,
-            request,
-            task_id,
-            idempotency_key,
-        )
+        try:
+            reservation = self._spend_gate.reserve(
+                provider_name,
+                configured_model,
+                request,
+                task_id,
+                idempotency_key,
+            )
+        except ProviderSpendPaused:
+            raise ProviderError(provider_name, "provider_spend_paused") from None
         if (
             not isinstance(reservation, SpendReservation)
             or reservation.provider != provider_name
@@ -299,6 +307,9 @@ class SpendGuardedProvider:
             raise ProviderError(provider_name, "dispatch_claim_not_supported")
         try:
             dispatch_confirmed = mark_dispatched(reservation)
+        except ProviderSpendPaused:
+            self._cancel_unsent(reservation, "provider_spend_paused")
+            raise ProviderError(provider_name, "provider_spend_paused") from None
         except Exception as exc:
             self._cancel_unsent(reservation, "pricing_dispatch_failed")
             raise ProviderError(

@@ -90,6 +90,7 @@ from .worker_service import WorkerService
 logger = logging.getLogger(__name__)
 
 settings = get_settings()
+operational_control_ledger = OperationalControlLedger(settings.database_path)
 store = Store(settings.database_path)
 work_queue = WorkQueue(settings.database_path)
 claim_ledger = ClaimLedger(settings.database_path)
@@ -97,7 +98,9 @@ claim_review_ledger = ClaimReviewLedger(settings.database_path)
 
 # Spend and review-sharing gates are durable, shared with the standalone worker, and
 # created before the business LLM gateway. Only executor capabilities enter the gateway.
-provider_spend_ledger = ProviderSpendLedger(settings.database_path)
+provider_spend_ledger = ProviderSpendLedger(
+    settings.database_path, enforce_operational_controls=True
+)
 provider_spend_admin = ProviderSpendAdmin(provider_spend_ledger)
 provider_spend_executor = ProviderSpendExecutor(provider_spend_ledger)
 # Aggregate provider observations are stored separately from per-reservation evidence.
@@ -135,7 +138,6 @@ provider_data_sharing_ledger = ProviderDataSharingLedger(settings.database_path)
 provider_data_sharing_admin = ProviderDataSharingAdmin(provider_data_sharing_ledger)
 provider_data_sharing_executor = ProviderDataSharingExecutor(provider_data_sharing_ledger)
 autonomy_controller = AutonomyController(settings.database_path)
-operational_control_ledger = OperationalControlLedger(settings.database_path)
 portfolio_registry = PortfolioRegistry(settings.database_path)
 
 

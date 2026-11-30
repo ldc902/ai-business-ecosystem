@@ -134,7 +134,9 @@ class WorkerService:
         validate_live_mode_readiness(self.settings)
         self.operational_controls = OperationalControlLedger(database_path)
         self.queue = WorkQueue(database_path, enforce_operational_controls=True)
-        self.provider_spend_ledger = ProviderSpendLedger(database_path)
+        self.provider_spend_ledger = ProviderSpendLedger(
+            database_path, enforce_operational_controls=True
+        )
         self.provider_data_sharing_ledger = ProviderDataSharingLedger(database_path)
         self.provider_spend_admin = ProviderSpendAdmin(self.provider_spend_ledger)
         self.provider_spend_executor = ProviderSpendExecutor(self.provider_spend_ledger)

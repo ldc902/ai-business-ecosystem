@@ -102,12 +102,43 @@ def execution_control_allows(
     return True
 
 
-class OperationalControlLedger:
-    """Durable owner control state with atomic, append-only transition auditing.
+def spend_execution_allows(connection: sqlite3.Connection) -> bool:
+    """Return whether a new spend reservation or provider dispatch may proceed.
 
-    This first-stage ledger is intentionally not wired into the worker or provider gateway.
-    Those execution boundaries are integrated in subsequent stages after this store's
-    persistence and transaction behavior has been independently tested.
+    The caller must hold BEGIN IMMEDIATE on this same SQLite database. Settlement,
+    cancellation of provably-unsent work, and owner reconciliation intentionally do not
+    call this helper so that already-dispatched requests can still be accounted for.
+    """
+    try:
+        row = connection.execute(
+            """SELECT spend_paused, emergency_stopped
+               FROM operational_control_state WHERE singleton_id=1"""
+        ).fetchone()
+    except sqlite3.Error:
+        raise RuntimeError(
+            "Operational spend control is unavailable; provider execution must fail closed."
+        ) from None
+    if row is None:
+        raise RuntimeError(
+            "Operational spend control is missing; provider execution must fail closed."
+        )
+    values = (row["spend_paused"], row["emergency_stopped"])
+    if any(
+        isinstance(value, bool) or not isinstance(value, int) or value not in (0, 1)
+        for value in values
+    ):
+        raise RuntimeError(
+            "Operational spend control is corrupt; provider execution must fail closed."
+        )
+    return not any(values)
+
+
+class OperationalControlLedger:
+    """Durable owner controls with atomic audit and execution-boundary enforcement.
+
+    Managed worker queues, schedule materialization, spend reservations, and provider
+    dispatch consult this shared state inside their SQLite write transactions. Public
+    publishing remains blocked and unavailable until a separate publishing adapter exists.
     """
 
     def __init__(self, database_path: str) -> None:
