@@ -117,7 +117,7 @@ If no buyer funds the service by 7 December, record zero realized revenue and re
 - Upwork short-form paid test with 30–45 second/music/editable-project requirements: https://www.upwork.com/freelance-jobs/apply/Short-Form-Video-Editor-Reels-TikTok-Shorts-Paid-Test-Then-Ongoing-Per-Video-Work_~022126255567981283446/
 - Upwork fine-art video editor monthly role: https://www.upwork.com/freelance-jobs/apply/Video-Editor-for-YouTube-Shorts-Reels-TikTok-Ongoing-Monthly-Work_~022127268008096116680/
 - Official AIDO role: https://aidopro.live/careers/video-editor-ai-creative-producer
-- Upwork repeatable CSV report service listing: https://www.upwork.com/services/product/development-it-a-repeatable-csv-report-with-validation-and-exception-tracking-211364095296? (verify exact destination before using; the safer search result title is "A repeatable CSV report with validation and exception tracking")
+- Upwork repeatable CSV report service listing: https://www.upwork.com/services/product/development-it-a-repeatable-csv-report-with-validation-and-exception-tracking-2113640063952854040
 - Upwork CSV import dashboard service: https://www.upwork.com/services/product/development-it-a-custom-python-csv-import-dashboard-with-validation-and-error-reports-2109238013713835416
 - Upwork validated CSV import-script package: https://www.upwork.com/services/product/development-it-a-validated-csv-import-script-for-your-products-or-business-data-2115394325323254715
 
