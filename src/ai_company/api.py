@@ -333,6 +333,15 @@ class PortfolioProductCreateRequest(BaseModel):
     head_sha: str | None = Field(default=None, min_length=7, max_length=64)
 
 
+class PortfolioProductTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_status: Literal[
+        "discovery", "development", "validation", "pilot_ready", "live", "paused", "retired"
+    ]
+    reason: str = Field(min_length=5, max_length=500)
+
+
 class PortfolioWorkItemCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -863,6 +872,27 @@ async def get_owner_portfolio_product(product_id: str) -> dict[str, Any]:
     if product is None:
         raise HTTPException(status_code=404, detail="Product was not found.")
     return product
+
+
+@app.post(
+    "/v1/owner/portfolio/products/{product_id}/transition",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def transition_owner_portfolio_product(
+    product_id: str,
+    request: PortfolioProductTransitionRequest,
+) -> dict[str, Any]:
+    try:
+        return portfolio_registry.transition_product(
+            product_id,
+            new_status=request.new_status,
+            actor=settings.owner_approver_id,
+            reason=request.reason,
+        )
+    except PortfolioNotFound:
+        raise HTTPException(status_code=404, detail="Product was not found.") from None
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Requested product transition was rejected.") from None
 
 
 @app.post(
