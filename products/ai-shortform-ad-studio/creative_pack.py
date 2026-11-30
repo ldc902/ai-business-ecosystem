@@ -627,6 +627,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         brief = load_brief(args.brief)
         outputs = build_outputs(brief)
+        rights_manifest = json.loads(outputs["rights_manifest.json"].decode("utf-8"))
         if args.validate_only:
             print(json.dumps({
                 "valid": True,
@@ -634,6 +635,8 @@ def main(argv: list[str] | None = None) -> int:
                 "scene_count": len(brief["scenes"]),
                 "duration_seconds": brief["duration_seconds"],
                 "platforms": brief["platforms"],
+                "rights_status": rights_manifest["status"],
+                "production_authorized": False,
                 "output_files_preview": sorted(outputs),
                 "note": "Validation only. No generation, render, upload or publish occurred.",
             }, ensure_ascii=False, indent=2))
@@ -645,6 +648,8 @@ def main(argv: list[str] | None = None) -> int:
             "output_dir": str(written),
             "file_count": len(outputs),
             "project_id": brief["project_id"],
+            "rights_status": rights_manifest["status"],
+            "production_authorized": False,
             "note": "Production metadata only. No MP4 was rendered and no model was called.",
         }, ensure_ascii=False, indent=2))
         return 0
