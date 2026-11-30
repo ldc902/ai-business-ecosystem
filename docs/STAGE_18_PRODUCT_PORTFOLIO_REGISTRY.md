@@ -4,7 +4,7 @@
 
 ## Review bundle
 - Archive: `artifacts/development-portfolio-registry-review-2026-11-30.tar.gz`
-- SHA-256: `to be confirmed from the uploaded archive before applying` (see the release note in this branch before extracting)
+- SHA-256: `2e62a5ff9eff032776a7bdc7e850a979b5a773d5d15ee26de8cab7d130d2626c` (see the release note in this branch before extracting)
 - Local focused validation: 24/24 tests passed; `compileall` passed.
 
 The bundle contains a SQLite product registry, product/work-item API router, owner-governed lifecycle state machine, expected-head compare-and-swap, idempotent task creation, dependency gating, and append-only hash-chained audit events. It seeds point-in-time snapshots for PR #101, #108, #100, and #98 and four architecture/audit tasks. Existing records are never overwritten by startup seeding.
