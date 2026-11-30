@@ -248,3 +248,14 @@ python products/ai-shortform-ad-studio/unit_economics.py \
 ~~~
 
 Currency precision is an operator-supplied setting; the tool does not infer ISO 4217 minor units.
+
+
+## FFmpeg / H.264 licensing gate before paid media work
+
+The current renderers invoke FFmpeg's libx264 encoder for H.264 output. Do not assume that an arbitrary FFmpeg executable or codec build is suitable for a commercial workflow.
+
+FFmpeg's upstream legal notes state that the project is generally LGPL v2.1-or-later, but optional GPL components can change the resulting FFmpeg build's license. Its codec documentation specifically identifies x264 as GPL-licensed and says an FFmpeg build using x264 must be GPL-enabled. The upstream legal page also flags possible codec patent issues and jurisdiction-specific uncertainty.
+
+Before paid delivery or distributing any FFmpeg binary, identify the exact executable/build configuration, check its GPL/nonfree components and distribution obligations, assess any H.264 patent requirements for target markets, and obtain qualified legal advice where necessary. This repository records FFmpeg build flags in the client review manifest; that is evidence for a human review, not a compliance decision.
+
+References: FFmpeg License and Legal Considerations (https://www.ffmpeg.org/legal.html) and General Documentation — x264 (https://www.ffmpeg.org/general.html#x264). This is not legal advice.
