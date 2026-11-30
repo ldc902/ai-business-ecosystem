@@ -116,8 +116,8 @@ def _review_artifacts(review_manifest_path: Path, project: dict[str, Any]) -> tu
     if review_parent == project["asset_root"] or review_parent.is_relative_to(project["asset_root"]):
         raise DeliveryApprovalError("Review manifest must be stored outside the customer asset root.")
     manifest = _read_json(review_manifest_path, "review manifest")
-    if manifest.get("schema_version") not in {None, 1}:
-        raise DeliveryApprovalError("Review manifest schema is not supported.")
+    if manifest.get("schema_version") != 1:
+        raise DeliveryApprovalError("Review manifest schema version 1 is required.")
     if manifest.get("project_id") != project["project_id"]:
         raise DeliveryApprovalError("Review manifest project_id does not match the approved project.")
     if manifest.get("contract_reference") != project["contract_reference"]:
@@ -137,10 +137,20 @@ def _review_artifacts(review_manifest_path: Path, project: dict[str, Any]) -> tu
         not isinstance(profile, dict)
         or profile.get("codec") != "h264"
         or profile.get("pixel_format") != "yuv420p"
-        or not isinstance(profile.get("width"), int)
-        or not isinstance(profile.get("height"), int)
+        or type(profile.get("width")) is not int
+        or type(profile.get("height")) is not int
+        or profile.get("width", 0) < 270
+        or profile.get("height", 0) < 480
+        or profile.get("width", 0) > 1080
+        or profile.get("height", 0) > 1920
+        or profile.get("width", 0) * 16 != profile.get("height", 0) * 9
+        or profile.get("frame_rate") not in {"24/1", "30/1"}
+        or not isinstance(profile.get("duration_seconds"), (int, float))
+        or not 10 <= float(profile.get("duration_seconds", 0)) <= 20
     ):
         raise DeliveryApprovalError("Review manifest output profile is missing or unsupported.")
+    if manifest.get("platforms") != project["platforms"]:
+        raise DeliveryApprovalError("Review manifest platform scope differs from the approved project.")
     build_review = manifest.get("ffmpeg_build_review")
     if (
         not isinstance(build_review, dict)
@@ -153,8 +163,14 @@ def _review_artifacts(review_manifest_path: Path, project: dict[str, Any]) -> tu
         raise DeliveryApprovalError("Review manifest does not identify the FFmpeg binary and build.")
     
     record = manifest.get("files", {}).get("client_review.mp4")
-    if not isinstance(record, dict):
-        raise DeliveryApprovalError("Review manifest does not record client_review.mp4.")
+    if (
+        not isinstance(record, dict)
+        or type(record.get("size_bytes")) is not int
+        or record.get("size_bytes", 0) <= 0
+        or not isinstance(record.get("sha256"), str)
+        or not re.fullmatch(r"[0-9a-f]{64}", record["sha256"])
+    ):
+        raise DeliveryApprovalError("Review manifest does not contain a valid client_review.mp4 record.")
     review_video = review_manifest_path.parent / "client_review.mp4"
     if review_video.is_symlink() or not review_video.is_file():
         raise DeliveryApprovalError("Watermarked review MP4 is missing or is a symlink.")
