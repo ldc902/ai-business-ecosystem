@@ -337,6 +337,20 @@ class WorkerService:
                 "error_code": "linked_product_not_found",
                 "provider_call_made": False,
             }
+        if not product.get("head_sha"):
+            self.portfolio_registry.transition_work_item(
+                work_item_id,
+                new_status="blocked",
+                actor="worker_service",
+                reason="The linked product has no pinned source commit SHA.",
+            )
+            return {
+                "work_item_id": work_item_id,
+                "product_id": work["product_id"],
+                "status": "blocked",
+                "error_code": "source_head_sha_required",
+                "provider_call_made": False,
+            }
 
         if role in {"architect", "reviewer"}:
             allowed_paths: tuple[str, ...] = ()
