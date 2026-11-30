@@ -57,6 +57,10 @@ def _text(value: Any, field: str, *, minimum: int = 1, maximum: int = 1200) -> s
         raise CreativePackError(f"{field} must contain {minimum}-{maximum} characters.")
     if any(ord(char) < 32 and char not in "\n\t" for char in value):
         raise CreativePackError(f"{field} contains unsupported control characters.")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise CreativePackError(f"{field} contains text that cannot be encoded as UTF-8.") from None
     return value
 
 
@@ -188,6 +192,10 @@ def _validate_tool(raw: Any) -> dict[str, Any]:
             "A commercially approved generation tool requires terms_url and verified_on."
         )
     if confirmed:
+        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", tool["verified_on"]):
+            raise CreativePackError(
+                "generation_tool.verified_on must use the exact ISO YYYY-MM-DD format."
+            )
         try:
             date.fromisoformat(tool["verified_on"])
         except ValueError:
