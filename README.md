@@ -5,6 +5,8 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 ## Founding charter and current execution priorities
 
 - **[Canonical owner directive — exact wording, preserved verbatim (30 Nov 2026)](docs/FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md)**
+- [Repository-wide AI contributor instructions](AGENTS.md)
+- [Short continuation prompt for future sessions](docs/ECOSYSTEM_CONTINUATION_PROMPT.md)
 - [Permanent implementation target and phased acceptance roadmap](docs/FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md)
 - [Revenue execution sequence and first-sale experiment](docs/REVENUE_EXECUTION_SEQUENCE_2026-11-29.md)
 - [Current implementation stage index](docs/IMPLEMENTATION_STAGE_INDEX.md)
