@@ -5,7 +5,7 @@ on:
 # so later docs-only commits would still match earlier source/test files in the PR.
 # Push path filters inspect the files changed by each commit and avoid that waste.
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "src/**"
       - "tests/**"
