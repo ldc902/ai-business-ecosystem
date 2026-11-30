@@ -259,3 +259,71 @@ FFmpeg's upstream legal notes state that the project is generally LGPL v2.1-or-l
 Before paid delivery or distributing any FFmpeg binary, identify the exact executable/build configuration, check its GPL/nonfree components and distribution obligations, assess any H.264 patent requirements for target markets, and obtain qualified legal advice where necessary. This repository records FFmpeg build flags in the client review manifest; that is evidence for a human review, not a compliance decision.
 
 References: FFmpeg License and Legal Considerations (https://www.ffmpeg.org/legal.html) and General Documentation — x264 (https://www.ffmpeg.org/general.html#x264). This is not legal advice.
+
+
+## Owner-signed clean final export candidate (separate approval gate)
+
+The review editor still defaults to the watermarked review copy. A clean **final export candidate** can be rendered only after the owner creates a signed HMAC approval receipt. This is a separate action after the buyer has accepted the review edit and the owner has completed QC, rights and codec/legal review.
+
+### Step 1 — prepare owner approval input
+
+Copy products/ai-shortform-ad-studio/examples/delivery_approval_input.template.json to a local file outside the repository and outside Git. Fill in:
+- the owner identifier and timezone-aware approval timestamp;
+- the buyer's final approval reference and a local evidence file under the customer asset root;
+- every required Boolean release attestation (true only after it was actually checked);
+- the exact approved platform scope;
+- a legal/codec review reference and a concise scope/revision note.
+
+The template defaults every release Boolean to false. Do not set them to true merely to make the command run. The approval evidence file is hashed, but its content must be read and verified by the owner.
+
+### Step 2 — sign the receipt locally
+
+Create a strong random key of at least 32 bytes in a local password manager/secret manager. Set it in the shell environment under SHORTFORM_DELIVERY_HMAC_KEY; do not put it in a JSON file, repository, issue, PR, or ChatGPT message.
+
+**PowerShell**
+
+~~~powershell
+$env:SHORTFORM_DELIVERY_HMAC_KEY = "<load the locally stored secret here>"
+python products/ai-shortform-ad-studio/delivery_approval.py --brief C:\client-project\brief.json --assets-root C:\client-project --review-manifest C:\client-project-review\render_manifest.json --approval-input C:\private-approvals\owner-approval.json --output C:\private-approvals\delivery-approval.json
+~~~
+
+**macOS / Linux**
+
+~~~bash
+export SHORTFORM_DELIVERY_HMAC_KEY="<load the locally stored secret here>"
+python products/ai-shortform-ad-studio/delivery_approval.py \
+  --brief /path/client-project/brief.json \
+  --assets-root /path/client-project \
+  --review-manifest /path/client-project-review/render_manifest.json \
+  --approval-input /path/private-approvals/owner-approval.json \
+  --output /path/private-approvals/delivery-approval.json
+~~~
+
+The signer verifies the project fingerprint, exact review manifest and MP4 hashes, per-asset evidence hashes, buyer final-approval evidence, and the owner's required attestations. It creates an HMAC-SHA256 receipt; it never writes the HMAC key to disk.
+
+### Step 3 — render the clean final candidate
+
+Use the same brief, assets, FFmpeg binary and review manifest. The editor verifies the signature and checks that the source files and FFmpeg binary/build are unchanged:
+
+~~~bash
+python products/ai-shortform-ad-studio/client_footage_editor.py \
+  --brief /path/client-project/brief.json \
+  --assets-root /path/client-project \
+  --output-dir /path/client-project-final-candidate \
+  --review-manifest /path/client-project-review/render_manifest.json \
+  --delivery-approval /path/private-approvals/delivery-approval.json \
+  --resolution 720x1280 --fps 24
+~~~
+
+A successful result writes client_final_candidate.mp4 without the review watermark, plus cover, captions, a release record and manifest. It remains silent-only. The output records owner_authorized_final_export=true, but keeps commercial_delivery_allowed=false and records that legal sufficiency is not independently assessed. No upload, buyer-account action, marketplace delivery or publication occurs.
+
+### What invalidates a signed receipt
+
+The receipt becomes unusable if any of these change after signing:
+- project brief, approved copy, scene timing, project metadata or target platform scope;
+- source video, font, buyer brief evidence or per-asset permission evidence bytes;
+- buyer final-approval evidence bytes;
+- review MP4 or review manifest;
+- FFmpeg executable, version or build-configuration hash.
+
+Create a new review and owner signature after any change. The signature is a local authorization control, not a certificate that permission documents, codec licensing, patent status or ad claims are legally sufficient. Store the HMAC key and approval receipt outside the repository. Do not commit customer files or signed receipts to Git.
