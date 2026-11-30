@@ -50,6 +50,7 @@ from .portfolio_registry import (
     is_full_git_sha,
 )
 from .proposal_artifacts import ProposalArtifactError, ProposalArtifactStore
+from .proposal_diff import ProposalDiffBuilder, ProposalDiffError, ProposalDiffUnavailable
 from .llm.contracts import TokenUsage
 from .llm.provider_observations import (
     ProviderObservationGranularity,
@@ -1462,6 +1463,34 @@ async def preview_owner_proposal_artifact(
         raise HTTPException(status_code=status, detail=detail) from None
     except (RuntimeError, OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Proposal content preview is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/proposals/{proposal_id}/diff",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def preview_owner_proposal_diff(
+    proposal_id: str,
+    max_bytes: int = Query(default=65_536, ge=1, le=65_536),
+) -> dict[str, Any]:
+    """Return a bounded source-relative diff; checkout paths remain server-configured."""
+    try:
+        builder = ProposalDiffBuilder(
+            proposal_artifact_store,
+            settings.proposal_repository_checkouts,
+        )
+        return builder.build_diff(proposal_id, max_bytes=max_bytes)
+    except ProposalDiffUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Trusted source checkout is unavailable or the pinned revision cannot be verified.",
+        ) from None
+    except ProposalDiffError as exc:
+        status = 404 if "not found" in str(exc).lower() else 422
+        detail = "Proposal was not found." if status == 404 else "Proposal diff request failed validation."
+        raise HTTPException(status_code=status, detail=detail) from None
+    except (RuntimeError, OSError, sqlite3.Error, ValueError):
+        raise HTTPException(status_code=503, detail="Proposal diff is unavailable.") from None
 
 
 @app.get(
