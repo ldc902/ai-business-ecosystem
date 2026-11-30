@@ -110,7 +110,10 @@ def test_rights_remain_blocked_when_asset_restricts_destination():
     [
         (lambda brief: brief.update(project_id="../escape"), "URL-safe slug"),
         (lambda brief: brief.update(duration_seconds=21), "between 10 and 20"),
-        (lambda brief: brief.update(hook_options=["same", "same"]), "approved_copy"),
+        (lambda brief: brief.update(hook_options=[
+            "Coffee break, meet your chill.",
+            "An unapproved third hook.",
+        ]), "approved_copy"),
         (lambda brief: brief["scenes"][1].update(start_seconds=2), "cannot have gaps"),
         (lambda brief: brief["scenes"][-1].update(end_seconds=14), "end exactly"),
         (lambda brief: brief["scenes"][0].update(on_screen_copy="Unapproved claim"), "approved_copy"),
@@ -203,3 +206,47 @@ def test_cli_returns_two_for_invalid_brief(tmp_path, capsys):
 
     assert result == 2
     assert "creative-pack:" in captured.err
+
+
+def test_confirmed_asset_requires_permission_evidence():
+    brief = valid_brief()
+    brief["assets"] = [{
+        "asset_id": "approved-bottle",
+        "asset_type": "image",
+        "source": "Owner-provided image",
+        "rights_holder": "Brand owner",
+        "license": "Commercial permission",
+        "commercial_use_confirmed": True,
+        "allowed_platforms": ["tiktok", "instagram_reels", "youtube_shorts"],
+    }]
+    with pytest.raises(creative_pack.CreativePackError, match="permission_evidence is required"):
+        creative_pack.validate_brief(brief)
+
+
+def test_confirmed_generation_tool_requires_a_valid_verification_date():
+    brief = valid_brief()
+    brief["generation_tool"] = {
+        "name": "Example Video Tool",
+        "plan": "Commercial plan",
+        "terms_url": "https://example.com/terms",
+        "commercial_use_confirmed": True,
+        "verified_on": "yesterday",
+    }
+    with pytest.raises(creative_pack.CreativePackError, match="ISO YYYY-MM-DD"):
+        creative_pack.validate_brief(brief)
+
+
+def test_asset_must_declare_which_platforms_are_licensed():
+    brief = valid_brief()
+    brief["assets"] = [{
+        "asset_id": "approved-bottle",
+        "asset_type": "image",
+        "source": "Owner-provided image",
+        "rights_holder": "Brand owner",
+        "license": "Commercial permission",
+        "commercial_use_confirmed": False,
+        "permission_evidence": "pending",
+        "allowed_platforms": [],
+    }]
+    with pytest.raises(creative_pack.CreativePackError, match="allowed_platforms must contain"):
+        creative_pack.validate_brief(brief)
