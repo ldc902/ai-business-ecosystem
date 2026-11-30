@@ -440,6 +440,85 @@ class ProposalArtifactStore:
             raise RuntimeError("Stored proposal content is corrupt.")
         return content
 
+    def list_metadata(
+        self,
+        *,
+        work_item_id: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        """List metadata only; proposal file contents are never selected here."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ProposalArtifactError("limit must be between 1 and 100.")
+        if work_item_id is not None and (
+            not isinstance(work_item_id, str)
+            or not re.fullmatch(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", work_item_id)
+        ):
+            raise ProposalArtifactError("work_item_id must be a canonical UUID.")
+        with closing(self._connect()) as connection:
+            if work_item_id is None:
+                rows = connection.execute(
+                    "SELECT proposal_id FROM proposal_artifacts ORDER BY created_at DESC, proposal_id DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT proposal_id FROM proposal_artifacts WHERE work_item_id=? ORDER BY created_at DESC, proposal_id DESC LIMIT ?",
+                    (work_item_id, limit),
+                ).fetchall()
+        return [self.get_metadata(row["proposal_id"]) for row in rows]
+
+    def get_content_preview(
+        self,
+        proposal_id: str,
+        *,
+        max_bytes: int = 65_536,
+    ) -> dict[str, Any]:
+        """Return an owner-facing, bounded preview; never return more than max_bytes."""
+        if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or not 1 <= max_bytes <= 65_536:
+            raise ProposalArtifactError("max_bytes must be between 1 and 65536.")
+        content_records = self._load_content_for_validation(proposal_id)
+        previews: list[dict[str, Any]] = []
+        returned_bytes = 0
+        total_bytes = 0
+        truncated = False
+        for item in content_records:
+            if not isinstance(item.get("path"), str) or not isinstance(item.get("operation"), str):
+                raise RuntimeError("Stored proposal content is corrupt.")
+            content = item.get("content")
+            if not isinstance(content, str):
+                raise RuntimeError("Stored proposal content is corrupt.")
+            digest, byte_count = _digest_text(content)
+            if digest != item.get("content_sha256") or byte_count != item.get("content_bytes"):
+                raise RuntimeError("Stored proposal content failed its integrity check.")
+            encoded = content.encode("utf-8")
+            total_bytes += byte_count
+            remaining = max_bytes - returned_bytes
+            preview_bytes = encoded[:remaining]
+            preview = preview_bytes.decode("utf-8", errors="ignore")
+            actual_preview_bytes = len(preview.encode("utf-8"))
+            returned_bytes += actual_preview_bytes
+            item_truncated = actual_preview_bytes < byte_count
+            truncated = truncated or item_truncated
+            previews.append(
+                {
+                    "path": item["path"],
+                    "operation": item["operation"],
+                    "content_sha256": digest,
+                    "content_bytes": byte_count,
+                    "preview": preview,
+                    "preview_bytes": actual_preview_bytes,
+                    "preview_truncated": item_truncated,
+                }
+            )
+        return {
+            "proposal_id": proposal_id,
+            "max_bytes": max_bytes,
+            "total_content_bytes": total_bytes,
+            "returned_bytes": returned_bytes,
+            "truncated": truncated,
+            "files": previews,
+        }
+
     def list_events(self, proposal_id: str) -> list[dict[str, Any]]:
         if not isinstance(proposal_id, str) or not re.fullmatch(r"^[0-9a-f-]{36}$", proposal_id):
             raise ProposalArtifactError("proposal_id is invalid.")

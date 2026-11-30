@@ -49,6 +49,7 @@ from .portfolio_registry import (
     PortfolioRegistry,
     is_full_git_sha,
 )
+from .proposal_artifacts import ProposalArtifactError, ProposalArtifactStore
 from .llm.contracts import TokenUsage
 from .llm.provider_observations import (
     ProviderObservationGranularity,
@@ -139,6 +140,7 @@ provider_data_sharing_admin = ProviderDataSharingAdmin(provider_data_sharing_led
 provider_data_sharing_executor = ProviderDataSharingExecutor(provider_data_sharing_ledger)
 autonomy_controller = AutonomyController(settings.database_path)
 portfolio_registry = PortfolioRegistry(settings.database_path)
+proposal_artifact_store = ProposalArtifactStore(settings.database_path)
 
 
 @asynccontextmanager
@@ -1384,6 +1386,82 @@ async def resume_owner_autonomy() -> dict[str, Any]:
         return autonomy_controller.resume(actor=settings.owner_approver_id)
     except AutonomyError:
         raise HTTPException(status_code=422, detail="Autonomy resume request failed validation.") from None
+
+
+@app.get(
+    "/v1/owner/proposals",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_proposal_artifacts(
+    work_item_id: str | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+) -> dict[str, Any]:
+    """List immutable proposal metadata only; full file contents are not selected."""
+    try:
+        proposals = proposal_artifact_store.list_metadata(
+            work_item_id=work_item_id,
+            limit=limit,
+        )
+    except ProposalArtifactError:
+        raise HTTPException(status_code=422, detail="Proposal filter failed validation.") from None
+    except (RuntimeError, OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Proposal artifact store is unavailable.") from None
+    return {"count": len(proposals), "proposals": proposals}
+
+
+@app.get(
+    "/v1/owner/proposals/{proposal_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_proposal_artifact(proposal_id: str) -> dict[str, Any]:
+    """Return immutable proposal metadata and manifest, never the stored full content."""
+    try:
+        return proposal_artifact_store.get_metadata(proposal_id)
+    except ProposalArtifactError as exc:
+        status = 404 if "not found" in str(exc).lower() else 422
+        detail = "Proposal was not found." if status == 404 else "Proposal identifier is invalid."
+        raise HTTPException(status_code=status, detail=detail) from None
+    except (RuntimeError, OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Proposal artifact store is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/proposals/{proposal_id}/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_proposal_artifact_events(proposal_id: str) -> dict[str, Any]:
+    """Return append-only proposal storage events without proposal file contents."""
+    try:
+        events = proposal_artifact_store.list_events(proposal_id)
+    except ProposalArtifactError as exc:
+        status = 404 if "not found" in str(exc).lower() else 422
+        detail = "Proposal was not found." if status == 404 else "Proposal identifier is invalid."
+        raise HTTPException(status_code=status, detail=detail) from None
+    except (RuntimeError, OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Proposal audit is unavailable.") from None
+    return {"count": len(events), "events": events}
+
+
+@app.get(
+    "/v1/owner/proposals/{proposal_id}/preview",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def preview_owner_proposal_artifact(
+    proposal_id: str,
+    max_bytes: int = Query(default=65_536, ge=1, le=65_536),
+) -> dict[str, Any]:
+    """Return a strictly bounded read-only content preview for the authenticated owner."""
+    try:
+        return proposal_artifact_store.get_content_preview(
+            proposal_id,
+            max_bytes=max_bytes,
+        )
+    except ProposalArtifactError as exc:
+        status = 404 if "not found" in str(exc).lower() else 422
+        detail = "Proposal was not found." if status == 404 else "Proposal preview request failed validation."
+        raise HTTPException(status_code=status, detail=detail) from None
+    except (RuntimeError, OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Proposal content preview is unavailable.") from None
 
 
 @app.get(

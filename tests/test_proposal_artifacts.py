@@ -231,3 +231,50 @@ def test_conflicting_idempotency_and_task_fingerprint_cannot_alias_two_artifacts
             prompt_sha256=hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
             prompt_bytes=len(prompt.encode("utf-8")),
         )
+
+
+def test_proposal_metadata_listing_never_returns_full_content(tmp_path):
+    _database, _registry, _product, work, task, store = setup_artifact_context(tmp_path)
+    metadata = put(store, work, task)
+
+    listed = store.list_metadata(work_item_id=work["work_item_id"], limit=10)
+
+    assert len(listed) == 1
+    assert listed[0]["proposal_id"] == metadata["proposal_id"]
+    assert listed[0]["manifest"] == metadata["manifest"]
+    assert "content" not in listed[0]
+    assert "content_json" not in listed[0]
+    assert store.list_metadata(work_item_id="00000000-0000-4000-8000-000000000001") == []
+
+
+def test_proposal_content_preview_is_bounded_and_checks_stored_hash(tmp_path):
+    _database, _registry, _product, work, task, store = setup_artifact_context(tmp_path)
+    payload = "A" * 4096
+    metadata = put(store, work, task, changes=(proposed_change(payload),))
+
+    preview = store.get_content_preview(metadata["proposal_id"], max_bytes=128)
+
+    assert preview["total_content_bytes"] == 4096
+    assert preview["returned_bytes"] == 128
+    assert preview["truncated"] is True
+    assert preview["files"][0]["preview"] == "A" * 128
+    assert preview["files"][0]["preview_truncated"] is True
+    assert len(preview["files"][0]["preview"].encode("utf-8")) <= 128
+
+    with pytest.raises(ProposalArtifactError, match="max_bytes"):
+        store.get_content_preview(metadata["proposal_id"], max_bytes=65_537)
+
+
+def test_proposal_content_preview_fails_closed_on_content_integrity_mismatch(tmp_path):
+    database, _registry, _product, work, task, store = setup_artifact_context(tmp_path)
+    metadata = put(store, work, task)
+    with sqlite3.connect(database) as connection:
+        # Simulate out-of-band database corruption after removing the application trigger.
+        connection.execute("DROP TRIGGER proposal_artifacts_no_update")
+        connection.execute(
+            "UPDATE proposal_artifacts SET content_json=? WHERE proposal_id=?",
+            ('[{"path":"src/app/new.py","operation":"create","content_sha256":"' + "0" * 64 + '","content_bytes":13,"content":"tampered"}]', metadata["proposal_id"]),
+        )
+
+    with pytest.raises(RuntimeError, match="integrity check"):
+        store.get_content_preview(metadata["proposal_id"], max_bytes=128)
