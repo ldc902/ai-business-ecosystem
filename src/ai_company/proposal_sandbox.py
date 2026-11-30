@@ -312,13 +312,13 @@ class ProposalSandboxRunner:
     @staticmethod
     def _validate_snapshot(workspace: str | Path, source_sha: str, manifest_sha256: str) -> Path:
         if not isinstance(source_sha, str) or not _SOURCE_SHA.fullmatch(source_sha):
-            raise SandboxConfigurationUrror("source_sha must be a full lowercase Git commit SHA.")
+            raise SandboxConfigurationError("source_sha must be a full lowercase Git commit SHA.")
         if not isinstance(manifest_sha256, str) or not _SHA256.fullmatch(manifest_sha256):
             raise SandboxConfigurationError("manifest_sha256 must be a lowercase SHA-256 digest.")
         try:
             raw_path = Path(workspace).expanduser()
             if not raw_path.is_absolute() or raw_path.is_symlink():
-                raise SandboxConfigurationUrror(
+                raise SandboxConfigurationError(
                     "workspace must be an absolute, non-symlink directory."
                 )
             resolved = raw_path.resolve(strict=True)
