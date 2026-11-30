@@ -105,3 +105,19 @@ The immediate goal is not another feature. Prepare the synthetic before/after re
 - No contract, revenue or payout is claimed.
 - No paid tool, subscription, advertising or external infrastructure was purchased.
 - PR #111 remains Draft and unmerged; this research document does not change that status.
+
+
+## Further schema-drift near-matches — reviewed 30 November 2026
+
+A targeted search did surface jobs that explicitly mention schema drift, but they are **not qualified first-pilot opportunities**:
+
+6. **Upwork — GCP Data Engineer: SaaS-to-BigQuery ELT / Zoho connector:** posted three weeks earlier, worldwide, expert-level, USD 30–60/hour. The client requires a production Zoho-to-BigQuery connector already delivered for at least two different clients/accounts in the last six months, deep current Zoho CRM/Books/People/Social API knowledge, BigQuery/GCP experience, incremental loads, deletes, reconciliation, and freshness alerts. Search results showed 20–50 proposals, 10 interviewing and two hires. This is a production warehouse replication engagement, not a one-file local CSV monitor. Do not imply the current tool or portfolio satisfies the hard experience requirement. **No apply.**
+   - https://www.upwork.com/freelance-jobs/apply/GCP-Data-Engineer-SaaS-BigQuery-ELT-show-us-the-Zoho-connector-you-already-built-incremental-sync-deletes-schema-drift_~022120815506188703899/
+
+7. **Upwork — CompactQI Engineer to integrate with AWS:** posted last week, worldwide, expert-level, USD 35–70/hour. Schema validation/drift detection is only one part of the scope; the client also requires CompactQI or deep MS SQL integration expertise, a Raspberry Pi data agent, AWS pipeline hardening, join-key design, error handling, freshness monitoring/alerts and testing against 13 business-answer baselines. Search results showed 20–50 proposals and six interviews. This is not delivered by CSV Schema Guard, which does not integrate CompactQI, AWS, databases, or alerting. **No apply.**
+   - https://www.upwork.com/freelance-jobs/apply/CompactQI-Engineer-integrate-with-AWS-brain_~022097431761348343167/
+
+A separate Upwork catalog offer compares two CSV exports at the **row/record level** using agreed unique IDs, lists added/removed/changed records, and advertises USD 49 / 99 / 179 tiers. That is a closer comparison category, but it performs a different operation from schema-drift monitoring and does not advertise ongoing synchronization. It reinforces the need to describe the product boundary precisely rather than claiming generic CSV comparison:
+- https://www.upwork.com/services/product/development-it-a-clear-comparison-of-two-csv-files-with-changes-flagged-2112334469904047128
+
+The targeted job search does not change the go-to-market decision. The two job posts mention drift as part of a much broader integration deliverable with specific prior-experience gates. They are market signals that data drift matters, not evidence that this first-pilot offer is qualified for those jobs or that a buyer will purchase it.
