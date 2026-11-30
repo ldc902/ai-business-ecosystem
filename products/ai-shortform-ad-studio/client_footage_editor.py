@@ -548,7 +548,7 @@ def _overlay_image(
 
 
 def _inspect_ffmpeg_build(ffmpeg: str) -> dict[str, Any]:
-    """Capture FFmpeg build flags; this is evidence for human review, not a legal conclusion."""
+    """Capture FFmpeg binary/build identity; this is evidence, not a legal conclusion."""
     buildconf = _run([ffmpeg, "-buildconf"], timeout=20)
     version = _run([ffmpeg, "-version"], timeout=20)
     configuration = buildconf.stdout + buildconf.stderr + version.stdout + version.stderr
@@ -557,7 +557,15 @@ def _inspect_ffmpeg_build(ffmpeg: str) -> dict[str, Any]:
         "enable_nonfree": "--enable-nonfree" in configuration,
         "enable_libx264": "--enable-libx264" in configuration,
     }
+    binary_path = shutil.which(ffmpeg) or ffmpeg
+    binary = Path(binary_path)
+    binary_sha256 = None
+    if binary.is_file():
+        binary_sha256 = _sha256_file(binary.resolve())
+    version_lines = (version.stdout or version.stderr).splitlines()
     return {
+        "binary_sha256": binary_sha256,
+        "version": version_lines[0] if version_lines else "unknown",
         "configuration_sha256": hashlib.sha256(configuration.encode("utf-8")).hexdigest(),
         "build_flags": flags,
         "selected_h264_encoder": "libx264",
@@ -566,8 +574,8 @@ def _inspect_ffmpeg_build(ffmpeg: str) -> dict[str, Any]:
         "commercial_license_review": "required_before_paid_delivery",
         "h264_patent_review": "required_for_target_jurisdictions",
         "note": (
-            "Build flags do not establish legal compliance. Review the exact binary, "
-            "enabled components, distribution/use model and applicable codec patent obligations."
+            "Build flags and binary hashes identify the FFmpeg build but do not establish legal compliance. "
+            "Review enabled components, distribution/use model and applicable codec patent obligations."
         ),
     }
 
