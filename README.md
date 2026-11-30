@@ -4,7 +4,8 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 
 ## Founding charter and current execution priorities
 
-- **[Canonical owner directive — exact wording, preserved verbatim (30 Nov 2026)](docs/FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md)**
+- **[Latest owner directive — exact wording, preserved verbatim (1 Dec 2026)](docs/FOUNDING_DIRECTIVE_USER_VERBATIM_2026-12-01.md)**
+- [Earlier founding directive — preserved verbatim (30 Nov 2026)](docs/FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md)
 - [Repository-wide AI contributor instructions](AGENTS.md)
 - [Short continuation prompt for future sessions](docs/ECOSYSTEM_CONTINUATION_PROMPT.md)
 - [Permanent implementation target and phased acceptance roadmap](docs/FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md)
@@ -17,7 +18,7 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 - [First-revenue human action checklist](docs/FIRST_REVENUE_HUMAN_ACTION_CHECKLIST.md)
 - [Dropmax Vietnam due diligence](docs/DROPMAX_DUE_DILIGENCE_2026-11-29.md)
 
-The verbatim directive defines the destination; the implementation target turns it into testable phases; the stage index records what is actually complete, blocked, and next. Keep progress and evidence on GitHub so a new session can resume without asking the owner to repeat the founding prompt.
+The latest verbatim directive defines the current priority: activate the minimum governed AI ecosystem first, then hand product completion to it. The implementation target turns that vision into testable phases; the stage index records what is actually complete, blocked, and next. Keep progress and evidence on GitHub so a new session can resume without asking the owner to repeat the founding prompt.
 
 ## Included
 - Local-only `csv-quality` CLI for privacy-conscious CSV profiling, non-destructive cleanup, configurable required-value/composite-key/Decimal-range/allowed-value validation, row-numbered privacy-minimized exception reports, and standalone escaped HTML validation reports; standalone package `csv-quality-starter` 0.3.0 is in `products/csv-quality-starter/`. The validation-only pilot offer, runbook, intake, and pipeline ledger are documented in `docs/STAGE_10G_CSV_VALIDATION_PILOT_PLAYBOOK.md`.

@@ -1,13 +1,32 @@
 # Implementation stage index — AI Business Ecosystem
 
 **Last maintained:** 1 December 2026  
-**Canonical directive:** [Owner-supplied founding directive (verbatim)](FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md)  
+**Latest governing directive:** [Owner's latest instruction, verbatim (1 Dec 2026)](FOUNDING_DIRECTIVE_USER_VERBATIM_2026-12-01.md)  
+**Earlier directive (history):** [Owner-supplied founding directive, verbatim (30 Nov 2026)](FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md)  
 **Repository AI instructions:** [`AGENTS.md`](../AGENTS.md)  
 **Short continuation prompt:** [`docs/ECOSYSTEM_CONTINUATION_PROMPT.md`](ECOSYSTEM_CONTINUATION_PROMPT.md)  
 **Implementation target:** [Phased target and acceptance roadmap](FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md)  
 **Integration branch:** `feat/ecosystem-bootstrap-integration`  
 **Starting point:** PR #101 head `89fdd64bfb75544240db96cae7c5f002a29cf476`  
 **Current repository default branch:** `main` (not modified by this integration stage)
+
+## Active execution priority — minimum ecosystem activation
+
+**Current objective:** complete and activate the minimum governed AI ecosystem, then hand the existing product portfolio to that ecosystem for completion. This priority comes from the owner's latest directive (1 Dec 2026) and supersedes the older next-action ordering below it.
+
+**Current truth:** the integration branch remains an unvalidated, undeployed candidate. The most recent documented work is Stage 48D owner-gated proposal validation. Prior context records no real OCI runtime in the recovered engineering environment, no verified live multi-provider calls, no production worker, and no hosted deployment. Do not infer any of those states have changed without a fresh check.
+
+**Immediate sequence:**
+
+1. **MVP-01 — audit and boot:** inspect source/runbooks and establish the shortest repeatable local API + worker + persistent-database startup; prove readiness, graceful stop, restart persistence, backup/restore, and emergency pause.
+2. **MVP-02 — owner command path:** make a natural-language owner goal create a durable task, ID, plan, assignment, status, audit trail, and reviewable result.
+3. **MVP-03 — real AI collaboration:** prove at least two addressable agents communicate through typed messages and shared state. OpenAI is the preferred first live provider; use a second vendor for actual cross-provider proof when credentials are available. Never substitute mocked calls for connectivity evidence.
+4. **MVP-04 — safe operations:** enforce spend/data-sharing/tool/repository policies and finish real OCI security acceptance before enabling model-generated code execution. No host fallback.
+5. **MVP-05 — operational pilot:** verify restart, failure, pause/stop, costs, and task review; publish a capability matrix and mark local demo, provider-connected pilot, or operational MVP accurately.
+6. **MVP-06 — product handoff:** register all active products/repositories/backlogs/tests and demonstrate one safe end-to-end delegated product task before claiming handoff.
+7. **MVP-07 — first-week revenue attempt:** start the seven-day measurement window from verified ecosystem activation, choose the best evidence-backed opportunity, and report real customer and payout evidence. Sales are not guaranteed.
+
+The older Stage 48E validation journal remains a required security task before code execution, but it must not displace the work needed to establish the basic owner command/runtime/provider vertical slice. Until it is complete, the ecosystem may research, plan, and create non-executed proposals only. Keep product feature work paused outside the ecosystem except where it blocks activation or handoff.
 
 ## Current status
 
@@ -19,7 +38,7 @@ The directive is now preserved in GitHub. Repository-wide AI contributor instruc
 
 | Stage | Scope | Status | Evidence |
 |---|---|---|---|
-| 0 | Capture the owner's full directive and translate it into a permanent target | **Recorded** | [Verbatim directive](FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md); [implementation target](FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md) |
+| 0 | Capture and preserve owner directives and translate them into a permanent target | **Recorded; latest priority update committed 1 Dec 2026** | [Latest verbatim directive](FOUNDING_DIRECTIVE_USER_VERBATIM_2026-12-01.md); [earlier verbatim directive](FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md); [implementation target](FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md) |
 | 1 | Governed provider council, spend/data-sharing controls, approvals, durable queue/worker foundations | **Implemented on PR #101; runner validation pending** | [PR #101](https://github.com/ldc902/ai-business-ecosystem/pull/101) |
 | 2 | Persistent product/work-item portfolio and owner audit APIs | **Integrated into separate candidate branch; validation pending** | [Stage 43](STAGE_43_PORTFOLIO_API_INTEGRATION_2026-11-30.md) |
 | 3 | Portfolio-to-worker demo preflight and immutable source revision binding | **Implemented in candidate source; tests not executed** | [Stage 43](STAGE_43_PORTFOLIO_API_INTEGRATION_2026-11-30.md) |
@@ -45,18 +64,17 @@ The directive is now preserved in GitHub. Repository-wide AI contributor instruc
 
 ## Next actions — small, independent steps
 
-1. **Stage 46A — source correctness.** The production fix and 24 test files are committed and hash-verified against the validated local tree. The remaining work is environment-matrix validation: install the declared psycopg/Ruff tools in a network-enabled validation environment and run Python 3.11/3.12 plus Windows checks. Do not trigger paid/overage CI.
-2. **Stage 46B — runtime lifecycle.** The database-scoped lock is implemented for `run_once()` and `run_forever()`; verify it with repository tests and validate API start/readiness/graceful stop/restart on Linux and Windows. See the [Stage 46B report](STAGE_46B_DATABASE_PROCESS_LOCK_2026-11-30.md).
-3. **Stage 46C — persistence recovery.** The backup/restore and queue-lease restart tests are committed, and the focused backup, queue, portfolio-registry and worker modules pass 96 tests locally against the same file blobs now read back from GitHub. The portfolio audit log is append-only/transactional but not a cryptographic hash chain; see the [Stage 46C report](STAGE_46C_PERSISTENCE_RECOVERY_2026-11-30.md).
-4. **Stage 46D — operator controls.** **46D.1–46D.5 complete** for the current runtime: durable ledger, owner API, transactional worker/scheduler and provider-spend gates, normal-pause draining, emergency-stop cancellation, and a managed provider-constructor audit are committed; the focused local regression selection passes 321 tests. Publishing remains blocked because no publishing adapter exists. Read the [Stage 46D contract](STAGE_46D_OPERATOR_CONTROL_GAP_ANALYSIS_2026-11-30.md) and the linked 46D.1–46D.5 reports in the Stage register above. Continue with **Stage 47 — immutable proposal artifacts**, then Stage 48's OS-enforced networkless sandbox. Cross-platform/CI validation remains outstanding.
-6. **Stage 48 — isolated validation.** **48A–48B implemented:** runtime preflight and a fail-closed OCI launcher with a fixed validator profile, digest-pinned image check, no-network/read-only/non-root/capability/resource/output/time limits, and cleanup verification. Mocked launcher tests pass 20; the recorded focused Stage 48B selection passed 106. **48C integrated:** trusted source SHA verification, fixed source allowlist, proposal-manifest integrity checks, private disposable snapshot creation, read-only freeze, and cleanup are committed as normal source/test files; the exact source/test Git blobs match the preserved archive, and the focused nine-module suite passes 102 locally. **48D integrated:** owner-admin-only `POST /v1/owner/proposals/{proposal_id}/validate`, server-only checkout/workspace/runtime/image configuration, explicit execution and security-attestation gates defaulting false, immutable provenance checking, bounded output digests, and snapshot cleanup. The focused 14-module regression selection passes 165 locally; Ruff, full-suite/hosted matrix and Windows remain unverified. **Next: Stage 48E** — add an append-only durable validation-run journal bound to artifact/source/manifest/image/validator identity and cleanup outcome, then complete real-host OCI security acceptance. Execution remains disabled until that acceptance is independently verified. See [Stage 48A](STAGE_48A_SANDBOX_RUNTIME_PREFLIGHT_2026-12-01.md), [Stage 48B](STAGE_48B_FAIL_CLOSED_SANDBOX_RUNNER_2026-12-01.md), [Stage 48C](STAGE_48C_TRUSTED_DISPOSABLE_SNAPSHOT_2026-12-01.md), and [Stage 48D](STAGE_48D_OWNER_GATED_PROPOSAL_VALIDATION_2026-12-01.md).
-6. **Stage 48 — isolated validation.** **48A–48B implemented:** runtime preflight and a fail-closed OCI launcher with a fixed validator profile, digest-pinned image check, no-network/read-only/non-root/capability/resource/output/time limits, and cleanup verification. Mocked launcher tests pass 20; the recorded focused Stage 48B selection passed 106. **48C integrated:** trusted source SHA verification, fixed source allowlist, proposal-manifest integrity checks, private disposable snapshot creation, read-only freeze, and cleanup are now committed as normal source/test files. Their Git blobs match the exact archive; the focused nine-module suite passes 102 locally, and the nine test modules plus nine directly relevant implementation modules match branch blob IDs. This is limited local evidence, not a full-suite/hosted matrix pass. **Next: Stage 48D** — add a narrow owner-only validation orchestration boundary that builds the disposable snapshot, invokes only the fixed Stage 48B validator profile, records exact source/artifact/manifest/validator provenance, and guarantees cleanup. Execution remains disabled; no proposal execution until real-host OCI security acceptance. See [Stage 48A](STAGE_48A_SANDBOX_RUNTIME_PREFLIGHT_2026-12-01.md), [Stage 48B](STAGE_48B_FAIL_CLOSED_SANDBOX_RUNNER_2026-12-01.md), and [Stage 48C](STAGE_48C_TRUSTED_DISPOSABLE_SNAPSHOT_2026-12-01.md).
-7. **Stage 49 — owner review handoff.** Present exact diffs and signed validation evidence; acceptance must bind to the exact artifact hash.
-8. **Stage 50 — provider federation.** Register connected providers, measure actual capability/quality/cost/latency, and test collaboration with synthetic tasks. Unavailable providers remain explicitly disconnected.
-9. **Stage 51 — first product revenue lane.** Complete CSV Schema Guard's outstanding Windows/cross-platform and buyer handoff gates, then prepare the smallest truthful offer and a measured seven-day experiment. Do not promise a sale.
-10. **Later product stages.** Complete CSV Quality Starter, Finance Ops, Bank/Ledger, Creative Pack Workbench, and AI Short-Form Ad Studio independently against product-level release criteria.
+The following MVP queue is now the active next-action list and supersedes earlier ordering while retaining the historical Stage register above.
 
-Each step should be a small Git commit and stage note. Avoid mixing code integration, sandbox design, and product feature development in one large change.
+1. **MVP-01 — audit and start-up path.** Reconcile the actual branch head, source, runbooks, PRs, local environment, and test evidence. Identify and prove a repeatable local API + worker + persistent database startup with readiness, graceful shutdown, restart persistence, backup/restore, and pause visibility.
+2. **MVP-02 — owner command interface.** Convert plain-language goals into durable tasks with IDs, plans, dependencies, agent assignment, status, artifact pointers, review, and audit.
+3. **MVP-03 — real multi-agent and provider collaboration.** Validate provider adapters; OpenAI is preferred first. Establish real second-vendor connectivity when available and prove actual cross-provider message/task traces. Record cost, model/version, privacy route, latency, provenance, and quality.
+4. **MVP-04 — safety gates.** Verify budget/data-sharing/tool/repository gates and emergency controls. Complete Stage 48E journal and real-host OCI isolation acceptance before enabling code execution. Do not use the host as a fallback sandbox.
+5. **MVP-05 — operational pilot.** Execute synthetic and narrowly scoped real tasks; verify state recovery, failure handling, pause/stop, review, and capability reporting. Record whether the system is a local demo, provider-connected pilot, or operational MVP.
+6. **MVP-06 — product handoff.** Register every existing product/repository/backlog/test/release requirement and demonstrate one safe delegated product task. Only then resume product completion through ecosystem agents.
+7. **MVP-07 — first-week revenue attempt.** Begin the seven-day measurement period from the verified operational activation timestamp. Let the ecosystem choose an evidence-backed product/service and channel; no revenue promise. Keep public, paid, contractual, advertising, and payout actions behind exact authorization gates.
+
+All steps remain small, with their own commit and evidence report. The old Stage 48E task is required for safe code execution, but it is not the sole next priority: first establish the basic runtime, owner command path, and real agent/provider vertical slice.
 
 ## Owner-intervention policy
 
