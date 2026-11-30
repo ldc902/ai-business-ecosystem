@@ -43,18 +43,20 @@ Keep `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, and `GROQ_API_KEY` blank. Do not set 
 
 ## 3. Start and verify the process
 
-Start a single API process:
+Run the bounded smoke harness from the repository root:
 
 ```powershell
-python -m uvicorn ai_company.api:app --host 127.0.0.1 --port 8000
+python scripts/owner_local_smoke.py
 ```
 
-Verify:
+The harness starts one Uvicorn process, waits for `/health` and `/ready`, authenticates to `/v1/runtime/status` with the configured `APP_API_KEY` only when present, verifies exactly one ready embedded worker and zero configured provider routes, checks `/console` and `/docs`, and then requests a graceful shutdown. It prints a JSON result and exits non-zero if any check or shutdown fails. It does not seed portfolio records or make provider calls.
+
+The equivalent manual checks are:
 
 - `GET http://127.0.0.1:8000/health` returns HTTP 200.
 - `GET http://127.0.0.1:8000/ready` returns a ready worker state.
 - `GET http://127.0.0.1:8000/v1/runtime/status` with the ordinary `APP_API_KEY` only when one is configured; it must show one embedded worker.
-- `GET http://127.0.0.1:8000/docs` exposes the API schema.
+- `GET http://127.0.0.1:8000/console` and `/docs` return HTTP 200.
 
 Owner-only routes require `Authorization: Bearer <OWNER_ADMIN_API_KEY>`. For security, owner-admin requests require HTTPS or a loopback connection; `127.0.0.1` is permitted in this local development profile.
 
@@ -109,7 +111,7 @@ python -m pytest -q
 python -m pip wheel . --no-deps --wheel-dir dist
 ```
 
-Then run the Python 3.11 and 3.12 CI matrix when the owner verifies the GitHub Actions included allowance has reset. Record the exact commit SHA and full command exit codes. A successful app startup is not a substitute for the complete test matrix.
+Then run the Python 3.11 and 3.12 CI matrix only after the owner verifies the GitHub Actions included allowance has reset. Record the exact commit SHA and full command exit codes. A successful app startup is not a substitute for the complete test matrix.
 
 ## 8. Hosted activation remains separate
 

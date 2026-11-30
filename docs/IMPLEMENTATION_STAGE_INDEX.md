@@ -18,7 +18,7 @@
 
 **Immediate sequence:**
 
-1. **MVP-01B — owner-run local smoke:** use [Stage 44 runbook](STAGE_44_LOCAL_DEMO_ACTIVATION_RUNBOOK_2026-11-30.md) to start one local API process with its embedded worker in demo mode; verify health, readiness, runtime status, console, and clean shutdown. Static audit is complete; runtime activation remains an owner-machine step.
+1. **MVP-01B — owner-run local smoke:** use [Stage 44 runbook](STAGE_44_LOCAL_DEMO_ACTIVATION_RUNBOOK_2026-11-30.md) and `python scripts/owner_local_smoke.py` to start one local API process with its embedded worker in demo mode; verify health, readiness, runtime status, console, and graceful shutdown. The helper is committed; runtime activation remains an owner-machine step.
 2. **MVP-02 — owner command path:** make a natural-language owner goal create a durable task, ID, plan, assignment, status, audit trail, and reviewable result.
 3. **MVP-03 — real AI collaboration:** prove at least two addressable agents communicate through typed messages and shared state. OpenAI is the preferred first live provider; use a second vendor for actual cross-provider proof when credentials are available. Never substitute mocked calls for connectivity evidence.
 4. **MVP-04 — safe operations:** enforce spend/data-sharing/tool/repository policies and finish real OCI security acceptance before enabling model-generated code execution. No host fallback.
@@ -65,7 +65,7 @@ The directive is now preserved in GitHub. Repository-wide AI contributor instruc
 
 ## Next actions — small, independent steps
 
-1. **MVP-01B — owner-run local smoke test.** Start the local demo on the owner's computer using the [Stage 44 runbook](STAGE_44_LOCAL_DEMO_ACTIVATION_RUNBOOK_2026-11-30.md). Keep demo mode on, provider keys blank, proposal sandbox disabled, and do not seed product records. Verify `/health`, `/ready`, `/v1/runtime/status`, and `/console`; record exact output and a clean shutdown.
+1. **MVP-01B — owner-run local smoke test.** Start the local demo on the owner's computer using the [Stage 44 runbook](STAGE_44_LOCAL_DEMO_ACTIVATION_RUNBOOK_2026-11-30.md) and `python scripts/owner_local_smoke.py`. Keep demo mode on, provider keys blank, proposal sandbox disabled, and do not seed product records. Save the JSON result and require a graceful shutdown.
 2. **MVP-02 — durable owner-goal task lifecycle.** Extend the current strategy-review console into a governed task-intake path: durable task ID, goal, constraints, dependency plan, agent assignment, status, artifact references, review, and audit. Do not grant general shell access.
 3. **MVP-03 — actual multi-agent/provider collaboration.** Validate real provider adapters and role routing. OpenAI is the preferred first provider; prove an actual second-vendor path before claiming cross-provider federation. Keep live mode locked until end-to-end tests and owner-side billing/privacy gates are complete.
 4. **MVP-04 — safe development execution.** Stage 48E journal implementation is integrated. Run its focused regression tests, then complete real-host OCI security acceptance before enabling model-generated code execution. No host fallback.
