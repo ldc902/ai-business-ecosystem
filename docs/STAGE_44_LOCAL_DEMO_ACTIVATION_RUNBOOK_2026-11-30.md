@@ -106,7 +106,7 @@ python -m compileall -q src tests scripts
 python -m ruff check src tests scripts
 python -m ruff format --check src tests scripts
 python -m pytest -q
-python -m build
+python -m pip wheel . --no-deps --wheel-dir dist
 ```
 
 Then run the Python 3.11 and 3.12 CI matrix when the owner verifies the GitHub Actions included allowance has reset. Record the exact commit SHA and full command exit codes. A successful app startup is not a substitute for the complete test matrix.
