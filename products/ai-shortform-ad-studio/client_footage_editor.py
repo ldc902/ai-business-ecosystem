@@ -16,11 +16,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -710,7 +709,6 @@ This file is an unchecked checklist. The renderer does not approve the output.
                     "allowed_platforms": asset["allowed_platforms"],
                     "ffprobe": source_metadata.get(asset["asset_id"]),
                 })
-            approval_path = project["asset_root"] / project["buyer_brief_approval_evidence"]["relative_path"]
             manifest = {
                 "project_id": project["project_id"],
                 "contract_reference": project["contract_reference"],
