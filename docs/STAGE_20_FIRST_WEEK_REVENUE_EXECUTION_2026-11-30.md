@@ -143,3 +143,8 @@ Stop the offer or revise it if there is no buyer interest, generation rights are
 The new local short-form production-preparation CLI is documented in [Stage 21](STAGE_21_AI_SHORTFORM_CREATIVE_PACK_TOOL.md). It validates a buyer-approved brief and prepares the storyboard, shot list, SRT, scene prompts, rights manifest, quality checklist and SHA-256 manifest. It does not generate/render an MP4, call a provider, publish, or spend credits. The example is fictional and intentionally remains blocked for production rights review.
 
 The feature branch also adds test coverage for the tool and updates CI with source/test path filters, manual dispatch and per-PR concurrency cancellation. The latest run remains blocked before runner allocation due to issue #102; none of the new tests are yet reported as passing.
+
+
+## Buyer research update — 30 November 2026
+
+A current public-job snapshot is recorded in [Stage 22](STAGE_22_BUYER_OPPORTUNITY_SNAPSHOT_2026-11-30.md). The closest paid test is an indexed restaurant short-form AI-ad listing advertising US$7 per approved 10–20 second video, two paid tests, recurring 5–7 videos per week, and client-supplied KIE.ai credits. The rate is low and the listing may close; the seller must re-check the live page and unit economics. An editing-only US$15 paid test is the fallback if no lawful/affordable video-generation route is available. No proposal was sent.
