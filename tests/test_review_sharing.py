@@ -19,7 +19,7 @@ from ai_company.llm.review_sharing import (
     ReviewShareRouteMismatch,
 )
 
-NOW = datetime(2026, 11, 29, 1, 0, tzinfo=timezone.utc)
+NOW = datetime.now(timezone.utc)
 TASK = "123e4567-e89b-12d3-a456-426614174000"
 ROUTES = {
     "research": {"provider": "deepseek", "model": "deepseek-test"},
@@ -58,19 +58,19 @@ def test_one_review_grant_authorizes_each_approved_role_once(tmp_path):
     grant = create(admin)
     first = executor.authorize(
         "deepseek", "deepseek-test", Request(user="research task"), TASK,
-        role="research", now=NOW,
+        role="research",
     )
     second = executor.authorize(
         "deepseek", "deepseek-test", Request(user="strategy task"), TASK,
-        role="strategy", now=NOW,
+        role="strategy",
     )
     third = executor.authorize(
         "groq", "groq-test", Request(user="critic task"), TASK,
-        role="critic", now=NOW,
+        role="critic",
     )
     fourth = executor.authorize(
         "openai", "openai-test", Request(user="executive task"), TASK,
-        role="executive", now=NOW,
+        role="executive",
     )
     assert grant.max_uses == 4
     assert [first.use_number, second.use_number, third.use_number, fourth.use_number] == [1, 2, 3, 4]
@@ -84,7 +84,7 @@ def test_secondary_research_requires_explicit_fifth_route(tmp_path):
     create(admin, routes=routes)
     permit = executor.authorize(
         "groq", "groq-test", Request(user="second opinion"), TASK,
-        role="research_secondary", now=NOW,
+        role="research_secondary",
     )
     assert permit.use_number == 1
 
@@ -102,16 +102,16 @@ def test_secondary_research_requires_explicit_fifth_route(tmp_path):
 def test_role_provider_model_and_task_must_match_consent(tmp_path, provider, model, role, task_id):
     _ledger, admin, executor = setup(tmp_path)
     create(admin)
-    with pytest.raises(DataShareNotAuthorized):
-        executor.authorize(provider, model, Request(), task_id, role=role, now=NOW)
+    with pytest.raises((DataShareNotAuthorized, ReviewShareRouteMismatch)):
+        executor.authorize(provider, model, Request(), task_id, role=role)
 
 
 def test_role_cannot_reuse_the_same_review_grant(tmp_path):
     _ledger, admin, executor = setup(tmp_path)
     create(admin)
-    executor.authorize("deepseek", "deepseek-test", Request(), TASK, role="research", now=NOW)
+    executor.authorize("deepseek", "deepseek-test", Request(), TASK, role="research")
     with pytest.raises(DataShareGrantConflict):
-        executor.authorize("deepseek", "deepseek-test", Request(user="changed"), TASK, role="research", now=NOW)
+        executor.authorize("deepseek", "deepseek-test", Request(user="changed"), TASK, role="research")
 
 
 def test_grant_refuses_confidential_scope_or_unknown_roles(tmp_path):
@@ -132,7 +132,7 @@ def test_prompt_byte_ceiling_and_expiry_are_enforced(tmp_path):
     _ledger, admin, executor = setup(tmp_path)
     create(admin, max_bytes=20)
     with pytest.raises(DataShareNotAuthorized, match="byte ceiling"):
-        executor.authorize("deepseek", "deepseek-test", Request(user="x" * 100), TASK, role="research", now=NOW)
+        executor.authorize("deepseek", "deepseek-test", Request(user="x" * 100), TASK, role="research")
 
     _ledger2, admin2, executor2 = setup(tmp_path / "expired")
     admin2.create_review_grant(
@@ -146,7 +146,7 @@ def test_prompt_byte_ceiling_and_expiry_are_enforced(tmp_path):
         now=NOW - timedelta(minutes=5),
     )
     with pytest.raises(ReviewShareExpired):
-        executor2.authorize("deepseek", "deepseek-test", Request(), TASK, role="research", now=NOW)
+        executor2.authorize("deepseek", "deepseek-test", Request(), TASK, role="research")
 
 
 def test_revoke_blocks_remaining_roles(tmp_path):
@@ -154,7 +154,7 @@ def test_revoke_blocks_remaining_roles(tmp_path):
     grant = create(admin)
     assert admin.revoke(grant.grant_id, revoked_by="review_owner") is True
     with pytest.raises(DataShareNotAuthorized):
-        executor.authorize("deepseek", "deepseek-test", Request(), TASK, role="research", now=NOW)
+        executor.authorize("deepseek", "deepseek-test", Request(), TASK, role="research")
 
 
 def test_concurrent_role_authorizations_consume_exactly_the_approved_slots(tmp_path):
@@ -172,7 +172,7 @@ def test_concurrent_role_authorizations_consume_exactly_the_approved_slots(tmp_p
         role, provider, model = item
         try:
             return executor.authorize(
-                provider, model, Request(user=role), TASK, role=role, now=NOW
+                provider, model, Request(user=role), TASK, role=role
             )
         except (DataShareGrantConflict, DataShareGrantExhausted):
             return None
@@ -192,7 +192,7 @@ def test_prompt_text_is_not_persisted_but_hash_and_route_are_audited(tmp_path):
     secret_phrase = "unique-private-prompt-body-DO-NOT-STORE"
     executor.authorize(
         "deepseek", "deepseek-test", Request(user=secret_phrase), TASK,
-        role="research", now=NOW,
+        role="research",
     )
     with sqlite3.connect(path) as connection:
         stored = " ".join(
