@@ -26,7 +26,7 @@ Refresh the short-form ad revenue lead list using publicly indexed listings and 
 
 - Listing: https://www.upwork.com/freelance-jobs/apply/Short-Form-Video-Editor-Reels-TikTok-Shorts-Paid-Test-Then-Ongoing-Per-Video-Work_~022126255567981283446/
 - Search snapshot on 30 Nov 2026: posted approximately 2 days earlier; worldwide; 20–50 proposals shown; USD 15 paid test; 30–45-second vertical 9:16 delivery; buyer supplies 6 phone clips and a short script; 48-hour deadline; one revision; no watermark; licensed/royalty-free music; asks for editable CapCut/Premiere project file.
-- Capability mismatch: current client-footage editor is constrained to 10–20 seconds, silent-only, watermark-on, and does not export an editable CapCut/Premiere project. This lead is **NO APPLY** until the tool and quality process support the requested duration, licensed audio, no-watermark final delivery, editable project handoff, and appropriate approval record. Do not bypass those boundaries manually without owner review.
+- Capability mismatch: current client-footage editor is constrained to 10–20 seconds and silent-only, and does not export an editable CapCut/Premiere project. The signed owner-receipt gate can create a clean final candidate only after buyer evidence and owner QC/rights/codec attestations, but it does not add 30–45-second support, licensed audio, or an editable project file. This lead remains **NO APPLY** until those three capability gaps are genuinely closed and verified. Do not bypass those boundaries manually without owner review.
 
 ### D. AIDO — Remote Video Editor & AI Creative Producer — USD 50–150 per task
 
