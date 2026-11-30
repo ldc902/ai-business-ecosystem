@@ -223,6 +223,7 @@ def test_portfolio_test_engineer_preview_requires_tests_path_allowlist(monkeypat
         repository_url="https://github.com/example/ai-business-ecosystem",
         branch="main",
         lifecycle_status="development",
+        head_sha="b89d7702d79a8d066581e72b67483c7e21ea3fb1",
     )
     item = registry.create_work_item(
         product_id="csv_schema_guard",
@@ -311,6 +312,7 @@ def test_portfolio_preflight_queue_is_disabled_outside_demo_mode(monkeypatch, tm
         repository_url="https://github.com/example/ai-business-ecosystem",
         branch="main",
         lifecycle_status="development",
+        head_sha="b89d7702d79a8d066581e72b67483c7e21ea3fb1",
     )
     work = registry.create_work_item(
         product_id="csv_schema_guard",
