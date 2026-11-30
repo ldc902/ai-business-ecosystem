@@ -624,6 +624,7 @@ def render_review(
         raise ClientEditError(
             "Final export requires both --delivery-approval and --review-manifest."
         )
+    verify_project_sources_unchanged(project)
     final_authorization = None
     if delivery_approval_path is not None and review_manifest_path is not None:
         try:
@@ -655,6 +656,22 @@ def render_review(
     ffprobe = ffprobe_path or shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
         raise ClientEditError("FFmpeg and FFprobe must both be installed and available on PATH.")
+    ffmpeg_build_review = _inspect_ffmpeg_build(ffmpeg)
+    if not ffmpeg_build_review["binary_sha256"]:
+        raise ClientEditError("Could not hash the active FFmpeg executable; refusing export.")
+    if final_authorization is not None:
+        try:
+            reviewed_manifest = json.loads(
+                review_manifest_path.read_text(encoding="utf-8")
+            )
+            reviewed_build = reviewed_manifest["ffmpeg_build_review"]
+        except (OSError, UnicodeError, KeyError, TypeError, json.JSONDecodeError):
+            raise ClientEditError("Signed review manifest has no valid FFmpeg build record.") from None
+        for field in ("binary_sha256", "configuration_sha256", "version"):
+            if reviewed_build.get(field) != ffmpeg_build_review.get(field):
+                raise ClientEditError(
+                    "Active FFmpeg binary/build differs from the one used for the signed review."
+                )
 
     root: Path = project["asset_root"]
     destination = output_dir.expanduser()
@@ -850,8 +867,8 @@ This file is an unchecked checklist. The renderer does not approve the output.
                 ),
                 "buyer_brief_approval_evidence": project["buyer_brief_approval_evidence"],
                 "source_assets": source_records,
-                "ffmpeg_version": _run([ffmpeg, "-version"], timeout=15).stdout.splitlines()[0],
-                "ffmpeg_build_review": _inspect_ffmpeg_build(ffmpeg),
+                "ffmpeg_version": ffmpeg_build_review["version"],
+                "ffmpeg_build_review": ffmpeg_build_review,
                 "uses_model_generation": False,
                 "production_authorized": not include_watermark,
                 "owner_authorized_final_export": not include_watermark,
@@ -886,6 +903,10 @@ This file is an unchecked checklist. The renderer does not approve the output.
                         "size_bytes": len(payload),
                         "sha256": _sha256_file(path),
                     }
+            final_build_check = _inspect_ffmpeg_build(ffmpeg)
+            for field in ("binary_sha256", "configuration_sha256", "version"):
+                if final_build_check.get(field) != ffmpeg_build_review.get(field):
+                    raise ClientEditError("FFmpeg binary/build changed during rendering; output is discarded.")
             (destination / "render_manifest.json").write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
