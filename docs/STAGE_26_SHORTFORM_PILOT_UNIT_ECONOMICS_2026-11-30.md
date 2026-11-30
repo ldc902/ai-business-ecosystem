@@ -38,7 +38,7 @@ The calculator rounds the minimum quote upward to the selected currency minor un
 ## Safety and scope
 
 - No marketplace fee lookup, network request, proposal submission, buyer communication, payment or account interaction occurs.
-- The fee must be entered by the operator from the actual contract/platform terms.
+- The fee must be entered by the operator from the actual contract/platform terms. Numeric inputs are bounded to a maximum absolute value of 10^18, 100 input characters and no more than 18 places below the leading significant digit; calculations use 50-digit Decimal precision and reject a computed minimum quote above the magnitude cap.
 - The result excludes taxes, foreign-exchange spread, chargebacks, refunds and unallocated overhead unless those costs are entered.
 - The calculator's earnings output is not personal take-home income.
 - Do not accept work solely because a quote clears this calculation; also qualify buyer scope, delivery deadline, usage rights, revisions, file access and payment protection.
