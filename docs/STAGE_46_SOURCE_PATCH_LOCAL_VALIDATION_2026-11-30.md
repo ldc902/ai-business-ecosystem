@@ -3,7 +3,7 @@
 **Date:** 30 November 2026  
 **Source snapshot:** integration-branch ZIP verified against the Stage 46A source report  
 **Local environment:** Linux x86_64, Python 3.13.5, pytest 9.0.2  
-**Status:** both saved patches apply cleanly and their affected tests were executed locally. The resulting source/test changes are not yet committed to the GitHub branch.
+**Status:** both saved patches were applied and validated locally, and their full source/test change set is now integrated into the feature branch. GitHub read-back confirms all 25 changed-file blobs match the validated local tree.
 
 ## Source and patch integrity
 
@@ -54,16 +54,16 @@ The focused groups overlap; their counts must not be added into one total. Every
 
 ## Exact integration boundary
 
-The applied code and tests above live only in the local validation copy. The GitHub integration branch still contains the pre-patch source/test versions; the compressed patches and reports remain committed as a reproducible handoff. The integration branch is two documentation commits ahead of the pre-Stage-46D checkpoint, with no source commits from this validation pass.
+The production API correction and all 24 associated test-file updates are committed to `feat/ecosystem-bootstrap-integration` in nine small commits. The final patch-integration commit is `ea1659393f93d9afdea98d651d2c4f53ce3e0bb6`. GitHub read-back verified the Git blob SHA of every changed file against the validated local tree: **25/25 exact matches**.
 
-PR #101 and PR #111 remain Draft and unmerged. `main` remains untouched. No GitHub Actions run, provider request, paid service, production deployment, public publication, outreach, or financial transaction was triggered.
+PR #101 and PR #111 remain open, Draft and unmerged. `main` was not modified by this work. No GitHub Actions run, provider request, paid service, production deployment, public publication, outreach, or financial transaction was triggered.
 
 ## Next
 
-1. Transfer the validated 25-file source/test diff into the integration branch as one atomic tree commit, after rechecking the branch head.
-2. Re-run the focused suites against that exact commit.
-3. Resolve the optional local environment blockers (psycopg, Ruff, Python 3.11/3.12, Windows) without changing the zero-paid-CI policy.
-4. Resume the Stage 46D implementation only after the source patch is on the branch.
+1. Complete the remaining environment-matrix checks for Python 3.11/3.12 and Windows when a suitable runner is available; install declared `psycopg` and Ruff dependencies without adding paid CI or overage.
+2. Keep the exact-source focused results and environment gaps visible; do not call the full single-process suite green.
+3. Continue to Stage 46D: implement the separate durable operational-control ledger, then gate worker claims, spend reservations/dispatch and any future publishing boundary.
+4. Only after Stage 46D's focused tests pass, proceed to proposal artifact storage and the OS-enforced sandbox stages.
 
 
 ## Addendum — integration branch read-back (30 November 2026)
