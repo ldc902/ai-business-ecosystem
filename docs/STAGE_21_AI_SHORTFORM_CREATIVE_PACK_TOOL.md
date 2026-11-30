@@ -101,3 +101,7 @@ Before producing an actual MP4:
 6. Obtain the buyer's final approval before delivery or publication.
 
 Do not use the remaining free Genjutsu motion-transfer credit as if it were a generic text-to-video credit. It requires subject images plus a driving video. Its use remains unapproved and no generation has been submitted.
+
+## 8. CI compute protection
+
+The PR branch also updates `.github/workflows/ci.yml` to run the Python matrix only for source, test, dependency, workflow or supported product-fixture changes; it adds `workflow_dispatch` for a deliberate manual run and a per-PR concurrency group that cancels superseded validations. This reduces unnecessary compute use but does not override the GitHub account billing hard stop or make the current test suite run. After the included quota resets, inspect a fresh workflow run and verify both Python versions execute all steps before release.
