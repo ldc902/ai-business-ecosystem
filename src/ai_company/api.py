@@ -32,6 +32,12 @@ from .privacy import (
     validate_review_data_policy,
 )
 from .providers import LLMGateway
+from .portfolio_registry import (
+    PortfolioConflict,
+    PortfolioError,
+    PortfolioNotFound,
+    PortfolioRegistry,
+)
 from .storage import Store
 from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
 from .worker_service import WorkerService
@@ -55,6 +61,7 @@ review_semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
 approval_ledger = ApprovalLedger(settings.database_path)
 approval_admin = ApprovalAdmin(approval_ledger)
 autonomy_controller = AutonomyController(settings.database_path)
+portfolio_registry = PortfolioRegistry(settings.database_path)
 
 
 @asynccontextmanager
@@ -302,6 +309,59 @@ class OwnerBudgetLimitRequest(BaseModel):
     period: Literal["daily", "monthly"]
     currency: Literal["VND"] = "VND"
     limit_minor: int = Field(ge=0, strict=True)
+
+
+class PortfolioProductCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str = Field(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_-]{1,63}$")
+    name: str = Field(min_length=1, max_length=160)
+    description: str = Field(min_length=1, max_length=2000)
+    repository_url: str = Field(min_length=1, max_length=500)
+    branch: str = Field(min_length=1, max_length=128)
+    lifecycle_status: Literal[
+        "discovery", "development", "validation", "pilot_ready", "live", "paused", "retired"
+    ]
+    platforms: list[Annotated[str, StringConstraints(min_length=1, max_length=40)]] = Field(
+        default_factory=list, max_length=12
+    )
+    release_blockers: list[Annotated[str, StringConstraints(min_length=1, max_length=300)]] = Field(
+        default_factory=list, max_length=30
+    )
+    pull_request_number: int | None = Field(default=None, ge=1, strict=True)
+    base_sha: str | None = Field(default=None, min_length=7, max_length=64)
+    head_sha: str | None = Field(default=None, min_length=7, max_length=64)
+
+
+class PortfolioWorkItemCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str = Field(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_-]{1,63}$")
+    objective: str = Field(min_length=10, max_length=2000)
+    acceptance_criteria: list[Annotated[str, StringConstraints(min_length=1, max_length=500)]] = Field(
+        min_length=1, max_length=20
+    )
+    path_allowlist: list[Annotated[str, StringConstraints(min_length=1, max_length=240)]] = Field(
+        default_factory=list, max_length=100
+    )
+    dependencies: list[Annotated[str, StringConstraints(min_length=1, max_length=64)]] = Field(
+        default_factory=list, max_length=30
+    )
+    priority: int = Field(default=50, ge=1, le=100, strict=True)
+    idempotency_key: str = Field(
+        min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    )
+
+
+class PortfolioWorkItemTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_status: Literal[
+        "backlog", "queued", "planning", "proposal_ready", "validation_running",
+        "validation_passed", "validation_failed", "owner_review", "accepted",
+        "rejected", "blocked", "done", "cancelled"
+    ]
+    reason: str = Field(min_length=5, max_length=500)
 
 
 @app.get("/health")
@@ -778,6 +838,156 @@ async def resume_owner_autonomy() -> dict[str, Any]:
         return autonomy_controller.resume(actor=settings.owner_approver_id)
     except AutonomyError:
         raise HTTPException(status_code=422, detail="Autonomy resume request failed validation.") from None
+
+
+@app.get(
+    "/v1/owner/portfolio/products",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_portfolio_products(
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    products = portfolio_registry.list_products(limit=limit)
+    return {"count": len(products), "products": products}
+
+
+@app.get(
+    "/v1/owner/portfolio/products/{product_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_portfolio_product(product_id: str) -> dict[str, Any]:
+    try:
+        product = portfolio_registry.get_product(product_id)
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Product identifier is invalid.") from None
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product was not found.")
+    return product
+
+
+@app.post(
+    "/v1/owner/portfolio/products",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_portfolio_product(
+    request: PortfolioProductCreateRequest,
+) -> dict[str, Any]:
+    try:
+        return portfolio_registry.register_product(
+            product_id=request.product_id,
+            name=request.name,
+            description=request.description,
+            repository_url=request.repository_url,
+            branch=request.branch,
+            lifecycle_status=request.lifecycle_status,
+            platforms=request.platforms,
+            release_blockers=request.release_blockers,
+            pull_request_number=request.pull_request_number,
+            base_sha=request.base_sha,
+            head_sha=request.head_sha,
+            actor=settings.owner_approver_id,
+        )
+    except PortfolioConflict:
+        raise HTTPException(status_code=409, detail="Product identity already exists with different data.") from None
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Product record failed validation.") from None
+
+
+@app.get(
+    "/v1/owner/portfolio/work-items",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_portfolio_work_items(
+    product_id: str | None = None,
+    status: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        items = portfolio_registry.list_work_items(product_id=product_id, status=status, limit=limit)
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Work-item filters failed validation.") from None
+    return {"count": len(items), "work_items": items}
+
+
+@app.get(
+    "/v1/owner/portfolio/work-items/{work_item_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_portfolio_work_item(work_item_id: str) -> dict[str, Any]:
+    try:
+        item = portfolio_registry.get_work_item(work_item_id)
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Work-item identifier is invalid.") from None
+    if item is None:
+        raise HTTPException(status_code=404, detail="Work item was not found.")
+    return item
+
+
+@app.post(
+    "/v1/owner/portfolio/work-items",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_portfolio_work_item(
+    request: PortfolioWorkItemCreateRequest,
+) -> dict[str, Any]:
+    try:
+        return portfolio_registry.create_work_item(
+            product_id=request.product_id,
+            objective=request.objective,
+            acceptance_criteria=request.acceptance_criteria,
+            path_allowlist=request.path_allowlist,
+            dependencies=request.dependencies,
+            priority=request.priority,
+            idempotency_key=request.idempotency_key,
+            actor=settings.owner_approver_id,
+        )
+    except PortfolioNotFound:
+        raise HTTPException(status_code=404, detail="Referenced product was not found.") from None
+    except PortfolioConflict:
+        raise HTTPException(status_code=409, detail="Idempotency key conflicts with existing work.") from None
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Work-item record failed validation.") from None
+
+
+@app.post(
+    "/v1/owner/portfolio/work-items/{work_item_id}/transition",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def transition_owner_portfolio_work_item(
+    work_item_id: str,
+    request: PortfolioWorkItemTransitionRequest,
+) -> dict[str, Any]:
+    try:
+        return portfolio_registry.transition_work_item(
+            work_item_id,
+            new_status=request.new_status,
+            actor=settings.owner_approver_id,
+            reason=request.reason,
+        )
+    except PortfolioNotFound:
+        raise HTTPException(status_code=404, detail="Work item was not found.") from None
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Requested work-item transition was rejected.") from None
+
+
+@app.get(
+    "/v1/owner/portfolio/events/{entity_type}/{entity_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_portfolio_events(
+    entity_type: Literal["product", "work_item"],
+    entity_id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        events = portfolio_registry.list_events(
+            entity_type=entity_type, entity_id=entity_id, limit=limit
+        )
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Portfolio event query failed validation.") from None
+    return {"count": len(events), "events": events}
 
 
 @app.post(
