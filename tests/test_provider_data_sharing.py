@@ -26,7 +26,7 @@ def request(system="system prompt", user="private repository excerpt"):
 
 
 def grant(admin, req=None, *, task_id="task_code_review", provider="openai",
-          model="test-model", uses=1, expiry=NOW + timedelta(days=1)):
+          model="test-model", uses=1, expiry=NOW + timedelta(days=1), now=NOW):
     exact = req or request()
     digest, size = payload_fingerprint(exact.system_prompt, exact.user_prompt)
     return admin.create_grant(
@@ -39,7 +39,7 @@ def grant(admin, req=None, *, task_id="task_code_review", provider="openai",
         max_uses=uses,
         approved_by="configured-owner",
         approval_reference="owner-data-review-2026-001",
-        now=NOW,
+        now=now,
     )
 
 
@@ -123,8 +123,8 @@ def test_expired_and_revoked_grants_cannot_authorize_data_sharing(tmp_path):
         executor.authorize("openai", "test-model", request("old", "expired"), "task_code_review", now=NOW)
 
     active = grant(admin, request("new", "revoke"))
-    assert admin.revoke(active.grant_id, revoked_by="configured-owner", now=NOW) is True
-    assert admin.revoke(active.grant_id, revoked_by="configured-owner", now=NOW) is False
+    assert admin.revoke(active.grant_id, revoked_by="configured-owner") is True
+    assert admin.revoke(active.grant_id, revoked_by="configured-owner") is False
     with pytest.raises(DataShareNotAuthorized):
         executor.authorize("openai", "test-model", request("new", "revoke"), "task_code_review", now=NOW)
 

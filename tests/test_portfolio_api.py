@@ -6,7 +6,7 @@ from ai_company import api
 from ai_company.portfolio_registry import PortfolioRegistry
 from ai_company.work_queue import WorkQueue
 from ai_company.llm.data_sharing import ProviderDataSharingAdmin, ProviderDataSharingLedger
-from ai_company.llm.spend_ledger import ProviderSpendLedger
+from ai_company.llm.spend_ledger import ProviderSpendAdmin, ProviderSpendLedger
 
 
 OWNER_KEY = "portfolio-owner-control-plane-secret-" + "x" * 32
@@ -20,6 +20,7 @@ def setup_owner(monkeypatch, tmp_path):
     spend = ProviderSpendLedger(str(tmp_path / "portfolio-spend.sqlite3"))
     sharing = ProviderDataSharingLedger(str(tmp_path / "portfolio-sharing.sqlite3"))
     monkeypatch.setattr(api, "provider_spend_ledger", spend)
+    monkeypatch.setattr(api, "provider_spend_admin", ProviderSpendAdmin(spend))
     monkeypatch.setattr(api, "provider_data_sharing_ledger", sharing)
     monkeypatch.setattr(api, "portfolio_registry", registry)
     monkeypatch.setattr(
@@ -154,7 +155,7 @@ def test_portfolio_routes_reject_extra_fields_and_invalid_transitions(monkeypatc
 
 def test_portfolio_work_item_preview_uses_persisted_contract_without_provider_call(monkeypatch, tmp_path):
     registry = setup_owner(monkeypatch, tmp_path)
-    spend = api.provider_spend_ledger
+    spend_admin = api.provider_spend_admin
     sharing = api.provider_data_sharing_ledger
     headers = {"Authorization": f"Bearer {OWNER_KEY}"}
 
@@ -207,13 +208,13 @@ def test_portfolio_work_item_preview_uses_persisted_contract_without_provider_ca
     assert result["payload_bytes"] > 0
     assert "Allowed path patterns:" in result["user_prompt"]
     assert registry.get_work_item(item["work_item_id"])["status"] == "queued"
-    assert spend.usage_summary()["unresolved_count"] == 0
+    assert spend_admin.usage_summary()["unresolved_count"] == 0
     assert ProviderDataSharingAdmin(sharing).list_grants() == []
 
 
 def test_portfolio_test_engineer_preview_requires_tests_path_allowlist(monkeypatch, tmp_path):
     registry = setup_owner(monkeypatch, tmp_path)
-    spend = api.provider_spend_ledger
+    spend_admin = api.provider_spend_admin
     sharing = api.provider_data_sharing_ledger
     headers = {"Authorization": f"Bearer {OWNER_KEY}"}
     registry.register_product(
@@ -240,7 +241,7 @@ def test_portfolio_test_engineer_preview_requires_tests_path_allowlist(monkeypat
         )
     assert response.status_code == 422
     assert registry.get_work_item(item["work_item_id"])["status"] == "backlog"
-    assert spend.usage_summary()["unresolved_count"] == 0
+    assert spend_admin.usage_summary()["unresolved_count"] == 0
     assert ProviderDataSharingAdmin(sharing).list_grants() == []
 
 

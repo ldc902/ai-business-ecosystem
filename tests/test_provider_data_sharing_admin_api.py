@@ -52,7 +52,7 @@ def payload(**overrides):
         "model": "test-model",
         "payload_sha256": digest,
         "max_payload_bytes": byte_count,
-        "expires_at": (NOW + timedelta(days=1)).isoformat(),
+        "expires_at": (NOW + timedelta(days=5)).isoformat()
         "max_uses": 1,
         "approval_reference": "owner-data-review-2026-001",
     }

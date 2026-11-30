@@ -188,9 +188,10 @@ def test_parser_rejects_service_date_outside_invoice_period():
     ["1,234.56", "1e3", "NaN", "Infinity", "+1.25", "", "01.25"],
 )
 def test_parser_rejects_ambiguous_or_nonfinite_decimal_amounts(amount):
+    amount_cell = f'"{amount}"' if "," in amount else amount
     raw = (
         "service_date,line_item,amount,currency,project,quantity,quantity_unit\n"
-        f"2026-10-01,model-input,{amount},USD,,100,tokens\n"
+        f"2026-10-01,model-input,{amount_cell},USD,,100,tokens\n"
     ).encode()
     with pytest.raises(ValueError, match="plain decimal"):
         parse_openai_console_cost_export_rows(raw, declaration(), profile())

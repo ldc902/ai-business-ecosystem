@@ -69,12 +69,15 @@ def usage(provider):
     }
 
 
+_USAGE_UNSET = object()
+
+
 def response(
     provider,
     *,
     model="test-model",
     text="provider answer",
-    usage_override=None,
+    usage_override=_USAGE_UNSET,
     service_tier="default",
 ):
     return SimpleNamespace(
@@ -82,7 +85,7 @@ def response(
         model=model,
         service_tier=service_tier,
         choices=[SimpleNamespace(message=SimpleNamespace(content=text))],
-        usage=usage(provider) if usage_override is None else usage_override,
+        usage=usage(provider) if usage_override is _USAGE_UNSET else usage_override,
     )
 
 
@@ -226,7 +229,7 @@ def test_response_model_mismatch_is_rejected():
         },
     ],
 )
-def test_missing_or_unpriced_usage_is_rejected(provider="groq", bad_usage=None):
+def test_missing_or_unpriced_usage_is_rejected(bad_usage, provider="groq"):
     client = FakeClient(response(provider, usage_override=bad_usage))
     adapter = OpenAICompatibleChatProvider(config(provider), client=client)
 
