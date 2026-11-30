@@ -43,6 +43,12 @@ from .privacy import (
     validate_review_data_policy,
 )
 from .providers import LLMGateway
+from .owner_goal_ledger import (
+    OwnerGoalConflict,
+    OwnerGoalError,
+    OwnerGoalLedger,
+    OwnerGoalNotFound,
+)
 from .portfolio_registry import (
     PortfolioConflict,
     PortfolioError,
@@ -165,6 +171,7 @@ provider_data_sharing_admin = ProviderDataSharingAdmin(provider_data_sharing_led
 provider_data_sharing_executor = ProviderDataSharingExecutor(provider_data_sharing_ledger)
 autonomy_controller = AutonomyController(settings.database_path)
 portfolio_registry = PortfolioRegistry(settings.database_path)
+owner_goal_ledger = OwnerGoalLedger(settings.database_path)
 proposal_artifact_store = ProposalArtifactStore(settings.database_path)
 proposal_validation_ledger = ProposalValidationLedger(settings.database_path)
 
@@ -676,6 +683,33 @@ class OwnerProviderUsageReceiptReconcileRequest(BaseModel):
         max_length=256,
         pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{7,255}$",
     )
+
+
+class OwnerGoalCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    objective: Annotated[
+        str, StringConstraints(min_length=10, max_length=5000, strip_whitespace=True)
+    ]
+    constraints: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=500, strip_whitespace=True)]
+    ] = Field(default_factory=list, max_length=20)
+    priority: int = Field(default=50, ge=1, le=100, strict=True)
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class OwnerGoalTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_status: Literal[
+        "planning", "planned", "queued", "in_progress", "owner_review",
+        "accepted", "rejected", "blocked", "done", "cancelled", "received"
+    ]
+    reason: str = Field(min_length=5, max_length=500, strip_whitespace=True)
 
 
 class PortfolioProductCreateRequest(BaseModel):
@@ -1693,6 +1727,124 @@ async def get_owner_proposal_validation_run(run_id: str) -> dict[str, Any]:
     if result is None:
         raise HTTPException(status_code=404, detail="Validation run was not found.")
     return result
+
+
+@app.post(
+    "/v1/owner/goals",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_goal(
+    request: OwnerGoalCreateRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Persist an owner goal without invoking an AI provider or executing work."""
+    try:
+        require_provider_safe_texts([request.objective, *request.constraints])
+        actor = _owner_operational_actor()
+        goal, created = owner_goal_ledger.create_goal(
+            objective=request.objective,
+            constraints=request.constraints,
+            priority=request.priority,
+            idempotency_key=request.idempotency_key,
+            actor=actor,
+        )
+        if not created:
+            response.status_code = 200
+        return goal
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Goal content was blocked before local persistence.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except OwnerGoalConflict:
+        raise HTTPException(
+            status_code=409,
+            detail="Idempotency key conflicts with an existing owner goal.",
+        ) from None
+    except OwnerGoalError:
+        raise HTTPException(status_code=422, detail="Owner goal failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/goals",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_goals(
+    status: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        goals = owner_goal_ledger.list_goals(status=status, limit=limit)
+    except OwnerGoalError:
+        raise HTTPException(status_code=422, detail="Owner-goal filters failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
+    return {"count": len(goals), "goals": goals}
+
+
+@app.get(
+    "/v1/owner/goals/{goal_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_goal(goal_id: str) -> dict[str, Any]:
+    try:
+        goal = owner_goal_ledger.get_goal(goal_id)
+    except OwnerGoalError:
+        raise HTTPException(status_code=404, detail="Owner goal was not found.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
+    if goal is None:
+        raise HTTPException(status_code=404, detail="Owner goal was not found.")
+    return goal
+
+
+@app.get(
+    "/v1/owner/goals/{goal_id}/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_goal_events(
+    goal_id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        goal = owner_goal_ledger.get_goal(goal_id)
+        if goal is None:
+            raise HTTPException(status_code=404, detail="Owner goal was not found.")
+        events = owner_goal_ledger.list_events(goal_id, limit=limit)
+    except OwnerGoalError:
+        raise HTTPException(status_code=404, detail="Owner goal was not found.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal audit is unavailable.") from None
+    return {"count": len(events), "events": events}
+
+
+@app.post(
+    "/v1/owner/goals/{goal_id}/transition",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def transition_owner_goal(
+    goal_id: str,
+    request: OwnerGoalTransitionRequest,
+) -> dict[str, Any]:
+    try:
+        return owner_goal_ledger.transition_goal(
+            goal_id,
+            new_status=request.new_status,
+            actor=_owner_operational_actor(),
+            reason=request.reason,
+        )
+    except OwnerGoalNotFound:
+        raise HTTPException(status_code=404, detail="Owner goal was not found.") from None
+    except OwnerGoalError:
+        raise HTTPException(status_code=422, detail="Owner-goal transition was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
 
 
 @app.get(
