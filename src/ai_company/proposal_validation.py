@@ -134,11 +134,19 @@ class ProposalValidationService:
 
         # Check gates after recording the attempt but before allocating any workspace.
         if not self._runner.config.enabled:
-            self._ledger.append_event(run_id, "attempt_blocked", {"reason_code": "sandbox_execution_disabled"})
+            self._ledger.append_event(
+                run_id,
+                "attempt_blocked",
+                {"reason_code": "sandbox_execution_disabled"},
+            )
             self._ledger.finish(run_id, "blocked", "sandbox_execution_disabled")
             raise ProposalValidationBlocked("sandbox_execution_disabled")
         if not self._runner.config.security_attested:
-            self._ledger.append_event(run_id, "attempt_blocked", {"reason_code": "sandbox_security_not_attested"})
+            self._ledger.append_event(
+                run_id,
+                "attempt_blocked",
+                {"reason_code": "sandbox_security_not_attested"},
+            )
             self._ledger.finish(run_id, "blocked", "sandbox_security_not_attested")
             raise ProposalValidationBlocked("sandbox_security_not_attested")
 
@@ -156,7 +164,9 @@ class ProposalValidationService:
                 or snapshot.source_sha != identity["source_sha"]
                 or snapshot.manifest_sha256 != identity["manifest_sha256"]
             ):
-                raise ProposalValidationError("Materialized snapshot identity did not match proposal metadata.")
+                raise ProposalValidationError(
+                    "Materialized snapshot identity did not match proposal metadata."
+                )
             self._ledger.append_event(
                 run_id,
                 "snapshot_materialized",
@@ -178,7 +188,9 @@ class ProposalValidationService:
                 or run_result.image_ref != image_ref
                 or run_result.validator_version != validator_version
             ):
-                raise ProposalValidationError("Validator result identity did not match the snapshot.")
+                raise ProposalValidationError(
+                    "Validator result identity did not match the snapshot."
+                )
             self._ledger.append_event(
                 run_id,
                 "validator_completed",
@@ -211,17 +223,26 @@ class ProposalValidationService:
                     journal_error = journal_error or exc
 
         if journal_error is not None:
-            raise ProposalValidationLedgerError("Validation evidence could not be durably recorded.") from journal_error
+            raise ProposalValidationLedgerError(
+                "Validation evidence could not be durably recorded."
+            ) from journal_error
 
         if cleanup_error is not None:
             try:
                 self._ledger.finish(run_id, "cleanup_failed", "snapshot_cleanup_unverified")
             except ProposalValidationLedgerError as exc:
-                raise ProposalValidationLedgerError("Cleanup failure could not be journaled.") from exc
-            raise ProposalValidationCleanupError("proposal_snapshot_cleanup_failed") from cleanup_error
+                raise ProposalValidationLedgerError(
+                    "Cleanup failure could not be journaled."
+                ) from exc
+            raise ProposalValidationCleanupError(
+                "proposal_snapshot_cleanup_failed"
+            ) from cleanup_error
 
         if operation_error is not None:
-            failure_code = self._failure_code(operation_error, snapshot_created=snapshot is not None)
+            failure_code = self._failure_code(
+                operation_error,
+                snapshot_created=snapshot is not None,
+            )
             try:
                 self._ledger.append_event(
                     run_id,
@@ -233,7 +254,9 @@ class ProposalValidationService:
                 )
                 self._ledger.finish(run_id, "failed", failure_code)
             except ProposalValidationLedgerError as exc:
-                raise ProposalValidationLedgerError("Validation failure could not be journaled.") from exc
+                raise ProposalValidationLedgerError(
+                    "Validation failure could not be journaled."
+                ) from exc
             raise operation_error
 
         if snapshot is None or run_result is None or cleanup_verified is not True:
@@ -254,7 +277,9 @@ class ProposalValidationService:
                 run_result.failure_code or "validator_failed"
             ))
         except ProposalValidationLedgerError as exc:
-            raise ProposalValidationLedgerError("Validation result could not be journaled.") from exc
+            raise ProposalValidationLedgerError(
+                "Validation result could not be journaled."
+            ) from exc
 
         return ProposalValidationResult(
             run_id=run_id,

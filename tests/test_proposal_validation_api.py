@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from ai_company import api
 from ai_company.proposal_sandbox import ValidatorRunResult, ValidatorStepResult
 from ai_company.proposal_validation import ProposalValidationResult
+from ai_company.proposal_validation_ledger import ProposalValidationLedger
 
 OWNER_KEY = "proposal-validation-owner-key-" + "x" * 40
 APP_KEY = "ordinary-application-key"
@@ -138,3 +139,46 @@ def test_validation_route_returns_bounded_provenance_and_step_output(monkeypatch
     assert step_payload["output_sha256"] == hashlib.sha256(b"compile ok").hexdigest()
     assert step_payload["cleanup_verified"] is True
     assert "workspace" not in payload
+
+
+
+def test_validation_history_routes_are_owner_only_and_read_persisted_events(tmp_path, monkeypatch):
+    configure_owner(monkeypatch)
+    proposal_id = "123e4567-e89b-42d3-a456-426614174000"
+    ledger = ProposalValidationLedger(str(tmp_path / "validation-history.sqlite3"))
+    run_id = ledger.start_attempt(
+        proposal_id=proposal_id,
+        artifact_sha256=ARTIFACT_SHA,
+        source_sha=SOURCE_SHA,
+        manifest_sha256=MANIFEST_SHA,
+        image_ref=IMAGE_REF,
+        validator_version="python-fixed-v1",
+        validator_profile_sha256="e" * 64,
+    )
+    ledger.finish(run_id, "blocked", "sandbox_execution_disabled")
+
+    class StubArtifactStore:
+        def get_metadata(self, requested_id):
+            assert requested_id == proposal_id
+            return {"proposal_id": proposal_id}
+
+    monkeypatch.setattr(api, "proposal_validation_ledger", ledger)
+    monkeypatch.setattr(api, "proposal_artifact_store", StubArtifactStore())
+    with TestClient(api.app) as client:
+        missing = client.get(f"/v1/owner/proposals/{proposal_id}/validation-runs")
+        history = client.get(
+            f"/v1/owner/proposals/{proposal_id}/validation-runs",
+            headers=owner_headers(),
+        )
+        detail = client.get(
+            f"/v1/owner/validation-runs/{run_id}",
+            headers=owner_headers(),
+        )
+
+    assert missing.status_code == 401
+    assert history.status_code == 200
+    assert history.json()["count"] == 1
+    assert history.json()["runs"][0]["run_id"] == run_id
+    assert history.json()["runs"][0]["status"] == "blocked"
+    assert detail.status_code == 200
+    assert detail.json()["events"][-1]["event_type"] == "attempt_finished"

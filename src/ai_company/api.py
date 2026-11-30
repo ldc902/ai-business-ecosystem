@@ -64,7 +64,10 @@ from .proposal_snapshot import (
     ProposalSnapshotMaterializer,
     ProposalSnapshotUnavailable,
 )
-from .proposal_validation_ledger import ProposalValidationLedger, ProposalValidationLedgerError
+from .proposal_validation_ledger import (
+    ProposalValidationLedger,
+    ProposalValidationLedgerError,
+)
 from .proposal_validation import (
     ProposalValidationBlocked,
     ProposalValidationCleanupError,
@@ -1637,7 +1640,6 @@ def validate_owner_proposal(proposal_id: str) -> dict[str, Any]:
     }
 
 
-
 @app.get(
     "/v1/owner/proposals/{proposal_id}/validation-runs",
     dependencies=[Depends(require_owner_admin)],
@@ -1666,12 +1668,20 @@ async def list_owner_proposal_validation_runs(
 async def get_owner_proposal_validation_run(run_id: str) -> dict[str, Any]:
     """Read one complete validation attempt and its append-only evidence events."""
     try:
+        UUID(run_id)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Validation run identifier is invalid.") from None
+    try:
         result = proposal_validation_ledger.get_run(run_id)
     except ProposalValidationLedgerError:
-        raise HTTPException(status_code=422, detail="Validation run identifier is invalid.") from None
+        raise HTTPException(
+            status_code=503,
+            detail="Proposal validation journal is unavailable.",
+        ) from None
     if result is None:
         raise HTTPException(status_code=404, detail="Validation run was not found.")
     return result
+
 
 @app.get(
     "/v1/owner/portfolio/products",

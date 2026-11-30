@@ -48,7 +48,9 @@ def _canonical_json(value: Any) -> str:
             allow_nan=False,
         )
     except (TypeError, ValueError):
-        raise ProposalValidationLedgerError("Validation event payload is not canonical JSON.") from None
+        raise ProposalValidationLedgerError(
+            "Validation event payload is not canonical JSON."
+        ) from None
 
 
 class ProposalValidationLedger:
@@ -94,7 +96,8 @@ class ProposalValidationLedger:
                         image_ref TEXT NOT NULL,
                         image_digest TEXT NOT NULL CHECK (length(image_digest)=64),
                         validator_version TEXT NOT NULL,
-                        validator_profile_sha256 TEXT NOT NULL CHECK (length(validator_profile_sha256)=64),
+                        validator_profile_sha256 TEXT NOT NULL
+                            CHECK (length(validator_profile_sha256)=64),
                         started_at TEXT NOT NULL
                     );
 
@@ -151,7 +154,9 @@ class ProposalValidationLedger:
                     """
                 )
         except sqlite3.Error:
-            raise ProposalValidationLedgerError("Validation journal initialization failed.") from None
+            raise ProposalValidationLedgerError(
+                "Validation journal initialization failed."
+            ) from None
 
     @staticmethod
     def _validate_identity(
@@ -167,16 +172,27 @@ class ProposalValidationLedger:
         if not isinstance(proposal_id, str) or not _PROPOSAL_ID.fullmatch(proposal_id):
             raise ProposalValidationLedgerError("proposal_id is invalid for validation journaling.")
         if not isinstance(artifact_sha256, str) or not _SHA256.fullmatch(artifact_sha256):
-            raise ProposalValidationLedgerError("artifact_sha256 is invalid for validation journaling.")
+            raise ProposalValidationLedgerError(
+                "artifact_sha256 is invalid for validation journaling."
+            )
         if not isinstance(source_sha, str) or not _GIT_SHA.fullmatch(source_sha):
             raise ProposalValidationLedgerError("source_sha is invalid for validation journaling.")
         if not isinstance(manifest_sha256, str) or not _SHA256.fullmatch(manifest_sha256):
-            raise ProposalValidationLedgerError("manifest_sha256 is invalid for validation journaling.")
+            raise ProposalValidationLedgerError(
+                "manifest_sha256 is invalid for validation journaling."
+            )
         match = _IMAGE_REF.fullmatch(image_ref) if isinstance(image_ref, str) else None
         if match is None:
-            raise ProposalValidationLedgerError("validator image must be pinned to a sha256 digest.")
-        if not isinstance(validator_version, str) or not _VALIDATOR_VERSION.fullmatch(validator_version):
-            raise ProposalValidationLedgerError("validator_version is invalid for validation journaling.")
+            raise ProposalValidationLedgerError(
+                "validator image must be pinned to a sha256 digest."
+            )
+        if (
+            not isinstance(validator_version, str)
+            or not _VALIDATOR_VERSION.fullmatch(validator_version)
+        ):
+            raise ProposalValidationLedgerError(
+                "validator_version is invalid for validation journaling."
+            )
         if (
             not isinstance(validator_profile_sha256, str)
             or not _SHA256.fullmatch(validator_profile_sha256)
@@ -237,7 +253,9 @@ class ProposalValidationLedger:
             connection.commit()
         except sqlite3.Error:
             connection.rollback()
-            raise ProposalValidationLedgerError("Validation attempt could not be journaled.") from None
+            raise ProposalValidationLedgerError(
+                "Validation attempt could not be journaled."
+            ) from None
         finally:
             connection.close()
         return run_id
@@ -277,7 +295,14 @@ class ProposalValidationLedger:
                 """INSERT INTO proposal_validation_events (
                     event_id, run_id, sequence, event_type, occurred_at, payload_json
                 ) VALUES (?, ?, ?, ?, ?, ?)""",
-                (str(uuid.uuid4()), run_id, int(row["next_sequence"]), event_type, _utc_now(), payload_json),
+                (
+                    str(uuid.uuid4()),
+                    run_id,
+                    int(row["next_sequence"]),
+                    event_type,
+                    _utc_now(),
+                    payload_json,
+                ),
             )
             connection.commit()
         except ProposalValidationLedgerError:
@@ -285,7 +310,9 @@ class ProposalValidationLedger:
             raise
         except sqlite3.Error:
             connection.rollback()
-            raise ProposalValidationLedgerError("Validation event could not be journaled.") from None
+            raise ProposalValidationLedgerError(
+                "Validation event could not be journaled."
+            ) from None
         finally:
             connection.close()
 
@@ -293,7 +320,8 @@ class ProposalValidationLedger:
         if status not in _RUN_STATUS:
             raise ProposalValidationLedgerError("Validation run status is invalid.")
         if failure_code is not None and (
-            not isinstance(failure_code, str) or not re.fullmatch(r"[a-z0-9_:-]{1,96}", failure_code)
+            not isinstance(failure_code, str)
+            or not re.fullmatch(r"[a-z0-9_:-]{1,96}", failure_code)
         ):
             raise ProposalValidationLedgerError("Validation failure code is invalid.")
         self.append_event(

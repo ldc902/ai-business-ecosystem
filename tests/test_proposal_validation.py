@@ -143,7 +143,9 @@ def test_validation_runs_fixed_runner_and_cleans_snapshot(tmp_path, monkeypatch)
 
     monkeypatch.setattr(runner, "run_profile", run_profile)
     monkeypatch.setattr(materializer, "cleanup", lambda value: cleaned.append(value))
-    outcome = ProposalValidationService(materializer, runner, ledger).validate("123e4567-e89b-42d3-a456-426614174000")
+    outcome = ProposalValidationService(materializer, runner, ledger).validate(
+        "123e4567-e89b-42d3-a456-426614174000"
+    )
 
     assert calls == ["123e4567-e89b-42d3-a456-426614174000"]
     assert cleaned == [snapshot]
@@ -177,7 +179,9 @@ def test_validation_cleans_snapshot_when_runner_raises(tmp_path, monkeypatch):
 
     monkeypatch.setattr(runner, "run_profile", fail_run)
     with pytest.raises(RuntimeError, match="synthetic runner failure"):
-        ProposalValidationService(materializer, runner, ledger).validate("123e4567-e89b-42d3-a456-426614174000")
+        ProposalValidationService(materializer, runner, ledger).validate(
+            "123e4567-e89b-42d3-a456-426614174000"
+        )
     assert cleaned == [snapshot]
     journal = ledger.list_recent()[0]
     assert journal["status"] == "failed"
@@ -196,7 +200,9 @@ def test_validation_fails_closed_when_cleanup_fails(tmp_path, monkeypatch):
     )
 
     with pytest.raises(ProposalValidationCleanupError, match="proposal_snapshot_cleanup_failed"):
-        ProposalValidationService(materializer, runner, ledger).validate("123e4567-e89b-42d3-a456-426614174000")
+        ProposalValidationService(materializer, runner, ledger).validate(
+            "123e4567-e89b-42d3-a456-426614174000"
+        )
     journal = ledger.list_recent()[0]
     assert journal["status"] == "cleanup_failed"
     assert journal["failure_code"] == "snapshot_cleanup_unverified"
@@ -220,7 +226,9 @@ def test_validation_rejects_runner_result_for_another_snapshot(tmp_path, monkeyp
     monkeypatch.setattr(runner, "run_profile", lambda *_args, **_kwargs: wrong_result)
 
     with pytest.raises(ProposalValidationError, match="identity did not match"):
-        ProposalValidationService(materializer, runner, ledger).validate("123e4567-e89b-42d3-a456-426614174000")
+        ProposalValidationService(materializer, runner, ledger).validate(
+            "123e4567-e89b-42d3-a456-426614174000"
+        )
     assert cleaned == [snapshot]
 
 
