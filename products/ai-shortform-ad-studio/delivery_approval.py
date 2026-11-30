@@ -151,6 +151,8 @@ def _review_artifacts(review_manifest_path: Path, project: dict[str, Any]) -> tu
         raise DeliveryApprovalError("Review manifest output profile is missing or unsupported.")
     if manifest.get("platforms") != project["platforms"]:
         raise DeliveryApprovalError("Review manifest platform scope differs from the approved project.")
+    if abs(float(profile["duration_seconds"]) - float(project["duration_seconds"])) > 0.25:
+        raise DeliveryApprovalError("Review manifest duration differs from the approved project.")
     build_review = manifest.get("ffmpeg_build_review")
     if (
         not isinstance(build_review, dict)
