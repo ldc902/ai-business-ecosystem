@@ -20,6 +20,8 @@ The current pilot is limited to one CSV, one local machine, and one scheduled ch
 
 I would confirm the exact environment and acceptance test before starting. I do not need remote-desktop access, local admin credentials, CRM logins, account passwords, bank logins, or OTPs. Your team creates the approved baseline and operates the scheduled task locally.
 
+For a quick fit check, please confirm only the operating system, whether the same export arrives on a predictable schedule, and whether a data owner can approve one known-good baseline. Approximate size is enough (the pilot limit is 25 MiB / 250,000 rows / 500 columns). Please do not send the CSV, exact local paths, raw column names, customer records, or credentials. I can show a synthetic before/after example; it is fictional demonstration data, not a customer case study.
+
 Best regards,
 [Real seller name]
 
