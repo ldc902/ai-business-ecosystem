@@ -40,7 +40,9 @@ Result: **31 passed, 1 warning, in 4.15 seconds** on Windows. The only warning i
 
 **Manual browser acceptance — partially verified by the owner:** the local API started successfully under Uvicorn with `PYTHONPATH` pointing at `src`; `/console`, its CSS/JS, runtime status and agent list returned HTTP 200. The owner-admin key was accepted by `GET /v1/owner/goals?limit=50`. The owner submitted a test goal through `/goal` and received goal ID `e421608d-8a56-4e71-98e9-b4db96723924` in `received` state. The owner then retrieved its audit history with `/goal-events`; the API returned one `goal_received` event at sequence 1, actor `local-owner`, priority 50, and zero constraints. This confirms goal creation and audit-history retrieval in the local browser session. The owner also clicked **Lock owner access** and observed the exact confirmation: `Owner access is locked. The owner-admin key has been cleared from page memory.` The owner then clicked global **Disconnect** and observed: `Disconnected. The application API key has been cleared from page memory.` The implementation calls the owner-lock routine from Disconnect, clearing the owner-admin key too; the owner reported the UI confirmation. Credential values were not shared.
 
-**Still pending for complete browser acceptance:** explicit `/goals` list and `/goal-status` browser checks have not yet been reported. The creation, audit-history, owner-lock, and global-disconnect paths have been observed.
+The owner subsequently re-unlocked owner access and completed both read-only checks: `/goals` returned `count: 1` with the exact previously created goal; `/goal-status e421608d-8a56-4e71-98e9-b4db96723924` returned that same goal in `received` status. The returned objective, priority 50, creator `local-owner`, timestamps and ID matched the creation result.
+
+**Browser acceptance: complete.** Observed paths: owner unlock, goal create, goal list, goal status, goal audit history, explicit owner lock, and global disconnect. The owner-admin credential was never shared in chat.
 
 Run on Windows from the repository root after downloading the four updated files:
 
