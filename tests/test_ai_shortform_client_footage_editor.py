@@ -213,3 +213,61 @@ def test_output_must_be_outside_customer_asset_root(tmp_path):
     project = editor.validate_project(raw, root)
     with pytest.raises(editor.ClientEditError, match="outside the customer asset root"):
         editor.render_review(project, root / "review-output", width=270, height=480, ffmpeg_path="unused", ffprobe_path="unused")
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "fps"),
+    [
+        (2160, 3840, 24),
+        (720.0, 1280, 24),
+        (720, 1280, 24.0),
+        (True, 480, 24),
+    ],
+)
+def test_renderer_rejects_unbounded_or_non_integer_export_profiles(
+    tmp_path, width, height, fps
+):
+    raw, root = project_fixture(tmp_path)
+    project = editor.validate_project(raw, root)
+    with pytest.raises(editor.ClientEditError, match="Resolution|integer frame rates"):
+        editor.render_review(
+            project, tmp_path / "review", width=width, height=height, fps=fps,
+            ffmpeg_path="unused", ffprobe_path="unused",
+        )
+
+
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [
+        (16384, 2160),
+        (7680, 4321),
+        (6000, 6000),
+    ],
+)
+def test_probe_rejects_source_videos_over_dimension_budget(
+    monkeypatch, tmp_path, width, height
+):
+    metadata = {
+        "streams": [
+            {"codec_type": "video", "codec_name": "h264", "width": width, "height": height}
+        ],
+        "format": {"duration": "10.0"},
+    }
+    monkeypatch.setattr(
+        editor,
+        "_run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0, stdout=json.dumps(metadata), stderr=""
+        ),
+    )
+    with pytest.raises(editor.ClientEditError, match="33.2-megapixel input limit"):
+        editor._probe("ffprobe", tmp_path / "synthetic.mp4")
+
+
+def test_text_wrapper_rejects_a_single_unbreakable_word_that_exceeds_safe_area():
+    from PIL import Image, ImageDraw, ImageFont
+
+    drawing = ImageDraw.Draw(Image.new("RGB", (200, 100)))
+    font = ImageFont.load_default(size=20)
+    with pytest.raises(editor.ClientEditError, match="single word"):
+        editor._wrap(drawing, "W" * 200, font, 80)
