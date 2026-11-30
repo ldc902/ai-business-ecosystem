@@ -125,3 +125,29 @@ def test_cli_returns_two_for_invalid_input(capsys):
 
     assert result == 2
     assert "unit-economics:" in captured.err
+
+
+def test_vnd_quote_rounds_to_whole_currency_units():
+    result = economics.calculate_unit_economics(
+        labor_hours=1,
+        target_hourly_rate=100_000,
+        direct_costs=10_000,
+        fixed_costs=5_000,
+        platform_fee_percent=10,
+        quote_price=130_000,
+        currency="VND",
+        minor_units=0,
+    )
+    assert result["minimum_quote_price"] == "127778"
+    assert result["quote_evaluation"]["quote_price"] == "130000"
+    assert result["inputs"]["currency_minor_units"] == 0
+
+
+def test_minor_units_must_be_bounded_integer():
+    with pytest.raises(economics.PricingError, match="minor_units"):
+        economics.calculate_unit_economics(
+            labor_hours=1,
+            target_hourly_rate=10,
+            platform_fee_percent=10,
+            minor_units=5,
+        )
