@@ -64,6 +64,7 @@ from .proposal_snapshot import (
     ProposalSnapshotMaterializer,
     ProposalSnapshotUnavailable,
 )
+from .proposal_validation_ledger import ProposalValidationLedger, ProposalValidationLedgerError
 from .proposal_validation import (
     ProposalValidationBlocked,
     ProposalValidationCleanupError,
@@ -162,6 +163,7 @@ provider_data_sharing_executor = ProviderDataSharingExecutor(provider_data_shari
 autonomy_controller = AutonomyController(settings.database_path)
 portfolio_registry = PortfolioRegistry(settings.database_path)
 proposal_artifact_store = ProposalArtifactStore(settings.database_path)
+proposal_validation_ledger = ProposalValidationLedger(settings.database_path)
 
 
 @asynccontextmanager
@@ -1537,7 +1539,7 @@ def _build_proposal_validation_service() -> ProposalValidationService:
             security_attested=settings.proposal_sandbox_security_attested,
         )
     )
-    return ProposalValidationService(materializer, runner)
+    return ProposalValidationService(materializer, runner, proposal_validation_ledger)
 
 
 @app.post(
@@ -1598,6 +1600,7 @@ def validate_owner_proposal(proposal_id: str) -> dict[str, Any]:
 
     validator = result.validator
     return {
+        "run_id": result.run_id,
         "proposal_id": result.proposal_id,
         "artifact_sha256": result.artifact_sha256,
         "source_sha": result.source_sha,
@@ -1633,6 +1636,42 @@ def validate_owner_proposal(proposal_id: str) -> dict[str, Any]:
         },
     }
 
+
+
+@app.get(
+    "/v1/owner/proposals/{proposal_id}/validation-runs",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_proposal_validation_runs(
+    proposal_id: str,
+    limit: int = Query(default=50, ge=1, le=100),
+) -> dict[str, Any]:
+    """Return immutable validation-run identities and ordered evidence events."""
+    try:
+        proposal_artifact_store.get_metadata(proposal_id)
+        runs = proposal_validation_ledger.list_for_proposal(proposal_id, limit=limit)
+    except ProposalArtifactError as exc:
+        status = 404 if "not found" in str(exc).lower() else 422
+        detail = "Proposal was not found." if status == 404 else "Proposal identifier is invalid."
+        raise HTTPException(status_code=status, detail=detail) from None
+    except (ProposalValidationLedgerError, RuntimeError, OSError, sqlite3.Error, ValueError):
+        raise HTTPException(status_code=503, detail="Proposal validation journal is unavailable.") from None
+    return {"count": len(runs), "runs": runs}
+
+
+@app.get(
+    "/v1/owner/validation-runs/{run_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_proposal_validation_run(run_id: str) -> dict[str, Any]:
+    """Read one complete validation attempt and its append-only evidence events."""
+    try:
+        result = proposal_validation_ledger.get_run(run_id)
+    except ProposalValidationLedgerError:
+        raise HTTPException(status_code=422, detail="Validation run identifier is invalid.") from None
+    if result is None:
+        raise HTTPException(status_code=404, detail="Validation run was not found.")
+    return result
 
 @app.get(
     "/v1/owner/portfolio/products",
