@@ -788,6 +788,7 @@ This file is an unchecked checklist. The renderer does not approve the output.
                 "project_id": project["project_id"],
                 "contract_reference": project["contract_reference"],
                 "editor_version": EDITOR_VERSION,
+                "schema_version": 1,
                 "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "purpose": (
                     "watermarked buyer review copy"
@@ -816,6 +817,7 @@ This file is an unchecked checklist. The renderer does not approve the output.
                 "uses_model_generation": False,
                 "production_authorized": not include_watermark,
                 "owner_authorized_final_export": not include_watermark,
+                "commercial_delivery_allowed": False,
                 "commercial_delivery_status": (
                     "not_authorized"
                     if include_watermark
