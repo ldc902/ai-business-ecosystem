@@ -3,7 +3,7 @@
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
 **Implementation commit:** `fbfc443842d6f008d99bb219023d2c3954c6837d`  
-**Status:** source and focused regression tests committed; owner-run execution pending.
+**Status:** source committed; owner-run Windows/Python test collection verified **26 cases collected**. Test execution and pass/fail outcome remain pending.
 
 ## Scope delivered
 
@@ -30,7 +30,7 @@ Added coverage for:
 - Owner-admin authentication for the plan endpoint and successful owner review/history retrieval.
 - API rejection of cyclic and unapproved-role plans.
 
-**Not yet executed:** the new tests have not been run locally or on GitHub Actions. No test-pass claim is made for this increment.
+**Owner-run collection evidence:** the owner ran `pytest --collect-only -q` for the two focused modules on Windows. Pytest listed all 26 cases (19 MVP-02A cases plus 7 MVP-02B cases) and reported `26 tests collected`. This verifies collection only; it does not execute test bodies. The focused test run and GitHub Actions remain unverified. No test-pass claim is made for this increment.
 
 Run on Windows from the repository root:
 
