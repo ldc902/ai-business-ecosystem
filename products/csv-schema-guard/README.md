@@ -67,7 +67,7 @@ After creating a baseline from a **known-good export that a human has approved**
 
 **Windows PowerShell**
 
-    powershell.exe -NoProfile -File .\run_csv_schema_guard.ps1 -InputCsv "D:\Exports\latest.csv" -BaselineJson "D:\Config\baseline.json" -ReportDirectory "D:\Reports\csv-schema-guard"
+    powershell.exe -NoProfile -File .\run_csv_schema_guard.ps1 -InputCsv "D:\Exports\latest.csv" -BaselineJson "D:\Config\baseline.json" -ReportDirectory "D:\Reports\csv-schema-guard" -ExecutablePath "D:\Tools\csv-schema-guard\.venv\Scripts\csv-schema-guard.exe"
 
 Use Windows Task Scheduler to run that command daily or weekly under the intended local user account. When installed in a virtual environment, pass its executable path with -ExecutablePath so the task does not depend on an activated shell. Follow the machine's existing PowerShell execution policy; do not weaken organization-wide security settings just to run this script.
 
@@ -86,4 +86,4 @@ The configured input path must point to the latest export (or a customer-control
 
 Reports and manifests contain filenames and column names even though they omit cell values. Keep them in a private local directory; column names themselves may be sensitive. Do not use this first pilot with personal, payroll, financial, health, identity, credential, or confidential customer data.
 
-See PRODUCT_LISTING.md for the first-week setup-service scope and the scheduled-runner scripts for local execution.
+See PRODUCT_LISTING.md for the first-week setup-service scope, CUSTOMER_HANDOFF_GUIDE.md for the buyer-operated installation/baseline/scheduling steps, and the scheduled-runner scripts for local execution.
