@@ -62,3 +62,6 @@ The seller provides the package, installation/run guide, schedule-ready command 
 A reproducible synthetic before/after example is documented in [Stage 34 — CSV Schema Guard Synthetic Demo Pack](../../docs/STAGE_34_CSV_SCHEMA_GUARD_SYNTHETIC_DEMO_PACK_2026-11-30.md). The separate demo ZIP contains the two sample CSVs, generated baseline, unchanged report and drift report. It demonstrates exit code 0 for unchanged input and exit code 1 for the intentionally changed fixture. It uses fictional values only; it is not customer work, a testimonial, or a claim of business-data correctness.
 
 The demonstration bundle is shared separately from the repository. It is not part of the published 0.1.0 distribution.
+
+
+Buyer fit and pre-sale scope checks are in [PILOT_READINESS_CHECKLIST.md](PILOT_READINESS_CHECKLIST.md). It deliberately asks for high-level setup facts only; exact file paths, column names, raw exports, credentials and sensitive data stay with the buyer.
