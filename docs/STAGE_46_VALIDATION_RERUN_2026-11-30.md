@@ -2,7 +2,7 @@
 
 **Date:** 30 November 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Current documentation HEAD before this report:** `3458bab3290dfafeac15957b3a39bb025fcbab1d`  
+**Current documentation HEAD before this report:** `64c03a9df0649e0f1a48fe9b1aaf2961d033c924`  
 **Validated source/test snapshot:** `3c2521d2979de06a8a1dad88ccd6191a68156818`  
 **Status:** local compile, package build, and module-isolated validation are substantially complete. The source/test patches remain separate from branch source.
 
@@ -81,3 +81,38 @@ The Stage 46A patch and its SHA-256 checksums are recorded in [the Stage 46A rep
 6. Continue Stage 46D operator controls only after the source patch is on the branch and validated.
 
 No provider request, model spend, paid CI run, production deployment, customer outreach, public publishing, or financial action occurred during this validation.
+
+
+## 6. Reproducible patch application on a fresh archive copy
+
+After the initial local rerun, both patch artifacts were retrieved from this branch and their published hashes verified against the actual patch files:
+
+- Stage 46A zero-context patch SHA-256: `13c3dbcda67abbc1311206e8694064ef6fb5a3023d9bd24c299f76edaf3ebd3c`.
+- Stage 46C recovery patch SHA-256: `a2912b68977cb7777e74466df89579159aa496be0ba0b3308b3166cae0b3eb6f`.
+
+A second clean extraction of the uploaded ZIP was initialized as a temporary local Git baseline. Both `git apply --check` commands exited **0**, and both patches applied successfully in the required order (Stage 46A first, Stage 46C second).
+
+On this reproducible patched tree:
+
+| Command / group | Result |
+|---|---|
+| `python -m compileall -q src tests scripts` | **Exit 0** |
+| `python -m pytest --collect-only -q` | **1,412 collected; exit 0** |
+| backup/queue/portfolio/worker recovery group | **96 passed** |
+| portfolio API + registry + runtime-lock tests | **29 passed** |
+| embedded worker lifespan | **4 passed** |
+| provider spend ledger/guard/admin API | **195 passed** |
+| OpenAI-compatible provider adapter | **36 passed** |
+| provider spend owner API | **32 passed** |
+| provider observations | **111 passed** |
+| OpenAI aggregate reader + transport | **59 passed** |
+| provider data-sharing + review-sharing | **29 passed** |
+| database module | **13 passed; one PostgreSQL test blocked by missing `psycopg`** |
+| Ruff | Not run; `python -m ruff` reports that Ruff is not installed |
+| wheel build | **Exit 0**, SHA-256 above |
+
+These module groups overlap; their counts must not be summed into a total. The earlier module-isolated 1,411/1,412 result remains the recorded broad validation inventory. This fresh-tree rerun independently verifies the patch application and the listed acceptance groups; it is not a one-process full-suite run.
+
+The new wheel was built from the clean patch-applied tree, has the same filename and size (325,427 bytes), and supersedes the earlier locally recorded wheel hash in this report.
+
+**Important branch boundary:** these patches are applied only to the clean local validation copy. The GitHub integration branch still contains the pre-patch source/test files; only the reports and patch artifacts are committed there. No PR was opened and no Actions job was triggered.
