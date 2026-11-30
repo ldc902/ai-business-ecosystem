@@ -389,3 +389,27 @@ def test_owner_approval_input_must_be_outside_asset_root(tmp_path, monkeypatch):
         approval.create_delivery_approval(
             project, review_manifest, input_path, tmp_path / "release-receipt.json"
         )
+
+
+def test_signed_receipt_rejects_unsupported_payload_fields_even_with_valid_hmac(
+    tmp_path, monkeypatch
+):
+    raw, root, _ = project_fixture(tmp_path)
+    project = editor.validate_project(raw, root)
+    review_manifest = review_manifest_fixture(tmp_path, project)
+    input_path = write_approval_input(tmp_path, root)
+    monkeypatch.setenv(approval.KEY_ENV, TEST_KEY)
+    receipt_path = tmp_path / "release-receipt.json"
+    approval.create_delivery_approval(project, review_manifest, input_path, receipt_path)
+
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    receipt["payload"]["unreviewed_override"] = True
+    receipt["signature"] = approval.hmac.new(
+        TEST_KEY.encode("utf-8"),
+        approval._canonical_json(receipt["payload"]),
+        approval.hashlib.sha256,
+    ).hexdigest()
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+
+    with pytest.raises(approval.DeliveryApprovalError, match="missing or unsupported fields"):
+        approval.verify_delivery_approval(project, review_manifest, receipt_path)
