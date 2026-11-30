@@ -578,8 +578,24 @@ def render_review(
     fps: int = 24,
     ffmpeg_path: str | None = None,
     ffprobe_path: str | None = None,
+    delivery_approval_path: Path | None = None,
+    review_manifest_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Render a watermarked, silent review MP4. Never emits an approved final export."""
+    """Render a watermarked review, or a clean candidate only with a valid owner signature."""
+    if (delivery_approval_path is None) != (review_manifest_path is None):
+        raise ClientEditError(
+            "Final export requires both --delivery-approval and --review-manifest."
+        )
+    final_authorization = None
+    if delivery_approval_path is not None and review_manifest_path is not None:
+        try:
+            from delivery_approval import verify_delivery_approval
+            final_authorization = verify_delivery_approval(
+                project, review_manifest_path, delivery_approval_path
+            )
+        except (ImportError, ValueError, OSError) as exc:
+            raise ClientEditError(f"Final export authorization failed: {exc}") from None
+    include_watermark = final_authorization is None
     if (
         isinstance(width, bool) or not isinstance(width, int)
         or isinstance(height, bool) or not isinstance(height, int)
@@ -649,7 +665,10 @@ def render_review(
                 asset = asset_by_id[scene["asset_id"]]
                 scene_duration = float(scene["duration_seconds"])
                 overlay_path = temp / f"overlay-{index:02d}.png"
-                _overlay_image(overlay_path, scene["on_screen_copy"], width, height, font_path)
+                _overlay_image(
+                    overlay_path, scene["on_screen_copy"], width, height, font_path,
+                    include_watermark=include_watermark,
+                )
                 input_args.extend([
                     "-ss", scene["source_in_seconds"],
                     "-t", f"{scene_duration:.6f}",
@@ -676,7 +695,9 @@ def render_review(
                 "".join(output_labels)
                 + f"concat=n={len(project['scenes'])}:v=1:a=0,format=yuv420p[outv]"
             )
-            video_path = destination / "client_review.mp4"
+            video_path = destination / (
+                "client_review.mp4" if include_watermark else "client_final_candidate.mp4"
+            )
             command = [
                 ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
                 "-filter_complex_threads", "1", *input_args,
@@ -719,7 +740,8 @@ def render_review(
             (destination / "captions.srt").write_text(
                 _build_srt(project["scenes"]), encoding="utf-8"
             )
-            quality_gate = """# Human review gate
+            if include_watermark:
+                quality_gate = """# Human review gate
 
 **STATUS: NOT APPROVED - REVIEW REQUIRED**
 
@@ -736,6 +758,18 @@ def render_review(
 
 This file is an unchecked checklist. The renderer does not approve the output.
 """
+            else:
+                approval_data = final_authorization["approval"]
+                quality_gate = (
+                    "# Owner-signed final export candidate\\n\\n"
+                    "**STATUS: OWNER-ATTESTED RELEASE CHECKS COMPLETE**\\n\\n"
+                    f"- Owner: {approval_data['owner_id']}\\n"
+                    f"- Buyer approval reference: {approval_data['buyer_final_approval_reference']}\\n"
+                    f"- Approved platforms: {', '.join(approval_data['approved_platforms'])}\\n"
+                    f"- Approval timestamp: {approval_data['approval_timestamp']}\\n"
+                    "- Source rights, human QC, buyer acceptance, FFmpeg codec review and H.264 patent review were attested by the owner in the signed receipt.\\n\\n"
+                    "**The tool does not independently assess legal sufficiency. No upload or publication occurred.**\\n"
+                )
             (destination / "quality_gate.md").write_text(quality_gate, encoding="utf-8")
 
             source_records = []
@@ -755,22 +789,54 @@ This file is an unchecked checklist. The renderer does not approve the output.
                 "contract_reference": project["contract_reference"],
                 "editor_version": EDITOR_VERSION,
                 "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "purpose": "watermarked buyer review copy; not approved for publication",
-                "platforms": project["platforms"],
+                "purpose": (
+                    "watermarked buyer review copy"
+                    if include_watermark
+                    else "clean final export candidate after owner-signed approval; no publication"
+                ),
+                "project_sha256": project_fingerprint(project),
+                "platforms": (
+                    project["platforms"]
+                    if include_watermark
+                    else final_authorization["approval"]["approved_platforms"]
+                ),
                 "timeline_duration_seconds": total_duration,
                 "output_profile": output_meta,
                 "audio": "omitted_by_design",
-                "watermark": WATERMARK,
-                "rights_status": "metadata_recorded_pending_human_verification",
+                "watermark": WATERMARK if include_watermark else None,
+                "rights_status": (
+                    "metadata_recorded_pending_human_verification"
+                    if include_watermark
+                    else "owner_attested_not_independently_verified"
+                ),
                 "buyer_brief_approval_evidence": project["buyer_brief_approval_evidence"],
                 "source_assets": source_records,
                 "ffmpeg_version": _run([ffmpeg, "-version"], timeout=15).stdout.splitlines()[0],
                 "ffmpeg_build_review": _inspect_ffmpeg_build(ffmpeg),
                 "uses_model_generation": False,
-                "production_authorized": False,
-                "commercial_delivery_allowed": False,
-                "buyer_final_approval": "pending",
-                "human_quality_review": "pending",
+                "production_authorized": not include_watermark,
+                "owner_authorized_final_export": not include_watermark,
+                "commercial_delivery_status": (
+                    "not_authorized"
+                    if include_watermark
+                    else "owner_attested_release_checks_complete; legal sufficiency not independently assessed"
+                ),
+                "buyer_final_approval": (
+                    "pending"
+                    if include_watermark
+                    else final_authorization["approval"]["buyer_final_approval_reference"]
+                ),
+                "human_quality_review": (
+                    "pending"
+                    if include_watermark
+                    else "owner_attested_passed"
+                ),
+                "delivery_approval_receipt_sha256": (
+                    None if include_watermark else _sha256_file(delivery_approval_path)
+                ),
+                "review_manifest_sha256": (
+                    None if include_watermark else _sha256_file(review_manifest_path)
+                ),
                 "files": {},
             }
             for path in sorted(destination.iterdir()):
@@ -795,9 +861,18 @@ This file is an unchecked checklist. The renderer does not approve the output.
                 "resolution": f"{width}x{height}",
                 "fps": fps,
                 "audio": "omitted_by_design",
-                "production_authorized": False,
-                "commercial_delivery_allowed": False,
-                "note": "Watermarked client review only. Human QC and buyer approval remain pending.",
+                "watermarked_review": include_watermark,
+                "owner_authorized_final_export": not include_watermark,
+                "commercial_delivery_status": (
+                    "not_authorized"
+                    if include_watermark
+                    else "owner_attested; legal sufficiency not independently assessed"
+                ),
+                "note": (
+                    "Watermarked review only. Human QC and buyer approval remain pending."
+                    if include_watermark
+                    else "Clean final export candidate rendered after HMAC-signed owner approval. No upload or publication occurred."
+                ),
             }
     except Exception:
         shutil.rmtree(destination, ignore_errors=True)
@@ -813,11 +888,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", required=True, type=Path, help="New output directory.")
     parser.add_argument("--resolution", choices=("720x1280", "1080x1920"), default="720x1280")
     parser.add_argument("--fps", type=int, choices=(24, 30), default=24)
+    parser.add_argument(
+        "--delivery-approval",
+        type=Path,
+        help="Owner-signed HMAC receipt; enables a clean final candidate only when verified.",
+    )
+    parser.add_argument(
+        "--review-manifest",
+        type=Path,
+        help="Exact watermarked review manifest bound into the signed receipt.",
+    )
     args = parser.parse_args(argv)
+    if (args.delivery_approval is None) != (args.review_manifest is None):
+        parser.error("--delivery-approval and --review-manifest must be supplied together.")
     width, height = (int(value) for value in args.resolution.split("x"))
     try:
         project = load_project(args.brief, args.assets_root)
-        result = render_review(project, args.output_dir, width=width, height=height, fps=args.fps)
+        result = render_review(
+            project, args.output_dir, width=width, height=height, fps=args.fps,
+            delivery_approval_path=args.delivery_approval,
+            review_manifest_path=args.review_manifest,
+        )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except (ClientEditError, OSError) as exc:
