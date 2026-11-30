@@ -31,6 +31,7 @@ The template deliberately starts with `commercial_use_confirmed: false`. An owne
 - Only local relative paths under `--assets-root` are accepted. Absolute paths, traversal, symlinks, unsupported file types and files outside size bounds are rejected.
 - The output directory must not exist and must be outside the customer asset root.
 - The program uses subprocess argument arrays (no shell) and fixed FFmpeg filter graphs; user-supplied copy is rendered into local Pillow overlay images, not interpolated into filter expressions.
+- The output manifest records FFmpeg build-configuration flags and marks GPL/nonfree/x264 and H.264 patent review as human requirements; it does not make a legal compliance decision.
 - FFprobe checks each source video and the finished output. Source clips are bounded to 15 minutes, each file to 750 MiB, combined assets/evidence to 2 GiB, source dimensions to 7680x4320 and 33.2 megapixels, and review output to at most 1080x1920. The callable Python renderer enforces the same output cap as the CLI, rejects non-integer dimensions/frame rates, and verifies the encoded frame rate.
 - Each scene is center-cropped to 9:16 without stretching, overlays exact approved copy, and concatenates into an H.264/yuv420p MP4.
 - Source audio and music are omitted by design. Licensed TTF/OTF fonts may be provided as separately permission-recorded assets.
