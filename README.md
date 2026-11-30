@@ -4,16 +4,18 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 
 ## Founding charter and current execution priorities
 
-- [Original founding vision — exact user wording, preserved verbatim](docs/FOUNDING_VISION_USER_ORIGINAL.md)
-- [Latest exact founding-vision restatement (29 Nov 2026)](docs/FOUNDING_VISION_USER_RESTATEMENT_2026-11-29.md)
-- [Earlier translated/condensed charter reference](docs/PROJECT_CHARTER_ORIGINAL_USER_REQUIREMENTS.md) (historical; the exact source above is authoritative)
-- [Charter implementation plan and first-week revenue sprint](docs/FOUNDING_CHARTER_IMPLEMENTATION_PLAN.md)
-- [Revenue execution sequence](docs/REVENUE_EXECUTION_SEQUENCE_2026-11-29.md)
-- [CSV Schema Guard commercial-readiness review and first-week gates](docs/STAGE_17_CSV_SCHEMA_GUARD_COMMERCIAL_READINESS_2026-11-29.md)
+- **[Canonical owner directive — exact wording, preserved verbatim (30 Nov 2026)](docs/FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md)**
+- [Permanent implementation target and phased acceptance roadmap](docs/FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md)
+- [Revenue execution sequence and first-sale experiment](docs/REVENUE_EXECUTION_SEQUENCE_2026-11-29.md)
+- [Current implementation stage index](docs/IMPLEMENTATION_STAGE_INDEX.md)
+- [Stage 43 — portfolio/API/worker integration](docs/STAGE_43_PORTFOLIO_API_INTEGRATION_2026-11-30.md)
+- [Stage 44 — local demo activation runbook](docs/STAGE_44_LOCAL_DEMO_ACTIVATION_RUNBOOK_2026-11-30.md)
+- [Stage 45 — proposal artifact and isolated sandbox design](docs/STAGE_45_PROPOSAL_ARTIFACT_AND_SANDBOX_DESIGN_2026-11-30.md)
+- [CSV Schema Guard commercial-readiness review](docs/STAGE_17_CSV_SCHEMA_GUARD_COMMERCIAL_READINESS_2026-11-29.md)
 - [First-revenue human action checklist](docs/FIRST_REVENUE_HUMAN_ACTION_CHECKLIST.md)
 - [Dropmax Vietnam due diligence](docs/DROPMAX_DUE_DILIGENCE_2026-11-29.md)
 
-The charter is the source of product intent; operational constraints and human-only controls are recorded separately in the implementation plan.
+The verbatim directive defines the destination; the implementation target turns it into testable phases; the stage index records what is actually complete, blocked, and next. Keep progress and evidence on GitHub so a new session can resume without asking the owner to repeat the founding prompt.
 
 ## Included
 - Local-only `csv-quality` CLI for privacy-conscious CSV profiling, non-destructive cleanup, configurable required-value/composite-key/Decimal-range/allowed-value validation, row-numbered privacy-minimized exception reports, and standalone escaped HTML validation reports; standalone package `csv-quality-starter` 0.3.0 is in `products/csv-quality-starter/`. The validation-only pilot offer, runbook, intake, and pipeline ledger are documented in `docs/STAGE_10G_CSV_VALIDATION_PILOT_PLAYBOOK.md`.
