@@ -64,3 +64,14 @@ PR #101 and PR #111 remain Draft and unmerged. `main` remains untouched. No GitH
 2. Re-run the focused suites against that exact commit.
 3. Resolve the optional local environment blockers (psycopg, Ruff, Python 3.11/3.12, Windows) without changing the zero-paid-CI policy.
 4. Resume the Stage 46D implementation only after the source patch is on the branch.
+
+
+## Addendum — integration branch read-back (30 November 2026)
+
+The source/test patch set described above is now committed to the integration branch. The earlier statement that it was local-only is superseded by this addendum.
+
+The production correction and all 24 test-file changes were committed in small, fast-forward commits. GitHub read-back verified every changed file's blob SHA against the local validated working tree: **25/25 exact matches**. The final patch-integration commit is `ea1659393f93d9afdea98d651d2c4f53ce3e0bb6`; the branch compared identical to that commit immediately after the write (zero ahead, zero behind).
+
+Focused checks reported above were run against the same source and test contents, now confirmed byte-for-byte on GitHub. This includes the direct 32-test provider-spend-admin API rerun. Compilation, test collection, focused module tests and wheel build passed as recorded. The missing `psycopg` driver test, unavailable Ruff, and unrun Python 3.11/3.12 and Windows matrix remain explicit gaps; no full single-process suite pass is claimed.
+
+The integration branch remains separate from `main`. PR #101 and PR #111 remain open, Draft, and unmerged. No CI job or paid service was triggered.
