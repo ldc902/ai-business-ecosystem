@@ -11,7 +11,7 @@ Close one narrow production-readiness gap in the AI-assisted short-form ad pilot
   - Hard-restricts rendering to the protected fictional Sunbeam sample.
   - Rejects a changed project ID, changed brand, missing fictional-product disclaimer, any supplied assets, and a generation tool marked commercially confirmed.
   - Draws original vector-style bottle/glass artwork and approved sample copy with Pillow.
-  - Uses FFmpeg for subtle motion, H.264 encoding, vertical output and fast-start MP4 packaging.
+  - Uses FFmpeg for subtle motion, H.264 encoding via libx264, vertical output and fast-start MP4 packaging. The exact FFmpeg build and codec licensing must be reviewed before any paid/commercial use.
   - Uses FFprobe to verify codec, dimensions, pixel format, frame rate, duration and the absence of audio.
   - Refuses an existing output folder and removes partial output after an error.
   - Writes a cover frame, captions, unchecked QC checklist, rights manifest and SHA-256 render manifest.
