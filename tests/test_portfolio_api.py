@@ -32,7 +32,7 @@ def setup_owner(monkeypatch, tmp_path):
             embedded_worker_enabled=False,
         ),
     )
-    return registry, spend, sharing
+    return registry
 
 
 def product_payload():
@@ -150,7 +150,9 @@ def test_portfolio_routes_reject_extra_fields_and_invalid_transitions(monkeypatc
 
 
 def test_portfolio_work_item_preview_uses_persisted_contract_without_provider_call(monkeypatch, tmp_path):
-    registry, spend, sharing = setup_owner(monkeypatch, tmp_path)
+    registry = setup_owner(monkeypatch, tmp_path)
+    spend = api.provider_spend_ledger
+    sharing = api.provider_data_sharing_ledger
     headers = {"Authorization": f"Bearer {OWNER_KEY}"}
 
     product = registry.register_product(
@@ -207,7 +209,9 @@ def test_portfolio_work_item_preview_uses_persisted_contract_without_provider_ca
 
 
 def test_portfolio_test_engineer_preview_requires_tests_path_allowlist(monkeypatch, tmp_path):
-    registry, spend, sharing = setup_owner(monkeypatch, tmp_path)
+    registry = setup_owner(monkeypatch, tmp_path)
+    spend = api.provider_spend_ledger
+    sharing = api.provider_data_sharing_ledger
     headers = {"Authorization": f"Bearer {OWNER_KEY}"}
     registry.register_product(
         product_id="csv_schema_guard",
