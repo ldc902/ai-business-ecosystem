@@ -179,4 +179,177 @@ class ProposalSnapshotMaterializer:
             raise ProposalSnapshotUnavailable("Git could not read the pinned proposal source revision.")
         return completed.stdout
 
-    def _verify_sour
+    def _verify_source(self, metadata: dict[str, Any]) -> tuple[Path, str]:
+        repository_url = metadata.get("repository_url")
+        source_sha = metadata.get("source_sha")
+        if not isinstance(repository_url, str) or repository_url not in self._repository_checkouts:
+            raise ProposalSnapshotUnavailable("No trusted source checkout is configured for this proposal repository.")
+        if not isinstance(source_sha, str) or not _GIT_SHA.fullmatch(source_sha):
+            raise ProposalSnapshotError("Proposal source SHA is invalid.")
+        checkout = self._repository_checkouts[repository_url]
+        root_output = self._git(checkout, "rev-parse", "--show-toplevel")
+        try:
+            git_root = Path((root_output or b"").decode("utf-8", errors="strict").strip()).resolve()
+        except UnicodeDecodeError:
+            raise ProposalSnapshotUnavailable("Configured Git checkout root is invalid.") from None
+        if git_root != checkout:
+            raise ProposalSnapshotUnavailable("Configured source path is not the Git worktree root.")
+        verified = self._git(
+            checkout,
+            "rev-parse",
+            "--verify",
+            f"{source_sha}^{{commit}}",
+            allow_missing=True,
+        )
+        if not verified or verified.decode("ascii", errors="strict").strip() != source_sha:
+            raise ProposalSnapshotUnavailable("The exact proposal source commit is unavailable.")
+
+        product = self._portfolio_registry.get_product(metadata["product_id"])
+        work_item = self._portfolio_registry.get_work_item(metadata["work_item_id"])
+        if product is None or work_item is None:
+            raise ProposalSnapshotError("Proposal portfolio binding is unavailable.")
+        if (
+            product["repository_url"] != repository_url
+            or product["branch"] != metadata.get("source_branch")
+            or product["head_sha"] != source_sha
+            or work_item["product_id"] != metadata["product_id"]
+        ):
+            raise ProposalSnapshotError("Proposal no longer matches the registered product source snapshot.")
+        return checkout, source_sha
+
+    @staticmethod
+    def _allowed_source_path(path: str) -> bool:
+        return path in _SOURCE_EXACT or any(path.startswith(prefix) for prefix in _SOURCE_ROOTS)
+
+    @staticmethod
+    def _validate_source_path(path: str) -> None:
+        if not isinstance(path, str) or not path or len(path) > 1024:
+            raise ProposalSnapshotError("Source tree contains an invalid repository path.")
+        if "\\" in path or "\x00" in path or path.startswith("/"):
+            raise ProposalSnapshotError("Source tree paths must be relative POSIX paths.")
+        parts = PurePosixPath(path).parts
+        if not parts or any(part in {"", ".", ".."} for part in parts):
+            raise ProposalSnapshotError("Source tree contains a traversal path.")
+        windows_reserved = {"CON", "PRN", "AUX", "NUL"} | {
+            f"{prefix}{index}" for prefix in ("COM", "LPT") for index in range(1, 10)
+        }
+        for part in parts:
+            if (
+                part.endswith((" ", "."))
+                or any(ord(character) < 32 or ord(character) == 127 for character in part)
+                or any(character in '<>:\"|?*' for character in part)
+                or part.split(".", 1)[0].upper() in windows_reserved
+            ):
+                raise ProposalSnapshotError("Source tree contains a non-portable path component.")
+        lowered = [part.casefold() for part in parts]
+        if any(part in _RESERVED_SEGMENTS for part in lowered):
+            raise ProposalSnapshotError("Source tree contains a reserved or generated directory.")
+        if any(part in _FORBIDDEN_EXACT or part.startswith(".env.") for part in lowered):
+            raise ProposalSnapshotError("Source tree contains an environment or secret file.")
+        if any(part.endswith(_FORBIDDEN_SUFFIXES) for part in lowered):
+            raise ProposalSnapshotError("Source tree contains a credential or local database file.")
+        if not ProposalSnapshotMaterializer._allowed_source_path(path):
+            raise ProposalSnapshotError("Source tree path is outside the fixed validation snapshot allowlist.")
+
+    def _source_entries(self, checkout: Path, source_sha: str) -> dict[str, tuple[str, str, int]]:
+        output = self._git(
+            checkout,
+            "ls-tree",
+            "-r",
+            "-z",
+            "--full-tree",
+            source_sha,
+            "--",
+            "src",
+            "tests",
+            "scripts",
+            "pyproject.toml",
+        )
+        entries: dict[str, tuple[str, str, int]] = {}
+        folded_paths: set[str] = set()
+        total_bytes = 0
+        raw_entries = [item for item in (output or b"").split(b"\x00") if item]
+        if len(raw_entries) > _MAX_FILES:
+            raise ProposalSnapshotError("Source snapshot exceeds the maximum tracked file count.")
+        for raw_entry in raw_entries:
+            if b"\t" not in raw_entry:
+                raise ProposalSnapshotError("Pinned source tree entry is malformed.")
+            header, raw_path = raw_entry.split(b"\t", 1)
+            try:
+                mode, kind, object_sha = header.decode("ascii").split(" ")
+                path = raw_path.decode("utf-8", errors="strict")
+            except (UnicodeDecodeError, ValueError):
+                raise ProposalSnapshotError("Pinned source tree contains a non-UTF-8 or malformed path.") from None
+            self._validate_source_path(path)
+            folded = path.casefold()
+            if folded in folded_paths:
+                raise ProposalSnapshotError("Pinned source tree contains case-colliding paths.")
+            folded_paths.add(folded)
+            if kind != "blob" or mode not in {"100644", "100755"}:
+                raise ProposalSnapshotError("Symlinks, submodules, and non-regular source entries are blocked.")
+            size_output = self._git(checkout, "cat-file", "-s", object_sha)
+            try:
+                size = int((size_output or b"").decode("ascii").strip())
+            except (ValueError, UnicodeDecodeError):
+                raise ProposalSnapshotError("Pinned source blob size is invalid.") from None
+            if size > _MAX_FILE_BYTES:
+                raise ProposalSnapshotError("Pinned source file exceeds the 10 MB snapshot limit.")
+            total_bytes += size
+            if total_bytes > _MAX_TOTAL_BYTES:
+                raise ProposalSnapshotError("Pinned source snapshot exceeds the 50 MB total limit.")
+            entries[path] = (mode, object_sha, size)
+        return entries
+
+    @staticmethod
+    def _manifest_digest(manifest: list[dict[str, Any]]) -> str:
+        canonical = json.dumps(
+            manifest,
+            ensure_ascii=True,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
+
+    @staticmethod
+    def _write_file(root: Path, relative_path: str, content: bytes, mode: int) -> None:
+        target = root.joinpath(*PurePosixPath(relative_path).parts)
+        current = root
+        for part in PurePosixPath(relative_path).parts[:-1]:
+            current = current / part
+            try:
+                current.mkdir(mode=0o700)
+            except FileExistsError:
+                if current.is_symlink() or not current.is_dir():
+                    raise ProposalSnapshotError("Snapshot parent path is not a safe directory.") from None
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        flags |= getattr(os, "O_NOFOLLOW", 0)
+        try:
+            descriptor = os.open(target, flags, 0o600)
+            with os.fdopen(descriptor, "wb") as file_handle:
+                file_handle.write(content)
+            os.chmod(target, mode & 0o755)
+        except FileExistsError:
+            raise ProposalSnapshotError("Snapshot file path already exists or collides with another path.") from None
+        except OSError:
+            raise ProposalSnapshotError("Unable to write a safe proposal snapshot file.") from None
+
+    def _validate_artifact(
+        self,
+        metadata: dict[str, Any],
+        work_item: dict[str, Any],
+        content_records: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        manifest = metadata.get("manifest")
+        if not isinstance(manifest, list) or not isinstance(content_records, list):
+            raise ProposalSnapshotError("Proposal manifest or content is corrupt.")
+        manifest_by_path = {
+            item.get("path"): item for item in manifest if isinstance(item, dict)
+        }
+        if len(manifest_by_path) != len(manifest) or len(manifest) != len(content_records):
+            raise ProposalSnapshotError("Proposal manifest and content records do not match.")
+        try:
+            task = DevelopmentTask(
+                task_id=metadata["task_id"],
+                role=metadata["role"],
+                objective=wo
