@@ -14,6 +14,28 @@ REPOSITORY = "https://github.com/ldc902/ai-business-ecosystem"
 # it is idempotent and refuses to overwrite an existing record with changed data.
 PRODUCTS: tuple[dict[str, Any], ...] = (
     {
+        "product_id": "ai_shortform_ad_studio",
+        "name": "AI-assisted Short-Form Product Ad Service",
+        "description": (
+            "Fixed-scope 10-20 second vertical product-ad production service for Reels, TikTok, and Shorts. "
+            "The listing and proposal are drafts; the current fictional sample is a concept/storyboard, "
+            "not a rendered client video."
+        ),
+        "repository_url": REPOSITORY,
+        "branch": "main",
+        "lifecycle_status": "validation",
+        "platforms": ["tiktok", "instagram_reels", "youtube_shorts"],
+        "release_blockers": [
+            "No rendered final MP4 sample or paid customer pilot is recorded.",
+            "No listing has been published and buyer demand remains unvalidated.",
+            "Every generation tool, asset, music track, template, and output tier needs a commercial-rights check.",
+            "No paid subscription, AI credits, paid asset, posting, or advertising is approved.",
+            "Buyer-owned assets and final factual/visual approval are required before delivery.",
+        ],
+        "base_sha": "b89d7702d79a8d066581e72b67483c7e21ea3fb1",
+        "head_sha": "b89d7702d79a8d066581e72b67483c7e21ea3fb1",
+    },
+    {
         "product_id": "csv_schema_guard",
         "name": "CSV Schema Guard — recurring export drift setup",
         "description": (
@@ -68,6 +90,26 @@ PRODUCTS: tuple[dict[str, Any], ...] = (
         "head_sha": "b89d7702d79a8d066581e72b67483c7e21ea3fb1",
     },
     {
+        "product_id": "bank_ledger_reconciliation",
+        "name": "Bank & Ledger Reconciliation Workbench",
+        "description": (
+            "Local-only reconciliation review workbook with unique-reference accepted matches, "
+            "control totals, candidate pairs, exceptions, and unmatched records."
+        ),
+        "repository_url": REPOSITORY,
+        "branch": "main",
+        "lifecycle_status": "validation",
+        "platforms": ["windows", "macos", "linux"],
+        "release_blockers": [
+            "Version 0.1.1 has synthetic validation only; no real customer export or paid pilot is recorded.",
+            "Sensitive financial files require human authorization, sanitation, secure transfer, and local handling.",
+            "The current matching rules do not support fuzzy, split/merged, FX, fee, reversal, or accounting sign-off cases.",
+            "Further development is paused until a buyer validates a specific paid workflow.",
+        ],
+        "base_sha": "b89d7702d79a8d066581e72b67483c7e21ea3fb1",
+        "head_sha": "b89d7702d79a8d066581e72b67483c7e21ea3fb1",
+    },
+    {
         "product_id": "creative_pack_workbench",
         "name": "Creative Pack Workbench",
         "description": (
@@ -91,7 +133,7 @@ PRODUCTS: tuple[dict[str, Any], ...] = (
         "name": "Governed Multi-Agent Development Council",
         "description": (
             "Four-role proposal-oriented software development foundation "
-            "with default-deny provider spending."
+            "with default-deny provider spending. "
             "It is not yet an autonomous repository-writing agent."
         ),
         "repository_url": REPOSITORY,
@@ -116,10 +158,28 @@ PRODUCTS: tuple[dict[str, Any], ...] = (
 
 WORK_ITEMS: tuple[dict[str, Any], ...] = (
     {
+        "product_id": "ai_shortform_ad_studio",
+        "objective": (
+            "Prepare the first bounded AI-assisted short-form product-ad pilot and a truthful "
+            "seller-ready listing package, without unapproved subscriptions or publication."
+        ),
+        "acceptance_criteria": [
+            "Create one 10-20 second 9:16 MP4 for a fictional/synthetic product or buyer-authorized brief, plus two hook options, captions/SRT, and one cover frame.",
+            "Record the source and commercial-use rights for every image, video, music, font, template, voice, and generation tool used.",
+            "Use only a no-cost tier whose current terms expressly allow client advertising, or wait for explicit owner approval of paid credits.",
+            "Measure actual creation time, credits, revisions, export quality, and contribution margin after platform and payment fees.",
+            "Label fictional portfolio material as a concept/sample; never imply client work, real results, or guaranteed views/sales.",
+            "Do not publish, post, contact buyers, create accounts, subscribe, purchase credits, or spend on ads without owner approval.",
+        ],
+        "path_allowlist": ["products/ai-shortform-ad-studio", "docs"],
+        "priority": 100,
+        "idempotency_key": "bootstrap-ai-shortform-ad-pilot-v1",
+    },
+    {
         "product_id": "csv_schema_guard",
         "objective": (
-            "Prepare the first bounded CSV Schema Guard paid pilot with a verified deliverable "
-            "and owner-ready listing/proposal package."
+            "Keep the technically complete CSV Schema Guard as the secondary first-week paid-pilot "
+            "offer if the generative-video pilot cannot be delivered economically or with clear rights."
         ),
         "acceptance_criteria": [
             "Verify the exact main-branch package version, artifact digest, "
@@ -131,8 +191,8 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
             "steps as owner-only actions.",
         ],
         "path_allowlist": ["docs", "products/csv-schema-guard"],
-        "priority": 100,
-        "idempotency_key": "bootstrap-first-sale-csv-schema-guard-v1",
+        "priority": 90,
+        "idempotency_key": "bootstrap-second-offer-csv-schema-guard-v1",
     },
     {
         "product_id": "multi_agent_development_council",
@@ -151,7 +211,7 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
             "Require owner review before any GitHub push, merge, deployment, publication, or payment.",
         ],
         "path_allowlist": ["src/ai_company/development", "tests", "docs"],
-        "priority": 100,
+        "priority": 95,
         "idempotency_key": "bootstrap-agent-product-handover-v1",
     },
     {
