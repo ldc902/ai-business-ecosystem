@@ -1658,6 +1658,11 @@ async def enqueue_owner_portfolio_work_item_preflight(
     request: PortfolioWorkItemPreflightEnqueueRequest,
 ) -> dict[str, Any]:
     """Queue one idempotent, demo-only prompt preflight for the durable worker."""
+    if not settings.demo_mode:
+        raise HTTPException(
+            status_code=503,
+            detail="Portfolio preflight queue is disabled outside demo mode.",
+        )
     try:
         item = portfolio_registry.get_work_item(work_item_id)
     except PortfolioError:
