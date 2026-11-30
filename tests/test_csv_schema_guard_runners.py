@@ -19,6 +19,7 @@ def test_posix_runner_uses_explicit_virtualenv_executable_and_preserves_exit_cod
     executable.write_text(
         "#!/bin/sh\n"
         'printf "%s\\n" "$@" > "$MOCK_ARGS_FILE"\n'
+        "exit 1\n",
         encoding="utf-8",
     )
     executable.chmod(0o755)
