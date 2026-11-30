@@ -386,6 +386,8 @@ def project_fingerprint(project: dict[str, Any]) -> str:
 
 def load_project(brief_path: Path, assets_root: Path) -> dict[str, Any]:
     try:
+        if brief_path.is_symlink() or not brief_path.is_file():
+            raise ClientEditError("Project brief must be a regular local file, not a symlink.")
         if brief_path.stat().st_size > MAX_BRIEF_BYTES:
             raise ClientEditError("Brief exceeds the 96 KiB input limit.")
         raw = json.loads(
