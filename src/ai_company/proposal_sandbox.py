@@ -211,4 +211,99 @@ class ProposalSandboxRunner:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-            
+                env=self._minimal_environment(),
+                shell=False,
+                start_new_session=True,
+                bufsize=0,
+            )
+        except OSError:
+            raise SandboxLaunchError(start_failure_code) from None
+        if process.stdout is None:
+            process.kill()
+            process.wait()
+            raise SandboxLaunchError(start_failure_code)
+
+        selector = selectors.DefaultSelector()
+        selector.register(process.stdout, selectors.EVENT_READ)
+        captured = bytearray()
+        overflow = False
+        timed_out = False
+        deadline = time.monotonic() + timeout_seconds
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    timed_out = True
+                    break
+                events = selector.select(min(0.1, remaining))
+                for key, _mask in events:
+                    chunk = os.read(key.fileobj.fileno(), 8192)
+                    if not chunk:
+                        selector.unregister(key.fileobj)
+                        continue
+                    available = output_limit - len(captured)
+                    if available > 0:
+                        captured.extend(chunk[:available])
+                    if len(chunk) > available:
+                        overflow = True
+                if overflow:
+                    break
+                if process.poll() is not None and not selector.get_map():
+                    break
+                if process.poll() is not None and not events:
+                    # Drain any last bytes before deciding the pipe has closed.
+                    continue
+            if timed_out or overflow:
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.wait(timeout=1.0)
+            else:
+                process.wait(timeout=1.0)
+        finally:
+            selector.close()
+            process.stdout.close()
+        return _AttachedResult(
+            exit_code=process.returncode,
+            output=bytes(captured),
+            output_truncated=overflow,
+            timed_out=timed_out,
+        )
+
+    def _control(self, arguments: tuple[str, ...]) -> bytes:
+        result = self._capture_process(
+            [self.config.runtime_executable, *arguments],
+            output_limit=_MAX_CONTROL_OUTPUT,
+            timeout_seconds=self.config.limits.control_timeout_seconds,
+            start_failure_code="sandbox_runtime_unavailable",
+        )
+        if result.timed_out:
+            raise SandboxLaunchError("sandbox_runtime_control_timeout")
+        if result.output_truncated:
+            raise SandboxLaunchError("sandbox_runtime_control_output_exceeded")
+        if result.exit_code != 0:
+            raise SandboxLaunchError("sandbox_runtime_control_failed")
+        return result.output
+
+    def _verify_image(self) -> None:
+        output = self._control(
+            (
+                "image",
+                "inspect",
+                "--format={{json .RepoDigests}}",
+                self.config.image_ref,
+            )
+        )
+        try:
+            repo_digests = json.loads(output.decode("utf-8", errors="strict").strip())
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise SandboxLaunchError("sandbox_image_inspect_invalid") from None
+        if not isinstance(rep
