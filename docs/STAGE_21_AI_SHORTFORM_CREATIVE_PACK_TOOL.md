@@ -78,7 +78,7 @@ No customer media or credentials should be committed to GitHub. Keep real briefs
 
 ## 6. Automated test coverage
 
-The new test module includes checks for:
+The new test module contains 16 test functions covering:
 - fictional sample acceptance and blocked rights status;
 - scene-to-SRT timing and CSV output structure;
 - rights clearance only when tool terms, asset permission evidence and platform coverage are present;
