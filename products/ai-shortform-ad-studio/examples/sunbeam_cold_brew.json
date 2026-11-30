@@ -1,0 +1,73 @@
+{
+  "project_id": "sunbeam-cold-brew-demo",
+  "brand": "Sunbeam Cold Brew",
+  "product_name": "250 ml bottled cold-brew coffee",
+  "product_description": "Fictional 250 ml bottled cold-brew coffee. This concept does not describe a real product or seller.",
+  "duration_seconds": 15,
+  "audience": "People who enjoy a chilled coffee break.",
+  "creative_angle": "Show a cold, ready-to-pour product in a clean, bright everyday setting.",
+  "tone": "Calm, tactile, modern, friendly.",
+  "cta": "Find your coffee break.",
+  "approved_copy": [
+    "Coffee break, meet your chill.",
+    "A little pause. A pour of cold brew.",
+    "Sunbeam Cold Brew · 250 ml",
+    "Pour. Pause. Enjoy.",
+    "Find your coffee break.",
+    "Make a little room for a coffee break.",
+    "Meet Sunbeam Cold Brew.",
+    "Pour it over ice and take a moment."
+  ],
+  "hook_options": [
+    "Coffee break, meet your chill.",
+    "A little pause. A pour of cold brew."
+  ],
+  "platforms": [
+    "tiktok",
+    "instagram_reels",
+    "youtube_shorts"
+  ],
+  "scenes": [
+    {
+      "start_seconds": 0,
+      "end_seconds": 2.5,
+      "visual": "Macro shot: ice drops into a clear glass; amber coffee pours in slow motion. Close crop and crisp natural sound.",
+      "on_screen_copy": "Coffee break, meet your chill.",
+      "voiceover": "Make a little room for a coffee break.",
+      "generation_prompt": "Premium commercial macro shot of dark amber cold-brew coffee pouring into a clear glass filled with large transparent ice cubes. Bright natural morning window light, realistic liquid motion, fine condensation, shallow depth of field, clean neutral kitchen background, vertical 9:16 composition, no text, no logo, no watermark, no human face or identifiable person."
+    },
+    {
+      "start_seconds": 2.5,
+      "end_seconds": 6,
+      "visual": "Hero product shot: one fictional 250 ml bottle beside a glass with ice; label remains blank for a separately approved overlay.",
+      "on_screen_copy": "Sunbeam Cold Brew · 250 ml",
+      "voiceover": "Meet Sunbeam Cold Brew.",
+      "generation_prompt": "Clean commercial product shot of one simple 250 ml amber glass bottle of cold-brew coffee standing beside a clear glass with ice on a pale stone counter. Soft natural side light, subtle condensation, warm minimal kitchen, slow camera push-in, vertical 9:16 composition. Leave the bottle label blank for a separately approved design overlay. No generated text, no extra bottles, no additional product claims, no watermark."
+    },
+    {
+      "start_seconds": 6,
+      "end_seconds": 10.5,
+      "visual": "Close-up of coffee swirling gently around clear ice; subtle camera push-in and consistent amber colour.",
+      "on_screen_copy": "Pour. Pause. Enjoy.",
+      "voiceover": "Pour it over ice and take a moment.",
+      "generation_prompt": "Close-up of dark amber cold-brew coffee swirling gently around clear ice in a transparent glass, tactile highlights and natural reflections, calm bright background, subtle slow camera movement, consistent coffee colour, premium beverage commercial, vertical 9:16 crop, no words, no logo, no human, no watermark."
+    },
+    {
+      "start_seconds": 10.5,
+      "end_seconds": 15,
+      "visual": "End card with the approved bottle asset, simple background and clear CTA; do not generate exact label typography.",
+      "on_screen_copy": "Find your coffee break.",
+      "voiceover": "Find your coffee break.",
+      "generation_prompt": "Minimal product-ad end card composition with one amber cold-brew bottle and one clear glass with ice on a pale stone counter, bright natural light, restrained premium styling, generous negative space for separately composited approved logo and CTA, vertical 9:16, no generated text, no watermark."
+    }
+  ],
+  "assets": [],
+  "generation_tool": {
+    "name": "unselected",
+    "plan": "unselected",
+    "terms_url": null,
+    "commercial_use_confirmed": false,
+    "verified_on": "not_verified"
+  },
+  "music_policy": "silent_until_licensed"
+}
