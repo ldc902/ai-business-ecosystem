@@ -26,6 +26,15 @@ _WORK_STATES = frozenset({
     "validation_passed", "validation_failed", "owner_review", "accepted",
     "rejected", "blocked", "done", "cancelled"
 })
+_PRODUCT_TRANSITIONS = {
+    "discovery": frozenset({"development", "paused", "retired"}),
+    "development": frozenset({"validation", "paused", "retired"}),
+    "validation": frozenset({"development", "pilot_ready", "paused"}),
+    "pilot_ready": frozenset({"validation", "live", "paused"}),
+    "live": frozenset({"paused", "retired"}),
+    "paused": frozenset({"development", "validation", "pilot_ready", "retired"}),
+    "retired": frozenset(),
+}
 _TRANSITIONS = {
     "backlog": frozenset({"queued", "blocked", "cancelled"}),
     "queued": frozenset({"planning", "blocked", "cancelled"}),
@@ -381,6 +390,52 @@ class PortfolioRegistry:
                 "SELECT * FROM portfolio_products WHERE product_id=?", (product_id,)
             ).fetchone()
         return _product_from_row(row) if row is not None else None
+
+    def transition_product(
+        self,
+        product_id: str,
+        *,
+        new_status: str,
+        actor: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        if not isinstance(product_id, str) or not _PRODUCT_ID.fullmatch(product_id):
+            raise PortfolioError("product_id is invalid.")
+        if new_status not in _PRODUCT_STATES:
+            raise PortfolioError("new_status is not recognized.")
+        clean_actor = _actor(actor)
+        clean_reason = _text(reason, "reason", 500, minimum=5)
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT * FROM portfolio_products WHERE product_id=?", (product_id,)
+            ).fetchone()
+            if row is None:
+                raise PortfolioNotFound("product_id was not found.")
+            current = row["lifecycle_status"]
+            if current == new_status:
+                conn.commit()
+                return _product_from_row(row)
+            if new_status not in _PRODUCT_TRANSITIONS[current]:
+                raise PortfolioError(f"product transition {current} -> {new_status} is not allowed.")
+            updated = _now()
+            conn.execute(
+                "UPDATE portfolio_products SET lifecycle_status=?, updated_at=? WHERE product_id=?",
+                (new_status, updated, product_id),
+            )
+            self._record_event(
+                conn, entity_type="product", entity_id=product_id, event_type="lifecycle_changed",
+                actor=clean_actor,
+                details={"from": current, "to": new_status, "reason": clean_reason},
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return self.get_product(product_id)  # type: ignore[return-value]
 
     def list_products(self, *, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
