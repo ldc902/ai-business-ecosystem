@@ -115,7 +115,9 @@ def _safe_repository_url(value: str) -> str:
         or parsed.query
         or parsed.fragment
     ):
-        raise PortfolioError("repository_url must be a public HTTPS URL without credentials, query, or fragment.")
+        raise PortfolioError(
+            "repository_url must be a public HTTPS URL without credentials, query, or fragment."
+        )
     return url
 
 
@@ -467,7 +469,11 @@ class PortfolioRegistry:
             raise PortfolioError("acceptance_criteria must contain at least one criterion.")
         clean_paths = _strings(path_allowlist, "path_allowlist", max_items=100, max_length=240)
         for path in clean_paths:
-            if path.startswith(("/", "\\")) or "\\" in path or any(part in {"", ".", ".."} for part in path.split("/")):
+            if (
+                path.startswith(("/", "\\"))
+                or "\\" in path
+                or any(part in {"", ".", ".."} for part in path.split("/"))
+            ):
                 raise PortfolioError("path_allowlist entries must be safe relative repository paths.")
         clean_dependencies = _strings(dependencies, "dependencies", max_items=30, max_length=64)
         if isinstance(priority, bool) or not isinstance(priority, int) or not 1 <= priority <= 100:
