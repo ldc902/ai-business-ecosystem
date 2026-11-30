@@ -164,6 +164,7 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
             "seller-ready listing package, without unapproved subscriptions or publication."
         ),
         "acceptance_criteria": [
+            "Run the local creative-pack CLI and verify its storyboard, timecoded shot list, SRT, prompt file, rights manifest, QC checklist, and SHA-256 package manifest.",
             "Create one 10-20 second 9:16 MP4 for a fictional/synthetic product or buyer-authorized brief, plus two hook options, captions/SRT, and one cover frame.",
             "Record the source and commercial-use rights for every image, video, music, font, template, voice, and generation tool used.",
             "Use only a no-cost tier whose current terms expressly allow client advertising, or wait for explicit owner approval of paid credits.",
