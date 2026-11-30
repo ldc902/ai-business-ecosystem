@@ -191,12 +191,16 @@ def test_integration_renders_watermarked_silent_review_mp4(tmp_path):
     video = output / "client_review.mp4"
     assert video.is_file() and video.stat().st_size > 10_000
     assert (output / "cover.jpg").is_file()
+    assert (output / "captions.srt").is_file()
+    assert (output / "quality_gate.md").is_file()
+    assert "NOT APPROVED" in (output / "quality_gate.md").read_text(encoding="utf-8")
     manifest = json.loads((output / "render_manifest.json").read_text(encoding="utf-8"))
     assert manifest["watermark"] == editor.WATERMARK
     assert manifest["audio"] == "omitted_by_design"
     assert manifest["production_authorized"] is False
     assert manifest["buyer_final_approval"] == "pending"
     assert manifest["human_quality_review"] == "pending"
+    assert {row["asset_type"] for row in manifest["source_assets"]} == {"video"}
     for filename, item in manifest["files"].items():
         payload = (output / filename).read_bytes()
         assert len(payload) == item["size_bytes"]
