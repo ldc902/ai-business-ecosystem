@@ -289,13 +289,26 @@ class WorkerService:
         """
         if not self.settings.demo_mode:
             raise SafeTaskError("demo_mode_required")
-        if set(item.payload) != {"work_item_id", "plan_id", "role"}:
+        if set(item.payload) != {
+            "work_item_id",
+            "plan_id",
+            "role",
+            "source_branch",
+            "source_head_sha",
+        }:
             raise SafeTaskError("invalid_portfolio_preflight_payload")
 
         work_item_id = item.payload.get("work_item_id")
         plan_id = item.payload.get("plan_id")
         role = item.payload.get("role")
-        if not isinstance(work_item_id, str) or not isinstance(plan_id, str):
+        source_branch = item.payload.get("source_branch")
+        source_head_sha = item.payload.get("source_head_sha")
+        if (
+            not isinstance(work_item_id, str)
+            or not isinstance(plan_id, str)
+            or not isinstance(source_branch, str)
+            or not isinstance(source_head_sha, str)
+        ):
             raise SafeTaskError("invalid_portfolio_preflight_identity")
         if not isinstance(role, str) or role not in {"architect", "implementer", "test_engineer", "reviewer"}:
             raise SafeTaskError("invalid_portfolio_development_role")
@@ -349,6 +362,24 @@ class WorkerService:
                 "product_id": work["product_id"],
                 "status": "blocked",
                 "error_code": "source_head_sha_required",
+                "provider_call_made": False,
+            }
+        if product["branch"] != source_branch or product["head_sha"] != source_head_sha:
+            self.portfolio_registry.transition_work_item(
+                work_item_id,
+                new_status="blocked",
+                actor="worker_service",
+                reason="Product source branch or commit changed after the preflight was queued.",
+            )
+            return {
+                "work_item_id": work_item_id,
+                "product_id": work["product_id"],
+                "status": "blocked",
+                "error_code": "stale_product_source_revision",
+                "queued_source_branch": source_branch,
+                "queued_source_head_sha": source_head_sha,
+                "current_source_branch": product["branch"],
+                "current_source_head_sha": product["head_sha"],
                 "provider_call_made": False,
             }
 
