@@ -4,6 +4,8 @@ from fastapi.testclient import TestClient
 
 from ai_company import api
 from ai_company.portfolio_registry import PortfolioRegistry
+from ai_company.llm.data_sharing import ProviderDataSharingAdmin, ProviderDataSharingLedger
+from ai_company.llm.spend_ledger import ProviderSpendLedger
 
 
 OWNER_KEY = "portfolio-owner-control-plane-secret-" + "x" * 32
@@ -12,6 +14,10 @@ APP_KEY = "ordinary-app-secret"
 
 def setup_owner(monkeypatch, tmp_path):
     registry = PortfolioRegistry(str(tmp_path / "portfolio-api.sqlite3"))
+    spend = ProviderSpendLedger(str(tmp_path / "portfolio-spend.sqlite3"))
+    sharing = ProviderDataSharingLedger(str(tmp_path / "portfolio-sharing.sqlite3"))
+    monkeypatch.setattr(api, "provider_spend_ledger", spend)
+    monkeypatch.setattr(api, "provider_data_sharing_ledger", sharing)
     monkeypatch.setattr(api, "portfolio_registry", registry)
     monkeypatch.setattr(
         api,
@@ -26,7 +32,7 @@ def setup_owner(monkeypatch, tmp_path):
             embedded_worker_enabled=False,
         ),
     )
-    return registry
+    return registry, spend, sharing
 
 
 def product_payload():
@@ -140,3 +146,91 @@ def test_portfolio_routes_reject_extra_fields_and_invalid_transitions(monkeypatc
     assert extra_field.status_code == 422
     assert created.status_code == 201
     assert invalid.status_code == 422
+
+
+
+def test_portfolio_work_item_preview_uses_persisted_contract_without_provider_call(monkeypatch, tmp_path):
+    registry, spend, sharing = setup_owner(monkeypatch, tmp_path)
+    headers = {"Authorization": f"Bearer {OWNER_KEY}"}
+
+    product = registry.register_product(
+        product_id="csv_schema_guard",
+        name="CSV Schema Guard",
+        description="Detect recurring CSV export schema drift locally.",
+        repository_url="https://github.com/example/ai-business-ecosystem",
+        branch="main",
+        lifecycle_status="development",
+        platforms=["windows", "macos", "linux"],
+        release_blockers=["Offer not published."],
+        head_sha="b89d7702d79a8d066581e72b67483c7e21ea3fb1",
+    )
+    item = registry.create_work_item(
+        product_id="csv_schema_guard",
+        objective="Prepare a bounded local pilot handoff package.",
+        acceptance_criteria=[
+            "Use only the declared product documentation paths.",
+            "Keep customer source files local.",
+        ],
+        path_allowlist=["docs", "products/csv-schema-guard"],
+        priority=100,
+        idempotency_key="portfolio-preview-read-only-v1",
+    )
+    registry.transition_work_item(
+        item["work_item_id"],
+        new_status="queued",
+        actor="configured-human-owner",
+        reason="Owner accepted the task for planning.",
+    )
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            f"/v1/owner/portfolio/work-items/{item['work_item_id']}/development-preview",
+            json={"plan_id": "portfolio-preview-001", "role": "implementer"},
+            headers=headers,
+        )
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store, private"
+    result = response.json()
+    assert result["work_item_id"] == item["work_item_id"]
+    assert result["product_id"] == "csv_schema_guard"
+    assert result["work_item_status"] == "queued"
+    assert result["source_branch"] == product["branch"]
+    assert result["provider_call_made"] is False
+    assert result["paid_usage_authorized"] is False
+    assert len(result["payload_sha256"]) == 64
+    assert result["payload_bytes"] > 0
+    assert "Allowed path patterns:" in result["user_prompt"]
+    assert registry.get_work_item(item["work_item_id"])["status"] == "queued"
+    assert spend.usage_summary()["unresolved_count"] == 0
+    assert ProviderDataSharingAdmin(sharing).list_grants() == []
+
+
+def test_portfolio_test_engineer_preview_requires_tests_path_allowlist(monkeypatch, tmp_path):
+    registry, spend, sharing = setup_owner(monkeypatch, tmp_path)
+    headers = {"Authorization": f"Bearer {OWNER_KEY}"}
+    registry.register_product(
+        product_id="csv_schema_guard",
+        name="CSV Schema Guard",
+        description="Detect recurring CSV export schema drift locally.",
+        repository_url="https://github.com/example/ai-business-ecosystem",
+        branch="main",
+        lifecycle_status="development",
+    )
+    item = registry.create_work_item(
+        product_id="csv_schema_guard",
+        objective="Prepare a bounded test plan for the local product.",
+        acceptance_criteria=["Test paths must be explicitly allowlisted."],
+        path_allowlist=["docs", "products/csv-schema-guard"],
+        idempotency_key="portfolio-test-engineer-path-gate-v1",
+    )
+    with TestClient(api.app) as client:
+        response = client.post(
+            f"/v1/owner/portfolio/work-items/{item['work_item_id']}/development-preview",
+            json={"plan_id": "portfolio-preview-002", "role": "test_engineer"},
+            headers=headers,
+        )
+    assert response.status_code == 422
+    assert registry.get_work_item(item["work_item_id"])["status"] == "backlog"
+    assert spend.usage_summary()["unresolved_count"] == 0
+    assert ProviderDataSharingAdmin(sharing).list_grants() == []
