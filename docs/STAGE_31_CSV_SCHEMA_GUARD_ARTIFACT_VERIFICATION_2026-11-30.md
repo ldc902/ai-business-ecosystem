@@ -51,7 +51,7 @@ A buyer-oriented pilot kit was assembled separately in the ChatGPT conversation 
 - a start guide whose PATH instructions match the 0.1.0 artifact's current scheduled-runner behavior;
 - a release manifest containing artifact, wheel and source ZIP digests and the smoke-test outcomes.
 
-The kit is not committed to Git because it is a generated distribution bundle; it was shared as a separate file. Verify the SHA-256 in its release manifest before using it.
+The kit is not committed to Git because it is a generated distribution bundle; it was shared as a separate file. Kit filename: `csv-schema-guard-pilot-kit-0.1.0.zip`. Kit SHA-256: `78a761b8ea8ce18e5e48fc183ebab3b3ccab3d7bca6f8842fda1e7536e350637`. Verify the SHA-256 in its release manifest before using it.
 
 ## Important distinction: main release vs unmerged branch changes
 
