@@ -64,6 +64,8 @@ These are competitor listing prices and one low-budget job snapshot, **not verif
 
 The buyer retains the source CSV, creates the approved baseline and runs the scheduled workflow on their own machine. The seller provides the handoff guide and written clarification; the seller does not require remote-desktop access or admin control. For the first pilot, the seller only needs a redacted schema description and synthetic or non-sensitive sample rows where feasible. No live CRM, account credentials, API keys, private databases or customer exports need to be shared.
 
+**Distribution status:** the main-branch 0.1.0 wheel/source bundle has a successful GitHub build and an independently verified offline smoke test. See [Stage 31 — Artifact Verification](STAGE_31_CSV_SCHEMA_GUARD_ARTIFACT_VERIFICATION_2026-11-30.md). The pilot kit uses the main release's PATH-based runner instructions; the newer explicit executable overrides remain on unmerged PR #111 and are not part of version 0.1.0.
+
 ### Explicit exclusions
 
 No data cleansing or automatic repair, fuzzy deduplication, email/phone verification, enrichment, scraping, live API/CRM integration, multi-feed monitoring, Slack/email/webhook alerts, hosted dashboard, changing-file-name discovery, accounting validation, or guarantee that downstream imports succeed. The tool reports structural drift; the buyer's data owner decides whether a change is expected.
@@ -148,3 +150,6 @@ The setup service does not require seller access to the buyer's machine. The buy
 The Windows runner accepts -ExecutablePath for the virtualenv CLI. The POSIX runner accepts CSV_SCHEMA_GUARD_BIN. This avoids depending on a shell session that was manually activated. Tests now cover the POSIX runner's explicit executable path, argument forwarding, drift exit code and invalid executable handling; these new test definitions remain unexecuted until CI allocates runners.
 
 The buyer executes the baseline creation and scheduled task locally. No remote-desktop connection, admin credentials, raw customer CSV, CRM login or OTP is required for the first pilot.
+
+
+The downloadable buyer kit assembled from the verified main artifact is named `csv-schema-guard-pilot-kit-0.1.0.zip`; its SHA-256 is `78a761b8ea8ce18e5e48fc183ebab3b3ccab3d7bca6f8842fda1e7536e350637`. It was shared separately in the conversation and is not committed to Git.
