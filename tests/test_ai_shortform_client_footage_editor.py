@@ -202,3 +202,10 @@ def test_integration_renders_watermarked_silent_review_mp4(tmp_path):
         assert len(payload) == item["size_bytes"]
         import hashlib
         assert hashlib.sha256(payload).hexdigest() == item["sha256"]
+
+
+def test_output_must_be_outside_customer_asset_root(tmp_path):
+    raw, root = project_fixture(tmp_path)
+    project = editor.validate_project(raw, root)
+    with pytest.raises(editor.ClientEditError, match="outside the customer asset root"):
+        editor.render_review(project, root / "review-output", width=270, height=480)
