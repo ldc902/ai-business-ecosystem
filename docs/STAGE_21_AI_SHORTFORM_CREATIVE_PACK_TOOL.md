@@ -53,7 +53,7 @@ The sample is fictional and has no source media. Its generator is deliberately m
 
 The validator rejects:
 - unknown top-level, scene, asset, or generation-tool fields;
-- malformed project IDs, non-finite numbers and brief files above 96 KiB;
+- malformed project IDs, duplicate JSON keys, non-finite numbers, invalid UTF-8 text and brief files above 96 KiB;
 - durations outside 10–20 seconds, or scene lists with gaps, overlap, invalid ranges or a final end time that differs from the total duration;
 - fewer/more than two distinct hooks, duplicate copy entries, unsupported social destinations, or hooks/CTA/on-screen/voiceover text not included in the buyer-approved copy list;
 - duplicate asset IDs, unsupported asset types, missing platform scope, unverified commercial-use evidence, or a generator marked commercial without an HTTPS terms URL and an ISO verification date;
@@ -78,7 +78,7 @@ No customer media or credentials should be committed to GitHub. Keep real briefs
 
 ## 6. Automated test coverage
 
-The new test module contains 16 test functions covering:
+The new test module contains 17 test functions covering:
 - fictional sample acceptance and blocked rights status;
 - scene-to-SRT timing and CSV output structure;
 - rights clearance only when tool terms, asset permission evidence and platform coverage are present;
