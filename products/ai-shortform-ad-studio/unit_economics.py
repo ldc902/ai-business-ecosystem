@@ -50,7 +50,9 @@ def _money(value: Decimal, quantum: Decimal) -> str:
 
 def _minimum_quote(value: Decimal, quantum: Decimal) -> str:
     # Round upward to the smallest minor currency unit so the quote never undercuts P_min.
-    rounded = (value / quantum).to_integral_value(rounding=ROUND_CEILING) * quantum
+    with localcontext() as context:
+        context.prec = 50
+        rounded = (value / quantum).to_integral_value(rounding=ROUND_CEILING) * quantum
     return _money(rounded, quantum)
 
 
@@ -98,6 +100,12 @@ def calculate_unit_economics(
         labor_target = hours * rate
         total_nonfee_cost = labor_target + direct + fixed
         minimum_exact = total_nonfee_cost / (Decimal("1") - fee_rate)
+    if (
+        abs(labor_target) > MAX_ABS_INPUT
+        or abs(total_nonfee_cost) > MAX_ABS_INPUT
+        or abs(minimum_exact) > MAX_ABS_INPUT
+    ):
+        raise PricingError("Calculated quote exceeds the supported magnitude.")
     result: dict[str, Any] = {
         "currency": currency,
         "inputs": {
