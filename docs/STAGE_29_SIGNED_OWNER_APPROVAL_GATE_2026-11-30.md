@@ -35,13 +35,13 @@ A clean `client_final_candidate.mp4` may be rendered only when both:
 
 are supplied and verified. The output removes only the review watermark; it does not change the approved copy, source clips, timeline or export profile. It remains silent-only. The manifest records `owner_authorized_final_export: true` and `commercial_delivery_allowed: false`. There is no upload, buyer-account action, marketplace delivery or publication.
 
-The final render must match the exact reviewed:
+The final render requires a version-1 review manifest with valid 9:16 H.264/yuv420p dimensions, valid duration and exact approved platform scope. It must match the exact reviewed:
 - resolution and dimensions;
 - frame rate;
 - codec and pixel format;
 - project duration.
 
-A changed export profile requires a fresh watermarked review render and a new approval receipt.
+The approval input, receipt and review manifest must be stored outside the customer source asset root; the project brief itself cannot be a symlink. Source/evidence hashes are checked before and after render, and the HMAC receipt, review manifest/video and FFmpeg build are re-verified after FFmpeg finishes but before the final manifest is written. A changed export profile requires a fresh watermarked review render and a new approval receipt.
 
 ## Approval receipt contents
 
@@ -94,7 +94,7 @@ The new tests define cases for:
 - export profile mismatch;
 - optional end-to-end review-to-clean-candidate rendering with FFmpeg/FFprobe, exact reviewed-profile matching, and duration-mismatch rejection.
 
-These tests have **not been executed** on hosted GitHub Actions because the account-level runner-allocation block remains open in issue #102. A test definition is not test evidence. Keep PR #111 Draft and unmerged until both Python 3.11 and 3.12 jobs actually execute and pass, followed by owner-local verification in an isolated environment.
+These tests have **not been executed** on hosted GitHub Actions because the account-level runner-allocation block remains open in issue #102. The latest observed branch-head run is `46412933674` on `8ee1030833239de98885091a8a64429a95c0ac14`; both Python jobs stopped before runner allocation with `runner_id=0`, blank runner names and zero steps. A test definition is not test evidence. Keep PR #111 Draft and unmerged until both Python 3.11 and 3.12 jobs actually execute and pass, followed by owner-local verification in an isolated environment.
 
 ## Commercial status and boundaries
 
