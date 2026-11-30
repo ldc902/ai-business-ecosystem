@@ -266,3 +266,13 @@ def test_unencodable_unicode_is_rejected_with_a_validation_error():
     brief["brand"] = "Brand with invalid surrogate " + chr(0xD800)
     with pytest.raises(creative_pack.CreativePackError, match="UTF-8"):
         creative_pack.validate_brief(brief)
+
+
+def test_json_brief_with_duplicate_fields_is_rejected(tmp_path):
+    duplicate = tmp_path / "duplicate.json"
+    duplicate.write_text(
+        '{"project_id":"first-value","project_id":"second-value"}',
+        encoding="utf-8",
+    )
+    with pytest.raises(creative_pack.CreativePackError, match="duplicate JSON field"):
+        creative_pack.load_brief(duplicate)
