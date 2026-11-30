@@ -2,7 +2,7 @@
 
 **Date:** 30 November 2026  
 **Branch target:** `feat/ecosystem-bootstrap-integration`  
-**Status:** implemented and locally tested; GitHub integration pending at time of this report.
+**Status:** implemented, locally tested (12 passed), committed, and read back from the integration branch.
 
 ## Scope
 
@@ -50,3 +50,14 @@ The tests cover defaults, persistence/re-initialization, emergency-stop latching
 Stage 46D.2 adds read-only operational-control status and owner-authenticated pause/resume/emergency-stop API routes. Only after route tests pass should Stage 46D.3 integrate a worker pause check immediately before schedule enqueue and queue claim. Stage 46D.4 gates provider spend reservation and dispatch at the ledger transaction boundary while preserving settlement/reconciliation. Publishing stays blocked and unavailable until a real publishing adapter is separately designed and reviewed.
 
 No CI workflow, external model provider, billing action, deployment, public post, outreach, or financial transaction was triggered.
+
+
+## GitHub integration addendum
+
+The ledger module, its 12 focused tests, and this report were committed together in commit `1d8bd2089007653f34d0660a9a2967e29954c6de`. GitHub read-back confirms the exact file contents. The canonical Git blob IDs are:
+
+- `src/ai_company/operational_controls.py`: `490f6df5774ba46dcb94d187b283dbb12b3198b1`
+- `tests/test_operational_controls.py`: `496cdcdc3dae4f9e12630800e5165ace49f6fdea`
+- This report: `67abaf6bb6686d0005fb3d4a3546d22c9c4eb32d`
+
+The integration branch compared identical to the implementation commit immediately after writing it. The local 12-test pass is against the exact contents now committed. No execution call site or API route has been integrated yet.
