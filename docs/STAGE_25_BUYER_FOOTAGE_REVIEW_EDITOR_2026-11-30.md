@@ -53,7 +53,7 @@ The default review mode always carries a watermark. A separate clean final-candi
 
 ## Operational security warning
 
-FFmpeg/FFprobe parse complex media and Pillow parses font/image data; all execute with the current OS user's permissions. Path checks and timeouts do not sandbox codecs. Process only trusted, buyer-authorized footage inside a disposable, unprivileged, offline environment with no API keys or production secrets. Mount the source folder read-only and use a separate output folder. Do not put client assets, evidence, contracts, or outputs in Git.
+FFmpeg/FFprobe parse complex media and Pillow parses font/image data; all execute with the current OS user's permissions. Path checks and timeouts do not sandbox codecs. Process only trusted, buyer-authorized footage inside a disposable, unprivileged, offline environment with no API keys or production secrets. Mount the source folder read-only and use a separate output folder. Do not put client assets, evidence, contracts, approval inputs/receipts, review manifests or outputs in Git or inside the customer source asset root.
 
 ## Test coverage and outstanding validation
 
