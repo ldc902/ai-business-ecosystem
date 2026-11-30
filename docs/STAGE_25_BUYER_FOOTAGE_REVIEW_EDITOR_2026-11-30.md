@@ -1,0 +1,71 @@
+# Stage 25 — buyer-footage review editor (2026-11-30)
+
+## Goal
+
+Move the short-form ad pilot beyond a fictional render demo by implementing a controlled, local-only editing path for buyer-authorized source footage. Version 0.1 creates a watermarked review cut only. It does not create a clean final delivery or publish media.
+
+## New implementation
+
+- `products/ai-shortform-ad-studio/client_footage_editor.py`
+- `products/ai-shortform-ad-studio/examples/client_footage_project.template.json`
+- `tests/test_ai_shortform_client_footage_editor.py`
+
+The README includes the full setup, local folder layout, schema and command.
+
+## Project contract
+
+The JSON project schema requires:
+- a project slug and non-secret marketplace contract reference;
+- project/brand/product metadata, duration from 10–20 seconds and one or more supported destinations;
+- a buyer-approved brief evidence file stored beneath the local asset root;
+- 1–8 local assets of type video or font;
+- per-asset rights holder, license description, explicit commercial-use confirmation, permission evidence file and allowed-platform list;
+- 2–8 contiguous scene intervals, each referencing a declared video asset and in-range source in-point;
+- overlay copy that exactly matches the buyer-approved copy list;
+- silent-only audio policy; source audio is always discarded.
+
+The template deliberately starts with `commercial_use_confirmed: false`. An owner must inspect the actual permission evidence before changing it. A hash of an evidence file proves which bytes were used, not that the evidence is authentic or legally sufficient.
+
+## Local-file and processing safeguards
+
+- Only local relative paths under `--assets-root` are accepted. Absolute paths, traversal, symlinks, unsupported file types and files outside size bounds are rejected.
+- The output directory must not exist and must be outside the customer asset root.
+- The program uses subprocess argument arrays (no shell) and fixed FFmpeg filter graphs; user-supplied copy is rendered into local Pillow overlay images, not interpolated into filter expressions.
+- FFprobe checks each source video and the finished output. Source clips are bounded to 15 minutes; individual files are bounded to 750 MiB and total assets/evidence to 2 GiB.
+- Each scene is center-cropped to 9:16 without stretching, overlays exact approved copy, and concatenates into an H.264/yuv420p MP4.
+- Source audio and music are omitted by design. Licensed TTF/OTF fonts may be provided as separately permission-recorded assets.
+- The editor creates a cover frame and a manifest with source/evidence SHA-256 hashes, FFprobe metadata, FFmpeg version, and output checks.
+
+## Review-only and no-publication boundary
+
+Every frame carries:
+
+> CLIENT REVIEW - NOT APPROVED FOR PUBLICATION
+
+The output and manifest always state:
+- `production_authorized: false`
+- `commercial_delivery_allowed: false`
+- `buyer_final_approval: pending`
+- `human_quality_review: pending`
+
+There is no clean export switch, upload, social posting, buyer-account access, model provider call, payment, or publication function. A human must verify the evidence file contents and review visual product fidelity, crop, copy, captions, pacing, rights, and the buyer's acceptance. The tool does not decide whether rights evidence is legally valid.
+
+## Operational security warning
+
+FFmpeg and FFprobe parse complex media and execute with the current OS user's permissions. Path checks and timeouts do not sandbox codecs. Process only trusted, buyer-authorized footage inside a disposable, unprivileged, offline environment with no API keys or production secrets. Mount the source folder read-only and use a separate output folder. Do not put client assets, evidence, contracts, or outputs in Git.
+
+## Test coverage and outstanding validation
+
+The test module covers valid project normalization, malformed schemas, path traversal, symlinks, rights flags/platform scope, approved-copy mismatches, timeline discontinuities, font declarations, duplicate JSON keys, output-directory isolation, and an optional FFmpeg integration render.
+
+The GitHub Actions hosted runners are still blocked by the account-level usage/billing limit tracked in issue #102. The test definitions are committed, but do not call them passed until Python 3.11 and 3.12 jobs actually start and execute pytest. Owner-local validation remains required.
+
+## What is still needed for a real sale
+
+1. Owner verifies buyer identity/contract scope and reads the actual buyer approvals and per-asset permissions.
+2. A local isolated environment processes an actual authorized footage pack into a watermarked review file.
+3. Human QC and buyer review are completed; edits are recorded against the agreed revision limit.
+4. A separately reviewed approval-record workflow is designed before any clean final export can be created.
+5. Licensed audio/voiceover, multi-format exports, real generative video providers and automated approval verification remain future work.
+
+This stage narrows the media-rendering gap but does not make the service ready to accept an unqualified delivery obligation. No buyer has been contacted, no proposal submitted, no paid contract or final customer delivery is claimed, and no revenue is reported.
