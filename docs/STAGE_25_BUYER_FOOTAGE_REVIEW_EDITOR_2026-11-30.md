@@ -49,7 +49,7 @@ The output contains the MP4, cover, SRT sidecar, unchecked quality checklist and
 - `buyer_final_approval: pending`
 - `human_quality_review: pending`
 
-There is no clean export switch, upload, social posting, buyer-account access, model provider call, payment, or publication function. A human must verify the evidence file contents and review visual product fidelity, crop, copy, captions, pacing, rights, and the buyer's acceptance. The tool does not decide whether rights evidence is legally valid.
+The default review mode always carries a watermark. A separate clean final-candidate mode is available only after an HMAC-SHA256 owner receipt validates the exact reviewed MP4/manifest, unchanged project and permission evidence, the same FFmpeg binary/build, buyer final-approval evidence, and owner-attested QC/rights/codec checks. This is a symmetric owner attestation, **not a cryptographic buyer signature**: the owner must independently inspect the buyer's evidence file and attest that it is genuine. The final candidate remains silent-only, records commercial_delivery_allowed=false, and is not uploaded, delivered or published by the tool. A human must verify the evidence file contents and review visual product fidelity, crop, copy, captions, pacing and rights. The tool does not determine legal sufficiency.
 
 ## Operational security warning
 
@@ -66,7 +66,7 @@ The GitHub Actions hosted runners are still blocked by the account-level usage/b
 1. Owner verifies buyer identity/contract scope and reads the actual buyer approvals and per-asset permissions.
 2. A local isolated environment processes an actual authorized footage pack into a watermarked review file.
 3. Human QC and buyer review are completed; edits are recorded against the agreed revision limit.
-4. A separately reviewed approval-record workflow is designed before any clean final export can be created.
+4. The owner verifies the HMAC secret is securely stored, reads the buyer-approval and license evidence, and records each required attestation only after checking it; the receipt is not proof of a buyer's identity or a legal opinion.
 5. Licensed audio/voiceover, multi-format exports, real generative video providers and automated approval verification remain future work.
 
 This stage narrows the media-rendering gap but does not make the service ready to accept an unqualified delivery obligation. No buyer has been contacted, no proposal submitted, no paid contract or final customer delivery is claimed, and no revenue is reported.
@@ -83,6 +83,13 @@ The receipt binds:
 - buyer final-approval evidence file hash;
 - owner attestations for release authorization, QC, rights, FFmpeg codec review and H.264 patent review.
 
-The renderer re-hashes project inputs before use, verifies the HMAC, and confirms the current FFmpeg binary hash, version and build configuration match the signed review. A clean client_final_candidate.mp4 is created only after all checks pass. It has no review watermark but remains silent-only and records commercial_delivery_allowed=false plus commercial_delivery_status=owner_attested_release_checks_complete; legal sufficiency not independently assessed. It is a clean final candidate, not an autonomous publication or legal-clearance action.
+The renderer re-hashes project inputs before use, verifies the HMAC, confirms the current FFmpeg binary hash/version/build match the signed review, and requires the final render dimensions, frame rate, codec/pixel format and duration to match the buyer-reviewed profile exactly. A clean client_final_candidate.mp4 is created only after all checks pass. It has no review watermark but remains silent-only and records commercial_delivery_allowed=false plus commercial_delivery_status=owner_attested_release_checks_complete; legal sufficiency not independently assessed. It is a clean final candidate, not an autonomous publication or legal-clearance action.
 
 Test definitions were added in tests/test_ai_shortform_delivery_approval.py for signature validation, missing keys, incomplete approvals, tampered receipt/video, changed project or buyer approval evidence, and an optional end-to-end review-to-final-candidate render. These tests remain unexecuted until GitHub Actions obtains runners.
+
+
+### Approval model clarification
+
+HMAC-SHA256 is a symmetric message-authentication code: anyone possessing the secret can create a valid receipt. The receipt therefore proves that someone with the locally configured owner key signed the recorded attestations; it is not public-key non-repudiation and it is not a buyer-originated digital signature. Buyer acceptance is represented by a locally stored evidence file and owner attestation after the owner reads and verifies that evidence. The tool hashes the evidence bytes but cannot validate the identity of the signer, the authenticity of a document, or its legal effect.
+
+The final render must match the exact resolution, frame rate, codec/pixel format and duration in the signed review manifest. Changing the edit profile requires a new review render, human inspection and a new approval receipt.
