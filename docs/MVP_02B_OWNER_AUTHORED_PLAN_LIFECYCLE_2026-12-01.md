@@ -3,7 +3,7 @@
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
 **Implementation commit:** `fbfc443842d6f008d99bb219023d2c3954c6837d`  
-**Status:** source committed; owner-run Windows/Python test collection verified **26 cases collected**. Test execution and pass/fail outcome remain pending.
+**Status:** implementation and owner-run Windows/Python 3.12 focused validation complete: **26 passed, 1 non-failing dependency warning, in 3.00 seconds**.
 
 ## Scope delivered
 
@@ -30,7 +30,15 @@ Added coverage for:
 - Owner-admin authentication for the plan endpoint and successful owner review/history retrieval.
 - API rejection of cyclic and unapproved-role plans.
 
-**Owner-run collection evidence:** the owner ran `pytest --collect-only -q` for the two focused modules on Windows. Pytest listed all 26 cases (19 MVP-02A cases plus 7 MVP-02B cases) and reported `26 tests collected`. This verifies collection only; it does not execute test bodies. The focused test run and GitHub Actions remain unverified. No test-pass claim is made for this increment.
+**Owner-run execution evidence — integration commit `ffb052ff002834f55f441313b27b43b9b3cf5595`:**
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests\test_owner_goal_ledger.py tests\test_owner_goal_api.py
+```
+
+Result: **26 passed, 1 warning, in 3.00 seconds** on Windows. The only warning is the installed Starlette/FastAPI TestClient dependency deprecation for `httpx`; it is non-failing and no dependency change was made. The 26 cases include the original owner-goal intake coverage plus valid plan persistence, allowed role assignments, lifecycle advancement, missing dependencies, cycles, unapproved roles, and owner-admin route behavior.
+
+GitHub Actions and the full repository suite remain unverified.
 
 Run on Windows from the repository root:
 
