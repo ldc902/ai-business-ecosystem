@@ -160,7 +160,7 @@ def test_renderer_requires_non_existing_output_directory(tmp_path):
     marker = target / "preserve.txt"
     marker.write_text("keep", encoding="utf-8")
     with pytest.raises(editor.ClientEditError, match="refusing to overwrite"):
-        editor.render_review(project, target, width=270, height=480)
+        editor.render_review(project, target, width=270, height=480, ffmpeg_path="unused", ffprobe_path="unused")
     assert marker.read_text(encoding="utf-8") == "keep"
 
 
@@ -208,4 +208,4 @@ def test_output_must_be_outside_customer_asset_root(tmp_path):
     raw, root = project_fixture(tmp_path)
     project = editor.validate_project(raw, root)
     with pytest.raises(editor.ClientEditError, match="outside the customer asset root"):
-        editor.render_review(project, root / "review-output", width=270, height=480)
+        editor.render_review(project, root / "review-output", width=270, height=480, ffmpeg_path="unused", ffprobe_path="unused")
