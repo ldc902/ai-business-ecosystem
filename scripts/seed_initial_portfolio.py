@@ -90,7 +90,8 @@ PRODUCTS: tuple[dict[str, Any], ...] = (
         "product_id": "multi_agent_development_council",
         "name": "Governed Multi-Agent Development Council",
         "description": (
-            "Four-role proposal-oriented software development foundation with default-deny provider spending. "
+            "Four-role proposal-oriented software development foundation "
+            "with default-deny provider spending."
             "It is not yet an autonomous repository-writing agent."
         ),
         "repository_url": REPOSITORY,
@@ -100,10 +101,12 @@ PRODUCTS: tuple[dict[str, Any], ...] = (
         "platforms": ["linux", "windows", "macos"],
         "release_blockers": [
             "PR #101 is draft/unmerged and its full Python test suite has not executed on the current head.",
-            "GitHub Actions hosted runners are blocked by the account billing/usage limit tracked in issue #102.",
+            "GitHub Actions hosted runners are blocked by the account billing/usage "
+            "limit tracked in issue #102.",
             "Provider-neutral production spend enforcement remains a critical blocker tracked in issue #103.",
             "Durable usage receipt/recovery work is tracked in issue #109.",
-            "The proposal engine does not yet have an isolated executor, GitHub writer, or owner-reviewed patch workflow.",
+            "The proposal engine does not yet have an isolated executor, GitHub writer, "
+            "or owner-reviewed patch workflow.",
             "Live provider calls remain disabled by default.",
         ],
         "base_sha": "de985523603b54c7a47bea64ee977550558ed422",
@@ -119,11 +122,13 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
             "and owner-ready listing/proposal package."
         ),
         "acceptance_criteria": [
-            "Verify the exact main-branch package version, artifact digest, and clean installation instructions.",
+            "Verify the exact main-branch package version, artifact digest, "
+            "and clean installation instructions.",
             "State the one-export, one-baseline, one-scheduled-check scope and all exclusions accurately.",
             "Keep buyer CSV files local; do not upload customer data to GitHub or a model provider.",
             "Prepare a truthful listing and buyer-response draft without publishing or contacting anyone.",
-            "Record account, KYC, payout, publication, contract, and buyer-contact steps as owner-only actions.",
+            "Record account, KYC, payout, publication, contract, and buyer-contact "
+            "steps as owner-only actions.",
         ],
         "path_allowlist": ["docs", "products/csv-schema-guard"],
         "priority": 100,
@@ -137,9 +142,12 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
         ),
         "acceptance_criteria": [
             "Resolve or explicitly document CI, provider spend, and durable usage-receipt blockers.",
-            "Add a disposable offline validation executor with bounded resources and no provider credentials.",
-            "Reject path traversal, symlinks, binary edits, protected files, and model-supplied shell commands.",
-            "Produce an auditable patch proposal with source SHA, allowlisted paths, hashes, and test evidence.",
+            "Add a disposable offline validation executor with bounded resources "
+            "and no provider credentials.",
+            "Reject path traversal, symlinks, binary edits, protected files, "
+            "and model-supplied shell commands.",
+            "Produce an auditable patch proposal with source SHA, allowlisted paths, "
+            "hashes, and test evidence.",
             "Require owner review before any GitHub push, merge, deployment, publication, or payment.",
         ],
         "path_allowlist": ["src/ai_company/development", "tests", "docs"],
@@ -156,7 +164,8 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
             "Verify current PR #98 source and CI state before using the workbench commercially.",
             "Separate deterministic rendering from actual model-generated video/audio capabilities.",
             "Identify a real provider, rate card, rights policy, unit cost, and human quality-control path.",
-            "Prepare a sample pack using synthetic/licensed assets only; do not publish it without owner approval.",
+            "Prepare a sample pack using synthetic/licensed assets only; do not publish "
+            "it without owner approval.",
         ],
         "path_allowlist": ["products/ai-shortform-ad-studio", "src/ai_company", "tests", "docs"],
         "priority": 70,
