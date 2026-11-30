@@ -33,7 +33,7 @@ Effective hourly earnings before tax at a proposed price:
 E = \frac{P(1-f)-C-F}{H}
 ]
 
-The calculator rounds the minimum quote upward to the next cent. For a sample input of two labor hours, a target of 12, direct costs of 1, fixed costs of 0.50 and a 10% fee, the minimum quote is 28.34. A 25.00 quote yields 10.50 per labor hour before tax and does not meet the target. These are illustrative inputs, not a market price recommendation.
+The calculator rounds the minimum quote upward to the selected currency minor unit. The default is two decimal places; set `minor_units=0` for whole-unit quoting such as VND. For a sample input of two labor hours, a target of 12, direct costs of 1, fixed costs of 0.50 and a 10% fee, the minimum quote is 28.34. A 25.00 quote yields 10.50 per labor hour before tax and does not meet the target. These are illustrative inputs, not a market price recommendation.
 
 ## Safety and scope
 
@@ -45,7 +45,7 @@ The calculator rounds the minimum quote upward to the next cent. For a sample in
 
 ## Tests and release status
 
-Tests cover the formula, upward cent rounding, quote-floor comparisons, zero platform fee, negative/non-finite values, fee bounds, currency code validation and CLI exit behavior. The GitHub Actions runner allocation issue in #102 continues to block actual hosted test execution. Do not claim these tests passed until they run.
+Tests cover the formula, upward minor-unit rounding (including zero-decimal VND), quote-floor comparisons, zero platform fee, negative/non-finite values, fee bounds, currency code validation and CLI exit behavior. The GitHub Actions runner allocation issue in #102 continues to block actual hosted test execution. Do not claim these tests passed until they run.
 
 ## Commercial status
 
