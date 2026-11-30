@@ -319,6 +319,13 @@ def test_portfolio_preflight_queue_is_disabled_outside_demo_mode(monkeypatch, tm
         idempotency_key="portfolio-api-live-mode-gate-work",
     )
     monkeypatch.setattr(api, "settings", replace(api.settings, demo_mode=False))
+    # The endpoint's demo-mode guard is under test; bypass startup's independent live-mode
+    # credential/provider readiness gate so TestClient can reach the route.
+    monkeypatch.setattr(
+        api,
+        "validate_live_mode_readiness",
+        lambda configured: {"mode": "live", "ready": True},
+    )
     headers = {"Authorization": f"Bearer {OWNER_KEY}"}
 
     with TestClient(api.app) as client:
