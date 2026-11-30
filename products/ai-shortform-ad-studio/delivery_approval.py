@@ -25,6 +25,7 @@ from client_footage_editor import (
     _sha256_file,
     load_project,
     project_fingerprint,
+    verify_project_sources_unchanged,
 )
 
 KEY_ENV = "SHORTFORM_DELIVERY_HMAC_KEY"
@@ -106,6 +107,7 @@ def _canonical_json(value: dict[str, Any]) -> bytes:
 
 
 def _review_artifacts(review_manifest_path: Path, project: dict[str, Any]) -> tuple[dict, Path, str, str]:
+    verify_project_sources_unchanged(project)
     if review_manifest_path.is_symlink() or not review_manifest_path.is_file():
         raise DeliveryApprovalError("Review manifest must be a regular local file.")
     manifest = _read_json(review_manifest_path, "review manifest")
@@ -123,7 +125,28 @@ def _review_artifacts(review_manifest_path: Path, project: dict[str, Any]) -> tu
         raise DeliveryApprovalError("Review manifest has an unexpected commercial-delivery state.")
     if manifest.get("watermark") != "CLIENT REVIEW - NOT APPROVED FOR PUBLICATION":
         raise DeliveryApprovalError("Review manifest watermark state is missing or unexpected.")
-
+    if manifest.get("audio") != "omitted_by_design":
+        raise DeliveryApprovalError("Review manifest must confirm that source audio was omitted.")
+    profile = manifest.get("output_profile")
+    if (
+        not isinstance(profile, dict)
+        or profile.get("codec") != "h264"
+        or profile.get("pixel_format") != "yuv420p"
+        or not isinstance(profile.get("width"), int)
+        or not isinstance(profile.get("height"), int)
+    ):
+        raise DeliveryApprovalError("Review manifest output profile is missing or unsupported.")
+    build_review = manifest.get("ffmpeg_build_review")
+    if (
+        not isinstance(build_review, dict)
+        or not isinstance(build_review.get("binary_sha256"), str)
+        or not re.fullmatch(r"[0-9a-f]{64}", build_review["binary_sha256"])
+        or not isinstance(build_review.get("configuration_sha256"), str)
+        or not re.fullmatch(r"[0-9a-f]{64}", build_review["configuration_sha256"])
+        or not isinstance(build_review.get("version"), str)
+    ):
+        raise DeliveryApprovalError("Review manifest does not identify the FFmpeg binary and build.")
+    
     record = manifest.get("files", {}).get("client_review.mp4")
     if not isinstance(record, dict):
         raise DeliveryApprovalError("Review manifest does not record client_review.mp4.")
