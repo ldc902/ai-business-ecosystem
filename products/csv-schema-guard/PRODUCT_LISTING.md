@@ -13,12 +13,12 @@
 **Includes:**
 - CSV Schema Guard CLI 0.1.0 (Python 3.11+, standard library only).
 - One baseline created from a buyer-approved known-good export.
-- One local daily or weekly check configured through the buyer's Windows Task Scheduler or cron.
+- One schedule-ready Windows Task Scheduler or cron command; the buyer runs and owns the schedule locally using the handoff guide.
 - A private JSON report directory and a synthetic drift test.
 - One short handoff guide and one clarification/revision round.
 - Windows PowerShell and POSIX shell runner scripts.
 
-**First-pilot price hypothesis:** US$39 fixed price for one CSV, one local machine, one scheduled check, and one handoff. This is unvalidated; not a market-established price or revenue prediction.
+**First-pilot price hypothesis:** US$39 fixed price for one CSV, one buyer-operated local machine, one scheduled check and one handoff. This is unvalidated; not a market-established price or revenue prediction.
 
 ## What it detects
 
@@ -41,7 +41,7 @@ The baseline is approved by the buyer; a scheduled run creates a new non-overwri
 
 ## Buyer prerequisites
 
-The buyer must have an eligible local machine, Python 3.11+, a stable export path or customer-controlled latest-file copy, permission to schedule a local command, and an approved known-good export. The buyer retains the source data and manifests.
+The buyer must have an eligible local machine, Python 3.11+, a stable export path or customer-controlled latest-file copy, permission to run and schedule a local command, and an approved known-good export. The buyer retains and operates the source data, baseline and manifests. The seller provides instructions and support but does not need remote-desktop access, admin credentials, passwords or OTPs.
 
 ## Unsent proposal
 
@@ -50,3 +50,8 @@ See UPWORK_PROPOSAL_DRAFT.md. Edit all identity/experience claims and submit onl
 ## Do not claim
 
 Zero false positives, complete data correctness, compliance certification, accounting accuracy, automatic repairs, or guaranteed revenue. A public listing, buyer, paid order, or payout does not exist until independently verified.
+
+
+## Buyer-operated delivery boundary
+
+The seller provides the package, installation/run guide, schedule-ready command and acceptance checklist. The buyer runs baseline creation and the scheduled task under their own local account. No raw customer CSV needs to be sent to the seller; use synthetic data or a redacted schema description for clarification. A request for remote administration, live CRM access, sensitive data or source-system integration is outside this first pilot.
