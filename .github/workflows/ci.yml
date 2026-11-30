@@ -1,28 +1,10 @@
 name: CI
 
 on:
+# Use push rather than pull_request path filters: PR filters inspect the whole PR diff,
+# so later docs-only commits would still match earlier source/test files in the PR.
+# Push path filters inspect the files changed by each commit and avoid that waste.
   push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "tests/**"
-      - "products/**/*.json"
-      - "products/**/*.csv"
-      - "products/**/*.html"
-      - "products/**/*.toml"
-      - "products/**/*.sh"
-      - "products/**/*.ps1"
-      - "products/**/*.py"
-      - "scripts/**/*.py"
-      - "scripts/**/*.sh"
-      - "pyproject.toml"
-      - "requirements*.txt"
-      - "setup.py"
-      - "setup.cfg"
-      - "tox.ini"
-      - "pytest.ini"
-      - ".github/workflows/ci.yml"
-  pull_request:
     branches: [main]
     paths:
       - "src/**"
@@ -48,7 +30,7 @@ on:
 # Keep only the newest validation run for a given PR or branch. This avoids
 # spending included runner compute on obsolete commits during rapid iteration.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
