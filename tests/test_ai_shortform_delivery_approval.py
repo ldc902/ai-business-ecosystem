@@ -357,3 +357,21 @@ def test_final_candidate_must_keep_the_exact_buyer_reviewed_export_profile(
             delivery_approval_path=receipt_path,
             review_manifest_path=review_manifest,
         )
+
+
+def test_receipt_signing_rejects_review_duration_different_from_project(
+    tmp_path, monkeypatch
+):
+    raw, root, _ = project_fixture(tmp_path)
+    project = editor.validate_project(raw, root)
+    review_manifest = review_manifest_fixture(tmp_path, project)
+    manifest = json.loads(review_manifest.read_text(encoding="utf-8"))
+    manifest["output_profile"]["duration_seconds"] = 14.0
+    review_manifest.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+    input_path = write_approval_input(tmp_path, root)
+    monkeypatch.setenv(approval.KEY_ENV, TEST_KEY)
+    with pytest.raises(approval.DeliveryApprovalError, match="duration differs"):
+        approval.create_delivery_approval(
+            project, review_manifest, input_path, tmp_path / "release-receipt.json"
+        )
