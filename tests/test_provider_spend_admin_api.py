@@ -92,7 +92,7 @@ def test_owner_rate_card_requires_official_source_and_records_owner_review(monke
     body = created.json()
     assert body["provider"] == "openai"
     assert body["pricing_reviewed_by"] == "configured-human-owner"
-    assert body["pricing_reviewed_at"].startswith("2026-11-29T")
+    assert body["pricing_reviewed_at"].startswith(datetime.now(timezone.utc).strftime("%Y-%m-%dT"))
     assert listed.status_code == 200
     assert listed.json()["count"] == 1
     assert listed.json()["rate_cards"][0]["pricing_review_reference"] == "pricing-review-2026-001"
@@ -156,6 +156,7 @@ def test_owner_rate_card_api_accepts_groq_with_non_billable_cache_write_zeroes(m
     payload = rate_payload(
         provider="groq",
         model="groq-test-model",
+        cached_input_micro_usd_per_million=1000000,
         cache_write_micro_usd_per_million=0,
         cache_write_30m_micro_usd_per_million=0,
         cache_write_12h_micro_usd_per_million=0,
@@ -777,8 +778,8 @@ def aggregate_observation_payload(**overrides):
         "output_tokens": 50,
         "cached_input_tokens": 20,
         "cache_write_input_tokens": 10,
-        "cost_microunits": 1250,
-        "currency": "USD",
+        "cost_microunits": None,
+        "currency": None,
     }
     data.update(overrides)
     return data
@@ -898,12 +899,13 @@ def test_owner_aggregate_observation_api_preserves_partial_pagination(monkeypatc
     setup_owner(monkeypatch, tmp_path)
     payload = aggregate_observation_payload(
         observation_id="openai-owner-aggregate-partial-001",
-        request_count=None,
-        input_tokens=None,
-        output_tokens=None,
-        cached_input_tokens=None,
-        cache_write_input_tokens=None,
-        cost_microunits=0,
+        request_count=3,
+        input_tokens=100,
+        output_tokens=25,
+        cached_input_tokens=10,
+        cache_write_input_tokens=5,
+        cost_microunits=None,
+        currency=None,
         pages_retrieved=1,
         retrieval_complete=False,
     )
@@ -1097,13 +1099,14 @@ def test_owner_openai_aggregate_retrieval_fetches_and_persists_only_aggregate_ro
     assert body["retrieval_complete"] is True
     assert body["observation_count"] == 1
     assert body["observations"][0]["integrity_status"] == "valid"
-    observation = body["observations"][0]["observation"]
-    assert observation["observation"]["input_tokens"] == 123
-    assert observation["observation"]["provenance"] == "application_connector_captured_unverified"
-    assert observation["source_authenticated"] is False
-    assert observation["independently_verified"] is False
-    assert observation["request_level_evidence"] is False
-    assert observation["observation"]["group_dimensions"] == [
+    saved_observation = body["observations"][0]
+    observation = saved_observation["observation"]
+    assert observation["input_tokens"] == 123
+    assert observation["provenance"] == "application_connector_captured_unverified"
+    assert saved_observation["source_authenticated"] is False
+    assert saved_observation["independently_verified"] is False
+    assert saved_observation["request_level_evidence"] is False
+    assert observation["group_dimensions"] == [
         ["project_id", "proj_example_001"],
         ["api_key_id", "key_example_001"],
         ["model", "gpt-test-model"],
@@ -1147,7 +1150,7 @@ def test_owner_openai_aggregate_retrieval_persists_partial_data_as_incomplete(mo
     assert body["retrieval_complete"] is False
     assert body["pages_retrieved"] == 1
     assert body["observation_count"] == 1
-    persisted = body["observations"][0]["observation"]["observation"]
+    persisted = body["observations"][0]["observation"]
     assert persisted["retrieval_complete"] is False
     assert persisted["request_count"] == 2
 
@@ -1229,7 +1232,7 @@ def test_owner_openai_cost_aggregate_retrieval_persists_daily_cost_only(monkeypa
     assert body["metric"] == "costs"
     assert body["retrieval_complete"] is True
     assert body["observation_count"] == 1
-    observation = body["observations"][0]["observation"]["observation"]
+    observation = body["observations"][0]["observation"]
     assert observation["cost_microunits"] == 12345
     assert observation["currency"] == "USD"
     assert observation["input_tokens"] is None
@@ -1286,7 +1289,7 @@ def test_owner_openai_aggregate_future_window_is_rejected_before_provider_call(m
             headers=headers(),
         )
 
-    assert response.status_code == 502
+    assert response.status_code == 422
     assert transport.calls == []
 
 
