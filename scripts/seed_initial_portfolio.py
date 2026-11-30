@@ -170,6 +170,7 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
             "Keep customer footage, contracts, approval documents, font files, and outputs outside Git; require an isolated unprivileged offline environment for media parsing.",
             "Do not treat the watermarked review cut as a final client delivery; the editor hard-codes production_authorized=false and commercial_delivery_allowed=false.",
             "Do not claim AI-generated video: both current renderers are deterministic local FFmpeg/Pillow tools and make no model calls.",
+            "Review FFmpeg build flags, libx264 GPL/nonfree obligations, and H.264 patent requirements for target markets before paid client delivery; the manifest is evidence, not legal clearance.",
             "If a separate generative tool is later proposed, verify the exact account, plan, region, commercial terms and unit cost before requesting owner approval.",
             "Use unit_economics.py with measured labor, direct costs, allocated fixed costs and the actual platform fee; do not submit a quote below the target earnings floor without explicit owner approval.",
             "Measure actual labor, local compute costs, revisions, export quality, and contribution margin after platform and payment fees.",
