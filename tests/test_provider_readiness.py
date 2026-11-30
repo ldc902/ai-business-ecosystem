@@ -18,6 +18,7 @@ def sample_settings():
         owner_admin_api_key="owner-admin-test-secret-" + "x" * 32,
         owner_approver_id="readiness-test-owner",
         demo_mode=True,
+        embedded_worker_enabled=False,
         providers={
             "openai": ProviderConfig(
                 name="openai",
@@ -193,6 +194,10 @@ def test_provider_readiness_endpoint_is_owner_only_and_never_returns_credentials
         SimpleNamespace(list_grants=lambda limit=100: []),
     )
     headers = {"Authorization": f"Bearer {settings.owner_admin_api_key}"}
+    async def fail_if_called(*args, **kwargs):
+        raise AssertionError("Readiness inspection must never call a provider.")
+
+    monkeypatch.setattr(api.gateway, "complete", fail_if_called)
     with TestClient(api.app) as client:
         denied = client.get(
             "/v1/owner/providers/readiness",

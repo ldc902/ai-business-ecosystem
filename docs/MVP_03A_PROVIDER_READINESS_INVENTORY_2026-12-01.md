@@ -50,7 +50,7 @@ Run on Windows after downloading the listed files:
 .\.venv\Scripts\python.exe -m pytest -q tests\test_provider_readiness.py tests\test_console.py tests\test_owner_goal_ledger.py tests\test_owner_goal_api.py
 ```
 
-The expected selection is currently 36 test cases (5 provider-readiness, 5 console, 26 owner-goal). Treat the actual pytest result as the evidence.
+The expected selection is currently 34 test cases (3 provider-readiness, 5 console, 26 owner-goal). Treat the actual pytest result as the evidence.
 
 ## Remaining gate
 
