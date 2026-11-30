@@ -398,4 +398,88 @@ class ProposalSandboxRunner:
             [self.config.runtime_executable, "start", "--attach", container_id],
             output_limit=output_limit,
             timeout_seconds=timeout_seconds,
-            st
+            start_failure_code="sandbox_runtime_start_failed",
+        )
+
+    def _cleanup(self, container_name: str, container_id: str | None) -> bool:
+        # The generated name is known even if `create` returns malformed output. Query
+        # by that name first: filtering by an invalid/untrusted returned ID could falsely
+        # report that an orphaned container had disappeared.
+        del container_id
+        try:
+            remaining = self._control(
+                ("ps", "--all", "--quiet", "--filter", f"name={container_name}")
+            )
+            if not remaining.strip():
+                return True
+            self._control(("rm", "--force", container_name))
+            remaining_after_remove = self._control(
+                ("ps", "--all", "--quiet", "--filter", f"name={container_name}")
+            )
+        except SandboxLaunchError:
+            return False
+        return not remaining_after_remove.strip()
+
+    @staticmethod
+    def _now() -> str:
+        return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+    def run_profile(
+        self,
+        workspace: str | Path,
+        *,
+        source_sha: str,
+        manifest_sha256: str,
+    ) -> ValidatorRunResult:
+        """Run the fixed validator profile; never fall back to host execution."""
+        snapshot = self._validate_snapshot(workspace, source_sha, manifest_sha256)
+        if not self.config.enabled:
+            raise SandboxBlocked("sandbox_execution_disabled")
+        if not self.config.security_attested:
+            raise SandboxBlocked("sandbox_security_not_attested")
+        runtime_path = Path(self.config.runtime_executable)
+        if not runtime_path.is_file() or not os.access(runtime_path, os.X_OK):
+            raise SandboxBlocked("sandbox_runtime_unavailable")
+        self._verify_image()
+
+        step_results: list[ValidatorStepResult] = []
+        for command in VALIDATOR_PROFILE:
+            started = self._now()
+            container_name = f"ai-ecosystem-validator-{uuid.uuid4().hex}"
+            container_id: str | None = None
+            exit_code: int | None = None
+            timed_out = False
+            output = b""
+            output_truncated = False
+            failure_code: str | None = None
+            cleanup_verified = False
+            try:
+                created = self._control(self._create_argv(snapshot, command, container_name))
+                candidate_id = created.decode("ascii", errors="strict").strip()
+                if not _CONTAINER_ID.fullmatch(candidate_id):
+                    raise SandboxLaunchError("sandbox_container_id_invalid")
+                container_id = candidate_id
+                attached = self._attached_start(
+                    container_id,
+                    self.config.limits.output_bytes_per_step,
+                    self.config.limits.step_timeout_seconds,
+                )
+                exit_code = attached.exit_code
+                output = attached.output
+                output_truncated = attached.output_truncated
+                timed_out = attached.timed_out
+                if timed_out:
+                    failure_code = "sandbox_step_timeout"
+                elif output_truncated:
+                    failure_code = "sandbox_output_limit_exceeded"
+                elif exit_code != 0:
+                    failure_code = "validator_command_failed"
+            except SandboxLaunchError as exc:
+                failure_code = str(exc)
+            except (UnicodeDecodeError, OSError, subprocess.SubprocessError):
+                failure_code = "sandbox_launch_failed"
+            finally:
+                cleanup_verified = self._cleanup(container_name, container_id)
+
+            finished = self._now()
+            if not clean
