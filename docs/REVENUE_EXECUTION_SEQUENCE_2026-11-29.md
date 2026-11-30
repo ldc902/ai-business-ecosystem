@@ -1,6 +1,6 @@
 # Revenue execution sequence — 29 November 2026
 
-**Governing user intent:** [latest exact founding-vision restatement](FOUNDING_VISION_USER_RESTATEMENT_2026-11-29.md). This sequence is an execution plan, not a replacement for the user's words.
+**Governing user intent:** [canonical owner directive, preserved verbatim](FOUNDING_DIRECTIVE_USER_VERBATIM_2026-11-30.md) and its [permanent implementation target](FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md). This revenue sequence is a subordinate execution plan, not a replacement for the owner's words.
 
 **Decision:** lead with the already-released CSV Schema Guard setup service for the first paid experiment. Continue short-form creative as the next growth lane, but do not market the current helper as an AI video generator. Keep the multi-provider autonomous ecosystem as the long-term platform track.
 
