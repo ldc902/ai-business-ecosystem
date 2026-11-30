@@ -327,3 +327,6 @@ The receipt becomes unusable if any of these change after signing:
 - FFmpeg executable, version or build-configuration hash.
 
 Create a new review and owner signature after any change. The signature is a local authorization control, not a certificate that permission documents, codec licensing, patent status or ad claims are legally sufficient. Store the HMAC key and approval receipt outside the repository. Do not commit customer files or signed receipts to Git.
+
+
+**Secret isolation:** When the editor invokes FFmpeg or FFprobe, it removes SHORTFORM_DELIVERY_HMAC_KEY from the child-process environment. The key remains available to the Python approval verifier only. This does not sandbox media parsing or remove other environment variables; use the isolated no-secrets environment described above.
