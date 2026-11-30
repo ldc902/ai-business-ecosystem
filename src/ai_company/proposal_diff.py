@@ -66,7 +66,9 @@ class ProposalDiffBuilder:
         # Git honors several environment variables that can redirect repository and
         # object lookup. Do not inherit them from the hosting process; the configured
         # checkout path is the sole repository selector for this read-only operation.
-        environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        environment = {
+            key: value for key, value in os.environ.items() if not key.startswith("GIT_")
+        }
         environment.update(
             {
                 "GIT_OPTIONAL_LOCKS": "0",
@@ -89,18 +91,24 @@ class ProposalDiffBuilder:
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired):
-            raise ProposalDiffUnavailable("The configured read-only source checkout is unavailable.") from None
+            raise ProposalDiffUnavailable(
+                "The configured read-only source checkout is unavailable."
+            ) from None
         if completed.returncode != 0:
             if allow_missing:
                 return None
-            raise ProposalDiffUnavailable("Git could not verify or read the pinned source revision.")
+            raise ProposalDiffUnavailable(
+                "Git could not verify or read the pinned source revision."
+            )
         return completed.stdout
 
     def _verified_checkout(self, metadata: dict[str, Any]) -> tuple[Path, str]:
         repository_url = metadata.get("repository_url")
         source_sha = metadata.get("source_sha")
         if not isinstance(repository_url, str) or repository_url not in self._repository_checkouts:
-            raise ProposalDiffUnavailable("No trusted read-only checkout is configured for this repository.")
+            raise ProposalDiffUnavailable(
+                "No trusted read-only checkout is configured for this repository."
+            )
         if not isinstance(source_sha, str) or not _GIT_SHA.fullmatch(source_sha):
             raise ProposalDiffError("Proposal source revision is invalid.")
         checkout = self._repository_checkouts[repository_url]
@@ -109,7 +117,9 @@ class ProposalDiffBuilder:
             raise ProposalDiffUnavailable("Configured repository checkout is not a Git repository.")
         root = Path(root_bytes.decode("utf-8", errors="strict").strip()).resolve()
         if root != checkout:
-            raise ProposalDiffUnavailable("Configured repository path is not the Git worktree root.")
+            raise ProposalDiffUnavailable(
+                "Configured repository path is not the Git worktree root."
+            )
         verified = self._git(
             checkout,
             "rev-parse",
@@ -118,7 +128,9 @@ class ProposalDiffBuilder:
             allow_missing=True,
         )
         if not verified or verified.decode("ascii", errors="strict").strip() != source_sha:
-            raise ProposalDiffUnavailable("The exact proposal source commit is unavailable in the configured checkout.")
+            raise ProposalDiffUnavailable(
+                "The exact proposal source commit is unavailable in the configured checkout."
+            )
         return checkout, source_sha
 
     def _source_blob(self, checkout: Path, source_sha: str, path: str, operation: str) -> str:
@@ -147,15 +159,21 @@ class ProposalDiffBuilder:
             raise ProposalDiffError("Pinned source path resolved to multiple Git entries.")
         if operation == "create":
             if parsed:
-                raise ProposalDiffError("A proposed create path already exists at the pinned source SHA.")
+                raise ProposalDiffError(
+                    "A proposed create path already exists at the pinned source SHA."
+                )
             return ""
         if operation != "modify":
             raise ProposalDiffError("Proposal operation is not supported for diff review.")
         if not parsed:
-            raise ProposalDiffError("A proposed modify path does not exist at the pinned source SHA.")
+            raise ProposalDiffError(
+                "A proposed modify path does not exist at the pinned source SHA."
+            )
         mode, kind, blob_sha, _name = parsed[0]
         if kind != "blob" or mode not in {"100644", "100755"}:
-            raise ProposalDiffError("Only regular text files can be compared; symlinks and submodules are blocked.")
+            raise ProposalDiffError(
+                "Only regular text files can be compared; symlinks and submodules are blocked."
+            )
         size_bytes = self._git(checkout, "cat-file", "-s", blob_sha)
         try:
             source_size = int((size_bytes or b"").decode("ascii").strip())
@@ -167,7 +185,9 @@ class ProposalDiffBuilder:
         try:
             source_text = (blob or b"").decode("utf-8", errors="strict")
         except UnicodeDecodeError:
-            raise ProposalDiffError("Binary or non-UTF-8 source files cannot be previewed.") from None
+            raise ProposalDiffError(
+                "Binary or non-UTF-8 source files cannot be previewed."
+            ) from None
         if "\x00" in source_text:
             raise ProposalDiffError("Binary source files containing NUL bytes cannot be previewed.")
         return source_text
@@ -190,8 +210,13 @@ class ProposalDiffBuilder:
             path = item.get("path")
             if not isinstance(content, str) or not isinstance(path, str):
                 raise ProposalDiffError("Proposal content record is corrupt.")
-            if path in content_paths or any(ord(character) < 32 or ord(character) == 127 for character in path):
-                raise ProposalDiffError("Proposal paths must be unique and contain no control characters.")
+            has_control_characters = any(
+                ord(character) < 32 or ord(character) == 127 for character in path
+            )
+            if path in content_paths or has_control_characters:
+                raise ProposalDiffError(
+                    "Proposal paths must be unique and contain no control characters."
+                )
             content_paths.add(path)
             try:
                 ProposedFileChange(
@@ -217,7 +242,11 @@ class ProposalDiffBuilder:
 
     def build_diff(self, proposal_id: str, *, max_bytes: int = 65_536) -> dict[str, Any]:
         """Build a bounded unified diff against the exact stored source commit, read-only."""
-        if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or not 1 <= max_bytes <= _MAX_DIFF_BYTES:
+        if (
+            isinstance(max_bytes, bool)
+            or not isinstance(max_bytes, int)
+            or not 1 <= max_bytes <= _MAX_DIFF_BYTES
+        ):
             raise ProposalDiffError("max_bytes must be between 1 and 65536.")
         try:
             metadata = self._artifact_store.get_metadata(proposal_id)
@@ -258,7 +287,9 @@ class ProposalDiffBuilder:
                 {
                     "path": path,
                     "operation": item["operation"],
-                    "source_content_sha256": hashlib.sha256(old_text.encode("utf-8")).hexdigest() if old_text else None,
+                    "source_content_sha256": (
+                        hashlib.sha256(old_text.encode("utf-8")).hexdigest() if old_text else None
+                    ),
                     "proposed_content_sha256": item["content_sha256"],
                     "patch": preview,
                     "patch_bytes": len(encoded),
