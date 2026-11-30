@@ -12,7 +12,13 @@ input_csv="$1"
 baseline_json="$2"
 report_directory="$3"
 
-if ! command -v csv-schema-guard >/dev/null 2>&1; then
+cli="${CSV_SCHEMA_GUARD_BIN:-csv-schema-guard}"
+if [[ "$cli" == */* ]]; then
+  if [ ! -x "$cli" ]; then
+    echo "CSV_SCHEMA_GUARD_BIN is not an executable file." >&2
+    exit 2
+  fi
+elif ! command -v "$cli" >/dev/null 2>&1; then
   echo "csv-schema-guard is not installed or is not available on PATH." >&2
   exit 2
 fi
@@ -22,6 +28,6 @@ report_path="${report_directory%/}/schema-drift-${timestamp}-$$.json"
 
 # Do not enable "set -e" here: exit code 1 is a valid drift finding and must
 # be returned to cron/CI rather than being rewritten as a script failure.
-csv-schema-guard compare "$input_csv" --baseline "$baseline_json" --report "$report_path"
+"$cli" compare "$input_csv" --baseline "$baseline_json" --report "$report_path"
 result=$?
 exit "$result"
