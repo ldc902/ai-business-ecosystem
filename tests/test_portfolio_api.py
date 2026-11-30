@@ -345,3 +345,38 @@ def test_portfolio_preflight_queue_is_disabled_outside_demo_mode(monkeypatch, tm
     assert response.status_code == 503
     assert registry.get_work_item(work["work_item_id"])["status"] == "backlog"
     assert api.work_queue.status_counts()["pending"] == 0
+
+
+def test_preflight_enqueue_rejects_product_without_pinned_source_sha(monkeypatch, tmp_path):
+    registry = setup_owner(monkeypatch, tmp_path)
+    registry.register_product(
+        product_id="unversioned_product",
+        name="Unversioned Product",
+        description="A product that has not yet recorded its source commit.",
+        repository_url="https://github.com/example/ai-business-ecosystem",
+        branch="main",
+        lifecycle_status="development",
+    )
+    work = registry.create_work_item(
+        product_id="unversioned_product",
+        objective="Attempt a preflight without an immutable source revision.",
+        acceptance_criteria=["Do not queue work against a moving branch."],
+        path_allowlist=["docs/STAGE_45.md", "products/example-product/**"],
+        idempotency_key="unversioned-source-work-item",
+    )
+    headers = {"Authorization": f"Bearer {OWNER_KEY}"}
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            f"/v1/owner/portfolio/work-items/{work['work_item_id']}/enqueue-preflight",
+            json={
+                "plan_id": "unversioned-source-rejected",
+                "role": "implementer",
+                "idempotency_key": "unversioned-source-job",
+            },
+            headers=headers,
+        )
+
+    assert response.status_code == 409
+    assert registry.get_work_item(work["work_item_id"])["status"] == "backlog"
+    assert api.work_queue.status_counts()["pending"] == 0
