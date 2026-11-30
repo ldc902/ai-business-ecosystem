@@ -312,6 +312,40 @@ def validate_project(raw: Any, assets_root: Path) -> dict[str, Any]:
     return normalized
 
 
+def project_fingerprint(project: dict[str, Any]) -> str:
+    """Hash the exact approved project scope, local inputs, rights metadata and timeline."""
+    payload = {
+        "project_id": project["project_id"],
+        "contract_reference": project["contract_reference"],
+        "brand": project["brand"],
+        "product_name": project["product_name"],
+        "duration_seconds": project["duration_seconds"],
+        "platforms": project["platforms"],
+        "approved_copy": project["approved_copy"],
+        "buyer_brief_approval_evidence": project["buyer_brief_approval_evidence"],
+        "assets": [
+            {
+                "asset_id": asset["asset_id"],
+                "asset_type": asset["asset_type"],
+                "file": asset["file"],
+                "rights_holder": asset["rights_holder"],
+                "license": asset["license"],
+                "commercial_use_confirmed": asset["commercial_use_confirmed"],
+                "permission_evidence": asset["permission_evidence"],
+                "allowed_platforms": asset["allowed_platforms"],
+            }
+            for asset in project["assets"]
+        ],
+        "scenes": project["scenes"],
+        "music_policy": project["music_policy"],
+        "font_asset_id": project["font_asset_id"],
+    }
+    canonical = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
 def load_project(brief_path: Path, assets_root: Path) -> dict[str, Any]:
     try:
         if brief_path.stat().st_size > MAX_BRIEF_BYTES:
