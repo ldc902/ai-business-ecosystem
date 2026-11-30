@@ -1,0 +1,49 @@
+version: 2.1
+
+jobs:
+  test:
+    parameters:
+      python-version:
+        type: string
+    docker:
+      - image: cimg/python:<< parameters.python-version >>
+    resource_class: small
+    environment:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - checkout
+      - run:
+          name: Show Python environment
+          command: |
+            python --version
+            python -m pip --version
+      - run:
+          name: Install project and test dependencies
+          command: python -m pip install -e '.[dev]'
+      - run:
+          name: Compile source and tests
+          command: python -m compileall -q src tests
+      - run:
+          name: Run full pytest suite
+          command: python -m pytest -q
+
+workflows:
+  validate:
+    jobs:
+      - test:
+          name: test-python-3.11
+          python-version: "3.11"
+          filters:
+            branches:
+              only:
+                - main
+                - /^feat\\/.*$/
+      - test:
+          name: test-python-3.12
+          python-version: "3.12"
+          filters:
+            branches:
+              only:
+                - main
+                - /^feat\\/.*$/
