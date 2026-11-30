@@ -106,7 +106,52 @@ class ProposalValidationService:
         return records
 
     @staticmethod
+    def _validate_runner_result_contract(result: ValidatorRunResult) -> None:
+        expected_ids = [command.command_id for command in VALIDATOR_PROFILE]
+        actual_ids = [step.command_id for step in result.steps]
+        if (
+            not actual_ids
+            or len(actual_ids) > len(expected_ids)
+            or actual_ids != expected_ids[: len(actual_ids)]
+        ):
+            raise ProposalValidationError(
+                "Validator step sequence did not match the fixed repository profile."
+            )
+
+        if any(not step.cleanup_verified for step in result.steps):
+            raise ProposalValidationCleanupError(
+                "validator_container_cleanup_unverified"
+            )
+
+        if result.success:
+            if actual_ids != expected_ids or result.failure_code is not None:
+                raise ProposalValidationError(
+                    "Successful validator did not complete the full fixed profile."
+                )
+            if any(
+                step.exit_code != 0
+                or step.timed_out
+                or step.output_truncated
+                or step.failure_code is not None
+                for step in result.steps
+            ):
+                raise ProposalValidationError(
+                    "Successful validator contains failing step evidence."
+                )
+            return
+
+        if (
+            result.failure_code is None
+            or result.steps[-1].failure_code != result.failure_code
+        ):
+            raise ProposalValidationError(
+                "Failed validator result does not match its final step evidence."
+            )
+
+    @staticmethod
     def _failure_code(error: BaseException, *, snapshot_created: bool) -> str:
+        if isinstance(error, ProposalValidationCleanupError):
+            return "validator_cleanup_unverified"
         if isinstance(error, ProposalValidationError):
             return "validator_provenance_mismatch"
         if isinstance(error, ProposalValidationLedgerError):
@@ -200,6 +245,7 @@ class ProposalValidationService:
                     "steps": self._step_evidence(run_result),
                 },
             )
+            self._validate_runner_result_contract(run_result)
         except BaseException as exc:
             if isinstance(exc, ProposalValidationLedgerError):
                 journal_error = exc
@@ -254,10 +300,20 @@ class ProposalValidationService:
                     "validation_failed",
                     {
                         "failure_code": failure_code,
-                        "cleanup_verified": cleanup_verified,
+                        "snapshot_cleanup_verified": cleanup_verified,
+                        "validator_cleanup_verified": (
+                            all(step.cleanup_verified for step in run_result.steps)
+                            if run_result is not None
+                            else None
+                        ),
                     },
                 )
-                self._ledger.finish(run_id, "failed", failure_code)
+                terminal_status = (
+                    "cleanup_failed"
+                    if isinstance(operation_error, ProposalValidationCleanupError)
+                    else "failed"
+                )
+                self._ledger.finish(run_id, terminal_status, failure_code)
             except ProposalValidationLedgerError as exc:
                 raise ProposalValidationLedgerError(
                     "Validation failure could not be journaled."

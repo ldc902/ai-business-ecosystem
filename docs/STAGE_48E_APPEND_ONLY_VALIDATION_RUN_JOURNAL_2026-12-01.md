@@ -42,6 +42,8 @@ Before returning a result, the service verifies that:
 - the materialized snapshot's artifact/source/manifest identity matches the metadata captured at attempt start;
 - the validator result's source SHA and manifest SHA match the snapshot;
 - the validator result's image reference and version match the configured pinned image/version;
+- the returned step sequence matches a prefix of the fixed command profile, and a successful result includes every expected step with successful outcomes;
+- every OCI container cleanup is verified; an inconsistent success claim or unverified container cleanup is rejected;
 - the disposable snapshot is removed successfully;
 - the terminal journal event can be committed.
 
@@ -64,7 +66,8 @@ The existing validation tests were updated to inject the journal and assert:
 - successful validation records provenance, per-step output digest, and cleanup;
 - runner exceptions and provenance mismatches produce failed attempts;
 - snapshot cleanup failure produces a terminal `cleanup_failed` record;
-- image/version mismatch is rejected.
+- image/version mismatch is rejected;
+- a nominally successful result with unverified OCI container cleanup is rejected and journaled as `cleanup_failed`.
 
 A dedicated ledger test module covers persistence across reopening the database, run/event identity binding, digest validation, update/delete triggers, bounded event payloads, started/incomplete attempts, and rejection of events after finalization. The API test suite covers owner-only history access and persisted event retrieval.
 

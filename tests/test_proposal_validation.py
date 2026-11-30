@@ -289,3 +289,59 @@ def test_validation_rejects_wrong_image_and_validator_identity(tmp_path, monkeyp
         )
     assert cleaned == [snapshot]
     assert ledger.list_recent()[0]["failure_code"] == "validator_provenance_mismatch"
+
+
+
+def test_validation_fails_closed_when_validator_container_cleanup_is_unverified(
+    tmp_path, monkeypatch
+):
+    materializer, runner, ledger, snapshot, result = build_components(tmp_path, monkeypatch)
+    cleaned = []
+    original = result.steps[0]
+    unclean_step = ValidatorStepResult(
+        command_id=original.command_id,
+        started_at=original.started_at,
+        finished_at=original.finished_at,
+        exit_code=0,
+        timed_out=False,
+        output=original.output,
+        output_truncated=False,
+        cleanup_verified=False,
+        failure_code="sandbox_cleanup_unverified",
+    )
+    inconsistent_success = ValidatorRunResult(
+        success=True,
+        failure_code=None,
+        image_ref=IMAGE_REF,
+        validator_version="python-fixed-v1",
+        source_sha=SOURCE_SHA,
+        manifest_sha256=MANIFEST_SHA,
+        steps=(unclean_step,),
+    )
+    monkeypatch.setattr(materializer, "materialize", lambda _proposal_id: snapshot)
+    monkeypatch.setattr(materializer, "cleanup", lambda value: cleaned.append(value))
+    monkeypatch.setattr(runner, "run_profile", lambda *_args, **_kwargs: inconsistent_success)
+
+    with pytest.raises(
+        ProposalValidationCleanupError,
+        match="validator_container_cleanup_unverified",
+    ):
+        ProposalValidationService(materializer, runner, ledger).validate(
+            "123e4567-e89b-42d3-a456-426614174000"
+        )
+
+    assert cleaned == [snapshot]
+    journal = ledger.list_recent()[0]
+    assert journal["status"] == "cleanup_failed"
+    assert journal["failure_code"] == "validator_cleanup_unverified"
+    completed = next(
+        event for event in journal["events"]
+        if event["event_type"] == "validator_completed"
+    )
+    assert completed["payload"]["steps"][0]["container_cleanup_verified"] is False
+    failed = next(
+        event for event in journal["events"]
+        if event["event_type"] == "validation_failed"
+    )
+    assert failed["payload"]["snapshot_cleanup_verified"] is True
+    assert failed["payload"]["validator_cleanup_verified"] is False

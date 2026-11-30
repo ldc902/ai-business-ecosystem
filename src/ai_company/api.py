@@ -1580,7 +1580,7 @@ def validate_owner_proposal(proposal_id: str) -> dict[str, Any]:
     except ProposalValidationCleanupError:
         raise HTTPException(
             status_code=503,
-            detail="Proposal snapshot cleanup could not be verified.",
+            detail="Proposal or container cleanup could not be verified.",
         ) from None
     except ProposalValidationError:
         raise HTTPException(
