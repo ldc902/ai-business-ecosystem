@@ -145,3 +145,58 @@ The output folder is created only if it does not already exist. It contains:
 The default resolution is 720x1280; 1080x1920 is also supported. FPS choices are 24, 30, or 60. A successful render verifies the video codec, pixel format, dimensions, duration, and absence of an audio stream. These technical checks do not approve the visuals, product truth, rights, or commercial use.
 
 **Commercial boundary:** This is an internal concept-render test, not a marketplace portfolio claim and not a deliverable for a buyer. Do not remove the watermark or pass the sample off as AI-generated footage or client work. A real buyer project needs its own approved brief, buyer-authorized source imagery/footage, documented asset permissions, provider terms, generation/editing path, human quality review, and buyer acceptance. The demo renderer intentionally cannot process those inputs.
+
+
+## Edit buyer-authorized source footage (watermarked review only)
+
+The local footage editor can create a review cut from buyer-supplied footage after the buyer brief and per-asset permission evidence have been placed in a local project folder. It does not create AI footage, upload files, add audio, or publish a video.
+
+### Local project structure
+
+Create a folder outside the repository, for example:
+
+~~~text
+client-project/
+  brief.json
+  approvals/
+    buyer-approved-brief.pdf
+  footage/
+    product-shot-01.mp4
+  rights/
+    product-shot-01-permission.pdf
+~~~
+
+Use products/ai-shortform-ad-studio/examples/client_footage_project.template.json as the schema template. Replace all placeholder text and file names. Do not set commercial_use_confirmed to true until the owner has inspected the actual permission evidence and confirmed the stated platform scope. The tool checks that evidence files exist and records their hashes; it cannot determine whether their contents are legally sufficient.
+
+### Requirements
+
+- Python 3.11 or later and the optional Pillow dependency.
+- FFmpeg with libx264 support and FFprobe installed and available on PATH.
+- Local buyer-approved source files. Only MP4, MOV, M4V, MKV and WebM video inputs are accepted.
+- A licensed TTF/OTF asset is required for copy that the bundled default font cannot render. Register it as an asset and set font_asset_id.
+
+### Render a review cut
+
+~~~bash
+python products/ai-shortform-ad-studio/client_footage_editor.py \
+  --brief /absolute/path/to/client-project/brief.json \
+  --assets-root /absolute/path/to/client-project \
+  --output-dir /absolute/path/to/client-project-review \
+  --resolution 720x1280 --fps 24
+~~~
+
+The editor:
+- Resolves every input beneath --assets-root, rejecting traversal and symlinks.
+- Requires a buyer-approved brief evidence file, plus per-asset rights-holder, license description, permission evidence, explicit commercial-use confirmation, and coverage for all selected platforms.
+- Rejects unsupported schema fields, duplicate IDs/JSON keys, unapproved overlay copy, timeline gaps/overlaps, source out-points beyond the probed source duration, oversized files and unsupported media types.
+- Reframes each scene to 9:16 without stretching, overlays only approved copy, and strips all audio.
+- Produces client_review.mp4, cover.jpg and render_manifest.json.
+- Verifies H.264, yuv420p, dimensions, frame rate, expected duration and absence of audio.
+
+**The export is always watermarked:** CLIENT REVIEW - NOT APPROVED FOR PUBLICATION. The manifest hard-codes production_authorized=false and commercial_delivery_allowed=false. There is no clean/final export option in this version. Human review and explicit buyer acceptance are still required, and the tool cannot assess whether permission documents are legally adequate.
+
+### Important boundaries
+
+Keep source footage, contracts, rights documents and outputs outside Git. Do not add real customer assets or permission files to this repository. Use a separate local project folder for every customer. The editor does not accept URLs, fetch remote media, run arbitrary commands, access buyer accounts, use secrets, or pass source audio into the output.
+
+A clean client delivery workflow, licensed music/voiceover, approval-record verification and real generative-video integrations are not implemented yet.
