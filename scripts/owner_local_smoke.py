@@ -172,7 +172,12 @@ def _stop_process(
                 log_text = log_path.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 pass
-        return _is_graceful_exit(return_code, windows=os.name == "nt", log_text=log_text), return_code
+        graceful = _is_graceful_exit(
+            return_code,
+            windows=os.name == "nt",
+            log_text=log_text,
+        )
+        return graceful, return_code
     except (OSError, subprocess.TimeoutExpired, AttributeError):
         try:
             process.terminate()
