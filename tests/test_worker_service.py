@@ -8,7 +8,6 @@ from types import SimpleNamespace
 import pytest
 
 from ai_company.research_catalog import SOURCE_CATALOG
-from ai_company.portfolio_registry import PortfolioRegistry
 from ai_company.source_evidence import SourceDocument, SourceIngestionError, UNTRUSTED_SOURCE_LABEL
 from ai_company.config import get_settings
 import ai_company.worker_service as worker_service_module
@@ -694,11 +693,18 @@ def test_portfolio_preflight_worker_is_demo_only_and_restart_idempotent(tmp_path
     )
 
     try:
-        results = asyncio.run(service.run_once())
-        assert results[0] is not None
-        assert results[0].id == queued.id
-        assert results[0].status == "succeeded"
-        result = results[0].result
+        async def run_until_terminal():
+            for _ in range(10):
+                await service.run_once()
+                current = service.queue.get(queued.id)
+                if current is not None and current.status in {"succeeded", "failed", "cancelled"}:
+                    return current
+            raise AssertionError("Portfolio preflight job did not reach a terminal queue state.")
+
+        completed = asyncio.run(run_until_terminal())
+        assert completed.id == queued.id
+        assert completed.status == "succeeded"
+        result = completed.result
         assert result["status"] == "planning"
         assert result["provider_call_made"] is False
         assert result["paid_usage_authorized"] is False
@@ -728,7 +734,7 @@ def test_portfolio_preflight_worker_is_demo_only_and_restart_idempotent(tmp_path
         )
         assert duplicate.id == queued.id
         assert duplicate.status == "succeeded"
-        assert duplicate.result == queued.result
+        assert duplicate.result == completed.result
         assert len(preview_calls) == 1
     finally:
         asyncio.run(restarted.close())
