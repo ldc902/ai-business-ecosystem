@@ -202,7 +202,10 @@ def _review_artifacts(review_manifest_path: Path, project: dict[str, Any]) -> tu
     ):
         raise DeliveryApprovalError("Review manifest does not identify the FFmpeg binary and build.")
     
-    record = manifest.get("files", {}).get("client_review.mp4")
+    file_records = manifest.get("files")
+    if not isinstance(file_records, dict):
+        raise DeliveryApprovalError("Review manifest file inventory is missing or malformed.")
+    record = file_records.get("client_review.mp4")
     if (
         not isinstance(record, dict)
         or type(record.get("size_bytes")) is not int
