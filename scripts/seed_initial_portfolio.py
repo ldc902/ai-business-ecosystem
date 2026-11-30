@@ -168,7 +168,7 @@ WORK_ITEMS: tuple[dict[str, Any], ...] = (
             "Render the fixed fictional Sunbeam sample with render_concept_demo.py and retain the FICTIONAL CONCEPT | NOT CLIENT WORK watermark and blocked rights state.",
             "For buyer-supplied footage, use client_footage_editor.py only to create a watermarked silent review cut from local files with buyer-brief approval and per-asset permission evidence.",
             "Keep customer footage, contracts, approval documents, font files, and outputs outside Git; require an isolated unprivileged offline environment for media parsing.",
-            "Do not treat the watermarked review cut as a final client delivery; the editor hard-codes production_authorized=false and commercial_delivery_allowed=false.",
+            "The review cut remains watermarked. A clean final candidate requires a valid owner HMAC receipt binding unchanged project/source/rights evidence, the exact reviewed MP4 and manifest, the same FFmpeg build and all buyer/QC/rights/codec attestations; commercial_delivery_allowed remains false and no upload or publication occurs.",
             "Do not claim AI-generated video: both current renderers are deterministic local FFmpeg/Pillow tools and make no model calls.",
             "Review FFmpeg build flags, libx264 GPL/nonfree obligations, and H.264 patent requirements for target markets before paid client delivery; the manifest is evidence, not legal clearance.",
             "If a separate generative tool is later proposed, verify the exact account, plan, region, commercial terms and unit cost before requesting owner approval.",
