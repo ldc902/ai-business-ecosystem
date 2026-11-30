@@ -296,6 +296,8 @@ def test_owner_can_enqueue_portfolio_preflight_idempotently_and_read_job_status(
     assert duplicate.json()["job_id"] == accepted.json()["job_id"]
     assert accepted.json()["queue_status"] == "pending"
     assert accepted.json()["work_item_status"] == "queued"
+    assert accepted.json()["source_branch"] == "main"
+    assert accepted.json()["source_head_sha"] == "b89d7702d79a8d066581e72b67483c7e21ea3fb1"
     assert accepted.json()["provider_call_made"] is False
     assert accepted.json()["paid_usage_authorized"] is False
     assert job.status_code == 200
