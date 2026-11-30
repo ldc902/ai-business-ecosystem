@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** feat/ecosystem-bootstrap-integration  
-**Status:** prototype and tests pass in the recovered local workspace; exact source/test pair preserved as a GitHub archive artifact. The two Python files are not yet restored as normal importable repository files, and the materializer is not wired into the validator API/worker.
+**Status:** source and test files are restored as ordinary Python modules on the integration branch (commit `42a8b43d120ad9f2e380af18ebcc21311feb3bb0`) with Git blob IDs identical to the archived/local originals. Compilation and the focused nine-module selection pass locally (102 tests). The materializer is not yet wired into the validator API/worker.
 
 ## Purpose
 
@@ -27,7 +27,7 @@ Limits in this prototype: 10,000 tracked files; 10 MiB maximum per source file; 
 Recovered workspace: Linux, Python 3.13.5.
 
 - `python -m compileall -q src/ai_company/proposal_snapshot.py tests/test_proposal_snapshot.py`: **exit 0**.
-- Focused nine-module regression selection: **102 passed in 6.21 seconds**:
+- Focused nine-module regression selection: **102 passed in 6.20 seconds**:
   - `test_proposal_snapshot.py`
   - `test_proposal_sandbox.py`
   - `test_proposal_artifacts.py`
@@ -37,6 +37,10 @@ Recovered workspace: Linux, Python 3.13.5.
   - `test_portfolio_api.py`
   - `test_development_contracts.py`
   - `test_development_orchestrator.py`
+
+
+- After restoration, GitHub read-back verified the exact source/test blob IDs: `c4f3011d65a91b82d27231709e96c68df1c85b21` and `6064a47b52f17248acc9432c9d733a1af237add5`.
+- The recovered workspace's nine test modules and nine directly relevant implementation modules were each compared with GitHub blob IDs; all 18 matched the integration branch. This supports the focused local run, but is not a full repository or hosted CI run.
 
 These tests use temporary Git repositories and local fixtures. They do not validate a live product checkout, invoke Docker/Podman, prove a network boundary, or run a proposal through the worker.
 
@@ -53,7 +57,7 @@ The exact source and test files are preserved in:
 - Test file: 14,726 bytes; local Git blob SHA `6064a47b52f17248acc9432c9d733a1af237add5`.
 - Archive was added in commit `53e718f86ea824b23c720281b76962261ca54ae9`; tree read-back confirms the archive path, blob SHA, and 10,195-byte size.
 
-An incomplete Python file transfer was removed from the branch in commit `463b8e846e70f0a6a976e0e98583abe4672c0b29`. No truncated `proposal_snapshot.py` remains on the integration branch. The archive is the durable checkpoint until the exact files are restored as normal source/test paths and revalidated on the branch.
+An incomplete Python file transfer was removed from the branch in commit `463b8e846e70f0a6a976e0e98583abe4672c0b29`. The complete source/test pair has now been restored as normal tracked files in commit `42a8b43d120ad9f2e380af18ebcc21311feb3bb0`; GitHub read-back confirms both original blob IDs exactly.
 
 ## Boundaries and remaining work
 
@@ -64,4 +68,4 @@ An incomplete Python file transfer was removed from the branch in commit `463b8e
 
 ## Next
 
-**Stage 48C integration:** restore the archived files into `src/ai_company/proposal_snapshot.py` and `tests/test_proposal_snapshot.py` as normal tracked files using the exact archived bytes; verify their Git blob hashes; rerun the nine-module 102-test selection on the integration branch. Then implement a narrow owner-only orchestration boundary that materializes the snapshot, invokes only the fixed Stage 48B validator profile, records source/artifact/manifest/validator identity and output hashes, and guarantees cleanup. Execution must remain disabled until real-host OCI security acceptance is complete.
+**Stage 48D:** implement a narrow owner-only orchestration boundary that materializes the snapshot, invokes only the fixed Stage 48B validator profile, records source/artifact/manifest/validator identity and output hashes, and guarantees cleanup. Keep the default disabled and fail closed; real OCI execution remains blocked until real-host security acceptance is complete.
