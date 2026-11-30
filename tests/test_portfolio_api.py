@@ -173,7 +173,7 @@ def test_portfolio_work_item_preview_uses_persisted_contract_without_provider_ca
             "Use only the declared product documentation paths.",
             "Keep customer source files local.",
         ],
-        path_allowlist=["docs", "products/csv-schema-guard"],
+        path_allowlist=["docs/STAGE_43.md", "products/csv-schema-guard/**"],
         priority=100,
         idempotency_key="portfolio-preview-read-only-v1",
     )
