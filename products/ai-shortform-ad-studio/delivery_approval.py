@@ -108,13 +108,27 @@ def _canonical_json(value: dict[str, Any]) -> bytes:
         raise DeliveryApprovalError("Approval payload cannot be canonicalized.") from None
 
 
+def _outside_asset_root(path: Path, project: dict[str, Any], field: str) -> Path:
+    expanded = path.expanduser()
+    if expanded.is_symlink():
+        raise DeliveryApprovalError(f"{field} cannot be a symlink.")
+    try:
+        resolved = expanded.resolve(strict=True)
+    except OSError:
+        raise DeliveryApprovalError(f"{field} must be an existing local file.") from None
+    if not resolved.is_file():
+        raise DeliveryApprovalError(f"{field} must be a regular local file.")
+    root: Path = project["asset_root"]
+    if resolved == root or resolved.is_relative_to(root):
+        raise DeliveryApprovalError(f"{field} must be stored outside the customer asset root.")
+    return resolved
+
+
 def _review_artifacts(review_manifest_path: Path, project: dict[str, Any]) -> tuple[dict, Path, str, str]:
     verify_project_sources_unchanged(project)
-    if review_manifest_path.is_symlink() or not review_manifest_path.is_file():
-        raise DeliveryApprovalError("Review manifest must be a regular local file.")
-    review_parent = review_manifest_path.resolve().parent
-    if review_parent == project["asset_root"] or review_parent.is_relative_to(project["asset_root"]):
-        raise DeliveryApprovalError("Review manifest must be stored outside the customer asset root.")
+    review_manifest_path = _outside_asset_root(
+        review_manifest_path, project, "Review manifest"
+    )
     manifest = _read_json(review_manifest_path, "review manifest")
     if manifest.get("schema_version") != 1:
         raise DeliveryApprovalError("Review manifest schema version 1 is required.")
@@ -264,6 +278,9 @@ def create_delivery_approval(
     """Create a signed final-export authorization tied to exact reviewed inputs."""
     key = _key_from_environment()
     _, _, manifest_hash, video_hash = _review_artifacts(review_manifest_path, project)
+    approval_input_path = _outside_asset_root(
+        approval_input_path, project, "Owner approval input"
+    )
     approval_input = _read_json(approval_input_path, "owner approval input")
     approval = _validate_approval_input(approval_input, project)
 
@@ -324,6 +341,9 @@ def verify_delivery_approval(
 ) -> dict[str, Any]:
     """Verify owner signature, project fingerprint, reviewed video and buyer evidence."""
     key = _key_from_environment()
+    approval_path = _outside_asset_root(
+        approval_path, project, "Delivery approval receipt"
+    )
     receipt = _read_json(approval_path, "delivery approval receipt")
     if set(receipt) != {"payload", "signature_algorithm", "signature", "key_env_var"}:
         raise DeliveryApprovalError("Delivery approval receipt contains an unsupported shape.")
