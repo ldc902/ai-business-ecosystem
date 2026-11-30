@@ -20,6 +20,7 @@ from .development.contracts import DevelopmentContractError, DevelopmentTask
 from .development.factory import build_development_orchestrator
 from .llm.data_sharing import ProviderDataSharingLedger
 from .portfolio_registry import PortfolioError, PortfolioRegistry, is_full_git_sha
+from .runtime_lock import DatabaseProcessLock
 from .council_queue import CouncilReviewTaskHandler, enqueue_council_review
 from .providers import LLMGateway
 from .llm.review_sharing import (
@@ -128,6 +129,7 @@ class WorkerService:
             raise ValueError("scheduler_interval must be between 0.1 and 60 seconds.")
 
         self.settings = replace(get_settings(), database_path=database_path)
+        self.runtime_lock = DatabaseProcessLock(database_path)
         validate_live_mode_readiness(self.settings)
         self.queue = WorkQueue(database_path)
         self.provider_spend_ledger = ProviderSpendLedger(database_path)
@@ -583,18 +585,19 @@ class WorkerService:
         )
 
     async def run_once(self) -> list[WorkItem | None]:
-        """Materialize due schedules, poll each registered worker once, then exit."""
-        if self.health.state == "starting":
-            self.health.state = "ready"
-            self.health.started_at = _utc_now()
-        self._scheduler_tick()
-        self.health.last_poll_at = _utc_now()
-        results = await asyncio.gather(*(worker.run_once() for worker in self._workers))
-        for item in results:
-            if item is not None and item.status == "succeeded":
-                self.health.last_task_completed_at = _utc_now()
-        self._emit_health("worker_poll_completed")
-        return results
+        """Materialize due schedules and poll workers under exclusive database ownership."""
+        with self.runtime_lock:
+            if self.health.state == "starting":
+                self.health.state = "ready"
+                self.health.started_at = _utc_now()
+            self._scheduler_tick()
+            self.health.last_poll_at = _utc_now()
+            results = await asyncio.gather(*(worker.run_once() for worker in self._workers))
+            for item in results:
+                if item is not None and item.status == "succeeded":
+                    self.health.last_task_completed_at = _utc_now()
+            self._emit_health("worker_poll_completed")
+            return results
 
     def _refresh_operational_health(self) -> None:
         """Reflect current worker/scheduler failures without masking shutdown states."""
@@ -702,34 +705,39 @@ class WorkerService:
                 pass
 
     async def run_forever(self, stop_event: asyncio.Event) -> None:
-        """Run workers and scheduler until shutdown; persist scheduling state across restarts."""
+        """Run the single database owner until shutdown, then release its process lock."""
         if not isinstance(stop_event, asyncio.Event):
             raise TypeError("stop_event must be an asyncio.Event.")
-        # Fail fast on an unreadable database before declaring readiness.
-        self.queue.status_counts()
-        self.scheduler.list_schedules(limit=1)
-        self.health.state = "ready"
-        self.health.started_at = _utc_now()
-        self._emit_health("worker_service_started")
 
-        worker_tasks = [
-            asyncio.create_task(self._worker_loop(index, stop_event))
-            for index in range(self.worker_count)
-        ]
-        scheduler_task = asyncio.create_task(self._scheduler_loop(stop_event))
-        heartbeat_task = asyncio.create_task(self._health_loop(stop_event))
-        all_tasks = [*worker_tasks, scheduler_task, heartbeat_task]
+        self.runtime_lock.acquire()
         try:
-            await asyncio.gather(*all_tasks)
+            # Fail fast on an unreadable database before declaring readiness.
+            self.queue.status_counts()
+            self.scheduler.list_schedules(limit=1)
+            self.health.state = "ready"
+            self.health.started_at = _utc_now()
+            self._emit_health("worker_service_started")
+
+            worker_tasks = [
+                asyncio.create_task(self._worker_loop(index, stop_event))
+                for index in range(self.worker_count)
+            ]
+            scheduler_task = asyncio.create_task(self._scheduler_loop(stop_event))
+            heartbeat_task = asyncio.create_task(self._health_loop(stop_event))
+            all_tasks = [*worker_tasks, scheduler_task, heartbeat_task]
+            try:
+                await asyncio.gather(*all_tasks)
+            finally:
+                self.health.state = "stopping"
+                stop_event.set()
+                for task in all_tasks:
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(*all_tasks, return_exceptions=True)
+                self.health.state = "stopped"
+                self._emit_health("worker_service_stopped")
         finally:
-            self.health.state = "stopping"
-            stop_event.set()
-            for task in all_tasks:
-                if not task.done():
-                    task.cancel()
-            await asyncio.gather(*all_tasks, return_exceptions=True)
-            self.health.state = "stopped"
-            self._emit_health("worker_service_stopped")
+            self.runtime_lock.release()
 
 
 def _build_parser() -> argparse.ArgumentParser:
