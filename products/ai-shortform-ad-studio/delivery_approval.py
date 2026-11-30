@@ -110,6 +110,9 @@ def _review_artifacts(review_manifest_path: Path, project: dict[str, Any]) -> tu
     verify_project_sources_unchanged(project)
     if review_manifest_path.is_symlink() or not review_manifest_path.is_file():
         raise DeliveryApprovalError("Review manifest must be a regular local file.")
+    review_parent = review_manifest_path.resolve().parent
+    if review_parent == project["asset_root"] or review_parent.is_relative_to(project["asset_root"]):
+        raise DeliveryApprovalError("Review manifest must be stored outside the customer asset root.")
     manifest = _read_json(review_manifest_path, "review manifest")
     if manifest.get("schema_version") not in {None, 1}:
         raise DeliveryApprovalError("Review manifest schema is not supported.")
@@ -245,13 +248,16 @@ def create_delivery_approval(
     approval = _validate_approval_input(approval_input, project)
 
     destination = output_path.expanduser()
-    if destination.exists() or destination.is_symlink():
-        raise DeliveryApprovalError("Approval output already exists; refusing to overwrite it.")
     parent = destination.parent.resolve()
     if parent == project["asset_root"] or parent.is_relative_to(project["asset_root"]):
         raise DeliveryApprovalError("Approval receipt must be stored outside the customer asset root.")
     if not parent.is_dir():
         raise DeliveryApprovalError("Approval output parent directory must already exist.")
+    if destination.name in {"", ".", ".."}:
+        raise DeliveryApprovalError("Approval output filename is invalid.")
+    destination = parent / destination.name
+    if destination.exists() or destination.is_symlink():
+        raise DeliveryApprovalError("Approval output already exists; refusing to overwrite it.")
 
     payload = {
         "schema": APPROVAL_SCHEMA,
