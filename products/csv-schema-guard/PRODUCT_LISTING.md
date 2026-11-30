@@ -55,3 +55,10 @@ Zero false positives, complete data correctness, compliance certification, accou
 ## Buyer-operated delivery boundary
 
 The seller provides the package, installation/run guide, schedule-ready command and acceptance checklist. The buyer runs baseline creation and the scheduled task under their own local account. No raw customer CSV needs to be sent to the seller; use synthetic data or a redacted schema description for clarification. A request for remote administration, live CRM access, sensitive data or source-system integration is outside this first pilot.
+
+
+## Synthetic demonstration evidence
+
+A reproducible synthetic before/after example is documented in [Stage 34 — CSV Schema Guard Synthetic Demo Pack](../../docs/STAGE_34_CSV_SCHEMA_GUARD_SYNTHETIC_DEMO_PACK_2026-11-30.md). The separate demo ZIP contains the two sample CSVs, generated baseline, unchanged report and drift report. It demonstrates exit code 0 for unchanged input and exit code 1 for the intentionally changed fixture. It uses fictional values only; it is not customer work, a testimonial, or a claim of business-data correctness.
+
+The demonstration bundle is shared separately from the repository. It is not part of the published 0.1.0 distribution.
