@@ -1,0 +1,259 @@
+from __future__ import annotations
+
+import pytest
+
+from ai_company.portfolio_registry import (
+    PortfolioConflict,
+    PortfolioError,
+    PortfolioNotFound,
+    PortfolioRegistry,
+)
+
+
+def make_registry(tmp_path):
+    return PortfolioRegistry(str(tmp_path / "portfolio.sqlite3"))
+
+
+def register_product(registry):
+    return registry.register_product(
+        product_id="csv_schema_guard",
+        name="CSV Schema Guard",
+        description="Detect recurring CSV export schema drift locally.",
+        repository_url="https://github.com/example/ai-business-ecosystem",
+        branch="main",
+        lifecycle_status="pilot_ready",
+        platforms=["windows", "macos", "linux"],
+        release_blockers=["Offer is not yet published."],
+        base_sha="de985523603b54c7a47bea64ee977550558ed422",
+        head_sha="b89d7702d79a8d066581e72b67483c7e21ea3fb1",
+    )
+
+
+def create_work_item(registry):
+    register_product(registry)
+    return registry.create_work_item(
+        product_id="csv_schema_guard",
+        objective="Prepare the first customer pilot validation and handoff package.",
+        acceptance_criteria=[
+            "Verify the exact released package and its SHA-256.",
+            "Document supported operating systems and scheduled-runner limits.",
+            "Keep customer files local and exclude confidential data.",
+        ],
+        path_allowlist=["docs", "products/csv-schema-guard"],
+        priority=95,
+        idempotency_key="first-sale-csv-schema-guard-v1",
+    )
+
+
+def test_product_registration_is_durable_and_idempotent(tmp_path):
+    registry = make_registry(tmp_path)
+    created = register_product(registry)
+
+    reopened = PortfolioRegistry(str(tmp_path / "portfolio.sqlite3"))
+    assert reopened.get_product("csv_schema_guard") == created
+    assert reopened.list_products() == [created]
+    assert len(reopened.list_events(entity_type="product", entity_id="csv_schema_guard")) == 1
+
+    # Identical registration is a safe retry and does not append a duplicate event.
+    assert reopened.register_product(
+        product_id="csv_schema_guard",
+        name="CSV Schema Guard",
+        description="Detect recurring CSV export schema drift locally.",
+        repository_url="https://github.com/example/ai-business-ecosystem",
+        branch="main",
+        lifecycle_status="pilot_ready",
+        platforms=["windows", "macos", "linux"],
+        release_blockers=["Offer is not yet published."],
+        base_sha="de985523603b54c7a47bea64ee977550558ed422",
+        head_sha="b89d7702d79a8d066581e72b67483c7e21ea3fb1",
+    ) == created
+    assert len(reopened.list_events(entity_type="product", entity_id="csv_schema_guard")) == 1
+
+
+def test_product_duplicate_with_different_data_conflicts(tmp_path):
+    registry = make_registry(tmp_path)
+    register_product(registry)
+
+    with pytest.raises(PortfolioConflict):
+        registry.register_product(
+            product_id="csv_schema_guard",
+            name="Different name",
+            description="A different record with the same identity.",
+            repository_url="https://github.com/example/ai-business-ecosystem",
+            branch="main",
+            lifecycle_status="pilot_ready",
+        )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://github.com/example/repo",
+        "https://user:secret@github.com/example/repo",
+        "https://github.com/example/repo?token=secret",
+        "https://github.com/example/repo#fragment",
+    ],
+)
+def test_product_rejects_unsafe_repository_urls(tmp_path, url):
+    registry = make_registry(tmp_path)
+    with pytest.raises(PortfolioError):
+        registry.register_product(
+            product_id="csv_schema_guard",
+            name="CSV Schema Guard",
+            description="Detect recurring CSV export schema drift locally.",
+            repository_url=url,
+            branch="main",
+            lifecycle_status="pilot_ready",
+        )
+
+
+def test_work_item_idempotency_and_append_only_transitions(tmp_path):
+    registry = make_registry(tmp_path)
+    item = create_work_item(registry)
+    assert item["status"] == "backlog"
+
+    reopened = PortfolioRegistry(str(tmp_path / "portfolio.sqlite3"))
+    assert reopened.get_work_item(item["work_item_id"]) == item
+    assert reopened.create_work_item(
+        product_id="csv_schema_guard",
+        objective="Prepare the first customer pilot validation and handoff package.",
+        acceptance_criteria=[
+            "Verify the exact released package and its SHA-256.",
+            "Document supported operating systems and scheduled-runner limits.",
+            "Keep customer files local and exclude confidential data.",
+        ],
+        path_allowlist=["docs", "products/csv-schema-guard"],
+        priority=95,
+        idempotency_key="first-sale-csv-schema-guard-v1",
+    ) == item
+
+    for status, reason in [
+        ("queued", "Ready for the bounded backlog worker."),
+        ("planning", "Agent planning can begin after authorization."),
+        ("proposal_ready", "Proposal contract is complete."),
+        ("owner_review", "Validation is not enabled; owner review required."),
+    ]:
+        item = reopened.transition_work_item(
+            item["work_item_id"],
+            new_status=status,
+            actor="owner",
+            reason=reason,
+        )
+        assert item["status"] == status
+
+    events = reopened.list_events(entity_type="work_item", entity_id=item["work_item_id"])
+    assert [event["event_type"] for event in reversed(events)] == [
+        "created", "status_changed", "status_changed", "status_changed", "status_changed"
+    ]
+    assert [event["details"].get("to") for event in reversed(events)][1:] == [
+        "queued", "planning", "proposal_ready", "owner_review"
+    ]
+
+
+def test_work_item_idempotency_conflict_is_rejected(tmp_path):
+    registry = make_registry(tmp_path)
+    create_work_item(registry)
+    with pytest.raises(PortfolioConflict):
+        registry.create_work_item(
+            product_id="csv_schema_guard",
+            objective="A different task sharing the same idempotency key.",
+            acceptance_criteria=["This must not be silently accepted."],
+            path_allowlist=["docs"],
+            priority=50,
+            idempotency_key="first-sale-csv-schema-guard-v1",
+        )
+
+
+def test_invalid_transition_does_not_change_state_or_add_event(tmp_path):
+    registry = make_registry(tmp_path)
+    item = create_work_item(registry)
+    before = registry.list_events(entity_type="work_item", entity_id=item["work_item_id"])
+
+    with pytest.raises(PortfolioError):
+        registry.transition_work_item(
+            item["work_item_id"],
+            new_status="accepted",
+            actor="owner",
+            reason="Cannot skip required review stages.",
+        )
+
+    assert registry.get_work_item(item["work_item_id"])["status"] == "backlog"
+    assert registry.list_events(entity_type="work_item", entity_id=item["work_item_id"]) == before
+
+
+def test_unknown_product_and_item_are_not_created(tmp_path):
+    registry = make_registry(tmp_path)
+    with pytest.raises(PortfolioNotFound):
+        registry.create_work_item(
+            product_id="missing_product",
+            objective="This task must refer to a registered product.",
+            acceptance_criteria=["No row is inserted."],
+            path_allowlist=["docs"],
+            idempotency_key="unknown-product-task",
+        )
+    with pytest.raises(PortfolioNotFound):
+        registry.transition_work_item(
+            "00000000-0000-4000-8000-000000000001",
+            new_status="queued",
+            actor="owner",
+            reason="Item does not exist.",
+        )
+
+
+@pytest.mark.parametrize(
+    "paths",
+    [
+        ["../escape.py"],
+        ["/absolute/path.py"],
+        ["src\\private.py"],
+        ["src/../private.py"],
+    ],
+)
+def test_work_item_rejects_unsafe_path_allowlists(tmp_path, paths):
+    registry = make_registry(tmp_path)
+    register_product(registry)
+    with pytest.raises(PortfolioError):
+        registry.create_work_item(
+            product_id="csv_schema_guard",
+            objective="Reject unsafe repository path declarations.",
+            acceptance_criteria=["All paths are relative and traversal-free."],
+            path_allowlist=paths,
+            idempotency_key="unsafe-path-" + str(len(paths[0])),
+        )
+
+
+def test_product_lifecycle_transition_is_audited_and_persistent(tmp_path):
+    registry = make_registry(tmp_path)
+    register_product(registry)
+
+    updated = registry.transition_product(
+        "csv_schema_guard",
+        new_status="live",
+        actor="owner",
+        reason="Only a fully reviewed product can be marked live.",
+    )
+    assert updated["lifecycle_status"] == "live"
+
+    reopened = PortfolioRegistry(str(tmp_path / "portfolio.sqlite3"))
+    assert reopened.get_product("csv_schema_guard")["lifecycle_status"] == "live"
+    events = reopened.list_events(entity_type="product", entity_id="csv_schema_guard")
+    assert [event["event_type"] for event in reversed(events)] == ["created", "lifecycle_changed"]
+    assert events[0]["details"]["from"] == "pilot_ready"
+    assert events[0]["details"]["to"] == "live"
+
+
+def test_invalid_product_transition_is_rejected_without_mutation(tmp_path):
+    registry = make_registry(tmp_path)
+    register_product(registry)
+    before = registry.list_events(entity_type="product", entity_id="csv_schema_guard")
+
+    with pytest.raises(PortfolioError):
+        registry.transition_product(
+            "csv_schema_guard",
+            new_status="retired",
+            actor="owner",
+            reason="Cannot skip the required lifecycle review.",
+        )
+
+    assert registry.get_product("csv_schema_guard")["lifecycle_status"] == "pilot_ready"
+    assert registry.list_events(entity_type="product", entity_id="csv_schema_guard") == before
