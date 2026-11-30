@@ -71,3 +71,9 @@ A commercial client project still needs a separate production path that:
 5. receives human review and buyer approval before delivery.
 
 No paid credits, subscriptions, marketplace applications, buyer messages, account creation, KYC, publication or payments were performed by this change.
+
+## Independent local concept artifact check (2026-11-30)
+
+A separate local Pillow/FFmpeg script generated a 15.0-second fictional Sunbeam vector-motion MP4 for visual inspection. FFprobe reported H.264, 720x1280, yuv420p, 24 fps, 15.0 seconds and exactly one video stream with no audio. Every scene is watermarked `FICTIONAL CONCEPT | NOT CLIENT WORK`; the package labels the asset as not AI-generated and not commercially cleared. It includes a cover, SRT and SHA-256 manifest.
+
+**Important distinction:** this artifact was generated with a separate local script, not by running `render_concept_demo.py` from the repository. It proves that the local environment can encode the selected MP4 profile, but it does not establish that the repository's Python renderer passes its tests. The source images and rendered MP4 were not committed to Git. The output was shared separately in the ChatGPT conversation for visual review.
