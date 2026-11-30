@@ -736,5 +736,56 @@ def test_portfolio_preflight_worker_is_demo_only_and_restart_idempotent(tmp_path
         assert duplicate.status == "succeeded"
         assert duplicate.result == completed.result
         assert len(preview_calls) == 1
+
+        # Simulate process loss after the durable portfolio transition but before the
+        # queue handler stores its result. A new worker must resume from "planning".
+        recovery_work = restarted.portfolio_registry.create_work_item(
+            product_id="csv_schema_guard",
+            objective="Resume a preflight after a simulated process interruption.",
+            acceptance_criteria=[
+                "A planning work item can resume without a duplicate transition.",
+                "The worker still performs no provider call or patch execution.",
+            ],
+            path_allowlist=["docs/STAGE_43.md", "products/csv-schema-guard/**"],
+            idempotency_key="portfolio-worker-resume-work",
+        )
+        restarted.portfolio_registry.transition_work_item(
+            recovery_work["work_item_id"],
+            new_status="queued",
+            actor="test_owner",
+            reason="Test owner authorized a second preflight.",
+        )
+        restarted.portfolio_registry.transition_work_item(
+            recovery_work["work_item_id"],
+            new_status="planning",
+            actor="worker_service",
+            reason="Simulate a crash after the planning transition.",
+        )
+        recovery_job = restarted.queue.enqueue(
+            "portfolio_work_item_preflight",
+            {
+                "work_item_id": recovery_work["work_item_id"],
+                "plan_id": "worker-preflight-resume",
+                "role": "implementer",
+            },
+            idempotency_key="portfolio-worker-resume-job",
+            max_attempts=3,
+            max_outstanding=1,
+        )
+
+        async def finish_recovery():
+            for _ in range(10):
+                await restarted.run_once()
+                current = restarted.queue.get(recovery_job.id)
+                if current is not None and current.status in {"succeeded", "failed", "cancelled"}:
+                    return current
+            raise AssertionError("Interrupted portfolio preflight did not resume.")
+
+        resumed = asyncio.run(finish_recovery())
+        assert resumed.status == "succeeded"
+        assert resumed.result["status"] == "planning"
+        assert resumed.result["provider_call_made"] is False
+        assert restarted.portfolio_registry.get_work_item(recovery_work["work_item_id"])["status"] == "planning"
+        assert len(preview_calls) == 2
     finally:
         asyncio.run(restarted.close())
