@@ -38,7 +38,7 @@ def setup_transport(monkeypatch, tmp_path):
     message_ledger = AgentMessageLedger(database)
     credential_ledger = AgentCredentialLedger(database)
     registry = AgentRegistry(database)
-    for agent_id in ("research", "strategy", "critic"):
+    for agent_id in ("research", "strategy", "critic", "reviewer"):
         _enable_agent(registry, agent_id)
     monkeypatch.setattr(api, "agent_message_ledger", message_ledger)
     monkeypatch.setattr(api, "agent_credential_ledger", credential_ledger)
