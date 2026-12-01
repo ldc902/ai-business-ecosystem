@@ -54,7 +54,10 @@ def ready_preflight():
         "execution_implemented": True,
         "execution_available": True,
         "provider_calls_enabled": False,
-        "rate_card": {"estimated_max_reservation_micro_usd": 1234},
+        "rate_card": {
+            "rate_card_id": "test-rate-card-id",
+            "estimated_max_reservation_micro_usd": 1234,
+        },
         "blockers": [],
     }
 
@@ -112,6 +115,7 @@ def test_execute_route_requires_owner_auth_and_exact_confirmation_phrase(
             json={
                 "idempotency_key": "canary-api-key-0001",
                 "confirmed_model": MODEL,
+                "confirmed_rate_card_id": "test-rate-card-id",
                 "max_authorized_cost_micro_usd": 1234,
                 "authorization_phrase": "AUTHORIZE_ONE_OPENAI_CANARY_CALL",
             },
@@ -122,6 +126,7 @@ def test_execute_route_requires_owner_auth_and_exact_confirmation_phrase(
             json={
                 "idempotency_key": "canary-api-key-0002",
                 "confirmed_model": MODEL,
+                "confirmed_rate_card_id": "test-rate-card-id",
                 "max_authorized_cost_micro_usd": 1234,
                 "authorization_phrase": "yes",
             },
@@ -132,6 +137,7 @@ def test_execute_route_requires_owner_auth_and_exact_confirmation_phrase(
             json={
                 "idempotency_key": "canary-api-key-0003",
                 "confirmed_model": MODEL,
+                "confirmed_rate_card_id": "test-rate-card-id",
                 "max_authorized_cost_micro_usd": 1234,
                 "authorization_phrase": "AUTHORIZE_ONE_OPENAI_CANARY_CALL",
             },
@@ -167,6 +173,7 @@ def test_owner_confirmation_must_match_exact_model_and_max_reservation(
             json={
                 "idempotency_key": "canary-api-key-0006",
                 "confirmed_model": "different-model",
+                "confirmed_rate_card_id": "test-rate-card-id",
                 "max_authorized_cost_micro_usd": 1234,
                 "authorization_phrase": "AUTHORIZE_ONE_OPENAI_CANARY_CALL",
             },
@@ -204,6 +211,7 @@ def test_execute_route_rebuilds_preflight_and_blocks_before_execution(
             json={
                 "idempotency_key": "canary-api-key-0004",
                 "confirmed_model": MODEL,
+                "confirmed_rate_card_id": "test-rate-card-id",
                 "max_authorized_cost_micro_usd": 1234,
                 "authorization_phrase": "AUTHORIZE_ONE_OPENAI_CANARY_CALL",
             },
@@ -296,6 +304,7 @@ def test_unknown_run_is_not_found_and_provider_errors_return_safe_reconciliation
             json={
                 "idempotency_key": "canary-api-key-0005",
                 "confirmed_model": MODEL,
+                "confirmed_rate_card_id": "test-rate-card-id",
                 "max_authorized_cost_micro_usd": 1234,
                 "authorization_phrase": "AUTHORIZE_ONE_OPENAI_CANARY_CALL",
             },
