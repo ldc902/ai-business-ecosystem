@@ -512,6 +512,16 @@ class OpenAICanaryExecutionLedger:
             ).fetchone()
         return dict(row) if row is not None else None
 
+    def get_run_by_idempotency_key(
+        self, idempotency_key: str
+    ) -> dict[str, Any] | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM openai_canary_runs WHERE idempotency_key=?",
+                (idempotency_key,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
     def list_events(self, run_id: str, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500.")
