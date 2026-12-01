@@ -225,6 +225,12 @@ class AgentRegistry:
                 BEGIN
                     SELECT RAISE(ABORT, 'agent identity and creation time are immutable');
                 END;
+ 
+                CREATE TRIGGER IF NOT EXISTS agent_registry_no_delete
+                BEFORE DELETE ON agent_registry
+                BEGIN
+                    SELECT RAISE(ABORT, 'agent registry identities cannot be deleted');
+                END;
                 """
             )
             connection.execute("BEGIN IMMEDIATE")
@@ -332,7 +338,9 @@ class AgentRegistry:
     ) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise AgentRegistryError("limit must be an integer between 1 and 100.")
-        if status is not None and status not in _STATUSES:
+        if status is not None and (
+            not isinstance(status, str) or status not in _STATUSES
+        ):
             raise AgentRegistryError("status is not a supported agent state.")
         query = "SELECT * FROM agent_registry"
         parameters: tuple[Any, ...] = ()
@@ -474,7 +482,7 @@ class AgentRegistry:
         clean_id = _agent_id(agent_id)
         clean_actor = _actor(actor)
         clean_reason = _text(reason, "reason", minimum=5, maximum=500)
-        if new_status not in _STATUSES - {"registered"}:
+        if not isinstance(new_status, str) or new_status not in _STATUSES - {"registered"}:
             raise AgentRegistryError("new_status is not a supported target state.")
         now = _now()
         with closing(self._connect()) as connection:
