@@ -81,7 +81,7 @@ def test_product_duplicate_with_different_data_conflicts(tmp_path):
             description="A different record with the same identity.",
             repository_url="https://github.com/example/ai-business-ecosystem",
             branch="main",
-            lifecycle_status="pilot_ready",
+            lifecycle_status="development",
         )
 
 
@@ -103,7 +103,7 @@ def test_product_rejects_unsafe_repository_urls(tmp_path, url):
             description="Detect recurring CSV export schema drift locally.",
             repository_url=url,
             branch="main",
-            lifecycle_status="pilot_ready",
+            lifecycle_status="development",
         )
 
 
@@ -395,5 +395,20 @@ def test_new_release_blockers_cannot_be_added_to_pilot_ready_product(tmp_path):
             release_blockers=["New unresolved launch blocker."],
             actor="owner",
             reason="Attempt to reopen release blockers after pilot readiness.",
+        )
+
+
+
+@pytest.mark.parametrize("initial_status", ["validation", "pilot_ready", "live", "paused", "retired"])
+def test_new_product_must_enter_through_discovery_or_development(tmp_path, initial_status):
+    registry = make_registry(tmp_path)
+    with pytest.raises(PortfolioError, match="begin in discovery or development"):
+        registry.register_product(
+            product_id="csv_schema_guard",
+            name="CSV Schema Guard",
+            description="Detect recurring CSV export schema drift locally.",
+            repository_url="https://github.com/example/ai-business-ecosystem",
+            branch="main",
+            lifecycle_status=initial_status,
         )
 
