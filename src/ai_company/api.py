@@ -72,6 +72,7 @@ from .agent_run_ledger import (
     AgentRunLedger,
 )
 from .agent_run_worker import NoProviderAgentRunError, NoProviderAgentRunHandler
+from .goal_run_planner import GoalRunPlanner, GoalRunPlannerError, GoalTaskAssignmentHandler
 from .owner_goal_ledger import (
     OwnerGoalConflict,
     OwnerGoalError,
@@ -224,6 +225,19 @@ agent_run_no_provider_handler = NoProviderAgentRunHandler(
     agent_run_ledger,
     agent_message_ledger,
     agent_registry,
+)
+goal_run_planner = GoalRunPlanner(
+    settings.database_path,
+    goals=owner_goal_ledger,
+    portfolio=portfolio_registry,
+    agents=agent_registry,
+    runs=agent_run_ledger,
+    messages=agent_message_ledger,
+    no_provider_handler=agent_run_no_provider_handler,
+)
+goal_task_assignment_handler = GoalTaskAssignmentHandler(
+    agent_run_enqueue_queue,
+    goal_run_planner,
 )
 proposal_validation_ledger = ProposalValidationLedger(settings.database_path)
 local_inference_ledger = LocalInferenceAuditLedger(settings.database_path)
@@ -870,6 +884,12 @@ class OwnerAgentTransitionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     new_status: Literal["enabled", "paused", "retired"]
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
+class OwnerGoalAssignReadyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
@@ -2529,6 +2549,60 @@ async def list_owner_agent_events(
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent registry audit is unavailable.") from None
     return {"count": len(events), "events": events}
+
+
+@app.post(
+    "/v1/owner/goals/{goal_id}/assign-ready",
+    status_code=202,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def enqueue_goal_ready_task_assignments(
+    goal_id: str,
+    request: OwnerGoalAssignReadyRequest,
+) -> dict[str, Any]:
+    """Queue a deterministic dependency-aware goal assignment batch.
+
+    The queue worker selects enabled capability-compatible agents and creates
+    source-bound runs/messages. It does not call a provider or execute code.
+    """
+    try:
+        require_provider_safe_texts([request.reason])
+        item = goal_task_assignment_handler.enqueue_goal(
+            goal_id,
+            trigger_id="owner-request",
+        )
+        return {
+            "goal_id": goal_id,
+            "queue_item_id": item.id,
+            "queue_status": item.status,
+            "task_type": item.task_type,
+            "worker_service_enabled": settings.embedded_worker_enabled,
+            "provider_calls": 0,
+            "code_execution": False,
+        }
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Goal assignment reason was blocked.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except GoalRunPlannerError:
+        raise HTTPException(
+            status_code=409,
+            detail="Goal is not eligible for queued task assignment.",
+        ) from None
+    except QueueCapacityExceeded:
+        raise HTTPException(
+            status_code=429,
+            detail="Goal assignment queue is at capacity.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(
+            status_code=503,
+            detail="Goal assignment queue is unavailable.",
+        ) from None
 
 
 @app.post(
