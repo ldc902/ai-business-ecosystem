@@ -3,7 +3,7 @@
 **Date:** 2 December 2026  
 **Branch:** `feat/persistent-product-portfolio-registry-2026-12-02`  
 **Dependencies:** PR #113 (agent identity registry) and PR #114 (authenticated local messaging)  
-**Implementation status:** Product/work-item storage, owner-only APIs and regression tests are committed. Exact-head GitHub Actions validation is pending.
+**Implementation status:** Product/work-item storage, owner-only APIs and regression tests are committed. Exact-head GitHub Actions CI passed on code head `1077f735f9f41f401d147d171801db1e9d702ede`.
 
 ## Objective
 
@@ -42,6 +42,14 @@ Give the ecosystem durable, addressable product and work-item records before con
 3. Product lifecycle bypass and unresolved release-blocker promotion are rejected.
 4. Work items cannot be created without at least one explicit, traversal-free repository path.
 5. Portfolio audit history is protected against SQL update/delete.
+
+## Validation evidence
+
+- GitHub Actions [CI run 46723302899](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46723302899) completed successfully on code head `1077f735f9f41f401d147d171801db1e9d702ede`.
+- Python 3.11: **684 passed, 1 non-failing Starlette/httpx TestClient deprecation warning**.
+- Python 3.12: **684 passed, 1 non-failing Starlette/httpx TestClient deprecation warning**.
+- Both jobs completed dependency installation, source compilation and the full repository `pytest -q` suite.
+- The initial validation exposed a timestamp tie in audit chronology and a test assertion that attempted to read a transition-only field from the creation event. The event query now uses insertion order, a fixed-timestamp regression test is present, and the assertion now excludes the creation event before reading transition details. The corrected exact head passed both Python versions.
 
 ## Explicit next dependency
 
