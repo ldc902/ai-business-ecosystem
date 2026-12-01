@@ -49,6 +49,11 @@ def settings(*, canary_enabled=True, credential=True, base_url=OPENAI_OFFICIAL_B
 
 
 def rate_card(model=MODEL, *, revoked_at=None, valid_from=None, expires_at=None):
+    valid_from_value = (
+        valid_from
+        if isinstance(valid_from, str)
+        else (valid_from or NOW - timedelta(days=1)).isoformat()
+    )
     return {
         "rate_card_id": "test-rate-card-id",
         "provider": "openai",
@@ -56,7 +61,7 @@ def rate_card(model=MODEL, *, revoked_at=None, valid_from=None, expires_at=None)
         "revoked_at": revoked_at,
         "pricing_source_url": "https://platform.openai.com/docs/pricing",
         "pricing_review_reference": "owner-price-review-2026-001",
-        "valid_from": (valid_from or NOW - timedelta(days=1)).isoformat(),
+        "valid_from": valid_from_value,
         "expires_at": (expires_at or NOW + timedelta(days=1)).isoformat(),
     }
 
