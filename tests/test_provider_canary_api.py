@@ -54,6 +54,7 @@ def ready_preflight():
         "execution_implemented": True,
         "execution_available": True,
         "provider_calls_enabled": False,
+        "rate_card": {"estimated_max_reservation_micro_usd": 1234},
         "blockers": [],
     }
 
@@ -110,6 +111,8 @@ def test_execute_route_requires_owner_auth_and_exact_confirmation_phrase(
             headers={"Authorization": f"Bearer {APP_KEY}"},
             json={
                 "idempotency_key": "canary-api-key-0001",
+                "confirmed_model": MODEL,
+                "max_authorized_cost_micro_usd": 1234,
                 "authorization_phrase": "AUTHORIZE_ONE_OPENAI_CANARY_CALL",
             },
         )
@@ -118,6 +121,8 @@ def test_execute_route_requires_owner_auth_and_exact_confirmation_phrase(
             headers=owner_headers(test_settings),
             json={
                 "idempotency_key": "canary-api-key-0002",
+                "confirmed_model": MODEL,
+                "max_authorized_cost_micro_usd": 1234,
                 "authorization_phrase": "yes",
             },
         )
@@ -126,6 +131,8 @@ def test_execute_route_requires_owner_auth_and_exact_confirmation_phrase(
             headers=owner_headers(test_settings),
             json={
                 "idempotency_key": "canary-api-key-0003",
+                "confirmed_model": MODEL,
+                "max_authorized_cost_micro_usd": 1234,
                 "authorization_phrase": "AUTHORIZE_ONE_OPENAI_CANARY_CALL",
             },
         )
@@ -167,6 +174,8 @@ def test_execute_route_rebuilds_preflight_and_blocks_before_execution(
             headers=owner_headers(test_settings),
             json={
                 "idempotency_key": "canary-api-key-0004",
+                "confirmed_model": MODEL,
+                "max_authorized_cost_micro_usd": 1234,
                 "authorization_phrase": "AUTHORIZE_ONE_OPENAI_CANARY_CALL",
             },
         )
@@ -257,6 +266,8 @@ def test_unknown_run_is_not_found_and_provider_errors_return_safe_reconciliation
             headers=owner_headers(test_settings),
             json={
                 "idempotency_key": "canary-api-key-0005",
+                "confirmed_model": MODEL,
+                "max_authorized_cost_micro_usd": 1234,
                 "authorization_phrase": "AUTHORIZE_ONE_OPENAI_CANARY_CALL",
             },
         )
