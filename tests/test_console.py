@@ -58,6 +58,8 @@ def test_console_assets_are_served_from_the_same_origin():
     assert '/goal-events ' in script.text
     assert '"/v1/owner/providers/readiness"' in script.text
     assert '"/providers — inspect configured provider adapters' in script.text
+    assert '"/messages — inspect owner-recorded typed agent message envelopes' in script.text
+    assert '"/v1/owner/agent-messages?limit=50"' in script.text
     assert "The key exists only in page memory" in script.text
     assert '/v1/runtime/status' in script.text
     assert "localStorage" not in script.text

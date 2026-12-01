@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import ipaddress
+import json
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
@@ -44,6 +45,12 @@ from .privacy import (
 )
 from .providers import LLMGateway
 from .provider_readiness import build_provider_readiness_snapshot
+from .agent_message_ledger import (
+    AgentMessageConflict,
+    AgentMessageError,
+    AgentMessageLedger,
+    AgentMessageNotFound,
+)
 from .owner_goal_ledger import (
     OwnerGoalConflict,
     OwnerGoalError,
@@ -173,6 +180,7 @@ provider_data_sharing_executor = ProviderDataSharingExecutor(provider_data_shari
 autonomy_controller = AutonomyController(settings.database_path)
 portfolio_registry = PortfolioRegistry(settings.database_path)
 owner_goal_ledger = OwnerGoalLedger(settings.database_path)
+agent_message_ledger = AgentMessageLedger(settings.database_path)
 proposal_artifact_store = ProposalArtifactStore(settings.database_path)
 proposal_validation_ledger = ProposalValidationLedger(settings.database_path)
 
@@ -726,6 +734,44 @@ class OwnerGoalTransitionRequest(BaseModel):
         "planning", "planned", "queued", "in_progress", "owner_review",
         "accepted", "rejected", "blocked", "done", "cancelled", "received"
     ]
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
+class AgentMessageCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sender_agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer"
+    ]
+    recipient_agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer"
+    ]
+    message_type: Literal[
+        "task_context", "task_result", "review_request", "review_result",
+        "status_update", "artifact_reference", "coordination_note"
+    ]
+    correlation_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    task_id: str | None = Field(
+        default=None, min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_-]{1,63}$"
+    )
+    payload: dict[str, Any]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class AgentMessageTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_status: Literal["acknowledged", "rejected"]
     reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
@@ -1890,6 +1936,153 @@ async def transition_owner_goal(
         raise HTTPException(status_code=422, detail="Owner-goal transition was rejected.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/agent-messages",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_agent_message(
+    request: AgentMessageCreateRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Record an owner-controlled message envelope; this does not deliver or execute it."""
+    try:
+        encoded_payload = json.dumps(
+            request.payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+        require_provider_safe_texts([encoded_payload])
+        message, created = agent_message_ledger.record_message(
+            sender_agent_id=request.sender_agent_id,
+            recipient_agent_id=request.recipient_agent_id,
+            message_type=request.message_type,
+            correlation_id=request.correlation_id,
+            task_id=request.task_id,
+            payload=request.payload,
+            idempotency_key=request.idempotency_key,
+            actor=_owner_operational_actor(),
+        )
+        if not created:
+            response.status_code = 200
+        return {**message, "delivery_enabled": False, "execution_enabled": False}
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Message payload was blocked before local persistence.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except AgentMessageConflict:
+        raise HTTPException(
+            status_code=409,
+            detail="Idempotency key conflicts with an existing agent message.",
+        ) from None
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent message envelope failed validation.") from None
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Agent message payload must be bounded JSON.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-messages",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_messages(
+    recipient_agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer"
+    ] | None = None,
+    correlation_id: str | None = Query(
+        default=None,
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    ),
+    status: Literal["recorded", "acknowledged", "rejected"] | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        messages = agent_message_ledger.list_messages(
+            recipient_agent_id=recipient_agent_id,
+            correlation_id=correlation_id,
+            status=status,
+            limit=limit,
+        )
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent message filters failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+    return {"count": len(messages), "messages": messages, "delivery_enabled": False}
+
+
+@app.get(
+    "/v1/owner/agent-messages/{message_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_agent_message(message_id: str) -> dict[str, Any]:
+    try:
+        message = agent_message_ledger.get_message(message_id)
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent message identifier is invalid.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+    if message is None:
+        raise HTTPException(status_code=404, detail="Agent message was not found.")
+    return {**message, "delivery_enabled": False, "execution_enabled": False}
+
+
+@app.get(
+    "/v1/owner/agent-messages/{message_id}/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_message_events(
+    message_id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        message = agent_message_ledger.get_message(message_id)
+        if message is None:
+            raise HTTPException(status_code=404, detail="Agent message was not found.")
+        events = agent_message_ledger.list_events(message_id, limit=limit)
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent message identifier is invalid.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message audit is unavailable.") from None
+    return {"count": len(events), "events": events}
+
+
+@app.post(
+    "/v1/owner/agent-messages/{message_id}/transition",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def transition_owner_agent_message(
+    message_id: str,
+    request: AgentMessageTransitionRequest,
+) -> dict[str, Any]:
+    try:
+        require_provider_safe_texts([request.reason])
+        message = agent_message_ledger.transition_message(
+            message_id,
+            new_status=request.new_status,
+            actor=_owner_operational_actor(),
+            reason=request.reason,
+        )
+        return {**message, "delivery_enabled": False, "execution_enabled": False}
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Message transition reason was blocked.", "finding_categories": list(exc.categories)},
+        ) from None
+    except AgentMessageNotFound:
+        raise HTTPException(status_code=404, detail="Agent message was not found.") from None
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent message transition was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
 
 
 @app.get(

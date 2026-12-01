@@ -1,0 +1,167 @@
+import sqlite3
+
+import pytest
+
+from ai_company.agent_message_ledger import (
+    AgentMessageConflict,
+    AgentMessageError,
+    AgentMessageLedger,
+)
+
+
+def message_args(**overrides):
+    values = {
+        "sender_agent_id": "research",
+        "recipient_agent_id": "critic",
+        "message_type": "task_context",
+        "correlation_id": "b6edc54d-c317-48a2-a6ec-6c7f4ec1de88",
+        "task_id": "research_summary",
+        "payload": {
+            "objective": "Summarize the evidence and list material uncertainties.",
+            "acceptance_criteria": ["Cite the evidence.", "Separate facts from assumptions."],
+        },
+        "idempotency_key": "message-task-context-v1",
+        "actor": "test-human-owner",
+    }
+    values.update(overrides)
+    return values
+
+
+def test_message_persists_as_typed_envelope_with_append_only_event(tmp_path):
+    database = str(tmp_path / "agent-messages.sqlite3")
+    ledger = AgentMessageLedger(database)
+
+    message, created = ledger.record_message(**message_args())
+
+    assert created is True
+    assert message["schema_version"] == 1
+    assert message["sender_agent_id"] == "research"
+    assert message["recipient_agent_id"] == "critic"
+    assert message["message_type"] == "task_context"
+    assert message["status"] == "recorded"
+    assert message["payload"]["acceptance_criteria"] == [
+        "Cite the evidence.",
+        "Separate facts from assumptions.",
+    ]
+    assert ledger.get_message(message["message_id"]) == message
+
+    reopened = AgentMessageLedger(database)
+    events = reopened.list_events(message["message_id"])
+    assert len(events) == 1
+    assert events[0]["sequence"] == 1
+    assert events[0]["event_type"] == "message_recorded"
+    assert events[0]["actor"] == "test-human-owner"
+    assert events[0]["details"]["delivery_enabled"] is False
+    assert events[0]["details"]["execution_enabled"] is False
+
+
+def test_message_idempotency_replay_does_not_duplicate_audit_event(tmp_path):
+    ledger = AgentMessageLedger(str(tmp_path / "agent-messages.sqlite3"))
+
+    first, created = ledger.record_message(**message_args())
+    replay, replay_created = ledger.record_message(**message_args())
+
+    assert created is True
+    assert replay_created is False
+    assert replay["message_id"] == first["message_id"]
+    assert len(ledger.list_events(first["message_id"])) == 1
+
+
+def test_idempotency_key_conflict_is_rejected(tmp_path):
+    ledger = AgentMessageLedger(str(tmp_path / "agent-messages.sqlite3"))
+    ledger.record_message(**message_args())
+
+    with pytest.raises(AgentMessageConflict):
+        ledger.record_message(
+            **message_args(payload={
+                "objective": "Use a different task objective for the same key.",
+                "acceptance_criteria": ["The conflicting request is rejected."],
+            })
+        )
+
+
+def test_payload_schema_and_agent_identity_are_strict(tmp_path):
+    ledger = AgentMessageLedger(str(tmp_path / "agent-messages.sqlite3"))
+
+    with pytest.raises(AgentMessageError):
+        ledger.record_message(**message_args(payload={"note": "wrong message type payload"}))
+    with pytest.raises(AgentMessageError):
+        ledger.record_message(**message_args(sender_agent_id="unregistered_agent"))
+    with pytest.raises(AgentMessageError):
+        ledger.record_message(**message_args(recipient_agent_id="research"))
+    with pytest.raises(AgentMessageError):
+        ledger.record_message(**message_args(correlation_id="not-a-uuid"))
+
+
+def test_inbox_and_correlation_filters_are_bounded(tmp_path):
+    ledger = AgentMessageLedger(str(tmp_path / "agent-messages.sqlite3"))
+    first, _ = ledger.record_message(**message_args())
+    ledger.record_message(**message_args(
+        recipient_agent_id="strategy",
+        idempotency_key="message-task-context-v2",
+    ))
+
+    inbox = ledger.list_messages(recipient_agent_id="critic")
+    correlated = ledger.list_messages(correlation_id=first["correlation_id"])
+    assert len(inbox) == 1
+    assert inbox[0]["message_id"] == first["message_id"]
+    assert len(correlated) == 2
+    with pytest.raises(AgentMessageError):
+        ledger.list_messages(limit=501)
+
+
+def test_owner_transition_is_audited_and_terminal(tmp_path):
+    ledger = AgentMessageLedger(str(tmp_path / "agent-messages.sqlite3"))
+    message, _ = ledger.record_message(**message_args())
+
+    updated = ledger.transition_message(
+        message["message_id"],
+        new_status="acknowledged",
+        actor="test-human-owner",
+        reason="Owner records the local acknowledgement for this envelope.",
+    )
+    assert updated["status"] == "acknowledged"
+    events = ledger.list_events(message["message_id"])
+    assert [event["event_type"] for event in events] == [
+        "message_recorded",
+        "message_acknowledged",
+    ]
+    assert events[-1]["actor"] == "test-human-owner"
+    with pytest.raises(AgentMessageError):
+        ledger.transition_message(
+            message["message_id"],
+            new_status="rejected",
+            actor="test-human-owner",
+            reason="A terminal message cannot be transitioned again.",
+        )
+
+
+def test_message_identity_and_audit_events_cannot_be_rewritten(tmp_path):
+    ledger = AgentMessageLedger(str(tmp_path / "agent-messages.sqlite3"))
+    message, _ = ledger.record_message(**message_args())
+
+    with sqlite3.connect(ledger.database_path) as conn:
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "UPDATE agent_messages SET payload_json='{}' WHERE message_id=?",
+                (message["message_id"],),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "UPDATE agent_message_events SET actor='changed' WHERE message_id=?",
+                (message["message_id"],),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "DELETE FROM agent_message_events WHERE message_id=?",
+                (message["message_id"],),
+            )
+
+
+def test_message_payload_types_reject_non_string_discriminators(tmp_path):
+    ledger = AgentMessageLedger(str(tmp_path / "agent-messages.sqlite3"))
+    with pytest.raises(AgentMessageError):
+        ledger.record_message(**message_args(
+            message_type="review_result",
+            payload={"verdict": [], "findings": []},
+        ))

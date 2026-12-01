@@ -292,6 +292,7 @@
       "/goal-status <uuid> — inspect an owner goal and its current plan/status",
       "/goal-events <uuid> — inspect the append-only owner-goal audit history",
       "/providers — inspect configured provider adapters, role routes, and live-call blockers (read-only)",
+      "/messages — inspect owner-recorded typed agent message envelopes (no delivery or execution)",
       "",
       "You can also type a plain-language objective; it is treated as /review. Prefix it with /goal to save it as a durable owner goal instead.",
       "This is a governed strategy/research console, not an unrestricted shell or general-purpose chat endpoint."
@@ -407,6 +408,12 @@
     if (command === "/providers") {
       const readiness = await ownerApiRequest("/v1/owner/providers/readiness");
       addMessage("result", "PROVIDER READINESS (READ-ONLY)", pretty(readiness));
+      return;
+    }
+
+    if (command === "/messages") {
+      const messages = await ownerApiRequest("/v1/owner/agent-messages?limit=50");
+      addMessage("result", "OWNER-RECORDED AGENT MESSAGE LOG (NO DELIVERY)", pretty(messages));
       return;
     }
     if (command === "/goals") {
