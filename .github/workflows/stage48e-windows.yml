@@ -69,6 +69,11 @@ jobs:
               print("ACL HELPER:", _windows_acl.__file__)
               _windows_acl.restrict_windows_directory_to_test_principals(root)
               print("TEST DIRECTORY:", root)
+              owner = subprocess.run(
+                  ["pwsh", "-NoProfile", "-Command", f"(Get-Acl -LiteralPath '{root}').Owner"],
+                  check=True, capture_output=True, text=True,
+              ).stdout.strip()
+              print("DIRECTORY OWNER:", owner)
               print("ICACLS:")
               print(subprocess.run(["icacls", str(root)], check=True, capture_output=True, text=True).stdout)
               print("PRODUCTION CHECKER:", _workspace_root_is_private(root))
