@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** implementation committed; pinned owner-run Windows/Python validation pending.  
+**Status:** implementation committed; first owner-run attempt exposed a test-fixture defect (42 passed, 1 failed); fixture and validator pin corrected; exact-source rerun pending.  
 **Predecessor:** MVP-03C authenticated local messaging is owner-validated through recipient acknowledgement: **90 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 18.09 seconds**.
 
 ## Scope implemented
@@ -49,27 +49,29 @@ The preflight reports whether the configuration is ready for owner review. It ex
 - `tests/test_provider_canary_preflight.py` — tests fixed payload fingerprint, default-off behavior, exact rate-card/endpoint/credential requirements, required spend scopes, unresolved reservations, exact data grants, duplicate/expired/mismatched grants, owner-only API access, cache headers, and no provider calls.
 - `scripts/validate_mvp_03d_1.ps1` — Windows PowerShell validator for the focused preflight, provider-readiness, configuration-security and data-sharing regression tests.
 
-The validation helper pins its eight downloaded source/test files to commit `1410bb2dc80413402e2aabd7fc4ef2d64841cafb`, the source tree immediately before the helper commit.
+The validation helper pins its eight downloaded source/test files to commit `d9388cd828f251eaa5f2c58f36d1f6d1a38d18c0`, which contains the corrected test fixture. The helper itself is updated in commit `32d21c3919c7856cf05f40fe26b4a37c40095aac`.
 
 ## Validation status
 
 - GitHub source read-back and branch status have been inspected.
 - New helper and test files contain no lines over the repository's configured 100-character Ruff line length. Existing long lines in `api.py` and `config.py` predate this increment.
-- **No local pytest or Ruff result is claimed.** This environment cannot run the owner's Windows `.venv`; the owner-run validator is the acceptance gate.
-- Exact focused test output is pending.
+- **First owner-run attempt (1 Dec 2026): 42 passed, 1 failed in 3.85 seconds**, with one non-failing Starlette/httpx TestClient deprecation warning. The single failure occurred before the preflight assertion: the `rate_card` test helper unconditionally called `.isoformat()` on the deliberately malformed string `"not-a-time"`. This was a test-fixture construction defect, not evidence of a production preflight failure.
+- Corrected `tests/test_provider_canary_preflight.py` so the helper preserves an explicitly supplied string and still ISO-formats datetime inputs. The corrected test source is committed at `d9388cd828f251eaa5f2c58f36d1f6d1a38d18c0`.
+- Updated the PowerShell validator to pin that corrected source; validator commit: `32d21c3919c7856cf05f40fe26b4a37c40095aac`.
+- **Owner rerun is still pending.** No all-green result is claimed; this environment cannot run the owner's Windows `.venv`.
 
 To run from the project root in PowerShell:
 
 ```powershell
 Invoke-WebRequest `
-  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/703b4a64ab345c12a70e9fedbf7db01e38917075/scripts/validate_mvp_03d_1.ps1" `
+  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/32d21c3919c7856cf05f40fe26b4a37c40095aac/scripts/validate_mvp_03d_1.ps1" `
   -OutFile ".\scripts\validate_mvp_03d_1.ps1"
 
 & .\scripts\validate_mvp_03d_1.ps1
 ```
 
-The validator was committed at `703b4a64ab345c12a70e9fedbf7db01e38917075`; it downloads the exact eight-file source/test set from `1410bb2dc80413402e2aabd7fc4ef2d64841cafb`. The script backs up each local file it replaces under the Windows temporary directory and supports both Git clones and ZIP-extracted project folders.
+The corrected validator was committed at `32d21c3919c7856cf05f40fe26b4a37c40095aac`; it downloads the exact eight-file source/test set from `d9388cd828f251eaa5f2c58f36d1f6d1a38d18c0`. The script backs up each local file it replaces under the Windows temporary directory and supports both Git clones and ZIP-extracted project folders.
 
 ## Next step
 
-Run the pinned focused validator. If it passes, record the exact count/time/warning in this report and stage index. Then continue to MVP-03D.2: an isolated OpenAI one-call canary implementation using the existing spend reservation, exact-payload permission, single-dispatch and usage-settlement controls, with fake transport tests only. No real provider call is authorized by MVP-03D.1.
+Rerun the corrected pinned focused validator. If it passes, record the exact count/time/warning in this report and stage index. Then continue to MVP-03D.2: an isolated OpenAI one-call canary implementation using the existing spend reservation, exact-payload permission, single-dispatch and usage-settlement controls, with fake transport tests only. No real provider call is authorized by MVP-03D.1.
