@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import re
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 
 def openai_client_request_id(reservation_id: str) -> str:
@@ -33,6 +33,7 @@ class GenerationRequest:
     model: str | None = None
     project_id: str | None = None
     client_request_id: str | None = None
+    reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.system_prompt, str) or not self.system_prompt.strip():
@@ -59,6 +60,17 @@ class GenerationRequest:
             or not re.fullmatch(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$", self.client_request_id)
         ):
             raise ValueError("client_request_id must be None or a bounded safe ASCII identifier")
+
+        if self.reasoning_effort is not None and self.reasoning_effort not in {
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+        }:
+            raise ValueError("reasoning_effort must be a supported effort value or None")
 
 
 @dataclass(frozen=True)
