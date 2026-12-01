@@ -134,8 +134,8 @@ def build_openai_canary_preview(
     """Build owner-facing, no-network preflight for the fixed OpenAI canary.
 
     This helper deliberately has no provider client, network transport, spend
-    reservation, or data-sharing mutation capability. Actual execution is a
-    separate future increment and remains unavailable here.
+    reservation, or data-sharing mutation capability. Execution is a separate
+    owner-only service and is never invoked by this read-only preview.
     """
     instant = _now(now)
     payload_hash, payload_bytes = _payload_fingerprint()
