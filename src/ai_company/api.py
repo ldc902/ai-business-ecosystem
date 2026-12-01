@@ -378,9 +378,7 @@ class PortfolioProductCreateRequest(BaseModel):
     description: str = Field(min_length=1, max_length=2000)
     repository_url: str = Field(min_length=1, max_length=500)
     branch: str = Field(min_length=1, max_length=128)
-    lifecycle_status: Literal[
-        "discovery", "development", "validation", "pilot_ready", "live", "paused", "retired",
-    ]
+    lifecycle_status: Literal["discovery", "development"]
     platforms: list[Annotated[str, StringConstraints(min_length=1, max_length=40)]] = Field(
         default_factory=list, max_length=12,
     )
