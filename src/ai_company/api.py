@@ -58,6 +58,11 @@ from .agent_credentials import (
     AgentCredentialLedger,
     AgentCredentialNotFound,
 )
+from .agent_registry import (
+    AgentRegistry,
+    AgentRegistryError,
+    AgentRegistryNotFound,
+)
 from .owner_goal_ledger import (
     OwnerGoalConflict,
     OwnerGoalError,
@@ -198,6 +203,7 @@ portfolio_registry = PortfolioRegistry(settings.database_path)
 owner_goal_ledger = OwnerGoalLedger(settings.database_path)
 agent_message_ledger = AgentMessageLedger(settings.database_path)
 agent_credential_ledger = AgentCredentialLedger(settings.database_path)
+agent_registry = AgentRegistry(settings.database_path)
 proposal_artifact_store = ProposalArtifactStore(settings.database_path)
 proposal_validation_ledger = ProposalValidationLedger(settings.database_path)
 local_inference_ledger = LocalInferenceAuditLedger(settings.database_path)
@@ -808,6 +814,39 @@ class AgentCredentialIssueRequest(BaseModel):
 class AgentCredentialRevokeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
+
+class OwnerAgentConfigureRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: Annotated[str, StringConstraints(min_length=2, max_length=100, strip_whitespace=True)]
+    role: str = Field(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_:-]{1,63}$")
+    provider: Literal[
+        "openai", "deepseek", "groq", "ollama_local",
+        "anthropic", "google_gemini", "meta",
+    ] | None = None
+    model: str | None = Field(
+        default=None, min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$",
+    )
+    adapter_version: str | None = Field(
+        default=None, min_length=1, max_length=64,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+    )
+    modalities: list[Literal["text", "image", "audio", "video", "code"]] = Field(
+        default_factory=lambda: ["text"], min_length=1, max_length=5,
+    )
+    capabilities: list[str] = Field(default_factory=list, max_length=20)
+    declared_scopes: list[str] = Field(default_factory=list, max_length=30)
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
+class OwnerAgentTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_status: Literal["enabled", "paused", "retired"]
     reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
@@ -2270,6 +2309,133 @@ async def transition_owner_goal(
     status_code=201,
     dependencies=[Depends(require_owner_admin)],
 )
+@app.get(
+    "/v1/owner/agents",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agents(
+    status: Literal["registered", "enabled", "paused", "retired"] | None = None,
+    limit: int = Query(default=100, ge=1, le=100),
+) -> dict[str, Any]:
+    """List owner-managed agent identity/capability metadata; never enables dispatch."""
+    try:
+        agents = agent_registry.list_agents(status=status, limit=limit)
+    except AgentRegistryError:
+        raise HTTPException(status_code=422, detail="Agent registry filters were rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent registry is unavailable.") from None
+    return {
+        "count": len(agents),
+        "agents": agents,
+        "provider_dispatch_enabled": False,
+        "note": "Registry metadata is descriptive; effective permissions and provider dispatch remain controlled by separate gates.",
+    }
+
+
+@app.get(
+    "/v1/owner/agents/{agent_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_agent(agent_id: str) -> dict[str, Any]:
+    try:
+        agent = agent_registry.get_agent(agent_id)
+    except AgentRegistryError:
+        raise HTTPException(status_code=422, detail="Agent identifier was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent registry is unavailable.") from None
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Agent was not found.")
+    return agent
+
+
+@app.put(
+    "/v1/owner/agents/{agent_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def configure_owner_agent(
+    agent_id: str,
+    request: OwnerAgentConfigureRequest,
+) -> dict[str, Any]:
+    """Configure descriptive identity/capability metadata; no permissions are granted."""
+    try:
+        require_provider_safe_texts([request.display_name, request.reason])
+        profile = agent_registry.configure_agent(
+            agent_id,
+            display_name=request.display_name,
+            role=request.role,
+            provider=request.provider,
+            model=request.model,
+            adapter_version=request.adapter_version,
+            modalities=request.modalities,
+            capabilities=request.capabilities,
+            declared_scopes=request.declared_scopes,
+            actor=_owner_operational_actor(),
+            reason=request.reason,
+        )
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Agent profile text was blocked by data-safety screening.", "finding_categories": list(exc.categories)},
+        ) from None
+    except AgentRegistryNotFound:
+        raise HTTPException(status_code=404, detail="Agent was not found.") from None
+    except AgentRegistryError:
+        raise HTTPException(status_code=422, detail="Agent profile configuration was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent registry is unavailable.") from None
+    return profile
+
+
+@app.post(
+    "/v1/owner/agents/{agent_id}/transition",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def transition_owner_agent(
+    agent_id: str,
+    request: OwnerAgentTransitionRequest,
+) -> dict[str, Any]:
+    """Change roster state with an append-only owner event; does not enable dispatch."""
+    try:
+        require_provider_safe_texts([request.reason])
+        profile, changed = agent_registry.transition_agent(
+            agent_id,
+            new_status=request.new_status,
+            actor=_owner_operational_actor(),
+            reason=request.reason,
+        )
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Agent transition reason was blocked.", "finding_categories": list(exc.categories)},
+        ) from None
+    except AgentRegistryNotFound:
+        raise HTTPException(status_code=404, detail="Agent was not found.") from None
+    except AgentRegistryError:
+        raise HTTPException(status_code=422, detail="Agent transition was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent registry is unavailable.") from None
+    return {**profile, "changed": changed, "provider_dispatch_enabled": False}
+
+
+@app.get(
+    "/v1/owner/agents/{agent_id}/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_events(
+    agent_id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        events = agent_registry.list_events(agent_id, limit=limit)
+    except AgentRegistryNotFound:
+        raise HTTPException(status_code=404, detail="Agent was not found.") from None
+    except AgentRegistryError:
+        raise HTTPException(status_code=422, detail="Agent event query was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent registry audit is unavailable.") from None
+    return {"count": len(events), "events": events}
+
+
 async def issue_owner_agent_credential(
     request: AgentCredentialIssueRequest,
     response: Response,
