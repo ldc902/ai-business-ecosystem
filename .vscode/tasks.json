@@ -31,7 +31,7 @@
         "-ExecutionPolicy",
         "Bypass",
         "-File",
-        "${workspaceFolder}\\\\scripts\\\\validate_mvp_03c_1.ps1"
+        "${workspaceFolder}\\scripts\\validate_mvp_03c_1.ps1"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
