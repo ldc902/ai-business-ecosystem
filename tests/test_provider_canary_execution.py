@@ -1,0 +1,441 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from ai_company.config import ProviderConfig
+from ai_company.llm.contracts import GenerationResponse, ProviderError, TokenUsage
+from ai_company.llm.data_sharing import (
+    DataShareNotAuthorized,
+    DataSharePermit,
+    payload_fingerprint,
+)
+from ai_company.llm.spend import SpendReservation
+from ai_company.provider_canary import (
+    CANARY_MAX_OUTPUT_TOKENS,
+    CANARY_SYSTEM_PROMPT,
+    CANARY_TASK_ID,
+    CANARY_USER_PROMPT,
+    OPENAI_OFFICIAL_BASE_URL,
+)
+from ai_company.provider_canary_execution import (
+    CanaryExecutionBlocked,
+    CanaryExecutionConflict,
+    OpenAICanaryExecutionLedger,
+    execute_openai_canary,
+)
+
+
+MODEL = "gpt-canary-test-model"
+API_KEY = "private-canary-test-key"
+ACTOR = "canary-test-owner"
+
+
+class FakeProvider:
+    provider_name = "openai"
+    configured_model = MODEL
+
+    def __init__(self, *, error=None, text="OPENAI_CANARY_OK"):
+        self.error = error
+        self.text = text
+        self.calls = 0
+        self.requests = []
+        self.closed = False
+
+    async def generate(self, request):
+        self.calls += 1
+        self.requests.append(request)
+        if self.error is not None:
+            raise self.error
+        return GenerationResponse(
+            provider="openai",
+            model=MODEL,
+            text=self.text,
+            usage=TokenUsage(input_tokens=18, output_tokens=4, total_tokens=22),
+            request_id="chatcmpl-canary-test-001",
+        )
+
+    async def close(self):
+        self.closed = True
+
+
+class FakeSpendGate:
+    def __init__(self, *, fail_settle=False):
+        self.fail_settle = fail_settle
+        self.reservations = []
+        self.dispatches = []
+        self.settlements = []
+        self.cancellations = []
+
+    def reserve(self, provider, model, request, task_id, idempotency_key):
+        reservation = SpendReservation(
+            reservation_id="canary-reservation-001",
+            provider=provider,
+            model=model,
+            task_id=task_id,
+            idempotency_key=idempotency_key,
+            max_cost_micro_usd=100,
+        )
+        self.reservations.append(reservation)
+        return reservation
+
+    def mark_dispatched(self, reservation):
+        self.dispatches.append(reservation)
+        return True
+
+    def settle(self, reservation, usage, *, provider_request_id=None):
+        if self.fail_settle:
+            raise RuntimeError("private settlement metadata")
+        self.settlements.append((reservation, usage, provider_request_id))
+
+    def cancel_unsent(self, reservation, reason_code):
+        self.cancellations.append((reservation, reason_code))
+        return True
+
+
+class FakeDataSharingGate:
+    def __init__(self, *, fail=False):
+        self.fail = fail
+        self.authorizations = []
+
+    def authorize(self, provider, model, request, task_id, *, role=None):
+        if self.fail:
+            raise DataShareNotAuthorized("private grant metadata")
+        payload_hash, payload_bytes = payload_fingerprint(
+            request.system_prompt, request.user_prompt
+        )
+        permit = DataSharePermit(
+            grant_id="canary-grant-001",
+            task_id=task_id,
+            provider=provider,
+            model=model,
+            payload_sha256=payload_hash,
+            payload_bytes=payload_bytes,
+            use_number=1,
+            authorized_at="2026-12-01T12:00:00+00:00",
+        )
+        self.authorizations.append(permit)
+        return permit
+
+
+def settings(*, enabled=True, demo_mode=True):
+    return SimpleNamespace(
+        providers={
+            "openai": ProviderConfig(
+                name="openai",
+                base_url=OPENAI_OFFICIAL_BASE_URL,
+                api_key=API_KEY,
+                model=MODEL,
+            )
+        },
+        provider_connectivity_canary_enabled=enabled,
+        demo_mode=demo_mode,
+        provider_spend_project_id="canary-project",
+    )
+
+
+def preflight(*, extra_blockers=None):
+    payload_hash, payload_bytes = payload_fingerprint(
+        CANARY_SYSTEM_PROMPT, CANARY_USER_PROMPT
+    )
+    return {
+        "provider": "openai",
+        "model": MODEL,
+        "official_endpoint_matches": True,
+        "credential_configured": True,
+        "payload_sha256": payload_hash,
+        "payload_bytes": payload_bytes,
+        "ready_for_owner_review": True,
+        "blockers": [
+            "openai_canary_execution_not_implemented",
+            *(extra_blockers or []),
+        ],
+    }
+
+
+def run(
+    tmp_path,
+    *,
+    provider,
+    spend_gate=None,
+    data_gate=None,
+    key="canary-execution-key-001",
+    configured_settings=None,
+    preview=None,
+):
+    ledger = OpenAICanaryExecutionLedger(str(tmp_path / "canary.sqlite3"))
+
+    def provider_factory(config, *, timeout_seconds, client_factory):
+        assert config.name == "openai"
+        assert timeout_seconds == 20
+        assert client_factory is None
+        return provider
+
+    result = asyncio.run(
+        execute_openai_canary(
+            configured_settings or settings(),
+            preview or preflight(),
+            spend_gate=spend_gate or FakeSpendGate(),
+            data_sharing_gate=data_gate or FakeDataSharingGate(),
+            ledger=ledger,
+            idempotency_key=key,
+            actor=ACTOR,
+            provider_factory=provider_factory,
+        )
+    )
+    return result, ledger
+
+
+def test_success_uses_fixed_payload_and_records_append_only_execution_evidence(tmp_path):
+    provider = FakeProvider()
+    spend = FakeSpendGate()
+    data = FakeDataSharingGate()
+
+    result, ledger = run(
+        tmp_path, provider=provider, spend_gate=spend, data_gate=data
+    )
+
+    assert result["status"] == "completed"
+    assert result["acknowledgement_matches"] is True
+    assert result["provider_request_id"] == "chatcmpl-canary-test-001"
+    assert result["usage"] == {
+        "input_tokens": 18,
+        "output_tokens": 4,
+        "total_tokens": 22,
+    }
+    assert provider.calls == 1
+    assert provider.closed is True
+    assert len(spend.reservations) == 1
+    assert len(spend.dispatches) == 1
+    assert len(spend.settlements) == 1
+    assert spend.cancellations == []
+    assert len(data.authorizations) == 1
+    sent = provider.requests[0]
+    assert sent.system_prompt == CANARY_SYSTEM_PROMPT
+    assert sent.user_prompt == CANARY_USER_PROMPT
+    assert sent.max_output_tokens == CANARY_MAX_OUTPUT_TOKENS == 32
+    assert sent.model == MODEL
+
+    run_record = ledger.get_run(result["run_id"])
+    assert run_record["status"] == "completed"
+    assert run_record["reservation_id"] == "canary-reservation-001"
+    assert run_record["grant_id"] == "canary-grant-001"
+    assert run_record["input_tokens"] == 18
+    assert run_record["output_tokens"] == 4
+    assert run_record["total_tokens"] == 22
+
+    events = ledger.list_events(result["run_id"])
+    event_types = [item["event_type"] for item in events]
+    assert event_types == [
+        "canary_execution_claimed",
+        "canary_spend_reserved",
+        "canary_data_share_authorized",
+        "canary_dispatch_claimed",
+        "canary_spend_settled",
+        "canary_execution_completed",
+    ]
+    serialized_events = json.dumps(events)
+    assert API_KEY not in serialized_events
+    assert CANARY_SYSTEM_PROMPT not in serialized_events
+    assert CANARY_USER_PROMPT not in serialized_events
+
+
+def test_replayed_idempotency_key_is_rejected_before_a_second_dispatch(tmp_path):
+    provider = FakeProvider()
+    spend = FakeSpendGate()
+    data = FakeDataSharingGate()
+    ledger = OpenAICanaryExecutionLedger(str(tmp_path / "canary.sqlite3"))
+
+    def provider_factory(config, *, timeout_seconds, client_factory):
+        return provider
+
+    arguments = {
+        "settings": settings(),
+        "preflight": preflight(),
+        "spend_gate": spend,
+        "data_sharing_gate": data,
+        "ledger": ledger,
+        "idempotency_key": "canary-execution-key-002",
+        "actor": ACTOR,
+        "provider_factory": provider_factory,
+    }
+    first = asyncio.run(execute_openai_canary(**arguments))
+    with pytest.raises(CanaryExecutionConflict):
+        asyncio.run(execute_openai_canary(**arguments))
+
+    assert first["status"] == "completed"
+    assert provider.calls == 1
+    assert len(spend.reservations) == 1
+    assert len(spend.dispatches) == 1
+
+
+def test_disabled_flag_or_non_demo_business_mode_blocks_before_run_claim(tmp_path):
+    provider = FakeProvider()
+    ledger = OpenAICanaryExecutionLedger(str(tmp_path / "canary.sqlite3"))
+    spend = FakeSpendGate()
+    data = FakeDataSharingGate()
+
+    with pytest.raises(CanaryExecutionBlocked, match="feature_flag_disabled"):
+        asyncio.run(
+            execute_openai_canary(
+                settings(enabled=False),
+                preflight(),
+                spend_gate=spend,
+                data_sharing_gate=data,
+                ledger=ledger,
+                idempotency_key="canary-execution-key-003",
+                actor=ACTOR,
+                provider_factory=lambda *args, **kwargs: provider,
+            )
+        )
+    with pytest.raises(CanaryExecutionBlocked, match="demo_mode_must_remain_enabled"):
+        asyncio.run(
+            execute_openai_canary(
+                settings(demo_mode=False),
+                preflight(),
+                spend_gate=spend,
+                data_sharing_gate=data,
+                ledger=ledger,
+                idempotency_key="canary-execution-key-004",
+                actor=ACTOR,
+                provider_factory=lambda *args, **kwargs: provider,
+            )
+        )
+
+    assert ledger.get_run("missing-run") is None
+    assert provider.calls == 0
+    assert spend.reservations == []
+
+
+def test_any_preflight_blocker_other_than_the_not_yet_implemented_marker_blocks(
+    tmp_path,
+):
+    provider = FakeProvider()
+    ledger = OpenAICanaryExecutionLedger(str(tmp_path / "canary.sqlite3"))
+    with pytest.raises(CanaryExecutionBlocked, match="openai_official_endpoint_mismatch"):
+        asyncio.run(
+            execute_openai_canary(
+                settings(),
+                preflight(extra_blockers=["openai_official_endpoint_mismatch"]),
+                spend_gate=FakeSpendGate(),
+                data_sharing_gate=FakeDataSharingGate(),
+                ledger=ledger,
+                idempotency_key="canary-execution-key-005",
+                actor=ACTOR,
+                provider_factory=lambda *args, **kwargs: provider,
+            )
+        )
+    assert provider.calls == 0
+
+
+def test_data_share_denial_releases_unsent_reservation_and_never_calls_provider(
+    tmp_path,
+):
+    provider = FakeProvider()
+    spend = FakeSpendGate()
+    ledger = OpenAICanaryExecutionLedger(str(tmp_path / "canary.sqlite3"))
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(
+            execute_openai_canary(
+                settings(),
+                preflight(),
+                spend_gate=spend,
+                data_sharing_gate=FakeDataSharingGate(fail=True),
+                ledger=ledger,
+                idempotency_key="canary-execution-key-006",
+                actor=ACTOR,
+                provider_factory=lambda *args, **kwargs: provider,
+            )
+        )
+
+    run_id = ledger.list_events
+    with pytest.raises(AssertionError):
+        assert error.value.code == "not_expected"
+    assert error.value.code == "data_sharing_not_authorized"
+    assert provider.calls == 0
+    assert len(spend.cancellations) == 1
+    assert spend.dispatches == []
+    events = ledger.list_events(
+        ledger._connect().execute(
+            "SELECT run_id FROM openai_canary_runs"
+        ).fetchone()["run_id"]
+    )
+    assert events[-1]["event_type"] == "canary_execution_failed"
+    run_record = ledger.get_run(events[0]["run_id"])
+    assert run_record["status"] == "blocked"
+
+
+def test_failure_after_dispatch_is_recorded_for_reconciliation_and_never_retried(
+    tmp_path,
+):
+    provider = FakeProvider(error=ProviderError("openai", "request_failed"))
+    spend = FakeSpendGate()
+    ledger = OpenAICanaryExecutionLedger(str(tmp_path / "canary.sqlite3"))
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(
+            execute_openai_canary(
+                settings(),
+                preflight(),
+                spend_gate=spend,
+                data_sharing_gate=FakeDataSharingGate(),
+                ledger=ledger,
+                idempotency_key="canary-execution-key-007",
+                actor=ACTOR,
+                provider_factory=lambda *args, **kwargs: provider,
+            )
+        )
+
+    assert error.value.code == "request_failed"
+    run_id = ledger._connect().execute(
+        "SELECT run_id FROM openai_canary_runs"
+    ).fetchone()["run_id"]
+    run_record = ledger.get_run(run_id)
+    assert run_record["status"] == "reconciliation_required"
+    assert run_record["dispatch_claimed_at"] is not None
+    assert provider.calls == 1
+    assert spend.cancellations == []
+    assert spend.settlements == []
+
+
+def test_usage_settlement_failure_is_not_retried_and_stays_reconcilable(tmp_path):
+    provider = FakeProvider()
+    spend = FakeSpendGate(fail_settle=True)
+    ledger = OpenAICanaryExecutionLedger(str(tmp_path / "canary.sqlite3"))
+
+    with pytest.raises(ProviderError) as error:
+        asyncio.run(
+            execute_openai_canary(
+                settings(),
+                preflight(),
+                spend_gate=spend,
+                data_sharing_gate=FakeDataSharingGate(),
+                ledger=ledger,
+                idempotency_key="canary-execution-key-008",
+                actor=ACTOR,
+                provider_factory=lambda *args, **kwargs: provider,
+            )
+        )
+
+    assert error.value.code == "usage_settlement_failed"
+    run_id = ledger._connect().execute(
+        "SELECT run_id FROM openai_canary_runs"
+    ).fetchone()["run_id"]
+    assert ledger.get_run(run_id)["status"] == "reconciliation_required"
+    assert provider.calls == 1
+    assert spend.cancellations == []
+
+
+def test_wrong_acknowledgement_still_records_actual_settlement(tmp_path):
+    provider = FakeProvider(text="unexpected response")
+    spend = FakeSpendGate()
+
+    result, ledger = run(tmp_path, provider=provider, spend_gate=spend)
+
+    assert result["status"] == "unexpected_response"
+    assert result["acknowledgement_matches"] is False
+    assert len(spend.settlements) == 1
+    assert ledger.get_run(result["run_id"])["status"] == "unexpected_response"
