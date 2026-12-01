@@ -64,8 +64,8 @@ class AgentRuntimeClient:
             raise ValueError("bearer_token must be a valid local agent credential.")
         if not isinstance(agent_id, str) or agent_id not in AGENT_IDS:
             raise ValueError("agent_id must be a registered agent identity.")
-        if not isinstance(review_agent_id, str) or review_agent_id not in AGENT_IDS:
-            raise ValueError("review_agent_id must be a registered agent identity.")
+        if review_agent_id != "reviewer":
+            raise ValueError("This stage submits results to the independent reviewer identity.")
         if review_agent_id == agent_id:
             raise ValueError("review_agent_id must differ from the executing agent.")
         if not isinstance(adapter_registry, AgentModelAdapterRegistry):
@@ -168,6 +168,7 @@ class AgentRuntimeClient:
                 if isinstance(message, dict)
                 and message.get("message_type") == "task_result"
                 and message.get("sender_agent_id") == self.agent_id
+                and message.get("recipient_agent_id") == self.review_agent_id
             ),
             None,
         )
