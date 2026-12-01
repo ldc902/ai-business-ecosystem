@@ -33,7 +33,9 @@ The helper is \`scripts/validate_mvp_03d_2_3.ps1\`. After the first owner-run va
 
 The corrected validator is committed at \`bcbf3becff41e5c01e6fe27d7730264add6a8097\`.
 
-The first owner-run result on 1 December 2026 was **52 passed, 1 failed in 3.74 seconds**. The failing assertion showed that \`SpendGuardedProvider\` discarded \`reasoning_effort\` while rebuilding the request before provider dispatch. Both request reconstructions have now been corrected to preserve the validated field; the caller-supplied client request ID remains discarded and is still replaced with the reservation-derived ID. The corrected pinned rerun is pending. Do not treat the first run as a pass.
+The first owner-run result on 1 December 2026 was **52 passed, 1 failed in 3.74 seconds**. The failing assertion showed that \`SpendGuardedProvider\` discarded \`reasoning_effort\` while rebuilding the request before provider dispatch. Both request reconstructions were corrected to preserve the validated field; the caller-supplied client request ID remains discarded and is still replaced with the reservation-derived ID.
+
+The owner then reran the corrected pinned validator on Windows/Python 3.12. Result: **53 passed, 0 failed in 2.94 seconds**. The validator downloaded all six pinned files successfully, preserved the replaced local files in backup folder \`C:\Users\ADMIN\AppData\Local\Temp\ai-ecosystem-mvp03d23-backup-20261201-154205-246f1129\`, and ran the two focused pytest modules successfully. These tests use fake clients/providers; the run made no live OpenAI request and incurred no provider spend.
 
 Run from the project root in Windows PowerShell:
 
@@ -59,4 +61,4 @@ This is an arithmetic estimate, not a recorded reservation, configured price car
 
 ## Next gate
 
-After the owner-run tests pass, update the validation evidence and perform a fresh read-only local readiness review. The last owner review found no OpenAI model or credential, no rate card, no spend scopes, no exact-payload grant, and neither billing nor data-retention attestation. Do not enable the canary flag or invoke the paid execution POST. The model remains a proposal until the owner selects it and configures the key locally.
+The focused reasoning-effort guard is now owner-validated. The next gate is a separate owner configuration/review step and a fresh read-only readiness review: the last review found no OpenAI model or credential, no rate card, no spend scopes, no exact-payload grant, and neither billing nor data-retention attestation. Do not enable the canary flag or invoke the paid execution POST. The model remains a proposal until the owner selects it and configures the key locally.
