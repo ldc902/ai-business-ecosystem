@@ -4,15 +4,43 @@ from fastapi.testclient import TestClient
 
 from ai_company import api
 from ai_company.agent_credentials import AgentCredentialLedger
+from ai_company.agent_registry import AgentRegistry
 
 
 OWNER_KEY = "agent-credential-owner-control-secret-" + "x" * 32
 APP_KEY = "ordinary-app-secret"
 
 
+def _enable_agent(registry, agent_id: str):
+    registry.configure_agent(
+        agent_id,
+        display_name=f"{agent_id.title()} Specialist",
+        role=agent_id,
+        provider="ollama_local",
+        model="qwen3:1.7b",
+        adapter_version="ollama-local-v1",
+        modalities=["text"],
+        capabilities=[],
+        declared_scopes=[],
+        actor="test-human-owner",
+        reason="Prepare the identity for credential API tests.",
+    )
+    registry.transition_agent(
+        agent_id,
+        new_status="enabled",
+        actor="test-human-owner",
+        reason="Enable the test identity for credential API checks.",
+    )
+
+
 def setup_owner(monkeypatch, tmp_path):
-    ledger = AgentCredentialLedger(str(tmp_path / "agent-credentials-api.sqlite3"))
+    database = str(tmp_path / "agent-credentials-api.sqlite3")
+    ledger = AgentCredentialLedger(database)
+    registry = AgentRegistry(database)
+    _enable_agent(registry, "research")
+    _enable_agent(registry, "critic")
     monkeypatch.setattr(api, "agent_credential_ledger", ledger)
+    monkeypatch.setattr(api, "agent_registry", registry)
     monkeypatch.setattr(
         api,
         "settings",
@@ -139,3 +167,18 @@ def test_owner_credential_api_rejects_unknown_agent_and_client_authority(monkeyp
 
     assert unknown_agent.status_code == 422
     assert client_actor.status_code == 422
+
+
+def test_owner_cannot_issue_credential_to_a_registered_but_disabled_agent(
+    monkeypatch, tmp_path
+):
+    setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/owner/agent-credentials",
+            json={"agent_id": "strategy"},
+            headers=owner_headers(),
+        )
+
+    assert response.status_code == 409
+    assert "enable the agent" in response.json()["detail"].lower()
