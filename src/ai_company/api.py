@@ -2570,6 +2570,7 @@ async def enqueue_goal_ready_task_assignments(
         item = goal_task_assignment_handler.enqueue_goal(
             goal_id,
             trigger_id="owner-request",
+            reason=request.reason,
         )
         return {
             "goal_id": goal_id,
@@ -2834,7 +2835,36 @@ async def review_agent_run(
             reason=request.reason,
             actor=identity["agent_id"],
         )
-        return {**reviewed, "provider_dispatch_enabled": False, "execution_enabled": False}
+        next_goal_assignment = None
+        if reviewed["status"] == "succeeded" and reviewed["goal_id"] is not None:
+            try:
+                queued = goal_task_assignment_handler.enqueue_goal(
+                    reviewed["goal_id"],
+                    trigger_id=f"review-{run_id}",
+                    reason="A prerequisite agent run passed independent reviewer approval.",
+                )
+                next_goal_assignment = {
+                    "queued": True,
+                    "queue_item_id": queued.id,
+                    "queue_status": queued.status,
+                    "task_type": queued.task_type,
+                }
+            except QueueCapacityExceeded:
+                next_goal_assignment = {
+                    "queued": False,
+                    "reason": "assignment_queue_at_capacity",
+                }
+            except GoalRunPlannerError:
+                next_goal_assignment = {
+                    "queued": False,
+                    "reason": "goal_not_ready_for_dependency_assignment",
+                }
+        return {
+            **reviewed,
+            "next_goal_assignment": next_goal_assignment,
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+        }
     except ProviderDataPolicyError as exc:
         raise HTTPException(
             status_code=403,
