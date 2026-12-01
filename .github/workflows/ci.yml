@@ -45,6 +45,22 @@ permissions:
   contents: read
 
 jobs:
+  runner-preflight:
+    name: runner allocation preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      REPOSITORY_VISIBILITY: ${{ github.repository_visibility }}
+    steps:
+      - name: Record runner allocation without checkout or external calls
+        run: |
+          printf 'repository=%s\n' "$GITHUB_REPOSITORY"
+          printf 'visibility=%s\n' "$REPOSITORY_VISIBILITY"
+          printf 'event=%s\n' "$GITHUB_EVENT_NAME"
+          printf 'runner_os=%s\n' "$RUNNER_OS"
+          printf 'runner_arch=%s\n' "$RUNNER_ARCH"
+          python --version
+
   test:
     runs-on: ubuntu-latest
     strategy:
