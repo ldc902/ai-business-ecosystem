@@ -11,6 +11,7 @@ from ai_company.agent_message_ledger import AgentMessageLedger
 from ai_company.agent_registry import AgentRegistry
 from ai_company.agent_run_ledger import AgentRunLedger
 from ai_company.agent_run_worker import NoProviderAgentRunHandler
+from ai_company.goal_run_planner import GoalRunPlanner, GoalTaskAssignmentHandler
 from ai_company.development.orchestrator import ProposedChange
 from ai_company.development.contracts import DevelopmentTask
 from ai_company.owner_goal_ledger import OwnerGoalLedger
@@ -102,7 +103,7 @@ def setup_api(monkeypatch, tmp_path):
         actor=ACTOR,
     )
 
-    for agent_id in ("implementer", "reviewer", "critic", "research"):
+    for agent_id in ("implementer", "reviewer", "critic", "research", "executive"):
         _enable_agent(registry, agent_id)
 
     for name, value in (
@@ -117,6 +118,18 @@ def setup_api(monkeypatch, tmp_path):
         (
             "agent_run_no_provider_handler",
             NoProviderAgentRunHandler(queue, runs, messages, registry),
+        ),
+        (
+            "goal_run_planner",
+            GoalRunPlanner(
+                database,
+                goals=goals,
+                portfolio=portfolio,
+                agents=registry,
+                runs=runs,
+                messages=messages,
+                no_provider_handler=NoProviderAgentRunHandler(queue, runs, messages, registry),
+            ),
         ),
     ):
         monkeypatch.setattr(api, name, value)
@@ -135,13 +148,19 @@ def setup_api(monkeypatch, tmp_path):
         ),
     )
 
+    monkeypatch.setattr(
+        api,
+        "goal_task_assignment_handler",
+        GoalTaskAssignmentHandler(queue, api.goal_run_planner),
+    )
+
     issued = {
         agent_id: credentials.issue_credential(
             agent_id=agent_id,
             actor=ACTOR,
             require_enabled_agent=True,
         )["credential"]
-        for agent_id in ("implementer", "reviewer", "critic", "research")
+        for agent_id in ("implementer", "reviewer", "critic", "research", "executive")
     }
     return {
         "database": database,
@@ -156,6 +175,7 @@ def setup_api(monkeypatch, tmp_path):
         "work": work,
         "goal": goal,
         "tokens": issued,
+        "goal_assignment_handler": api.goal_task_assignment_handler,
     }
 
 
@@ -474,3 +494,179 @@ def test_owner_can_queue_only_a_supported_correlated_no_provider_message_batch(
     assert replay.status_code == 202
     assert replay.json()["queue_item_id"] == queued.json()["queue_item_id"]
     assert context["runs"].get_run(run_id)["status"] == "planned"
+
+
+
+def _enable_assignment_coordinator(context):
+    context["registry"].configure_agent(
+        "executive",
+        display_name="Executive Planner",
+        role="executive",
+        provider="ollama_local",
+        model="qwen3:1.7b",
+        adapter_version="ollama-local-v1",
+        modalities=["text"],
+        capabilities=["task_planning"],
+        declared_scopes=["task:assign", "message:send"],
+        actor=ACTOR,
+        reason="Enable the deterministic planner coordinator for integration tests.",
+    )
+
+
+def _record_plan_for_next_work(context, *, objective: str, acceptance: list[str]):
+    context["goals"].transition_goal(
+        context["goal"]["goal_id"],
+        new_status="planning",
+        actor=ACTOR,
+        reason="Begin explicit owner-authored dependency planning.",
+    )
+    context["goals"].record_plan(
+        context["goal"]["goal_id"],
+        tasks=[
+            {
+                "task_id": "next_specialist_task",
+                "title": "Next specialist task",
+                "objective": objective,
+                "assigned_role": "implementer",
+                "depends_on": [],
+                "acceptance_criteria": acceptance,
+            }
+        ],
+        actor=ACTOR,
+        rationale="Owner authored the next product work item and its acceptance criteria.",
+    )
+
+
+def test_owner_can_enqueue_all_ready_goal_tasks_without_selecting_agent_ids(
+    monkeypatch, tmp_path
+):
+    context = setup_api(monkeypatch, tmp_path)
+    _enable_assignment_coordinator(context)
+    context["registry"].configure_agent(
+        "implementer",
+        display_name="Implementer Specialist",
+        role="implementer",
+        provider="ollama_local",
+        model="qwen3:1.7b",
+        adapter_version="ollama-local-v1",
+        modalities=["text"],
+        capabilities=["bounded_task_work"],
+        declared_scopes=["task:read", "message:receive", "message:send", "artifact:propose"],
+        actor=ACTOR,
+        reason="Grant the minimum declared scopes for deterministic task assignment.",
+    )
+    _record_plan_for_next_work(
+        context,
+        objective=context["work"]["objective"],
+        acceptance=context["work"]["acceptance_criteria"],
+    )
+
+    with TestClient(api.app) as client:
+        denied = client.post(
+            f"/v1/owner/goals/{context['goal']['goal_id']}/assign-ready",
+            json={"reason": "Queue ready tasks for automatic capability matching."},
+        )
+        queued = client.post(
+            f"/v1/owner/goals/{context['goal']['goal_id']}/assign-ready",
+            json={"reason": "Queue ready tasks for automatic capability matching."},
+            headers=owner_headers(),
+        )
+        replay = client.post(
+            f"/v1/owner/goals/{context['goal']['goal_id']}/assign-ready",
+            json={"reason": "Retry the initial goal assignment request."},
+            headers=owner_headers(),
+        )
+
+    assert denied.status_code == 401
+    assert queued.status_code == 202
+    assert queued.json()["task_type"] == "goal_task_assignment"
+    assert queued.json()["queue_status"] == "pending"
+    assert queued.json()["worker_service_enabled"] is False
+    assert queued.json()["provider_calls"] == 0
+    assert queued.json()["code_execution"] is False
+    assert replay.status_code == 202
+    assert replay.json()["queue_item_id"] == queued.json()["queue_item_id"]
+
+
+def test_approved_run_review_queues_next_goal_dependency_assignment(
+    monkeypatch, tmp_path
+):
+    context = setup_api(monkeypatch, tmp_path)
+    _enable_assignment_coordinator(context)
+    context["registry"].configure_agent(
+        "implementer",
+        display_name="Implementer Specialist",
+        role="implementer",
+        provider="ollama_local",
+        model="qwen3:1.7b",
+        adapter_version="ollama-local-v1",
+        modalities=["text"],
+        capabilities=["bounded_task_work"],
+        declared_scopes=["task:read", "message:receive", "message:send", "artifact:propose"],
+        actor=ACTOR,
+        reason="Grant the minimum declared scopes for deterministic task assignment.",
+    )
+    next_objective = "Complete the next explicit specialist task after approval."
+    next_acceptance = ["The next specialist task follows the approved prerequisite."]
+    _record_plan_for_next_work(
+        context,
+        objective=next_objective,
+        acceptance=next_acceptance,
+    )
+    context["portfolio"].create_work_item(
+        product_id=context["product"]["product_id"],
+        objective=next_objective,
+        acceptance_criteria=next_acceptance,
+        path_allowlist=["docs/NEXT.md"],
+        priority=70,
+        idempotency_key="api-next-specialist-work-item",
+        actor=ACTOR,
+    )
+
+    proposal = make_proposal(context)
+    with TestClient(api.app) as client:
+        created = client.post(
+            "/v1/owner/agent-runs",
+            json=run_payload(context),
+            headers=owner_headers(),
+        )
+        run_id = created.json()["run_id"]
+        run = context["runs"].get_run(run_id)
+        started = client.post(
+            f"/v1/agent/runs/{run_id}/start",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        attached = client.post(
+            f"/v1/agent/runs/{run_id}/proposal",
+            json={"proposal_id": proposal["proposal_id"]},
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        moved = client.post(
+            f"/v1/owner/agent-runs/{run_id}/transition",
+            json={
+                "new_status": "awaiting_review",
+                "reason": "Submit the prerequisite source-bound proposal for review.",
+            },
+            headers=owner_headers(),
+        )
+        approved = client.post(
+            f"/v1/agent/runs/{run_id}/review",
+            json={
+                "decision": "approved",
+                "evidence_sha256": "d" * 64,
+                "reason": "Independent reviewer approves the prerequisite run.",
+            },
+            headers=agent_headers(context["tokens"]["reviewer"]),
+        )
+
+    assert created.status_code == 201
+    assert started.status_code == 200
+    assert attached.status_code == 200
+    assert moved.status_code == 200
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "succeeded"
+    next_assignment = approved.json()["next_goal_assignment"]
+    assert next_assignment["queued"] is True
+    assert next_assignment["task_type"] == "goal_task_assignment"
+    assert next_assignment["queue_status"] == "pending"
+    assert context["runs"].get_run(run_id)["goal_id"] == context["goal"]["goal_id"]
