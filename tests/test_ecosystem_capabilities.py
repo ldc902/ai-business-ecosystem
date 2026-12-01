@@ -154,7 +154,9 @@ def test_enabling_local_and_proposal_flags_does_not_claim_target_host_acceptance
     assert snapshot["local_inference"]["owner_endpoint_enabled"] is True
     assert snapshot["local_inference"]["connected_to_business_gateway"] is False
     assert snapshot["local_inference"]["connected_to_development_orchestrator"] is False
-    assert snapshot["development_factory"]["model_generated_code_execution_enabled"] is True
+    assert snapshot["development_factory"]["proposal_sandbox_feature_flag"] is True
+    assert snapshot["development_factory"]["proposal_sandbox_security_attested_flag"] is True
+    assert snapshot["development_factory"]["model_generated_code_execution_enabled"] is False
     assert snapshot["development_factory"]["target_host_acceptance_verified"] is False
     assert snapshot["development_factory"]["host_shell_fallback_allowed"] is False
 
