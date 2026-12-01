@@ -256,7 +256,7 @@ def test_materializer_rejects_case_collisions_in_pinned_source_tree(tmp_path, mo
     object_sha = "a" * 40
     entries = b"".join(
         (
-            b"100644 blob " + object_sha.encode("ascii") + b"\\tsrc/app/" + name + b"\\x00"
+            b"100644 blob " + object_sha.encode("ascii") + b"\tsrc/app/" + name + b"\x00"
         )
         for name in (b"Case.py", b"case.py")
     )
