@@ -514,3 +514,70 @@ def test_goal_assignment_queue_rejects_stale_plan_fingerprint(tmp_path):
 
     with pytest.raises(GoalRunAssignmentConflict, match="plan changed"):
         asyncio.run(handler.handle(queued))
+
+
+
+def test_goal_assignment_queue_is_idempotent_and_worker_assigns_ready_tasks(tmp_path):
+    context = setup_planner(tmp_path)
+    planned_task = task("queued_task", "Automatically assign a ready goal plan task.")
+    record_plan(context, [planned_task])
+    work = add_work_item(context, planned_task, key="planner-queued-work")
+    handler = GoalTaskAssignmentHandler(context["queue"], context["planner"])
+
+    queued = handler.enqueue_goal(
+        context["goal"]["goal_id"],
+        trigger_id="owner-request",
+        reason="Owner starts automatic assignment for the persisted goal plan.",
+    )
+    replay = handler.enqueue_goal(
+        context["goal"]["goal_id"],
+        trigger_id="owner-request",
+        reason="Retry the same owner assignment request idempotently.",
+    )
+
+    assert queued.id == replay.id
+    assert queued.task_type == "goal_task_assignment"
+    assert queued.status == "pending"
+
+    result = asyncio.run(handler.handle(queued))
+
+    assert result["assigned_count"] == 1
+    assert result["assigned"][0]["task_id"] == "queued_task"
+    assert result["assigned"][0]["agent_id"] == "implementer"
+    assert result["provider_calls"] == 0
+    assert result["code_execution"] is False
+    assert context["assignments"].get_assignment_for_work_item(work["work_item_id"]) is not None
+
+
+def test_goal_assignment_queue_rejects_stale_plan_fingerprint(tmp_path):
+    import json
+
+    context = setup_planner(tmp_path)
+    planned_task = task("stale_plan_task", "Keep the queued assignment tied to exact plan bytes.")
+    record_plan(context, [planned_task])
+    add_work_item(context, planned_task, key="planner-stale-plan-work")
+    handler = GoalTaskAssignmentHandler(context["queue"], context["planner"])
+    queued = handler.enqueue_goal(
+        context["goal"]["goal_id"],
+        trigger_id="owner-request-stale",
+        reason="Queue assignment against a persisted dependency plan.",
+    )
+
+    with sqlite3.connect(context["database"]) as conn:
+        conn.execute(
+            "UPDATE owner_goals SET dependency_plan_json=? WHERE goal_id=?",
+            (
+                json.dumps(
+                    [{
+                        **planned_task,
+                        "objective": "A different task contract that was never queued.",
+                    }],
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ),
+                context["goal"]["goal_id"],
+            ),
+        )
+
+    with pytest.raises(GoalRunAssignmentConflict, match="plan changed"):
+        asyncio.run(handler.handle(queued))
