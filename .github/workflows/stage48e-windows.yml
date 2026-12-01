@@ -1,0 +1,104 @@
+name: Stage 48E Windows Validation
+
+on:
+  push:
+    branches:
+      - feat/ecosystem-bootstrap-integration
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - ".github/workflows/stage48e-windows.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "pyproject.toml"
+      - ".github/workflows/stage48e-windows.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: stage48e-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows-python312:
+    name: Windows / Python 3.12
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out exact commit
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install project and development dependencies
+        run: python -m pip install -e ".[dev]"
+
+      - name: Compile Stage 48E source and tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $compile = @(
+            "src/ai_company/proposal_validation_ledger.py",
+            "src/ai_company/proposal_validation.py",
+            "src/ai_company/api.py",
+            "tests/test_proposal_validation_ledger.py",
+            "tests/test_proposal_validation.py",
+            "tests/test_proposal_validation_api.py",
+            "tests/_windows_acl.py"
+          )
+          python -m compileall -q @compile
+          if ($LASTEXITCODE -ne 0) {
+            throw "Stage 48E compileall failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Run focused Stage 48E tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $focused = @(
+            "tests/test_proposal_validation_ledger.py",
+            "tests/test_proposal_validation.py",
+            "tests/test_proposal_validation_api.py"
+          )
+          python -m pytest -q -p no:cacheprovider @focused
+          if ($LASTEXITCODE -ne 0) {
+            throw "Stage 48E focused tests failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Run broader proposal and security regressions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $regression = @(
+            "tests/test_api_security.py",
+            "tests/test_config_security.py",
+            "tests/test_proposal_validation_config.py",
+            "tests/test_proposal_snapshot.py",
+            "tests/test_proposal_sandbox.py",
+            "tests/test_proposal_artifacts.py",
+            "tests/test_proposal_handoff.py",
+            "tests/test_proposal_diff.py",
+            "tests/test_proposal_review_api.py",
+            "tests/test_proposal_validation_ledger.py",
+            "tests/test_proposal_validation.py",
+            "tests/test_proposal_validation_api.py",
+            "tests/test_portfolio_api.py",
+            "tests/test_development_contracts.py",
+            "tests/test_development_orchestrator.py"
+          )
+          python -m pytest -q -p no:cacheprovider @regression
+          if ($LASTEXITCODE -ne 0) {
+            throw "Broader proposal/security regression failed with exit code $LASTEXITCODE."
+          }
