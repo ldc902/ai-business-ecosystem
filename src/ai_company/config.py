@@ -62,6 +62,7 @@ class Settings:
     proposal_sandbox_image_ref: str = ""
     proposal_sandbox_enabled: bool = False
     proposal_sandbox_security_attested: bool = False
+    provider_connectivity_canary_enabled: bool = False
 
 
 def _proposal_repository_checkouts_env() -> dict[str, str]:
@@ -280,6 +281,7 @@ def get_settings() -> Settings:
         proposal_sandbox_image_ref=os.getenv("PROPOSAL_SANDBOX_IMAGE_REF", "").strip(),
         proposal_sandbox_enabled=_bool_env("PROPOSAL_SANDBOX_ENABLED", False),
         proposal_sandbox_security_attested=_bool_env("PROPOSAL_SANDBOX_SECURITY_ATTESTED", False),
+        provider_connectivity_canary_enabled=_bool_env("PROVIDER_CONNECTIVITY_CANARY_ENABLED", False),
     )
 
 
