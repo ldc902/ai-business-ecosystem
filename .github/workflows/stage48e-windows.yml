@@ -1,5 +1,7 @@
 name: Stage 48E Windows Validation
 
+# Also validate the Git source-provenance helper used by the Linux OCI acceptance harness.
+
 on:
   push:
     branches:
