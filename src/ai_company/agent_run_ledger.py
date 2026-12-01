@@ -18,15 +18,13 @@ from .portfolio_registry import PortfolioRegistry
 
 
 _RUN_STATES = frozenset({
-    "planned", "running", "awaiting_review", "succeeded",
-    "rejected", "blocked", "failed", "cancelled",
+    "planned", "running", "awaiting_review", "blocked", "failed", "cancelled",
 })
 _TRANSITIONS = {
     "planned": frozenset({"running", "blocked", "cancelled"}),
     "running": frozenset({"awaiting_review", "blocked", "failed", "cancelled"}),
-    "awaiting_review": frozenset({"succeeded", "rejected", "blocked", "cancelled"}),
-    "succeeded": frozenset(),
-    "rejected": frozenset(),
+    # Success/rejection is deliberately absent until an independent reviewer workflow exists.
+    "awaiting_review": frozenset({"blocked", "cancelled"}),
     "blocked": frozenset({"planned", "cancelled"}),
     "failed": frozenset({"planned", "cancelled"}),
     "cancelled": frozenset(),
@@ -170,8 +168,8 @@ class AgentRunLedger:
                     idempotency_key TEXT NOT NULL UNIQUE,
                     status TEXT NOT NULL CHECK (
                         status IN (
-                            'planned', 'running', 'awaiting_review', 'succeeded',
-                            'rejected', 'blocked', 'failed', 'cancelled'
+                            'planned', 'running', 'awaiting_review', 'blocked',
+                            'failed', 'cancelled'
                         )
                     ),
                     created_by TEXT NOT NULL,
@@ -446,6 +444,15 @@ class AgentRunLedger:
         clean_id = _uuid(run_id, "run_id")
         with closing(self._connect()) as conn:
             row = conn.execute("SELECT * FROM agent_runs WHERE run_id=?", (clean_id,)).fetchone()
+        return _run_from_row(row)
+
+    def get_run_by_correlation(self, correlation_id: str) -> dict[str, Any] | None:
+        clean_correlation = _uuid(correlation_id, "correlation_id")
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT * FROM agent_runs WHERE correlation_id=?",
+                (clean_correlation,),
+            ).fetchone()
         return _run_from_row(row)
 
     def list_runs(
