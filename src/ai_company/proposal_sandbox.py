@@ -142,6 +142,48 @@ VALIDATOR_PROFILE: tuple[ValidatorCommand, ...] = (
     ValidatorCommand("tests", ("python", "-m", "pytest", "-q", "-p", "no:cacheprovider")),
 )
 
+# A focused real-runtime acceptance profile. This is only used by the trusted CI
+# smoke harness to prove the OCI boundary; proposal validation keeps VALIDATOR_PROFILE
+# above and continues to run the complete repository lint/test commands.
+_SANDBOX_ACCEPTANCE_PATHS = (
+    "src/ai_company/proposal_sandbox.py",
+    "src/ai_company/proposal_snapshot.py",
+    "src/ai_company/proposal_validation.py",
+    "scripts/smoke_test_oci_sandbox.py",
+    "tests/_windows_acl.py",
+    "tests/test_proposal_sandbox.py",
+    "tests/test_proposal_snapshot.py",
+    "tests/test_proposal_validation.py",
+)
+SANDBOX_ACCEPTANCE_PROFILE: tuple[ValidatorCommand, ...] = (
+    ValidatorCommand("compile", ("python", "-m", "compileall", "-q", "src", "tests", "scripts")),
+    ValidatorCommand(
+        "lint",
+        ("python", "-m", "ruff", "check", *_SANDBOX_ACCEPTANCE_PATHS),
+    ),
+    ValidatorCommand(
+        "format",
+        ("python", "-m", "ruff", "format", "--check", *_SANDBOX_ACCEPTANCE_PATHS),
+    ),
+    ValidatorCommand(
+        "tests",
+        (
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "tests/test_proposal_sandbox.py",
+            "tests/test_proposal_snapshot.py",
+            "tests/test_proposal_validation.py",
+            "tests/test_proposal_validation_ledger.py",
+            "tests/test_proposal_validation_api.py",
+            "tests/test_proposal_validation_config.py",
+        ),
+    ),
+)
+
 
 @dataclass(frozen=True)
 class ValidatorStepResult:
@@ -449,8 +491,14 @@ class ProposalSandboxRunner:
         *,
         source_sha: str,
         manifest_sha256: str,
+        profile: tuple[ValidatorCommand, ...] = VALIDATOR_PROFILE,
     ) -> ValidatorRunResult:
-        """Run the fixed validator profile; never fall back to host execution."""
+        """Run an allowlisted repository profile; never fall back to host execution."""
+        if not isinstance(profile, tuple) or profile not in (
+            VALIDATOR_PROFILE,
+            SANDBOX_ACCEPTANCE_PROFILE,
+        ):
+            raise SandboxConfigurationError("validator profile is not repository-allowlisted.")
         snapshot = self._validate_snapshot(workspace, source_sha, manifest_sha256)
         if not self.config.enabled:
             raise SandboxBlocked("sandbox_execution_disabled")
@@ -462,7 +510,7 @@ class ProposalSandboxRunner:
         self._verify_image()
 
         step_results: list[ValidatorStepResult] = []
-        for command in VALIDATOR_PROFILE:
+        for command in profile:
             started = self._now()
             container_name = f"ai-ecosystem-validator-{uuid.uuid4().hex}"
             container_id: str | None = None

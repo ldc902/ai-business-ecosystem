@@ -9,7 +9,11 @@ import stat
 import subprocess
 import tempfile
 
-from ai_company.proposal_sandbox import ProposalSandboxRunner, SandboxConfig
+from ai_company.proposal_sandbox import (
+    ProposalSandboxRunner,
+    SANDBOX_ACCEPTANCE_PROFILE,
+    SandboxConfig,
+)
 
 
 _EXCLUDED_PARTS = frozenset(
@@ -122,6 +126,7 @@ def main() -> int:
                 workspace,
                 source_sha=source_sha,
                 manifest_sha256=manifest_sha256,
+                profile=SANDBOX_ACCEPTANCE_PROFILE,
             )
             report = {
                 "result": "passed" if result.success else "failed",

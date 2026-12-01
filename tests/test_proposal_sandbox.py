@@ -12,6 +12,8 @@ from ai_company.proposal_sandbox import (
     SandboxLaunchError,
     SandboxLimits,
     SandboxConfig,
+    SANDBOX_ACCEPTANCE_PROFILE,
+    ValidatorCommand,
     VALIDATOR_PROFILE,
 )
 
@@ -203,6 +205,43 @@ def test_fixed_validator_profile_contains_only_repository_owned_commands():
     assert all(isinstance(command.argv, tuple) for command in VALIDATOR_PROFILE)
     assert all(command.argv[0] == "python" for command in VALIDATOR_PROFILE)
     assert all("shell" not in command.argv for command in VALIDATOR_PROFILE)
+
+
+def test_runner_executes_the_repository_owned_acceptance_profile(tmp_path):
+    runtime, state_path = fake_runtime(tmp_path)
+    runner = ProposalSandboxRunner(config(runtime))
+
+    result = runner.run_profile(
+        workspace(tmp_path),
+        source_sha=SOURCE_SHA,
+        manifest_sha256=MANIFEST_SHA,
+        profile=SANDBOX_ACCEPTANCE_PROFILE,
+    )
+
+    assert result.success is True
+    assert [step.command_id for step in result.steps] == [
+        command.command_id for command in SANDBOX_ACCEPTANCE_PROFILE
+    ]
+    assert all(step.cleanup_verified for step in result.steps)
+    assert len(read_state(state_path)["removed"]) == len(SANDBOX_ACCEPTANCE_PROFILE)
+
+
+def test_runner_rejects_non_repository_validator_profiles_before_runtime_call(tmp_path):
+    runtime, state_path = fake_runtime(tmp_path)
+    runner = ProposalSandboxRunner(config(runtime))
+    injected_profile = (
+        ValidatorCommand("untrusted", ("python", "-c", "print('not allowed')")),
+    )
+
+    with pytest.raises(SandboxConfigurationError, match="repository-allowlisted"):
+        runner.run_profile(
+            workspace(tmp_path),
+            source_sha=SOURCE_SHA,
+            manifest_sha256=MANIFEST_SHA,
+            profile=injected_profile,
+        )
+
+    assert not state_path.exists()
 
 
 def test_runner_builds_restricted_create_arguments_and_cleans_each_container(tmp_path):
