@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi.testclient import TestClient
+
+from ai_company import api
 
 from ai_company.approvals import (
     ApprovalAdmin,
@@ -435,3 +439,55 @@ def test_reconcile_pending_without_budget_does_not_guess_or_enable_dispatch(tmp_
     )
     assert pending["status"] == "pending_approval"
     assert pending["budget_reservation_id"] is None
+
+
+
+def test_owner_provider_reservation_audit_routes_are_protected_and_no_store(
+    monkeypatch, tmp_path
+):
+    policy, _ledger, _admin, _executor = setup_ledgers(tmp_path)
+    owner_key = "provider-reservation-audit-owner-" + "y" * 32
+    monkeypatch.setattr(api, "provider_dispatch_policy_ledger", policy)
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            app_env="development",
+            app_api_key="ordinary-provider-reservation-key",
+            owner_admin_api_key=owner_key,
+            owner_approver_id=ACTOR,
+            demo_mode=True,
+            embedded_worker_enabled=False,
+        ),
+    )
+
+    with TestClient(api.app) as client:
+        no_auth = client.get("/v1/owner/provider-dispatch/reservations")
+        ordinary = client.get(
+            "/v1/owner/provider-dispatch/reservations",
+            headers={"Authorization": "Bearer ordinary-provider-reservation-key"},
+        )
+        empty = client.get(
+            "/v1/owner/provider-dispatch/reservations",
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        bad_filter = client.get(
+            "/v1/owner/provider-dispatch/reservations?status=running",
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        missing = client.get(
+            "/v1/owner/provider-dispatch/reservations/not-found",
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+
+    assert no_auth.status_code == 401
+    assert ordinary.status_code == 401
+    assert empty.status_code == 200
+    assert empty.headers["cache-control"] == "no-store, max-age=0"
+    assert empty.headers["pragma"] == "no-cache"
+    assert empty.json()["count"] == 0
+    assert empty.json()["provider_dispatch_enabled"] is False
+    assert empty.json()["execution_enabled"] is False
+    assert bad_filter.status_code == 422
+    assert missing.status_code == 404
