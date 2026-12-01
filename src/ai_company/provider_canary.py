@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
+from .llm.spend_ledger import _cost_micro_usd, _prompt_token_ceiling
+
 
 CANARY_PROVIDER = "openai"
 CANARY_TASK_ID = "openai_connectivity_canary"
@@ -159,6 +161,33 @@ def build_openai_canary_preview(
     current_cards = [
         card for card in rate_cards if _current_rate_card(card, instant, model)
     ] if model else []
+    estimated_max_reservation_micro_usd: int | None = None
+    reservation_input_token_ceiling: int | None = None
+    if len(current_cards) == 1:
+        card = current_cards[0]
+        rate_fields = (
+            card.get("input_micro_usd_per_million"),
+            card.get("cache_write_micro_usd_per_million"),
+            card.get("cache_write_30m_micro_usd_per_million"),
+            card.get("cache_write_12h_micro_usd_per_million"),
+            card.get("output_micro_usd_per_million"),
+        )
+        if all(
+            isinstance(value, int) and not isinstance(value, bool) and value >= 0
+            for value in rate_fields
+        ) and rate_fields[0] > 0 and rate_fields[4] > 0:
+            reservation_input_token_ceiling = _prompt_token_ceiling(
+                CANARY_SYSTEM_PROMPT, CANARY_USER_PROMPT
+            )
+            reservation_input_rate = max(rate_fields[:4])
+            estimated_max_reservation_micro_usd = _cost_micro_usd(
+                (
+                    (reservation_input_token_ceiling, reservation_input_rate),
+                    (CANARY_MAX_OUTPUT_TOKENS, rate_fields[4]),
+                )
+            )
+        else:
+            blockers.append("exact_openai_rate_card_cost_fields_invalid")
     if len(current_cards) == 0:
         blockers.append("exact_current_openai_model_rate_card_missing")
     elif len(current_cards) > 1:
@@ -269,6 +298,12 @@ def build_openai_canary_preview(
                 current_cards[0].get("pricing_review_reference")
                 if len(current_cards) == 1 else None
             ),
+            "currency": "USD",
+            "estimated_max_reservation_micro_usd": (
+                estimated_max_reservation_micro_usd
+            ),
+            "input_token_ceiling": reservation_input_token_ceiling,
+            "output_token_ceiling": CANARY_MAX_OUTPUT_TOKENS,
         },
         "spend_limits": {
             "required_scope_count": len(required_scopes),
