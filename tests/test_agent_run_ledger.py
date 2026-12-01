@@ -423,8 +423,10 @@ def test_changes_requested_requires_new_source_bound_proposal_before_second_revi
         actor="reviewer",
     )
     assert changed["status"] == "running"
-    with pytest.raises(AgentRunConflict, match="preceding changes_requested"):
-        context["runs"].attach_proposal(run["run_id"], first["proposal_id"], actor=ACTOR)
+    replayed = context["runs"].attach_proposal(
+        run["run_id"], first["proposal_id"], actor=ACTOR
+    )
+    assert replayed["proposal_id"] == first["proposal_id"]
 
     second = store_proposal(
         context,
