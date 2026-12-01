@@ -68,15 +68,15 @@ MVP-03C does not:
 
 - **MVP-03C.1 — credential lifecycle:** owner-run Windows/Python selection passed: **64 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 11.66 seconds**. See [MVP-03C.1 report](MVP_03C_1_AGENT_CREDENTIAL_LIFECYCLE_2026-12-01.md).
 - **MVP-03C.2 — authenticated submission:** owner-run Windows/Python selection passed: **74 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.14 seconds**. Sender identity is credential-derived and all non-loopback peers are rejected. See [MVP-03C.2 report](MVP_03C_2_AUTHENTICATED_AGENT_SUBMISSION_2026-12-01.md).
-- **MVP-03C.3 — recipient inbox:** authenticated `POST /v1/agent/inbox/receive`, transactional oldest-first inbox selection, per-message delivery attempt counters, append-only audit events, and at-least-once redelivery are implemented. Six API tests plus one ledger persistence test are committed; the pinned local Windows selection expects 81 cases, owner-run validation pending. See [MVP-03C.3 report](MVP_03C_3_RECIPIENT_INBOX_DELIVERY_2026-12-01.md).
-- **MVP-03C.4 — recipient acknowledgement:** not implemented. This will add an atomic recipient ownership/status check, idempotent acknowledgement, and terminal-state protection. Message processing/execution stays disabled.
+- **MVP-03C.3 — recipient inbox:** authenticated `POST /v1/agent/inbox/receive`, transactional oldest-first inbox selection, per-message delivery attempt counters, append-only audit events, and at-least-once redelivery are implemented and owner-validated: **81 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.51 seconds**. See [MVP-03C.3 report](MVP_03C_3_RECIPIENT_INBOX_DELIVERY_2026-12-01.md).
+- **MVP-03C.4 — recipient acknowledgement:** atomic recipient-only acknowledgement, prior-delivery requirement, append-only audit, idempotent replay, and terminal-state protection are implemented with nine focused tests. The pinned Windows selection expects 90 cases; owner-run validation is pending. See [MVP-03C.4 report](MVP_03C_4_RECIPIENT_ACKNOWLEDGEMENT_2026-12-01.md). Message processing/execution stays disabled.
 
 ## Implementation sequence
 
 1. Add credential digest storage, owner provisioning/revocation APIs, and audit events.
 2. **Complete in MVP-03C.2:** add loopback-only agent authentication and identity-derived message submission. Owner-run Windows/Python validation passed: 74 tests, 1 non-failing warning, 16.14 seconds.
-3. **Implemented in MVP-03C.3; owner validation pending:** add a transactional pull inbox and append-only delivery-attempt events; preserve at-least-once redelivery until acknowledgement.
-4. **Next MVP-03C.4 increment:** add atomic recipient-only acknowledgement, idempotent repeat handling, cross-recipient denial, and terminal-state tests.
+3. **Complete in MVP-03C.3:** transactional pull inbox and append-only delivery-attempt events; owner-run Windows/Python validation passed 81 tests, 1 non-failing warning, in 16.51 seconds.
+4. **Implemented in MVP-03C.4; owner validation pending:** atomic recipient-only acknowledgement, idempotent repeat handling, cross-recipient denial, prior-delivery requirement, and terminal-state tests. The focused selection expects 90 cases.
 5. Record owner-run Windows test evidence before declaring MVP-03C complete.
 
 No implementation is considered complete until the exact committed source has passed the owner-run test selection.
