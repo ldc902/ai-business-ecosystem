@@ -355,3 +355,34 @@ def test_worker_rejects_queueing_without_supported_correlated_inbox_message(tmp_
 
     with pytest.raises(NoProviderAgentRunError, match="No supported"):
         handler.enqueue_run(context["run"]["run_id"])
+
+
+
+def test_worker_inbox_filter_does_not_attempt_delivery_of_unsupported_message_types(
+    tmp_path,
+):
+    context = setup_worker(tmp_path)
+    run = context["run"]
+    unsupported, _ = context["messages"].record_message(
+        sender_agent_id="research",
+        recipient_agent_id="implementer",
+        message_type="status_update",
+        correlation_id=run["correlation_id"],
+        task_id="unrelated_status",
+        payload={"status": "in_progress", "summary": "This message belongs to another handler."},
+        idempotency_key="worker-unsupported-status",
+        actor="research",
+        require_enabled_agents=True,
+    )
+    supported = add_message(context)
+    handler = make_handler(context)
+    handler.enqueue_run(run["run_id"])
+
+    result = asyncio.run(make_queue_worker(context, handler).run_once())
+
+    assert result is not None and result.status == "succeeded"
+    assert result.result["processed_count"] == 1
+    unsupported_events = context["messages"].list_events(unsupported["message_id"])
+    assert all(event["event_type"] != "message_delivery_attempted" for event in unsupported_events)
+    assert context["messages"].get_message(unsupported["message_id"])["status"] == "recorded"
+    assert context["messages"].get_message(supported["message_id"])["status"] == "acknowledged"
