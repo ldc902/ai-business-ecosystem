@@ -65,6 +65,12 @@ from .agent_registry import (
     AgentRegistryError,
     AgentRegistryNotFound,
 )
+from .agent_run_ledger import (
+    AgentRunConflict,
+    AgentRunError,
+    AgentRunNotFound,
+    AgentRunLedger,
+)
 from .owner_goal_ledger import (
     OwnerGoalConflict,
     OwnerGoalError,
@@ -207,6 +213,7 @@ agent_message_ledger = AgentMessageLedger(settings.database_path)
 agent_credential_ledger = AgentCredentialLedger(settings.database_path)
 agent_registry = AgentRegistry(settings.database_path)
 proposal_artifact_store = ProposalArtifactStore(settings.database_path)
+agent_run_ledger = AgentRunLedger(settings.database_path)
 proposal_validation_ledger = ProposalValidationLedger(settings.database_path)
 local_inference_ledger = LocalInferenceAuditLedger(settings.database_path)
 # CPU-bound local inference is serialized independently from the business worker.
@@ -852,6 +859,50 @@ class OwnerAgentTransitionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     new_status: Literal["enabled", "paused", "retired"]
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
+class OwnerAgentRunCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    work_item_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    goal_id: str | None = Field(
+        default=None, min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer",
+    ]
+    source_branch: str = Field(min_length=1, max_length=128)
+    source_sha: str = Field(min_length=40, max_length=40, pattern=r"^[0-9a-f]{40}$")
+    idempotency_key: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+
+
+class OwnerAgentRunTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_status: Literal["running", "awaiting_review", "blocked", "failed", "cancelled"]
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
+class AgentRunProposalAttachRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    proposal_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+
+
+class AgentRunReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approved", "rejected", "changes_requested"]
+    evidence_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
     reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
@@ -2461,6 +2512,217 @@ async def list_owner_agent_events(
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent registry audit is unavailable.") from None
     return {"count": len(events), "events": events}
+
+
+@app.post(
+    "/v1/owner/agent-runs",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_agent_run(
+    request: OwnerAgentRunCreateRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Create a source-bound run record; this does not execute or dispatch an agent."""
+    try:
+        run, created = agent_run_ledger.create_run(
+            work_item_id=request.work_item_id,
+            goal_id=request.goal_id,
+            agent_id=request.agent_id,
+            source_branch=request.source_branch,
+            source_sha=request.source_sha,
+            idempotency_key=request.idempotency_key,
+            actor=_owner_operational_actor(),
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            **run,
+            "created": created,
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+        }
+    except AgentRunConflict:
+        raise HTTPException(status_code=409, detail="Agent run identity conflicts with an existing record.") from None
+    except AgentRunNotFound:
+        raise HTTPException(status_code=404, detail="Agent run work item or goal was not found.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Agent run request failed source or lifecycle validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent run storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_runs(
+    work_item_id: str | None = None,
+    goal_id: str | None = None,
+    status: Literal[
+        "planned", "running", "awaiting_review", "succeeded",
+        "rejected", "blocked", "failed", "cancelled",
+    ] | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        runs = agent_run_ledger.list_runs(
+            work_item_id=work_item_id,
+            goal_id=goal_id,
+            status=status,
+            limit=limit,
+        )
+        return {"count": len(runs), "runs": runs}
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Agent run filters were rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent run storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_agent_run(run_id: str) -> dict[str, Any]:
+    try:
+        run = agent_run_ledger.get_run(run_id)
+        if run is None:
+            raise AgentRunNotFound("Agent run was not found.")
+        return {
+            "run": run,
+            "messages": agent_run_ledger.list_messages(run_id),
+            "proposals": agent_run_ledger.list_proposals(run_id),
+            "reviews": agent_run_ledger.list_reviews(run_id),
+            "events": agent_run_ledger.list_events(run_id),
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+        }
+    except AgentRunNotFound:
+        raise HTTPException(status_code=404, detail="Agent run was not found.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Agent run identifier was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent run history is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/agent-runs/{run_id}/transition",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def transition_owner_agent_run(
+    run_id: str,
+    request: OwnerAgentRunTransitionRequest,
+) -> dict[str, Any]:
+    try:
+        require_provider_safe_texts([request.reason])
+        run = agent_run_ledger.transition(
+            run_id,
+            new_status=request.new_status,
+            actor=_owner_operational_actor(),
+            reason=request.reason,
+        )
+        return {**run, "provider_dispatch_enabled": False, "execution_enabled": False}
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Agent run transition reason was blocked.", "finding_categories": list(exc.categories)},
+        ) from None
+    except AgentRunNotFound:
+        raise HTTPException(status_code=404, detail="Agent run was not found.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=409, detail="Agent run transition was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent run storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/agent/runs/{run_id}/start",
+)
+async def start_assigned_agent_run(
+    run_id: str,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    try:
+        run = agent_run_ledger.get_run(run_id)
+        if run is None:
+            raise AgentRunNotFound("Agent run was not found.")
+        if run["agent_id"] != identity["agent_id"]:
+            raise HTTPException(status_code=403, detail="This run is assigned to a different agent.")
+        started = agent_run_ledger.transition(
+            run_id,
+            new_status="running",
+            actor=identity["agent_id"],
+            reason="The authenticated assigned agent started its recorded run.",
+        )
+        return {**started, "provider_dispatch_enabled": False, "execution_enabled": False}
+    except AgentRunNotFound:
+        raise HTTPException(status_code=404, detail="Agent run was not found.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=409, detail="Agent run cannot be started in its current state.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent run storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/agent/runs/{run_id}/proposal",
+)
+async def attach_assigned_agent_proposal(
+    run_id: str,
+    request: AgentRunProposalAttachRequest,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    try:
+        run = agent_run_ledger.get_run(run_id)
+        if run is None:
+            raise AgentRunNotFound("Agent run was not found.")
+        if run["agent_id"] != identity["agent_id"]:
+            raise HTTPException(status_code=403, detail="This run is assigned to a different agent.")
+        attached = agent_run_ledger.attach_proposal(
+            run_id,
+            request.proposal_id,
+            actor=identity["agent_id"],
+        )
+        return {**attached, "provider_dispatch_enabled": False, "execution_enabled": False}
+    except AgentRunConflict:
+        raise HTTPException(status_code=409, detail="Proposal provenance does not match the assigned run.") from None
+    except AgentRunNotFound:
+        raise HTTPException(status_code=404, detail="Agent run was not found.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Proposal attachment was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent run storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/agent/runs/{run_id}/review",
+)
+async def review_agent_run(
+    run_id: str,
+    request: AgentRunReviewRequest,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    try:
+        require_provider_safe_texts([request.reason])
+        reviewed = agent_run_ledger.record_review(
+            run_id,
+            reviewer_agent_id=identity["agent_id"],
+            decision=request.decision,
+            evidence_sha256=request.evidence_sha256,
+            reason=request.reason,
+            actor=identity["agent_id"],
+        )
+        return {**reviewed, "provider_dispatch_enabled": False, "execution_enabled": False}
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Agent review reason was blocked.", "finding_categories": list(exc.categories)},
+        ) from None
+    except AgentRunNotFound:
+        raise HTTPException(status_code=404, detail="Agent run was not found.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=409, detail="Agent review was rejected by lifecycle policy.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent review storage is unavailable.") from None
 
 
 @app.post(
