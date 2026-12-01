@@ -256,9 +256,12 @@ def test_inbox_returns_only_messages_for_authenticated_recipient_in_stable_order
     data = inbox.json()
     assert data["agent_id"] == "critic"
     assert data["count"] == 2
+    expected_order = sorted(
+        [first.json(), second.json()],
+        key=lambda item: (item["created_at"], item["message_id"]),
+    )
     assert [item["message_id"] for item in data["messages"]] == [
-        first.json()["message_id"],
-        second.json()["message_id"],
+        item["message_id"] for item in expected_order
     ]
     assert all(item["recipient_agent_id"] == "critic" for item in data["messages"])
     assert data["delivery_enabled"] is True
