@@ -327,12 +327,12 @@ def test_invalid_product_transition_is_rejected_without_mutation(tmp_path):
     with pytest.raises(PortfolioError):
         registry.transition_product(
             "csv_schema_guard",
-            new_status="retired",
+            new_status="live",
             actor="owner",
-            reason="Cannot skip the required lifecycle review.",
+            reason="Cannot skip the validation and pilot-ready stages.",
         )
 
-    assert registry.get_product("csv_schema_guard")["lifecycle_status"] == "pilot_ready"
+    assert registry.get_product("csv_schema_guard")["lifecycle_status"] == "development"
     assert registry.list_events(entity_type="product", entity_id="csv_schema_guard") == before
 
 
