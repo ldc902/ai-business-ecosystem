@@ -207,10 +207,16 @@ async def require_agent_identity(
         )
 
     supplied_token = credentials.credentials if credentials is not None else ""
-    identity = agent_credential_ledger.authenticate(
-        supplied_token,
-        require_enabled_agent=True,
-    )
+    try:
+        identity = agent_credential_ledger.authenticate(
+            supplied_token,
+            require_enabled_agent=True,
+        )
+    except (OSError, sqlite3.Error):
+        raise HTTPException(
+            status_code=503,
+            detail="Agent credential verification is unavailable.",
+        ) from None
     if identity is None:
         raise HTTPException(
             status_code=401,
