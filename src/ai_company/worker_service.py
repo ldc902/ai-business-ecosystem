@@ -21,6 +21,7 @@ from .development.contracts import DevelopmentContractError, DevelopmentTask
 from .development.factory import build_development_orchestrator
 from .llm.data_sharing import ProviderDataSharingLedger
 from .portfolio_registry import PortfolioError, PortfolioRegistry, is_full_git_sha
+from .proposal_artifacts import ProposalArtifactStore
 from .agent_run_ledger import AgentRunLedger
 from .agent_message_ledger import AgentMessageLedger
 from .agent_registry import AgentRegistry
@@ -158,6 +159,7 @@ class WorkerService:
         self.store = Store(database_path)
         self.autonomy = AutonomyController(database_path)
         self.portfolio_registry = PortfolioRegistry(database_path)
+        self.proposal_artifact_store = ProposalArtifactStore(database_path)
         self.agent_run_ledger = AgentRunLedger(database_path)
         self.agent_message_ledger = AgentMessageLedger(database_path)
         self.agent_registry = AgentRegistry(database_path)
