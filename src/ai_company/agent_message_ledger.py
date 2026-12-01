@@ -466,6 +466,7 @@ class AgentMessageLedger:
         recipient_agent_id: str,
         limit: int = 50,
         require_enabled_agent: bool = False,
+        correlation_id: str | None = None,
     ) -> list[dict[str, Any]]:
         """Return pending messages for one agent and append delivery-attempt events.
 
@@ -479,6 +480,11 @@ class AgentMessageLedger:
             raise AgentMessageError("limit must be between 1 and 100.")
         if not isinstance(require_enabled_agent, bool):
             raise AgentMessageError("require_enabled_agent must be a boolean.")
+        clean_correlation = (
+            _clean_uuid(correlation_id, "correlation_id")
+            if correlation_id is not None
+            else None
+        )
 
         conn = self._connect()
         try:
@@ -490,16 +496,28 @@ class AgentMessageLedger:
                 ).fetchone()
                 if registry_row is None or registry_row["status"] != "enabled":
                     raise AgentMessageError("recipient agent identity is not enabled.")
-            rows = conn.execute(
-                """
-                SELECT *
-                FROM agent_messages
-                WHERE recipient_agent_id=? AND status='recorded'
-                ORDER BY created_at ASC, message_id ASC
-                LIMIT ?
-                """,
-                (recipient_agent_id, limit),
-            ).fetchall()
+            if clean_correlation is None:
+                rows = conn.execute(
+                    """
+                    SELECT *
+                    FROM agent_messages
+                    WHERE recipient_agent_id=? AND status='recorded'
+                    ORDER BY created_at ASC, message_id ASC
+                    LIMIT ?
+                    """,
+                    (recipient_agent_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT *
+                    FROM agent_messages
+                    WHERE recipient_agent_id=? AND correlation_id=? AND status='recorded'
+                    ORDER BY created_at ASC, message_id ASC
+                    LIMIT ?
+                    """,
+                    (recipient_agent_id, clean_correlation, limit),
+                ).fetchall()
 
             delivered: list[dict[str, Any]] = []
             for row in rows:
