@@ -19,10 +19,11 @@ if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
     throw "Project virtual environment was not found at .venv\Scripts\python.exe."
 }
 
-$sourceCommit = "4ec74addc27e4786095abdbcf7ca72b821ab3fd8"
+$sourceCommit = "63e91c60df2666c609a05da85ecd189702f2cdb2"
 $rawBase = "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/$sourceCommit"
 $files = @(
     "src/ai_company/llm/contracts.py",
+    "src/ai_company/llm/spend.py",
     "src/ai_company/providers.py",
     "src/ai_company/provider_canary_execution.py",
     "tests/test_openai_compatible_chat_provider.py",
@@ -41,7 +42,7 @@ $backupCreated = $false
 try {
     New-Item -ItemType Directory -Path $downloadRoot -Force | Out-Null
 
-    Write-Host "Downloading five pinned MVP-03D.2.3 source/test files from commit $sourceCommit ..."
+    Write-Host "Downloading six pinned MVP-03D.2.3 source/test files from commit $sourceCommit ..."
     foreach ($relativePath in $files) {
         $downloadPath = Join-Path $downloadRoot $relativePath
         New-Item -ItemType Directory -Path (Split-Path -Parent $downloadPath) -Force | Out-Null
