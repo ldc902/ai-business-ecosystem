@@ -4,6 +4,8 @@ import os
 
 import pytest
 
+from _windows_acl import restrict_windows_directory_to_test_principals
+
 from ai_company.portfolio_registry import PortfolioRegistry
 from ai_company.proposal_artifacts import ProposalArtifactStore
 from ai_company.proposal_sandbox import (
@@ -40,6 +42,7 @@ def build_components(tmp_path: Path, monkeypatch, *, enabled: bool = True, attes
     workspace_root.mkdir(mode=0o700)
     if os.name != "nt":
         workspace_root.chmod(0o700)
+    restrict_windows_directory_to_test_principals(workspace_root)
     materializer = ProposalSnapshotMaterializer(
         ProposalArtifactStore(database),
         PortfolioRegistry(database),
