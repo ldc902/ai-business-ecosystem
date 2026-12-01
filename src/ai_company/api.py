@@ -2305,11 +2305,6 @@ async def transition_owner_goal(
         raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
 
 
-@app.post(
-    "/v1/owner/agent-credentials",
-    status_code=201,
-    dependencies=[Depends(require_owner_admin)],
-)
 @app.get(
     "/v1/owner/agents",
     dependencies=[Depends(require_owner_admin)],
@@ -2437,6 +2432,11 @@ async def list_owner_agent_events(
     return {"count": len(events), "events": events}
 
 
+@app.post(
+    "/v1/owner/agent-credentials",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
 async def issue_owner_agent_credential(
     request: AgentCredentialIssueRequest,
     response: Response,
