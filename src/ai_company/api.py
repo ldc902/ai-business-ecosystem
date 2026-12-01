@@ -992,6 +992,14 @@ class OwnerOpenAICanaryExecutionRequest(BaseModel):
         max_length=100,
         pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,99}$",
     )
+    confirmed_model: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$",
+    )
+    max_authorized_cost_micro_usd: int = Field(
+        gt=0, le=1000000000000000, strict=True
+    )
     authorization_phrase: Literal["AUTHORIZE_ONE_OPENAI_CANARY_CALL"]
 
 
@@ -3227,6 +3235,25 @@ async def execute_owner_openai_canary(
             status_code=503,
             detail="OpenAI canary preflight metadata is temporarily unavailable.",
         ) from None
+
+    estimated_max_cost = preview.get("rate_card", {}).get(
+        "estimated_max_reservation_micro_usd"
+    )
+    if (
+        request.confirmed_model != preview.get("model")
+        or not isinstance(estimated_max_cost, int)
+        or isinstance(estimated_max_cost, bool)
+        or request.max_authorized_cost_micro_usd != estimated_max_cost
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "openai_canary_owner_confirmation_mismatch",
+                "confirmed_model_matches": request.confirmed_model == preview.get("model"),
+                "estimated_max_reservation_micro_usd": estimated_max_cost,
+                "currency": "USD",
+            },
+        )
 
     try:
         return await execute_openai_canary(
