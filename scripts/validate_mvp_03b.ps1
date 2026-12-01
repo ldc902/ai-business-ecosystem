@@ -2,9 +2,20 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $python = Join-Path $repoRoot ".venv\Scripts\python.exe"
-$origin = (& git -C $repoRoot remote get-url origin 2>$null).Trim()
-if ($LASTEXITCODE -ne 0 -or $origin -notmatch "(?i)(github\.com[:/]ldc902/ai-business-ecosystem)(\.git)?$") {
-    throw "This task must run from the ldc902/ai-business-ecosystem Git working copy. Detected origin: $origin"
+
+# Accept both a Git clone and a source ZIP extracted from GitHub.
+# The project-root checks prevent accidentally running from an unrelated folder.
+$requiredProjectPaths = @(
+    @{ Path = "pyproject.toml"; Kind = "Leaf" },
+    @{ Path = "src/ai_company/api.py"; Kind = "Leaf" },
+    @{ Path = "tests"; Kind = "Container" }
+)
+foreach ($entry in $requiredProjectPaths) {
+    $candidate = Join-Path $repoRoot $entry.Path
+    $expectedType = if ($entry.Kind -eq "Container") { "Container" } else { "Leaf" }
+    if (-not (Test-Path -LiteralPath $candidate -PathType $expectedType)) {
+        throw "Project root check failed: expected $($entry.Path) under $repoRoot. Open the ai-business-ecosystem project root in VS Code."
+    }
 }
 if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
     throw "Project virtual environment was not found at .venv\Scripts\python.exe. Create/activate the repository environment before running this task."
