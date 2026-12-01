@@ -144,6 +144,8 @@ def _windows_workspace_acl_is_private(path: Path) -> bool:
     advapi32.EqualSid.restype = wintypes.BOOL
     advapi32.IsValidSid.argtypes = [ctypes.c_void_p]
     advapi32.IsValidSid.restype = wintypes.BOOL
+    advapi32.GetLengthSid.argtypes = [ctypes.c_void_p]
+    advapi32.GetLengthSid.restype = wintypes.DWORD
     advapi32.OpenProcessToken.argtypes = [
         ctypes.c_void_p,
         wintypes.DWORD,
@@ -245,15 +247,18 @@ def _windows_workspace_acl_is_private(path: Path) -> bool:
             header = ctypes.cast(
                 ace_pointer, ctypes.POINTER(_AceHeader)
             ).contents
-            if header.AceType == 1:  # ACCESS_DENIED_ACE_TYPE can only reduce access.
-                continue
-            if header.AceType != 0 or header.AceSize < 20:  # ACCESS_ALLOWED_ACE_TYPE only.
+            if header.AceType not in {0, 1} or header.AceSize < 20:
                 return False
 
             ace_address = ace_pointer.value
             ace_sid = ctypes.c_void_p(ace_address + 8)  # ACE_HEADER + ACCESS_MASK.
-            if not advapi32.IsValidSid(ace_sid):
+            if (
+                not advapi32.IsValidSid(ace_sid)
+                or advapi32.GetLengthSid(ace_sid) > header.AceSize - 8
+            ):
                 return False
+            if header.AceType == 1:  # ACCESS_DENIED_ACE_TYPE can only reduce access.
+                continue
 
             is_trusted = any(
                 advapi32.EqualSid(ace_sid, trusted_sid)
