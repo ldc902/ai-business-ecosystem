@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** design baseline recorded; MVP-03C.1 credential lifecycle implementation and focused owner-run validation complete (64 passed, 1 non-failing warning). Agent-authenticated message send, inbox receive, and recipient acknowledgement remain unimplemented.  
+**Status:** MVP-03C.1 credential lifecycle implementation and owner-run validation complete (64 passed, 1 warning); MVP-03C.2 loopback-authenticated message submission implemented with focused tests pending owner execution. Recipient inbox delivery and acknowledgement remain unimplemented.  
 **Predecessor evidence:** MVP-03B owner-run Windows validation: **53 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 10.86 seconds**. See [MVP-03B report](MVP_03B_TYPED_AGENT_MESSAGE_LEDGER_2026-12-01.md).
 
 ## Goal
@@ -66,13 +66,14 @@ MVP-03C does not:
 
 ## Implementation status
 
-Credential ledger, owner-only issue/list/revoke/audit routes, focused ledger/API tests, and a pinned local validation task are implemented in [MVP-03C.1 report](MVP_03C_1_AGENT_CREDENTIAL_LIFECYCLE_2026-12-01.md). The owner ran the corrected 64-case Windows/Python selection: **64 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 11.66 seconds**. Authenticated message submission, inbox receive, and recipient acknowledgement remain future increments.
+- **MVP-03C.1 — credential lifecycle:** owner-run Windows/Python selection passed: **64 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 11.66 seconds**. See [MVP-03C.1 report](MVP_03C_1_AGENT_CREDENTIAL_LIFECYCLE_2026-12-01.md).
+- **MVP-03C.2 — authenticated submission:** `POST /v1/agent/messages` now derives sender identity from a per-agent bearer credential, enforces loopback-only peer access, scopes idempotency keys by authenticated sender, screens payloads, and records messages without enabling delivery or execution. Ten focused tests and a pinned 74-case Windows helper are committed; owner-run validation is pending. See [MVP-03C.2 report](MVP_03C_2_AUTHENTICATED_AGENT_SUBMISSION_2026-12-01.md).
 
 ## Implementation sequence
 
 1. Add credential digest storage, owner provisioning/revocation APIs, and audit events.
-2. Add loopback-only agent authentication and identity-derived message-send endpoint.
-3. Add transactional pull inbox, append-only delivery events, and recipient-only acknowledgement.
+2. **Complete in MVP-03C.2:** add loopback-only agent authentication and identity-derived message submission. Focused owner-run validation pending.
+3. Add a transactional pull inbox and append-only delivery-attempt events; preserve at-least-once redelivery until acknowledgement.
 4. Add focused adversarial, idempotency, persistence, and loopback tests.
 5. Record owner-run Windows test evidence before declaring MVP-03C complete.
 
