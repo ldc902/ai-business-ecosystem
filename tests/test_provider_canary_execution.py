@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 from types import SimpleNamespace
 
 import pytest
@@ -240,6 +241,21 @@ def test_success_uses_fixed_payload_and_records_append_only_execution_evidence(t
     assert API_KEY not in serialized_events
     assert CANARY_SYSTEM_PROMPT not in serialized_events
     assert CANARY_USER_PROMPT not in serialized_events
+
+    connection = ledger._connect()
+    try:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "UPDATE openai_canary_events SET event_type='tampered' WHERE run_id=?",
+                (result["run_id"],),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "DELETE FROM openai_canary_events WHERE run_id=?",
+                (result["run_id"],),
+            )
+    finally:
+        connection.close()
 
 
 def test_success_records_actual_settled_cost_from_spend_ledger(tmp_path):
