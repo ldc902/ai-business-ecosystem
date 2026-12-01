@@ -761,6 +761,124 @@ class ProviderDispatchPolicyLedger:
         assert result is not None
         return result
 
+    def reconcile_pending_dispatch(
+        self,
+        idempotency_key: str,
+        *,
+        approval_executor: ApprovalExecutor,
+        actor: str,
+    ) -> dict[str, Any] | None:
+        """Reconcile a crash between approval-budget reserve and local finalization.
+
+        A missing external reservation is not guessed to mean failure; the pending record
+        remains non-dispatchable for owner review. A held budget becomes locally reserved.
+        A committed budget with unknown provider usage is marked uncertain, never released.
+        """
+        if not isinstance(approval_executor, ApprovalExecutor):
+            raise TypeError("approval_executor must be an ApprovalExecutor.")
+        if not isinstance(idempotency_key, str) or not _IDEMPOTENCY.fullmatch(idempotency_key):
+            raise ProviderDispatchPolicyError("idempotency_key must contain 1-128 safe characters.")
+        if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
+            raise ProviderDispatchPolicyError("actor must be a validated audit identifier.")
+        local = self.get_reservation_by_key(idempotency_key)
+        if local is None:
+            return None
+        if local["status"] != "pending_approval":
+            return local
+
+        budget = approval_executor.get_reservation_by_key(local["approval_budget_key"])
+        if budget is None:
+            return local
+
+        if budget.status == "reserved":
+            new_status = "reserved"
+            event_type = "dispatch_budget_reservation_reconciled"
+        elif budget.status == "released":
+            new_status = "released"
+            event_type = "dispatch_budget_release_reconciled"
+        elif budget.status == "committed":
+            # Provider outcome and token usage are not durably known here.
+            new_status = "uncertain"
+            event_type = "dispatch_budget_commit_reconciled_uncertain"
+        else:
+            return local
+
+        now = _now()
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                """
+                UPDATE provider_dispatch_reservations
+                SET budget_reservation_id=?, status=?, updated_at=?
+                WHERE reservation_id=? AND status='pending_approval'
+                """,
+                (budget.reservation_id, new_status, now, local["reservation_id"]),
+            )
+            self._append_event(
+                conn,
+                provider_name=local["provider_name"],
+                event_type=event_type,
+                actor=actor,
+                details={
+                    "reservation_id": local["reservation_id"],
+                    "budget_reservation_id": budget.reservation_id,
+                    "budget_status": budget.status,
+                    "new_status": new_status,
+                },
+                created_at=now,
+            )
+            updated = conn.execute(
+                "SELECT * FROM provider_dispatch_reservations WHERE reservation_id=?",
+                (local["reservation_id"],),
+            ).fetchone()
+            conn.commit()
+        result = self._reservation_from_row(updated)
+        assert result is not None
+        return result
+
+    def list_reservations(
+        self,
+        *,
+        provider_name: str | None = None,
+        status: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        if provider_name is not None:
+            provider_name = _identifier(provider_name, "provider_name", _PROVIDER)
+            if provider_name not in PROVIDER_IDS:
+                raise ProviderDispatchPolicyError("provider_name is not in the supported provider catalog.")
+        allowed_statuses = {
+            "pending_approval", "reserved", "settled", "released", "uncertain", "rejected"
+        }
+        if status is not None and status not in allowed_statuses:
+            raise ProviderDispatchPolicyError("status is not a supported reservation state.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ProviderDispatchPolicyError("limit must be between 1 and 500.")
+        clauses: list[str] = []
+        parameters: list[Any] = []
+        if provider_name is not None:
+            clauses.append("provider_name=?")
+            parameters.append(provider_name)
+        if status is not None:
+            clauses.append("status=?")
+            parameters.append(status)
+        where = "WHERE " + " AND ".join(clauses) if clauses else ""
+        parameters.append(limit)
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                f"""
+                SELECT * FROM provider_dispatch_reservations
+                {where}
+                ORDER BY created_at DESC, reservation_id
+                LIMIT ?
+                """,
+                parameters,
+            ).fetchall()
+        return [
+            record for row in rows
+            if (record := self._reservation_from_row(row)) is not None
+        ]
+
     def get_reservation(self, reservation_id: str) -> dict[str, Any] | None:
         if not isinstance(reservation_id, str) or not reservation_id:
             raise ProviderDispatchPolicyError("reservation_id is required.")
