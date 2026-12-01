@@ -786,13 +786,15 @@ class AgentRunLedger:
                 raise AgentRunError("The assigned agent cannot review its own run.")
             reviewer = conn.execute(
                 """
-                SELECT status, version, provider, model, adapter_version
+                SELECT status, version, role, provider, model, adapter_version
                 FROM agent_registry WHERE agent_id=?
                 """,
                 (reviewer_agent_id,),
             ).fetchone()
             if reviewer is None or reviewer["status"] != "enabled":
                 raise AgentRunError("Reviewer identity must be enabled.")
+            if reviewer["role"] != "reviewer":
+                raise AgentRunError("Only the dedicated reviewer role may review an agent run.")
             if not all(reviewer[field] for field in ("provider", "model", "adapter_version")):
                 raise AgentRunError("Reviewer identity has incomplete provider provenance.")
             sequence = conn.execute(
