@@ -2130,6 +2130,7 @@ async def request_review_for_assigned_agent_run(
         has_result = any(
             message["message_type"] == "task_result"
             and message["sender_agent_id"] == agent_id
+            and message["recipient_agent_id"] == "reviewer"
             and message["correlation_id"] == run["correlation_id"]
             for message in linked_messages
         )
