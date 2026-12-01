@@ -61,9 +61,9 @@ def test_product_registration_is_durable_and_idempotent(tmp_path):
         description="Detect recurring CSV export schema drift locally.",
         repository_url="https://github.com/example/ai-business-ecosystem",
         branch="main",
-        lifecycle_status="pilot_ready",
+        lifecycle_status="development",
         platforms=["windows", "macos", "linux"],
-        release_blockers=["Offer is not yet published."],
+        release_blockers=[],
         base_sha="de985523603b54c7a47bea64ee977550558ed422",
         head_sha="b89d7702d79a8d066581e72b67483c7e21ea3fb1",
     ) == created
