@@ -226,9 +226,9 @@ def test_response_model_mismatch_is_rejected():
         },
     ],
 )
-def test_missing_or_unpriced_usage_is_rejected(provider="groq", bad_usage=None):
-    client = FakeClient(response(provider, usage_override=bad_usage))
-    adapter = OpenAICompatibleChatProvider(config(provider), client=client)
+def test_missing_or_unpriced_usage_is_rejected(bad_usage):
+    client = FakeClient(response("groq", usage_override=bad_usage))
+    adapter = OpenAICompatibleChatProvider(config("groq"), client=client)
 
     with pytest.raises(ProviderError) as exc:
         asyncio.run(adapter.generate(request()))
