@@ -614,9 +614,14 @@ class _RecordingSpendGate:
         )
         cost = None
         if self._spend_audit_reader is not None:
-            reservation_record = self._spend_audit_reader.get_reservation(
-                reservation.reservation_id
-            )
+            try:
+                reservation_record = self._spend_audit_reader.get_reservation(
+                    reservation.reservation_id
+                )
+            except Exception:
+                # The spend ledger has already committed settlement. A failed read-back
+                # must not turn a known-settled provider call into a retryable error.
+                reservation_record = None
             if reservation_record is not None:
                 cost = reservation_record.get("actual_cost_micro_usd")
         self._ledger.record_settlement(
