@@ -117,3 +117,22 @@ Relevant commits:
 - DACL fail-closed and ACE bounds hardening: `22fe01b2b25bf02aa2684c047799615fd1463771`; `dd68a96b0122b598645de5c9eef991985b294624`
 
 **Verification status:** these corrective changes have been committed and read-back from GitHub, but have **not yet been executed** on Windows. The reported 10/10 failure run is evidence for the original defect, not evidence that the fix passes. Re-run the Stage 48E focused selection and the proposal/sandbox regression selection using the updated branch head. The real OCI host-security acceptance remains separate and open; neither sandbox enablement flag may be changed.
+
+
+## Windows fixture ACL follow-up — 1 December 2026
+
+The owner reran the focused three-module selection on the corrected source checkout using Windows/Python 3.12. The result was **10 failed, 10 passed, 1 warning in 4.25 seconds**. All ten failures occurred while constructing `ProposalSnapshotMaterializer` in `tests/test_proposal_validation.py`; the workspace-root privacy check rejected the fixture directory before the validation service was exercised.
+
+The fixture created `private-snapshots` beneath pytest's Windows `tmp_path` and relied on `mkdir(mode=0o700)`. That does not create a private NTFS DACL. The traceback confirms the DACL checker rejected the resulting directory, but it does not enumerate the exact inherited ACE or principal, so the specific inherited grant is not asserted here.
+
+### Test-fixture correction committed
+
+The branch now adds `tests/_windows_acl.py`. On Windows, this helper obtains the current process user's SID, removes inherited ACL entries from each fresh test workspace root, then grants Full Control only to the current user, LocalSystem, and local Administrators, with CREATOR OWNER marked inherit-only. It does not alter the production ACL checker or weaken its fail-closed behavior. Both `tests/test_proposal_validation.py` and `tests/test_proposal_snapshot.py` invoke this helper after creating their private workspace roots. The existing negative test that grants Everyone modify access remains in place.
+
+Relevant fixture commits:
+- `9a8a99be9ab96d7fdeadb02917d0623bcb94f687` — add Windows ACL fixture helper
+- `b715f17b9ae2b391c095212743071165d81f0386` — apply restricted ACL to validation fixture
+- `7eabddaa27dea20af36b89a215b047bd93faa39b` — apply restricted ACL to snapshot fixture
+- `7d61082d6d42c4880cb9ac79f5e7741f5483b494` — correct the helper's SID-format validation
+
+**Verification status:** the fixture correction is committed and read back from GitHub, but has **not yet been executed on Windows**. The next run must first confirm that pytest imports `tests/_windows_acl.py`, then rerun the focused three-module selection. A passing result is not claimed. If the DACL reader still rejects the fixture, inspect the actual DACL and the helper's Win32 calls; do not relax the production allowlist. Real-host OCI security acceptance remains separate and open.
