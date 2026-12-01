@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** MVP-03D.1 no-network preview is owner-validated (43 passed, 1 non-failing Starlette/httpx warning in 3.01 seconds). MVP-03D.2.1 isolated execution service and audit ledger are owner-validated on Windows/Python 3.12 (43 passed, 1 non-failing warning in 4.74 seconds). MVP-03D.2.2 owner-only execution and audit-inspection API implementation is committed; its pinned Windows/Python validation is pending. No paid/live call has been made. The default-off feature flag, owner authentication, fixed model/rate-card/cost confirmation and explicit one-call authorization remain required.  
+**Status:** MVP-03D.1 no-network preview is owner-validated (43 passed, 1 non-failing Starlette/httpx warning in 3.01 seconds). MVP-03D.2.1 isolated execution service and audit ledger are owner-validated on Windows/Python 3.12 (43 passed, 1 non-failing warning in 4.74 seconds). MVP-03D.2.2 owner-only execution and audit-inspection API is also owner-validated on Windows/Python 3.12: **204 passed, 0 failed, 1 non-failing Starlette/httpx deprecation warning in 71.54 seconds**. The selected suite uses fake provider transports; no live provider call or paid usage occurred. The default-off feature flag, owner authentication, fixed model/rate-card/cost confirmation and explicit one-call authorization remain required.  
 **Predecessor:** MVP-03C authenticated local agent messaging is owner-validated, including recipient acknowledgement: **90 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 18.09 seconds**.
 
 ## Goal
@@ -50,9 +50,9 @@ The first increment adds a read-only owner preflight at `GET /v1/owner/providers
 
 Implementation paths for MVP-03D.1: `src/ai_company/provider_canary.py`, `src/ai_company/config.py`, `src/ai_company/api.py`, and `.env.example`. Focused tests are in `tests/test_provider_canary_preflight.py`. The pinned Windows/.venv validation helper is `scripts/validate_mvp_03d_1.ps1`. The first owner run reported 42 passed and 1 failed in 3.85 seconds because the test fixture attempted `.isoformat()` on the deliberate malformed timestamp string before the assertion. The fixture and validator pin were corrected, and the owner reran the exact pinned selection successfully: **43 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 3.01 seconds**. No real provider request was made.
 
-## MVP-03D.2.2 implementation
+## MVP-03D.2.2 implementation and owner validation
 
-The owner-only route and inspection API are committed; pinned owner-run validation remains pending.
+The owner-only route and inspection API are committed and owner-validated on Windows/Python 3.12. The corrected pinned run completed **204 passed, 0 failed, with 1 non-failing Starlette/httpx TestClient deprecation warning in 71.54 seconds**.
 
 - `POST /v1/owner/providers/openai-canary/execute` accepts only a strict request containing a unique idempotency key, the configured model, the current rate-card ID, the conservative maximum reservation in integer micro-USD, and the exact `AUTHORIZE_ONE_OPENAI_CANARY_CALL` phrase.
 - The route rebuilds the no-network preview immediately before calling the execution service. It rejects stale model/rate-card/cost confirmations before creating an execution claim.
@@ -63,7 +63,7 @@ The owner-only route and inspection API are committed; pinned owner-run validati
 
 Paths: `src/ai_company/api.py`, `src/ai_company/provider_canary.py`, `src/ai_company/provider_canary_execution.py`, `tests/test_provider_canary_api.py`, and the updated execution/preflight tests. The pinned validator is `scripts/validate_mvp_03d_2_2.ps1`, which downloads 17 source/test files from commit `7ca6dc2bb53d64b9d1bdb5e7279ad3b686de819b`. Its validator commit is `30be9fa726127867cba7ecc551e4542ca42ca44d`.
 
-The first owner-run Windows/Python attempt produced 203 passed and 1 failed in 40.15 seconds. The failing API test had a fake reservation missing the required `max_cost_micro_usd` field; the fixture was corrected in the pinned source revision above. The corrected Windows/Python rerun remains pending. The selected tests use fake providers and local fake ledgers. No live provider call, external provider request, or paid usage has occurred.
+The first owner-run Windows/Python attempt produced 203 passed and 1 failed in 40.15 seconds. The failing API test had a fake reservation missing the required `max_cost_micro_usd` field; the fixture was corrected in the pinned source revision above. The corrected owner rerun passed **204 tests, 0 failed, with 1 non-failing Starlette/httpx TestClient deprecation warning in 71.54 seconds**. The selected tests use fake provider transports and local fake ledgers. No live provider call, external provider request, or paid usage has occurred.
 
 ## Acceptance criteria
 
