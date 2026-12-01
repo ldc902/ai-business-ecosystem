@@ -400,7 +400,8 @@ def test_inbox_excludes_messages_rejected_by_owner(monkeypatch, tmp_path):
 
 
 def test_recipient_can_acknowledge_a_delivered_message_and_audit_identity(monkeypatch, tmp_path):
-    _, _, research, critic = setup_transport(monkeypatch, tmp_path)
+    _, credentials, research, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
     sender_headers = {"Authorization": f"Bearer {research['credential']}"}
     recipient_headers = {"Authorization": f"Bearer {critic['credential']}"}
 
@@ -443,7 +444,8 @@ def test_recipient_can_acknowledge_a_delivered_message_and_audit_identity(monkey
 
 
 def test_recipient_acknowledgement_is_idempotent_without_duplicate_audit(monkeypatch, tmp_path):
-    _, _, research, critic = setup_transport(monkeypatch, tmp_path)
+    _, credentials, research, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
     sender_headers = {"Authorization": f"Bearer {research['credential']}"}
     recipient_headers = {"Authorization": f"Bearer {critic['credential']}"}
 
@@ -501,7 +503,8 @@ def test_non_recipient_cannot_acknowledge_another_agents_message(monkeypatch, tm
 
 
 def test_agent_cannot_acknowledge_before_message_is_delivered(monkeypatch, tmp_path):
-    ledger, _, research, critic = setup_transport(monkeypatch, tmp_path)
+    ledger, credentials, research, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
     with client() as test_client:
         sent = test_client.post(
             "/v1/agent/messages",
@@ -519,7 +522,8 @@ def test_agent_cannot_acknowledge_before_message_is_delivered(monkeypatch, tmp_p
 
 
 def test_recipient_cannot_acknowledge_owner_rejected_message(monkeypatch, tmp_path):
-    ledger, _, research, critic = setup_transport(monkeypatch, tmp_path)
+    ledger, credentials, research, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
     with client() as test_client:
         sent = test_client.post(
             "/v1/agent/messages",
@@ -545,7 +549,8 @@ def test_recipient_cannot_acknowledge_owner_rejected_message(monkeypatch, tmp_pa
 
 
 def test_acknowledgement_requires_an_active_agent_credential(monkeypatch, tmp_path):
-    _, credentials, research, critic = setup_transport(monkeypatch, tmp_path)
+    _, credentials, research, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
     credentials.revoke_credential(
         critic["metadata"]["credential_id"],
         actor="test-human-owner",
@@ -567,7 +572,8 @@ def test_acknowledgement_requires_an_active_agent_credential(monkeypatch, tmp_pa
 
 
 def test_acknowledgement_rejects_non_loopback_peer(monkeypatch, tmp_path):
-    _, _, _, critic = setup_transport(monkeypatch, tmp_path)
+    _, credentials, _, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
     with client("192.0.2.27") as test_client:
         response = test_client.post(
             "/v1/agent/messages/00000000-0000-4000-8000-000000000000/acknowledge",
