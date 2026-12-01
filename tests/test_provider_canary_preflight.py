@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from ai_company import api
-from ai_company.config import ProviderConfig
+from ai_company.config import ProviderConfig, get_settings
 from ai_company.provider_canary import (
     CANARY_MAX_OUTPUT_TOKENS,
     CANARY_SYSTEM_PROMPT,
