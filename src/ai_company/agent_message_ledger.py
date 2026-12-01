@@ -467,6 +467,7 @@ class AgentMessageLedger:
         limit: int = 50,
         require_enabled_agent: bool = False,
         correlation_id: str | None = None,
+        message_types: tuple[str, ...] | list[str] | None = None,
     ) -> list[dict[str, Any]]:
         """Return pending messages for one agent and append delivery-attempt events.
 
@@ -485,6 +486,18 @@ class AgentMessageLedger:
             if correlation_id is not None
             else None
         )
+        clean_types: tuple[str, ...] | None = None
+        if message_types is not None:
+            if isinstance(message_types, (str, bytes)):
+                raise AgentMessageError("message_types must be a sequence of supported identifiers.")
+            requested_types = tuple(message_types)
+            if (
+                not requested_types
+                or len(requested_types) > len(MESSAGE_TYPES)
+                or any(not isinstance(value, str) or value not in MESSAGE_TYPES for value in requested_types)
+            ):
+                raise AgentMessageError("message_types contains an unsupported or empty filter.")
+            clean_types = tuple(dict.fromkeys(requested_types))
 
         conn = self._connect()
         try:
@@ -496,28 +509,21 @@ class AgentMessageLedger:
                 ).fetchone()
                 if registry_row is None or registry_row["status"] != "enabled":
                     raise AgentMessageError("recipient agent identity is not enabled.")
-            if clean_correlation is None:
-                rows = conn.execute(
-                    """
-                    SELECT *
-                    FROM agent_messages
-                    WHERE recipient_agent_id=? AND status='recorded'
-                    ORDER BY created_at ASC, message_id ASC
-                    LIMIT ?
-                    """,
-                    (recipient_agent_id, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """
-                    SELECT *
-                    FROM agent_messages
-                    WHERE recipient_agent_id=? AND correlation_id=? AND status='recorded'
-                    ORDER BY created_at ASC, message_id ASC
-                    LIMIT ?
-                    """,
-                    (recipient_agent_id, clean_correlation, limit),
-                ).fetchall()
+            clauses = ["recipient_agent_id=?", "status='recorded'"]
+            parameters: list[Any] = [recipient_agent_id]
+            if clean_correlation is not None:
+                clauses.append("correlation_id=?")
+                parameters.append(clean_correlation)
+            if clean_types is not None:
+                placeholders = ",".join("?" for _ in clean_types)
+                clauses.append(f"message_type IN ({placeholders})")
+                parameters.extend(clean_types)
+            parameters.append(limit)
+            rows = conn.execute(
+                "SELECT * FROM agent_messages WHERE " + " AND ".join(clauses)
+                + " ORDER BY created_at ASC, message_id ASC LIMIT ?",
+                tuple(parameters),
+            ).fetchall()
 
             delivered: list[dict[str, Any]] = []
             for row in rows:
