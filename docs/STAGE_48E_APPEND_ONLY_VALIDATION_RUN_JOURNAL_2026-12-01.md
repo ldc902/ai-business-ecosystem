@@ -186,3 +186,13 @@ $focused = @(
 The only warning was `StarletteDeprecationWarning`: using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead. It did not fail the test selection. The owner separately confirmed that the production Windows workspace ACL checker accepts the fixture DACL containing the owner-scoped OWNER RIGHTS ACE.
 
 This is focused offline test evidence only. It does not establish that the broader proposal/security regression selection or the full repository suite passes, and it does not establish real OCI isolation. No provider request, paid operation, real OCI container execution, or proposal execution was performed. Sandbox execution and security-attestation flags remain false.
+
+## GitHub-hosted Windows CI — first automated run
+
+A dedicated GitHub Actions workflow, `.github/workflows/stage48e-windows.yml`, was added to automate Windows/Python 3.12 compilation, focused Stage 48E tests, and the broader 15-module proposal/security regression selection on pushes to the integration branch, relevant pull requests to `main`, or manual dispatch.
+
+First run: [GitHub Actions run #1](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46631359735), commit `a31796b784fe21d4438d89f0fe7460d1ed4a0639`. Dependency installation and compile completed successfully. The focused test step failed with **10 failed, 10 passed, 1 warning in 2.88 seconds**, all ten failures being the Windows private-workspace DACL check in `tests/test_proposal_validation.py`. The broader regression step was skipped by the workflow because the focused step failed.
+
+This is distinct from the owner's local Windows/Python 3.12 focused result of 20 passed at source/test commit `d27068c5ffaa485b079ac2f117236d0eaa4df5ee`. The hosted runner uses a different Windows account/security configuration; the local pass does not establish hosted-runner acceptance.
+
+A follow-up workflow commit `e671c1b7bc6e52525af00f2acc478b6d1bf93a4a` adds an explicit Windows ACL diagnostic before compilation and tests. It prints the runner identity, test directory ACL, and production checker result. The diagnostic run is in progress; its output and any necessary correction must be recorded before claiming automated CI acceptance.
