@@ -3,7 +3,7 @@
 **Date:** 2 December 2026  
 **Branch:** `feat/authenticated-local-agent-messaging-2026-12-02`  
 **Dependency:** PR #113 — persistent owner-managed agent registry  
-**Implementation status:** Source, API and focused regression tests committed. Exact-head CI validation is pending; this report does not claim a test pass.
+**Implementation status:** Source, API and regression tests committed. Exact-head GitHub Actions CI passed on Python 3.11 and 3.12 at commit `05a9358bc7ad35ce0e9ab50779ca4232e2b47735` (650 passed on each version, one non-failing warning per run).
 
 ## Objective
 
@@ -40,9 +40,17 @@ This stage is local-only and does not activate provider inference or task execut
 - No agent worker, model loop, planner, shell/tool call, generated-code execution, repository write, publishing action, buyer contact, purchase, deployment or payment is started by message delivery.
 - Successful delivery/acknowledgement is transport evidence only; it is not proof that an agent understood or completed a task.
 
+## Validation evidence
+
+- GitHub Actions [CI run 46720727119](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46720727119) completed successfully on exact head `05a9358bc7ad35ce0e9ab50779ca4232e2b47735`.
+- Python 3.11: **650 passed, 1 non-failing Starlette/httpx TestClient deprecation warning**.
+- Python 3.12: **650 passed, 1 non-failing Starlette/httpx TestClient deprecation warning**.
+- Both jobs completed dependency installation, source compilation and the full `pytest -q` suite.
+- The immediately preceding run failed only because one imported owner-message test expected the old actor label `test-human-owner`; the API correctly records the server-controlled actor `owner-admin-api`. The assertion was updated and the exact subsequent head passed both matrix jobs.
+
 ## Acceptance gates
 
-1. Python 3.11 and 3.12 full suites pass on the exact PR head.
+1. Python 3.11 and 3.12 full suites pass on the exact PR head. **Passed.**
 2. Authenticated agent tests demonstrate sender identity derivation, loopback enforcement, recipient isolation and revocation.
 3. No secret material appears in SQLite metadata, audit results or read/list responses.
 4. PR #113 registry dependency is accepted before this increment is merged.
