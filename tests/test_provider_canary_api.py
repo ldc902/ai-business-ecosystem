@@ -184,6 +184,47 @@ def test_owner_confirmation_must_match_exact_model_and_max_reservation(
     assert execution_calls == []
 
 
+def test_owner_confirmation_rejects_changed_rate_card_or_cost_cap(
+    monkeypatch, tmp_path
+):
+    test_settings, _, _ = install_test_runtime(monkeypatch, tmp_path)
+    execution_calls = []
+
+    async def fake_execute(*args, **kwargs):
+        execution_calls.append((args, kwargs))
+        return {"status": "must-not-run"}
+
+    monkeypatch.setattr(api, "execute_openai_canary", fake_execute)
+
+    with TestClient(api.app) as client:
+        wrong_rate_card = client.post(
+            "/v1/owner/providers/openai-canary/execute",
+            headers=owner_headers(test_settings),
+            json={
+                "idempotency_key": "canary-api-key-0007",
+                "confirmed_model": MODEL,
+                "confirmed_rate_card_id": "different-rate-card",
+                "max_authorized_cost_micro_usd": 1234,
+                "authorization_phrase": "AUTHORIZE_ONE_OPENAI_CANARY_CALL",
+            },
+        )
+        wrong_cost = client.post(
+            "/v1/owner/providers/openai-canary/execute",
+            headers=owner_headers(test_settings),
+            json={
+                "idempotency_key": "canary-api-key-0008",
+                "confirmed_model": MODEL,
+                "confirmed_rate_card_id": "test-rate-card-id",
+                "max_authorized_cost_micro_usd": 1235,
+                "authorization_phrase": "AUTHORIZE_ONE_OPENAI_CANARY_CALL",
+            },
+        )
+
+    assert wrong_rate_card.status_code == 409
+    assert wrong_cost.status_code == 409
+    assert execution_calls == []
+
+
 def test_execute_route_rebuilds_preflight_and_blocks_before_execution(
     monkeypatch, tmp_path
 ):
