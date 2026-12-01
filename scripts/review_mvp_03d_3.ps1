@@ -21,7 +21,7 @@ if (
     -not [string]::IsNullOrEmpty($baseUri.UserInfo) -or
     -not [string]::IsNullOrEmpty($baseUri.Query) -or
     -not [string]::IsNullOrEmpty($baseUri.Fragment) -or
-    $baseUri.AbsolutePath.TrimEnd("/") -ne ""
+    $baseUri.AbsolutePath -ne "/"
 ) {
     throw "BaseUrl must be a plain local loopback URL, such as http://127.0.0.1:8000."
 }
