@@ -1401,8 +1401,11 @@ async def list_owner_governance_events(limit: int = 100) -> list[dict[str, Any]]
     dependencies=[Depends(require_owner_admin)],
 )
 async def list_owner_provider_dispatch_policies(
+    response: Response,
     enabled: bool | None = None,
 ) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
     try:
         policies = provider_dispatch_policy_ledger.list_policies(enabled=enabled)
         return {
@@ -1424,7 +1427,12 @@ async def list_owner_provider_dispatch_policies(
     "/v1/owner/provider-dispatch/policies/{provider_name}",
     dependencies=[Depends(require_owner_admin)],
 )
-async def get_owner_provider_dispatch_policy(provider_name: str) -> dict[str, Any]:
+async def get_owner_provider_dispatch_policy(
+    provider_name: str,
+    response: Response,
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
     try:
         policy = provider_dispatch_policy_ledger.get_policy(provider_name)
     except ProviderDispatchPolicyError:
@@ -1446,7 +1454,10 @@ async def get_owner_provider_dispatch_policy(provider_name: str) -> dict[str, An
 async def configure_owner_provider_dispatch_policy(
     provider_name: str,
     request: OwnerProviderDispatchPolicyRequest,
+    response: Response,
 ) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
     try:
         require_provider_safe_texts([request.reason])
         policy = provider_dispatch_policy_ledger.configure_policy(
@@ -1484,8 +1495,11 @@ async def configure_owner_provider_dispatch_policy(
 )
 async def list_owner_provider_dispatch_policy_events(
     provider_name: str,
+    response: Response,
     limit: int = Query(default=100, ge=1, le=500),
 ) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
     try:
         events = provider_dispatch_policy_ledger.list_events(provider_name, limit=limit)
         return {"count": len(events), "events": events}
