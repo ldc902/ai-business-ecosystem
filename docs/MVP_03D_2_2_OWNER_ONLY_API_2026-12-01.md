@@ -54,7 +54,7 @@ No prompts, provider response bodies, API keys, or arbitrary exception strings a
 - Existing spend-guard, spend-ledger, data-sharing and provider-readiness regression modules are included in the pinned selection.
 - `scripts/validate_mvp_03d_2_2.ps1` — Windows/.venv validator compatible with Git clones and ZIP-extracted project folders.
 
-The validator pins 17 source/test files to commit `947c4be9da529b3819017114dceb0f8d54eb525d`; the validator itself is committed separately at `4de03ba0e3542ee5719ad9430c15ab6104635631`. It preserves all replaced local files in a Windows temporary backup directory.
+The validator pins 17 source/test files to commit `7ca6dc2bb53d64b9d1bdb5e7279ad3b686de819b`; the validator itself is committed separately at `30be9fa726127867cba7ecc551e4542ca42ca44d`. It preserves all replaced local files in a Windows temporary backup directory.
 
 Run from the project root in Windows PowerShell:
 
@@ -66,7 +66,7 @@ Invoke-WebRequest `
 & .\\scripts\\validate_mvp_03d_2_2.ps1
 ```
 
-**Validation is pending.** This environment has not executed the owner's Windows `.venv`; no pytest/Ruff result is claimed for MVP-03D.2.2. The pinned suite uses fake provider transport/test doubles and makes no live OpenAI request. No provider API execution endpoint has been invoked, no external request has been sent, and no paid usage has occurred.
+**First owner-run attempt:** 203 passed and 1 failed in 40.15 seconds. The isolated failure was in `test_unknown_run_is_not_found_and_provider_errors_return_safe_reconciliation_state`: its `SimpleNamespace` fake reservation omitted `max_cost_micro_usd`, a required field on the production `SpendReservation` contract. The test fixture now supplies the already-confirmed `1234` micro-USD cap in commit `7ca6dc2bb53d64b9d1bdb5e7279ad3b686de819b`, and the validator is repinned to that revision. **A corrected rerun is still pending.** This environment has not executed the owner's Windows `.venv`; no passing MVP-03D.2.2 result is claimed. The pinned suite uses fake provider transport/test doubles and makes no live OpenAI request. No provider API execution endpoint has been invoked, no external provider request has been sent, and no paid usage has occurred.
 
 ## Next gate
 
