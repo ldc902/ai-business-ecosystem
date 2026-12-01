@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Target source/test commit:** `f8944bf217d868a42da2337080226a88911f4ab4`  
+**Target source/test commit:** `e553d58921c85c7752af61bb032fb9c264cd3340`  
 **Purpose:** execute the append-only validation journal, owner history API, and surrounding proposal/sandbox regressions without provider credentials, paid API usage, or real code execution.
 
 This is an execution procedure, not a test result. The tests listed below have not been run against the target commit in this work session.
