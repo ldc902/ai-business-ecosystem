@@ -19,7 +19,7 @@ if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
     throw "Project virtual environment was not found at .venv\Scripts\python.exe."
 }
 
-$sourceCommit = "26b06e6144e1b210cfa9d620e5ddb4f683f084e2"
+$sourceCommit = "4801c76d0e69ddda1fbadf9993299aae32d49a4d"
 $rawBase = "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/$sourceCommit"
 $files = @(
     "src/ai_company/agent_message_ledger.py",
