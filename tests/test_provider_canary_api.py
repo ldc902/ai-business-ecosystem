@@ -285,7 +285,9 @@ def test_unknown_run_is_not_found_and_provider_errors_return_safe_reconciliation
             task_id="openai_connectivity_canary",
             idempotency_key="openai-canary:canary-api-key-0005",
         )
-        ledger.record_reservation(run_id, reservation)
+        ledger.record_reservation(
+            run_id, reservation, rate_card_id="test-rate-card-id"
+        )
         ledger.record_dispatch(run_id, reservation)
         ledger.record_failure(run_id, "request_failed", 12)
         from ai_company.llm.contracts import ProviderError
