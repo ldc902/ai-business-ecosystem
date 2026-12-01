@@ -172,7 +172,12 @@ class OllamaLocalProvider:
                     http_client=self._http_client,
                 )
         except Exception:
+            http_client = self._http_client
             self._http_client = None
+            try:
+                await http_client.aclose()
+            except Exception:
+                pass
             raise
         return self._client
 
@@ -182,22 +187,26 @@ class OllamaLocalProvider:
         self._client = None
         self._http_client = None
 
+        close_error: Exception | None = None
         close = getattr(client, "close", None)
         if callable(close):
             try:
                 await close()
             except Exception as exc:
-                raise ProviderError(
-                    self.provider_name,
-                    "client_close_failed",
-                    error_type=type(exc).__name__,
-                ) from None
-        elif http_client is not None:
+                close_error = exc
+
+        # Close the transport explicitly as well. This is idempotent for the
+        # OpenAI SDK-owned transport and also covers injected client factories.
+        if http_client is not None:
             try:
                 await http_client.aclose()
             except Exception as exc:
-                raise ProviderError(
-                    self.provider_name,
-                    "client_close_failed",
-                    error_type=type(exc).__name__,
-                ) from None
+                if close_error is None:
+                    close_error = exc
+
+        if close_error is not None:
+            raise ProviderError(
+                self.provider_name,
+                "client_close_failed",
+                error_type=type(close_error).__name__,
+            ) from None
