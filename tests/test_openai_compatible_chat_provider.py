@@ -145,6 +145,7 @@ def test_provider_adapter_uses_exact_endpoint_model_and_provider_token_parameter
         {"role": "user", "content": "Review this synthetic task."},
     ]
     assert sent[token_field] == 384
+    assert "reasoning_effort" not in sent
     assert "stream" not in sent
     assert "tools" not in sent
 
@@ -280,6 +281,40 @@ def test_openai_chat_pins_standard_service_tier_and_validates_the_returned_tier(
 
     assert result.provider == "openai"
     assert fake.chat.completions.calls[0]["service_tier"] == "default"
+
+def test_openai_chat_forwards_explicit_reasoning_effort_when_requested():
+    fake = FakeClient(response("openai"))
+    provider = OpenAICompatibleChatProvider(
+        config("openai", model="gpt-6-luna"),
+        client=fake,
+    )
+
+    result = asyncio.run(
+        provider.generate(request(model="gpt-6-luna", reasoning_effort="none"))
+    )
+
+    sent = fake.chat.completions.calls[0]
+    assert sent["reasoning_effort"] == "none"
+    assert sent["service_tier"] == "default"
+    assert sent["max_completion_tokens"] == 384
+    assert result.model == "gpt-6-luna"
+
+
+@pytest.mark.parametrize("provider_name", ["deepseek", "groq"])
+def test_non_openai_provider_rejects_reasoning_effort_before_dispatch(provider_name):
+    fake = FakeClient(response(provider_name))
+    provider = OpenAICompatibleChatProvider(config(provider_name), client=fake)
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(provider.generate(request(reasoning_effort="none")))
+
+    assert captured.value.code == "reasoning_effort_not_supported"
+    assert fake.chat.completions.calls == []
+
+
+def test_generation_request_rejects_unknown_reasoning_effort():
+    with pytest.raises(ValueError, match="reasoning_effort"):
+        request(reasoning_effort="turbo")
 
 
 @pytest.mark.parametrize("actual_tier", ["priority", "flex", "scale", "auto", None])
