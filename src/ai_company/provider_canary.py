@@ -307,7 +307,8 @@ def build_openai_canary_preview(
         "blockers": sorted(set(blockers)),
         "note": (
             "No provider request, spend reservation, or data-sharing mutation was made. "
-            "This preview is not authorization to spend. MVP-03D.1 has no execution route; "
-            "the global business-council live-mode lock remains unchanged."
+            "This preview is not authorization to spend. A separate owner-only execution "
+            "route requires an exact one-call authorization phrase; the global business-council "
+            "live-mode lock remains unchanged."
         ),
     }
