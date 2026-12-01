@@ -209,3 +209,22 @@ Relevant follow-up commits:
 - `518d48b665914f765bf10938f9977c73c4bd3e3a` — include actual Windows directory-owner reporting in the workflow diagnostic
 
 **Status:** hosted-runner Windows validation remains blocked pending the current run's ACL diagnostic result. The owner's local focused tests remain 20 passed; they do not substitute for hosted-runner validation. The production ACL allowlist has not been weakened.
+
+## Hosted regression run — platform split and observed portability failures
+
+[GitHub Actions run #5](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46632551540), commit `518d48b665914f765bf10938f9977c73c4bd3e3a`, passed the Windows ACL diagnostic, Stage 48E compilation, and focused Stage 48E tests. The broader 15-module proposal/security selection then reported **25 failed, 150 passed, 1 warning in 18.40 seconds**.
+
+Failure groups from the hosted Windows log:
+- Snapshot cleanup: two tests could not unlink frozen read-only files (`PermissionError: [WinError 5]`); the cleanup code made directories writable but did not clear Windows read-only attributes on files.
+- Filesystem-dependent fixtures: the case-collision test attempted to create `Case.py` and `case.py` on a case-insensitive filesystem; the nonportable-path test attempted to create the reserved Windows device name `CON.py`.
+- Proposal diff fixtures: eight tests failed at setup because `wild*.py` is not a legal Windows filename.
+- POSIX sandbox process tests: twelve tests used a fake executable with a Unix shebang and relied on POSIX process-group behavior, so the runner could not start that fake runtime natively on Windows.
+
+### Corrections now committed
+- `8331d8970c02a9d038d4bd73f23def81e0066f77` — Windows snapshot cleanup clears read-only attributes on files and directories before removal.
+- `48e48e391d64d50eccc89c2513e3c20f442da65b`, `29f4f76f949820d8f1bea5afd533aa5ac12d2e9b`, `659dd16e892f38e02eadc3aec701234438b1c1de`, and `4e029df7af9d0806cbabd768b87585a59fd95e17` — make the snapshot case-collision fixture operate on synthetic Git tree records, validate reserved Windows device names directly, and supply valid synthetic Git blob responses.
+- `fa996be425b22d53021c382794fafaffee2554cd` — change the proposal diff fixture to a Windows-valid bracket glob character (`wild[1].py`) with a competing `wild1.py` entry.
+- `360416c3307b7737a9214b5587c0b6c157203003` — split CI: Windows runs the platform-compatible regression selection; Ubuntu runs the full selection including POSIX OCI runtime tests.
+- `18344bdc07dfca155f12c52491dc8116b0e0cf86` — narrow Ubuntu compileall to the actual regression selection after it encountered an unrelated syntax error in `tests/test_provider_data_sharing_admin_api.py` outside that selection.
+
+**Verification status:** these corrections have been committed and read back, but have **not yet passed the next automated run**. The earlier hosted Windows focused Stage 48E pass remains valid for the source/test commit it ran. Real OCI host acceptance remains open; fake-runtime tests do not authorize sandbox execution or security attestation.
