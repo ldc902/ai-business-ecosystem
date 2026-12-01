@@ -80,7 +80,14 @@ def test_revocation_is_audited_once_and_immediately_invalidates_token(tmp_path):
         "credential_revoked",
     ]
     assert events[-1]["actor"] == "local-human-owner"
-    assert "credential" not in repr(events)
+    with sqlite3.connect(ledger.database_path) as connection:
+        stored_digest = connection.execute(
+            "SELECT token_digest FROM agent_credentials WHERE credential_id=?",
+            (credential_id,),
+        ).fetchone()[0]
+    serialized_events = repr(events)
+    assert issued["credential"] not in serialized_events
+    assert stored_digest not in serialized_events
 
 
 def test_credentials_are_scoped_to_registered_agent_ids(tmp_path):
