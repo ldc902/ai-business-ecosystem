@@ -2291,6 +2291,40 @@ async def receive_agent_inbox(
         raise HTTPException(status_code=503, detail="Agent inbox storage is unavailable.") from None
 
 
+@app.post(
+    "/v1/agent/messages/{message_id}/acknowledge",
+)
+async def acknowledge_agent_message(
+    message_id: str,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Acknowledge one delivered message as its authenticated recipient."""
+    agent_id = identity["agent_id"]
+    try:
+        message, acknowledged_now = agent_message_ledger.acknowledge_message(
+            message_id,
+            recipient_agent_id=agent_id,
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {
+            **message,
+            "acknowledged_now": acknowledged_now,
+            "delivery_enabled": True,
+            "execution_enabled": False,
+        }
+    except AgentMessageNotFound:
+        raise HTTPException(status_code=404, detail="Agent message was not found.") from None
+    except AgentMessageError:
+        raise HTTPException(
+            status_code=409,
+            detail="Agent message cannot be acknowledged in its current state.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+
+
 @app.get(
     "/v1/owner/agent-messages",
     dependencies=[Depends(require_owner_admin)],
