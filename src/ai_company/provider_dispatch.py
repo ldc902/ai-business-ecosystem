@@ -569,6 +569,15 @@ class ProviderDispatchPolicyLedger:
             raise ProviderDispatchPolicyError("Provider approval payload is not valid canonical JSON.") from None
 
         provider = eligibility["provider_name"]
+        current_policy = self.get_policy(provider)
+        if (
+            current_policy is None
+            or not current_policy["enabled"]
+            or current_policy["version"] != eligibility["policy_version"]
+        ):
+            raise ProviderDispatchPolicyError(
+                "Provider policy changed during approval preparation; create a new exact-scope approval."
+            )
         target = f"{provider}:{eligibility['model_name']}"
         approval_budget_key = "pdp-" + hashlib.sha256(
             f"{provider}\0{idempotency_key}".encode("utf-8")
@@ -1064,11 +1073,19 @@ class ProviderDispatchPolicyLedger:
             return reservation
         if reservation["status"] not in {"reserved", "uncertain"}:
             raise ProviderDispatchPolicyError("Only a reserved or uncertain dispatch can be released.")
-        approval_executor.release(
-            reservation["budget_reservation_id"],
-            reason_code=reason_code,
-            actor=actor,
-        )
+        budget = approval_executor.get_reservation_by_key(reservation["approval_budget_key"])
+        if budget is None:
+            raise ProviderDispatchPolicyError("Linked VND budget reservation is missing.")
+        if budget.status == "reserved":
+            approval_executor.release(
+                reservation["budget_reservation_id"],
+                reason_code=reason_code,
+                actor=actor,
+            )
+        elif budget.status != "released":
+            raise ProviderDispatchPolicyError(
+                "The VND budget reservation is not releasable; reconcile its state before proceeding."
+            )
         now = _now()
         with closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
