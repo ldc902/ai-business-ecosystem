@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** adapter and deterministic unit tests committed; GitHub Actions run #27 passed on Windows and Ubuntu. Ollama is not installed on the owner host, no model is downloaded, and no real local inference has been performed.
+**Status:** adapter and deterministic unit tests passed on Windows and Ubuntu in GitHub Actions run #27. The owner has since installed Ollama, downloaded `qwen3:1.7b`, and verified real CPU-only CLI inference. The real OpenAI-compatible HTTP adapter smoke test is the remaining MVP-03E acceptance step.
 
 ## Objective
 
@@ -42,25 +42,27 @@ New module: `src/ai_company/llm/ollama_local.py`.
 
 Tests: `tests/test_ollama_local_provider.py`. They use an injected fake OpenAI-compatible client; they prove request construction and fail-closed behavior only. They do not launch Ollama, download a model, or prove real local inference.
 
-## Owner-host installation constraints
+## Owner-host installation and observed CLI results
 
-Ollama's official Windows guide says the native installer supports Windows 10 22H2 or newer, requires at least 4 GB for the application, and permits changing both installation location and model storage. The default model store is under the user's profile; use the D: drive for both application and model storage so the C: drive is not consumed unexpectedly.
+The owner installed Ollama 0.40.19 with the official Windows PowerShell installer and downloaded `qwen3:1.7b`. The model is recognized by `ollama list`. A CPU-only `ollama ps` observation showed a 4,096-token context and approximately 1.9 GB loaded model memory. A short synthetic CLI prompt with Qwen3's `/no_think` directive returned the exact expected response in approximately 1.41 seconds. This is a successful CLI inference smoke, not a general throughput benchmark; the earlier reasoning-enabled response was much longer, so those timings are not directly comparable.
 
-Official instructions:
-- Installer directory: launch `OllamaSetup.exe /DIR="D:\\Apps\\Ollama"`
-- Model directory: create a user-level `OLLAMA_MODELS` variable pointing to a dedicated D: folder, for example `D:\\AI\\Ollama\\Models`.
-- After changing user environment variables, quit and restart the Ollama tray application so it inherits the new value.
+The user-level `OLLAMA_MODELS` setting points to `D:\\AI\\Ollama\\Models`, and the existing model blobs were copied there. The original default C: model directory is intentionally retained until the active server's storage selection is conclusively verified. Do not delete either copy as part of this stage. The full device-specific hardware inventory remains excluded from this public repository.
 
-Do not install or download anything without the owner's local action. Do not commit the hardware inventory, local model files, database, `.env`, or credentials.
+## Owner-run real adapter smoke
 
-## Next acceptance sequence
+Added `scripts/smoke_test_ollama_local.py`. It sends one synthetic exact-string prompt through the actual `OllamaLocalProvider` and the OpenAI-compatible endpoint fixed at `http://127.0.0.1:11434/v1`. The existing adapter enforces loopback-only transport, ignores proxy environment variables, disables redirects and retries, pins the configured local model, and has no cloud fallback. The script prints the synthetic response, elapsed time, and token counts; it does not enable tools, workers, agent routing, code execution, or external provider calls.
 
-1. Owner installs Ollama to D: and configures `OLLAMA_MODELS` on D:.
-2. Owner downloads only `qwen3:1.7b`; no additional model is needed for the first trial.
-3. Create a derived local model profile with `PARAMETER num_ctx 4096` and a bounded output ceiling; record the exact model name.
-4. Start with one synthetic prompt and verify the local endpoint is only `127.0.0.1:11434`.
-5. Inspect `ollama ps` to confirm whether the model runs on CPU or any available accelerator, record peak RAM and response latency, then stop the server.
-6. Only after real local smoke succeeds, add an explicit owner-only local-inference entry point with separate enablement and audit. Do not add it to the provider council automatically.
+Run it from the repository root using the dedicated Windows/Python 3.12 environment:
+
+```powershell
+D:\\Projects\\.venvs\\ai-business-ecosystem-stage48e-py312\\Scripts\\python.exe scripts\\smoke_test_ollama_local.py
+```
+
+The next acceptance sequence is:
+1. Run the owner-run adapter smoke script and confirm `result=passed`.
+2. Review its response, latency, and usage counts; this verifies the actual local HTTP compatibility path, unlike the existing fake-client tests.
+3. Keep the C: model copy until the active D: store is verified; do not delete model files manually during this test.
+4. Only after the real adapter smoke succeeds, design a separately owner-gated local inference entry point. Do not wire the adapter into the council or worker automatically.
 
 ## Non-goals and safety gates
 
@@ -71,7 +73,7 @@ Do not install or download anything without the owner's local action. Do not com
 - No automatic tool use, shell execution, repository modification, publication, or financial operation.
 - No change to `DEMO_MODE=true`, the OpenAI canary flag, spend limits, data-sharing grants, or OCI sandbox flags.
 
-A green fake-client test suite is not real local inference acceptance. The next gate is an observed local model response on the owner host, followed by measured memory and latency.
+Fake-client tests and successful CLI inference are distinct evidence. The remaining gate is a real HTTP call through `OllamaLocalProvider`; CLI success alone does not close adapter acceptance.
 
 ## Automated validation — 1 December 2026
 
@@ -91,10 +93,11 @@ An earlier full-suite run (#19) had one failure in `tests/test_operational_contr
 ## Current acceptance boundary
 
 - Adapter implementation: committed and automated Windows/Ubuntu tests passed.
-- Owner-host Ollama installation: **not performed**.
-- Model download: **not performed**.
-- Real local inference, model latency, CPU/RAM use and restart behavior: **not verified**.
+- Owner-host Ollama installation and Qwen3 model download: **completed by the owner**.
+- Real local CLI inference: **verified with a synthetic exact-response prompt**; the observed runtime was CPU-only with 4,096 context.
+- Real local HTTP adapter inference through `OllamaLocalProvider`: **pending owner-run smoke script**.
+- Final confirmation of active D: model-store selection and safe removal of the old C: copy: **pending; preserve both copies**.
 - Business-council/worker integration: **intentionally not enabled**.
 - Hosted provider calls, paid spend, model-generated code execution and cloud fallback: **not enabled**.
 
-The next required evidence is one owner-host synthetic local inference smoke test with the selected model and the 4,096-token profile. Only after that should a separately owner-gated local inference route be integrated into agent workflows.
+The next required evidence is a successful owner-host run of `scripts/smoke_test_ollama_local.py`. Only after the real adapter HTTP path succeeds should a separately owner-gated local inference route be considered.
