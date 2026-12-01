@@ -184,3 +184,44 @@ def test_owner_cannot_mark_product_pilot_ready_at_creation_with_open_blockers(mo
             headers=headers(),
         )
     assert response.status_code == 422
+
+
+def test_owner_can_clear_release_blockers_with_audited_reason(monkeypatch, tmp_path):
+    registry = setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        created = client.post(
+            "/v1/owner/portfolio/products",
+            json=product_payload(),
+            headers=headers(),
+        )
+        updated = client.post(
+            "/v1/owner/portfolio/products/csv_schema_guard/release-blockers",
+            json={
+                "release_blockers": [],
+                "reason": "The owner reviewed and resolved the outstanding release item.",
+            },
+            headers=headers(),
+        )
+        validation = client.post(
+            "/v1/owner/portfolio/products/csv_schema_guard/transition",
+            json={"new_status": "validation", "reason": "Begin the validated promotion sequence."},
+            headers=headers(),
+        )
+        ready = client.post(
+            "/v1/owner/portfolio/products/csv_schema_guard/transition",
+            json={"new_status": "pilot_ready", "reason": "The blocker-free product is ready for a pilot."},
+            headers=headers(),
+        )
+        events = client.get(
+            "/v1/owner/portfolio/events/product/csv_schema_guard",
+            headers=headers(),
+        )
+
+    assert created.status_code == 201
+    assert updated.status_code == 200
+    assert updated.json()["release_blockers"] == []
+    assert validation.status_code == 200
+    assert ready.status_code == 200
+    assert registry.get_product("csv_schema_guard")["lifecycle_status"] == "pilot_ready"
+    assert any(event["event_type"] == "release_blockers_changed" for event in events.json()["events"])
+
