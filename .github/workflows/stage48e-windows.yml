@@ -105,6 +105,15 @@ jobs:
             Write-Host "PowerShell syntax OK: $script"
           }
 
+      - name: Run isolated local Ollama adapter unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pytest -q -p no:cacheprovider tests/test_ollama_local_provider.py
+          if ($LASTEXITCODE -ne 0) {
+            throw "Local Ollama adapter tests failed with exit code $LASTEXITCODE."
+          }
+
       - name: Compile Stage 48E source and tests
         shell: pwsh
         run: |
@@ -116,7 +125,9 @@ jobs:
             "tests/test_proposal_validation_ledger.py",
             "tests/test_proposal_validation.py",
             "tests/test_proposal_validation_api.py",
-            "tests/_windows_acl.py"
+            "tests/_windows_acl.py",
+            "src/ai_company/llm/ollama_local.py",
+            "tests/test_ollama_local_provider.py"
           )
           python -m compileall -q @compile
           if ($LASTEXITCODE -ne 0) {
@@ -155,7 +166,8 @@ jobs:
             "tests/test_proposal_validation_api.py",
             "tests/test_portfolio_api.py",
             "tests/test_development_contracts.py",
-            "tests/test_development_orchestrator.py"
+            "tests/test_development_orchestrator.py",
+            "tests/test_ollama_local_provider.py"
           )
           python -m pytest -q -p no:cacheprovider @regression
           if ($LASTEXITCODE -ne 0) {
@@ -202,7 +214,8 @@ jobs:
             tests/test_proposal_validation_api.py \
             tests/test_portfolio_api.py \
             tests/test_development_contracts.py \
-            tests/test_development_orchestrator.py
+            tests/test_development_orchestrator.py \
+            tests/test_ollama_local_provider.py
           python -m pytest -q -p no:cacheprovider \
             tests/test_api_security.py \
             tests/test_config_security.py \
