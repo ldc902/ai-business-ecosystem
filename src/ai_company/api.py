@@ -67,6 +67,11 @@ from .agent_run_ledger import (
     AgentRunLedger,
     AgentRunNotFound,
 )
+from .provider_dispatch import (
+    PROVIDER_IDS,
+    ProviderDispatchPolicyError,
+    ProviderDispatchPolicyLedger,
+)
 from .storage import Store
 from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
 from .worker_service import WorkerService
@@ -102,6 +107,7 @@ agent_run_ledger = AgentRunLedger(
     agents=agent_registry,
     messages=agent_message_ledger,
 )
+provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
 
 
 @asynccontextmanager
@@ -388,6 +394,27 @@ class OwnerBudgetLimitRequest(BaseModel):
     currency: Literal["VND"] = "VND"
     limit_minor: int = Field(ge=0, strict=True)
 
+
+
+class OwnerProviderDispatchPolicyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = Field(strict=True)
+    allowed_models: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    ] = Field(default_factory=list, max_length=30)
+    allowed_agent_ids: list[Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer",
+    ]] = Field(default_factory=list, max_length=9)
+    allowed_data_classes: list[Literal["public_business_information"]] = Field(
+        default_factory=list, max_length=1
+    )
+    max_input_tokens_per_call: int = Field(ge=0, le=1_000_000, strict=True)
+    max_output_tokens_per_call: int = Field(ge=0, le=16_384, strict=True)
+    billing_limits_confirmed: bool = Field(strict=True)
+    data_sharing_review_confirmed: bool = Field(strict=True)
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
 class OwnerAgentRunCreateRequest(BaseModel):
@@ -1367,6 +1394,105 @@ async def list_owner_governance_events(limit: int = 100) -> list[dict[str, Any]]
         raise HTTPException(status_code=422, detail="limit must be between 1 and 500.")
     return approval_ledger.list_events(limit=limit)
 
+
+
+@app.get(
+    "/v1/owner/provider-dispatch/policies",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_provider_dispatch_policies(
+    enabled: bool | None = None,
+) -> dict[str, Any]:
+    try:
+        policies = provider_dispatch_policy_ledger.list_policies(enabled=enabled)
+        return {
+            "count": len(policies),
+            "policies": policies,
+            "effective_provider_dispatch_enabled": False,
+            "note": (
+                "These owner policies are a prerequisite only. They do not activate provider "
+                "calls; exact one-shot approvals and VND budget reservations remain mandatory."
+            ),
+        }
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=422, detail="Provider policy filters were rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider policy storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/provider-dispatch/policies/{provider_name}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_provider_dispatch_policy(provider_name: str) -> dict[str, Any]:
+    try:
+        policy = provider_dispatch_policy_ledger.get_policy(provider_name)
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=422, detail="Provider policy identifier was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider policy storage is unavailable.") from None
+    if policy is None:
+        raise HTTPException(status_code=404, detail="Provider policy was not found.")
+    return {
+        **policy,
+        "effective_provider_dispatch_enabled": False,
+    }
+
+
+@app.put(
+    "/v1/owner/provider-dispatch/policies/{provider_name}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def configure_owner_provider_dispatch_policy(
+    provider_name: str,
+    request: OwnerProviderDispatchPolicyRequest,
+) -> dict[str, Any]:
+    try:
+        require_provider_safe_texts([request.reason])
+        policy = provider_dispatch_policy_ledger.configure_policy(
+            provider_name,
+            enabled=request.enabled,
+            allowed_models=request.allowed_models,
+            allowed_agent_ids=request.allowed_agent_ids,
+            allowed_data_classes=request.allowed_data_classes,
+            max_input_tokens_per_call=request.max_input_tokens_per_call,
+            max_output_tokens_per_call=request.max_output_tokens_per_call,
+            billing_limits_confirmed=request.billing_limits_confirmed,
+            data_sharing_review_confirmed=request.data_sharing_review_confirmed,
+            actor=settings.owner_approver_id,
+            reason=request.reason,
+        )
+        return {
+            **policy,
+            "effective_provider_dispatch_enabled": False,
+            "note": "Policy configuration does not perform or authorize a provider call.",
+        }
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Policy reason was blocked.", "finding_categories": list(exc.categories)},
+        ) from None
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=422, detail="Provider policy configuration was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider policy storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/provider-dispatch/policies/{provider_name}/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_provider_dispatch_policy_events(
+    provider_name: str,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        events = provider_dispatch_policy_ledger.list_events(provider_name, limit=limit)
+        return {"count": len(events), "events": events}
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=422, detail="Provider policy event query was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider policy audit storage is unavailable.") from None
 
 
 @app.get("/v1/owner/agents", dependencies=[Depends(require_owner_admin)])
