@@ -13,7 +13,7 @@ The helper is `scripts/review_mvp_03d_3.ps1`. It is deliberately restricted to H
 
 The helper collects:
 
-1. `GET /v1/owner/providers/openai-canary/preview` — exact configured model/endpoint state, credential-presence boolean (never the value), reviewed card identity, estimated maximum reservation, 9 required canary spend scopes, unresolved reservations, exact-grant readiness, attestations, feature flag and blockers.
+1. `GET /v1/owner/providers/openai-canary/preview` — exact configured model/endpoint state, credential-presence boolean (never the value), reviewed card identity, estimated maximum reservation, 9 base required canary scopes while no model is configured (11 total once the two model-specific scopes are added), unresolved reservations, exact-grant readiness, attestations, feature flag and blockers.
 2. `GET /v1/owner/providers/readiness` — broader provider adapter and local governance inventory.
 3. `GET /v1/owner/provider-spend/rate-cards?limit=1000` — reviewed rates, source URL, review reference, validity window and card identity.
 4. `GET /v1/owner/provider-spend/limits` — configured application reservation limits and scopes.
@@ -67,7 +67,7 @@ The owner ran the helper against `http://127.0.0.1:8000`. The result timestamp w
 - Model: not configured (`null`); credential presence: `false`. The helper did not disclose or retrieve a credential value.
 - `DEMO_MODE=true`; `PROVIDER_CONNECTIVITY_CANARY_ENABLED=false`; `provider_calls_enabled=false`; `network_probe_performed=false`.
 - Exact current OpenAI rate cards: **0**. No rate-card ID or estimated reservation is available.
-- Required canary spend scopes: **9**; configured: **0**. All nine are missing: global per-call/daily/monthly; project per-call/daily/monthly; OpenAI daily/monthly; and task-specific per-task.
+- Preview scope count: **9 base scopes** because no OpenAI model is configured; configured: **0**. All nine currently visible scopes are missing: global per-call/daily/monthly; project per-call/daily/monthly; OpenAI daily/monthly; and task-specific per-task. Once a model is configured, the code adds two model-specific daily/monthly scopes, making the complete required count **11**.
 - Unresolved reservations: **0**.
 - Matching active exact-payload data-sharing grants: **0**.
 - Provider billing-limit attestation: **false**. Data-sharing/retention review attestation: **false**.
