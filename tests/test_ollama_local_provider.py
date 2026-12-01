@@ -31,16 +31,24 @@ class FakeClient:
         self.closed = True
 
 
-def make_response(*, model="qwen3:1.7b", content="local answer", usage=None):
+_USAGE_UNSET = object()
+
+
+def make_response(*, model="qwen3:1.7b", content="local answer", usage=_USAGE_UNSET):
+    actual_usage = (
+        {
+            "prompt_tokens": 80,
+            "completion_tokens": 24,
+            "total_tokens": 104,
+        }
+        if usage is _USAGE_UNSET
+        else usage
+    )
     return SimpleNamespace(
         id="ollama-request-001",
         model=model,
         choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
-        usage=usage or {
-            "prompt_tokens": 80,
-            "completion_tokens": 24,
-            "total_tokens": 104,
-        },
+        usage=actual_usage,
     )
 
 
