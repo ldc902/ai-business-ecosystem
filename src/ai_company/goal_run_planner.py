@@ -787,10 +787,19 @@ class GoalTaskAssignmentHandler:
         self.queue = queue
         self.planner = planner
 
-    def enqueue_goal(self, goal_id: str, *, trigger_id: str) -> WorkItem:
+    def enqueue_goal(
+        self,
+        goal_id: str,
+        *,
+        trigger_id: str,
+        reason: str,
+    ) -> WorkItem:
         clean_goal = _goal_id(goal_id)
         if not isinstance(trigger_id, str) or not _TRIGGER_ID.fullmatch(trigger_id):
             raise GoalRunPlannerError("trigger_id must be a safe 1-64 character identifier.")
+        if not isinstance(reason, str) or not 5 <= len(reason.strip()) <= 500:
+            raise GoalRunPlannerError("reason must contain 5-500 characters.")
+        clean_reason = reason.strip()
         goal = self.planner.goals.get_goal(clean_goal)
         if goal is None:
             raise GoalRunPlannerError("Owner goal was not found.")
@@ -808,22 +817,26 @@ class GoalTaskAssignmentHandler:
                 "goal_id": clean_goal,
                 "trigger_id": trigger_id,
                 "plan_sha256": plan_sha256,
+                "reason": clean_reason,
             },
             idempotency_key=idempotency_key,
             max_attempts=3,
-            max_outstanding=1,
+            max_outstanding=10,
         )
 
     async def handle(self, item: WorkItem) -> dict[str, Any]:
         if item.task_type != _GOAL_ASSIGNMENT_TASK_TYPE or set(item.payload) != {
-            "goal_id", "trigger_id", "plan_sha256"
+            "goal_id", "trigger_id", "plan_sha256", "reason"
         }:
             raise GoalRunPlannerError("Queue payload does not match the goal assignment contract.")
         goal_id = _goal_id(item.payload["goal_id"])
         trigger_id = item.payload["trigger_id"]
         plan_sha256 = item.payload["plan_sha256"]
+        reason = item.payload["reason"]
         if not isinstance(trigger_id, str) or not _TRIGGER_ID.fullmatch(trigger_id):
             raise GoalRunPlannerError("Queue trigger_id is invalid.")
+        if not isinstance(reason, str) or not 5 <= len(reason.strip()) <= 500:
+            raise GoalRunPlannerError("Queue reason is invalid.")
         if not isinstance(plan_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", plan_sha256):
             raise GoalRunPlannerError("Queue plan_sha256 is invalid.")
         goal = self.planner.goals.get_goal(goal_id)
@@ -838,7 +851,7 @@ class GoalTaskAssignmentHandler:
             **self.planner.assign_ready_tasks(
                 goal_id,
                 actor="goal-run-planner",
-                reason=f"Automatically evaluate dependency-ready tasks after trigger {trigger_id}.",
+                reason=reason,
                 max_assignments=20,
             ),
             "trigger_id": trigger_id,
