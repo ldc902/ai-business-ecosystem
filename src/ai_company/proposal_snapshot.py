@@ -763,13 +763,27 @@ class ProposalSnapshotMaterializer:
     def _remove_snapshot_tree(workspace: Path) -> None:
         if not workspace.exists() or workspace.is_symlink():
             return
-        for current_root, directories, _files in os.walk(workspace, topdown=True, followlinks=False):
+        for current_root, directories, files in os.walk(workspace, topdown=True, followlinks=False):
             current = Path(current_root)
-            os.chmod(current, 0o700)
-            for directory in directories:
-                target = current / directory
-                if not target.is_symlink():
-                    os.chmod(target, 0o700)
+            if os.name == "nt":
+                # Windows maps chmod's write bit to the DOS read-only attribute.
+                # A frozen snapshot's files cannot be unlinked until that attribute
+                # is cleared; POSIX only needs writable parent directories.
+                for filename in files:
+                    target = current / filename
+                    if not target.is_symlink():
+                        os.chmod(target, stat.S_IREAD | stat.S_IWRITE)
+                for directory in directories:
+                    target = current / directory
+                    if not target.is_symlink():
+                        os.chmod(target, stat.S_IREAD | stat.S_IWRITE | stat.S_IEXEC)
+                os.chmod(current, stat.S_IREAD | stat.S_IWRITE | stat.S_IEXEC)
+            else:
+                os.chmod(current, 0o700)
+                for directory in directories:
+                    target = current / directory
+                    if not target.is_symlink():
+                        os.chmod(target, 0o700)
         shutil.rmtree(workspace)
 
     def cleanup(self, snapshot: MaterializedProposalSnapshot) -> None:
