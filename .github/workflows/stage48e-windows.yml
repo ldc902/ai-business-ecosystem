@@ -45,6 +45,42 @@ jobs:
       - name: Install project and development dependencies
         run: python -m pip install -e ".[dev]"
 
+      - name: Diagnose Windows workspace ACL behavior
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $diagnostic = @'
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          sys.path.insert(0, "src")
+          sys.path.insert(0, "tests")
+
+          import _windows_acl
+          from ai_company.proposal_snapshot import _workspace_root_is_private
+
+          print("PROCESS IDENTITY:")
+          print(subprocess.run(["whoami", "/user"], check=True, capture_output=True, text=True).stdout)
+          with tempfile.TemporaryDirectory(prefix="stage48e-acl-") as temporary:
+              root = Path(temporary) / "private-root"
+              root.mkdir()
+              print("ACL HELPER:", _windows_acl.__file__)
+              _windows_acl.restrict_windows_directory_to_test_principals(root)
+              print("TEST DIRECTORY:", root)
+              print("ICACLS:")
+              print(subprocess.run(["icacls", str(root)], check=True, capture_output=True, text=True).stdout)
+              print("PRODUCTION CHECKER:", _workspace_root_is_private(root))
+              if not _workspace_root_is_private(root):
+                  raise SystemExit("Windows ACL fixture preflight failed.")
+          '@
+          $encoded = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($diagnostic))
+          python -c "import base64; exec(base64.b64decode('$encoded'))"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows ACL diagnostic failed with exit code $LASTEXITCODE."
+          }
+
       - name: Compile Stage 48E source and tests
         shell: pwsh
         run: |
