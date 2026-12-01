@@ -2639,6 +2639,7 @@ async def get_owner_agent_run(run_id: str) -> dict[str, Any]:
         return {
             "run": run,
             "messages": agent_run_ledger.list_messages(run_id),
+            "handlings": agent_run_ledger.list_handlings(run_id),
             "proposals": agent_run_ledger.list_proposals(run_id),
             "reviews": agent_run_ledger.list_reviews(run_id),
             "events": agent_run_ledger.list_events(run_id),
