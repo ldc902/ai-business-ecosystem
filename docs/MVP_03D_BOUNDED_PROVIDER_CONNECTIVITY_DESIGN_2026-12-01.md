@@ -107,9 +107,17 @@ Readiness is therefore blocked by missing application and owner-side controls—
 
 ## First-canary model selection — confirmed by owner
 
-The owner selected `gpt-6-luna` for the one-call text canary only—not as the default model for ecosystem agent roles. The selected model for the one-call text canary is `gpt-6-luna`. OpenAI's current official model documentation describes it as the efficient option for focused/high-volume tasks, lists `gpt-6-luna`, supports Chat Completions, and publishes standard rates of $0.10/1M input, $0.01/1M cached input, $0.125/1M cache writes, and $0.50/1M output. The public pricing table has separate 30-minute and 12-hour write-rate columns; recheck the exact retention prices when entering the owner-reviewed card.
+The owner selected `gpt-6-luna` for the one-call text canary only—not as the default model for ecosystem agent roles. OpenAI's current official model documentation describes it as an efficient model for focused, high-volume tasks, lists `gpt-6-luna`, supports Chat Completions, and publishes Standard rates of $0.10/1M input, $0.01/1M cached input, $0.125/1M 30-minute cache writes, and $0.50/1M output. The pricing table also distinguishes the 12-hour cache-write rate ($0.25/1M); record the applicable cache-write duration in the owner-reviewed rate card.
 
 Project adapter inspection confirms that OpenAI requests use `/v1/chat/completions`, `max_completion_tokens`, and `service_tier="default"`; GPT-6 Luna lists Chat Completions as supported. The acknowledgement request uses no tools or function calling.
+
+### Owner review: provider billing and data retention
+
+OpenAI's current API data-control documentation says API data is not used to train or improve models by default. Its default abuse-monitoring logs may nevertheless include prompts, responses and derived metadata and are retained for up to 30 days, subject to stated exceptions. The data-controls table lists `/v1/chat/completions` application-state retention as none, subject to exceptions and the documented endpoint limitations. This is not a claim that the account has Zero Data Retention or Modified Abuse Monitoring. The owner must review the actual organization's eligibility and settings before attesting.
+
+OpenAI's project-management documentation distinguishes a monthly spend limit from an enforced hard limit: a limit can monitor spend without stopping requests unless enforcement is enabled, and enforcement is not instantaneous, so recorded spending can slightly exceed the configured amount. The owner must inspect both the applicable organization and project settings and report whether a hard limit is enabled. These provider-side controls are distinct from the ecosystem's 11 application reservation scopes.
+
+Official references: [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data), [API project spend limits](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform).
 
 The current fixed-payload estimator gives an input ceiling of 468 tokens (212 prompt bytes + 256 overhead) and 32 output tokens. At a conservative $0.25/1M 12-hour cache-write input rate and $0.50/1M output rate, the projected reserve is **133 micro-USD ($0.000133)**. A suggested canary-only cap is 1,000 micro-USD ($0.001) at each required scope; this is a proposal, not a configured limit or spend approval. The exact grant should be one-use.
 
