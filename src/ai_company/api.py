@@ -2008,6 +2008,25 @@ async def list_owner_agent_credentials(
     return {"count": len(credentials), "credentials": credentials}
 
 
+@app.get(
+    "/v1/owner/agent-credentials/{credential_id}/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_credential_events(
+    credential_id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        events = agent_credential_ledger.list_events(credential_id, limit=limit)
+    except AgentCredentialError:
+        raise HTTPException(status_code=422, detail="Agent credential identifier is invalid.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent credential audit is unavailable.") from None
+    if not events:
+        raise HTTPException(status_code=404, detail="Agent credential was not found.")
+    return {"count": len(events), "events": events}
+
+
 @app.post(
     "/v1/owner/agent-credentials/{credential_id}/revoke",
     dependencies=[Depends(require_owner_admin)],
