@@ -2058,16 +2058,17 @@ async def start_assigned_agent_run(
 @app.get("/v1/agent/runs/inbox")
 async def get_assigned_agent_run_inbox(
     response: Response,
+    status: Literal["planned", "running"] = "planned",
     limit: int = Query(default=25, ge=1, le=100),
     identity: dict[str, Any] = Depends(require_agent_identity),
 ) -> dict[str, Any]:
-    """Return only planned runs assigned to the credential-authenticated agent."""
+    """Return only this credential's planned assignments or recoverable running runs."""
     response.headers["Cache-Control"] = "no-store, max-age=0"
     response.headers["Pragma"] = "no-cache"
     try:
         agent_id = identity["agent_id"]
         runs = agent_run_ledger.list_runs(
-            status="planned",
+            status=status,
             agent_id=agent_id,
             limit=limit,
         )
@@ -2080,6 +2081,82 @@ async def get_assigned_agent_run_inbox(
         }
     except AgentRunError:
         raise HTTPException(status_code=422, detail="Assigned agent inbox query was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
+
+
+@app.get("/v1/agent/runs/{run_id}")
+async def get_assigned_agent_run(
+    run_id: str,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Let only the assigned agent inspect its own run and linked result messages."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        run = agent_run_ledger.get_run(run_id)
+        if run is None or run["agent_id"] != identity["agent_id"]:
+            raise HTTPException(status_code=404, detail="Assigned agent run was not found.")
+        return {
+            "run": run,
+            "messages": agent_run_ledger.list_messages(run_id),
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+        }
+    except HTTPException:
+        raise
+    except AgentRunError:
+        raise HTTPException(status_code=404, detail="Assigned agent run was not found.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
+
+
+@app.post("/v1/agent/runs/{run_id}/request-review")
+async def request_review_for_assigned_agent_run(
+    run_id: str,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Move an assigned run to awaiting_review only after its task_result is linked."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    agent_id = identity["agent_id"]
+    try:
+        run = agent_run_ledger.get_run(run_id)
+        if run is None or run["agent_id"] != agent_id:
+            raise HTTPException(status_code=404, detail="Assigned agent run was not found.")
+        linked_messages = agent_run_ledger.list_messages(run_id)
+        has_result = any(
+            message["message_type"] == "task_result"
+            and message["sender_agent_id"] == agent_id
+            and message["correlation_id"] == run["correlation_id"]
+            for message in linked_messages
+        )
+        if not has_result:
+            raise HTTPException(
+                status_code=409,
+                detail="A linked task_result message is required before requesting review.",
+            )
+        reviewed = agent_run_ledger.transition(
+            run_id,
+            new_status="awaiting_review",
+            actor=agent_id,
+            reason="Assigned agent submitted a linked task result for independent review.",
+            expected_agent_id=agent_id,
+        )
+        return {
+            **reviewed,
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+            "note": "The run is awaiting independent review; the agent cannot self-approve it.",
+        }
+    except HTTPException:
+        raise
+    except AgentRunNotFound:
+        raise HTTPException(status_code=404, detail="Assigned agent run was not found.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=409, detail="Assigned agent run cannot request review.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
 
