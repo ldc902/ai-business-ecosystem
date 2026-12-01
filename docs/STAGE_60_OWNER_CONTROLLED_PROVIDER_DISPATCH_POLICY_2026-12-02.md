@@ -38,9 +38,16 @@ The owner's possible funding ceiling is not an automatic budget, API-credit purc
 - Policy eligibility does not grant dispatch authority. The local runtime remains mock-only and rejects real adapter versions.
 - No daily or monthly token usage is reserved/consumed by this stage; those checks belong in the next quota-and-approval integration stage.
 
-## Validation
+## Validation — exact PR head
 
-Full-suite Python 3.11/3.12 GitHub Actions validation is requested on this PR. No test pass is claimed until both actual jobs complete successfully.
+Validated implementation/test head: `f1f35007d4e10124910f6c75606820ae20abb95a`. The later report-only commit changes documentation only; runtime source and tests remain unchanged.
+
+- GitHub Actions [run 46732223932](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46732223932) completed successfully.
+- Python 3.11: **757 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **757 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- The earlier attempt found one API test expecting a cache header that the routes did not set. The owner policy routes now explicitly return `Cache-Control: no-store, max-age=0` and `Pragma: no-cache`; the final exact-head run is green.
+
 
 ## Next small stages
 
