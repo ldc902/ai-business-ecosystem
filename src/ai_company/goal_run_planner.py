@@ -16,6 +16,7 @@ from .agent_run_worker import NoProviderAgentRunHandler
 from .config import ensure_database_directory
 from .owner_goal_ledger import OwnerGoalLedger
 from .portfolio_registry import PortfolioRegistry
+from .work_queue import WorkItem, WorkQueue
 
 
 _GOAL_UUID = re.compile(
@@ -772,4 +773,74 @@ class GoalRunPlanner:
             "automatic_agent_selection": True,
             "provider_calls": 0,
             "code_execution": False,
+        }
+
+
+_GOAL_ASSIGNMENT_TASK_TYPE = "goal_task_assignment"
+_TRIGGER_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
+
+
+class GoalTaskAssignmentHandler:
+    """Durable queue adapter for automatic goal-plan task assignment batches."""
+
+    def __init__(self, queue: WorkQueue, planner: GoalRunPlanner) -> None:
+        self.queue = queue
+        self.planner = planner
+
+    def enqueue_goal(self, goal_id: str, *, trigger_id: str) -> WorkItem:
+        clean_goal = _goal_id(goal_id)
+        if not isinstance(trigger_id, str) or not _TRIGGER_ID.fullmatch(trigger_id):
+            raise GoalRunPlannerError("trigger_id must be a safe 1-64 character identifier.")
+        goal = self.planner.goals.get_goal(clean_goal)
+        if goal is None:
+            raise GoalRunPlannerError("Owner goal was not found.")
+        if goal["status"] not in {"planned", "queued", "in_progress"}:
+            raise GoalRunPlannerError("Goal must have a persisted plan before assignment can be queued.")
+        if not goal["dependency_plan"]:
+            raise GoalRunPlannerError("Owner goal has no persisted dependency plan.")
+        plan_sha256 = hashlib.sha256(
+            _canonical(goal["dependency_plan"]).encode("utf-8")
+        ).hexdigest()
+        idempotency_key = f"goal-task-assignment:{clean_goal}:{trigger_id}"
+        return self.queue.enqueue(
+            _GOAL_ASSIGNMENT_TASK_TYPE,
+            {
+                "goal_id": clean_goal,
+                "trigger_id": trigger_id,
+                "plan_sha256": plan_sha256,
+            },
+            idempotency_key=idempotency_key,
+            max_attempts=3,
+            max_outstanding=1,
+        )
+
+    async def handle(self, item: WorkItem) -> dict[str, Any]:
+        if item.task_type != _GOAL_ASSIGNMENT_TASK_TYPE or set(item.payload) != {
+            "goal_id", "trigger_id", "plan_sha256"
+        }:
+            raise GoalRunPlannerError("Queue payload does not match the goal assignment contract.")
+        goal_id = _goal_id(item.payload["goal_id"])
+        trigger_id = item.payload["trigger_id"]
+        plan_sha256 = item.payload["plan_sha256"]
+        if not isinstance(trigger_id, str) or not _TRIGGER_ID.fullmatch(trigger_id):
+            raise GoalRunPlannerError("Queue trigger_id is invalid.")
+        if not isinstance(plan_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", plan_sha256):
+            raise GoalRunPlannerError("Queue plan_sha256 is invalid.")
+        goal = self.planner.goals.get_goal(goal_id)
+        if goal is None:
+            raise GoalRunPlannerError("Owner goal was not found.")
+        actual_sha256 = hashlib.sha256(
+            _canonical(goal["dependency_plan"]).encode("utf-8")
+        ).hexdigest()
+        if actual_sha256 != plan_sha256:
+            raise GoalRunAssignmentConflict("Persisted goal plan changed after the assignment batch was queued.")
+        return {
+            **self.planner.assign_ready_tasks(
+                goal_id,
+                actor="goal-run-planner",
+                reason=f"Automatically evaluate dependency-ready tasks after trigger {trigger_id}.",
+                max_assignments=20,
+            ),
+            "trigger_id": trigger_id,
+            "queue_item_id": item.id,
         }
