@@ -94,3 +94,26 @@ A dedicated ledger test module covers persistence across reopening the database,
 3. Review the evidence independently before enabling any execution setting. Until then, keep both sandbox flags false.
 
 The durable journal and owner history API are implemented. The real-host sandbox security acceptance and test execution remain open; Stage 48E must not be marked fully accepted or used to enable code execution yet.
+
+
+## Windows permission-portability follow-up — 1 December 2026
+
+The owner executed the three-module Stage 48E focused selection on Windows/Python 3.12. The first run reported **10 failed, 10 passed, 1 warning in 4.97 seconds**. All ten failures originated during test fixture construction, before the validation service was exercised:
+
+`ValueError: workspace_root must be private (no group/world permissions).`
+
+Root cause: the materializer used POSIX `stat.S_IMODE(...)` group/world bits on Windows. Windows `chmod` does not configure NTFS access-control lists, so those mode bits cannot establish whether a directory is private.
+
+### Corrective changes
+
+- `src/ai_company/proposal_snapshot.py`: POSIX hosts continue to require no group/world mode bits. Windows now inspects the actual NTFS DACL and fails closed unless the directory owner matches the current process user and every applicable allow ACE is limited to that owner, LocalSystem, or local Administrators. Null/absent DACLs, unknown allow principals, unsupported allow ACE types, and inspection errors are rejected. A CREATOR OWNER ACE is accepted only when inherit-only.
+- `tests/test_proposal_validation.py`: the fixture no longer treats Windows `chmod` as an ACL-setting operation.
+- `tests/test_proposal_snapshot.py`: private-root setup is platform-aware; the broad-permission negative test adds an explicit Everyone allow ACE on Windows; the POSIX read-only mode assertion is restricted to POSIX hosts.
+
+Relevant commits:
+- Windows DACL validation: `ea03b43c17033496e22860b7a3679728151df6f7`
+- Validation fixture portability: `59b22f7fa97377a5316d2c333634c7ca74cbd8ea`
+- Snapshot fixture portability: `c32d62d41f800a025da600bde500a5f55013fc77`
+- DACL bounds/fail-closed hardening: `22fe01b2b25bf02aa2684c047799615fd1463771`
+
+**Verification status:** these corrective changes have been committed and read-back from GitHub, but have **not yet been executed** on Windows. The reported 10/10 failure run is evidence for the original defect, not evidence that the fix passes. Re-run the Stage 48E focused selection and the proposal/sandbox regression selection using the updated branch head. The real OCI host-security acceptance remains separate and open; neither sandbox enablement flag may be changed.
