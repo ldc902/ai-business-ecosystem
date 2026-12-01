@@ -691,7 +691,6 @@ async def execute_openai_canary(
         raise CanaryExecutionBlocked("openai_canary_preflight_mismatch")
 
     blockers = set(preflight.get("blockers") or [])
-    blockers.discard("openai_canary_execution_not_implemented")
     if blockers:
         safe_blockers = ",".join(sorted(str(item) for item in blockers))
         raise CanaryExecutionBlocked("openai_canary_preflight_blocked:" + safe_blockers)
