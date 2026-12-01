@@ -34,6 +34,9 @@ _MAX_OUTPUT_TOKENS = 16_384
 _RUN_ID = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 )
+_GIT_SHA = re.compile(r"^[0-9a-f]{40}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_SOURCE_BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
 _IDEMPOTENCY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
 
@@ -162,6 +165,14 @@ class ProviderDispatchPolicyLedger:
                     model_name TEXT NOT NULL,
                     agent_id TEXT NOT NULL,
                     run_id TEXT NOT NULL,
+                    correlation_id TEXT NOT NULL,
+                    agent_registry_version INTEGER NOT NULL CHECK (agent_registry_version >= 1),
+                    agent_role TEXT NOT NULL,
+                    adapter_version TEXT NOT NULL,
+                    source_branch TEXT NOT NULL,
+                    source_sha TEXT NOT NULL CHECK (length(source_sha) = 40),
+                    task_contract_sha256 TEXT NOT NULL CHECK (length(task_contract_sha256) = 64),
+                    model_input_sha256 TEXT NOT NULL CHECK (length(model_input_sha256) = 64),
                     data_classification TEXT NOT NULL,
                     requested_input_tokens INTEGER NOT NULL CHECK (requested_input_tokens >= 0),
                     requested_output_tokens INTEGER NOT NULL CHECK (requested_output_tokens >= 1),
@@ -182,7 +193,9 @@ class ProviderDispatchPolicyLedger:
                 CREATE TRIGGER IF NOT EXISTS provider_dispatch_reservation_identity_immutable
                 BEFORE UPDATE OF
                     reservation_id, idempotency_key, approval_budget_key, approval_id,
-                    provider_name, model_name, agent_id, run_id, data_classification,
+                    provider_name, model_name, agent_id, run_id, correlation_id,
+                    agent_registry_version, agent_role, adapter_version, source_branch,
+                    source_sha, task_contract_sha256, model_input_sha256, data_classification,
                     requested_input_tokens, requested_output_tokens,
                     estimated_cost_vnd_minor, created_at
                 ON provider_dispatch_reservations
@@ -209,6 +222,40 @@ class ProviderDispatchPolicyLedger:
                 END;
                 """
             )
+            # Upgrade existing Stage 61 databases without rewriting reservation history.
+            existing_columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(provider_dispatch_reservations)")
+            }
+            migrations = {
+                "correlation_id": "TEXT NOT NULL DEFAULT ''",
+                "agent_registry_version": "INTEGER NOT NULL DEFAULT 0",
+                "agent_role": "TEXT NOT NULL DEFAULT ''",
+                "adapter_version": "TEXT NOT NULL DEFAULT ''",
+                "source_branch": "TEXT NOT NULL DEFAULT ''",
+                "source_sha": "TEXT NOT NULL DEFAULT ''",
+                "task_contract_sha256": "TEXT NOT NULL DEFAULT ''",
+                "model_input_sha256": "TEXT NOT NULL DEFAULT ''",
+            }
+            for column, definition in migrations.items():
+                if column not in existing_columns:
+                    conn.execute(
+                        f"ALTER TABLE provider_dispatch_reservations "
+                        f"ADD COLUMN {column} {definition}"
+                    )
+            conn.executescript(
+                """
+                CREATE TRIGGER IF NOT EXISTS provider_dispatch_source_identity_immutable
+                BEFORE UPDATE OF
+                    correlation_id, agent_registry_version, agent_role, adapter_version,
+                    source_branch, source_sha, task_contract_sha256, model_input_sha256
+                ON provider_dispatch_reservations
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider dispatch source identity is immutable');
+                END;
+                """
+            )
+
             now = _now()
             for provider_name in sorted(PROVIDER_IDS):
                 conn.execute(
@@ -508,6 +555,14 @@ class ProviderDispatchPolicyLedger:
         model_name: str,
         agent_id: str,
         run_id: str,
+        correlation_id: str,
+        agent_registry_version: int,
+        agent_role: str,
+        adapter_version: str,
+        source_branch: str,
+        source_sha: str,
+        task_contract_sha256: str,
+        model_input_sha256: str,
         data_classification: str,
         requested_input_tokens: int,
         requested_output_tokens: int,
@@ -537,6 +592,26 @@ class ProviderDispatchPolicyLedger:
             minimum=1,
             maximum=10**15,
         )
+        if not isinstance(correlation_id, str) or not _RUN_ID.fullmatch(correlation_id):
+            raise ProviderDispatchPolicyError("correlation_id must be a canonical lowercase UUID.")
+        if (
+            isinstance(agent_registry_version, bool)
+            or not isinstance(agent_registry_version, int)
+            or agent_registry_version < 1
+        ):
+            raise ProviderDispatchPolicyError("agent_registry_version must be a positive integer.")
+        if not isinstance(agent_role, str) or agent_role not in AGENT_IDS:
+            raise ProviderDispatchPolicyError("agent_role must be a registered specialist role.")
+        if not isinstance(adapter_version, str) or not _MODEL.fullmatch(adapter_version):
+            raise ProviderDispatchPolicyError("adapter_version is invalid.")
+        if not isinstance(source_branch, str) or not _SOURCE_BRANCH.fullmatch(source_branch):
+            raise ProviderDispatchPolicyError("source_branch is invalid.")
+        if not isinstance(source_sha, str) or not _GIT_SHA.fullmatch(source_sha):
+            raise ProviderDispatchPolicyError("source_sha must be a full lowercase Git SHA.")
+        if not isinstance(task_contract_sha256, str) or not _SHA256.fullmatch(task_contract_sha256):
+            raise ProviderDispatchPolicyError("task_contract_sha256 must be a SHA-256 hex digest.")
+        if not isinstance(model_input_sha256, str) or not _SHA256.fullmatch(model_input_sha256):
+            raise ProviderDispatchPolicyError("model_input_sha256 must be a SHA-256 hex digest.")
 
         eligibility = self.evaluate(
             provider_name=provider_name,
@@ -551,6 +626,14 @@ class ProviderDispatchPolicyLedger:
             "model_name": model_name,
             "agent_id": agent_id,
             "run_id": run_id,
+            "correlation_id": correlation_id,
+            "agent_registry_version": agent_registry_version,
+            "agent_role": agent_role,
+            "adapter_version": adapter_version,
+            "source_branch": source_branch,
+            "source_sha": source_sha,
+            "task_contract_sha256": task_contract_sha256,
+            "model_input_sha256": model_input_sha256,
             "data_classification": data_classification,
             "provider_sharing_consent": True,
             "requested_input_tokens": requested_input_tokens,
@@ -598,6 +681,14 @@ class ProviderDispatchPolicyLedger:
                     and existing["model_name"] == model_name
                     and existing["agent_id"] == agent_id
                     and existing["run_id"] == run_id
+                    and existing["correlation_id"] == correlation_id
+                    and existing["agent_registry_version"] == agent_registry_version
+                    and existing["agent_role"] == agent_role
+                    and existing["adapter_version"] == adapter_version
+                    and existing["source_branch"] == source_branch
+                    and existing["source_sha"] == source_sha
+                    and existing["task_contract_sha256"] == task_contract_sha256
+                    and existing["model_input_sha256"] == model_input_sha256
                     and existing["data_classification"] == data_classification
                     and existing["requested_input_tokens"] == requested_input_tokens
                     and existing["requested_output_tokens"] == requested_output_tokens
@@ -631,6 +722,14 @@ class ProviderDispatchPolicyLedger:
                     model_name,
                     agent_id,
                     run_id,
+                    correlation_id,
+                    agent_registry_version,
+                    agent_role,
+                    adapter_version,
+                    source_branch,
+                    source_sha,
+                    task_contract_sha256,
+                    model_input_sha256,
                     data_classification,
                     requested_input_tokens,
                     requested_output_tokens,
