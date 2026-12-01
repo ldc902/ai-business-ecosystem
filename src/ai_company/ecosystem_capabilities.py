@@ -156,9 +156,9 @@ def build_ecosystem_capability_snapshot(
             "owner_prompt_preview_available": True,
             "provider_backed_run_api_available": False,
             "proposal_artifacts_reviewable": True,
-            "model_generated_code_execution_enabled": (
-                proposal_enabled and proposal_attested
-            ),
+            "proposal_sandbox_feature_flag": proposal_enabled,
+            "proposal_sandbox_security_attested_flag": proposal_attested,
+            "model_generated_code_execution_enabled": False,
             "target_host_acceptance_verified": False,
             "host_shell_fallback_allowed": False,
         },
