@@ -398,6 +398,15 @@ class PortfolioProductCreateRequest(BaseModel):
     )
 
 
+class PortfolioReleaseBlockersRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    release_blockers: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=300, strip_whitespace=True)]
+    ] = Field(default_factory=list, max_length=30)
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
 class PortfolioProductTransitionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1805,6 +1814,38 @@ async def create_owner_portfolio_product(
         raise HTTPException(status_code=409, detail="Product identity already exists with different data.") from None
     except PortfolioError:
         raise HTTPException(status_code=422, detail="Product record failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Portfolio storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/portfolio/products/{product_id}/release-blockers",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def update_owner_portfolio_release_blockers(
+    product_id: str,
+    request: PortfolioReleaseBlockersRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Record owner-attributed release-blocker changes; clearing is not independently verified."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        require_provider_safe_texts([request.reason, *request.release_blockers])
+        return portfolio_registry.update_release_blockers(
+            product_id,
+            release_blockers=request.release_blockers,
+            actor="owner-admin-api",
+            reason=request.reason,
+        )
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Release-blocker text was blocked by data-safety screening.", "finding_categories": list(exc.categories)},
+        ) from None
+    except PortfolioNotFound:
+        raise HTTPException(status_code=404, detail="Product was not found.") from None
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Release-blocker update was rejected.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Portfolio storage is unavailable.") from None
 
