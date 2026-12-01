@@ -383,7 +383,7 @@ class AgentRunLedger:
             if work["product_branch"] != clean_branch:
                 raise AgentRunError("source_branch does not match the registered product branch.")
             if work["product_head_sha"] is None:
-                raise AgentRunError("Product registry must pin a full head_sha before an agent run is created.")
+                raise AgentRunError("Product registry must have a pinned full head_sha before an agent run is created.")
             if work["product_head_sha"] != source_sha:
                 raise AgentRunConflict("source_sha does not match the registered product head.")
 
