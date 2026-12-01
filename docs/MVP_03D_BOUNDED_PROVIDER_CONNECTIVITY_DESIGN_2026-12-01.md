@@ -87,7 +87,7 @@ The Windows PowerShell launcher \`scripts/start_mvp_03d_4_local_review.ps1\` is 
 - It restores the prior PowerShell process environment on exit and frees its temporary unmanaged BSTR. This is process-scoped handling, not a guarantee against privileged local process inspection or physical erasure of immutable managed-string memory.
 - It does not send a provider request, run a network probe, create a spend reservation, or mutate a data-sharing grant. The existing MVP-03D.3 GET-only readiness helper is run separately in a second terminal.
 
-Source commit: \`e5e0e6171d6d47d6e5e18ad71e428b3da616ac2b\`. Owner usage and acceptance criteria are recorded in [MVP-03D.4A report](MVP_03D_4A_PROCESS_SCOPED_OPENAI_LOCAL_REVIEW_LAUNCHER_2026-12-01.md). This increment is not proof of valid credentials, model access, network connectivity, or paid-canary authorization.
+Source commit: \`e5e0e6171d6d47d6e5e18ad71e428b3da616ac2b\`. The zero-secret PowerShell syntax/safety validator is committed at \`dcdd8642d49f7115d9536876d15ca91a92d452d7\`; it parses the pinned launcher and verifies source-level invariants without invoking it. Owner-run validation of this validator is pending. Owner usage and acceptance criteria are recorded in [MVP-03D.4A report](MVP_03D_4A_PROCESS_SCOPED_OPENAI_LOCAL_REVIEW_LAUNCHER_2026-12-01.md). This increment is not proof of valid credentials, model access, network connectivity, or paid-canary authorization.
 
 ## MVP-03D.3 owner-run result
 
