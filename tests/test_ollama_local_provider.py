@@ -117,7 +117,7 @@ def test_local_adapter_uses_native_loopback_chat_api_and_disables_thinking():
         ],
         "stream": False,
         "think": False,
-        "options": {"num_predict": 128},
+        "options": {"num_ctx": 4096, "num_predict": 128},
     }
 
 
@@ -163,7 +163,7 @@ def test_native_httpx_transport_serializes_request_without_network():
         ],
         "stream": False,
         "think": False,
-        "options": {"num_predict": 128},
+        "options": {"num_ctx": 4096, "num_predict": 128},
     }
     assert client.is_closed is True
 

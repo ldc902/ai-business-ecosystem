@@ -147,3 +147,22 @@ The latest attempt's jobs endpoint returned an empty list. This is a runner/work
 - Hosted provider calls, paid spend, model-generated code execution and cloud fallback: **not enabled**.
 
 The native Ollama adapter and its owner-host synthetic HTTP smoke are now verified. The next required evidence is successful hosted validation of the revised Windows/Ubuntu adapter tests. After that, a separately owner-gated local inference route may be designed; provider council/worker routing remains intentionally disabled.
+
+
+## Owner-only local inference entry point — 1 December 2026
+
+A separate owner-controlled API entry point is added without wiring the local adapter into `LLMGateway`, business role routing, the council, worker, or proposal execution system.
+
+- `LOCAL_INFERENCE_ENABLED` defaults to `false`. Enabling requires the separate owner-admin credential and API `HOST` binding of `127.0.0.1`, `::1`, or `localhost`.
+- The model is pinned to `qwen3:1.7b`; cloud model tags and request-time model substitution are rejected.
+- Each native Ollama request explicitly uses a 4,096-token context and an output cap of at most 256 tokens.
+- The owner-only POST endpoint requires an explicit `synthetic` or `public` data-scope declaration and applies common high-risk pattern screening before inference. Pattern screening is not complete DLP and does not prove arbitrary text safe.
+- Requests are serialized to one at a time on the CPU-constrained host.
+- The SQLite audit journal stores only a prompt SHA-256, data-scope declaration, token counts, duration, outcome and safe error code. It does not store prompt text or generated response text. Database triggers reject UPDATE and DELETE against the event table.
+- Owner-only status and event-inspection endpoints do not probe Ollama. The route has no tools, shell, repository, publication, financial or code-execution capability and no cloud fallback.
+
+This is a local development capability, not business-agent activation. It remains disabled by default. `DEMO_MODE=true`, provider spend/data-sharing gates, and OCI proposal-execution gates remain unchanged.
+
+The new tests cover configuration fail-closed behavior, owner authentication, default-off state, data-policy rejection, metadata-only append-only audit, provider-failure sanitization and the native request context/output cap. They are added to the Windows and Ubuntu CI regression jobs.
+
+The real owner-host adapter smoke already passed (exact `LOCAL_ADAPTER_OK`, 8.201 seconds, 54 prompt tokens and 4 completion tokens). GitHub Actions runs #28–32 ended in `startup_failure` before job allocation, so this new API and its tests still need hosted-runner validation.

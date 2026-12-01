@@ -63,6 +63,10 @@ class Settings:
     proposal_sandbox_enabled: bool = False
     proposal_sandbox_security_attested: bool = False
     provider_connectivity_canary_enabled: bool = False
+    local_inference_enabled: bool = False
+    local_inference_model: str = "qwen3:1.7b"
+    local_inference_timeout_seconds: int = 120
+    local_inference_max_output_tokens: int = 256
 
 
 def _proposal_repository_checkouts_env() -> dict[str, str]:
@@ -224,6 +228,17 @@ def get_settings() -> Settings:
 
     owner_admin_api_key = os.getenv("OWNER_ADMIN_API_KEY", "").strip()
     owner_approver_id = os.getenv("OWNER_APPROVER_ID", "").strip()
+    host = os.getenv("HOST", "127.0.0.1").strip()
+    local_inference_enabled = _bool_env("LOCAL_INFERENCE_ENABLED", False)
+    local_inference_model = os.getenv("LOCAL_INFERENCE_MODEL", "qwen3:1.7b").strip()
+    if local_inference_model != "qwen3:1.7b":
+        raise ValueError("LOCAL_INFERENCE_MODEL must match the pinned local model allowlist.")
+    local_inference_timeout_seconds = _int_env("LOCAL_INFERENCE_TIMEOUT_SECONDS", 120)
+    if not 10 <= local_inference_timeout_seconds <= 180:
+        raise ValueError("LOCAL_INFERENCE_TIMEOUT_SECONDS must be between 10 and 180.")
+    local_inference_max_output_tokens = _int_env("LOCAL_INFERENCE_MAX_OUTPUT_TOKENS", 256)
+    if not 16 <= local_inference_max_output_tokens <= 256:
+        raise ValueError("LOCAL_INFERENCE_MAX_OUTPUT_TOKENS must be between 16 and 256.")
     openai_aggregate_reads_enabled = _bool_env("OPENAI_AGGREGATE_READS_ENABLED", False)
     openai_admin_api_key = os.getenv("OPENAI_ADMIN_API_KEY", "").strip()
     if openai_admin_api_key and any(
@@ -249,12 +264,20 @@ def get_settings() -> Settings:
         if any(ord(char) < 32 or ord(char) == 127 for char in owner_approver_id):
             raise ValueError("OWNER_APPROVER_ID cannot contain control characters.")
 
+    if local_inference_enabled:
+        if not owner_admin_api_key or not owner_approver_id:
+            raise ValueError(
+                "LOCAL_INFERENCE_ENABLED requires OWNER_ADMIN_API_KEY and OWNER_APPROVER_ID."
+            )
+        if host not in {"127.0.0.1", "::1", "localhost"}:
+            raise ValueError("LOCAL_INFERENCE_ENABLED requires a loopback HOST binding.")
+
     return Settings(
         app_env=os.getenv("APP_ENV", "development"),
         app_api_key=os.getenv("APP_API_KEY", ""),
         owner_admin_api_key=owner_admin_api_key,
         owner_approver_id=owner_approver_id,
-        host=os.getenv("HOST", "127.0.0.1"),
+        host=host,
         port=_int_env("PORT", 8000),
         database_path=os.getenv("DATABASE_PATH", "./data/ai_company.sqlite3"),
         demo_mode=demo_mode,
@@ -284,6 +307,10 @@ def get_settings() -> Settings:
         provider_connectivity_canary_enabled=_bool_env(
             "PROVIDER_CONNECTIVITY_CANARY_ENABLED", False
         ),
+        local_inference_enabled=local_inference_enabled,
+        local_inference_model=local_inference_model,
+        local_inference_timeout_seconds=local_inference_timeout_seconds,
+        local_inference_max_output_tokens=local_inference_max_output_tokens,
     )
 
 

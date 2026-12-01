@@ -127,7 +127,11 @@ jobs:
             "tests/test_proposal_validation_api.py",
             "tests/_windows_acl.py",
             "src/ai_company/llm/ollama_local.py",
+            "src/ai_company/local_inference_ledger.py",
             "tests/test_ollama_local_provider.py",
+            "tests/test_local_inference_ledger.py",
+            "tests/test_local_inference_api.py",
+            "tests/test_local_inference_config.py",
             "scripts/smoke_test_ollama_local.py"
           )
           python -m compileall -q @compile
@@ -168,7 +172,10 @@ jobs:
             "tests/test_portfolio_api.py",
             "tests/test_development_contracts.py",
             "tests/test_development_orchestrator.py",
-            "tests/test_ollama_local_provider.py"
+            "tests/test_ollama_local_provider.py",
+            "tests/test_local_inference_ledger.py",
+            "tests/test_local_inference_api.py",
+            "tests/test_local_inference_config.py"
           )
           python -m pytest -q -p no:cacheprovider @regression
           if ($LASTEXITCODE -ne 0) {
@@ -202,6 +209,7 @@ jobs:
             src/ai_company/proposal_validation.py \
             src/ai_company/api.py \
             src/ai_company/llm/ollama_local.py \
+            src/ai_company/local_inference_ledger.py \
             tests/test_ollama_local_provider.py \
             tests/test_api_security.py \
             tests/test_config_security.py \
@@ -218,7 +226,10 @@ jobs:
             tests/test_portfolio_api.py \
             tests/test_development_contracts.py \
             tests/test_development_orchestrator.py \
-            tests/test_ollama_local_provider.py
+            tests/test_ollama_local_provider.py \
+            tests/test_local_inference_ledger.py \
+            tests/test_local_inference_api.py \
+            tests/test_local_inference_config.py
           python -m pytest -q -p no:cacheprovider \
             tests/test_api_security.py \
             tests/test_config_security.py \
