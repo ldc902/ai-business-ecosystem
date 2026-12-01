@@ -3,7 +3,7 @@
 **Date:** 2 December 2026  
 **Branch:** `feat/agent-run-ledger-and-no-provider-worker-2026-12-02`  
 **Dependencies:** PR #113 (agent registry), PR #114 (local authenticated messaging), PR #115 (portfolio), PR #116 (owner goals)  
-**Implementation status:** Durable run ledger, owner/assigned-agent API and regression tests are committed. Exact-head CI validation is pending.
+**Implementation status:** Durable run ledger, owner/assigned-agent API and regression tests are committed. Exact-head GitHub Actions CI passed on code head `eee9865f59f1df2f9ed43daf53089cecb7c26e55`.
 
 ## Objective
 
@@ -38,6 +38,13 @@ The assigned agent cannot mark its own run `succeeded` or `rejected`. Those tran
 - `tests/test_agent_run_ledger.py`: **9 service test functions** for source binding, task snapshots, idempotency/conflicts, goal/product/agent gates, lifecycle transitions, run-message correlation/participation and database immutability.
 - `tests/test_agent_run_api.py`: **6 API test functions** for owner authentication, source-revision rejection, idempotent create/detail, assigned-agent-only start, stale agent snapshot rejection and message linkage/foreign-agent rejection.
 - The existing authenticated message API tests also exercise the updated run-correlation preflight.
+
+## Validation evidence
+
+- GitHub Actions [CI run 46725946342](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46725946342) completed successfully on exact code head `eee9865f59f1df2f9ed43daf53089cecb7c26e55`.
+- Python 3.11: **725 passed, 1 non-failing Starlette/httpx TestClient deprecation warning**.
+- Python 3.12: **725 passed, 1 non-failing Starlette/httpx TestClient deprecation warning**.
+- Both jobs completed dependency installation, source compilation and the full repository `pytest -q` suite.
 
 ## Explicit non-capabilities
 
