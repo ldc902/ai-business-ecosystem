@@ -46,7 +46,7 @@ def make_repository(tmp_path: Path) -> tuple[Path, str]:
     (repo / "src" / "app" / "existing.py").write_text("VALUE = 1\n", encoding="utf-8")
     (repo / "src" / "app" / "symlink.py").symlink_to("existing.py")
     (repo / "src" / "app" / "binary.py").write_bytes(b"\xff\x00\x80")
-    (repo / "src" / "app" / "nul.py").write_bytes(b"VALUE = 1\x00\n")
+    (repo / "src" / "app" / "nul-byte-data.py").write_bytes(b"VALUE = 1\x00\n")
     (repo / "src" / "app" / "wild[1].py").write_text("WILDCARD = 1\n", encoding="utf-8")
     (repo / "src" / "app" / "wild1.py").write_text("OTHER = 1\n", encoding="utf-8")
     git(repo, "add", "src/app")
@@ -283,7 +283,7 @@ def test_diff_rejects_source_files_containing_nul_bytes(tmp_path):
         tmp_path,
         repo=repo,
         source_sha=source_sha,
-        changes=(("src/app/nul.py", "modify", "SAFE = True\n"),),
+        changes=(("src/app/nul-byte-data.py", "modify", "SAFE = True\n"),),
     )
 
     with pytest.raises(ProposalDiffError, match="NUL bytes"):
