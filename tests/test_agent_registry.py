@@ -234,7 +234,7 @@ def test_pause_reconfigure_and_reenable_are_audited_separately(tmp_path):
     assert changed is True and paused["status"] == "paused"
 
     profile = configured(registry)
-    assert profile["version"] == 4
+    assert profile["version"] == 5
 
     enabled, _ = registry.transition_agent(
         "research",
