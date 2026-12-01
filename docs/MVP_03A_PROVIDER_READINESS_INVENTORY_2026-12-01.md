@@ -3,7 +3,7 @@
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
 **Implementation commit:** `d146b3ff44e6fd3c3ec1dfaca7525c6ab4bb8c5b`  
-**Status:** no-network readiness snapshot, owner-only API and console command committed; owner-run test execution pending.
+**Status:** no-network readiness snapshot, owner-only API and console command committed; owner-run focused tests passed (34 passed in 8.78 seconds, 1 non-failing deprecation warning). Live provider connectivity remains untested.
 
 ## Findings from source inspection
 
@@ -41,17 +41,16 @@ The code also hard-locks business-council live mode pending end-to-end validatio
 
 This increment does not make a provider health request, invoke an SDK, reserve money, create or modify rate cards/budgets/grants, contact a vendor, share a prompt or change any live-mode flag. It is strictly diagnostic. It does not prove provider connectivity.
 
-## Tests authored
+## Owner-run test evidence
 
-Added focused tests for missing credentials, adapter inventory, role route and secondary independence reporting, exact rate-card and static spend-limit checks, owner-only endpoint authentication, and credential non-disclosure. The owner has not yet run these tests. No test-pass claim is made.
+The owner executed the focused selection on Windows with the project virtual environment:
 
-Run on Windows after downloading the listed files:
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests\test_provider_readiness.py tests\test_console.py tests\test_owner_goal_ledger.py tests\test_owner_goal_api.py
+```text
+..................................                                       [100%]
+34 passed, 1 warning in 8.78s
 ```
 
-The expected selection is currently 34 test cases (3 provider-readiness, 5 console, 26 owner-goal). Treat the actual pytest result as the evidence.
+The sole warning is `StarletteDeprecationWarning` concerning use of `httpx` with `starlette.testclient`; it is non-failing. The selection covers provider-readiness (3 cases), console (5 cases), and owner-goal ledger/API (26 cases). This is local test evidence, not a live provider connectivity test or authorization to enable live mode.
 
 ## Remaining gate
 
