@@ -174,7 +174,7 @@ def test_execute_route_rebuilds_preflight_and_blocks_before_execution(
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "openai_canary_preflight_blocked"
     assert preflight_calls == [True]
-    assert execution_calls == [execution_calls[0]]
+    assert len(execution_calls) == 1
     assert execution_calls[0]["preflight"] == blocked
 
 
@@ -232,6 +232,15 @@ def test_unknown_run_is_not_found_and_provider_errors_return_safe_reconciliation
             model=MODEL,
             payload_sha256="c" * 64,
         )
+        reservation = SimpleNamespace(
+            reservation_id="reservation-for-api-failure",
+            provider="openai",
+            model=MODEL,
+            task_id="openai_connectivity_canary",
+            idempotency_key="openai-canary:canary-api-key-0005",
+        )
+        ledger.record_reservation(run_id, reservation)
+        ledger.record_dispatch(run_id, reservation)
         ledger.record_failure(run_id, "request_failed", 12)
         from ai_company.llm.contracts import ProviderError
         raise ProviderError("openai", "request_failed")
