@@ -10,7 +10,7 @@ Connect the Stage 57 credential-scoped run inbox and Stage 58 provider-neutral a
 - The client receives an already-constructed async HTTP client and an in-memory bearer credential. It does not read environment variables, open a network session, or persist credentials.
 - Constructor rejects non-loopback HTTP(S) base URLs, unknown agent IDs, invalid token shape, self-review, and unbounded output-token settings.
 - The runtime checks the authenticated agent's `running` inbox before `planned` tasks. This allows a restarted process to resume a run after a previously persisted task-result message.
-- Real-provider snapshots are rejected before the client starts the run. This stage allows only the bundled `MockAgentModelAdapter` pinned as `mock/mock-v1`.
+- Real-provider snapshots are rejected before the client starts the run. This stage allows only the bundled `MockAgentModelAdapter` pinned as `the simulated `mock-v1` adapter bound to the registered provider identity`.
 - A started run is reloaded through a credential-scoped detail route and converted into an `AgentModelRequest`, which re-verifies the run source and task-contract digest.
 - The mock result is validated against provider/model identity and token/output limits, then persisted as a typed `task_result` message to the dedicated `reviewer` identity.
 - Added a credential-scoped run-detail endpoint. Only the assigned agent can inspect the run and its linked messages.
@@ -23,7 +23,7 @@ Connect the Stage 57 credential-scoped run inbox and Stage 58 provider-neutral a
 
 1. Poll `GET /v1/agent/runs/inbox?status=running`.
 2. If no recoverable run exists, poll `GET /v1/agent/runs/inbox?status=planned`.
-3. Reject any run whose pinned adapter is not `mock/mock-v1`.
+3. Reject any run whose pinned adapter is not the simulated `mock-v1` adapter bound to the registered provider identity.
 4. Start the assigned run and reload its credential-scoped details.
 5. If a linked task result already exists, request review without re-running the adapter.
 6. Otherwise build the source-bound model request, invoke only the local mock adapter, validate its result, and send a `task_result` to `reviewer`.
@@ -38,9 +38,16 @@ Connect the Stage 57 credential-scoped run inbox and Stage 58 provider-neutral a
 - `awaiting_review` is a handoff state, not approval or success. Independent review and verification remain separate.
 - If a process stops after model generation but before the result message is persisted, it may invoke the deterministic mock again on retry. A durable inference-attempt ledger and provider idempotency controls are required before any non-deterministic live model is allowed.
 
-## Validation
+## Validation — exact PR head
 
-Full-suite Python 3.11/3.12 GitHub Actions validation is requested for this PR. No test pass is claimed until both actual jobs complete.
+Validated implementation/test head: `2493e4ac0aa73676aea954af6cc574776f6fd6dd`. The subsequent commit that updates this stage report changes documentation only; runtime source and tests remain unchanged.
+
+- GitHub Actions [run 46730937713](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46730937713) completed successfully.
+- Python 3.11: **742 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **742 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- Two earlier attempts exposed test setup defects (an unsupported test provider label and test-local variable scope); both were corrected. The final exact-head run above is green.
+
 
 ## Next small stages
 
