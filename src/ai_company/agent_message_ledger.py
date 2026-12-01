@@ -209,11 +209,11 @@ def _message_from_row(row: sqlite3.Row | None) -> dict[str, Any] | None:
 
 
 class AgentMessageLedger:
-    """Durable, local-only typed message envelopes with append-only lifecycle audit.
+    """Durable local typed envelopes with audited, recipient-scoped pull delivery.
 
-    This ledger does not authenticate agent processes, deliver messages, start workers,
-    call providers, or execute tasks. Sender identity is declared by the owner-controlled
-    write API until a separate agent-to-agent authentication boundary is implemented.
+    Authentication is enforced by the API before an agent reaches this ledger. This
+    service does not start workers, dispatch providers, interpret task instructions,
+    or execute tools or generated code.
     """
 
     def __init__(self, database_path: str) -> None:
@@ -458,11 +458,11 @@ class AgentMessageLedger:
         correlation_id: str | None = None,
         message_types: tuple[str, ...] | list[str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Return pending messages for one agent and append delivery-attempt events.
+        """Return pending messages and append delivery-attempt events.
 
         Selection and event creation share one SQLite write transaction. Messages
-        remain in the 'recorded' state until the recipient acknowledgement stage
-        is implemented, so repeated receives deliberately redeliver them.
+        remain in the 'recorded' state until the intended recipient acknowledges
+        them, so repeated receives deliberately redeliver unacknowledged messages.
         """
         if not isinstance(recipient_agent_id, str) or recipient_agent_id not in AGENT_IDS:
             raise AgentMessageError("recipient_agent_id is not a registered agent identifier.")
