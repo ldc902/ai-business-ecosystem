@@ -82,29 +82,29 @@ elif args and args[0] == "inspect":
     if name is None:
         sys.exit(3)
     network = "bridge" if mode == "container_config_mismatch" else "none"
-    print(json.dumps({
-        "host_config": {
-            "NetworkMode": network,
-            "ReadonlyRootfs": True,
-            "PidsLimit": 64,
-            "Memory": 1073741824,
-            "MemorySwap": 1073741824,
-            "NanoCpus": 1000000000,
-            "Privileged": False,
-            "CapDrop": ["ALL"],
-            "CapAdd": [],
-            "SecurityOpt": ["no-new-privileges:true"],
-            "Tmpfs": {"/tmp": "rw,noexec,nosuid,nodev,size=67108864,uid=65532,gid=65532"},
-            "Ulimits": [{"Name": "nofile", "Soft": 1024, "Hard": 1024}],
-        },
-        "user": "65532:65532",
-        "mounts": [{
-            "Type": "bind",
-            "Source": state["mounts"][name],
-            "Destination": "/workspace",
-            "RW": False,
-        }],
-    }))
+    print(json.dumps(dict(
+        host_config=dict(
+            NetworkMode=network,
+            ReadonlyRootfs=True,
+            PidsLimit=64,
+            Memory=1073741824,
+            MemorySwap=1073741824,
+            NanoCpus=1000000000,
+            Privileged=False,
+            CapDrop=["ALL"],
+            CapAdd=[],
+            SecurityOpt=["no-new-privileges:true"],
+            Tmpfs=dict([("/tmp", "rw,noexec,nosuid,nodev,size=67108864,uid=65532,gid=65532")]),
+            Ulimits=[dict(Name="nofile", Soft=1024, Hard=1024)],
+        ),
+        user="65532:65532",
+        mounts=[dict(
+            Type="bind",
+            Source=state["mounts"][name],
+            Destination="/workspace",
+            RW=False,
+        )],
+    )))
 elif args[:2] == ["start", "--attach"]:
     if mode == "timeout":
         time.sleep(2.0)
