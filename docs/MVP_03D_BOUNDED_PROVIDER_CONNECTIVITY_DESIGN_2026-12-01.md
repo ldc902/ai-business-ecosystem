@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** design recorded; MVP-03D.1 no-network preview implementation committed; owner-run Windows/Python validation pending. All actual provider calls remain disabled.  
+**Status:** design recorded; MVP-03D.1 no-network preview implementation committed; first owner-run attempt found a test-fixture construction defect (42 passed, 1 failed); corrected fixture/validator committed and rerun pending. All actual provider calls remain disabled.  
 **Predecessor:** MVP-03C authenticated local agent messaging is owner-validated, including recipient acknowledgement: **90 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 18.09 seconds**.
 
 ## Goal
@@ -48,7 +48,7 @@ The first increment adds a read-only owner preflight at `GET /v1/owner/providers
 - No provider client is constructed or called by the preview. It does not reserve spend, consume a grant, enable normal business-council live mode, or enable a worker.
 - The preview always returns `provider_calls_enabled=false`, `network_probe_performed=false`, `execution_implemented=false`, and `execution_available=false`. A feature flag alone cannot turn on execution; MVP-03D.1 contains no execution endpoint.
 
-Implementation paths: `src/ai_company/provider_canary.py`, `src/ai_company/config.py`, `src/ai_company/api.py`, and `.env.example`. Focused tests are in `tests/test_provider_canary_preflight.py`. The pinned Windows/.venv validation helper is `scripts/validate_mvp_03d_1.ps1`. Owner-run validation remains pending until its exact pytest summary is supplied.
+Implementation paths: `src/ai_company/provider_canary.py`, `src/ai_company/config.py`, `src/ai_company/api.py`, and `.env.example`. Focused tests are in `tests/test_provider_canary_preflight.py`. The pinned Windows/.venv validation helper is `scripts/validate_mvp_03d_1.ps1`. The first owner run reported 42 passed and 1 failed in 3.85 seconds; the failure was in test-fixture setup because its helper attempted `.isoformat()` on the deliberate malformed timestamp string. The fixture now preserves supplied strings, and the validator pins the corrected test commit. Owner rerun remains pending; MVP-03D.1 is not owner-validated yet.
 
 ## Acceptance criteria
 
@@ -79,7 +79,7 @@ A successful preflight is not permission to spend. The owner must explicitly app
 
 ## Implementation sequence
 
-1. **MVP-03D.1 — implemented; owner-run validation pending.** The owner-only no-network preview, fixed prompt/hash, 11 spend-scope checks, exact grant/price-card validation, default-off feature flag, and pinned Windows test helper are committed. The actual call path remains absent and disabled.
+1. **MVP-03D.1 — implemented; corrected owner-run validation pending.** The owner-only no-network preview, fixed prompt/hash, 11 spend-scope checks, exact grant/price-card validation, default-off feature flag, and pinned Windows test helper are committed. The first run had 42 passes and one fixture-construction failure; the test fixture and validator pin are corrected in commits `d9388cd828f251eaa5f2c58f36d1f6d1a38d18c0` and `32d21c3919c7856cf05f40fe26b4a37c40095aac`. The actual call path remains absent and disabled.
 2. **MVP-03D.2 — isolated OpenAI canary implementation.** Reuse existing provider/spend/data-sharing primitives; add the dedicated default-off flag, one-call owner route and append-only audit; test with fake transport only.
 3. **MVP-03D.3 — owner-run preflight validation.** Verify exact local route readiness, official pricing review, spend scopes, billing/privacy attestations and grant matching without network access.
 4. **MVP-03D.4 — one paid OpenAI canary.** Only after the owner explicitly approves the precise call. Capture usage, request ID, cost and reconciliation evidence.
