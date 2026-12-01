@@ -247,7 +247,7 @@ def _windows_workspace_acl_is_private(path: Path) -> bool:
             ).contents
             if header.AceType == 1:  # ACCESS_DENIED_ACE_TYPE can only reduce access.
                 continue
-            if header.AceType != 0 or header.AceSize < 8:  # ACCESS_ALLOWED_ACE_TYPE only.
+            if header.AceType != 0 or header.AceSize < 20:  # ACCESS_ALLOWED_ACE_TYPE only.
                 return False
 
             ace_address = ace_pointer.value
@@ -273,7 +273,8 @@ def _windows_workspace_acl_is_private(path: Path) -> bool:
                 owner_has_applicable_allow = True
 
         return owner_has_applicable_allow
-    except (AttributeError, OSError, TypeError, ValueError):
+    except Exception:
+        # Security inspection errors must fail closed on every supported Windows build.
         return False
     finally:
         for sid_pointer in allocated_sids:
