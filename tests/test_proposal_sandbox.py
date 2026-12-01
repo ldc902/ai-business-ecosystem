@@ -45,7 +45,7 @@ state_path.write_text(json.dumps(state), encoding="utf-8")
 if args[:2] == ["image", "inspect"]:
     state["runtime_environment"] = sorted(os.environ)
     state_path.write_text(json.dumps(state), encoding="utf-8")
-    if args[2:3] == ["--format={{.Id}}"]:
+    if args[2:3] == ["--format={{{{.Id}}}}"]:
         image_id = "sha256:" + "e" * 64 if mode == "local_image_id_mismatch" else {LOCAL_IMAGE_ID!r}
         print(image_id)
     elif mode == "control_output_overflow":
