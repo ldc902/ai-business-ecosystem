@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** feat/ecosystem-bootstrap-integration  
-**Current source head at report capture:** 14fdc000474481f5d32995c4ea03d4bc1e52acd6  
+**Current source head at report capture:** 76b327c80101062a12d166bc2557e752a33496e1  
 **Status:** Source, owner-only API and regression definitions committed. Runtime/CI test execution on this integration head remains pending.
 
 ## Objective
@@ -46,11 +46,11 @@ This registry is **not** yet the provider router, runtime agent manager, or perm
 ## Regression coverage added
 
 - `tests/test_agent_registry.py`: 12 test functions, including a parametrized metadata-validation matrix.
-- `tests/test_agent_registry_api.py`: 5 owner-authenticated API test functions.
+- `tests/test_agent_registry_api.py`: 6 owner-authenticated API test functions, including a forbidden-secret-field check.
 
 Coverage includes built-in seeding, restart/idempotent initialization, no-dispatch defaults, metadata validation, exact provider/model/adapter tuple, audit sequencing and immutability, database deletion protection, enable prerequisites, pause-before-reconfiguration, terminal retirement, bounded list/event queries, owner-only API access and no accidental credential creation.
 
-These are **authored test definitions**, not test-pass counts.
+These are **18 authored test-function definitions** (including parameterized cases), not test-pass counts.
 
 ## Commit record
 
@@ -59,6 +59,8 @@ These are **authored test definitions**, not test-pass counts.
 - `b9e56527a96c1e11a54d94746e2d853c1613dc62` — owner-only registry API and bootstrap.
 - `904e8284a70995d0ccb220ce4a92c4e896a78dc5` — identity deletion guard and input-validation hardening.
 - `14fdc000474481f5d32995c4ea03d4bc1e52acd6` — database deletion regression and unused-import cleanup.
+- `51aa291b8b61ea83b09ffd6e22e2f4b903cec805` — corrected the profile version expectation after the complete enable/pause/reconfigure lifecycle.
+- `76b327c80101062a12d166bc2557e752a33496e1` — added API rejection coverage for secret and unknown profile fields.
 
 ## Validation and blockers
 
