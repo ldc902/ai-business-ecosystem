@@ -7,12 +7,12 @@ import pytest
 
 from ai_company.proposal_sandbox import (
     ProposalSandboxRunner,
+    SANDBOX_ACCEPTANCE_PROFILE,
     SandboxBlocked,
+    SandboxConfig,
     SandboxConfigurationError,
     SandboxLaunchError,
     SandboxLimits,
-    SandboxConfig,
-    SANDBOX_ACCEPTANCE_PROFILE,
     ValidatorCommand,
     VALIDATOR_PROFILE,
 )

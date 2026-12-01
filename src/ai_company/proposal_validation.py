@@ -7,8 +7,8 @@ from typing import Any
 
 from .proposal_sandbox import (
     ProposalSandboxRunner,
-    ValidatorRunResult,
     VALIDATOR_PROFILE,
+    ValidatorRunResult,
 )
 from .proposal_snapshot import ProposalSnapshotMaterializer
 from .proposal_validation_ledger import (
@@ -248,7 +248,7 @@ class ProposalValidationService:
                 },
             )
             self._validate_runner_result_contract(run_result)
-        except BaseException as exc:
+        except BaseException as exc:  # noqa: BLE001 - preserve journal failure evidence during interruption.  # noqa: BLE001 - always attempt and journal snapshot cleanup.  # noqa: BLE001 - persist the terminal outcome even on interruption.
             if isinstance(exc, ProposalValidationLedgerError):
                 journal_error = exc
             else:

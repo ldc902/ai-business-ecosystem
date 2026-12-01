@@ -3,11 +3,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
 import shutil
 import stat
 import subprocess
 import tempfile
+from pathlib import Path, PurePosixPath
 
 from ai_company.proposal_sandbox import (
     ProposalSandboxRunner,

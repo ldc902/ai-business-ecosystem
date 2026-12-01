@@ -9,8 +9,9 @@ import stat
 import subprocess
 import tempfile
 from dataclasses import dataclass
+from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
-from typing import Any, Mapping
+from typing import Any
 
 from .development.contracts import (
     DevelopmentContractError,
@@ -286,7 +287,7 @@ def _windows_workspace_acl_is_private(path: Path) -> bool:
                 owner_has_applicable_allow = True
 
         return owner_has_applicable_allow
-    except Exception:
+    except Exception:  # noqa: BLE001 - security inspection must fail closed.
         # Security inspection errors must fail closed on every supported Windows build.
         return False
     finally:
@@ -404,8 +405,7 @@ class ProposalSnapshotMaterializer:
             completed = subprocess.run(
                 ["git", "-C", str(checkout), *arguments],
                 stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
                 env=environment,
                 timeout=self._command_timeout_seconds,
                 check=False,
