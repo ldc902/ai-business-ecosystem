@@ -550,7 +550,7 @@ class ProposalSandboxRunner:
         ]
         if repeated_values["cap_drop"] != ["ALL"]:
             mismatches.append("cap_drop")
-        if repeated_values["security_opt"] != ["no_new_privileges"]:
+        if repeated_values["security_opt"] != ["no-new-privileges:true"]:
             mismatches.append("security_opt")
 
         tmpfs_entries = repeated_values["tmpfs"]
