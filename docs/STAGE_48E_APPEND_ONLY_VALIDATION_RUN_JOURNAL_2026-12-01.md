@@ -248,3 +248,16 @@ The Windows broad selection excludes `tests/test_proposal_sandbox.py` because it
 The Windows selection contains 14 modules and the Ubuntu selection contains 15 modules. Their counts must not be added and reported as a unique test-case total because they overlap. Both platform jobs, including their compile steps, completed successfully.
 
 **Scope boundary:** this is platform regression evidence, not a full-repository test-suite result and not real OCI isolation acceptance. No real OCI image/container was launched by these tests, no generated code was executed, and no provider or paid API operation occurred. Real-host network isolation, read-only mount, non-root execution, resource limits, timeout, and container/host cleanup acceptance remain open. Keep `PROPOSAL_SANDBOX_ENABLED=false` and `PROPOSAL_SANDBOX_SECURITY_ATTESTED=false`.
+
+## Automated regression matrix passed — Windows and Ubuntu
+
+[GitHub Actions run #14](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46633833774) completed successfully at commit `e6554bb8a2bc93f64606f76169454c20799909a0`.
+
+- **Windows / Python 3.12:** ACL diagnostic passed; Stage 48E compile passed; focused Stage 48E three-module selection passed; broader Windows-compatible proposal/security selection passed **155 passed, 0 failed, 1 warning in 34.45 seconds**.
+- **Ubuntu / Python 3.12:** targeted compilation and broader 15-module proposal/security selection passed **175 passed, 0 failed, 1 warning in 9.19 seconds**. This includes the POSIX fake OCI runtime tests.
+
+The remaining Windows-only failure from the previous run was traced to a fixture named `nul.py`, which is a reserved Windows device name even with an extension. Commit `e6554bb8a2bc93f64606f76169454c20799909a0` renames it to `nul-byte-data.py`; the file's test content still contains actual NUL bytes. The run #14 matrix passed both platform jobs after that correction.
+
+### Full repository suite preparation
+
+While preparing a full-repository compile, an unrelated existing syntax error was found in `tests/test_provider_data_sharing_admin_api.py`: the `expires_at` fixture field lacked a comma before `max_uses`. It was corrected without changing the fixture values or production code in commit `96f6941f4fdb07cef4e14f8fd6ccb7a8e07e63b0`. A dedicated Ubuntu full-repository compile + pytest workflow job is being added. Its result will be recorded independently; the 155/175 regression counts above are not full-suite evidence.
