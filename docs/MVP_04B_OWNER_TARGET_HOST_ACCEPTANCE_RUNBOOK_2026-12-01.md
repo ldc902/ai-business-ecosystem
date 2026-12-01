@@ -87,3 +87,12 @@ PROVIDER_CONNECTIVITY_CANARY_ENABLED=false
 ```
 
 The API/worker deployment and a separate owner-approved cost/network/security review remain required before any production service or agent-generated code can run.
+
+## Hosted CI validation (1 December 2026)
+
+- [Real OCI sandbox smoke #31](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46683158729) on source commit `93c32fac3f1d01c8f4663d4ea5c09259e2605ab6`: **passed**. The report recorded `acceptance_scope=github-hosted`, `source_tree_clean=true`, `result=passed`, `failure_code=null`, four exit-code-0 steps, and cleanup verified for all four containers. Focused Ruff findings: **0**.
+- [Stage 48E validation #58](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46683051040): all three jobs passed. Ubuntu full suite **1,743 passed**; Ubuntu proposal/security **221 passed**; Windows Stage 48E focused **20 passed**; Windows Ollama adapter **37 passed**; Windows broader proposal/security **225 passed**. One non-failing Starlette/httpx TestClient deprecation warning remained in each pytest job.
+
+The five new source-provenance tests cover a clean HEAD matching the declared SHA, modified tracked files, untracked files, a mismatched CI SHA, and ignored generated `*.egg-info/` artifacts. The script itself is additionally checked by the real-Docker fixed format/lint steps.
+
+These runs validate the reusable harness and its source provenance controls on hosted runners. They do **not** constitute acceptance of the owner's future execution host; that host has not been selected or tested.
