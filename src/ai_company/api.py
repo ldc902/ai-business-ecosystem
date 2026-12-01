@@ -46,6 +46,7 @@ from .privacy import (
 )
 from .providers import LLMGateway
 from .provider_readiness import build_provider_readiness_snapshot
+from .ecosystem_capabilities import build_ecosystem_capability_snapshot
 from .provider_canary import build_openai_canary_preview
 from .agent_message_ledger import (
     AgentMessageConflict,
@@ -3552,6 +3553,69 @@ async def get_owner_provider_readiness() -> dict[str, Any]:
             status_code=503,
             detail="Provider readiness metadata is temporarily unavailable.",
         ) from None
+
+
+
+@app.get(
+    "/v1/owner/capabilities",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_ecosystem_capabilities(
+    request: Request,
+    response: Response,
+) -> dict[str, Any]:
+    """Return a consolidated, read-only capability matrix; never probes or dispatches."""
+    worker_service = getattr(request.app.state, "embedded_worker_service", None)
+    worker_task = getattr(request.app.state, "embedded_worker_task", None)
+    if not settings.embedded_worker_enabled:
+        worker_state = "disabled"
+        worker_running = False
+    elif worker_service is None or worker_task is None:
+        worker_state = "not_started"
+        worker_running = False
+    elif worker_task.done():
+        worker_state = "stopped" if worker_task.cancelled() else "failed"
+        worker_running = False
+    else:
+        worker_state = worker_service.health.state
+        worker_running = True
+
+    try:
+        provider_snapshot = build_provider_readiness_snapshot(
+            settings,
+            rate_cards=provider_spend_admin.list_rate_cards(limit=1000),
+            spend_limits=provider_spend_admin.list_limits(),
+            unresolved_reservations=provider_spend_admin.list_unresolved(limit=1000),
+            usage_summary=provider_spend_admin.usage_summary(),
+            data_share_grants=provider_data_sharing_admin.list_grants(limit=1000),
+        )
+        snapshot = build_ecosystem_capability_snapshot(
+            settings,
+            provider_readiness=provider_snapshot,
+            worker={
+                "state": worker_state,
+                "running": worker_running,
+            },
+            agent_profiles=agent_registry.list_agents(limit=100),
+            active_agent_credential_count=len(
+                agent_credential_ledger.list_credentials(
+                    include_revoked=False,
+                    limit=500,
+                )
+            ),
+            products=portfolio_registry.list_products(limit=500),
+            work_items=portfolio_registry.list_work_items(limit=500),
+        )
+    except (OSError, sqlite3.Error, ValueError, TypeError, RuntimeError):
+        raise HTTPException(
+            status_code=503,
+            detail="Ecosystem capability metadata is temporarily unavailable.",
+        ) from None
+
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Vary"] = "Authorization"
+    return snapshot
 
 
 def _build_owner_openai_canary_preflight() -> dict[str, Any]:
