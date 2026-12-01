@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** MVP-03D.1 no-network preview is owner-validated (43 passed, 1 non-failing Starlette/httpx warning in 3.01 seconds). MVP-03D.2.1 isolated execution service and audit ledger are owner-validated on Windows/Python 3.12 (43 passed, 1 non-failing warning in 4.74 seconds). MVP-03D.2.2 owner-only execution and audit-inspection API is also owner-validated on Windows/Python 3.12: **204 passed, 0 failed, 1 non-failing Starlette/httpx deprecation warning in 71.54 seconds**. The selected suite uses fake provider transports; no live provider call or paid usage occurred. The default-off feature flag, owner authentication, fixed model/rate-card/cost confirmation and explicit one-call authorization remain required.  
+**Status:** MVP-03D.1 no-network preview is owner-validated (43 passed, 1 non-failing Starlette/httpx warning in 3.01 seconds). MVP-03D.2.1 isolated execution service and audit ledger are owner-validated on Windows/Python 3.12 (43 passed, 1 non-failing warning in 4.74 seconds). MVP-03D.2.2 owner-only execution and audit-inspection API is also owner-validated on Windows/Python 3.12: **204 passed, 0 failed, 1 non-failing Starlette/httpx deprecation warning in 71.54 seconds**. MVP-03D.3's loopback-only GET reviewer is committed; its owner-run local readiness review remains pending. The selected .2.2 suite uses fake provider transports; no live provider call or paid usage occurred. The default-off feature flag, owner authentication, fixed model/rate-card/cost confirmation and explicit one-call authorization remain required.  
 **Predecessor:** MVP-03C authenticated local agent messaging is owner-validated, including recipient acknowledgement: **90 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 18.09 seconds**.
 
 ## Goal
@@ -64,6 +64,12 @@ The owner-only route and inspection API are committed and owner-validated on Win
 Paths: `src/ai_company/api.py`, `src/ai_company/provider_canary.py`, `src/ai_company/provider_canary_execution.py`, `tests/test_provider_canary_api.py`, and the updated execution/preflight tests. The pinned validator is `scripts/validate_mvp_03d_2_2.ps1`, which downloads 17 source/test files from commit `7ca6dc2bb53d64b9d1bdb5e7279ad3b686de819b`. Its validator commit is `30be9fa726127867cba7ecc551e4542ca42ca44d`.
 
 The first owner-run Windows/Python attempt produced 203 passed and 1 failed in 40.15 seconds. The failing API test had a fake reservation missing the required `max_cost_micro_usd` field; the fixture was corrected in the pinned source revision above. The corrected owner rerun passed **204 tests, 0 failed, with 1 non-failing Starlette/httpx TestClient deprecation warning in 71.54 seconds**. The selected tests use fake provider transports and local fake ledgers. No live provider call, external provider request, or paid usage has occurred.
+
+## MVP-03D.3 read-only owner readiness review
+
+A loopback-only PowerShell helper, `scripts/review_mvp_03d_3.ps1`, is committed. It prompts locally for the separate owner-admin key using hidden input and issues only seven GET requests to the local API: canary preview, broad provider readiness, rate cards, spend limits, spend summary, unresolved reservations, and exact data-sharing grants. It rejects non-loopback hosts and non-HTTP schemes. The helper does not read or edit `.env`, mutate the SQLite ledgers, create a reservation, change a grant, or invoke a provider. The helper's own run is not yet owner-validated; the local review remains pending.
+
+For the owner-run review, start the local API with `DEMO_MODE=true` and `EMBEDDED_WORKER_ENABLED=false`, then run the helper from a second PowerShell window. The complete pinned command and safety boundary are in [the MVP-03D.3 report](MVP_03D_3_READ_ONLY_OWNER_READINESS_REVIEW_2026-12-01.md). The output is evidence for reviewing actual local model/route, official rate-card validity and reservation, configured application spend scopes, unresolved reservations, exact grant, and attestation/flag state. Application spend limits do not prove provider-side billing caps; those and provider retention terms still require separate owner verification.
 
 ## Acceptance criteria
 
