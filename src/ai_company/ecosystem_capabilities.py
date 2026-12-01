@@ -6,7 +6,7 @@ from typing import Any
 
 def _status_counts(items: list[dict[str, Any]], field: str) -> dict[str, int]:
     counts = Counter(
-        item.get(field, "unknown")
+        str(item.get(field) or "unknown")
         for item in items
         if isinstance(item, dict)
     )
@@ -165,7 +165,7 @@ def build_ecosystem_capability_snapshot(
         "local_inference": {
             "provider": "ollama_local",
             "model": getattr(settings, "local_inference_model", "qwen3:1.7b"),
-            "owner_endpoint_enabled": local_inference_enabled,
+            "enabled_by_configuration": local_inference_enabled,
             "loopback_only": True,
             "connected_to_business_gateway": False,
             "connected_to_development_orchestrator": False,
