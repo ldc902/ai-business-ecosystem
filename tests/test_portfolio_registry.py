@@ -260,20 +260,42 @@ def test_product_lifecycle_transition_is_audited_and_persistent(tmp_path):
 
 
 def test_unresolved_release_blockers_prevent_pilot_ready_and_live_states(tmp_path):
+    import sqlite3
+
     registry = make_registry(tmp_path)
     register_product(registry, blockers=["Owner review and listing are not complete."])
+    registry.transition_product(
+        "csv_schema_guard",
+        new_status="validation",
+        actor="owner",
+        reason="Begin the validation stage before testing release blockers.",
+    )
 
     before = registry.list_events(entity_type="product", entity_id="csv_schema_guard")
-    for requested_status in ("pilot_ready", "live"):
-        with pytest.raises(PortfolioError, match="unresolved release blockers"):
-            registry.transition_product(
-                "csv_schema_guard",
-                new_status=requested_status,
-                actor="owner",
-                reason="The product still has an unresolved release blocker.",
-            )
+    with pytest.raises(PortfolioError, match="unresolved release blockers"):
+        registry.transition_product(
+            "csv_schema_guard",
+            new_status="pilot_ready",
+            actor="owner",
+            reason="The product still has an unresolved release blocker.",
+        )
 
-    assert registry.get_product("csv_schema_guard")["lifecycle_status"] == "development"
+    # Simulate a legacy or manually altered pilot-ready row so the final live gate
+    # is tested independently of the lifecycle transition graph.
+    with sqlite3.connect(registry.database_path) as connection:
+        connection.execute(
+            "UPDATE portfolio_products SET lifecycle_status='pilot_ready' WHERE product_id=?",
+            ("csv_schema_guard",),
+        )
+    with pytest.raises(PortfolioError, match="unresolved release blockers"):
+        registry.transition_product(
+            "csv_schema_guard",
+            new_status="live",
+            actor="owner",
+            reason="The product still has an unresolved release blocker.",
+        )
+
+    assert registry.get_product("csv_schema_guard")["lifecycle_status"] == "pilot_ready"
     assert registry.list_events(entity_type="product", entity_id="csv_schema_guard") == before
 
 
