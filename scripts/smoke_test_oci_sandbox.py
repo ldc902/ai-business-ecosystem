@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import shutil
 import stat
 import subprocess
@@ -27,6 +28,37 @@ _EXCLUDED_PARTS = frozenset(
         "data",
     }
 )
+
+
+def _source_revision(repository: Path) -> str:
+    """Return HEAD only when the checkout is clean and any CI SHA agrees."""
+    try:
+        revision = subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD"],
+            cwd=repository,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip().lower()
+        status = subprocess.run(
+            ["git", "status", "--porcelain=v1", "--untracked-files=all"],
+            cwd=repository,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        raise RuntimeError("source_git_metadata_unavailable") from None
+
+    if len(revision) != 40 or any(char not in "0123456789abcdef" for char in revision):
+        raise RuntimeError("source_commit_sha_invalid")
+    if status:
+        raise RuntimeError("source_tree_not_clean")
+
+    declared_revision = os.getenv("GITHUB_SHA", "").strip().lower()
+    if declared_revision and declared_revision != revision:
+        raise RuntimeError("declared_source_sha_mismatch")
+    return revision
 
 
 def _tracked_source_snapshot(repository: Path, destination: Path) -> str:
@@ -101,6 +133,16 @@ def _unfreeze_snapshot(root: Path) -> None:
 
 def main() -> int:
     repository = Path(__file__).resolve().parents[1]
+    acceptance_scope = os.getenv("OCI_ACCEPTANCE_SCOPE", "github-hosted").strip()
+    if acceptance_scope not in {"github-hosted", "owner-target-host"}:
+        raise SystemExit("oci_acceptance_scope_invalid")
+    if platform.system() != "Linux":
+        raise SystemExit("oci_target_host_requires_linux")
+    try:
+        source_sha = _source_revision(repository)
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from None
+
     runtime = shutil.which("docker")
     if not runtime:
         raise SystemExit("docker_cli_not_available")
@@ -109,10 +151,6 @@ def main() -> int:
     image_ref = os.getenv("PROPOSAL_SANDBOX_IMAGE_REF", "").strip()
     if not image_ref.startswith("sha256:") or len(image_ref) != 71:
         raise SystemExit("PROPOSAL_SANDBOX_IMAGE_REF must be a full local sha256 image ID.")
-
-    source_sha = os.getenv("GITHUB_SHA", "").strip().lower()
-    if len(source_sha) != 40 or any(char not in "0123456789abcdef" for char in source_sha):
-        raise SystemExit("GITHUB_SHA must be a full lowercase Git commit SHA.")
 
     with tempfile.TemporaryDirectory(prefix="ai-ecosystem-oci-smoke-") as temporary:
         workspace = Path(temporary) / "snapshot"
@@ -124,9 +162,10 @@ def main() -> int:
                     runtime_executable=runtime_path,
                     image_ref=image_ref,
                     enabled=True,
-                    # This opt-in is scoped to the throw-away CI smoke only.
+                    # This attestation exists only inside the explicit acceptance harness.
+                    # It is never written to production settings or deployment configuration.
                     security_attested=True,
-                    validator_version="github-hosted-docker-smoke-v1",
+                    validator_version=f"{acceptance_scope}-docker-smoke-v1",
                 )
             )
             result = runner.run_profile(
@@ -137,6 +176,9 @@ def main() -> int:
             )
             report = {
                 "result": "passed" if result.success else "failed",
+                "acceptance_scope": acceptance_scope,
+                "host_platform": platform.system(),
+                "source_tree_clean": True,
                 "failure_code": result.failure_code,
                 "runtime": "docker",
                 "image_id": image_ref,
