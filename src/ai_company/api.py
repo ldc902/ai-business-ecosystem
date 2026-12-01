@@ -3249,10 +3249,15 @@ async def execute_owner_openai_canary(
             },
         ) from None
     except CanaryExecutionConflict:
+        existing = openai_canary_execution_ledger.get_run_by_idempotency_key(
+            request.idempotency_key
+        )
         raise HTTPException(
             status_code=409,
             detail={
                 "code": "openai_canary_idempotency_conflict",
+                "run_id": existing.get("run_id") if existing else None,
+                "status": existing.get("status") if existing else "unknown",
                 "message": "This idempotency key has already been used; inspect the existing run.",
             },
         ) from None
