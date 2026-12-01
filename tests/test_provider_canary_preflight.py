@@ -61,6 +61,12 @@ def rate_card(model=MODEL, *, revoked_at=None, valid_from=None, expires_at=None)
         "revoked_at": revoked_at,
         "pricing_source_url": "https://platform.openai.com/docs/pricing",
         "pricing_review_reference": "owner-price-review-2026-001",
+        "input_micro_usd_per_million": 1_000_000,
+        "cached_input_micro_usd_per_million": 0,
+        "cache_write_micro_usd_per_million": 2_000_000,
+        "cache_write_30m_micro_usd_per_million": 3_000_000,
+        "cache_write_12h_micro_usd_per_million": 4_000_000,
+        "output_micro_usd_per_million": 5_000_000,
         "valid_from": valid_from_value,
         "expires_at": (expires_at or NOW + timedelta(days=1)).isoformat(),
     }
@@ -139,6 +145,18 @@ def test_preflight_returns_exact_fixed_prompt_hash_and_reports_separate_executio
     assert snapshot["max_output_tokens"] == CANARY_MAX_OUTPUT_TOKENS == 32
     assert snapshot["payload_sha256"] == expected_hash
     assert snapshot["payload_bytes"] == expected_bytes
+    expected_input_ceiling = (
+        len(CANARY_SYSTEM_PROMPT.encode("utf-8"))
+        + len(CANARY_USER_PROMPT.encode("utf-8"))
+        + 256
+    )
+    expected_max_reservation = (
+        expected_input_ceiling * 4_000_000
+        + CANARY_MAX_OUTPUT_TOKENS * 5_000_000
+        + 999_999
+    ) // 1_000_000
+    assert snapshot["rate_card"]["input_token_ceiling"] == expected_input_ceiling
+    assert snapshot["rate_card"]["estimated_max_reservation_micro_usd"] == expected_max_reservation
     assert snapshot["ready_for_owner_review"] is True
     assert snapshot["provider_calls_enabled"] is False
     assert snapshot["network_probe_performed"] is False
