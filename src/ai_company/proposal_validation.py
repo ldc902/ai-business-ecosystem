@@ -248,7 +248,7 @@ class ProposalValidationService:
                 },
             )
             self._validate_runner_result_contract(run_result)
-        except BaseException as exc:  # noqa: BLE001 - preserve journal failure evidence during interruption.  # noqa: BLE001 - always attempt and journal snapshot cleanup.  # noqa: BLE001 - persist the terminal outcome even on interruption.
+        except BaseException as exc:  # noqa: BLE001 - preserve terminal failure evidence on interruption.
             if isinstance(exc, ProposalValidationLedgerError):
                 journal_error = exc
             else:
@@ -258,7 +258,7 @@ class ProposalValidationService:
                 try:
                     self._materializer.cleanup(snapshot)
                     cleanup_verified = True
-                except BaseException as exc:
+                except BaseException as exc:  # noqa: BLE001 - always attempt and journal snapshot cleanup.
                     cleanup_error = exc
                     cleanup_verified = False
                 try:
@@ -272,7 +272,7 @@ class ProposalValidationService:
                         cleanup_event,
                         {"verified": cleanup_verified},
                     )
-                except BaseException as exc:
+                except BaseException as exc:  # noqa: BLE001 - retain cleanup journal failures on interruption.
                     journal_error = journal_error or exc
 
         if journal_error is not None:
