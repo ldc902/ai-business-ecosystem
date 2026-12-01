@@ -423,10 +423,14 @@ def test_changes_requested_requires_new_source_bound_proposal_before_second_revi
         actor="reviewer",
     )
     assert changed["status"] == "running"
-    replayed = context["runs"].attach_proposal(
-        run["run_id"], first["proposal_id"], actor=ACTOR
-    )
-    assert replayed["proposal_id"] == first["proposal_id"]
+    assert changed["proposal_id"] is None
+    review = context["runs"].list_reviews(run["run_id"])[0]
+    assert review["reviewed_proposal_id"] if "reviewed_proposal_id" in review else review["decision"] == "changes_requested"
+    assert review["reviewer_provider"] == "ollama_local"
+    assert review["reviewer_model"] == "qwen3:1.7b"
+    assert context["runs"].list_proposals(run["run_id"])[0]["proposal_id"] == first["proposal_id"]
+    with pytest.raises(AgentRunConflict, match="previously reviewed"):
+        context["runs"].attach_proposal(run["run_id"], first["proposal_id"], actor=ACTOR)
 
     second = store_proposal(
         context,
@@ -447,6 +451,12 @@ def test_changes_requested_requires_new_source_bound_proposal_before_second_revi
     )
     assert approved["status"] == "succeeded"
     assert len(context["runs"].list_reviews(run["run_id"])) == 2
+    proposal_history = context["runs"].list_proposals(run["run_id"])
+    assert [item["proposal_id"] for item in proposal_history] == [
+        first["proposal_id"],
+        second["proposal_id"],
+    ]
+    assert [item["sequence"] for item in proposal_history] == [1, 2]
 
 
 def test_run_audit_and_message_and_review_records_are_immutable(tmp_path):
