@@ -29,8 +29,8 @@ def _enable_agent(registry: AgentRegistry, agent_id: str) -> None:
         agent_id,
         display_name=f"{agent_id.title()} Runtime Specialist",
         role=agent_id,
-        provider="mock",
-        model="mock-model-v1",
+        provider="ollama_local",
+        model="offline-test-model",
         adapter_version="mock-v1",
         modalities=["text"],
         capabilities=["bounded_task_work"],
@@ -205,7 +205,10 @@ def test_local_mock_runtime_processes_one_run_and_requests_independent_review(
 ):
     context = setup_runtime(monkeypatch, tmp_path)
     registry = AgentModelAdapterRegistry()
-    registry.register(MockAgentModelAdapter("SIMULATED: local task contract completed."))
+    registry.register(MockAgentModelAdapter(
+        "SIMULATED: local task contract completed.",
+        provider_name="ollama_local",
+    ))
     transport = httpx.ASGITransport(app=api.app)
 
     async def scenario():
@@ -255,7 +258,10 @@ def test_runtime_resumes_after_result_message_was_saved_but_review_request_faile
 ):
     context = setup_runtime(monkeypatch, tmp_path)
     registry = AgentModelAdapterRegistry()
-    mock = MockAgentModelAdapter("SIMULATED: recovered from an interrupted handoff.")
+    mock = MockAgentModelAdapter(
+        "SIMULATED: recovered from an interrupted handoff.",
+        provider_name="ollama_local",
+    )
     registry.register(mock)
     transport = httpx.ASGITransport(app=api.app)
 
