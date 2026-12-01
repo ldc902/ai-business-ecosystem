@@ -374,7 +374,6 @@ class ProposalSandboxRunner:
         if not isinstance(repo_digests, list) or self.config.image_ref not in repo_digests:
             raise SandboxLaunchError("sandbox_image_digest_mismatch")
 
-
     def _verify_runtime_security(self) -> None:
         """Require host seccomp and mandatory access control before using the runtime."""
         output = self._control(("info", "--format={{json .SecurityOptions}}"))
@@ -483,7 +482,6 @@ class ProposalSandboxRunner:
             self.config.image_ref,
             *command.argv[1:],
         )
-
 
     def _verify_container_configuration(self, container_id: str, workspace: Path) -> None:
         """Validate structured runtime inspect data before starting a container process."""

@@ -569,4 +569,3 @@ def test_effective_container_configuration_is_inspected_before_start(tmp_path):
     assert len(inspect_positions) == len(VALIDATOR_PROFILE)
     assert len(start_positions) == len(VALIDATOR_PROFILE)
     assert all(inspect < start for inspect, start in zip(inspect_positions, start_positions))
-
