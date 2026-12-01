@@ -53,7 +53,7 @@ def classify_action(action_name: str) -> ActionClass:
         return ActionClass.EXTERNAL_WRITE
     if normalized in {
         "purchase", "purchase_service", "purchase_subscription", "buy_ads",
-        "buy_api_credits", "pay", "pay_invoice", "refund", "transfer", "withdraw",
+        "buy_api_credits", "call_ai_provider", "pay", "pay_invoice", "refund", "transfer", "withdraw",
     }:
         return ActionClass.FINANCIAL
     if normalized in {"accept_terms", "sign_contract", "identity_verification", "register_company"}:
