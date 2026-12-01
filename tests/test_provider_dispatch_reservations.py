@@ -102,11 +102,19 @@ def grant_exact(
     )
 
 
-def reserve(policy, executor, grant, payload, *, idempotency_key="provider-run-one"):
+def reserve(
+    policy,
+    executor,
+    grant,
+    payload,
+    *,
+    approval_payload=None,
+    idempotency_key="provider-run-one",
+):
     return policy.reserve_dispatch(
         approval_executor=executor,
         approval_id=grant.approval_id,
-        approval_request_payload=payload,
+        approval_request_payload=approval_payload if approval_payload is not None else payload,
         provider_name=PROVIDER,
         model_name=MODEL,
         agent_id=AGENT,
@@ -169,7 +177,7 @@ def test_dispatch_requires_exact_owner_payload_including_policy_version(tmp_path
     altered = dict(approved, requested_output_tokens=499)
 
     with pytest.raises(ProviderDispatchPolicyError, match="exactly match"):
-        reserve(policy, executor, grant, altered)
+        reserve(policy, executor, grant, approved, approval_payload=altered)
 
 
 def test_dispatch_rejects_reusable_approval_grants(tmp_path):
