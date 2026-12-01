@@ -81,7 +81,8 @@ def test_owner_lists_default_deny_provider_policies(monkeypatch, tmp_path):
         for policy in response.json()["policies"]
     )
     assert response.json()["effective_provider_dispatch_enabled"] is False
-    assert response.headers["cache-control"] != "public"
+    assert response.headers["cache-control"] == "no-store, max-age=0"
+    assert response.headers["pragma"] == "no-cache"
 
 
 def test_owner_configures_and_disables_provider_policy_without_enabling_runtime(
