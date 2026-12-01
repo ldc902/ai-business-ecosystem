@@ -61,9 +61,9 @@ The owner-only route and inspection API are committed; pinned owner-run validati
 - The canary ledger permits only one active or unresolved run at a time. Events have SQLite no-update/no-delete triggers.
 - Owner-only run-list, run-detail and per-run event routes return bounded metadata only; prompt text, model response bodies and credentials are not stored or returned.
 
-Paths: `src/ai_company/api.py`, `src/ai_company/provider_canary.py`, `src/ai_company/provider_canary_execution.py`, `tests/test_provider_canary_api.py`, and the updated execution/preflight tests. The pinned validator is `scripts/validate_mvp_03d_2_2.ps1`, which downloads 17 source/test files from commit `947c4be9da529b3819017114dceb0f8d54eb525d`. Its validator commit is `4de03ba0e3542ee5719ad9430c15ab6104635631`.
+Paths: `src/ai_company/api.py`, `src/ai_company/provider_canary.py`, `src/ai_company/provider_canary_execution.py`, `tests/test_provider_canary_api.py`, and the updated execution/preflight tests. The pinned validator is `scripts/validate_mvp_03d_2_2.ps1`, which downloads 17 source/test files from commit `7ca6dc2bb53d64b9d1bdb5e7279ad3b686de819b`. Its validator commit is `30be9fa726127867cba7ecc551e4542ca42ca44d`.
 
-The selected tests use fake providers and local fake ledgers. No live provider call, network request, or paid usage has occurred. The exact Windows/Python validation result is pending.
+The first owner-run Windows/Python attempt produced 203 passed and 1 failed in 40.15 seconds. The failing API test had a fake reservation missing the required `max_cost_micro_usd` field; the fixture was corrected in the pinned source revision above. The corrected Windows/Python rerun remains pending. The selected tests use fake providers and local fake ledgers. No live provider call, external provider request, or paid usage has occurred.
 
 ## Acceptance criteria
 
