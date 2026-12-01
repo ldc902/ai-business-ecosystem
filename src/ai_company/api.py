@@ -61,6 +61,12 @@ from .owner_goal_ledger import (
     OwnerGoalLedger,
     OwnerGoalNotFound,
 )
+from .agent_run_ledger import (
+    AgentRunConflict,
+    AgentRunError,
+    AgentRunLedger,
+    AgentRunNotFound,
+)
 from .storage import Store
 from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
 from .worker_service import WorkerService
@@ -89,6 +95,13 @@ agent_credential_ledger = AgentCredentialLedger(settings.database_path)
 agent_message_ledger = AgentMessageLedger(settings.database_path)
 portfolio_registry = PortfolioRegistry(settings.database_path)
 owner_goal_ledger = OwnerGoalLedger(settings.database_path)
+agent_run_ledger = AgentRunLedger(
+    settings.database_path,
+    portfolio=portfolio_registry,
+    goals=owner_goal_ledger,
+    agents=agent_registry,
+    messages=agent_message_ledger,
+)
 
 
 @asynccontextmanager
@@ -375,6 +388,39 @@ class OwnerBudgetLimitRequest(BaseModel):
     currency: Literal["VND"] = "VND"
     limit_minor: int = Field(ge=0, strict=True)
 
+
+
+class OwnerAgentRunCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    work_item_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    goal_id: str | None = Field(
+        default=None, min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer",
+    ]
+    source_branch: str = Field(
+        min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$",
+    )
+    source_sha: str = Field(min_length=40, max_length=40, pattern=r"^[0-9a-f]{40}$")
+    idempotency_key: str = Field(
+        min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class OwnerAgentRunTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_status: Literal["blocked", "cancelled"]
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
 class OwnerGoalCreateRequest(BaseModel):
@@ -1461,6 +1507,15 @@ async def list_owner_agent_events(
 
 
 
+def _link_correlated_agent_run_message(message: dict[str, Any], *, actor: str) -> str | None:
+    """Link a message only to the run sharing its correlation and assigned-agent participant."""
+    run = agent_run_ledger.get_run_by_correlation(message["correlation_id"])
+    if run is None:
+        return None
+    agent_run_ledger.link_message(run["run_id"], message["message_id"], actor=actor)
+    return run["run_id"]
+
+
 @app.post(
     "/v1/owner/agent-credentials",
     status_code=201,
@@ -1586,10 +1641,18 @@ async def create_owner_agent_message(
             idempotency_key=request.idempotency_key,
             actor="owner-admin-api",
         )
+        linked_run_id = _link_correlated_agent_run_message(
+            message, actor="owner-admin-api"
+        )
         if not created:
             response.status_code = 200
         response.headers["Cache-Control"] = "no-store"
-        return {**message, "delivery_enabled": False, "execution_enabled": False}
+        return {
+            **message,
+            "linked_run_id": linked_run_id,
+            "delivery_enabled": False,
+            "execution_enabled": False,
+        }
     except ProviderDataPolicyError as exc:
         raise HTTPException(
             status_code=403,
@@ -1637,6 +1700,9 @@ async def submit_agent_message(
             actor=sender_agent_id,
             require_enabled_agents=True,
         )
+        linked_run_id = _link_correlated_agent_run_message(
+            message, actor=sender_agent_id
+        )
         if not created:
             response.status_code = 200
         response.headers["Cache-Control"] = "no-store, max-age=0"
@@ -1644,6 +1710,7 @@ async def submit_agent_message(
         return {
             **message,
             "idempotency_key": request.idempotency_key,
+            "linked_run_id": linked_run_id,
             "delivery_enabled": False,
             "execution_enabled": False,
         }
@@ -1800,6 +1867,160 @@ async def transition_owner_agent_message(
 
 
 
+
+
+
+
+@app.post(
+    "/v1/owner/agent-runs",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_agent_run(
+    request: OwnerAgentRunCreateRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Create a source-bound run record; this route does not enqueue or execute it."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        run, created = agent_run_ledger.create_run(
+            work_item_id=request.work_item_id,
+            goal_id=request.goal_id,
+            agent_id=request.agent_id,
+            source_branch=request.source_branch,
+            source_sha=request.source_sha,
+            idempotency_key=request.idempotency_key,
+            actor="owner-admin-api",
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            **run,
+            "created": created,
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+        }
+    except AgentRunConflict:
+        raise HTTPException(status_code=409, detail="Source-bound run or idempotency key conflicts with registered work.") from None
+    except AgentRunNotFound:
+        raise HTTPException(status_code=404, detail="Referenced goal or work item was not found.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Source-bound run failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_runs(
+    response: Response,
+    status: Literal[
+        "planned", "running", "awaiting_review", "blocked", "failed", "cancelled",
+    ] | None = None,
+    agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer",
+    ] | None = None,
+    goal_id: str | None = Query(default=None, min_length=36, max_length=36),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        runs = agent_run_ledger.list_runs(status=status, agent_id=agent_id, goal_id=goal_id, limit=limit)
+        return {
+            "count": len(runs),
+            "runs": runs,
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+        }
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Agent-run filters were rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_agent_run(run_id: str, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        run = agent_run_ledger.get_run(run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="Agent run was not found.")
+        return {
+            "run": run,
+            "messages": agent_run_ledger.list_messages(run_id),
+            "events": agent_run_ledger.list_events(run_id),
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+        }
+    except HTTPException:
+        raise
+    except AgentRunError:
+        raise HTTPException(status_code=404, detail="Agent run was not found.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/agent-runs/{run_id}/transition",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def transition_owner_agent_run(
+    run_id: str,
+    request: OwnerAgentRunTransitionRequest,
+    response: Response,
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        require_provider_safe_texts([request.reason])
+        run = agent_run_ledger.transition(
+            run_id,
+            new_status=request.new_status,
+            actor="owner-admin-api",
+            reason=request.reason,
+        )
+        return {**run, "provider_dispatch_enabled": False, "execution_enabled": False}
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Run transition reason was blocked.", "finding_categories": list(exc.categories)},
+        ) from None
+    except AgentRunNotFound:
+        raise HTTPException(status_code=404, detail="Agent run was not found.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Agent-run transition was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
+
+
+@app.post("/v1/agent/runs/{run_id}/start")
+async def start_assigned_agent_run(
+    run_id: str,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Allow only the credential-authenticated assigned agent to start its run."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        run = agent_run_ledger.start_assigned_run(run_id, agent_id=identity["agent_id"])
+        return {
+            **run,
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+            "note": "The start is a durable state transition only; no model or code was executed.",
+        }
+    except AgentRunNotFound:
+        raise HTTPException(status_code=404, detail="Assigned agent run was not found.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=409, detail="Assigned agent run cannot be started.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
 
 
 @app.post(
