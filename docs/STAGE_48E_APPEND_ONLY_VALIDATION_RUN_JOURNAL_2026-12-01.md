@@ -234,3 +234,17 @@ Failure groups from the hosted Windows log:
 [GitHub Actions run #13](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46633369504), source/test/workflow commit `18344bdc07dfca155f12c52491dc8116b0e0cf86`, has now passed the Ubuntu/Python 3.12 broader proposal/security regression job: **175 passed, 0 failed, 1 Starlette/httpx deprecation warning in 7.99 seconds**. The selected module compilation also passed. This job includes `tests/test_proposal_sandbox.py`, whose fake runtime exercises POSIX process-group behavior.
 
 In the same run, the Windows/Python 3.12 ACL diagnostic, targeted compilation, and focused Stage 48E tests have passed. The Windows broader proposal/security regression step is still running at the time of this update; its final result will be recorded separately. No full-repository suite or real OCI runtime acceptance is implied.
+
+## Automated platform regression acceptance — 1 December 2026
+
+[GitHub Actions run #14](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46633833774) completed successfully on source/test/workflow commit `e6554bb8a2bc93f64606f76169454c20799909a0`.
+
+**Windows / Python 3.12 (`windows-latest`): PASS.** The runner identity/ACL diagnostic passed; targeted Stage 48E compilation passed; the focused three-module Stage 48E test step passed; and the broader Windows-compatible proposal/security selection passed **155 tests, 0 failures, 1 Starlette/httpx deprecation warning in 34.45 seconds**.
+
+**Ubuntu / Python 3.12 (`ubuntu-latest`): PASS.** The selected source/test modules compiled successfully and the broader 15-module proposal/security selection, including POSIX fake OCI runtime tests, passed **175 tests, 0 failures, 1 Starlette/httpx deprecation warning in 9.19 seconds**.
+
+The Windows broad selection excludes `tests/test_proposal_sandbox.py` because its fake runtime specifically uses POSIX shebang/process-group semantics. That module is included in the Ubuntu selection. Windows path-specific fixtures now avoid reserved `NUL` device names; the NUL-byte test still stores actual NUL bytes in a validly named source file. Windows snapshot cleanup clears read-only attributes before deleting frozen snapshots.
+
+The Windows selection contains 14 modules and the Ubuntu selection contains 15 modules. Their counts must not be added and reported as a unique test-case total because they overlap. Both platform jobs, including their compile steps, completed successfully.
+
+**Scope boundary:** this is platform regression evidence, not a full-repository test-suite result and not real OCI isolation acceptance. No real OCI image/container was launched by these tests, no generated code was executed, and no provider or paid API operation occurred. Real-host network isolation, read-only mount, non-root execution, resource limits, timeout, and container/host cleanup acceptance remain open. Keep `PROPOSAL_SANDBOX_ENABLED=false` and `PROPOSAL_SANDBOX_SECURITY_ATTESTED=false`.
