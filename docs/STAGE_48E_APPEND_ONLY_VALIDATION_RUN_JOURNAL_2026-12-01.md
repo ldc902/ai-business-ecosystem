@@ -228,3 +228,9 @@ Failure groups from the hosted Windows log:
 - `18344bdc07dfca155f12c52491dc8116b0e0cf86` — narrow Ubuntu compileall to the actual regression selection after it encountered an unrelated syntax error in `tests/test_provider_data_sharing_admin_api.py` outside that selection.
 
 **Verification status:** these corrections have been committed and read back, but have **not yet passed the next automated run**. The earlier hosted Windows focused Stage 48E pass remains valid for the source/test commit it ran. Real OCI host acceptance remains open; fake-runtime tests do not authorize sandbox execution or security attestation.
+
+## Platform-split automated regression — Ubuntu result
+
+[GitHub Actions run #13](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46633369504), source/test/workflow commit `18344bdc07dfca155f12c52491dc8116b0e0cf86`, has now passed the Ubuntu/Python 3.12 broader proposal/security regression job: **175 passed, 0 failed, 1 Starlette/httpx deprecation warning in 7.99 seconds**. The selected module compilation also passed. This job includes `tests/test_proposal_sandbox.py`, whose fake runtime exercises POSIX process-group behavior.
+
+In the same run, the Windows/Python 3.12 ACL diagnostic, targeted compilation, and focused Stage 48E tests have passed. The Windows broader proposal/security regression step is still running at the time of this update; its final result will be recorded separately. No full-repository suite or real OCI runtime acceptance is implied.
