@@ -402,11 +402,14 @@ def test_assignment_requires_enabled_planner_identity_and_exact_declared_capabil
         actor=ACTOR,
         reason="Pause the planner identity for fail-closed testing.",
     )
-    with pytest.raises(GoalRunPlannerError, match="No enabled executive"):
-        context["planner"].assign_ready_tasks(
-            context["goal"]["goal_id"], actor=ACTOR,
-            reason="Refuse planning without the required coordinator identity.",
-        )
+    paused_planner = context["planner"].assign_ready_tasks(
+        context["goal"]["goal_id"], actor=ACTOR,
+        reason="Refuse planning without the required coordinator identity.",
+    )
+    assert paused_planner["assigned_count"] == 0
+    assert paused_planner["blocked"] == [
+        {"task_id": "missing_agent", "reason": "no_enabled_planner_identity"}
+    ]
 
 
 def test_product_release_blockers_prevent_goal_task_assignment(tmp_path):
