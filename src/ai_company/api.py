@@ -95,7 +95,13 @@ from .proposal_validation import (
     ProposalValidationService,
     ProposalValidationUnavailable,
 )
-from .llm.contracts import TokenUsage
+from .llm.contracts import ProviderError, TokenUsage
+from .provider_canary_execution import (
+    CanaryExecutionBlocked,
+    CanaryExecutionConflict,
+    OpenAICanaryExecutionLedger,
+    execute_openai_canary,
+)
 from .llm.provider_observations import (
     ProviderObservationGranularity,
     ProviderObservationScope,
@@ -183,6 +189,7 @@ approval_admin = ApprovalAdmin(approval_ledger)
 provider_data_sharing_ledger = ProviderDataSharingLedger(settings.database_path)
 provider_data_sharing_admin = ProviderDataSharingAdmin(provider_data_sharing_ledger)
 provider_data_sharing_executor = ProviderDataSharingExecutor(provider_data_sharing_ledger)
+openai_canary_execution_ledger = OpenAICanaryExecutionLedger(settings.database_path)
 autonomy_controller = AutonomyController(settings.database_path)
 portfolio_registry = PortfolioRegistry(settings.database_path)
 owner_goal_ledger = OwnerGoalLedger(settings.database_path)
@@ -975,6 +982,17 @@ class OwnerOperationalControlRequest(BaseModel):
         "provider_incident",
         "operational_recovery",
     ] = "owner_requested"
+
+
+class OwnerOpenAICanaryExecutionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    idempotency_key: str = Field(
+        min_length=8,
+        max_length=100,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,99}$",
+    )
+    authorization_phrase: Literal["AUTHORIZE_ONE_OPENAI_CANARY_CALL"]
 
 
 class OwnerProviderDataShareGrantRequest(BaseModel):
@@ -3149,6 +3167,23 @@ async def get_owner_provider_readiness() -> dict[str, Any]:
         ) from None
 
 
+def _build_owner_openai_canary_preflight() -> dict[str, Any]:
+    """Rebuild the canary gate snapshot from local metadata; never contacts OpenAI."""
+    return build_openai_canary_preview(
+        settings,
+        rate_cards=provider_spend_admin.list_rate_cards(limit=1000),
+        spend_limits=provider_spend_admin.list_limits(),
+        unresolved_reservations=provider_spend_admin.list_unresolved(limit=1000),
+        data_share_grants=provider_data_sharing_admin.list_grants(limit=1000),
+    )
+
+
+def _set_owner_private_response_headers(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Vary"] = "Authorization"
+
+
 @app.get(
     "/v1/owner/providers/openai-canary/preview",
     dependencies=[Depends(require_owner_admin)],
@@ -3156,23 +3191,151 @@ async def get_owner_provider_readiness() -> dict[str, Any]:
 async def get_owner_openai_canary_preview(response: Response) -> dict[str, Any]:
     """Return the fixed OpenAI canary prompt and local gate status without network I/O."""
     try:
-        preview = build_openai_canary_preview(
-            settings,
-            rate_cards=provider_spend_admin.list_rate_cards(limit=1000),
-            spend_limits=provider_spend_admin.list_limits(),
-            unresolved_reservations=provider_spend_admin.list_unresolved(limit=1000),
-            data_share_grants=provider_data_sharing_admin.list_grants(limit=1000),
-        )
+        preview = _build_owner_openai_canary_preflight()
     except (OSError, sqlite3.Error, ValueError, TypeError):
         raise HTTPException(
             status_code=503,
             detail="OpenAI canary preflight metadata is temporarily unavailable.",
         ) from None
 
-    response.headers["Cache-Control"] = "no-store, private"
-    response.headers["Pragma"] = "no-cache"
-    response.headers["Vary"] = "Authorization"
+    _set_owner_private_response_headers(response)
     return preview
+
+
+@app.post(
+    "/v1/owner/providers/openai-canary/execute",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def execute_owner_openai_canary(
+    request: OwnerOpenAICanaryExecutionRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Perform one fixed paid call only after direct owner confirmation and all gates."""
+    _set_owner_private_response_headers(response)
+    if request.authorization_phrase != "AUTHORIZE_ONE_OPENAI_CANARY_CALL":
+        raise HTTPException(
+            status_code=422,
+            detail="The exact one-call authorization phrase is required.",
+        )
+    actor = _owner_operational_actor()
+    try:
+        # Never trust a previously displayed preview: rebuild all local control state
+        # immediately before the single dispatch attempt.
+        preview = _build_owner_openai_canary_preflight()
+    except (OSError, sqlite3.Error, ValueError, TypeError):
+        raise HTTPException(
+            status_code=503,
+            detail="OpenAI canary preflight metadata is temporarily unavailable.",
+        ) from None
+
+    try:
+        return await execute_openai_canary(
+            settings,
+            preview,
+            spend_gate=provider_spend_executor,
+            data_sharing_gate=provider_data_sharing_executor,
+            ledger=openai_canary_execution_ledger,
+            idempotency_key=request.idempotency_key,
+            actor=actor,
+            spend_audit_reader=provider_spend_admin,
+        )
+    except CanaryExecutionBlocked:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "openai_canary_preflight_blocked",
+                "blockers": preview.get("blockers", []),
+                "execution_available": preview.get("execution_available", False),
+            },
+        ) from None
+    except CanaryExecutionConflict:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "openai_canary_idempotency_conflict",
+                "message": "This idempotency key has already been used; inspect the existing run.",
+            },
+        ) from None
+    except ProviderError as exc:
+        run = openai_canary_execution_ledger.get_run_by_idempotency_key(
+            request.idempotency_key
+        )
+        run_status = run.get("status") if run else "unknown"
+        reconciliation_required = run_status in {
+            "reconciliation_required",
+            "settled_result_unknown",
+        }
+        raise HTTPException(
+            status_code=502 if reconciliation_required else 409,
+            detail={
+                "code": exc.code,
+                "run_id": run.get("run_id") if run else None,
+                "status": run_status,
+                "reconciliation_required": reconciliation_required,
+            },
+        ) from None
+
+
+@app.get(
+    "/v1/owner/providers/openai-canary/runs",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_openai_canary_runs(
+    response: Response,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
+    """List bounded execution metadata; prompt text and provider credentials are absent."""
+    _set_owner_private_response_headers(response)
+    try:
+        runs = openai_canary_execution_ledger.list_runs(limit=limit)
+    except (OSError, sqlite3.Error, ValueError):
+        raise HTTPException(
+            status_code=503,
+            detail="OpenAI canary execution history is temporarily unavailable.",
+        ) from None
+    return {"count": len(runs), "runs": runs}
+
+
+@app.get(
+    "/v1/owner/providers/openai-canary/runs/{run_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_openai_canary_run(run_id: str, response: Response) -> dict[str, Any]:
+    """Read one safe execution projection without exposing prompt or response bodies."""
+    _set_owner_private_response_headers(response)
+    try:
+        run = openai_canary_execution_ledger.get_run(run_id)
+    except (OSError, sqlite3.Error, ValueError):
+        raise HTTPException(
+            status_code=503,
+            detail="OpenAI canary execution history is temporarily unavailable.",
+        ) from None
+    if run is None:
+        raise HTTPException(status_code=404, detail="OpenAI canary run was not found.")
+    return run
+
+
+@app.get(
+    "/v1/owner/providers/openai-canary/runs/{run_id}/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_openai_canary_run_events(
+    run_id: str,
+    response: Response,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    """Read append-only lifecycle events for one owner canary run."""
+    _set_owner_private_response_headers(response)
+    try:
+        if openai_canary_execution_ledger.get_run(run_id) is None:
+            raise HTTPException(status_code=404, detail="OpenAI canary run was not found.")
+        events = openai_canary_execution_ledger.list_events(run_id, limit=limit)
+    except (OSError, sqlite3.Error, ValueError):
+        raise HTTPException(
+            status_code=503,
+            detail="OpenAI canary audit history is temporarily unavailable.",
+        ) from None
+    return {"count": len(events), "events": events}
 
 
 @app.get(
