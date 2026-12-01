@@ -140,6 +140,14 @@ def test_preflight_returns_exact_fixed_prompt_hash_and_never_enables_execution()
     assert "openai_canary_execution_not_implemented" in snapshot["blockers"]
 
 
+def test_provider_canary_flag_defaults_off_and_can_be_explicitly_enabled(monkeypatch):
+    monkeypatch.delenv("PROVIDER_CONNECTIVITY_CANARY_ENABLED", raising=False)
+    assert get_settings().provider_connectivity_canary_enabled is False
+
+    monkeypatch.setenv("PROVIDER_CONNECTIVITY_CANARY_ENABLED", "true")
+    assert get_settings().provider_connectivity_canary_enabled is True
+
+
 def test_preflight_reports_all_required_spend_scopes_and_exact_active_grant():
     snapshot = build()
 
