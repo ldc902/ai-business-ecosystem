@@ -134,10 +134,7 @@ class AgentRuntimeClient:
             return None
 
         # Do not transition an unsupported real-provider task to running.
-        if (
-            run.get("provider_snapshot") != "mock"
-            or run.get("adapter_version_snapshot") != MockAgentModelAdapter.adapter_version
-        ):
+        if run.get("adapter_version_snapshot") != MockAgentModelAdapter.adapter_version:
             raise AgentRuntimeClientError(
                 "Live provider dispatch is disabled in this local mock runtime."
             )
