@@ -818,6 +818,14 @@ class AgentMessageCreateRequest(BaseModel):
     )
 
 
+class AgentInboxReceiveRequest(BaseModel):
+    """Bounded pull request for the authenticated agent's own inbox."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    limit: int = Field(default=50, ge=1, le=100)
+
+
 class AgentMessageSubmitRequest(BaseModel):
     """Agent submission body; sender identity is derived exclusively from its token."""
 
@@ -2249,6 +2257,38 @@ async def submit_agent_message(
         ) from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/agent/inbox/receive",
+)
+async def receive_agent_inbox(
+    request: AgentInboxReceiveRequest,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Pull pending messages addressed only to the authenticated agent."""
+    agent_id = identity["agent_id"]
+    try:
+        messages = agent_message_ledger.receive_inbox(
+            recipient_agent_id=agent_id,
+            limit=request.limit,
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {
+            "agent_id": agent_id,
+            "count": len(messages),
+            "messages": messages,
+            "delivery_enabled": True,
+            "execution_enabled": False,
+        }
+    except AgentMessageError:
+        raise HTTPException(
+            status_code=422, detail="Agent inbox request failed validation."
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent inbox storage is unavailable.") from None
 
 
 @app.get(
