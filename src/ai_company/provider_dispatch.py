@@ -62,9 +62,11 @@ def _string_list(
 ) -> list[str]:
     if not isinstance(value, list) or len(value) > maximum:
         raise ProviderDispatchPolicyError(f"{field} must be a bounded list.")
+    if any(not isinstance(item, str) for item in value):
+        raise ProviderDispatchPolicyError(f"{field} contains a non-text value.")
     if len(set(value)) != len(value):
         raise ProviderDispatchPolicyError(f"{field} cannot contain duplicates.")
-    if any(not isinstance(item, str) or item not in allowed for item in value):
+    if any(item not in allowed for item in value):
         raise ProviderDispatchPolicyError(f"{field} contains an unsupported value.")
     return sorted(value)
 
