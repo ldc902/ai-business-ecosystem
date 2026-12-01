@@ -314,3 +314,24 @@ Observed results:
 - All three jobs were assigned distinct GitHub-hosted runners and completed successfully.
 
 The single pytest warning in each job remains the existing Starlette/httpx TestClient deprecation notice. No application source or test files changed in commit #17; it revalidated the existing source/test tree with the updated workflow actions and scheduling behavior. Real-host OCI isolation acceptance is still outstanding and no proposal execution was enabled.
+
+
+## Owner-local PowerShell helper syntax validation — 1 December 2026
+
+The Windows job was extended to parse, but not execute, the two PowerShell scripts needed for the next owner-side local-model inventory step and the existing process-scoped API launcher:
+
+- `scripts/inspect_local_model_host.ps1`
+- `scripts/start_mvp_03d_4_local_review.ps1`
+
+The new PowerShell parser step passed for both files in GitHub Actions run #18. This establishes syntactic validity on the hosted Windows PowerShell runtime only; it does not execute the hardware inventory on the owner's computer and does not verify that the owner-local API process has exited or that its environment has been restored.
+
+[GitHub Actions run #18](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46642282070) completed successfully on commit `7fcf48587f48cb9e7070f9b4945c4914137e5f87`.
+
+Observed results:
+- **Windows / Python 3.12:** ACL diagnostic passed; both owner-local PowerShell scripts parsed successfully; Stage 48E compilation passed; focused Stage 48E tests **20 passed, 0 failed, 1 non-failing warning in 8.20 seconds**; broader Windows-compatible proposal/security regressions **155 passed, 0 failed, 1 warning in 49.23 seconds**.
+- **Ubuntu / Python 3.12 security regression:** **175 passed, 0 failed, 1 warning in 7.30 seconds**.
+- **Ubuntu / Python 3.12 full repository suite:** full compilation passed; **1,664 passed, 0 failed, 1 warning in 30.64 seconds**.
+- All three jobs completed successfully on distinct GitHub-hosted runners.
+- The action-runtime warning about Node.js 20 actions being forced to Node.js 24 was absent. The only pytest warning in each job remains the Starlette/httpx TestClient deprecation notice.
+
+No production proposal execution was enabled. Real-host OCI acceptance remains an independent, open gate.
