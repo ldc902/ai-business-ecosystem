@@ -69,7 +69,7 @@ Choose a new report filename for each run. An existing report path is rejected r
 ## 5. Scheduler configuration
 
 - macOS/Linux: the buyer may configure the included POSIX runner in cron after adapting absolute paths and the run schedule.
-- Windows: this kit supports direct/manual CLI invocation only. Do not promise Windows Task Scheduler automation from this kit. A separate runner is being validated and must pass Windows verification before it is included in a commercial delivery.
+- Windows: Windows Task Scheduler automation is not included in this kit; it supports direct/manual CLI invocation only. A separate runner is being validated and must pass Windows verification before it is included in a commercial delivery.
 - If the upstream export filename changes, the buyer owns any safe local copy/rotation step.
 - The buyer must configure a human review process for exit code 1.
 
