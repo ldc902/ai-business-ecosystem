@@ -167,6 +167,7 @@ def build_openai_canary_preview(
         card = current_cards[0]
         rate_fields = (
             card.get("input_micro_usd_per_million"),
+            card.get("cached_input_micro_usd_per_million"),
             card.get("cache_write_micro_usd_per_million"),
             card.get("cache_write_30m_micro_usd_per_million"),
             card.get("cache_write_12h_micro_usd_per_million"),
@@ -175,15 +176,17 @@ def build_openai_canary_preview(
         if all(
             isinstance(value, int) and not isinstance(value, bool) and value >= 0
             for value in rate_fields
-        ) and rate_fields[0] > 0 and rate_fields[4] > 0:
+        ) and rate_fields[0] > 0 and rate_fields[5] > 0:
             reservation_input_token_ceiling = _prompt_token_ceiling(
                 CANARY_SYSTEM_PROMPT, CANARY_USER_PROMPT
             )
-            reservation_input_rate = max(rate_fields[:4])
+            reservation_input_rate = max(
+                rate_fields[0], rate_fields[2], rate_fields[3], rate_fields[4]
+            )
             estimated_max_reservation_micro_usd = _cost_micro_usd(
                 (
                     (reservation_input_token_ceiling, reservation_input_rate),
-                    (CANARY_MAX_OUTPUT_TOKENS, rate_fields[4]),
+                    (CANARY_MAX_OUTPUT_TOKENS, rate_fields[5]),
                 )
             )
         else:
