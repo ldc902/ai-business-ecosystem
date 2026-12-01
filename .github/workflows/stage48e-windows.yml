@@ -82,6 +82,29 @@ jobs:
             throw "Windows ACL diagnostic failed with exit code $LASTEXITCODE."
           }
 
+      - name: Parse owner-local PowerShell helpers without executing them
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $scripts = @(
+            "scripts/inspect_local_model_host.ps1",
+            "scripts/start_mvp_03d_4_local_review.ps1"
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path -LiteralPath $script).Path,
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | ForEach-Object { Write-Host $_.Message }
+              throw "PowerShell syntax validation failed: $script"
+            }
+            Write-Host "PowerShell syntax OK: $script"
+          }
+
       - name: Compile Stage 48E source and tests
         shell: pwsh
         run: |
