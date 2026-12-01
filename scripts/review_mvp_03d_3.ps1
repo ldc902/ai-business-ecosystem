@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 
 # This helper is intentionally restricted to local loopback HTTP.
 $baseUri = [Uri]::new($BaseUrl)
-$hostName = $baseUri.DnsSafeHost.Trim("[", "]")
+$hostName = $baseUri.DnsSafeHost.Replace("[", "").Replace("]", "")
 $ipAddress = $null
 $isLoopback = $hostName -ieq "localhost"
 
