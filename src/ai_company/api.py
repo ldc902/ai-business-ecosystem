@@ -997,6 +997,11 @@ class OwnerOpenAICanaryExecutionRequest(BaseModel):
         max_length=128,
         pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$",
     )
+    confirmed_rate_card_id: str = Field(
+        min_length=8,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$",
+    )
     max_authorized_cost_micro_usd: int = Field(
         gt=0, le=1000000000000000, strict=True
     )
@@ -3236,11 +3241,14 @@ async def execute_owner_openai_canary(
             detail="OpenAI canary preflight metadata is temporarily unavailable.",
         ) from None
 
-    estimated_max_cost = preview.get("rate_card", {}).get(
+    rate_card_preview = preview.get("rate_card") or {}
+    estimated_max_cost = rate_card_preview.get(
         "estimated_max_reservation_micro_usd"
     )
+    expected_rate_card_id = rate_card_preview.get("rate_card_id")
     if (
         request.confirmed_model != preview.get("model")
+        or request.confirmed_rate_card_id != expected_rate_card_id
         or not isinstance(estimated_max_cost, int)
         or isinstance(estimated_max_cost, bool)
         or request.max_authorized_cost_micro_usd != estimated_max_cost
@@ -3250,6 +3258,9 @@ async def execute_owner_openai_canary(
             detail={
                 "code": "openai_canary_owner_confirmation_mismatch",
                 "confirmed_model_matches": request.confirmed_model == preview.get("model"),
+                "confirmed_rate_card_matches": (
+                    request.confirmed_rate_card_id == expected_rate_card_id
+                ),
                 "estimated_max_reservation_micro_usd": estimated_max_cost,
                 "currency": "USD",
             },
