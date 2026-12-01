@@ -334,3 +334,66 @@ def test_invalid_product_transition_is_rejected_without_mutation(tmp_path):
 
     assert registry.get_product("csv_schema_guard")["lifecycle_status"] == "pilot_ready"
     assert registry.list_events(entity_type="product", entity_id="csv_schema_guard") == before
+
+
+def test_owner_can_update_release_blockers_before_product_readiness(tmp_path):
+    registry = make_registry(tmp_path)
+    register_product(registry, blockers=["Owner review remains incomplete."])
+
+    cleared = registry.update_release_blockers(
+        "csv_schema_guard",
+        release_blockers=[],
+        actor="owner",
+        reason="The owner reviewed and resolved the outstanding release item.",
+    )
+    assert cleared["release_blockers"] == []
+    events = registry.list_events(entity_type="product", entity_id="csv_schema_guard")
+    assert events[0]["event_type"] == "release_blockers_changed"
+    assert events[0]["details"]["from"] == ["Owner review remains incomplete."]
+    assert events[0]["details"]["to"] == []
+    assert events[0]["details"]["owner_asserted_resolution"] is True
+
+    registry.transition_product(
+        "csv_schema_guard",
+        new_status="validation",
+        actor="owner",
+        reason="Begin the validated product promotion sequence.",
+    )
+    registry.transition_product(
+        "csv_schema_guard",
+        new_status="pilot_ready",
+        actor="owner",
+        reason="All release blockers have been resolved.",
+    )
+    live = registry.transition_product(
+        "csv_schema_guard",
+        new_status="live",
+        actor="owner",
+        reason="The owner has approved live operation.",
+    )
+    assert live["lifecycle_status"] == "live"
+
+
+def test_new_release_blockers_cannot_be_added_to_pilot_ready_product(tmp_path):
+    registry = make_registry(tmp_path)
+    register_product(registry)
+    registry.transition_product(
+        "csv_schema_guard",
+        new_status="validation",
+        actor="owner",
+        reason="Begin product validation.",
+    )
+    registry.transition_product(
+        "csv_schema_guard",
+        new_status="pilot_ready",
+        actor="owner",
+        reason="A blocker-free product is ready for a pilot.",
+    )
+    with pytest.raises(PortfolioError, match="cannot be assigned unresolved"):
+        registry.update_release_blockers(
+            "csv_schema_guard",
+            release_blockers=["New unresolved launch blocker."],
+            actor="owner",
+            reason="Attempt to reopen release blockers after pilot readiness.",
+        )
+
