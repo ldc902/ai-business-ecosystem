@@ -514,6 +514,113 @@ class GoalRunPlanner:
             raise GoalRunPlannerError("A plan task requires an explicit repository path allowlist.")
         return work, product
 
+    def assign_ready_tasks(
+        self,
+        goal_id: str,
+        *,
+        actor: str,
+        reason: str,
+        max_assignments: int = 20,
+    ) -> dict[str, Any]:
+        """Assign every currently dependency-ready plan task within a bounded batch.
+
+        Plan order is deterministic and no task is inferred. A dependency must already
+        have an immutable assignment whose run reached `succeeded` via the separate
+        reviewer gate. Tasks without an idle capability-compatible identity remain
+        pending; ambiguous source/work-item matches are returned as blocked entries.
+        """
+        clean_goal = _goal_id(goal_id)
+        clean_actor = _actor(actor)
+        if not isinstance(reason, str) or not 5 <= len(reason.strip()) <= 500:
+            raise GoalRunPlannerError("reason must contain 5-500 characters.")
+        if isinstance(max_assignments, bool) or not isinstance(max_assignments, int):
+            raise GoalRunPlannerError("max_assignments must be an integer.")
+        if not 1 <= max_assignments <= 20:
+            raise GoalRunPlannerError("max_assignments must be between 1 and 20.")
+
+        goal = self.goals.get_goal(clean_goal)
+        if goal is None:
+            raise GoalRunPlannerError("Owner goal was not found.")
+        if goal["status"] not in {"planned", "queued", "in_progress"}:
+            raise GoalRunPlannerError("Goal must have a persisted plan before assignment.")
+        plan = goal["dependency_plan"]
+        if not plan:
+            raise GoalRunPlannerError("Owner goal has no persisted dependency plan.")
+
+        assigned: list[dict[str, Any]] = []
+        pending: list[dict[str, str]] = []
+        blocked: list[dict[str, str]] = []
+        visited: set[str] = set()
+
+        for task in plan:
+            task_id = task["task_id"]
+            visited.add(task_id)
+            existing = self.assignments.get_assignment(clean_goal, task_id)
+            if existing is not None:
+                run = self.runs.get_run(existing["run_id"])
+                if run is None:
+                    blocked.append({"task_id": task_id, "reason": "assigned_run_missing"})
+                continue
+
+            dependencies_ready = True
+            for dependency_id in task["depends_on"]:
+                dependency = self.assignments.get_assignment(clean_goal, dependency_id)
+                if dependency is None:
+                    dependencies_ready = False
+                    break
+                dependency_run = self.runs.get_run(dependency["run_id"])
+                if dependency_run is None or dependency_run["status"] != "succeeded":
+                    dependencies_ready = False
+                    break
+            if not dependencies_ready:
+                pending.append({"task_id": task_id, "reason": "dependencies_not_review_approved"})
+                continue
+
+            if len(assigned) >= max_assignments:
+                pending.append({"task_id": task_id, "reason": "assignment_batch_limit_reached"})
+                continue
+
+            try:
+                result = self.assign_task(
+                    clean_goal,
+                    task_id,
+                    actor=clean_actor,
+                    reason=reason,
+                )
+            except GoalRunAssignmentConflict:
+                pending.append({"task_id": task_id, "reason": "agent_or_work_item_already_reserved"})
+            except GoalRunPlannerError as exc:
+                # Do not persist raw exception text into an audit payload. It may contain
+                # future data from source metadata; use a bounded machine code instead.
+                message = str(exc).lower()
+                code = (
+                    "no_eligible_idle_agent"
+                    if "no enabled, idle" in message or "reservation" in message
+                    else "source_or_work_item_preflight_blocked"
+                )
+                blocked.append({"task_id": task_id, "reason": code})
+            else:
+                if result["created"]:
+                    assigned.append({
+                        "task_id": task_id,
+                        "assignment_id": result["assignment"]["assignment_id"],
+                        "run_id": result["run"]["run_id"],
+                        "agent_id": result["assignment"]["assigned_agent_id"],
+                        "queue_item_id": result["queue_item"]["id"],
+                    })
+
+        return {
+            "goal_id": clean_goal,
+            "assigned_count": len(assigned),
+            "assigned": assigned,
+            "pending": pending,
+            "blocked": blocked,
+            "remaining_count": len(pending) + len(blocked),
+            "provider_calls": 0,
+            "code_execution": False,
+            "automatic_agent_selection": True,
+        }
+
     def assign_task(
         self,
         goal_id: str,
