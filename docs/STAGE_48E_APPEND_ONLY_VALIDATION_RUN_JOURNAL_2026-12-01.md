@@ -293,3 +293,24 @@ The full-suite run included the correction for the missing comma in `tests/test_
 **Final validation scope:** the complete repository pytest suite passes on Ubuntu, and the focused plus Windows-compatible broad selection passes on Windows. The full suite has not been run on Windows because the fake OCI runtime tests in `tests/test_proposal_sandbox.py` exercise POSIX shebang/process-group behavior and are intentionally executed on Ubuntu. This is an explicit platform split, not a skipped security check.
 
 **Remaining acceptance:** CI tests use mocked OCI runtime boundaries. They do not launch the configured production validator image as a real proposal-execution acceptance test. Real-host network denial, read-only mount, non-root identity, cgroup/resource enforcement, seccomp/capability restrictions, timeout, container deletion, and snapshot/host cleanup must still be independently verified. No generated code was executed in a real container, and both sandbox flags remain false.
+
+
+## Workflow reliability follow-up — 1 December 2026
+
+The dedicated workflow was hardened after reviewing repeated cancelled runs and the action-runtime warnings in run #16.
+
+- Commit: `f724bcc3a9956b5baccee6f50cb98f688ea97ffa`
+- `actions/checkout` updated from v4 to v7. The verified current release at implementation time was v7.0.1.
+- `actions/setup-python` updated from v5 to v7. The verified current release at implementation time was v7.1.0.
+- Removed the workflow-level concurrency group that used `cancel-in-progress: true`. A later push no longer automatically cancels an in-progress Stage 48E run. GitHub-hosted runner availability, job timeouts, manual cancellation and platform-level failures remain possible; this change does not make execution unlimited.
+- The action-runtime deprecation warning about forcing Node.js 20 actions to Node.js 24 no longer appeared in the new run logs.
+
+[GitHub Actions run #17](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46641772559) completed successfully on commit `f724bcc3a9956b5baccee6f50cb98f688ea97ffa`.
+
+Observed results:
+- **Windows / Python 3.12:** ACL diagnostic and compilation passed; focused Stage 48E tests **20 passed, 0 failed, 1 non-failing Starlette/httpx deprecation warning in 5.21 seconds**; broader Windows-compatible proposal/security regressions **155 passed, 0 failed, 1 warning in 31.46 seconds**.
+- **Ubuntu / Python 3.12 security regression:** **175 passed, 0 failed, 1 non-failing warning in 7.62 seconds**.
+- **Ubuntu / Python 3.12 full repository suite:** compilation passed; **1,664 passed, 0 failed, 1 non-failing warning in 28.90 seconds**.
+- All three jobs were assigned distinct GitHub-hosted runners and completed successfully.
+
+The single pytest warning in each job remains the existing Starlette/httpx TestClient deprecation notice. No application source or test files changed in commit #17; it revalidated the existing source/test tree with the updated workflow actions and scheduling behavior. Real-host OCI isolation acceptance is still outstanding and no proposal execution was enabled.
