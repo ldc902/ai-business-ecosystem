@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** read-only review helper committed; owner-run local review pending. No provider request or paid usage is authorized by this stage.  
+**Status:** owner-run read-only review completed on 1 December 2026. All seven GET requests succeeded. The local OpenAI canary preflight is **blocked by missing configuration and owner-side prerequisites**; MVP-03D.3 readiness acceptance remains pending. No provider request or paid usage occurred.  
 **Predecessor:** MVP-03D.2.2 owner-only API and audit inspection passed the pinned Windows/Python 3.12 selection: **204 passed, 0 failed, 1 non-failing Starlette/httpx deprecation warning in 71.54 seconds**.
 
 ## Purpose
@@ -13,7 +13,7 @@ The helper is `scripts/review_mvp_03d_3.ps1`. It is deliberately restricted to H
 
 The helper collects:
 
-1. `GET /v1/owner/providers/openai-canary/preview` — exact configured model/endpoint state, credential-presence boolean (never the value), reviewed card identity, estimated maximum reservation, 11 required spend scopes, unresolved reservations, exact-grant readiness, attestations, feature flag and blockers.
+1. `GET /v1/owner/providers/openai-canary/preview` — exact configured model/endpoint state, credential-presence boolean (never the value), reviewed card identity, estimated maximum reservation, 9 required canary spend scopes, unresolved reservations, exact-grant readiness, attestations, feature flag and blockers.
 2. `GET /v1/owner/providers/readiness` — broader provider adapter and local governance inventory.
 3. `GET /v1/owner/provider-spend/rate-cards?limit=1000` — reviewed rates, source URL, review reference, validity window and card identity.
 4. `GET /v1/owner/provider-spend/limits` — configured application reservation limits and scopes.
@@ -56,6 +56,32 @@ The helper defaults to `http://127.0.0.1:8000`. For a different local port, pass
 - Environment files or database records changed by the helper: **none**.
 - The helper does not enable `PROVIDER_CONNECTIVITY_CANARY_ENABLED`, disable demo mode, or alter the global business-council live-mode lock.
 - Do not invoke `POST /v1/owner/providers/openai-canary/execute` during this review. A paid canary is a later, separate stage and still requires a direct owner decision.
+
+## Owner-run result — 1 December 2026
+
+The owner ran the helper against `http://127.0.0.1:8000`. The result timestamp was `2026-12-01T08:12:06.1266730Z`. All seven requested endpoints returned `ok: true`; the helper used GET only and reported no provider request, spend reservation, data-sharing mutation, environment change or database mutation.
+
+### OpenAI canary preview
+
+- Provider: `openai`; official endpoint matches `https://api.openai.com/v1`.
+- Model: not configured (`null`); credential presence: `false`. The helper did not disclose or retrieve a credential value.
+- `DEMO_MODE=true`; `PROVIDER_CONNECTIVITY_CANARY_ENABLED=false`; `provider_calls_enabled=false`; `network_probe_performed=false`.
+- Exact current OpenAI rate cards: **0**. No rate-card ID or estimated reservation is available.
+- Required canary spend scopes: **9**; configured: **0**. All nine are missing: global per-call/daily/monthly; project per-call/daily/monthly; OpenAI daily/monthly; and task-specific per-task.
+- Unresolved reservations: **0**.
+- Matching active exact-payload data-sharing grants: **0**.
+- Provider billing-limit attestation: **false**. Data-sharing/retention review attestation: **false**.
+- `ready_for_owner_review=false`; `execution_available=false`.
+
+The reported blockers are: OpenAI credential not configured; OpenAI model not configured; exact current model rate card missing; required spend limits missing; exact-payload data-sharing grant missing or unusable; provider billing-limit attestation missing; data-sharing/retention attestation missing; and the canary feature flag disabled.
+
+### Broader provider inventory
+
+The API reports adapter support for OpenAI, DeepSeek and Groq, but no credential or model is configured for any of them, and no business or development route is configured. Anthropic and Google Gemini are reported as not registered provider families. Independent live secondary research is not verified. The business-council live-mode gate remains locked.
+
+### Interpretation
+
+This is a **clean no-network baseline, not a connectivity failure**: the review did not attempt to reach OpenAI. The zero unresolved reservations is positive, but it does not compensate for the missing model, credential, pricing record, spend limits, grant or owner attestations. The read-only review was executed successfully; its readiness acceptance criteria are not met, so MVP-03D.3 remains open.
 
 ## Acceptance criteria
 
