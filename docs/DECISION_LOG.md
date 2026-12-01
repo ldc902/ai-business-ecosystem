@@ -424,3 +424,38 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 - Groq billing FAQs/rate limits: https://console.groq.com/docs/billing-faqs and https://console.groq.com/docs/rate-limits
 - Ollama Windows: https://docs.ollama.com/windows
 - DeepSeek pricing: https://api-docs.deepseek.com/quick_start/pricing/
+
+## ADR-052 — Separate proposal execution from the general application host
+
+**Decision:** Keep the proposal-validation runtime off the API/worker host. For the current MVP-04 acceptance path, use a dedicated owner-approved Linux host with Docker Engine and run the fixed validator profile through the reusable target-host smoke harness. Treat that host as a privileged security boundary: no unrelated production secrets, no general application service, no public untrusted-PR execution, and no automatic activation of proposal execution.
+
+For the longer-term cloud architecture, prefer a one-task-per-validation managed isolation backend (for example, an ECS/Fargate task) over giving a general application container access to a shared Docker daemon. That backend is a future adapter, not implemented or selected for deployment by this ADR. Do not provision it until a separate cost/network/IAM review and explicit owner approval exist.
+
+**Reason:** The current `ProposalSandboxRunner` invokes a host runtime CLI. A process with Docker-daemon access is highly privileged on the host, so co-locating it with the general API/worker expands the blast radius. AWS documents that each Fargate task runs in a hardware-virtualized environment with dedicated task infrastructure, while task network configuration remains the customer's responsibility. A single validator container per task can therefore provide a cleaner task boundary, provided the VPC/subnet/security-group design removes unnecessary egress and the task role is least-privilege.
+
+Railway remains a possible application-service host, not an assumed proposal executor. Its service documentation explains how a repository/Dockerfile is built and started as an application container; it does not establish access to a host OCI daemon. A Railway community support answer explicitly says the platform does not expose the host Docker socket and does not support Docker-in-Docker. Do not make the sandbox depend on Docker socket access from a Railway service without written, current platform confirmation.
+
+**MVP-04 target-host requirements:**
+
+- Dedicated Linux host, separate from API/worker and free of unrelated secrets.
+- Docker daemon reports non-unconfined seccomp plus AppArmor or SELinux.
+- Per-container effective settings verified before startup: network `none`, read-only rootfs, non-root identity, dropped capabilities, no-new-privileges, no privileged mode, fixed resource limits, noexec scratch tmpfs, read-only source mount, no unexpected mounts.
+- Source SHA must equal the actual clean Git HEAD; staged/modified/untracked files fail.
+- Fixed compile/lint/format/test profile only, with bounded timeout/output and verified container deletion.
+- No model proposal or user/customer payload is used in the acceptance smoke.
+- Production flags remain false until the entire host and operational acceptance gates are separately satisfied.
+
+**Alternatives rejected for this increment:**
+
+1. **Run Docker inside the API/worker service container:** rejected because it requires privileged runtime or host-socket access and couples untrusted proposal execution to the general app.
+2. **Treat GitHub-hosted CI as production acceptance:** rejected because CI proves a disposable runner, not the selected long-running host.
+3. **Provision a cloud VM or Fargate service now:** deferred because it would create paid or recurring infrastructure and require an owner-approved region, budget, IAM and network configuration.
+
+**Status:** Architecture decision recorded; target-host harness implemented; no host has been selected or accepted; no infrastructure provisioned.
+
+**Sources reviewed (1 December 2026):**
+- [AWS Fargate security considerations](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-security-considerations.html)
+- [AWS ECS shared responsibility model](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/security-shared-model.html)
+- [AWS Fargate task networking](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-task-networking.html)
+- [Railway services](https://docs.railway.com/services)
+- [Railway community response on Docker socket / Docker-in-Docker](https://station.railway.com/questions/railway-container-runtime-security-contr-4b9220b5)
