@@ -484,7 +484,7 @@ class ProposalSandboxRunner:
         )
 
     def _verify_container_configuration(self, container_id: str, workspace: Path) -> None:
-        """Validate structured runtime inspect data before starting a container process."""
+        """Check the effective JSON policy returned by the OCI runtime before startup."""
         template = (
             '{{printf "{\\"host_config\\":%s,\\"user\\":%s,\\"mounts\\":%s}" '
             "(json .HostConfig) (json .Config.User) (json .Mounts)}}"
