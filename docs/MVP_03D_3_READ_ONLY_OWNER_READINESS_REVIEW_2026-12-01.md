@@ -9,7 +9,7 @@
 
 Collect the actual local OpenAI canary readiness state from the running API without sending a request to OpenAI, changing a spend limit, creating/revoking a data-sharing grant, changing a feature flag, or creating a spend reservation.
 
-The helper is `scripts/review_mvp_03d_3.ps1`. It is deliberately restricted to HTTP over a loopback address (`localhost`, `127.0.0.1`, or `::1`) and issues only GET requests. It asks for `OWNER_ADMIN_API_KEY` with hidden input, uses the value only to form the local bearer header, does not print it, and clears its temporary key buffer on exit.
+The helper is `scripts/review_mvp_03d_3.ps1`. It is deliberately restricted to HTTP over a loopback address (`localhost`, `127.0.0.1`, or `::1`) and issues only GET requests. It asks for `OWNER_ADMIN_API_KEY` with hidden input, uses the value only to form the local bearer header, does not print it, frees the temporary unmanaged conversion buffer, and drops its in-process references on exit; the key never enters the JSON output.
 
 The helper collects:
 
