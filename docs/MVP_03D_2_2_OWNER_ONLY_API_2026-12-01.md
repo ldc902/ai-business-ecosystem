@@ -1,21 +1,21 @@
 # MVP-03D.2.2 — owner-only OpenAI canary API and audit inspection
 
 **Date:** 1 December 2026  
-**Branch:** \`feat/ecosystem-bootstrap-integration\`  
+**Branch:** `feat/ecosystem-bootstrap-integration`  
 **Status:** implementation committed; pinned owner-run Windows/Python validation pending. No execution request has been made.  
 **Predecessors:** MVP-03D.1 passed **43 tests, 1 non-failing warning in 3.01 seconds**; MVP-03D.2.1 passed **43 tests, 1 non-failing warning in 4.74 seconds**, both on Windows/Python 3.12.
 
 ## Owner-only API surface
 
-All routes below require the separate owner-admin bearer credential and return \`Cache-Control: no-store, private\`.
+All routes below require the separate owner-admin bearer credential and return `Cache-Control: no-store, private`.
 
-- \`GET /v1/owner/providers/openai-canary/preview\` — rebuilds a read-only local preview. It reports the exact fixed payload hash/size, model, official route, reviewed rate-card identity, spend/data-sharing readiness, and the conservative maximum reservation.
-- \`POST /v1/owner/providers/openai-canary/execute\` — the only path that can initiate the fixed canary. It rebuilds the local preview immediately before execution.
-- \`GET /v1/owner/providers/openai-canary/runs\` — lists bounded run metadata.
-- \`GET /v1/owner/providers/openai-canary/runs/{run_id}\` — reads one safe run projection.
-- \`GET /v1/owner/providers/openai-canary/runs/{run_id}/events\` — reads append-only lifecycle evidence.
+- `GET /v1/owner/providers/openai-canary/preview` — rebuilds a read-only local preview. It reports the exact fixed payload hash/size, model, official route, reviewed rate-card identity, spend/data-sharing readiness, and the conservative maximum reservation.
+- `POST /v1/owner/providers/openai-canary/execute` — the only path that can initiate the fixed canary. It rebuilds the local preview immediately before execution.
+- `GET /v1/owner/providers/openai-canary/runs` — lists bounded run metadata.
+- `GET /v1/owner/providers/openai-canary/runs/{run_id}` — reads one safe run projection.
+- `GET /v1/owner/providers/openai-canary/runs/{run_id}/events` — reads append-only lifecycle evidence.
 
-The execution body is strict and rejects unknown fields. In addition to an idempotency key and the exact phrase \`AUTHORIZE_ONE_OPENAI_CANARY_CALL\`, it requires the owner to echo:
+The execution body is strict and rejects unknown fields. In addition to an idempotency key and the exact phrase `AUTHORIZE_ONE_OPENAI_CANARY_CALL`, it requires the owner to echo:
 
 1. The exact configured model shown by the fresh preview.
 2. The exact reviewed rate-card ID shown by the fresh preview.
@@ -37,36 +37,36 @@ After the existing spend executor creates a reservation, the canary service read
 
 ## Execution and failure boundaries
 
-The internal service continues to use the established \`SpendGuardedProvider\`, \`ProviderSpendExecutor\`, and \`ProviderDataSharingExecutor\` controls. It requires the dedicated default-off feature flag, keeps \`DEMO_MODE=true\`, preserves the global business-council live-mode lock, and accepts only the fixed OpenAI prompt, official endpoint, configured model, one-use payload grant, and 32-token ceiling.
+The internal service continues to use the established `SpendGuardedProvider`, `ProviderSpendExecutor`, and `ProviderDataSharingExecutor` controls. It requires the dedicated default-off feature flag, keeps `DEMO_MODE=true`, preserves the global business-council live-mode lock, and accepts only the fixed OpenAI prompt, official endpoint, configured model, one-use payload grant, and 32-token ceiling.
 
 The durable canary ledger now records the confirmed rate card, reserved maximum, grant ID, one dispatch claim, normalized token usage, provider request ID, settled micro-USD cost, acknowledgement result, elapsed time, and safe error/status code. Event history has SQLite no-update/no-delete triggers. Only one active or unresolved canary run may exist at a time; an ambiguous post-dispatch failure blocks a new run until the existing spend reconciliation process resolves it.
 
-No prompts, provider response bodies, API keys, or arbitrary exception strings are stored in this audit ledger or returned by the inspection routes. A non-matching acknowledgement is still settled using the actual usage; it is marked \`unexpected_response\` and never automatically retried.
+No prompts, provider response bodies, API keys, or arbitrary exception strings are stored in this audit ledger or returned by the inspection routes. A non-matching acknowledgement is still settled using the actual usage; it is marked `unexpected_response` and never automatically retried.
 
 ## Files and validation
 
-- \`src/ai_company/api.py\` — strict execution request and owner-only preview/execute/run/event routes.
-- \`src/ai_company/provider_canary.py\` — shared spend-ledger cost estimate and accurate execution-readiness preview.
-- \`src/ai_company/provider_canary_execution.py\` — exact reservation read-back, rate-card/cost binding, single-active-run gate, immutable events and settlement cost.
-- \`tests/test_provider_canary_api.py\` — owner auth, exact phrase, preview rebuild, model/rate-card/cost confirmation, no-store, safe reconciliation response and history access.
-- \`tests/test_provider_canary_execution.py\` — fake provider/spend/data-sharing execution, idempotency, active-run lock, audit immutability, price/cap drift cancellation, settlement and ambiguous-failure handling.
-- \`tests/test_provider_canary_preflight.py\` — fixed preview and exact conservative reservation calculation.
+- `src/ai_company/api.py` — strict execution request and owner-only preview/execute/run/event routes.
+- `src/ai_company/provider_canary.py` — shared spend-ledger cost estimate and accurate execution-readiness preview.
+- `src/ai_company/provider_canary_execution.py` — exact reservation read-back, rate-card/cost binding, single-active-run gate, immutable events and settlement cost.
+- `tests/test_provider_canary_api.py` — owner auth, exact phrase, preview rebuild, model/rate-card/cost confirmation, no-store, safe reconciliation response and history access.
+- `tests/test_provider_canary_execution.py` — fake provider/spend/data-sharing execution, idempotency, active-run lock, audit immutability, price/cap drift cancellation, settlement and ambiguous-failure handling.
+- `tests/test_provider_canary_preflight.py` — fixed preview and exact conservative reservation calculation.
 - Existing spend-guard, spend-ledger, data-sharing and provider-readiness regression modules are included in the pinned selection.
-- \`scripts/validate_mvp_03d_2_2.ps1\` — Windows/.venv validator compatible with Git clones and ZIP-extracted project folders.
+- `scripts/validate_mvp_03d_2_2.ps1` — Windows/.venv validator compatible with Git clones and ZIP-extracted project folders.
 
-The validator pins 17 source/test files to commit \`947c4be9da529b3819017114dceb0f8d54eb525d\`; the validator itself is committed separately at \`4de03ba0e3542ee5719ad9430c15ab6104635631\`. It preserves all replaced local files in a Windows temporary backup directory.
+The validator pins 17 source/test files to commit `947c4be9da529b3819017114dceb0f8d54eb525d`; the validator itself is committed separately at `4de03ba0e3542ee5719ad9430c15ab6104635631`. It preserves all replaced local files in a Windows temporary backup directory.
 
 Run from the project root in Windows PowerShell:
 
-\`\`\`powershell
-Invoke-WebRequest \`
-  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/4de03ba0e3542ee5719ad9430c15ab6104635631/scripts/validate_mvp_03d_2_2.ps1" \`
+```powershell
+Invoke-WebRequest `
+  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/4de03ba0e3542ee5719ad9430c15ab6104635631/scripts/validate_mvp_03d_2_2.ps1" `
   -OutFile ".\\scripts\\validate_mvp_03d_2_2.ps1"
 
 & .\\scripts\\validate_mvp_03d_2_2.ps1
-\`\`\`
+```
 
-**Validation is pending.** This environment has not executed the owner's Windows \`.venv\`; no pytest/Ruff result is claimed for MVP-03D.2.2. The pinned suite uses fake provider transport/test doubles and makes no live OpenAI request. No provider API execution endpoint has been invoked, no external request has been sent, and no paid usage has occurred.
+**Validation is pending.** This environment has not executed the owner's Windows `.venv`; no pytest/Ruff result is claimed for MVP-03D.2.2. The pinned suite uses fake provider transport/test doubles and makes no live OpenAI request. No provider API execution endpoint has been invoked, no external request has been sent, and no paid usage has occurred.
 
 ## Next gate
 
