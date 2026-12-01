@@ -87,7 +87,7 @@ class OllamaLocalProvider:
             raise ProviderError(self.provider_name, "reasoning_effort_not_supported")
 
         try:
-            client = self._get_client()
+            client = await self._get_client()
             response = await client.chat.completions.create(
                 model=self.configured_model,
                 messages=[
@@ -137,7 +137,7 @@ class OllamaLocalProvider:
             request_id=request_id,
         )
 
-    def _get_client(self) -> Any:
+    async def _get_client(self) -> Any:
         if self._client is not None:
             return self._client
 
