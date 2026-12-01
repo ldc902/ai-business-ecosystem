@@ -30,16 +30,16 @@ from ai_company.provider_canary_execution import (
 )
 
 
-MODEL = "gpt-canary-test-model"
+MODEL = "gpt-6-luna"
 API_KEY = "private-canary-test-key"
 ACTOR = "canary-test-owner"
 
 
 class FakeProvider:
     provider_name = "openai"
-    configured_model = MODEL
 
-    def __init__(self, *, error=None, text="OPENAI_CANARY_OK"):
+    def __init__(self, *, error=None, text="OPENAI_CANARY_OK", model=MODEL):
+        self.configured_model = model
         self.error = error
         self.text = text
         self.calls = 0
@@ -53,7 +53,7 @@ class FakeProvider:
             raise self.error
         return GenerationResponse(
             provider="openai",
-            model=MODEL,
+            model=self.configured_model,
             text=self.text,
             usage=TokenUsage(input_tokens=18, output_tokens=4, total_tokens=22),
             request_id="chatcmpl-canary-test-001",
@@ -137,14 +137,14 @@ class FakeDataSharingGate:
         return permit
 
 
-def settings(*, enabled=True, demo_mode=True):
+def settings(*, enabled=True, demo_mode=True, model=MODEL):
     return SimpleNamespace(
         providers={
             "openai": ProviderConfig(
                 name="openai",
                 base_url=OPENAI_OFFICIAL_BASE_URL,
                 api_key=API_KEY,
-                model=MODEL,
+                model=model,
             )
         },
         provider_connectivity_canary_enabled=enabled,
@@ -153,13 +153,13 @@ def settings(*, enabled=True, demo_mode=True):
     )
 
 
-def preflight(*, extra_blockers=None):
+def preflight(*, extra_blockers=None, model=MODEL):
     payload_hash, payload_bytes = payload_fingerprint(
         CANARY_SYSTEM_PROMPT, CANARY_USER_PROMPT
     )
     return {
         "provider": "openai",
-        "model": MODEL,
+        "model": model,
         "official_endpoint_matches": True,
         "credential_configured": True,
         "payload_sha256": payload_hash,
@@ -188,6 +188,7 @@ def run(
 
     def provider_factory(config, *, timeout_seconds, client_factory):
         assert config.name == "openai"
+        assert config.model == provider.configured_model
         assert timeout_seconds == 20
         assert client_factory is None
         return provider
@@ -209,6 +210,23 @@ def run(
     return result, ledger
 
 
+
+
+def test_non_luna_canary_does_not_force_luna_reasoning_effort(tmp_path):
+    alternate_model = "gpt-canary-alternate-model"
+    provider = FakeProvider(model=alternate_model)
+
+    result, ledger = run(
+        tmp_path,
+        provider=provider,
+        configured_settings=settings(model=alternate_model),
+        preview=preflight(model=alternate_model),
+    )
+
+    assert result["status"] == "completed"
+    assert provider.requests[0].reasoning_effort is None
+
+
 def test_success_uses_fixed_payload_and_records_append_only_execution_evidence(tmp_path):
     provider = FakeProvider()
     spend = FakeSpendGate()
@@ -227,6 +245,7 @@ def test_success_uses_fixed_payload_and_records_append_only_execution_evidence(t
         "total_tokens": 22,
     }
     assert provider.calls == 1
+    assert provider.requests[0].reasoning_effort == "none"
     assert provider.closed is True
     assert len(spend.reservations) == 1
     assert len(spend.dispatches) == 1
