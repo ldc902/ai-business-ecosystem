@@ -52,15 +52,18 @@ def _payload_fingerprint() -> tuple[str, int]:
 
 
 def _current_rate_card(card: dict[str, Any], instant: datetime, model: str) -> bool:
+    valid_from = _parse_instant(card.get("valid_from"))
+    expires_at = _parse_instant(card.get("expires_at"))
     return (
         card.get("provider") == CANARY_PROVIDER
         and card.get("model") == model
         and card.get("revoked_at") is None
         and bool(str(card.get("pricing_source_url") or "").strip())
         and bool(str(card.get("pricing_review_reference") or "").strip())
-        and (_parse_instant(card.get("valid_from")) or instant.replace(year=instant.year + 100))
-        <= instant
-        and (_parse_instant(card.get("expires_at")) or instant) > instant
+        and valid_from is not None
+        and valid_from <= instant
+        and expires_at is not None
+        and expires_at > instant
     )
 
 
