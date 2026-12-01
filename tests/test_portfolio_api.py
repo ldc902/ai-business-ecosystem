@@ -151,6 +151,23 @@ def test_portfolio_routes_reject_extra_fields_and_invalid_transitions(monkeypatc
     assert invalid.status_code == 422
 
 
+def test_owner_cannot_create_work_item_without_an_explicit_path_scope(monkeypatch, tmp_path):
+    setup_owner(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        product = client.post(
+            "/v1/owner/portfolio/products",
+            json=product_payload(),
+            headers=headers(),
+        )
+        work = client.post(
+            "/v1/owner/portfolio/work-items",
+            json=work_payload(path_allowlist=[]),
+            headers=headers(),
+        )
+    assert product.status_code == 201
+    assert work.status_code == 422
+
+
 def test_product_with_release_blockers_cannot_be_marked_pilot_ready_or_live(monkeypatch, tmp_path):
     setup_owner(monkeypatch, tmp_path)
     with TestClient(api.app) as client:
