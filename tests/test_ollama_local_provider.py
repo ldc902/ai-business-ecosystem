@@ -9,47 +9,60 @@ from ai_company.llm.contracts import GenerationRequest, ProviderError
 from ai_company.llm.ollama_local import OllamaLocalProvider
 
 
-class FakeCompletions:
-    def __init__(self, response=None, error=None):
-        self.response = response
+class FakeHTTPResponse:
+    def __init__(self, body=None, error=None):
+        self.body = body
         self.error = error
-        self.calls = []
 
-    async def create(self, **kwargs):
-        self.calls.append(kwargs)
+    def raise_for_status(self):
         if self.error is not None:
             raise self.error
-        return self.response
+
+    def json(self):
+        return self.body
 
 
-class FakeClient:
-    def __init__(self, response=None, error=None):
-        self.chat = SimpleNamespace(completions=FakeCompletions(response, error))
+class FakeHTTPClient:
+    def __init__(self, body=None, error=None):
+        self.response = FakeHTTPResponse(body, error)
+        self.calls = []
         self.closed = False
 
-    async def close(self):
+    async def post(self, url, *, json):
+        self.calls.append({"url": url, "json": json})
+        return self.response
+
+    async def aclose(self):
         self.closed = True
 
 
 _USAGE_UNSET = object()
 
 
-def make_response(*, model="qwen3:1.7b", content="local answer", usage=_USAGE_UNSET):
-    actual_usage = (
-        {
-            "prompt_tokens": 80,
-            "completion_tokens": 24,
-            "total_tokens": 104,
-        }
-        if usage is _USAGE_UNSET
-        else usage
-    )
-    return SimpleNamespace(
-        id="ollama-request-001",
-        model=model,
-        choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
-        usage=actual_usage,
-    )
+def make_response(
+    *,
+    model="qwen3:1.7b",
+    content="local answer",
+    thinking="private reasoning that must not be returned",
+    prompt_eval_count=80,
+    eval_count=24,
+    done=True,
+    tool_calls=None,
+):
+    message = {
+        "role": "assistant",
+        "content": content,
+        "thinking": thinking,
+    }
+    if tool_calls is not None:
+        message["tool_calls"] = tool_calls
+    return {
+        "model": model,
+        "message": message,
+        "done": done,
+        "prompt_eval_count": prompt_eval_count,
+        "eval_count": eval_count,
+    }
 
 
 def make_request(**overrides):
@@ -62,8 +75,8 @@ def make_request(**overrides):
     return GenerationRequest(**values)
 
 
-def test_local_adapter_pins_loopback_url_and_sends_no_tools_or_streaming():
-    client = FakeClient(make_response())
+def test_local_adapter_uses_native_loopback_chat_api_and_disables_thinking():
+    client = FakeHTTPClient(make_response())
     factory_calls = []
 
     def factory(**kwargs):
@@ -81,67 +94,68 @@ def test_local_adapter_pins_loopback_url_and_sends_no_tools_or_streaming():
     assert result.provider == "ollama_local"
     assert result.model == "qwen3:1.7b"
     assert result.text == "local answer"
-    assert result.request_id == "ollama-request-001"
+    assert "private reasoning" not in result.text
+    assert result.request_id is None
     assert result.usage.input_tokens == 80
     assert result.usage.output_tokens == 24
     assert result.usage.total_tokens == 104
 
-    assert len(factory_calls) == 1
-    args = factory_calls[0]
-    assert args["api_key"] == "ollama-local-no-secret"
-    assert args["base_url"] == "http://127.0.0.1:11434/v1"
-    assert args["timeout"] == 120
-    assert args["max_retries"] == 0
-    assert args["http_client"]._trust_env is False
-    assert args["http_client"].follow_redirects is False
-
-    sent = client.chat.completions.calls[0]
-    assert sent == {
+    assert factory_calls == [
+        {
+            "trust_env": False,
+            "follow_redirects": False,
+            "timeout": 120,
+        }
+    ]
+    sent = client.calls[0]
+    assert sent["url"] == "http://127.0.0.1:11434/api/chat"
+    assert sent["json"] == {
         "model": "qwen3:1.7b",
         "messages": [
             {"role": "system", "content": "You are a local assistant."},
             {"role": "user", "content": "Summarize this synthetic text."},
         ],
-        "max_tokens": 128,
         "stream": False,
+        "think": False,
+        "options": {"num_predict": 128},
     }
 
 
 def test_injected_client_avoids_constructing_any_network_client():
-    client = FakeClient(make_response())
+    client = FakeHTTPClient(make_response())
     provider = OllamaLocalProvider("qwen3:1.7b", client=client)
 
     result = asyncio.run(provider.generate(make_request()))
 
     assert result.text == "local answer"
-    assert provider._http_client is None
+    assert len(client.calls) == 1
 
 
 def test_unapproved_model_override_is_rejected_before_dispatch():
-    client = FakeClient(make_response())
+    client = FakeHTTPClient(make_response())
     provider = OllamaLocalProvider("qwen3:1.7b", client=client)
 
     with pytest.raises(ProviderError) as captured:
         asyncio.run(provider.generate(make_request(model="another-model")))
 
     assert captured.value.code == "model_not_allowlisted"
-    assert client.chat.completions.calls == []
+    assert client.calls == []
 
 
 def test_unknown_reasoning_effort_is_rejected_before_dispatch():
-    client = FakeClient(make_response())
+    client = FakeHTTPClient(make_response())
     provider = OllamaLocalProvider("qwen3:1.7b", client=client)
 
     with pytest.raises(ProviderError) as captured:
         asyncio.run(provider.generate(make_request(reasoning_effort="low")))
 
     assert captured.value.code == "reasoning_effort_not_supported"
-    assert client.chat.completions.calls == []
+    assert client.calls == []
 
 
 @pytest.mark.parametrize(
     "model",
-    ["", "../model", "qwen3:1.7b\nignore", " model", "x" * 129, "gemma4:cloud"],
+    ["", "../model", "qwen3:1.7b\\nignore", " model", "x" * 129, "gemma4:cloud"],
 )
 def test_invalid_model_ids_are_rejected(model):
     with pytest.raises(ValueError, match="Ollama model identifier"):
@@ -155,7 +169,7 @@ def test_invalid_timeouts_are_rejected(timeout):
 
 
 def test_response_model_mismatch_is_rejected():
-    client = FakeClient(make_response(model="different-model"))
+    client = FakeHTTPClient(make_response(model="different-model"))
     provider = OllamaLocalProvider("qwen3:1.7b", client=client)
 
     with pytest.raises(ProviderError) as captured:
@@ -166,25 +180,35 @@ def test_response_model_mismatch_is_rejected():
 
 @pytest.mark.parametrize("content", ["", "  ", None, [{"type": "text", "text": "x"}]])
 def test_empty_or_non_text_responses_are_rejected(content):
-    client = FakeClient(make_response(content=content))
+    client = FakeHTTPClient(make_response(content=content))
     provider = OllamaLocalProvider("qwen3:1.7b", client=client)
 
-    with pytest.raises(ProviderError):
+    with pytest.raises(ProviderError) as captured:
         asyncio.run(provider.generate(make_request()))
+
+    assert captured.value.code == "empty_provider_message"
 
 
 @pytest.mark.parametrize(
-    "usage",
+    ("prompt_tokens", "completion_tokens"),
     [
-        None,
-        {"prompt_tokens": 80, "completion_tokens": 24, "total_tokens": 999},
-        {"prompt_tokens": True, "completion_tokens": 24, "total_tokens": 25},
-        {"prompt_tokens": 80, "completion_tokens": -1, "total_tokens": 79},
-        {"prompt_tokens": 80, "completion_tokens": 24},
+        (True, 24),
+        (80, False),
+        (-1, 24),
+        (80, -1),
+        (80.5, 24),
+        (80, "24"),
+        (None, 24),
+        (80, None),
     ],
 )
-def test_missing_or_invalid_local_usage_is_rejected(usage):
-    client = FakeClient(make_response(usage=usage))
+def test_missing_or_invalid_local_usage_is_rejected(prompt_tokens, completion_tokens):
+    client = FakeHTTPClient(
+        make_response(
+            prompt_eval_count=prompt_tokens,
+            eval_count=completion_tokens,
+        )
+    )
     provider = OllamaLocalProvider("qwen3:1.7b", client=client)
 
     with pytest.raises(ProviderError) as captured:
@@ -193,43 +217,40 @@ def test_missing_or_invalid_local_usage_is_rejected(usage):
     assert captured.value.code == "usage_or_response_invalid"
 
 
-def test_factory_transport_is_closed_when_provider_closes():
-    client = FakeClient(make_response())
-    factory_calls = []
+def test_missing_usage_fields_are_rejected():
+    body = make_response()
+    body.pop("prompt_eval_count")
+    client = FakeHTTPClient(body)
+    provider = OllamaLocalProvider("qwen3:1.7b", client=client)
 
-    def factory(**kwargs):
-        factory_calls.append(kwargs)
-        return client
-
-    provider = OllamaLocalProvider("qwen3:1.7b", client_factory=factory)
-    asyncio.run(provider.generate(make_request()))
-    transport = factory_calls[0]["http_client"]
-    assert transport.is_closed is False
-
-    asyncio.run(provider.close())
-
-    assert transport.is_closed is True
-    assert client.closed is True
-
-
-def test_http_transport_is_closed_if_client_factory_raises():
-    created = []
-
-    def broken_factory(**kwargs):
-        created.append(kwargs["http_client"])
-        raise RuntimeError("synthetic factory failure")
-
-    provider = OllamaLocalProvider("qwen3:1.7b", client_factory=broken_factory)
     with pytest.raises(ProviderError) as captured:
         asyncio.run(provider.generate(make_request()))
 
-    assert captured.value.code == "local_request_failed"
-    assert created[0].is_closed is True
-    assert provider._http_client is None
+    assert captured.value.code == "usage_or_response_invalid"
+
+
+def test_incomplete_native_response_is_rejected():
+    client = FakeHTTPClient(make_response(done=False))
+    provider = OllamaLocalProvider("qwen3:1.7b", client=client)
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(provider.generate(make_request()))
+
+    assert captured.value.code == "incomplete_provider_response"
+
+
+def test_unexpected_tool_calls_are_rejected():
+    client = FakeHTTPClient(make_response(tool_calls=[{"function": {"name": "run"}}]))
+    provider = OllamaLocalProvider("qwen3:1.7b", client=client)
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(provider.generate(make_request()))
+
+    assert captured.value.code == "unexpected_tool_calls"
 
 
 def test_local_request_failure_is_sanitized_and_not_retried():
-    client = FakeClient(error=RuntimeError("private prompt and proxy secret"))
+    client = FakeHTTPClient(error=RuntimeError("private prompt and proxy secret"))
     provider = OllamaLocalProvider("qwen3:1.7b", client=client)
 
     with pytest.raises(ProviderError) as captured:
@@ -239,11 +260,39 @@ def test_local_request_failure_is_sanitized_and_not_retried():
     assert captured.value.error_type == "RuntimeError"
     assert "private prompt" not in str(captured.value)
     assert "proxy secret" not in str(captured.value)
-    assert len(client.chat.completions.calls) == 1
+    assert len(client.calls) == 1
 
 
-def test_client_close_releases_injected_client():
-    client = FakeClient(make_response())
+def test_http_client_factory_failure_is_sanitized():
+    def broken_factory(**kwargs):
+        raise RuntimeError("local proxy secret")
+
+    provider = OllamaLocalProvider("qwen3:1.7b", client_factory=broken_factory)
+
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(provider.generate(make_request()))
+
+    assert captured.value.code == "local_client_initialization_failed"
+    assert captured.value.error_type == "RuntimeError"
+    assert "local proxy secret" not in str(captured.value)
+
+
+def test_factory_transport_is_closed_when_provider_closes():
+    client = FakeHTTPClient(make_response())
+    provider = OllamaLocalProvider(
+        "qwen3:1.7b",
+        client_factory=lambda **kwargs: client,
+    )
+    asyncio.run(provider.generate(make_request()))
+    assert client.closed is False
+
+    asyncio.run(provider.close())
+
+    assert client.closed is True
+
+
+def test_injected_client_is_closed():
+    client = FakeHTTPClient(make_response())
     provider = OllamaLocalProvider("qwen3:1.7b", client=client)
 
     asyncio.run(provider.close())
