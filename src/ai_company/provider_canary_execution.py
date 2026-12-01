@@ -79,6 +79,8 @@ class OpenAICanaryExecutionLedger:
                     payload_sha256 TEXT NOT NULL CHECK(length(payload_sha256)=64),
                     status TEXT NOT NULL,
                     reservation_id TEXT,
+                    rate_card_id TEXT,
+                    reserved_cost_micro_usd INTEGER,
                     grant_id TEXT,
                     dispatch_claimed_at TEXT,
                     settled_at TEXT,
@@ -127,6 +129,15 @@ class OpenAICanaryExecutionLedger:
                 connection.execute(
                     "ALTER TABLE openai_canary_runs "
                     "ADD COLUMN settled_cost_micro_usd INTEGER"
+                )
+            if "rate_card_id" not in columns:
+                connection.execute(
+                    "ALTER TABLE openai_canary_runs ADD COLUMN rate_card_id TEXT"
+                )
+            if "reserved_cost_micro_usd" not in columns:
+                connection.execute(
+                    "ALTER TABLE openai_canary_runs "
+                    "ADD COLUMN reserved_cost_micro_usd INTEGER"
                 )
 
     @staticmethod
@@ -242,7 +253,13 @@ class OpenAICanaryExecutionLedger:
         finally:
             connection.close()
 
-    def record_reservation(self, run_id: str, reservation: Any) -> None:
+    def record_reservation(
+        self,
+        run_id: str,
+        reservation: Any,
+        *,
+        rate_card_id: str | None,
+    ) -> None:
         timestamp = self._timestamp()
         connection = self._connect()
         try:
@@ -255,10 +272,17 @@ class OpenAICanaryExecutionLedger:
                 raise CanaryExecutionConflict("Canary run cannot accept a spend reservation.")
             connection.execute(
                 """
-                UPDATE openai_canary_runs SET status='reserved', reservation_id=?
+                UPDATE openai_canary_runs
+                SET status='reserved', reservation_id=?, rate_card_id=?,
+                    reserved_cost_micro_usd=?
                 WHERE run_id=? AND status='claimed'
                 """,
-                (reservation.reservation_id, run_id),
+                (
+                    reservation.reservation_id,
+                    rate_card_id,
+                    reservation.max_cost_micro_usd,
+                    run_id,
+                ),
             )
             self._append_event(
                 connection,
@@ -270,6 +294,8 @@ class OpenAICanaryExecutionLedger:
                     "provider": reservation.provider,
                     "model": reservation.model,
                     "task_id": reservation.task_id,
+                    "rate_card_id": rate_card_id,
+                    "reserved_cost_micro_usd": reservation.max_cost_micro_usd,
                 },
                 timestamp,
             )
@@ -609,16 +635,53 @@ class _RecordingSpendGate:
         delegate: Any,
         ledger: OpenAICanaryExecutionLedger,
         run_id: str,
-        spend_audit_reader: Any | None = None,
+        spend_audit_reader: Any,
+        expected_rate_card_id: str,
+        expected_reserved_cost_micro_usd: int,
     ):
         self._delegate = delegate
         self._ledger = ledger
         self._run_id = run_id
         self._spend_audit_reader = spend_audit_reader
+        self._expected_rate_card_id = expected_rate_card_id
+        self._expected_reserved_cost_micro_usd = expected_reserved_cost_micro_usd
 
     def reserve(self, *args: Any, **kwargs: Any) -> Any:
         reservation = self._delegate.reserve(*args, **kwargs)
-        self._ledger.record_reservation(self._run_id, reservation)
+        reservation_record = None
+        try:
+            reservation_record = self._spend_audit_reader.get_reservation(
+                reservation.reservation_id
+            )
+        except Exception:
+            reservation_record = None
+        observed_rate_card_id = (
+            reservation_record.get("rate_card_id") if reservation_record else None
+        )
+        observed_reserved_cost = (
+            reservation_record.get("reserved_cost_micro_usd")
+            if reservation_record else None
+        )
+        self._ledger.record_reservation(
+            self._run_id, reservation, rate_card_id=observed_rate_card_id
+        )
+        if (
+            observed_rate_card_id != self._expected_rate_card_id
+            or observed_reserved_cost != self._expected_reserved_cost_micro_usd
+            or reservation.max_cost_micro_usd
+            != self._expected_reserved_cost_micro_usd
+        ):
+            try:
+                self.cancel_unsent(
+                    reservation, "canary_reservation_confirmation_mismatch"
+                )
+            except Exception:
+                raise ProviderError(
+                    "openai", "canary_reservation_reconciliation_required"
+                ) from None
+            raise ProviderError(
+                "openai", "canary_reservation_confirmation_mismatch"
+            )
         return reservation
 
     def mark_dispatched(self, reservation: Any) -> bool:
@@ -709,6 +772,22 @@ async def execute_openai_canary(
     payload_hash, payload_bytes = payload_fingerprint(
         CANARY_SYSTEM_PROMPT, CANARY_USER_PROMPT
     )
+    rate_card_preview = preflight.get("rate_card") or {}
+    expected_rate_card_id = rate_card_preview.get("rate_card_id")
+    expected_reserved_cost = rate_card_preview.get(
+        "estimated_max_reservation_micro_usd"
+    )
+    if (
+        not isinstance(expected_rate_card_id, str)
+        or not expected_rate_card_id.strip()
+        or isinstance(expected_reserved_cost, bool)
+        or not isinstance(expected_reserved_cost, int)
+        or expected_reserved_cost <= 0
+        or spend_audit_reader is None
+        or not callable(getattr(spend_audit_reader, "get_reservation", None))
+    ):
+        raise CanaryExecutionBlocked("canary_owner_cost_confirmation_unavailable")
+
     if (
         preflight.get("provider") != "openai"
         or preflight.get("model") != provider_config.model
@@ -752,7 +831,12 @@ async def execute_openai_canary(
         guarded = SpendGuardedProvider(
             adapter,
             _RecordingSpendGate(
-                spend_gate, ledger, run_id, spend_audit_reader=spend_audit_reader
+                spend_gate,
+                ledger,
+                run_id,
+                spend_audit_reader=spend_audit_reader,
+                expected_rate_card_id=expected_rate_card_id,
+                expected_reserved_cost_micro_usd=expected_reserved_cost,
             ),
             _RecordingDataSharingGate(data_sharing_gate, ledger, run_id),
             default_project_id=settings.provider_spend_project_id,
@@ -787,6 +871,8 @@ async def execute_openai_canary(
             "provider": "openai",
             "model": provider_config.model,
             "payload_sha256": payload_hash,
+            "rate_card_id": run.get("rate_card_id"),
+            "reserved_cost_micro_usd": run.get("reserved_cost_micro_usd"),
             "acknowledgement_matches": acknowledgement_matches,
             "provider_request_id": response.request_id,
             "settled_cost_micro_usd": run.get("settled_cost_micro_usd"),
