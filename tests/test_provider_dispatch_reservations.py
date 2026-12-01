@@ -198,7 +198,7 @@ def test_dispatch_rejects_insufficient_or_missing_daily_monthly_budget(tmp_path)
     policy2, _ledger2, admin2, executor2 = setup_ledgers(tmp_path / "over", set_limits=True)
     payload2 = create_approval_payload(cost=300)
     grant2 = grant_exact(admin2, payload2, max_amount_minor=250)
-    with pytest.raises(ProviderDispatchPolicyError, match="budget reservation was rejected"):
+    with pytest.raises(ProviderDispatchPolicyError, match="adequate VND cap"):
         reserve(policy2, executor2, grant2, payload2)
     assert executor2.get_reservation_by_key(
         "pdp-" + __import__("hashlib").sha256(
@@ -389,22 +389,39 @@ def test_reconcile_pending_without_budget_does_not_guess_or_enable_dispatch(tmp_
     policy, _ledger, admin, executor = setup_ledgers(tmp_path)
     payload = create_approval_payload()
     grant = grant_exact(admin, payload)
-    reserved = reserve(policy, executor, grant, payload)
-    # Simulate the durable pending state; the budget record still exists for this key.
-    # A different unknown key has no budget record and remains pending.
+    reservation_id = "5d8c1dd4-9202-4cf1-9b3d-a4bded96e93d"
+    now = datetime.now(timezone.utc).isoformat()
     with policy._connect() as conn:
         conn.execute(
-            "UPDATE provider_dispatch_reservations SET status='pending_approval', budget_reservation_id=NULL WHERE reservation_id=?",
-            (reserved["reservation_id"],),
-        )
-    # Restore the row's budget key to one that has no corresponding approval reservation.
-    with policy._connect() as conn:
-        conn.execute(
-            "UPDATE provider_dispatch_reservations SET approval_budget_key='pdp-missing-budget' WHERE reservation_id=?",
-            (reserved["reservation_id"],),
+            """
+            INSERT INTO provider_dispatch_reservations(
+                reservation_id, idempotency_key, approval_budget_key, approval_id,
+                budget_reservation_id, provider_name, model_name, agent_id, run_id,
+                data_classification, requested_input_tokens, requested_output_tokens,
+                estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
+                actual_cost_vnd_minor, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL,
+                      'pending_approval', ?, ?)
+            """,
+            (
+                reservation_id,
+                "provider-no-budget-recovery",
+                "pdp-no-such-budget",
+                grant.approval_id,
+                PROVIDER,
+                MODEL,
+                AGENT,
+                RUN_ID,
+                "public_business_information",
+                1000,
+                500,
+                300,
+                now,
+                now,
+            ),
         )
     pending = policy.reconcile_pending_dispatch(
-        reserved["idempotency_key"],
+        "provider-no-budget-recovery",
         approval_executor=executor,
         actor=ACTOR,
     )
