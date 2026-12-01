@@ -1173,6 +1173,19 @@ class AgentRunLedger:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def list_handlings(self, run_id: str) -> list[dict[str, Any]]:
+        clean_run = _uuid(run_id, "run_id")
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                """
+                SELECT handling_id, run_id, message_id, reply_message_id, agent_id,
+                       input_sha256, outcome, summary, created_at
+                FROM agent_run_handlings WHERE run_id=? ORDER BY created_at, handling_id
+                """,
+                (clean_run,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def list_reviews(self, run_id: str) -> list[dict[str, Any]]:
         clean_run = _uuid(run_id, "run_id")
         with closing(self._connect()) as conn:
