@@ -394,3 +394,43 @@ def test_only_assigned_agent_can_read_run_detail_or_request_review(monkeypatch, 
     assert foreign_review.status_code == 404
     assert own_review.status_code == 409
     assert context["runs"].get_run(created["run_id"])["status"] == "planned"
+
+
+
+def test_request_review_rejects_a_task_result_not_addressed_to_the_reviewer(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            started = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/start",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            other_result = await http_client.post(
+                "/v1/agent/messages",
+                headers={"Authorization": f"Bearer {context['token']}"},
+                json={
+                    "recipient_agent_id": "reviewer",
+                    "message_type": "coordination_note",
+                    "correlation_id": created["correlation_id"],
+                    "payload": {"note": "A coordination message is not a task result."},
+                    "idempotency_key": f"run-note-{created['run_id']}",
+                },
+            )
+            not_a_result = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/request-review",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+        return started, other_result, not_a_result
+
+    started, other_result, not_a_result = asyncio.run(scenario())
+    assert started.status_code == 200
+    assert other_result.status_code == 201
+    assert not_a_result.status_code == 409
+    assert context["runs"].get_run(created["run_id"])["status"] == "running"
