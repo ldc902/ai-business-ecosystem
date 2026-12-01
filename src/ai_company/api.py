@@ -72,6 +72,10 @@ from .provider_dispatch import (
     ProviderDispatchPolicyError,
     ProviderDispatchPolicyLedger,
 )
+from .provider_dispatch_intent import (
+    ProviderDispatchCoordinator,
+    ProviderDispatchIntentError,
+)
 from .storage import Store
 from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
 from .worker_service import WorkerService
@@ -108,6 +112,10 @@ agent_run_ledger = AgentRunLedger(
     messages=agent_message_ledger,
 )
 provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
+provider_dispatch_coordinator = ProviderDispatchCoordinator(
+    runs=agent_run_ledger,
+    policies=provider_dispatch_policy_ledger,
+)
 
 
 @asynccontextmanager
@@ -394,6 +402,24 @@ class OwnerBudgetLimitRequest(BaseModel):
     currency: Literal["VND"] = "VND"
     limit_minor: int = Field(ge=0, strict=True)
 
+
+
+class OwnerProviderDispatchIntentPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer",
+    ]
+    data_classification: Literal["public_business_information"]
+    provider_sharing_consent: bool = Field(strict=True)
+    requested_input_tokens: int = Field(ge=1, le=1_000_000, strict=True)
+    requested_output_tokens: int = Field(ge=1, le=16_384, strict=True)
+    estimated_cost_vnd_minor: int = Field(gt=0, le=1_000_000_000_000_000, strict=True)
 
 
 class OwnerProviderDispatchPolicyRequest(BaseModel):
@@ -1394,6 +1420,59 @@ async def list_owner_governance_events(limit: int = 100) -> list[dict[str, Any]]
         raise HTTPException(status_code=422, detail="limit must be between 1 and 500.")
     return approval_ledger.list_events(limit=limit)
 
+
+
+@app.post(
+    "/v1/owner/provider-dispatch/intents/preview",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def preview_owner_provider_dispatch_intent(
+    request: OwnerProviderDispatchIntentPreviewRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Prepare the exact one-shot approval payload without reserving money or calling a provider."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        intent = provider_dispatch_coordinator.prepare(
+            run_id=request.run_id,
+            authenticated_agent_id=request.agent_id,
+            data_classification=request.data_classification,
+            provider_sharing_consent=request.provider_sharing_consent,
+            requested_input_tokens=request.requested_input_tokens,
+            requested_output_tokens=request.requested_output_tokens,
+            estimated_cost_vnd_minor=request.estimated_cost_vnd_minor,
+        )
+        return {
+            "run_id": intent.run_id,
+            "provider_name": intent.provider_name,
+            "model_name": intent.model_name,
+            "agent_id": intent.agent_id,
+            "approval_target": intent.approval_target,
+            "approval_action": "call_ai_provider",
+            "approval_action_class": "financial",
+            "approval_max_uses": 1,
+            "approval_request_payload": intent.approval_request_payload,
+            "approval_request_hash": intent.approval_request_hash,
+            "task_contract_sha256": intent.task_contract_sha256,
+            "model_input_sha256": intent.model_input_sha256,
+            "policy_version": intent.policy_version,
+            "one_shot_owner_approval_required": True,
+            "vnd_budget_reservation_required": True,
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+            "note": (
+                "Preview only. Create an exact one-shot owner approval and configure daily/monthly "
+                "VND budgets before an internal worker may reserve this request. No provider call was sent."
+            ),
+        }
+    except ProviderDispatchIntentError:
+        raise HTTPException(
+            status_code=422,
+            detail="Provider dispatch intent failed source, agent, privacy, consent or policy validation.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider dispatch intent storage is unavailable.") from None
 
 
 @app.get(
