@@ -107,6 +107,19 @@ def test_product_rejects_unsafe_repository_urls(tmp_path, url):
         )
 
 
+def test_work_item_requires_an_explicit_repository_path_allowlist(tmp_path):
+    registry = make_registry(tmp_path)
+    register_product(registry)
+    with pytest.raises(PortfolioError, match="at least one explicit repository path"):
+        registry.create_work_item(
+            product_id="csv_schema_guard",
+            objective="Create a task with no declared file scope.",
+            acceptance_criteria=["A worker must have an explicit repository path boundary."],
+            path_allowlist=[],
+            idempotency_key="missing-path-allowlist",
+        )
+
+
 def test_work_item_idempotency_and_append_only_transitions(tmp_path):
     registry = make_registry(tmp_path)
     item = create_work_item(registry)
