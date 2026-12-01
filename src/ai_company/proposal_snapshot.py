@@ -220,7 +220,9 @@ def _windows_workspace_acl_is_private(path: Path) -> bool:
             return False
 
         trusted_sids = [owner_sid]
-        for sid_text in ("S-1-5-18", "S-1-5-32-544", "S-1-3-0"):
+        # OWNER RIGHTS (S-1-3-4) is an alias for this object owner. The
+        # owner SID was already required to equal the current process user.
+        for sid_text in ("S-1-5-18", "S-1-5-32-544", "S-1-3-0", "S-1-3-4"):
             sid_pointer = ctypes.c_void_p()
             if not advapi32.ConvertStringSidToSidW(
                 sid_text, ctypes.byref(sid_pointer)
@@ -274,7 +276,13 @@ def _windows_workspace_acl_is_private(path: Path) -> bool:
                 if not inherit_only:
                     return False
                 continue
-            if advapi32.EqualSid(ace_sid, owner_sid) and not inherit_only:
+            owner_rights = allocated_sids[3]
+            if (
+                advapi32.EqualSid(ace_sid, owner_sid)
+                or advapi32.EqualSid(ace_sid, owner_rights)
+            ) and not inherit_only:
+                # Both SIDs identify only the owner of this object. Ownership
+                # has already been bound to the current process token above.
                 owner_has_applicable_allow = True
 
         return owner_has_applicable_allow
