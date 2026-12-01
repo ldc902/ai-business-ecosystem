@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import threading
 import uuid
 from contextlib import closing
 from datetime import datetime, timezone
@@ -29,6 +30,11 @@ _STATE_FIELDS = (
     "emergency_stopped",
     "autonomy_paused",
 )
+
+# SQLite schema setup can race when several threads instantiate ledgers at once.
+# Serialize idempotent PRAGMA/DDL setup within this process; normal writes remain
+# concurrency-controlled by SQLite's BEGIN IMMEDIATE transactions.
+_SCHEMA_INITIALIZATION_LOCK = threading.RLock()
 
 
 class OperationalControlError(ValueError):
@@ -174,6 +180,10 @@ class OperationalControlLedger:
         return connection
 
     def _initialize(self) -> None:
+        with _SCHEMA_INITIALIZATION_LOCK:
+            self._initialize_locked()
+
+    def _initialize_locked(self) -> None:
         with closing(self._connect()) as connection:
             connection.execute("PRAGMA journal_mode=WAL")
             connection.executescript(
