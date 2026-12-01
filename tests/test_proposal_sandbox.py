@@ -501,6 +501,7 @@ def test_runtime_control_timeout_fails_before_container_creation(tmp_path):
 
     assert not any(call and call[0] == "create" for call in read_state(state_path)["calls"])
 
+
 def test_runtime_seccomp_unconfined_is_rejected_before_image_or_container_use(tmp_path):
     runtime, state_path = fake_runtime(tmp_path, mode="runtime_seccomp_unconfined")
     runner = ProposalSandboxRunner(config(runtime))
@@ -559,8 +560,12 @@ def test_effective_container_configuration_is_inspected_before_start(tmp_path):
 
     assert result.success is True
     state = read_state(state_path)
-    inspect_positions = [i for i, call in enumerate(state["calls"]) if call and call[0] == "inspect"]
-    start_positions = [i for i, call in enumerate(state["calls"]) if call[:2] == ["start", "--attach"]]
+    inspect_positions = [
+        i for i, call in enumerate(state["calls"]) if call and call[0] == "inspect"
+    ]
+    start_positions = [
+        i for i, call in enumerate(state["calls"]) if call[:2] == ["start", "--attach"]
+    ]
     assert len(inspect_positions) == len(VALIDATOR_PROFILE)
     assert len(start_positions) == len(VALIDATOR_PROFILE)
     assert all(inspect < start for inspect, start in zip(inspect_positions, start_positions))

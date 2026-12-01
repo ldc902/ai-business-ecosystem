@@ -387,8 +387,7 @@ class ProposalSandboxRunner:
 
         normalized = {item.casefold() for item in options}
         seccomp_active = any(
-            item.startswith("name=seccomp,") and "unconfined" not in item
-            for item in normalized
+            item.startswith("name=seccomp,") and "unconfined" not in item for item in normalized
         )
         mandatory_access_control = any(
             item == "name=apparmor"
@@ -490,7 +489,7 @@ class ProposalSandboxRunner:
         """Inspect the created container and fail closed before starting its process."""
         template = (
             '{{printf "{\\"host_config\\":%s,\\"user\\":%s,\\"mounts\\":%s}" '
-            '(json .HostConfig) (json .Config.User) (json .Mounts)}}'
+            "(json .HostConfig) (json .Config.User) (json .Mounts)}}"
         )
         output = self._control(("inspect", f"--format={template}", container_id))
         try:
