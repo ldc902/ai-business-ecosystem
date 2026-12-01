@@ -593,11 +593,12 @@ class GoalRunPlanner:
                 # Do not persist raw exception text into an audit payload. It may contain
                 # future data from source metadata; use a bounded machine code instead.
                 message = str(exc).lower()
-                code = (
-                    "no_eligible_idle_agent"
-                    if "no enabled, idle" in message or "reservation" in message
-                    else "source_or_work_item_preflight_blocked"
-                )
+                if "no enabled executive" in message:
+                    code = "no_enabled_planner_identity"
+                elif "no enabled, idle" in message or "reservation" in message:
+                    code = "no_eligible_idle_agent"
+                else:
+                    code = "source_or_work_item_preflight_blocked"
                 blocked.append({"task_id": task_id, "reason": code})
             else:
                 if result["created"]:
