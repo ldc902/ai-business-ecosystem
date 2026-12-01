@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** implementation committed; first owner-run Windows selection: 63 passed, 1 failed, 1 non-failing dependency warning in 13.81 seconds. The failure was a false-positive test assertion that searched for the ordinary word `credential` in audit metadata; the test now checks the actual plaintext token and stored digest. Rerun of the corrected pinned source is pending.  
+**Status:** implementation and owner-run Windows validation complete: **64 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 11.66 seconds** on 1 December 2026. The initial failure was a false-positive test assertion; the corrected test verifies that the actual plaintext token and stored digest are absent from audit history.  
 **Parent design:** [MVP-03C authenticated local agent messaging](MVP_03C_AUTHENTICATED_LOCAL_AGENT_MESSAGING_DESIGN_2026-12-01.md).
 
 ## Scope delivered
@@ -62,7 +62,7 @@ The local validator includes these 11 new cases plus the previous 53-case MVP-03
 
 ## Validation status and limitations
 
-The owner ran the first pinned Windows/Python selection: **63 passed, 1 failed, 1 warning in 13.81 seconds**. The only failure was in `test_revocation_is_audited_once_and_immediately_invalidates_token`: `assert "credential" not in repr(events)` incorrectly treated ordinary fields such as `credential_id` and `credential_issued` as leaked secrets. The implementation correctly records those metadata labels. The test was corrected to assert that neither the actual plaintext token nor the database-stored SHA-256 digest appears in the audit representation. The validator now pins corrected commit `8962b79460e0cb27cb26b72b9373071a66c9deb5`. The corrected selection has not yet been rerun; MVP-03C.1 is not marked passed.
+The owner first ran the pinned Windows/Python selection and observed **63 passed, 1 failed, 1 warning in 13.81 seconds**. The sole failure was a false-positive test assertion that searched for the generic word `credential` in audit metadata, which legitimately contains fields such as `credential_id` and `credential_issued`. The test was corrected to check the actual plaintext token and stored SHA-256 digest. The owner then reran the corrected pinned selection at commit `8962b79460e0cb27cb26b72b9373071a66c9deb5`: **64 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 11.66 seconds**. The run was performed from the Windows ZIP-extracted project folder with its existing `.venv`; no Git working copy, provider calls, hosted Actions, or paid services were required. This closes MVP-03C.1's focused owner-run validation.
 
 This increment does **not** yet:
 - authenticate agent processes on message endpoints;
