@@ -2,8 +2,8 @@
 
 **Date:** 1 December 2026  
 **Branch:** feat/ecosystem-bootstrap-integration  
-**Source head at report capture:** 0681868552fd98374092b5967033fde7ee7c58aa  
-**Status:** Read-only capability snapshot module and owner-only API committed. Eight unit/API test-function definitions authored; no execution evidence on this integration head yet.
+**Validated source head:** 5a86e2d420aa557de70035f149ffffbe95aa5e4f  
+**Status:** Read-only capability snapshot module and owner-only API passed exact-head full-suite and cross-platform CI.
 
 ## Objective
 
@@ -42,13 +42,15 @@ It returns a versioned JSON snapshot with explicit distinctions between configur
 - `tests/test_ecosystem_capabilities.py`: five unit test functions covering configuration-vs-operation distinction, two-vendor configured routes without claiming live collaboration, local inference/sandbox gating, external/financial actions remaining disabled, and invalid input handling.
 - `tests/test_ecosystem_capabilities_api.py`: three owner-only API test functions covering authentication, private response handling, safe provider/agent reporting, credential non-disclosure and local/sandbox distinction.
 
-These are **eight authored test-function definitions**, not test-pass counts.
+All eight capability snapshot/API test functions executed and passed as part of the full repository suite on Python 3.11 and 3.12.
 
 ## Current evidence
 
 - GitHub read-back verified the snapshot module, owner API route and both test modules on the integration branch.
 - The implementation is read-only and does not add any provider, tool, worker or proposal execution capability.
-- No test has yet executed on the exact integration head. The active PR #101 CI workflow targets a different branch/head and therefore cannot be counted as validation for these additions.
+- The exact integration head `5a86e2d420aa557de70035f149ffffbe95aa5e4f` passed the full repository suite: **1,779 passed** on Python 3.11 and **1,779 passed** on Python 3.12 in [CI run #46693747519](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46693747519).
+- The same head passed [Stage 48E cross-platform/security run #46693747715](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46693747715): Ubuntu security regression **221 passed**; Windows Ollama adapter **37 passed**; Stage 48E focused tests **20 passed**; broader Windows proposal/security regression **225 passed**.
+- Each pytest selection emitted one non-failing Starlette/httpx TestClient deprecation warning. GitHub runner actions emitted Node.js runtime deprecation notices; none affected test results.
 - No account, API key, payment method, rate card, data-sharing grant, spend limit, provider request, deployment, publishing action, transaction or payout was created/performed by this stage.
 
 ## Next steps
@@ -58,4 +60,4 @@ These are **eight authored test-function definitions**, not test-pass counts.
 3. Connect agent registry state to runtime assignment/authentication only after its tests pass; paused/retired identities must not receive new work.
 4. Only after the no-provider lifecycle is fully tested should provider dispatch be connected, still behind exact spend, privacy, provider and owner authorization.
 
-**Completion claim:** Stage 50 provides a truthful owner-readable capability snapshot. It does not mean the system is yet operational, provider-connected, autonomous in business operations, monetized or complete against the founding directive.
+**Completion claim:** Stage 50 capability snapshot and owner-only API are verified by the exact-head full-suite and cross-platform runs. The report is intentionally read-only; its `false` values do not enable operations. It does not mean the system is yet provider-connected, autonomously operating a business, monetized or complete against the founding directive.
