@@ -339,8 +339,10 @@ class PortfolioRegistry:
         clean_description = _text(description, "description", 2000)
         clean_url = _safe_repository_url(repository_url)
         clean_branch = _safe_branch(branch)
-        if lifecycle_status not in _PRODUCT_STATES:
-            raise PortfolioError("lifecycle_status is not recognized.")
+        if lifecycle_status not in {"discovery", "development"}:
+            raise PortfolioError(
+                "New products must begin in discovery or development and advance through audited transitions."
+            )
         clean_platforms = _strings(platforms, "platforms", max_items=12, max_length=40)
         clean_blockers = _strings(release_blockers, "release_blockers", max_items=30, max_length=300)
         if lifecycle_status in {"pilot_ready", "live"} and clean_blockers:
