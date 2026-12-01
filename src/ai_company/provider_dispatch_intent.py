@@ -145,7 +145,7 @@ class ProviderDispatchCoordinator:
             or current_profile["adapter_version"] != run["adapter_version_snapshot"]
         ):
             raise ProviderDispatchIntentError(
-                "The assigned agent is disabled or its current registry profile no longer matches the run snapshot."
+                "The assigned agent is disabled or the current agent registry snapshot no longer matches the run snapshot."
             )
 
         try:
