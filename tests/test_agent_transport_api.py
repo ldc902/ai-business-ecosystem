@@ -218,3 +218,178 @@ def test_sensitive_agent_payload_is_blocked_before_persistence(monkeypatch, tmp_
         )
     assert response.status_code == 403
     assert ledger.list_messages() == []
+
+
+
+def test_inbox_returns_only_messages_for_authenticated_recipient_in_stable_order(monkeypatch, tmp_path):
+    ledger, credentials, research, strategy = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
+    reviewer = credentials.issue_credential(agent_id="reviewer", actor="test-human-owner")
+
+    with client() as test_client:
+        first = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="inbox-first"),
+            headers={"Authorization": f"Bearer {research['credential']}"},
+        )
+        second = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="inbox-second"),
+            headers={"Authorization": f"Bearer {strategy['credential']}"},
+        )
+        other_recipient = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(
+                recipient_agent_id="reviewer",
+                idempotency_key="inbox-other-recipient",
+            ),
+            headers={"Authorization": f"Bearer {research['credential']}"},
+        )
+        inbox = test_client.post(
+            "/v1/agent/inbox/receive",
+            json={},
+            headers={"Authorization": f"Bearer {critic['credential']}"},
+        )
+
+    assert first.status_code == second.status_code == other_recipient.status_code == 201
+    assert inbox.status_code == 200
+    data = inbox.json()
+    assert data["agent_id"] == "critic"
+    assert data["count"] == 2
+    assert [item["message_id"] for item in data["messages"]] == [
+        first.json()["message_id"],
+        second.json()["message_id"],
+    ]
+    assert all(item["recipient_agent_id"] == "critic" for item in data["messages"])
+    assert data["delivery_enabled"] is True
+    assert data["execution_enabled"] is False
+    assert inbox.headers["cache-control"] == "no-store, max-age=0"
+    assert inbox.headers["pragma"] == "no-cache"
+    assert ledger.get_message(other_recipient.json()["message_id"])["recipient_agent_id"] == "reviewer"
+
+
+def test_inbox_redelivers_pending_message_and_appends_each_delivery_attempt(monkeypatch, tmp_path):
+    ledger, credentials, research, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
+    headers = {"Authorization": f"Bearer {critic['credential']}"}
+
+    with client() as test_client:
+        sent = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="inbox-redelivery"),
+            headers={"Authorization": f"Bearer {research['credential']}"},
+        )
+        first = test_client.post("/v1/agent/inbox/receive", json={}, headers=headers)
+        second = test_client.post("/v1/agent/inbox/receive", json={}, headers=headers)
+        message_id = sent.json()["message_id"]
+        history = test_client.get(
+            f"/v1/owner/agent-messages/{message_id}/events",
+            headers={"Authorization": "Bearer owner-control-key-for-tests"},
+        )
+
+    assert sent.status_code == 201
+    assert first.status_code == second.status_code == 200
+    first_item = first.json()["messages"][0]
+    second_item = second.json()["messages"][0]
+    assert first_item["message_id"] == second_item["message_id"] == message_id
+    assert first_item["delivery_attempt"] == 1
+    assert first_item["redelivered"] is False
+    assert second_item["delivery_attempt"] == 2
+    assert second_item["redelivered"] is True
+    assert [event["event_type"] for event in history.json()["events"]] == [
+        "message_recorded",
+        "message_delivery_attempted",
+        "message_delivery_attempted",
+    ]
+    assert [event["details"]["delivery_attempt"] for event in history.json()["events"][1:]] == [1, 2]
+    assert [event["actor"] for event in history.json()["events"][1:]] == ["critic", "critic"]
+    assert ledger.get_message(message_id)["status"] == "recorded"
+
+
+def test_inbox_requires_an_active_agent_credential(monkeypatch, tmp_path):
+    _, credentials, _, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
+    credentials.revoke_credential(
+        critic["metadata"]["credential_id"],
+        actor="test-human-owner",
+        reason="Revoke inbox access for the authentication test.",
+    )
+    with client() as test_client:
+        missing = test_client.post("/v1/agent/inbox/receive", json={})
+        invalid = test_client.post(
+            "/v1/agent/inbox/receive",
+            json={},
+            headers={"Authorization": "Bearer invalid-agent-token"},
+        )
+        revoked = test_client.post(
+            "/v1/agent/inbox/receive",
+            json={},
+            headers={"Authorization": f"Bearer {critic['credential']}"},
+        )
+    assert missing.status_code == invalid.status_code == revoked.status_code == 401
+
+
+def test_inbox_rejects_non_loopback_peer_even_with_valid_credential(monkeypatch, tmp_path):
+    _, credentials, _, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
+    with client("192.0.2.26") as test_client:
+        response = test_client.post(
+            "/v1/agent/inbox/receive",
+            json={},
+            headers={"Authorization": f"Bearer {critic['credential']}"},
+        )
+    assert response.status_code == 403
+
+
+def test_inbox_request_cannot_select_another_recipient_or_exceed_limit(monkeypatch, tmp_path):
+    _, credentials, _, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
+    headers = {"Authorization": f"Bearer {critic['credential']}"}
+    with client() as test_client:
+        spoofed_recipient = test_client.post(
+            "/v1/agent/inbox/receive",
+            json={"recipient_agent_id": "reviewer"},
+            headers=headers,
+        )
+        invalid_limit = test_client.post(
+            "/v1/agent/inbox/receive",
+            json={"limit": 101},
+            headers=headers,
+        )
+    assert spoofed_recipient.status_code == 422
+    assert invalid_limit.status_code == 422
+
+
+def test_inbox_excludes_messages_rejected_by_owner(monkeypatch, tmp_path):
+    _, credentials, research, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
+    headers = {"Authorization": f"Bearer {critic['credential']}"}
+    with client() as test_client:
+        rejected = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="inbox-rejected"),
+            headers={"Authorization": f"Bearer {research['credential']}"},
+        )
+        rejected_id = rejected.json()["message_id"]
+        rejected_transition = test_client.post(
+            f"/v1/owner/agent-messages/{rejected_id}/transition",
+            json={
+                "new_status": "rejected",
+                "reason": "Owner rejected this message before recipient review.",
+            },
+            headers={"Authorization": "Bearer owner-control-key-for-tests"},
+        )
+        pending = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="inbox-still-pending"),
+            headers={"Authorization": f"Bearer {research['credential']}"},
+        )
+        inbox = test_client.post("/v1/agent/inbox/receive", json={}, headers=headers)
+
+    assert rejected.status_code == pending.status_code == 201
+    assert rejected_transition.status_code == 200
+    assert rejected_transition.json()["status"] == "rejected"
+    assert inbox.status_code == 200
+    assert [item["message_id"] for item in inbox.json()["messages"]] == [
+        pending.json()["message_id"]
+    ]
