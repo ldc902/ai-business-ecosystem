@@ -35,9 +35,8 @@ def restrict_windows_directory_to_test_principals(path: Path) -> None:
     if not _SID_PATTERN.fullmatch(owner_sid):
         raise RuntimeError("Windows returned an invalid test-user SID.")
 
-    # Hosted Windows runners can create test directories with an owner SID
-    # different from the process token's user (notably their built-in admin account).
-    # Bind this fresh test-only directory's owner explicitly before validating it.
+    # The production checker requires the directory owner to match the current
+    # process user. Set that invariant explicitly for this fresh test-only directory.
     subprocess.run(
         ["icacls", str(path), "/setowner", f"*{owner_sid}"],
         check=True,
