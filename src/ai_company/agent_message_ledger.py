@@ -349,6 +349,7 @@ class AgentMessageLedger:
         payload: dict[str, Any],
         idempotency_key: str,
         actor: str,
+        require_enabled_agents: bool = False,
     ) -> tuple[dict[str, Any], bool]:
         if not isinstance(sender_agent_id, str) or sender_agent_id not in AGENT_IDS:
             raise AgentMessageError("sender_agent_id is not a registered agent identifier.")
@@ -368,6 +369,8 @@ class AgentMessageLedger:
             raise AgentMessageError("idempotency_key must be 1-128 safe ASCII characters.")
         if not isinstance(actor, str) or not _ACTOR_RE.fullmatch(actor):
             raise AgentMessageError("actor must be a validated audit identifier.")
+        if not isinstance(require_enabled_agents, bool):
+            raise AgentMessageError("require_enabled_agents must be a boolean.")
         clean_payload = _validate_payload(message_type, payload)
         payload_json = json.dumps(
             clean_payload,
@@ -381,6 +384,16 @@ class AgentMessageLedger:
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
+            if require_enabled_agents:
+                for required_agent_id in (sender_agent_id, recipient_agent_id):
+                    registry_row = conn.execute(
+                        "SELECT status FROM agent_registry WHERE agent_id=?",
+                        (required_agent_id,),
+                    ).fetchone()
+                    if registry_row is None or registry_row["status"] != "enabled":
+                        raise AgentMessageError(
+                            "sender and recipient must both be enabled agent identities."
+                        )
             existing = conn.execute(
                 "SELECT * FROM agent_messages WHERE idempotency_key=?",
                 (idempotency_key,),
@@ -448,7 +461,11 @@ class AgentMessageLedger:
             conn.close()
 
     def receive_inbox(
-        self, *, recipient_agent_id: str, limit: int = 50
+        self,
+        *,
+        recipient_agent_id: str,
+        limit: int = 50,
+        require_enabled_agent: bool = False,
     ) -> list[dict[str, Any]]:
         """Return pending messages for one agent and append delivery-attempt events.
 
@@ -460,10 +477,19 @@ class AgentMessageLedger:
             raise AgentMessageError("recipient_agent_id is not a registered agent identifier.")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise AgentMessageError("limit must be between 1 and 100.")
+        if not isinstance(require_enabled_agent, bool):
+            raise AgentMessageError("require_enabled_agent must be a boolean.")
 
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
+            if require_enabled_agent:
+                registry_row = conn.execute(
+                    "SELECT status FROM agent_registry WHERE agent_id=?",
+                    (recipient_agent_id,),
+                ).fetchone()
+                if registry_row is None or registry_row["status"] != "enabled":
+                    raise AgentMessageError("recipient agent identity is not enabled.")
             rows = conn.execute(
                 """
                 SELECT *
