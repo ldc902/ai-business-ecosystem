@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** MVP-03C.1 credential lifecycle implementation and owner-run validation complete (64 passed, 1 warning); MVP-03C.2 loopback-authenticated message submission and focused owner-run validation complete (74 passed, 1 non-failing warning in 16.14 seconds). MVP-03C.3 transactional recipient inbox retrieval and delivery-attempt audit are the next increment; recipient acknowledgement follows separately.  
+**Status:** MVP-03C.1 credential lifecycle implementation and owner-run validation complete (64 passed, 1 warning); MVP-03C.2 loopback-authenticated message submission and focused owner-run validation complete (74 passed, 1 non-failing warning in 16.14 seconds). MVP-03C.3 transactional recipient inbox retrieval and delivery-attempt audit are implemented with an expected 81-case focused selection; owner-run validation is pending. Recipient-only acknowledgement remains the next implementation increment.  
 **Predecessor evidence:** MVP-03B owner-run Windows validation: **53 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 10.86 seconds**. See [MVP-03B report](MVP_03B_TYPED_AGENT_MESSAGE_LEDGER_2026-12-01.md).
 
 ## Goal
@@ -67,14 +67,16 @@ MVP-03C does not:
 ## Implementation status
 
 - **MVP-03C.1 — credential lifecycle:** owner-run Windows/Python selection passed: **64 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 11.66 seconds**. See [MVP-03C.1 report](MVP_03C_1_AGENT_CREDENTIAL_LIFECYCLE_2026-12-01.md).
-- **MVP-03C.2 — authenticated submission:** `POST /v1/agent/messages` now derives sender identity from a per-agent bearer credential, enforces loopback-only peer access, scopes idempotency keys by authenticated sender, screens payloads, and records messages without enabling delivery or execution. Ten focused tests and a pinned Windows helper are committed. The owner ran the 74-case selection: **74 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.14 seconds**. See [MVP-03C.2 report](MVP_03C_2_AUTHENTICATED_AGENT_SUBMISSION_2026-12-01.md).
+- **MVP-03C.2 — authenticated submission:** owner-run Windows/Python selection passed: **74 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.14 seconds**. Sender identity is credential-derived and all non-loopback peers are rejected. See [MVP-03C.2 report](MVP_03C_2_AUTHENTICATED_AGENT_SUBMISSION_2026-12-01.md).
+- **MVP-03C.3 — recipient inbox:** authenticated `POST /v1/agent/inbox/receive`, transactional oldest-first inbox selection, per-message delivery attempt counters, append-only audit events, and at-least-once redelivery are implemented. Six API tests plus one ledger persistence test are committed; the pinned local Windows selection expects 81 cases, owner-run validation pending. See [MVP-03C.3 report](MVP_03C_3_RECIPIENT_INBOX_DELIVERY_2026-12-01.md).
+- **MVP-03C.4 — recipient acknowledgement:** not implemented. This will add an atomic recipient ownership/status check, idempotent acknowledgement, and terminal-state protection. Message processing/execution stays disabled.
 
 ## Implementation sequence
 
 1. Add credential digest storage, owner provisioning/revocation APIs, and audit events.
 2. **Complete in MVP-03C.2:** add loopback-only agent authentication and identity-derived message submission. Focused owner-run validation pending.
-3. Add a transactional pull inbox and append-only delivery-attempt events; preserve at-least-once redelivery until acknowledgement.
-4. Add focused adversarial, idempotency, persistence, and loopback tests.
+3. **Implemented in MVP-03C.3; owner validation pending:** add a transactional pull inbox and append-only delivery-attempt events; preserve at-least-once redelivery until acknowledgement.
+4. **Next MVP-03C.4 increment:** add atomic recipient-only acknowledgement, idempotent repeat handling, cross-recipient denial, and terminal-state tests.
 5. Record owner-run Windows test evidence before declaring MVP-03C complete.
 
 No implementation is considered complete until the exact committed source has passed the owner-run test selection.
