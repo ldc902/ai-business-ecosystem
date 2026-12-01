@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .agent_catalog import AGENT_IDS
+from .approvals import ApprovalExecutor, ReservationConflict, request_fingerprint
 from .config import ensure_database_directory
 
 
@@ -29,6 +30,10 @@ _MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 _ACTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _MAX_INPUT_TOKENS = 1_000_000
 _MAX_OUTPUT_TOKENS = 16_384
+_RUN_ID = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+)
+_IDEMPOTENCY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
 
 class ProviderDispatchPolicyError(ValueError):
@@ -146,6 +151,50 @@ class ProviderDispatchPolicyLedger:
                 CREATE INDEX IF NOT EXISTS provider_dispatch_events_recent_idx
                     ON provider_dispatch_policy_events(provider_name, sequence);
 
+                CREATE TABLE IF NOT EXISTS provider_dispatch_reservations (
+                    reservation_id TEXT PRIMARY KEY,
+                    idempotency_key TEXT NOT NULL UNIQUE,
+                    approval_budget_key TEXT NOT NULL UNIQUE,
+                    approval_id TEXT NOT NULL,
+                    budget_reservation_id TEXT,
+                    provider_name TEXT NOT NULL,
+                    model_name TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL,
+                    data_classification TEXT NOT NULL,
+                    requested_input_tokens INTEGER NOT NULL CHECK (requested_input_tokens >= 0),
+                    requested_output_tokens INTEGER NOT NULL CHECK (requested_output_tokens >= 1),
+                    estimated_cost_vnd_minor INTEGER NOT NULL CHECK (estimated_cost_vnd_minor > 0),
+                    actual_input_tokens INTEGER,
+                    actual_output_tokens INTEGER,
+                    actual_cost_vnd_minor INTEGER,
+                    status TEXT NOT NULL CHECK (
+                        status IN ('pending_approval', 'reserved', 'settled', 'released', 'uncertain', 'rejected')
+                    ),
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS provider_dispatch_reservations_provider_status_idx
+                    ON provider_dispatch_reservations(provider_name, status, created_at DESC);
+
+                CREATE TRIGGER IF NOT EXISTS provider_dispatch_reservation_identity_immutable
+                BEFORE UPDATE OF
+                    reservation_id, idempotency_key, approval_budget_key, approval_id,
+                    provider_name, model_name, agent_id, run_id, data_classification,
+                    requested_input_tokens, requested_output_tokens,
+                    estimated_cost_vnd_minor, created_at
+                ON provider_dispatch_reservations
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider dispatch reservation identity is immutable');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS provider_dispatch_reservations_no_delete
+                BEFORE DELETE ON provider_dispatch_reservations
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider dispatch reservations cannot be deleted');
+                END;
+
                 CREATE TRIGGER IF NOT EXISTS provider_dispatch_policy_events_no_update
                 BEFORE UPDATE ON provider_dispatch_policy_events
                 BEGIN
@@ -172,6 +221,46 @@ class ProviderDispatchPolicyLedger:
                     """,
                     (provider_name, now),
                 )
+
+    @staticmethod
+    def _append_event(
+        conn: sqlite3.Connection,
+        *,
+        provider_name: str,
+        event_type: str,
+        actor: str,
+        details: dict[str, Any],
+        created_at: str,
+    ) -> None:
+        sequence = conn.execute(
+            """
+            SELECT COALESCE(MAX(sequence), 0) + 1 AS next_sequence
+            FROM provider_dispatch_policy_events WHERE provider_name=?
+            """,
+            (provider_name,),
+        ).fetchone()["next_sequence"]
+        conn.execute(
+            """
+            INSERT INTO provider_dispatch_policy_events(
+                event_id, provider_name, sequence, event_type, actor, details_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()),
+                provider_name,
+                sequence,
+                event_type,
+                actor,
+                json.dumps(details, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+                created_at,
+            ),
+        )
+
+    @staticmethod
+    def _reservation_from_row(row: sqlite3.Row | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        return dict(row)
 
     def configure_policy(
         self,
