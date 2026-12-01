@@ -33,13 +33,14 @@ _EXCLUDED_PARTS = frozenset(
 def _source_revision(repository: Path) -> str:
     """Return HEAD only when the checkout is clean and any CI SHA agrees."""
     try:
-        revision = subprocess.run(
+        revision_result = subprocess.run(
             ["git", "rev-parse", "--verify", "HEAD"],
             cwd=repository,
             check=True,
             capture_output=True,
             text=True,
-        ).stdout.strip().lower()
+        )
+        revision = revision_result.stdout.strip().lower()
         status = subprocess.run(
             ["git", "status", "--porcelain=v1", "--untracked-files=all"],
             cwd=repository,
