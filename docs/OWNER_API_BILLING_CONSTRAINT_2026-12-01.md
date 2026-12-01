@@ -2,13 +2,13 @@
 
 **Captured:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Owner statement:** "I do not have an international payment card to make the token purchase."
+**Owner statement:** "I do not have an international payment card to make token purchases at present, but I may get one soon."
 
 ## Decision
 
-Treat the lack of an international payment card as a hard, ongoing constraint. Do not ask the owner to buy API tokens, attempt a paid top-up, route a purchase through another person's card/account, or bypass provider payment, region, identity, or account controls.
+Treat the lack of an international payment card as a **current temporary constraint with an uncertain end date**. The owner may obtain a card soon, but no date or guarantee has been provided. Do not assume that the card has arrived, ask the owner to buy tokens before they confirm readiness, route a purchase through another person's card/account, or bypass provider payment, region, identity, or account controls. Revisit the paid path immediately when the owner reports that a legitimate payment method is available.
 
-The owner previously selected `gpt-6-luna` for the single fixed OpenAI connectivity canary. Preserve that selection as the future target; do not silently substitute a different provider/model and do not interpret model selection as spend authorization.
+The owner previously selected `gpt-6-luna` for the single fixed OpenAI connectivity canary. Preserve that selection as the target for the first OpenAI canary. This is a temporary pause, not a decision to replace OpenAI or abandon the canary; do not silently substitute a different provider/model and do not interpret model selection as spend authorization.
 
 Until the owner independently reports that legitimate API funding and model access are available:
 
@@ -53,14 +53,14 @@ Official provider sources:
 - Groq rate limits: https://console.groq.com/docs/rate-limits
 - DeepSeek pricing and balance deduction: https://api-docs.deepseek.com/quick_start/pricing/
 
-## Implementation sequence under the no-card constraint
+## Implementation sequence while the payment method is unavailable
 
 1. **Close the current local API cleanly.** The owner must stop the running Uvicorn process with Ctrl+C. The launcher process-environment restoration is not yet evidenced; do not mark it complete until the terminal confirms shutdown.
 2. **Run a read-only hardware feasibility inventory.** From the project root, run `& .\\scripts\\inspect_local_model_host.ps1`. The script reports OS, CPU, installed RAM, GPU names/driver versions, WMI-reported GPU memory (diagnostic only), fixed-disk free space, and whether the Ollama CLI is already on PATH. It does not read `.env` or other environment files, collect serial numbers or usernames, access the network, install software, download models, or write files. Determine whether a small local model can run acceptably.
-3. **Evaluate local inference before hosted free tiers.** If hardware permits, implement a distinct loopback-only local provider adapter (for example, Ollama) with its own resource/time limits and audit identity. Do not disguise it as OpenAI, Gemini, or a second independent cloud provider. It must never accept non-loopback endpoints or forward data to a cloud.
+3. **Evaluate local inference as a parallel fallback, not a replacement for OpenAI.** If hardware permits, implement a distinct loopback-only local provider adapter (for example, Ollama) with its own resource/time limits and audit identity. Do not disguise it as OpenAI, Gemini, or a second independent cloud provider. It must never accept non-loopback endpoints or forward data to a cloud. This lets ecosystem engineering continue during the temporary card gap.
 4. **Keep synthetic/fake test providers for deterministic test suites.** These prove orchestration, schemas, idempotency, budgets and failure behavior, but are not real AI collaboration and must not be reported as such.
 5. **Optionally qualify a free hosted route.** Consider Gemini Free only for non-sensitive synthetic/public prompts with the unpaid data terms explicitly acknowledged. Consider Groq Free only after the account's actual Free-plan status and quota are confirmed. Do not assume free-tier availability from public documentation alone.
-6. **Resume the GPT-6 Luna canary only after legitimate API funding/access exists.** Re-run fresh no-network preview; require the exact reviewed rate card, all 11 spend scopes, provider account billing review, data-retention review, exact one-use prompt grant, and separate explicit one-call owner authorization.
+6. **Resume the GPT-6 Luna canary as soon as the owner confirms legitimate API funding/access is available.** Re-run fresh no-network preview; require the exact reviewed rate card, all 11 spend scopes, provider account billing review, data-retention review, exact one-use prompt grant, and separate explicit one-call owner authorization.
 
 ## Hardware inventory helper
 
@@ -75,6 +75,8 @@ Run from the project root after the current API process has stopped:
 Share only the resulting hardware JSON. It does not include serial numbers, host name, account identifiers, credentials, or file paths.
 
 ## Current state
+
+The owner clarified on 1 December 2026 that the card limitation is current but may be resolved soon. The date is uncertain. Keep the no-paid-call guardrails active until explicit confirmation, but keep the OpenAI canary path prepared so it can resume without architecture redesign.
 
 - Local startup using the explicit `gpt-6-luna` model ID succeeded on 1 December 2026.
 - All seven loopback GET readiness endpoints returned HTTP 200.
