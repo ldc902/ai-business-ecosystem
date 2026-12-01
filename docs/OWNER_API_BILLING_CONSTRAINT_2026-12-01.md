@@ -1,0 +1,76 @@
+# Owner API billing constraint and no-card continuation plan
+
+**Captured:** 1 December 2026  
+**Branch:** `feat/ecosystem-bootstrap-integration`  
+**Owner statement:** "I do not have an international payment card to make the token purchase."
+
+## Decision
+
+Treat the lack of an international payment card as a hard, ongoing constraint. Do not ask the owner to buy API tokens, attempt a paid top-up, route a purchase through another person's card/account, or bypass provider payment, region, identity, or account controls.
+
+The owner previously selected `gpt-6-luna` for the single fixed OpenAI connectivity canary. Preserve that selection as the future target; do not silently substitute a different provider/model and do not interpret model selection as spend authorization.
+
+Until the owner independently reports that legitimate API funding and model access are available:
+
+- Keep `DEMO_MODE=true` for the current local owner-review server.
+- Keep `PROVIDER_CONNECTIVITY_CANARY_ENABLED=false`.
+- Do not call OpenAI, DeepSeek, Groq, Gemini, or another hosted API on a paid route.
+- Do not create fictitious zero-price provider cards or reservations to bypass the positive-cost ledger.
+- Do not set billing or retention attestations from assumption.
+- Continue with no-network tests, deterministic provider fakes, local-runtime work, documentation, and security hardening.
+- Clearly distinguish locally executed inference, free-tier hosted inference, paid provider access, and mocked tests in all readiness reports.
+
+## Current billing facts checked 1 December 2026
+
+### OpenAI API
+
+OpenAI's current prepaid API billing guide says new API accounts use prepaid billing and the minimum initial credit purchase is **US$5**. The guide instructs the organization owner to add payment details before confirming a purchase. OpenAI's payment troubleshooting guide states that API credits cannot be purchased with prepaid cards; only standard credit or debit cards are supported.
+
+The Vietnam MoMo payment option documented by OpenAI is for ChatGPT Go/Plus/Pro subscriptions on chatgpt.com, not API billing. ChatGPT subscriptions and API billing are separate. It does not solve this API-token funding constraint.
+
+Official sources:
+- https://help.openai.com/en/articles/8264644-setting-up-and-managing-prepaid-api-billing
+- https://help.openai.com/en/articles/7232916-why-was-my-credit-card-declined
+- https://help.openai.com/en/articles/10421635-multicurrency-billing
+- https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform
+
+## No-card paths evaluated
+
+| Path | Token purchase needed? | Practical constraint | Project decision |
+|---|---:|---|---|
+| Local model through Ollama | No hosted API-token purchase | Consumes the owner's local RAM/VRAM, disk and electricity; viable model size depends on hardware. Local Ollama API is served on loopback. | Preferred route to evaluate first for confidential project work. Do not install or download a model until hardware and disk capacity are checked. |
+| Google Gemini API Free tier | Official pricing page lists free input/output tokens for limited models | Unpaid-service terms say prompts and responses may be used to improve Google products; human reviewers may process them; sensitive, confidential and personal information must not be submitted. Account/model availability and quotas may vary. | Candidate only for synthetic/public test prompts after the owner accepts the terms. Never send private repository code, secrets, owner data or customer material on this tier. |
+| Groq Free plan | No paid token purchase while within the published Free plan, subject to account eligibility and limits | Groq documents a Free plan and separate free-plan rate limits. Upgrading to Developer tier requires a valid payment method (credit card, US bank account or SEPA debit). The docs do not guarantee that a particular account can activate or retain free access without additional checks. | Optional candidate after an owner-side account check. Keep test payloads synthetic/public and verify current plan/quota before any call. |
+| DeepSeek API | Hosted model use is billed by token usage and debited from a topped-up or granted balance | Current model-pricing docs list paid per-token rates; no available evidence establishes a no-card free quota for this owner. | Not a no-card assumption; leave unconfigured. |
+| OpenAI GPT-6 Luna API | Prepaid credit or other approved API billing arrangement | Owner reports no international payment card for the token purchase. | Selected future canary only; paused and not dispatched. |
+
+Official provider sources:
+- Ollama Windows: https://docs.ollama.com/windows
+- Gemini pricing: https://ai.google.dev/gemini-api/docs/pricing
+- Gemini unpaid-service data terms: https://ai.google.dev/gemini-api/docs/terms
+- Gemini OpenAI compatibility: https://ai.google.dev/gemini-api/docs/openai
+- Groq billing FAQs: https://console.groq.com/docs/billing-faqs
+- Groq rate limits: https://console.groq.com/docs/rate-limits
+- DeepSeek pricing and balance deduction: https://api-docs.deepseek.com/quick_start/pricing/
+
+## Implementation sequence under the no-card constraint
+
+1. **Close the current local API cleanly.** The owner must stop the running Uvicorn process with Ctrl+C. The launcher process-environment restoration is not yet evidenced; do not mark it complete until the terminal confirms shutdown.
+2. **Run a read-only hardware feasibility inventory.** Record OS version, CPU, installed RAM, GPU name/dedicated memory and free disk space without collecting serial numbers, usernames, file paths or personal files. Determine whether a small local model can run acceptably.
+3. **Evaluate local inference before hosted free tiers.** If hardware permits, implement a distinct loopback-only local provider adapter (for example, Ollama) with its own resource/time limits and audit identity. Do not disguise it as OpenAI, Gemini, or a second independent cloud provider. It must never accept non-loopback endpoints or forward data to a cloud.
+4. **Keep synthetic/fake test providers for deterministic test suites.** These prove orchestration, schemas, idempotency, budgets and failure behavior, but are not real AI collaboration and must not be reported as such.
+5. **Optionally qualify a free hosted route.** Consider Gemini Free only for non-sensitive synthetic/public prompts with the unpaid data terms explicitly acknowledged. Consider Groq Free only after the account's actual Free-plan status and quota are confirmed. Do not assume free-tier availability from public documentation alone.
+6. **Resume the GPT-6 Luna canary only after legitimate API funding/access exists.** Re-run fresh no-network preview; require the exact reviewed rate card, all 11 spend scopes, provider account billing review, data-retention review, exact one-use prompt grant, and separate explicit one-call owner authorization.
+
+## Current state
+
+- Local startup using the explicit `gpt-6-luna` model ID succeeded on 1 December 2026.
+- All seven loopback GET readiness endpoints returned HTTP 200.
+- Credential presence and official endpoint configuration were observed; provider authentication and model entitlement were not tested.
+- The readiness preview reported zero rate cards, zero of 11 spend scopes, no exact data-sharing grant, both owner attestations false, and canary flag disabled.
+- No provider request, network probe, reservation, grant mutation, payment or paid usage occurred.
+- This change authorizes no new provider call or external data sharing.
+
+## Acceptance boundary
+
+The first no-card activation milestone may be called a **local inference pilot** only after a genuine locally hosted model returns output through the ecosystem's provider contract and its local audit/resource controls are validated. It is not a provider-connected multi-vendor ecosystem. Cross-provider collaboration remains unproven until two distinct external provider vendors have each completed approved, successful calls and a cross-provider task trace has been recorded.
