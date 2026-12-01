@@ -261,3 +261,17 @@ The remaining Windows-only failure from the previous run was traced to a fixture
 ### Full repository suite preparation
 
 While preparing a full-repository compile, an unrelated existing syntax error was found in `tests/test_provider_data_sharing_admin_api.py`: the `expires_at` fixture field lacked a comma before `max_uses`. It was corrected without changing the fixture values or production code in commit `96f6941f4fdb07cef4e14f8fd6ccb7a8e07e63b0`. A dedicated Ubuntu full-repository compile + pytest workflow job is being added. Its result will be recorded independently; the 155/175 regression counts above are not full-suite evidence.
+
+## Full repository automated validation — 1 December 2026
+
+[GitHub Actions run #16](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46634434397) completed successfully at workflow commit `5e46e6b0ab5978cb9b1a01f93df138f5145a8f8a`, including the full-suite workflow job.
+
+**Full repository / Ubuntu / Python 3.12:** `python -m compileall -q src tests scripts` passed, followed by `python -m pytest -q -p no:cacheprovider`: **1,664 passed, 0 failed, 1 Starlette/httpx TestClient deprecation warning in 29.60 seconds**.
+
+**Windows / Python 3.12 in the same run:** ACL diagnostic and targeted Stage 48E compilation passed; focused Stage 48E tests passed **20 passed, 0 failed, 1 warning in 7.76 seconds**; broader Windows-compatible proposal/security regressions passed **155 passed, 0 failed, 1 warning in 41.96 seconds**.
+
+**Ubuntu broader proposal/security regression:** **175 passed, 0 failed, 1 warning in 9.19 seconds**. This overlaps the full suite and is reported separately as its regression subset, not added to the 1,664 full-suite count.
+
+All three jobs in run #16 completed successfully. The only Python test warning is the existing Starlette/httpx TestClient deprecation notice. The editable package build also emits a setuptools deprecation warning for the table-form `project.license` field; this is a packaging metadata maintenance item, not a test failure.
+
+**Acceptance boundary:** all automated source compilation and test suites in this workflow now pass. This still does not prove real OCI isolation on the eventual target host. The suite does not launch the production pinned validator image as a real proposal-execution acceptance test, and no generated code/provider request/paid operation was performed. Both proposal sandbox execution and security-attestation flags remain false until independent real-host acceptance is complete.
