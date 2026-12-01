@@ -3,7 +3,7 @@
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
 **Implementation commit:** `87210ccbb4e1407c8ae742ad5351a85a33075704` (follow-up to initial source commit `bb12003770b9eeee276b0326414dfce8cedbc454`)  
-**Status:** source, owner-only API, console inspection command, and regression tests committed; owner-run test execution pending.
+**Status:** implementation committed and owner-run Windows/Python validation passed: 53 tests passed, 0 failed, in 10.86 seconds on 1 December 2026; one non-failing Starlette/httpx TestClient deprecation warning.
 
 ## Purpose
 
@@ -71,20 +71,20 @@ This increment does not:
 - grant agent roles, permissions, budgets, provider-sharing consent, or owner authority;
 - alter live-mode, worker, publishing, finance, or sandbox-execution gates.
 
-## Tests authored — owner execution pending
+## Owner-run validation — passed
 
 Added eight direct ledger tests, six parameterized cases that verify the valid payload contract for every supported message type, and five API tests covering persistence/reopen, idempotency/conflict, identity validation, inbox/correlation filters, owner-only authentication, lifecycle audit, immutable storage, sensitive-content rejection, and authority-field rejection. The console regression test now checks the `/messages` command.
 
-For a one-action run inside VS Code, use **Terminal → Run Task… → AI Ecosystem: Validate MVP-03B (sync + pytest)**. The checked-in task downloads the six changed files from the pinned commit, preserves prior copies under the Windows temporary directory, then runs the same focused selection. It does not modify `.env` or `.venv`.
+The owner ran the PowerShell validator directly from a GitHub ZIP-extracted Windows project folder. The corrected script accepted the source ZIP layout without requiring `.git`, downloaded all six pinned files from implementation commit `87210ccbb4e1407c8ae742ad5351a85a33075704`, and preserved prior copies under `C:\\Users\\ADMIN\\AppData\\Local\\Temp\\ai-ecosystem-mvp03b-backup-20261201-075439`. The test interpreter was the project `.venv` Python executable. The command completed with **53 passed, 1 warning in 10.86s**. The warning was a non-failing `StarletteDeprecationWarning` about using `httpx` with `starlette.testclient`; no dependency change was made.
 
-Alternatively, run the selection manually after downloading the files:
+The equivalent focused selection, for reproducibility, is:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q tests\test_agent_message_ledger.py tests\test_agent_message_api.py tests\test_console.py tests\test_owner_goal_ledger.py tests\test_owner_goal_api.py tests\test_provider_readiness.py
 ```
 
-The expected selection is 53 test cases based on the currently committed test suite. Treat the actual pytest output as the evidence. A Starlette/httpx TestClient deprecation warning may remain non-failing.
+The recorded owner-run output is `53 passed, 1 warning in 10.86s`. This validates the focused MVP-03B, owner-goal, console, and provider-readiness regression selection on this Windows/Python environment. It does not prove authenticated agent-process delivery, provider connectivity, deployment, or execution.
 
 ## Exit criteria for MVP-03B
 
-MVP-03B remains pending owner-run test evidence. After that evidence is recorded, the next stage is not live provider activation: it is a separate authenticated agent-process boundary and deterministic local delivery/acknowledgement loop, still without external provider calls.
+MVP-03B exit criteria are met for the focused owner-run regression selection. The next stage is MVP-03C: a separate authenticated agent-process boundary and deterministic local delivery/acknowledgement loop, still without external provider calls.
