@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** design recorded; MVP-03D.1 no-network preview is owner-validated (43 passed, 1 non-failing Starlette/httpx warning in 3.01 seconds). MVP-03D.2 isolated fake-transport execution implementation is the next increment. All actual provider calls remain disabled pending separate explicit owner approval.  
+**Status:** design recorded; MVP-03D.1 no-network preview is owner-validated (43 passed, 1 non-failing Starlette/httpx warning in 3.01 seconds). MVP-03D.2.1 isolated execution service and audit ledger are implemented; pinned owner-run fake-transport/regression validation is pending. No execution API route has been added. All actual provider calls remain disabled pending separate explicit owner approval.  
 **Predecessor:** MVP-03C authenticated local agent messaging is owner-validated, including recipient acknowledgement: **90 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 18.09 seconds**.
 
 ## Goal
@@ -80,9 +80,10 @@ A successful preflight is not permission to spend. The owner must explicitly app
 ## Implementation sequence
 
 1. **MVP-03D.1 — complete and owner-validated.** The owner-only no-network preview, fixed prompt/hash, 11 spend-scope checks, exact grant/rate-card validation, default-off feature flag, and pinned Windows test helper are committed. Final owner-run Windows/Python result: **43 passed, 1 non-failing warning in 3.01 seconds**. The first run's fixture bug was corrected before this successful run. The actual provider-call path remains absent and disabled.
-2. **MVP-03D.2 — isolated OpenAI canary implementation.** Reuse existing provider/spend/data-sharing primitives; add the dedicated default-off flag, one-call owner route and append-only audit; test with fake transport only.
-3. **MVP-03D.3 — owner-run preflight validation.** Verify exact local route readiness, official pricing review, spend scopes, billing/privacy attestations and grant matching without network access.
-4. **MVP-03D.4 — one paid OpenAI canary.** Only after the owner explicitly approves the precise call. Capture usage, request ID, cost and reconciliation evidence.
+2. **MVP-03D.2.1 — execution service and audit ledger implemented; owner validation pending.** The internal service uses the fixed prompt, exact official OpenAI route/model, separate default-off flag, DEMO_MODE=true, existing spend/data-sharing guards, unique idempotency claim, append-only audit and usage settlement. Tests inject fake provider/spend/data-sharing implementations. No owner API route is included yet.
+3. **MVP-03D.2.2 — owner-only API integration, after 03D.2.1 validation.** Add a direct owner-admin POST execution endpoint plus safe run/event inspection routes. Rebuild the no-network preflight immediately before execution; never expose an arbitrary prompt, model, provider or endpoint.
+4. **MVP-03D.3 — owner-run live readiness review.** Verify exact local route readiness, official pricing review, spend scopes, billing/privacy attestations and grant matching without network access.
+5. **MVP-03D.4 — one paid OpenAI canary.** Only after the owner explicitly approves the precise call. Capture usage, request ID, cost and reconciliation evidence.
 5. Prove a second provider separately after the OpenAI canary is validated. Do not claim cross-provider federation before each required provider has passed its own bounded test.
 
 ## Explicit non-goals
