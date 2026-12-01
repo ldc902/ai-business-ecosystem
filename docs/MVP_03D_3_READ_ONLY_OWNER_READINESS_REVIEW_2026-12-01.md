@@ -83,6 +83,38 @@ The API reports adapter support for OpenAI, DeepSeek and Groq, but no credential
 
 This is a **clean no-network baseline, not a connectivity failure**: the review did not attempt to reach OpenAI. The zero unresolved reservations is positive, but it does not compensate for the missing model, credential, pricing record, spend limits, grant or owner attestations. The read-only review was executed successfully; its readiness acceptance criteria are not met, so MVP-03D.3 remains open.
 
+## Proposed first-canary model (not yet owner-selected)
+
+**Recommendation for the single connectivity canary: `gpt-6-luna`.** This recommendation is limited to the fixed text acknowledgement test. It is not a decision to route the ecosystem's architect, implementer, researcher, or reviewer agents to Luna.
+
+The official model page identifies GPT-6 Luna as a cost-efficient model for focused, high-volume tasks. It lists `gpt-6-luna` and supports the Chat Completions endpoint used by the existing project adapter. The adapter sends `max_completion_tokens` (the current API field; `max_tokens` is deprecated) and sets OpenAI `service_tier=default`, matching the Standard pricing path used by the spend guard. The canary does not register tools or use function calling.
+
+Official current standard text rates for GPT-6 Luna:
+
+| Rate | USD per 1M tokens | Integer micro-USD rate used by the ledger |
+|---|---:|---:|
+| Input | $0.10 | 100,000 |
+| Cached input | $0.01 | 10,000 |
+| Cache write (30m) | $0.125 | 125,000 |
+| Cache write (12h) | $0.25 | 250,000 |
+| Output | $0.50 | 500,000 |
+
+The model page lists $0.10 input, $0.01 cached input, $0.125 cache writes, and $0.50 output; the official pricing table separately shows 30-minute and 12-hour cache-write columns. Recheck the current table when the owner creates the versioned rate card:
+- [GPT-6 Luna model specifications and pricing](https://developers.openai.com/api/docs/models/gpt-6-luna)
+- [OpenAI API pricing table](https://developers.openai.com/api/docs/pricing)
+- [Chat Completions create reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+- [Reasoning effort guidance](https://developers.openai.com/api/docs/guides/reasoning)
+
+For the exact current canary payload, the project's cost estimator uses 212 combined prompt UTF-8 bytes plus the 256-token safety overhead, so the input-token ceiling is 468. With 32 completion tokens and the conservative 12-hour cache-write input rate, the reservation estimate is:
+
+`ceil((468 × 250,000 + 32 × 500,000) / 1,000,000) = 133 micro-USD = $0.000133`.
+
+A suggested *canary-only* application cap is **1,000 micro-USD ($0.001) per applicable scope**. This is about 7.5 times the current preview estimate and does not authorize multiple calls: the exact data-sharing grant should remain one-use, and the owner-only execution service permits only one active/unresolved run. These are proposed limits, not configured values; provider-account billing limits must still be set and verified separately.
+
+**Compatibility caution:** GPT-6 Luna supports `reasoning_effort=none`, which is appropriate for this deterministic acknowledgement. The current adapter does not currently set a reasoning-effort field on `GenerationRequest`; its omitted model setting may therefore use the model's default reasoning behavior. Before a Luna canary is attempted, add an explicit, tested `reasoning_effort=none` only for this fixed canary request, then rerun the focused owner validation. This keeps the 32-token ceiling suitable for the fixed response. No live request has been used to prove account access or actual model acceptance.
+
+The owner has not yet selected or configured this model. Do not change `OPENAI_MODEL`, create a rate card/grant/limit, or enable the canary flag until the owner confirms the model choice and local key setup.
+
 ## Acceptance criteria
 
 MVP-03D.3 is accepted only after the owner-run output confirms the expected local provider/model and official route, exactly one current reviewed rate card, sensible reservation cap, all required scopes, zero unresolved reservations, one active exact-payload grant with remaining use, and the recorded billing/privacy attestations. The owner also reviews the actual provider-side billing cap and retention terms separately.
