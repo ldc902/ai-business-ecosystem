@@ -59,6 +59,7 @@ def test_worker_service_executes_health_report_and_keeps_unknown_writes_pending(
         "autonomy_cycle",
         "business_opportunity_review",
         "fetch_public_source",
+        "goal_task_assignment",
         "portfolio_work_item_preflight",
         "system_health_report",
     ]
@@ -79,6 +80,7 @@ def test_health_snapshot_contains_aggregate_metadata_only(tmp_path):
         "autonomy_cycle",
         "business_opportunity_review",
         "fetch_public_source",
+        "goal_task_assignment",
         "portfolio_work_item_preflight",
         "system_health_report",
     ]
@@ -184,6 +186,7 @@ def test_worker_service_processes_a_due_health_schedule(tmp_path):
         "autonomy_cycle",
         "business_opportunity_review",
         "fetch_public_source",
+        "goal_task_assignment",
         "portfolio_work_item_preflight",
         "system_health_report",
     ]
@@ -311,7 +314,7 @@ def test_worker_service_cli_once_mode_materializes_internal_work_without_network
     assert exit_code == 0
     output = capsys.readouterr().out
     assert '"event": "worker_service_once_finished"' in output
-    assert '"registered_task_types": ["agent_run_no_provider", "autonomy_cycle", "business_opportunity_review", "fetch_public_source", "portfolio_work_item_preflight", "system_health_report"]' in output
+    assert '"registered_task_types": ["agent_run_no_provider", "autonomy_cycle", "business_opportunity_review", "fetch_public_source", "goal_task_assignment", "portfolio_work_item_preflight", "system_health_report"]' in output
 
 
 
