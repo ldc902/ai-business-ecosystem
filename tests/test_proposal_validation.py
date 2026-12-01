@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import os
+
 import pytest
 
 from ai_company.portfolio_registry import PortfolioRegistry
@@ -36,7 +38,8 @@ def build_components(tmp_path: Path, monkeypatch, *, enabled: bool = True, attes
     checkout.mkdir()
     workspace_root = tmp_path / "private-snapshots"
     workspace_root.mkdir(mode=0o700)
-    workspace_root.chmod(0o700)
+    if os.name != "nt":
+        workspace_root.chmod(0o700)
     materializer = ProposalSnapshotMaterializer(
         ProposalArtifactStore(database),
         PortfolioRegistry(database),
