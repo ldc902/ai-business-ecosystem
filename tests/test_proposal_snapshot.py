@@ -268,6 +268,8 @@ def test_materializer_rejects_case_collisions_in_pinned_source_tree(tmp_path, mo
     monkeypatch.setattr(materializer, "_git", fake_git, raising=False)
     with pytest.raises(ProposalSnapshotError, match="case-colliding"):
         materializer._source_entries(tmp_path, "b" * 40)
+
+
 def test_materializer_rejects_proposals_outside_fixed_snapshot_roots(tmp_path):
     repo, source_sha = make_source_repo(tmp_path)
     metadata, _registry, _store, materializer, _private_root = create_artifact(
