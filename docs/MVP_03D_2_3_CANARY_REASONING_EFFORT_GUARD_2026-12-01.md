@@ -21,6 +21,7 @@ Official sources:
 - \`src/ai_company/llm/contracts.py\`: \`GenerationRequest\` gains an optional validated \`reasoning_effort\` value. Its default remains \`None\`.
 - \`src/ai_company/providers.py\`: the adapter adds the parameter only when explicitly requested for OpenAI. DeepSeek/Groq fail closed if a reasoning-effort override is supplied. Ordinary generation requests therefore retain their prior request shape.
 - \`src/ai_company/provider_canary_execution.py\`: only the fixed OpenAI canary, only with exact configured model \`gpt-6-luna\`, sets \`reasoning_effort="none"\`. Other model IDs leave the field unset.
+- \`src/ai_company/llm/spend.py\`: both \`SpendGuardedProvider\` request reconstructions preserve \`reasoning_effort\`; the outbound client request ID is still derived from the trusted spend reservation rather than caller input.
 - \`tests/test_openai_compatible_chat_provider.py\`: covers ordinary-request omission, explicit OpenAI forwarding, rejection for non-OpenAI providers, and invalid values.
 - \`tests/test_provider_canary_execution.py\`: uses \`gpt-6-luna\` for the primary canary fixture and asserts the override is set; an alternate-model test asserts it remains unset.
 
@@ -28,21 +29,23 @@ No public API request schema, \`.env\`, provider key, rate card, spend limit, da
 
 ## Pinned owner validation
 
-The new helper is \`scripts/validate_mvp_03d_2_3.ps1\`. It downloads five source/test files from immutable commit \`4ec74addc27e4786095abdbcf7ca72b821ab3fd8\`, preserves any local files it replaces in a Windows temporary backup folder, and runs the two focused pytest modules using the project's \`.venv\`.
+The helper is \`scripts/validate_mvp_03d_2_3.ps1\`. After the first owner-run validation exposed a dropped request option inside the spend guard, the validator was corrected to download six source/test files from immutable commit \`63e91c60df2666c609a05da85ecd189702f2cdb2\`, including \`src/ai_company/llm/spend.py\`. It preserves local files it replaces in a Windows temporary backup folder and runs the two focused pytest modules using the project's \`.venv\`.
 
-The validator itself is committed at \`e715a191e937469c2201e28103d577632ab74571\`.
+The corrected validator is committed at \`bcbf3becff41e5c01e6fe27d7730264add6a8097\`.
+
+The first owner-run result on 1 December 2026 was **52 passed, 1 failed in 3.74 seconds**. The failing assertion showed that \`SpendGuardedProvider\` discarded \`reasoning_effort\` while rebuilding the request before provider dispatch. Both request reconstructions have now been corrected to preserve the validated field; the caller-supplied client request ID remains discarded and is still replaced with the reservation-derived ID. The corrected pinned rerun is pending. Do not treat the first run as a pass.
 
 Run from the project root in Windows PowerShell:
 
 \`\`\`powershell
 Invoke-WebRequest \`
-  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/e715a191e937469c2201e28103d577632ab74571/scripts/validate_mvp_03d_2_3.ps1" \`
+  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/bcbf3becff41e5c01e6fe27d7730264add6a8097/scripts/validate_mvp_03d_2_3.ps1" \`
   -OutFile ".\\scripts\\validate_mvp_03d_2_3.ps1"
 
 & .\\scripts\\validate_mvp_03d_2_3.ps1
 \`\`\`
 
-**Validation is pending.** Do not treat implementation or authored tests as a passing result. The focused tests use fake clients/providers; no live OpenAI request is part of this selection.
+The focused tests use fake clients/providers; no live OpenAI request is part of this selection.
 
 ## Cost context for the proposed Luna canary
 
