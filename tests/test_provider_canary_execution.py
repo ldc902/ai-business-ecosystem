@@ -149,10 +149,7 @@ def preflight(*, extra_blockers=None):
         "payload_sha256": payload_hash,
         "payload_bytes": payload_bytes,
         "ready_for_owner_review": True,
-        "blockers": [
-            "openai_canary_execution_not_implemented",
-            *(extra_blockers or []),
-        ],
+        "blockers": [*(extra_blockers or [])],
     }
 
 
@@ -165,6 +162,7 @@ def run(
     key="canary-execution-key-001",
     configured_settings=None,
     preview=None,
+    spend_audit_reader=None,
 ):
     ledger = OpenAICanaryExecutionLedger(str(tmp_path / "canary.sqlite3"))
 
@@ -184,6 +182,7 @@ def run(
             idempotency_key=key,
             actor=ACTOR,
             provider_factory=provider_factory,
+            spend_audit_reader=spend_audit_reader,
         )
     )
     return result, ledger
@@ -241,6 +240,30 @@ def test_success_uses_fixed_payload_and_records_append_only_execution_evidence(t
     assert API_KEY not in serialized_events
     assert CANARY_SYSTEM_PROMPT not in serialized_events
     assert CANARY_USER_PROMPT not in serialized_events
+
+
+def test_success_records_actual_settled_cost_from_spend_ledger(tmp_path):
+    provider = FakeProvider()
+    spend = FakeSpendGate()
+    spend_reader = SimpleNamespace(
+        get_reservation=lambda reservation_id: {
+            "reservation_id": reservation_id,
+            "actual_cost_micro_usd": 37,
+        }
+    )
+
+    result, ledger = run(
+        tmp_path,
+        provider=provider,
+        spend_gate=spend,
+        spend_audit_reader=spend_reader,
+    )
+
+    assert result["settled_cost_micro_usd"] == 37
+    run_record = ledger.get_run(result["run_id"])
+    assert run_record["settled_cost_micro_usd"] == 37
+    settlement_event = ledger.list_events(result["run_id"])[-2]
+    assert settlement_event["details"]["settled_cost_micro_usd"] == 37
 
 
 def test_replayed_idempotency_key_is_rejected_before_a_second_dispatch(tmp_path):
