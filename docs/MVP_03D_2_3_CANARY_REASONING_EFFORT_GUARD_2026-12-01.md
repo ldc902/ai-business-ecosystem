@@ -28,15 +28,15 @@ No public API request schema, \`.env\`, provider key, rate card, spend limit, da
 
 ## Pinned owner validation
 
-The new helper is \`scripts/validate_mvp_03d_2_3.ps1\`. It downloads five source/test files from immutable commit \`7629f6b2b19e99430f6d2b118bdab3bc85e7354e\`, preserves any local files it replaces in a Windows temporary backup folder, and runs the two focused pytest modules using the project's \`.venv\`.
+The new helper is \`scripts/validate_mvp_03d_2_3.ps1\`. It downloads five source/test files from immutable commit \`4ec74addc27e4786095abdbcf7ca72b821ab3fd8\`, preserves any local files it replaces in a Windows temporary backup folder, and runs the two focused pytest modules using the project's \`.venv\`.
 
-The validator itself is committed at \`0ef9f5d5dc555c4ae3d6aa52f92854cf0a62688f\`.
+The validator itself is committed at \`e715a191e937469c2201e28103d577632ab74571\`.
 
 Run from the project root in Windows PowerShell:
 
 \`\`\`powershell
 Invoke-WebRequest \`
-  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/0ef9f5d5dc555c4ae3d6aa52f92854cf0a62688f/scripts/validate_mvp_03d_2_3.ps1" \`
+  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/e715a191e937469c2201e28103d577632ab74571/scripts/validate_mvp_03d_2_3.ps1" \`
   -OutFile ".\\scripts\\validate_mvp_03d_2_3.ps1"
 
 & .\\scripts\\validate_mvp_03d_2_3.ps1
