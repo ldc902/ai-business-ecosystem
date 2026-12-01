@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** \`feat/ecosystem-bootstrap-integration\`  
-**Status:** startup helper implemented and committed; owner-run Windows acceptance is pending. This is a local configuration convenience, not proof of provider connectivity or canary readiness. No model was selected by this change, and no credential was supplied to or stored by the repository.
+**Status:** startup helper implemented and committed; owner-run Windows static validation passed (PowerShell syntax parse and 12/12 static safety checks), then the owner selected `gpt-6-luna`, started the local API through the hidden-key launcher, and completed the seven-route GET-only readiness review (7/7 HTTP 200). Shutdown and process-environment restoration have not yet been evidenced. This is not proof that OpenAI accepted a request, that the account can use the model, or that a paid canary is ready. No credential was supplied to or stored by the repository.
 
 ## Purpose
 
@@ -86,4 +86,41 @@ This helper does **not** establish that the API key is valid, that the selected 
 - Existing readiness evidence: [MVP-03D.3 report](MVP_03D_3_READ_ONLY_OWNER_READINESS_REVIEW_2026-12-01.md)
 - Predecessor: [MVP-03D.2.3 canary reasoning-effort guard](MVP_03D_2_3_CANARY_REASONING_EFFORT_GUARD_2026-12-01.md)
 
-No owner-run PowerShell result is claimed in this report.
+## Owner-run runtime and read-only review — 1 December 2026
+
+The owner selected the exact model ID `gpt-6-luna` and ran:
+
+```powershell
+& .\scripts\start_mvp_03d_4_local_review.ps1 -Model "gpt-6-luna"
+```
+
+The launcher displayed the hidden API-key prompt, then started Uvicorn successfully at `http://127.0.0.1:8000`. Its startup output confirmed `DEMO_MODE=true`, `EMBEDDED_WORKER_ENABLED=false`, and `PROVIDER_CONNECTIVITY_CANARY_ENABLED=false`. The key itself was not included in the supplied evidence.
+
+In the second terminal, the owner ran `scripts/review_mvp_03d_3.ps1 -BaseUrl "http://127.0.0.1:8000"`. The reviewer completed all seven GET requests with HTTP 200:
+
+- OpenAI canary preview
+- provider readiness inventory
+- rate-card inventory
+- application spend-limit inventory
+- spend summary
+- unresolved reservations
+- exact-payload data-sharing grants
+
+The returned preview reported model `gpt-6-luna`, credential presence `true` (presence only; not a successful authentication test), and exact official endpoint match. It reported `provider_calls_enabled=false`, `network_probe_performed=false`, `execution_available=false`, and `ready_for_owner_review=false`. The broad readiness inventory showed the OpenAI route configured by local settings; DeepSeek and Groq still lacked credentials/model routes, while Anthropic and Google Gemini were not registered.
+
+The current canary blockers are:
+
+1. No exact current rate card for `openai|gpt-6-luna`.
+2. None of the 11 required application spend-limit scopes is configured.
+3. No active exact task/provider/model/payload data-sharing grant.
+4. Provider billing-limit owner attestation is false.
+5. Data-sharing/retention owner attestation is false.
+6. The dedicated canary feature flag remains disabled.
+
+The reviewer also reported zero unresolved reservations. Its audit fields explicitly state that it used only GET, sent no provider request, created no reservation, changed no data-sharing grant, and modified neither environment nor database. Therefore the result establishes local process startup, credential/model presence and successful read-only route operation—not provider connectivity, model entitlement, account billing protection, or paid-call authorization.
+
+**Shutdown remains an owner action:** the first PowerShell terminal must be stopped with Ctrl+C. Only after that exit can the launcher’s `finally` cleanup and restoration of prior process environment values be observed. Do not claim that cleanup has been verified until the terminal confirms the process has stopped.
+
+The selected model's official documentation currently lists Standard text-token rates of $0.10/1M input, $0.01/1M cached input, $0.125/1M cache writes, and $0.50/1M output. Confirm the exact applicable cache-write duration/tier against the live pricing page when creating the reviewed rate card. Official references: [GPT-6 Luna model page](https://developers.openai.com/api/docs/models/gpt-6-luna) and [API pricing](https://developers.openai.com/api/docs/pricing).
+
+No live provider request, spend reservation, grant mutation, feature-flag enablement, or one-call authorization occurred during this owner run.
