@@ -374,6 +374,34 @@ class ProposalSandboxRunner:
         if not isinstance(repo_digests, list) or self.config.image_ref not in repo_digests:
             raise SandboxLaunchError("sandbox_image_digest_mismatch")
 
+
+    def _verify_runtime_security(self) -> None:
+        """Require host seccomp and mandatory access control before using the runtime."""
+        output = self._control(("info", "--format={{json .SecurityOptions}}"))
+        try:
+            options = json.loads(output.decode("utf-8", errors="strict").strip())
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise SandboxLaunchError("sandbox_runtime_security_info_invalid") from None
+        if not isinstance(options, list) or any(not isinstance(item, str) for item in options):
+            raise SandboxLaunchError("sandbox_runtime_security_info_invalid")
+
+        normalized = {item.casefold() for item in options}
+        seccomp_active = any(
+            item.startswith("name=seccomp,") and "unconfined" not in item
+            for item in normalized
+        )
+        mandatory_access_control = any(
+            item == "name=apparmor"
+            or item.startswith("name=apparmor,")
+            or item == "name=selinux"
+            or item.startswith("name=selinux,")
+            for item in normalized
+        )
+        if not seccomp_active:
+            raise SandboxLaunchError("sandbox_runtime_seccomp_unavailable")
+        if not mandatory_access_control:
+            raise SandboxLaunchError("sandbox_runtime_mandatory_access_control_unavailable")
+
     @staticmethod
     def _validate_snapshot(workspace: str | Path, source_sha: str, manifest_sha256: str) -> Path:
         if not isinstance(source_sha, str) or not _SOURCE_SHA.fullmatch(source_sha):
@@ -458,6 +486,114 @@ class ProposalSandboxRunner:
             *command.argv[1:],
         )
 
+
+    def _verify_container_configuration(self, container_id: str, workspace: Path) -> None:
+        """Inspect the created container and fail closed before starting its process."""
+        template = (
+            '{{printf "network=%s\\nreadonly_root=%t\\nuser=%s\\npids=%d\\n'
+            'memory=%d\\nmemory_swap=%d\\nnano_cpus=%d\\n" '
+            '.HostConfig.NetworkMode .HostConfig.ReadonlyRootfs .Config.User '
+            '.HostConfig.PidsLimit .HostConfig.Memory .HostConfig.MemorySwap '
+            '.HostConfig.NanoCpus}}'
+            '{{range .HostConfig.CapDrop}}{{printf "cap_drop=%s\\n" .}}{{end}}'
+            '{{range .HostConfig.SecurityOpt}}{{printf "security_opt=%s\\n" .}}{{end}}'
+            '{{range $path, $options := .HostConfig.Tmpfs}}{{printf "tmpfs=%s|%s\\n" $path $options}}{{end}}'
+            '{{range .HostConfig.Ulimits}}{{printf "ulimit=%s|%d|%d\\n" .Name .Soft .Hard}}{{end}}'
+            '{{range .Mounts}}{{printf "mount=%s|%s|%s|%t\\n" .Type .Source .Destination .RW}}{{end}}'
+        )
+        output = self._control(("inspect", f"--format={template}", container_id))
+        try:
+            rendered = output.decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            raise SandboxLaunchError("sandbox_container_inspect_invalid") from None
+
+        scalar_keys = {
+            "network",
+            "readonly_root",
+            "user",
+            "pids",
+            "memory",
+            "memory_swap",
+            "nano_cpus",
+        }
+        repeated_keys = {"cap_drop", "security_opt", "tmpfs", "ulimit", "mount"}
+        scalar_values: dict[str, str] = {}
+        repeated_values: dict[str, list[str]] = {key: [] for key in repeated_keys}
+        for line in rendered.splitlines():
+            key, separator, value = line.partition("=")
+            if not separator or (key not in scalar_keys and key not in repeated_keys):
+                raise SandboxLaunchError("sandbox_container_inspect_invalid")
+            if key in scalar_keys:
+                if key in scalar_values:
+                    raise SandboxLaunchError("sandbox_container_inspect_invalid")
+                scalar_values[key] = value
+            else:
+                repeated_values[key].append(value)
+
+        limits = self.config.limits
+        expected_scalars = {
+            "network": "none",
+            "readonly_root": "true",
+            "user": f"{self.config.uid}:{self.config.gid}",
+            "pids": str(limits.pids_limit),
+            "memory": str(limits.memory_bytes),
+            "memory_swap": str(limits.memory_bytes),
+            "nano_cpus": str(round(limits.cpu_count * 1_000_000_000)),
+        }
+        if scalar_values != expected_scalars:
+            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+        if repeated_values["cap_drop"] != ["ALL"]:
+            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+        if repeated_values["security_opt"] != ["no-new-privileges:true"]:
+            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+
+        tmpfs_entries = repeated_values["tmpfs"]
+        if len(tmpfs_entries) != 1:
+            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+        tmpfs_path, separator, tmpfs_options = tmpfs_entries[0].partition("|")
+        required_tmpfs_options = {
+            "rw",
+            "noexec",
+            "nosuid",
+            "nodev",
+            f"size={limits.tmpfs_bytes}",
+            f"uid={self.config.uid}",
+            f"gid={self.config.gid}",
+        }
+        if (
+            not separator
+            or tmpfs_path != "/tmp"
+            or not required_tmpfs_options.issubset(set(tmpfs_options.split(",")))
+        ):
+            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+
+        expected_ulimit = f"nofile|{limits.nofile_limit}|{limits.nofile_limit}"
+        if repeated_values["ulimit"] != [expected_ulimit]:
+            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+
+        expected_bind = f"bind|{workspace}|/workspace|false"
+        workspace_mount_seen = False
+        for mount in repeated_values["mount"]:
+            parts = mount.split("|")
+            if len(parts) != 4:
+                raise SandboxLaunchError("sandbox_container_inspect_invalid")
+            mount_type, source, destination, writable = parts
+            if (
+                mount_type == "bind"
+                and source == str(workspace)
+                and destination == "/workspace"
+                and writable == "false"
+            ):
+                if workspace_mount_seen:
+                    raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+                workspace_mount_seen = True
+            elif mount_type == "tmpfs" and destination == "/tmp" and writable == "true":
+                continue
+            else:
+                raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+        if not workspace_mount_seen or expected_bind not in repeated_values["mount"]:
+            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+
     def _attached_start(
         self, container_id: str, output_limit: int, timeout_seconds: float
     ) -> _AttachedResult:
@@ -513,6 +649,7 @@ class ProposalSandboxRunner:
         runtime_path = Path(self.config.runtime_executable)
         if not runtime_path.is_file() or not os.access(runtime_path, os.X_OK):
             raise SandboxBlocked("sandbox_runtime_unavailable")
+        self._verify_runtime_security()
         self._verify_image()
 
         step_results: list[ValidatorStepResult] = []
@@ -532,6 +669,7 @@ class ProposalSandboxRunner:
                 if not _CONTAINER_ID.fullmatch(candidate_id):
                     raise SandboxLaunchError("sandbox_container_id_invalid")
                 container_id = candidate_id
+                self._verify_container_configuration(container_id, snapshot)
                 attached = self._attached_start(
                     container_id,
                     self.config.limits.output_bytes_per_step,

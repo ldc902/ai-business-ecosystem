@@ -39,11 +39,18 @@ mode = {mode!r}
 try:
     state = json.loads(state_path.read_text(encoding="utf-8"))
 except FileNotFoundError:
-    state = {{"calls": [], "removed": [], "containers": {{}}}}
+    state = {{"calls": [], "removed": [], "containers": {{}}, "mounts": {{}}}}
 args = sys.argv[1:]
 state["calls"].append(args)
 state_path.write_text(json.dumps(state), encoding="utf-8")
-if args[:2] == ["image", "inspect"]:
+if args[:2] == ["info", "--format={{{{json .SecurityOptions}}}}"]:
+    if mode == "runtime_seccomp_unconfined":
+        print(json.dumps(["name=apparmor", "name=seccomp,profile=unconfined", "name=cgroupns"]))
+    elif mode == "runtime_mac_missing":
+        print(json.dumps(["name=seccomp,profile=builtin", "name=cgroupns"]))
+    else:
+        print(json.dumps(["name=apparmor", "name=seccomp,profile=builtin", "name=cgroupns"]))
+elif args[:2] == ["image", "inspect"]:
     state["runtime_environment"] = sorted(os.environ)
     state_path.write_text(json.dumps(state), encoding="utf-8")
     if args[2:3] == ["--format={{{{.Id}}}}"]:
@@ -65,8 +72,28 @@ elif args and args[0] == "create":
         len(state["containers"]) + 1, "064x"
     )
     state["containers"][name] = container_id
+    mount = args[args.index("--mount") + 1]
+    state["mounts"][name] = next(part[7:] for part in mount.split(",") if part.startswith("source="))
     state_path.write_text(json.dumps(state), encoding="utf-8")
     print(container_id)
+elif args and args[0] == "inspect":
+    container_id = args[-1]
+    name = next((key for key, value in state["containers"].items() if value == container_id), None)
+    if name is None:
+        sys.exit(3)
+    network = "bridge" if mode == "container_config_mismatch" else "none"
+    print("network=" + network)
+    print("readonly_root=true")
+    print("user=65532:65532")
+    print("pids=64")
+    print("memory=1073741824")
+    print("memory_swap=1073741824")
+    print("nano_cpus=1000000000")
+    print("cap_drop=ALL")
+    print("security_opt=no-new-privileges:true")
+    print("tmpfs=/tmp|rw,noexec,nosuid,nodev,size=67108864,uid=65532,gid=65532")
+    print("ulimit=nofile|1024|1024")
+    print("mount=bind|" + state["mounts"][name] + "|/workspace|false")
 elif args[:2] == ["start", "--attach"]:
     if mode == "timeout":
         time.sleep(2.0)
@@ -462,3 +489,68 @@ def test_runtime_control_timeout_fails_before_container_creation(tmp_path):
         runner.run_profile(workspace(tmp_path), source_sha=SOURCE_SHA, manifest_sha256=MANIFEST_SHA)
 
     assert not any(call and call[0] == "create" for call in read_state(state_path)["calls"])
+
+def test_runtime_seccomp_unconfined_is_rejected_before_image_or_container_use(tmp_path):
+    runtime, state_path = fake_runtime(tmp_path, mode="runtime_seccomp_unconfined")
+    runner = ProposalSandboxRunner(config(runtime))
+
+    with pytest.raises(SandboxLaunchError, match="sandbox_runtime_seccomp_unavailable"):
+        runner.run_profile(workspace(tmp_path), source_sha=SOURCE_SHA, manifest_sha256=MANIFEST_SHA)
+
+    calls = read_state(state_path)["calls"]
+    assert calls == [["info", "--format={{json .SecurityOptions}}"]]
+    assert not any(call and call[0] == "create" for call in calls)
+
+
+def test_runtime_without_mandatory_access_control_is_rejected(tmp_path):
+    runtime, state_path = fake_runtime(tmp_path, mode="runtime_mac_missing")
+    runner = ProposalSandboxRunner(config(runtime))
+
+    with pytest.raises(
+        SandboxLaunchError,
+        match="sandbox_runtime_mandatory_access_control_unavailable",
+    ):
+        runner.run_profile(workspace(tmp_path), source_sha=SOURCE_SHA, manifest_sha256=MANIFEST_SHA)
+
+    calls = read_state(state_path)["calls"]
+    assert calls == [["info", "--format={{json .SecurityOptions}}"]]
+
+
+def test_created_container_policy_is_inspected_before_any_validator_process_starts(tmp_path):
+    runtime, state_path = fake_runtime(tmp_path, mode="container_config_mismatch")
+    runner = ProposalSandboxRunner(config(runtime))
+
+    result = runner.run_profile(
+        workspace(tmp_path),
+        source_sha=SOURCE_SHA,
+        manifest_sha256=MANIFEST_SHA,
+    )
+
+    assert result.success is False
+    assert result.failure_code == "sandbox_container_configuration_mismatch"
+    assert len(result.steps) == 1
+    assert result.steps[0].cleanup_verified is True
+    state = read_state(state_path)
+    assert any(call and call[0] == "inspect" for call in state["calls"])
+    assert not any(call[:2] == ["start", "--attach"] for call in state["calls"])
+    assert len(state["removed"]) == 1
+
+
+def test_effective_container_configuration_is_inspected_before_start(tmp_path):
+    runtime, state_path = fake_runtime(tmp_path)
+    runner = ProposalSandboxRunner(config(runtime))
+
+    result = runner.run_profile(
+        workspace(tmp_path),
+        source_sha=SOURCE_SHA,
+        manifest_sha256=MANIFEST_SHA,
+    )
+
+    assert result.success is True
+    state = read_state(state_path)
+    inspect_positions = [i for i, call in enumerate(state["calls"]) if call and call[0] == "inspect"]
+    start_positions = [i for i, call in enumerate(state["calls"]) if call[:2] == ["start", "--attach"]]
+    assert len(inspect_positions) == len(VALIDATOR_PROFILE)
+    assert len(start_positions) == len(VALIDATOR_PROFILE)
+    assert all(inspect < start for inspect, start in zip(inspect_positions, start_positions))
+
