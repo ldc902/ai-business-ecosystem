@@ -55,6 +55,7 @@ from .agent_message_ledger import (
     AgentMessageNotFound,
 )
 from .agent_credentials import (
+    AgentCredentialAgentDisabled,
     AgentCredentialError,
     AgentCredentialLedger,
     AgentCredentialNotFound,
@@ -342,7 +343,10 @@ async def require_agent_identity(
         )
 
     supplied_token = credentials.credentials if credentials is not None else ""
-    identity = agent_credential_ledger.authenticate(supplied_token)
+    identity = agent_credential_ledger.authenticate(
+        supplied_token,
+        require_enabled_agent=True,
+    )
     if identity is None:
         raise HTTPException(
             status_code=401,
@@ -2393,12 +2397,32 @@ async def transition_owner_agent(
     """Change roster state with an append-only owner event; does not enable dispatch."""
     try:
         require_provider_safe_texts([request.reason])
+        actor = _owner_operational_actor()
+        current_profile = agent_registry.get_agent(agent_id)
+        if current_profile is None:
+            raise AgentRegistryNotFound("Agent was not found.")
+        revoked_credentials = 0
+        if request.new_status == "enabled" and current_profile["status"] != "enabled":
+            # Clear any credentials left from a previous lifecycle before reactivation.
+            revoked_credentials = agent_credential_ledger.revoke_active_for_agent(
+                agent_id,
+                actor=actor,
+                reason="Rotate credentials before re-enabling the agent identity.",
+            )
         profile, changed = agent_registry.transition_agent(
             agent_id,
             new_status=request.new_status,
-            actor=_owner_operational_actor(),
+            actor=actor,
             reason=request.reason,
         )
+        if request.new_status in {"paused", "retired"}:
+            # State changes first, so authentication is denied immediately; then revoke
+            # bearer credentials so a later re-enable cannot resurrect old tokens.
+            revoked_credentials += agent_credential_ledger.revoke_active_for_agent(
+                agent_id,
+                actor=actor,
+                reason="Agent identity is paused or retired; credential rotation is required.",
+            )
     except ProviderDataPolicyError as exc:
         raise HTTPException(
             status_code=403,
@@ -2408,9 +2432,16 @@ async def transition_owner_agent(
         raise HTTPException(status_code=404, detail="Agent was not found.") from None
     except AgentRegistryError:
         raise HTTPException(status_code=422, detail="Agent transition was rejected.") from None
+    except AgentCredentialError:
+        raise HTTPException(status_code=503, detail="Agent credential lifecycle update is unavailable.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent registry is unavailable.") from None
-    return {**profile, "changed": changed, "provider_dispatch_enabled": False}
+    return {
+        **profile,
+        "changed": changed,
+        "revoked_credential_count": revoked_credentials,
+        "provider_dispatch_enabled": False,
+    }
 
 
 @app.get(
@@ -2446,10 +2477,16 @@ async def issue_owner_agent_credential(
         issued = agent_credential_ledger.issue_credential(
             agent_id=request.agent_id,
             actor=_owner_operational_actor(),
+            require_enabled_agent=True,
         )
         response.headers["Cache-Control"] = "no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
         return {**issued["metadata"], "credential": issued["credential"]}
+    except AgentCredentialAgentDisabled:
+        raise HTTPException(
+            status_code=409,
+            detail="Configure and enable the agent before issuing a credential.",
+        ) from None
     except AgentCredentialError:
         raise HTTPException(status_code=422, detail="Agent credential request was rejected.") from None
     except (OSError, sqlite3.Error):
@@ -2630,6 +2667,7 @@ async def submit_agent_message(
             payload=request.payload,
             idempotency_key=scoped_idempotency_key,
             actor=sender_agent_id,
+            require_enabled_agents=True,
         )
         if not created:
             response.status_code = 200
@@ -2680,6 +2718,7 @@ async def receive_agent_inbox(
         messages = agent_message_ledger.receive_inbox(
             recipient_agent_id=agent_id,
             limit=request.limit,
+            require_enabled_agent=True,
         )
         response.headers["Cache-Control"] = "no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
