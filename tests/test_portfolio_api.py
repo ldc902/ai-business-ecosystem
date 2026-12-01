@@ -174,9 +174,9 @@ def test_product_with_release_blockers_cannot_be_marked_pilot_ready_or_live(monk
     assert blocked_live.status_code == 422
 
 
-def test_owner_cannot_mark_product_pilot_ready_at_creation_with_open_blockers(monkeypatch, tmp_path):
+def test_owner_cannot_create_product_in_a_later_lifecycle_state(monkeypatch, tmp_path):
     setup_owner(monkeypatch, tmp_path)
-    payload = product_payload(lifecycle_status="pilot_ready")
+    payload = product_payload(lifecycle_status="live")
     with TestClient(api.app) as client:
         response = client.post(
             "/v1/owner/portfolio/products",
