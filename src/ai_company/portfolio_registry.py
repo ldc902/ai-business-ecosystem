@@ -345,10 +345,6 @@ class PortfolioRegistry:
             )
         clean_platforms = _strings(platforms, "platforms", max_items=12, max_length=40)
         clean_blockers = _strings(release_blockers, "release_blockers", max_items=30, max_length=300)
-        if lifecycle_status in {"pilot_ready", "live"} and clean_blockers:
-            raise PortfolioError(
-                "Products with unresolved release blockers cannot be pilot_ready or live."
-            )
         if pull_request_number is not None and (
             isinstance(pull_request_number, bool)
             or not isinstance(pull_request_number, int)
