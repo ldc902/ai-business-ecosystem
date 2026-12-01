@@ -16,7 +16,8 @@ def restrict_windows_directory_to_test_principals(path: Path) -> None:
 
     chmod(mode=0o700) does not configure NTFS permissions. Remove inherited
     entries and grant access only to the current process user, SYSTEM, and
-    local Administrators. CREATOR OWNER is inherit-only for child entries.
+    local Administrators. OWNER RIGHTS applies only to the verified directory owner;
+    CREATOR OWNER is inherit-only for child entries.
     """
     if os.name != "nt":
         return
@@ -44,6 +45,7 @@ def restrict_windows_directory_to_test_principals(path: Path) -> None:
             "*S-1-5-18:(OI)(CI)(F)",
             "*S-1-5-32-544:(OI)(CI)(F)",
             "*S-1-3-0:(OI)(CI)(IO)(F)",
+            "*S-1-3-4:(F)",
         ],
         check=True,
         capture_output=True,
