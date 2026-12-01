@@ -176,7 +176,9 @@ SANDBOX_ACCEPTANCE_PROFILE: tuple[ValidatorCommand, ...] = (
             "-q",
             "-p",
             "no:cacheprovider",
-            "tests/test_proposal_sandbox.py",
+            # Fake OCI executables from test_proposal_sandbox.py require an executable
+            # tmp_path; this smoke profile deliberately mounts /tmp with noexec.
+            # The fake-runtime unit tests run in the normal Windows/Ubuntu CI matrix.
             "tests/test_proposal_snapshot.py",
             "tests/test_proposal_validation.py",
             "tests/test_proposal_validation_ledger.py",
