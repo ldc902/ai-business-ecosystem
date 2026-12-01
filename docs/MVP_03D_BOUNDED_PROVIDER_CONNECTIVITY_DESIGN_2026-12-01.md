@@ -74,7 +74,7 @@ The focused implementation and tests are committed; pinned Windows/Python valida
 - The fixed canary adds reasoning_effort="none" only if its configured model is exactly gpt-6-luna. A different configured model leaves the field unset.
 - Tests cover explicit Chat Completions forwarding, ordinary-request omission, rejection for non-OpenAI adapters, invalid effort values, Luna canary selection, and the alternate-model no-override path.
 
-Changed files: src/ai_company/llm/contracts.py, src/ai_company/providers.py, src/ai_company/provider_canary_execution.py, tests/test_openai_compatible_chat_provider.py, and tests/test_provider_canary_execution.py. The pinned validator scripts/validate_mvp_03d_2_3.ps1 downloads these five files from source commit 7629f6b2b19e99430f6d2b118bdab3bc85e7354e; validator commit 0ef9f5d5dc555c4ae3d6aa52f92854cf0a62688f. No live provider request, provider-spend action, .env change, model selection, or canary-flag change occurred.
+Changed files: src/ai_company/llm/contracts.py, src/ai_company/providers.py, src/ai_company/provider_canary_execution.py, tests/test_openai_compatible_chat_provider.py, and tests/test_provider_canary_execution.py. The pinned validator scripts/validate_mvp_03d_2_3.ps1 downloads these five files from source commit 4ec74addc27e4786095abdbcf7ca72b821ab3fd8; validator commit e715a191e937469c2201e28103d577632ab74571. No live provider request, provider-spend action, .env change, model selection, or canary-flag change occurred.
 
 ## MVP-03D.3 owner-run result
 
