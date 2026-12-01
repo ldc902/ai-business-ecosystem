@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** implementation and focused tests committed; owner-run Windows/Python validation pending.  
+**Status:** implementation and focused owner-run Windows/Python validation complete: **74 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.14 seconds** on 1 December 2026.  
 **Predecessor:** [MVP-03C.1 credential lifecycle](MVP_03C_1_AGENT_CREDENTIAL_LIFECYCLE_2026-12-01.md) — **64 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 11.66 seconds** on 1 December 2026.
 
 ## Scope delivered
@@ -47,7 +47,7 @@ Ten new tests cover:
 9. rejection of the ordinary application API key;
 10. sensitive-payload rejection before persistence.
 
-The pinned selection includes the prior 64-case MVP-03C.1/MVP-03B regression set plus these ten transport tests: **74 cases expected**. Owner-run execution has not yet occurred; do not treat the expected count as a pass result.
+The pinned selection includes the prior 64-case MVP-03C.1/MVP-03B regression set plus these ten transport tests. The owner ran it from the Windows ZIP-extracted project folder with the existing `.venv`: **74 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.14 seconds**. No hosted Actions or paid services were used. This closes the focused MVP-03C.2 owner-run validation.
 
 ## Explicit limitations
 
