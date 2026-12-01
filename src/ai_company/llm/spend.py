@@ -234,6 +234,7 @@ class SpendGuardedProvider:
             # Caller-supplied correlation IDs are discarded; the spend reservation
             # is the trusted source for the provider-visible OpenAI client request ID.
             client_request_id=None,
+            reasoning_effort=request.reasoning_effort,
         )
 
         provider_name = self._provider.provider_name
@@ -334,6 +335,7 @@ class SpendGuardedProvider:
             model=request.model,
             project_id=request.project_id,
             client_request_id=provider_client_request_id,
+            reasoning_effort=request.reasoning_effort,
         )
 
         try:
