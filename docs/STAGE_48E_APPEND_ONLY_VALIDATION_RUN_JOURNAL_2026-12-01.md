@@ -292,7 +292,7 @@ The full-suite run included the correction for the missing comma in `tests/test_
 
 **Final validation scope:** the complete repository pytest suite passes on Ubuntu, and the focused plus Windows-compatible broad selection passes on Windows. The full suite has not been run on Windows because the fake OCI runtime tests in `tests/test_proposal_sandbox.py` exercise POSIX shebang/process-group behavior and are intentionally executed on Ubuntu. This is an explicit platform split, not a skipped security check.
 
-**Remaining acceptance:** CI tests use mocked OCI runtime boundaries. They do not launch the configured production validator image as a real proposal-execution acceptance test. Real-host network denial, read-only mount, non-root identity, cgroup/resource enforcement, seccomp/capability restrictions, timeout, container deletion, and snapshot/host cleanup must still be independently verified. No generated code was executed in a real container, and both sandbox flags remain false.
+**Remaining acceptance:** the separate GitHub-hosted OCI smoke now launches the repository-owned fixed validator profile inside real Docker containers on a disposable ubuntu-24.04 runner. Run #18 verifies source compilation, focused Ruff lint/format, focused snapshot/proposal-validation tests, network-disabled containers, read-only source mounting, non-root container identity, resource limits, dropped capabilities, no-new-privileges, bounded execution, and per-step container removal. The fake-runtime unit tests remain in the normal Windows/Ubuntu CI matrix; they are intentionally excluded from the real-container profile because the profile's /tmp tmpfs is noexec. This proves the fixed validator boundary on a GitHub-hosted disposable VM, not on the owner's intended production execution host. Target-host daemon configuration, isolation and host cleanup still require independent acceptance. No model-generated code was executed, and both sandbox flags remain false.
 
 
 ## Workflow reliability follow-up — 1 December 2026
@@ -335,3 +335,35 @@ Observed results:
 - The action-runtime warning about Node.js 20 actions being forced to Node.js 24 was absent. The only pytest warning in each job remains the Starlette/httpx TestClient deprecation notice.
 
 No production proposal execution was enabled. Real-host OCI acceptance remains an independent, open gate.
+
+
+## GitHub-hosted real-Docker sandbox smoke — 1 December 2026
+
+**Status:** passed on the integration branch; production execution-host acceptance remains open.
+
+- Workflow: [Real OCI sandbox smoke #18](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46675429606)
+- Source commit: e27b27443562fa6d0061a229900d5e9f3893177d
+- Runner: disposable GitHub-hosted ubuntu-24.04
+- Runtime: Docker, with a validator image built locally in the job and referenced by its immutable local image ID sha256:6934cde01514d1c148d34f6d9775d03d4265b1165559f0875f3de02c6fc1b018; the image was not pushed to a registry.
+- Snapshot manifest SHA-256: ff19ae7ea4c6a14f6973fc559b1124168f322769c759388979c95cb993038625.
+
+The fixed repository-owned SANDBOX_ACCEPTANCE_PROFILE ran four separate containers:
+
+| Step | Exit code | Output bytes | Timed out | Truncated | Cleanup verified |
+|---|---:|---:|---|---|---|
+| Compile | 0 | 0 | No | No | Yes |
+| Ruff lint | 0 | 19 | No | No | Yes |
+| Ruff format | 0 | 26 | No | No | Yes |
+| Focused tests | 0 | 579 | No | No | Yes |
+
+The container source bind mount was read-only, networking was disabled, containers ran as the configured non-root UID/GID, and the fixed command profile applied the existing resource, capability and no-new-privileges restrictions. A size-limited /tmp tmpfs is the only writable container filesystem; it carries ephemeral test SQLite state and remains noexec,nosuid,nodev. The temporary source snapshot was thawed only for host-side deletion and then removed by its temporary-directory scope.
+
+The real-container profile includes compilation, focused lint/format, and snapshot/proposal-validation tests. Fake OCI executable tests in tests/test_proposal_sandbox.py remain in the normal hosted regression matrix; they are not run in the real container because their fixtures deliberately execute temporary fake binaries, which conflicts with the real profile's noexec temporary filesystem.
+
+The ordinary regression workflow #45 on the same source commit passed:
+- Ubuntu full repository suite: 1,734 passed
+- Ubuntu proposal/security regression: 217 passed
+- Windows Stage 48E focused tests: 20 passed
+- Windows broader proposal/security regressions: 220 passed
+
+**Important boundary:** this smoke proves the repository's fixed validator profile works inside actual Docker containers on a disposable GitHub-hosted VM. It does not configure or approve a production execution host, deploy the ecosystem, authorize a business-agent task, or execute model-generated code. The owner's earlier host inventory found no Docker/Podman installation and the attempted network-namespace check was denied by the operating system. A separately selected target host must pass the same acceptance before proposal execution can be enabled. No host-shell fallback is permitted.
