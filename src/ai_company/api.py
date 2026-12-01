@@ -71,6 +71,7 @@ from .agent_run_ledger import (
     AgentRunNotFound,
     AgentRunLedger,
 )
+from .agent_run_worker import NoProviderAgentRunError, NoProviderAgentRunHandler
 from .owner_goal_ledger import (
     OwnerGoalConflict,
     OwnerGoalError,
@@ -214,6 +215,16 @@ agent_credential_ledger = AgentCredentialLedger(settings.database_path)
 agent_registry = AgentRegistry(settings.database_path)
 proposal_artifact_store = ProposalArtifactStore(settings.database_path)
 agent_run_ledger = AgentRunLedger(settings.database_path)
+agent_run_enqueue_queue = WorkQueue(
+    settings.database_path,
+    enforce_operational_controls=True,
+)
+agent_run_no_provider_handler = NoProviderAgentRunHandler(
+    agent_run_enqueue_queue,
+    agent_run_ledger,
+    agent_message_ledger,
+    agent_registry,
+)
 proposal_validation_ledger = ProposalValidationLedger(settings.database_path)
 local_inference_ledger = LocalInferenceAuditLedger(settings.database_path)
 # CPU-bound local inference is serialized independently from the business worker.
@@ -2556,6 +2567,37 @@ async def create_owner_agent_run(
         raise HTTPException(status_code=422, detail="Agent run request failed source or lifecycle validation.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent run storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/agent-runs/{run_id}/enqueue",
+    status_code=202,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def enqueue_owner_agent_run(run_id: str) -> dict[str, Any]:
+    """Queue one deterministic no-provider inbox batch; execution remains worker-controlled."""
+    try:
+        item = agent_run_no_provider_handler.enqueue_run(run_id)
+        return {
+            "run_id": run_id,
+            "queue_item_id": item.id,
+            "queue_status": item.status,
+            "task_type": item.task_type,
+            "worker_service_enabled": settings.embedded_worker_enabled,
+            "provider_calls": 0,
+            "code_execution": False,
+        }
+    except NoProviderAgentRunError:
+        raise HTTPException(
+            status_code=409,
+            detail="Agent run is not eligible for no-provider queueing or has no supported pending messages.",
+        ) from None
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Agent run identity or inbox state is invalid.") from None
+    except QueueCapacityExceeded:
+        raise HTTPException(status_code=429, detail="Agent run worker queue is at capacity.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent run queue is unavailable.") from None
 
 
 @app.get(
