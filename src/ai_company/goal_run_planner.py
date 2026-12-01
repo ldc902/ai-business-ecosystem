@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -10,12 +11,11 @@ from typing import Any
 
 from .agent_message_ledger import AgentMessageLedger
 from .agent_registry import AgentRegistry
-from .agent_run_ledger import AgentRunConflict, AgentRunError, AgentRunLedger
+from .agent_run_ledger import AgentRunLedger
 from .agent_run_worker import NoProviderAgentRunHandler
 from .config import ensure_database_directory
-from .owner_goal_ledger import OwnerGoalError, OwnerGoalLedger
-from .portfolio_registry import PortfolioError, PortfolioRegistry
-from .work_queue import WorkItem
+from .owner_goal_ledger import OwnerGoalLedger
+from .portfolio_registry import PortfolioRegistry
 
 
 _GOAL_UUID = re.compile(
@@ -300,10 +300,14 @@ class GoalTaskAssignmentLedger:
         source_branch: str,
         source_sha: str,
         actor: str,
+        reason: str,
     ) -> tuple[dict[str, Any], bool]:
         clean_goal = _goal_id(goal_id)
         clean_task = _task_id(plan_task_id)
         clean_actor = _actor(actor)
+        if not isinstance(reason, str) or not 5 <= len(reason.strip()) <= 500:
+            raise GoalRunPlannerError("reason must contain 5-500 characters.")
+        clean_reason = reason.strip()
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
@@ -349,6 +353,7 @@ class GoalTaskAssignmentLedger:
                 "plan_task_id": clean_task,
                 "assignment_id": assignment_id,
                 "automatic_agent_selection": True,
+                "reason": clean_reason,
                 "provider_dispatch_enabled": False,
                 "code_execution": False,
             }
@@ -362,7 +367,7 @@ class GoalTaskAssignmentLedger:
                 """,
                 (
                     str(uuid.uuid4()), assignment_id, clean_actor, encoded,
-                    __import__("hashlib").sha256(encoded.encode("utf-8")).hexdigest(), now,
+                    hashlib.sha256(encoded.encode("utf-8")).hexdigest(), now,
                 ),
             )
             row = conn.execute(
@@ -382,6 +387,14 @@ class GoalTaskAssignmentLedger:
             raise
         finally:
             conn.close()
+
+    def get_assignment_for_work_item(self, work_item_id: str) -> dict[str, Any] | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT * FROM goal_task_assignments WHERE work_item_id=?",
+                (work_item_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
 
     def list_assignments(self, goal_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
         clean_goal = _goal_id(goal_id)
@@ -485,6 +498,10 @@ class GoalRunPlanner:
                 "Multiple portfolio work items match this plan task; automatic assignment is ambiguous."
             )
         work, product = matches[0]
+        if self.assignments.get_assignment_for_work_item(work["work_item_id"]) is not None:
+            raise GoalRunAssignmentConflict(
+                "Matched portfolio work item already belongs to an immutable goal-task assignment."
+            )
         if work["status"] not in {"queued", "planning"}:
             raise GoalRunPlannerError("Matched portfolio work item is not assignable.")
         if product["lifecycle_status"] not in {"development", "validation"}:
@@ -510,18 +527,33 @@ class GoalRunPlanner:
         clean_actor = _actor(actor)
         if not isinstance(reason, str) or not 5 <= len(reason.strip()) <= 500:
             raise GoalRunPlannerError("reason must contain 5-500 characters.")
-        existing = self.assignments.get_assignment(clean_goal, clean_task_id)
-        if existing is not None:
-            return {
-                "assignment": existing,
-                "run": self.runs.get_run(existing["run_id"]),
-                "queue_item": None,
-                "created": False,
-            }
-
         goal = self.goals.get_goal(clean_goal)
         if goal is None:
             raise GoalRunPlannerError("Owner goal was not found.")
+        existing = self.assignments.get_assignment(clean_goal, clean_task_id)
+        if existing is not None:
+            if goal["status"] == "planned":
+                self.goals.transition_goal(
+                    clean_goal,
+                    new_status="queued",
+                    actor=clean_actor,
+                    reason="An existing immutable plan-task assignment was recovered.",
+                )
+            queue_item = self.no_provider_handler.queue.get(existing["queue_item_id"])
+            return {
+                "assignment": existing,
+                "run": self.runs.get_run(existing["run_id"]),
+                "queue_item": (
+                    {"id": queue_item.id, "status": queue_item.status, "task_type": queue_item.task_type}
+                    if queue_item is not None
+                    else None
+                ),
+                "created": False,
+                "automatic_agent_selection": True,
+                "provider_calls": 0,
+                "code_execution": False,
+            }
+
         if goal["status"] not in {"planned", "queued", "in_progress"}:
             raise GoalRunPlannerError("Goal must have a persisted dependency plan before task assignment.")
         plan_tasks = goal["dependency_plan"]
@@ -544,8 +576,20 @@ class GoalRunPlanner:
             if reservation["goal_id"] != clean_goal or reservation["plan_task_id"] != clean_task_id:
                 raise GoalRunAssignmentConflict("Assignment reservation is bound to a different plan task.")
             assignee = self.agents.get_agent(reservation["agent_id"])
-            if assignee is None or assignee["status"] != "enabled":
-                raise GoalRunPlannerError("Previously reserved agent is no longer enabled.")
+            requirements = _ROLE_REQUIREMENTS.get(plan_task["assigned_role"])
+            if requirements is None:
+                raise GoalRunPlannerError("This plan role has no registered no-provider assignment capability.")
+            capability, scopes = requirements
+            if (
+                assignee is None
+                or assignee["status"] != "enabled"
+                or assignee["role"] != plan_task["assigned_role"]
+                or capability not in assignee["capabilities"]
+                or not scopes.issubset(set(assignee["declared_scopes"]))
+            ):
+                raise GoalRunPlannerError(
+                    "Previously reserved agent no longer satisfies the role capability and scope contract."
+                )
         else:
             assignee = self._select_assignee(plan_task["assigned_role"])
             self.assignments.reserve_agent(
@@ -598,6 +642,7 @@ class GoalRunPlanner:
             source_branch=product["branch"],
             source_sha=product["head_sha"],
             actor=clean_actor,
+            reason=reason,
         )
         if goal["status"] == "planned":
             self.goals.transition_goal(
