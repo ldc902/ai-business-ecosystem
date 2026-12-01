@@ -459,3 +459,40 @@ Railway remains a possible application-service host, not an assumed proposal exe
 - [AWS Fargate task networking](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-task-networking.html)
 - [Railway services](https://docs.railway.com/services)
 - [Railway community response on Docker socket / Docker-in-Docker](https://station.railway.com/questions/railway-container-runtime-security-contr-4b9220b5)
+
+
+## ADR-053 — Treat Groq Free as a conditional second-provider pilot path
+
+**Date:** 1 December 2026
+
+**Decision:** Keep OpenAI as the preferred first provider and preserve the selected GPT-6 Luna canary unchanged. In parallel, prepare Groq as the leading no-card candidate for the second independent provider needed to prove genuine cross-provider collaboration. Use only the provider's Free tier if the owner's actual organization is eligible and the account console confirms the exact free limits. Do not upgrade to Groq Developer, add a payment method, or enable any billed tier. Gemini API Free remains an alternative for synthetic/public-only experiments, not a default route for private or proprietary material.
+
+**Evidence and rationale:**
+
+- The current code already contains an exact official Groq endpoint adapter and per-role provider routing. The intended environment configuration is GROQ_API_KEY and GROQ_MODEL; the key must be placed in the owner's local secret store, never in chat, GitHub, or ordinary logs.
+- Groq's official rate-limit documentation exposes separate Free Plan and Developer Plan limits and states that exact organization limits must be checked in the account console. Its Billing FAQ says upgrading to Developer requires a valid payment method. An upgrade is explicitly outside this ADR.
+- Groq's current data documentation says inference inputs/outputs are not retained by default, but may be temporarily logged for reliability or abuse monitoring for up to 30 days. It also documents a Zero Data Retention setting that customers can enable. For the initial synthetic/public pilot, require the owner to verify the ZDR setting in the account console before any request. Usage metadata is still retained.
+- Google's Gemini API Free tier is region-available in Vietnam, has limited model access and free token usage; Google states free-tier content may be used to improve its products. Therefore it is suitable only for synthetic/public prompts after separate owner acceptance of those terms. Do not send source code that is private, customer data, credentials, personal data or other confidential content through the free tier.
+- This ADR does not treat either provider as connected. Account eligibility, exact model availability, quota, key validity and a real provider response remain unverified.
+
+**Authorization boundary:** The ADR records a candidate path; it does not authorize an external request. Before the first Groq request, the owner must (1) create a Groq account/API key, (2) confirm the Free tier and exact model limits in their account, (3) enable/verify Zero Data Retention if available for the account, and (4) place the key in the local secret manager or ignored local .env file. The first request, when separately approved, must be one bounded synthetic/public test with tools, grounding, batch, file upload, web search and automatic fallback disabled. No secret or API key is to be sent in chat.
+
+**Financial policy:** If the Free tier becomes unavailable, returns a paid-tier requirement, or would require an upgrade/payment method, stop before dispatch and return a blocked status. Do not automatically switch to paid Developer pricing, use another account/card, or permit overage. The existing provider spend and data-sharing controls remain mandatory; the free-quota dispatch path must have an explicitly defined zero-paid-spend guard before live routing is enabled.
+
+**Alternatives and limitations:**
+
+1. **OpenAI prepaid API:** remains preferred but currently needs a valid payment method and at least US$5 initial credits on new prepaid API accounts; no billing action was taken. Auto-recharge must be off if the owner later elects a paid test.
+2. **Gemini API Free:** viable in Vietnam for eligible accounts, but free-tier data may be used to improve Google's products. Keep it synthetic/public only; free availability and exact model quotas must be verified in the owner account.
+3. **Local Ollama:** already verified as a distinct local model, but it is not an external provider and does not prove vendor federation. Continue to keep it isolated from the business gateway/worker unless a separate reviewed stage integrates it.
+
+**Status:** Decision recorded, no account connected, no API key stored, no ZDR setting changed, no provider request, no paid usage, no budget/rate-card/grant mutation. The current Groq adapter and role route are source-level capabilities only.
+
+**Sources reviewed 1 December 2026:**
+- Groq Rate Limits: https://console.groq.com/docs/rate-limits
+- Groq Billing FAQs: https://console.groq.com/docs/billing-faqs
+- Groq Data Controls and retention: https://console.groq.com/docs/your-data
+- Groq Free tier community explanation (secondary): https://community.groq.com/t/free-tier/419
+- Gemini API pricing and free-tier data-use disclosure: https://ai.google.dev/gemini-api/docs/pricing
+- Gemini API available regions: https://ai.google.dev/gemini-api/docs/available-regions
+- Gemini API OpenAI compatibility: https://ai.google.dev/gemini-api/docs/openai
+- OpenAI prepaid billing: https://help.openai.com/en/articles/8264644-setting-up-and-managing-prepaid-api-billing
