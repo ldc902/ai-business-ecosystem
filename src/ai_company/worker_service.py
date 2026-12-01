@@ -21,6 +21,10 @@ from .development.contracts import DevelopmentContractError, DevelopmentTask
 from .development.factory import build_development_orchestrator
 from .llm.data_sharing import ProviderDataSharingLedger
 from .portfolio_registry import PortfolioError, PortfolioRegistry, is_full_git_sha
+from .agent_run_ledger import AgentRunLedger
+from .agent_message_ledger import AgentMessageLedger
+from .agent_registry import AgentRegistry
+from .agent_run_worker import NoProviderAgentRunHandler, NoProviderAgentRunError
 from .runtime_lock import DatabaseProcessLock
 from .council_queue import CouncilReviewTaskHandler, enqueue_council_review
 from .providers import LLMGateway
@@ -154,6 +158,15 @@ class WorkerService:
         self.store = Store(database_path)
         self.autonomy = AutonomyController(database_path)
         self.portfolio_registry = PortfolioRegistry(database_path)
+        self.agent_run_ledger = AgentRunLedger(database_path)
+        self.agent_message_ledger = AgentMessageLedger(database_path)
+        self.agent_registry = AgentRegistry(database_path)
+        self.agent_run_no_provider_handler = NoProviderAgentRunHandler(
+            self.queue,
+            self.agent_run_ledger,
+            self.agent_message_ledger,
+            self.agent_registry,
+        )
         self.council_handler = CouncilReviewTaskHandler(
             self.settings,
             self.gateway,
@@ -173,6 +186,7 @@ class WorkerService:
         self.registry.register("autonomy_cycle", self._autonomy_cycle)
         self.registry.register("business_opportunity_review", self.council_handler.handle)
         self.registry.register("portfolio_work_item_preflight", self._portfolio_work_item_preflight)
+        self.registry.register("agent_run_no_provider", self.agent_run_no_provider_handler.handle)
         self.scheduler = DurableScheduler(
             self.queue,
             allowed_task_types=self.registry.task_types,
@@ -256,6 +270,10 @@ class WorkerService:
             "registered_task_types": list(self.registry.task_types),
             "queue": self.queue.status_counts(),
         }
+
+    def enqueue_agent_run(self, run_id: str) -> WorkItem:
+        """Queue one idempotent no-provider batch for a source-bound agent run."""
+        return self.agent_run_no_provider_handler.enqueue_run(run_id)
 
     def enqueue_health_report(self, idempotency_key: str) -> WorkItem:
         """Queue an internal diagnostic report without triggering any network operation."""
