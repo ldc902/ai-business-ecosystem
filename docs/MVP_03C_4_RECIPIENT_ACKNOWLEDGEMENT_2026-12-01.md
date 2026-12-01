@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** implementation committed; first owner-run validation exposed a test-fixture identity error (86 passed, 4 failed); fixture correction and validator pin committed; corrected owner-run validation pending.  
+**Status:** implementation and owner-run Windows validation complete — **90 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 18.09 seconds**.  
 **Predecessor evidence:** MVP-03C.1 credentials **64 passed**; MVP-03C.2 authenticated submission **74 passed**; MVP-03C.3 recipient inbox **81 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.51 seconds**.
 
 ## Scope delivered
@@ -37,7 +37,7 @@ Seven API tests cover successful recipient acknowledgement and audit identity, i
 
 Two ledger tests cover atomic/idempotent/persistent acknowledgement and rejection of foreign, unknown, undelivered, or owner-rejected messages.
 
-The expected focused selection is **90 cases**: the previous 81-case regression set plus nine acknowledgement cases. Owner-run execution has not yet occurred. Do not infer a test pass until the local PowerShell validator reports it.
+The focused selection contains **90 cases**: the previous 81-case regression set plus nine acknowledgement cases. The corrected owner-run Windows validation passed all 90 cases; see the exact run evidence below.
 
 ## First owner run and test-fixture correction
 
@@ -49,7 +49,19 @@ The six acknowledgement tests now issue an explicit `critic` credential from the
 
 - Test-fixture correction: commit `4801c76d0e69ddda1fbadf9993299aae32d49a4d`.
 - Corrected pinned validator: commit `6c0590b36604ad7594c6b6ba17d968309e0ef3ad`; it downloads the exact source/test set from the correction commit above.
-- The corrected 90-case owner rerun has not yet been performed. The MVP-03C.4 validation gate therefore remains open.
+- The corrected owner rerun is recorded below; the MVP-03C.4 validation gate is closed.
+
+## Corrected owner-run validation
+
+The owner reran the corrected pinned PowerShell validator on Windows, using the project's existing `.venv`, on 1 December 2026. Exact output:
+
+- **90 passed, 1 warning in 18.09 seconds**.
+- No failed or skipped tests were reported.
+- The single warning is a non-failing `StarletteDeprecationWarning` about using `httpx` with `starlette.testclient`; it does not affect the test result.
+- Validator: `scripts/validate_mvp_03c_4.ps1`, fetched from commit `6c0590b36604ad7594c6b6ba17d968309e0ef3ad`.
+- The validator downloaded all ten pinned source/test files from corrected test commit `4801c76d0e69ddda1fbadf9993299aae32d49a4d`; all downloads succeeded before pytest ran.
+
+This closes MVP-03C.4 owner-run validation. Combined with the previously owner-validated credential lifecycle (64), authenticated submission (74), and inbox delivery (81), the local authenticated message lifecycle is complete and focused owner validation is recorded. It does **not** establish provider connectivity, cross-provider federation, task dispatch, or execution.
 
 ## Explicit limitations
 
