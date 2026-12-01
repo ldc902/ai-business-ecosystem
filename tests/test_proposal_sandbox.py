@@ -17,6 +17,7 @@ from ai_company.proposal_sandbox import (
 
 
 IMAGE_REF = "registry.example.test/ai-validator@sha256:" + "a" * 64
+LOCAL_IMAGE_ID = "sha256:" + "f" * 64
 SOURCE_SHA = "b" * 40
 MANIFEST_SHA = "c" * 64
 CONTAINER_ID = "d" * 64
@@ -44,7 +45,10 @@ state_path.write_text(json.dumps(state), encoding="utf-8")
 if args[:2] == ["image", "inspect"]:
     state["runtime_environment"] = sorted(os.environ)
     state_path.write_text(json.dumps(state), encoding="utf-8")
-    if mode == "control_output_overflow":
+    if args[2:3] == ["--format={{.Id}}"]:
+        image_id = "sha256:" + "e" * 64 if mode == "local_image_id_mismatch" else {LOCAL_IMAGE_ID!r}
+        print(image_id)
+    elif mode == "control_output_overflow":
         print("X" * 8192)
     elif mode == "control_timeout":
         time.sleep(2.0)
@@ -139,8 +143,48 @@ def test_security_attestation_is_required_even_when_enabled(tmp_path):
 def test_image_reference_must_be_pinned_to_immutable_sha256(tmp_path):
     runtime, _state = fake_runtime(tmp_path)
 
-    with pytest.raises(SandboxConfigurationError, match="immutable sha256 digest"):
+    with pytest.raises(SandboxConfigurationError, match="immutable"):
         SandboxConfig(runtime_executable=str(runtime), image_ref="python:3.13", enabled=True)
+
+
+def test_local_image_id_must_be_a_full_sha256_digest(tmp_path):
+    runtime, _state = fake_runtime(tmp_path)
+    SandboxConfig(runtime_executable=str(runtime), image_ref=LOCAL_IMAGE_ID, enabled=True)
+
+    with pytest.raises(SandboxConfigurationError, match="immutable"):
+        SandboxConfig(
+            runtime_executable=str(runtime),
+            image_ref="sha256:short",
+            enabled=True,
+        )
+
+
+def test_runner_verifies_a_local_image_id_before_container_creation(tmp_path):
+    runtime, state_path = fake_runtime(tmp_path)
+    runner = ProposalSandboxRunner(config(runtime, image_ref=LOCAL_IMAGE_ID))
+
+    result = runner.run_profile(
+        workspace(tmp_path), source_sha=SOURCE_SHA, manifest_sha256=MANIFEST_SHA
+    )
+
+    assert result.success is True
+    state = read_state(state_path)
+    inspect = next(call for call in state["calls"] if call[:2] == ["image", "inspect"])
+    assert inspect == ["image", "inspect", "--format={{.Id}}", LOCAL_IMAGE_ID]
+    assert len([call for call in state["calls"] if call and call[0] == "create"]) == 4
+
+
+def test_local_image_id_mismatch_fails_before_container_creation(tmp_path):
+    runtime, state_path = fake_runtime(tmp_path, mode="local_image_id_mismatch")
+    runner = ProposalSandboxRunner(config(runtime, image_ref=LOCAL_IMAGE_ID))
+
+    with pytest.raises(SandboxLaunchError, match="sandbox_image_digest_mismatch"):
+        runner.run_profile(
+            workspace(tmp_path), source_sha=SOURCE_SHA, manifest_sha256=MANIFEST_SHA
+        )
+
+    state = read_state(state_path)
+    assert not any(call and call[0] == "create" for call in state["calls"])
 
 
 def test_resource_limits_reject_unbounded_or_invalid_values():

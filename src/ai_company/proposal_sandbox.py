@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-_IMAGE_DIGEST = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:+-]*@sha256:[a-f0-9]{64}$")
+_IMAGE_DIGEST = re.compile(r"^(?:[A-Za-z0-9][A-Za-z0-9._/:+-]*@)?sha256:[a-f0-9]{64}$")
 _CONTAINER_ID = re.compile(r"^[a-f0-9]{12,64}$")
 _SOURCE_SHA = re.compile(r"^[a-f0-9]{40}$")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
@@ -110,7 +110,7 @@ class SandboxConfig:
             )
         if not isinstance(self.image_ref, str) or not _IMAGE_DIGEST.fullmatch(self.image_ref):
             raise SandboxConfigurationError(
-                "image_ref must be pinned to an immutable sha256 digest."
+                "image_ref must be pinned to an immutable registry digest or a local sha256 image ID."
             )
         if not isinstance(self.enabled, bool) or not isinstance(self.security_attested, bool):
             raise SandboxConfigurationError("enabled and security_attested must be booleans.")
@@ -294,6 +294,25 @@ class ProposalSandboxRunner:
         return result.output
 
     def _verify_image(self) -> None:
+        if self.config.image_ref.startswith("sha256:"):
+            # A local image ID is immutable and supports disposable acceptance images
+            # without publishing them to an external registry.
+            output = self._control(
+                (
+                    "image",
+                    "inspect",
+                    "--format={{.Id}}",
+                    self.config.image_ref,
+                )
+            )
+            try:
+                image_id = output.decode("utf-8", errors="strict").strip()
+            except UnicodeDecodeError:
+                raise SandboxLaunchError("sandbox_image_inspect_invalid") from None
+            if image_id != self.config.image_ref:
+                raise SandboxLaunchError("sandbox_image_digest_mismatch")
+            return
+
         output = self._control(
             (
                 "image",
