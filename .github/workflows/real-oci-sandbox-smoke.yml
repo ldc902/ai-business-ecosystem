@@ -149,6 +149,32 @@ jobs:
           if import_diff.returncode not in (0, 1):
               print(import_diff.stderr[-3000:])
               raise SystemExit(import_diff.returncode)
+
+          format_diff = subprocess.run(
+              [
+                  sys.executable,
+                  "-m",
+                  "ruff",
+                  "format",
+                  "--diff",
+                  "src/ai_company/proposal_sandbox.py",
+                  "src/ai_company/proposal_snapshot.py",
+                  "src/ai_company/proposal_validation.py",
+                  "scripts/smoke_test_oci_sandbox.py",
+                  "tests/_windows_acl.py",
+                  "tests/test_proposal_sandbox.py",
+                  "tests/test_proposal_snapshot.py",
+                  "tests/test_proposal_validation.py",
+              ],
+              capture_output=True,
+              text=True,
+              check=False,
+          )
+          print("format_diff:")
+          print(format_diff.stdout[:16000])
+          if format_diff.returncode not in (0, 1):
+              print(format_diff.stderr[-3000:])
+              raise SystemExit(format_diff.returncode)
           PY
 
       - name: Execute fixed validator profile inside networkless OCI containers
