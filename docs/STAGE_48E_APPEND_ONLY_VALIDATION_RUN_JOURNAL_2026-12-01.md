@@ -196,3 +196,16 @@ First run: [GitHub Actions run #1](https://github.com/ldc902/ai-business-ecosyst
 This is distinct from the owner's local Windows/Python 3.12 focused result of 20 passed at source/test commit `d27068c5ffaa485b079ac2f117236d0eaa4df5ee`. The hosted runner uses a different Windows account/security configuration; the local pass does not establish hosted-runner acceptance.
 
 A follow-up workflow commit `e671c1b7bc6e52525af00f2acc478b6d1bf93a4a` adds an explicit Windows ACL diagnostic before compilation and tests. It prints the runner identity, test directory ACL, and production checker result. The diagnostic run is in progress; its output and any necessary correction must be recorded before claiming automated CI acceptance.
+
+## Hosted Windows ACL diagnostic and fixture-owner follow-up
+
+The second automated run, [run #2](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46632226108), stopped in the new ACL diagnostic before compilation/tests. It reported the process identity as `runnervmop6rv\\runneradmin` with SID `S-1-5-21-2315611937-1800655502-2561009274-500`. The helper applied a protected DACL containing OWNER RIGHTS, CREATOR OWNER (inherit-only), the runner account, SYSTEM, and local Administrators, but the production checker still returned `False`.
+
+The diagnostic did not yet print the actual directory owner, so an owner-SID mismatch is a working hypothesis rather than a confirmed root cause. The fixture helper was updated to explicitly set the newly created test directory's owner to the current process SID using `icacls /setowner` before applying its restricted DACL. A further diagnostic now prints the actual owner; the next run must establish whether the owner matches the token user and whether the checker accepts the directory.
+
+Relevant follow-up commits:
+- `7dfdb4b2d9ff34e1cedf9492a2c96fd1660f5741` — explicitly set the test fixture directory owner
+- `587b314b78a9e410dbdaf418a622fa74caf5ce85` — clarify the helper's owner invariant
+- `518d48b665914f765bf10938f9977c73c4bd3e3a` — include actual Windows directory-owner reporting in the workflow diagnostic
+
+**Status:** hosted-runner Windows validation remains blocked pending the current run's ACL diagnostic result. The owner's local focused tests remain 20 passed; they do not substitute for hosted-runner validation. The production ACL allowlist has not been weakened.
