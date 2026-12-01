@@ -327,32 +327,6 @@ class AgentCredentialLedger:
             revoked_count += int(changed)
         return revoked_count
 
-    def revoke_active_for_agent(
-        self,
-        agent_id: str,
-        *,
-        actor: str,
-        reason: str,
-    ) -> int:
-        """Revoke every active credential for an agent while preserving event history."""
-        clean_agent_id = _clean_agent_id(agent_id)
-        clean_actor = _clean_actor(actor)
-        clean_reason = _clean_reason(reason)
-        active = self.list_credentials(
-            agent_id=clean_agent_id,
-            include_revoked=False,
-            limit=500,
-        )
-        revoked_count = 0
-        for item in active:
-            _, changed = self.revoke_credential(
-                item["credential_id"],
-                actor=clean_actor,
-                reason=clean_reason,
-            )
-            revoked_count += int(changed)
-        return revoked_count
-
     def list_credentials(
         self, *, agent_id: str | None = None, include_revoked: bool = True, limit: int = 100
     ) -> list[dict[str, Any]]:
