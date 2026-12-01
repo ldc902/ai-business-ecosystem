@@ -63,9 +63,9 @@ To run from the project root in PowerShell:
 ```powershell
 Invoke-WebRequest `
   "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/703b4a64ab345c12a70e9fedbf7db01e38917075/scripts/validate_mvp_03d_1.ps1" `
-  -OutFile ".\\scripts\\validate_mvp_03d_1.ps1"
+  -OutFile ".\scripts\validate_mvp_03d_1.ps1"
 
-& .\\scripts\\validate_mvp_03d_1.ps1
+& .\scripts\validate_mvp_03d_1.ps1
 ```
 
 The validator was committed at `703b4a64ab345c12a70e9fedbf7db01e38917075`; it downloads the exact eight-file source/test set from `1410bb2dc80413402e2aabd7fc4ef2d64841cafb`. The script backs up each local file it replaces under the Windows temporary directory and supports both Git clones and ZIP-extracted project folders.
