@@ -34,6 +34,20 @@ Official sources:
 - https://help.openai.com/en/articles/10421635-multicurrency-billing
 - https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform
 
+## Domestic-card clarification
+
+An "international payment card" is not necessarily required as a separate product. OpenAI's current payment guidance says API credit purchases require a standard credit or debit card issued by a bank in a supported region; it does not say that the card must be marketed as an "international card." OpenAI also notes that some banks block online or international transactions by default and recommends asking the issuer to enable/approve international e-commerce and complete any 3D Secure verification.
+
+Therefore, the owner's existing domestic card is **unverified, not automatically disqualified**. Its suitability depends on:
+- whether it is a standard debit/credit card rather than a prepaid card;
+- whether it uses a supported international card network and is issued by a bank in a supported region;
+- whether the issuer permits USD online/international e-commerce and the required 3D Secure authentication;
+- whether the bank's transaction, online, and foreign-currency limits allow the charge.
+
+Do not expose the card number, CVV, expiry date, OTP, or banking credentials in ChatGPT. The owner may ask the bank these questions without attempting a payment. If the owner later chooses to test the card, the API billing page currently specifies a **US$5 minimum initial credit purchase**. Disable automatic recharge before confirming any purchase. No payment form should be submitted by the assistant or through automation.
+
+Official source: [OpenAI — Why was my credit card declined?](https://help.openai.com/en/articles/7232916-why-was-my-credit-card-declined). OpenAI states that some banks block online/international transactions by default, that 3D Secure may be required, that prepaid cards cannot buy API credits, and that the issuing bank must be in a supported region.
+
 ## No-card paths evaluated
 
 | Path | Token purchase needed? | Practical constraint | Project decision |
