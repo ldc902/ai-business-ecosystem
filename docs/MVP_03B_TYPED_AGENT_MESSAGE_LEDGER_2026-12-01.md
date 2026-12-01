@@ -75,7 +75,9 @@ This increment does not:
 
 Added eight direct ledger tests, six parameterized cases that verify the valid payload contract for every supported message type, and five API tests covering persistence/reopen, idempotency/conflict, identity validation, inbox/correlation filters, owner-only authentication, lifecycle audit, immutable storage, sensitive-content rejection, and authority-field rejection. The console regression test now checks the `/messages` command.
 
-Run this focused Windows/Python 3.12 selection after downloading the files from implementation commit `87210ccbb4e1407c8ae742ad5351a85a33075704`:
+For a one-action run inside VS Code, use **Terminal → Run Task… → AI Ecosystem: Validate MVP-03B (sync + pytest)**. The checked-in task downloads the six changed files from the pinned commit, preserves prior copies under the Windows temporary directory, then runs the same focused selection. It does not modify `.env` or `.venv`.
+
+Alternatively, run the selection manually after downloading the files:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q tests\test_agent_message_ledger.py tests\test_agent_message_api.py tests\test_console.py tests\test_owner_goal_ledger.py tests\test_owner_goal_api.py tests\test_provider_readiness.py
