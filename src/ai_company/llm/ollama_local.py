@@ -59,8 +59,12 @@ class OllamaLocalProvider:
         client: Any | None = None,
         client_factory: Callable[..., Any] | None = None,
     ) -> None:
-        if not isinstance(model, str) or not _MODEL_ID.fullmatch(model):
-            raise ValueError("model must be a bounded Ollama model identifier.")
+        if (
+            not isinstance(model, str)
+            or not _MODEL_ID.fullmatch(model)
+            or model.lower().endswith(":cloud")
+        ):
+            raise ValueError("model must be a bounded local Ollama model identifier, not a cloud model.")
         if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int):
             raise ValueError("timeout_seconds must be an integer.")
         if not 10 <= timeout_seconds <= 300:
