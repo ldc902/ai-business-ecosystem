@@ -10,6 +10,7 @@ from ai_company.agent_registry import AgentRegistry
 from ai_company.agent_run_ledger import AgentRunLedger
 from ai_company.agent_run_worker import NoProviderAgentRunHandler
 from ai_company.goal_run_planner import (
+    GoalRunAssignmentConflict,
     GoalRunPlanner,
     GoalRunPlannerError,
     GoalTaskAssignmentHandler,
