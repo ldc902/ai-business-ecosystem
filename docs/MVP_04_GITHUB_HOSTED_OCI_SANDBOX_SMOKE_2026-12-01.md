@@ -65,3 +65,35 @@ Keep these configuration values false:
     PROPOSAL_SANDBOX_SECURITY_ATTESTED=false
 
 No model-generated code was executed. No host-shell fallback is permitted. No cloud deployment or paid infrastructure was created by this work.
+
+## Follow-up hardening — effective OCI policy inspection (1 December 2026)
+
+**Accepted source/test commit:** `fc7d469b543b32be6d88607a8151b20cc7890486`
+
+**Hosted verification:**
+- [Real OCI sandbox smoke #29](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46680308652) — passed on a disposable GitHub-hosted `ubuntu-24.04` runner.
+- [Stage 48E validation #56](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46680309206) — all three jobs passed on the same source commit.
+
+The runner now checks the Docker daemon's reported security options before image/container use. It requires a non-unconfined seccomp profile and AppArmor or SELinux. After each container is created, but before its process starts, it reads the structured `docker inspect` JSON and rejects mismatches. The checked effective configuration includes:
+
+- Network mode `none`, read-only root filesystem, and non-privileged execution.
+- Container identity `65532:65532`; all Linux capabilities dropped; no added capabilities; `no-new-privileges:true`.
+- PID ceiling 64; memory and memory-swap ceilings 1 GiB; CPU quota 1.0 CPU; `nofile` soft/hard limits 1,024.
+- A single 64 MiB `/tmp` tmpfs with `noexec,nosuid,nodev`, and the repository snapshot bind-mounted at `/workspace` read-only.
+- No unexpected additional mounts. A mismatch prevents validator startup; cleanup is still required and independently verified.
+
+The fixed acceptance profile passed compile, focused Ruff lint, focused Ruff format, and focused snapshot/proposal-validation tests in four separate containers. Every container removal was verified, the run result was `passed`, and the focused Ruff check reported zero findings.
+
+The regression run #56 passed:
+- Ubuntu full repository suite: **1,738 passed**.
+- Ubuntu proposal/security regression: **221 passed**.
+- Windows Stage 48E focused tests: **20 passed**.
+- Windows local Ollama adapter tests: **37 passed**.
+- Windows broader proposal/security regression: **220 passed**.
+
+This is stronger hosted-runner evidence than the original run #18, but it still does **not** accept the owner's intended long-running production execution host. Keep:
+
+    PROPOSAL_SANDBOX_ENABLED=false
+    PROPOSAL_SANDBOX_SECURITY_ATTESTED=false
+
+No model-generated code was executed. No host-shell fallback, provider call, public deployment, paid infrastructure or production execution authority was added.
