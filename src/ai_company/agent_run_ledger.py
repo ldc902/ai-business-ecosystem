@@ -221,6 +221,28 @@ class AgentRunLedger:
                 CREATE INDEX IF NOT EXISTS idx_agent_run_events_run
                     ON agent_run_events(run_id, sequence);
 
+                CREATE TRIGGER IF NOT EXISTS agent_runs_identity_immutable
+                BEFORE UPDATE OF run_id, idempotency_key, goal_id, work_item_id, product_id,
+                    agent_id, agent_registry_version, provider_snapshot, model_snapshot,
+                    adapter_version_snapshot, correlation_id, source_branch, source_sha,
+                    task_contract_sha256, task_contract_json, created_at
+                ON agent_runs
+                BEGIN
+                    SELECT RAISE(ABORT, 'agent run identity and source provenance are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS agent_runs_no_delete
+                BEFORE DELETE ON agent_runs
+                BEGIN
+                    SELECT RAISE(ABORT, 'agent run history cannot be deleted');
+                END;
+                CREATE TRIGGER IF NOT EXISTS agent_run_proposal_one_way
+                BEFORE UPDATE OF proposal_id, proposal_sha256 ON agent_runs
+                WHEN OLD.proposal_id IS NOT NULL AND (
+                    NEW.proposal_id IS NULL OR NEW.proposal_sha256 IS NULL
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'agent run proposal linkage cannot be cleared');
+                END;
                 CREATE TRIGGER IF NOT EXISTS agent_run_events_no_update
                 BEFORE UPDATE ON agent_run_events
                 BEGIN
@@ -360,7 +382,9 @@ class AgentRunLedger:
                 raise AgentRunError("Work item is not in an assignable state.")
             if work["product_branch"] != clean_branch:
                 raise AgentRunError("source_branch does not match the registered product branch.")
-            if work["product_head_sha"] is not None and work["product_head_sha"] != source_sha:
+            if work["product_head_sha"] is None:
+                raise AgentRunError("Product registry must pin a full head_sha before an agent run is created.")
+            if work["product_head_sha"] != source_sha:
                 raise AgentRunConflict("source_sha does not match the registered product head.")
 
             goal = None
@@ -605,13 +629,25 @@ class AgentRunLedger:
                 raise AgentRunConflict("Proposal source_sha does not match the agent run source revision.")
             if run["status"] not in {"running", "awaiting_review"}:
                 raise AgentRunError("A proposal can only be attached to a running or reviewable run.")
-            if run["proposal_id"] is not None:
-                if run["proposal_id"] == clean_proposal:
-                    conn.commit()
-                    result = self.get_run(clean_run)
-                    assert result is not None
-                    return result
-                raise AgentRunConflict("A different proposal is already attached to this run.")
+            previous_proposal_id = run["proposal_id"]
+            if previous_proposal_id == clean_proposal:
+                conn.commit()
+                result = self.get_run(clean_run)
+                assert result is not None
+                return result
+            if previous_proposal_id is not None:
+                latest_review = conn.execute(
+                    "SELECT decision FROM agent_run_reviews WHERE run_id=? ORDER BY sequence DESC LIMIT 1",
+                    (clean_run,),
+                ).fetchone()
+                if (
+                    run["status"] != "running"
+                    or latest_review is None
+                    or latest_review["decision"] != "changes_requested"
+                ):
+                    raise AgentRunConflict(
+                        "A replacement proposal requires a preceding changes_requested review."
+                    )
             now = _now()
             conn.execute(
                 "UPDATE agent_runs SET proposal_id=?, proposal_sha256=?, updated_at=? WHERE run_id=?",
@@ -623,6 +659,7 @@ class AgentRunLedger:
                 event_type="proposal_attached",
                 actor=clean_actor,
                 details={
+                    "previous_proposal_id": previous_proposal_id,
                     "proposal_id": clean_proposal,
                     "proposal_sha256": proposal["artifact_sha256"],
                     "source_sha": proposal["source_sha"],
@@ -658,6 +695,8 @@ class AgentRunLedger:
             raise AgentRunError("reviewer_agent_id is not a built-in agent identity.")
         if decision not in _REVIEW_DECISIONS:
             raise AgentRunError("decision is not a supported review decision.")
+        if clean_actor != reviewer_agent_id:
+            raise AgentRunError("Review actor must match the authenticated reviewer identity.")
         if not isinstance(evidence_sha256, str) or not _SHA256.fullmatch(evidence_sha256):
             raise AgentRunError("evidence_sha256 must be a lowercase SHA-256 digest.")
         conn = self._connect()
