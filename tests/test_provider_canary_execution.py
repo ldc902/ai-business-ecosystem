@@ -305,7 +305,8 @@ def test_disabled_flag_or_non_demo_business_mode_blocks_before_run_claim(tmp_pat
             )
         )
 
-    assert ledger.get_run("missing-run") is None
+    assert ledger.get_run_by_idempotency_key("canary-execution-key-003") is None
+    assert ledger.get_run_by_idempotency_key("canary-execution-key-004") is None
     assert provider.calls == 0
     assert spend.reservations == []
 
@@ -351,20 +352,13 @@ def test_data_share_denial_releases_unsent_reservation_and_never_calls_provider(
             )
         )
 
-    run_id = ledger.list_events
-    with pytest.raises(AssertionError):
-        assert error.value.code == "not_expected"
     assert error.value.code == "data_sharing_not_authorized"
     assert provider.calls == 0
     assert len(spend.cancellations) == 1
     assert spend.dispatches == []
-    events = ledger.list_events(
-        ledger._connect().execute(
-            "SELECT run_id FROM openai_canary_runs"
-        ).fetchone()["run_id"]
-    )
+    run_record = ledger.get_run_by_idempotency_key("canary-execution-key-006")
+    events = ledger.list_events(run_record["run_id"])
     assert events[-1]["event_type"] == "canary_execution_failed"
-    run_record = ledger.get_run(events[0]["run_id"])
     assert run_record["status"] == "blocked"
 
 
@@ -390,10 +384,7 @@ def test_failure_after_dispatch_is_recorded_for_reconciliation_and_never_retried
         )
 
     assert error.value.code == "request_failed"
-    run_id = ledger._connect().execute(
-        "SELECT run_id FROM openai_canary_runs"
-    ).fetchone()["run_id"]
-    run_record = ledger.get_run(run_id)
+    run_record = ledger.get_run_by_idempotency_key("canary-execution-key-007")
     assert run_record["status"] == "reconciliation_required"
     assert run_record["dispatch_claimed_at"] is not None
     assert provider.calls == 1
@@ -421,10 +412,8 @@ def test_usage_settlement_failure_is_not_retried_and_stays_reconcilable(tmp_path
         )
 
     assert error.value.code == "usage_settlement_failed"
-    run_id = ledger._connect().execute(
-        "SELECT run_id FROM openai_canary_runs"
-    ).fetchone()["run_id"]
-    assert ledger.get_run(run_id)["status"] == "reconciliation_required"
+    run_record = ledger.get_run_by_idempotency_key("canary-execution-key-008")
+    assert run_record["status"] == "reconciliation_required"
     assert provider.calls == 1
     assert spend.cancellations == []
 
