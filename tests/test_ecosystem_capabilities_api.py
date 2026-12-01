@@ -145,7 +145,7 @@ def test_capability_snapshot_keeps_local_inference_and_sandbox_gates_distinct(
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["local_inference"]["owner_endpoint_enabled"] is True
+    assert payload["local_inference"]["enabled_by_configuration"] is True
     assert payload["local_inference"]["connected_to_business_gateway"] is False
     assert payload["local_inference"]["connected_to_development_orchestrator"] is False
     assert payload["development_factory"]["proposal_sandbox_feature_flag"] is True
