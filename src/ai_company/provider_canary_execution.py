@@ -87,6 +87,9 @@ class OpenAICanaryExecutionLedger:
                     output_tokens INTEGER,
                     total_tokens INTEGER,
                     acknowledgement_matches INTEGER,
+                    settled_cost_micro_usd INTEGER CHECK(
+                        settled_cost_micro_usd IS NULL OR settled_cost_micro_usd >= 0
+                    ),
                     error_code TEXT,
                     started_at TEXT NOT NULL,
                     finished_at TEXT,
@@ -104,6 +107,17 @@ class OpenAICanaryExecutionLedger:
                     ON openai_canary_events(run_id, event_id);
                 """
             )
+            columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(openai_canary_runs)"
+                ).fetchall()
+            }
+            if "settled_cost_micro_usd" not in columns:
+                connection.execute(
+                    "ALTER TABLE openai_canary_runs "
+                    "ADD COLUMN settled_cost_micro_usd INTEGER"
+                )
 
     @staticmethod
     def _timestamp() -> str:
@@ -319,6 +333,7 @@ class OpenAICanaryExecutionLedger:
         reservation: Any,
         usage: Any,
         provider_request_id: str | None,
+        settled_cost_micro_usd: int | None = None,
     ) -> None:
         timestamp = self._timestamp()
         usage_values = {
@@ -335,11 +350,18 @@ class OpenAICanaryExecutionLedger:
             ).fetchone()
             if row is None or row["status"] != "dispatch_claimed":
                 raise CanaryExecutionConflict("Canary run cannot accept settlement evidence.")
+            if settled_cost_micro_usd is not None and (
+                isinstance(settled_cost_micro_usd, bool)
+                or not isinstance(settled_cost_micro_usd, int)
+                or settled_cost_micro_usd < 0
+            ):
+                raise ValueError("settled_cost_micro_usd must be a non-negative integer.")
             connection.execute(
                 """
                 UPDATE openai_canary_runs
                 SET status='settled', settled_at=?, provider_request_id=?,
-                    input_tokens=?, output_tokens=?, total_tokens=?
+                    input_tokens=?, output_tokens=?, total_tokens=?,
+                    settled_cost_micro_usd=?
                 WHERE run_id=? AND status='dispatch_claimed'
                 """,
                 (
@@ -348,6 +370,7 @@ class OpenAICanaryExecutionLedger:
                     usage_values["input_tokens"],
                     usage_values["output_tokens"],
                     usage_values["total_tokens"],
+                    settled_cost_micro_usd,
                     run_id,
                 ),
             )
@@ -359,6 +382,7 @@ class OpenAICanaryExecutionLedger:
                 {
                     "reservation_id": reservation.reservation_id,
                     "provider_request_id": provider_request_id,
+                    "settled_cost_micro_usd": settled_cost_micro_usd,
                     **usage_values,
                 },
                 timestamp,
@@ -522,6 +546,19 @@ class OpenAICanaryExecutionLedger:
             ).fetchone()
         return dict(row) if row is not None else None
 
+    def list_runs(self, limit: int = 50) -> list[dict[str, Any]]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+            raise ValueError("limit must be between 1 and 200.")
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM openai_canary_runs
+                ORDER BY started_at DESC, run_id DESC LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def list_events(self, run_id: str, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500.")
@@ -542,10 +579,17 @@ class OpenAICanaryExecutionLedger:
 
 
 class _RecordingSpendGate:
-    def __init__(self, delegate: Any, ledger: OpenAICanaryExecutionLedger, run_id: str):
+    def __init__(
+        self,
+        delegate: Any,
+        ledger: OpenAICanaryExecutionLedger,
+        run_id: str,
+        spend_audit_reader: Any | None = None,
+    ):
         self._delegate = delegate
         self._ledger = ledger
         self._run_id = run_id
+        self._spend_audit_reader = spend_audit_reader
 
     def reserve(self, *args: Any, **kwargs: Any) -> Any:
         reservation = self._delegate.reserve(*args, **kwargs)
@@ -568,8 +612,19 @@ class _RecordingSpendGate:
         self._delegate.settle(
             reservation, usage, provider_request_id=provider_request_id
         )
+        cost = None
+        if self._spend_audit_reader is not None:
+            reservation_record = self._spend_audit_reader.get_reservation(
+                reservation.reservation_id
+            )
+            if reservation_record is not None:
+                cost = reservation_record.get("actual_cost_micro_usd")
         self._ledger.record_settlement(
-            self._run_id, reservation, usage, provider_request_id
+            self._run_id,
+            reservation,
+            usage,
+            provider_request_id,
+            settled_cost_micro_usd=cost,
         )
 
     def cancel_unsent(self, reservation: Any, reason_code: str) -> bool:
@@ -601,6 +656,7 @@ async def execute_openai_canary(
     actor: str,
     provider_factory: Callable[..., Any] | None = None,
     client_factory: Callable[..., Any] | None = None,
+    spend_audit_reader: Any | None = None,
 ) -> dict[str, Any]:
     """Execute one fixed owner-triggered OpenAI call through shared spend/data guards.
 
@@ -666,7 +722,9 @@ async def execute_openai_canary(
         )
         guarded = SpendGuardedProvider(
             adapter,
-            _RecordingSpendGate(spend_gate, ledger, run_id),
+            _RecordingSpendGate(
+                spend_gate, ledger, run_id, spend_audit_reader=spend_audit_reader
+            ),
             _RecordingDataSharingGate(data_sharing_gate, ledger, run_id),
             default_project_id=settings.provider_spend_project_id,
         )
@@ -702,6 +760,7 @@ async def execute_openai_canary(
             "payload_sha256": payload_hash,
             "acknowledgement_matches": acknowledgement_matches,
             "provider_request_id": response.request_id,
+            "settled_cost_micro_usd": run.get("settled_cost_micro_usd"),
             "usage": {
                 "input_tokens": response.usage.input_tokens,
                 "output_tokens": response.usage.output_tokens,
