@@ -8,7 +8,6 @@ from ai_company.agent_message_ledger import AGENT_IDS
 from ai_company.agent_registry import (
     AgentRegistry,
     AgentRegistryError,
-    AgentRegistryNotFound,
 )
 
 
@@ -89,6 +88,11 @@ def test_profile_events_are_append_only_and_bind_version_metadata(tmp_path):
             connection.execute(
                 "DELETE FROM agent_registry_events "
                 "WHERE agent_id='research' AND sequence=2"
+            )
+
+        with pytest.raises(sqlite3.IntegrityError, match="cannot be deleted"):
+            connection.execute(
+                "DELETE FROM agent_registry WHERE agent_id='research'"
             )
 
 
