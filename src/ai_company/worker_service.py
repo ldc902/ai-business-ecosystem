@@ -24,7 +24,7 @@ from .portfolio_registry import PortfolioError, PortfolioRegistry, is_full_git_s
 from .agent_run_ledger import AgentRunLedger
 from .agent_message_ledger import AgentMessageLedger
 from .agent_registry import AgentRegistry
-from .agent_run_worker import NoProviderAgentRunHandler, NoProviderAgentRunError
+from .agent_run_worker import NoProviderAgentRunHandler
 from .runtime_lock import DatabaseProcessLock
 from .council_queue import CouncilReviewTaskHandler, enqueue_council_review
 from .providers import LLMGateway
