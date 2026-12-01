@@ -1507,9 +1507,27 @@ async def list_owner_agent_events(
 
 
 
-def _link_correlated_agent_run_message(message: dict[str, Any], *, actor: str) -> str | None:
-    """Link a message only to the run sharing its correlation and assigned-agent participant."""
-    run = agent_run_ledger.get_run_by_correlation(message["correlation_id"])
+def _require_run_message_participant(
+    correlation_id: str,
+    *,
+    sender_agent_id: str,
+    recipient_agent_id: str,
+) -> dict[str, Any] | None:
+    """Reject unrelated participants before persisting a message under a run correlation."""
+    run = agent_run_ledger.get_run_by_correlation(correlation_id)
+    if run is not None and run["agent_id"] not in {sender_agent_id, recipient_agent_id}:
+        raise AgentRunConflict(
+            "Message sender or recipient must be the assigned agent for this run correlation."
+        )
+    return run
+
+
+def _link_correlated_agent_run_message(
+    message: dict[str, Any],
+    *,
+    actor: str,
+    run: dict[str, Any] | None,
+) -> str | None:
     if run is None:
         return None
     agent_run_ledger.link_message(run["run_id"], message["message_id"], actor=actor)
@@ -1631,6 +1649,11 @@ async def create_owner_agent_message(
             separators=(",", ":"), allow_nan=False,
         )
         require_provider_safe_texts([encoded_payload])
+        correlated_run = _require_run_message_participant(
+            request.correlation_id,
+            sender_agent_id=request.sender_agent_id,
+            recipient_agent_id=request.recipient_agent_id,
+        )
         message, created = agent_message_ledger.record_message(
             sender_agent_id=request.sender_agent_id,
             recipient_agent_id=request.recipient_agent_id,
@@ -1642,7 +1665,7 @@ async def create_owner_agent_message(
             actor="owner-admin-api",
         )
         linked_run_id = _link_correlated_agent_run_message(
-            message, actor="owner-admin-api"
+            message, actor="owner-admin-api", run=correlated_run
         )
         if not created:
             response.status_code = 200
@@ -1658,6 +1681,8 @@ async def create_owner_agent_message(
             status_code=403,
             detail={"message": "Message payload was blocked before local persistence.", "finding_categories": list(exc.categories)},
         ) from None
+    except AgentRunConflict:
+        raise HTTPException(status_code=409, detail="Message does not belong to the assigned agent for this run.") from None
     except AgentMessageConflict:
         raise HTTPException(status_code=409, detail="Message idempotency key conflicts with an existing envelope.") from None
     except AgentMessageError:
@@ -1684,6 +1709,11 @@ async def submit_agent_message(
             separators=(",", ":"), allow_nan=False,
         )
         require_provider_safe_texts([encoded_payload])
+        correlated_run = _require_run_message_participant(
+            request.correlation_id,
+            sender_agent_id=sender_agent_id,
+            recipient_agent_id=request.recipient_agent_id,
+        )
         # Namespace the client key by the authenticated sender so identities cannot collide.
         digest = hashlib.sha256(
             f"{sender_agent_id}\0{request.idempotency_key}".encode("utf-8")
@@ -1701,7 +1731,7 @@ async def submit_agent_message(
             require_enabled_agents=True,
         )
         linked_run_id = _link_correlated_agent_run_message(
-            message, actor=sender_agent_id
+            message, actor=sender_agent_id, run=correlated_run
         )
         if not created:
             response.status_code = 200
@@ -1719,6 +1749,8 @@ async def submit_agent_message(
             status_code=403,
             detail={"message": "Message payload was blocked before local persistence.", "finding_categories": list(exc.categories)},
         ) from None
+    except AgentRunConflict:
+        raise HTTPException(status_code=409, detail="Message does not belong to the assigned agent for this run.") from None
     except AgentMessageConflict:
         raise HTTPException(status_code=409, detail="Message idempotency key conflicts with an existing envelope.") from None
     except AgentMessageError:
