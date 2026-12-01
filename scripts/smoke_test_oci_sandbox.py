@@ -154,6 +154,16 @@ def main() -> int:
                         "failure_code": step.failure_code,
                         "output_bytes": len(step.output.encode("utf-8")),
                         "output_sha256": hashlib.sha256(step.output.encode("utf-8")).hexdigest(),
+                        "failure_output_excerpt": (
+                            "".join(
+                                char
+                                if char in "\\r\\n\\t" or ord(char) >= 32
+                                else "?"
+                                for char in step.output
+                            )[-2000:]
+                            if step.failure_code
+                            else None
+                        ),
                     }
                     for step in result.steps
                 ],
