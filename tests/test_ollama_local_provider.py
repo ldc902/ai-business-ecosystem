@@ -133,7 +133,7 @@ def test_unknown_reasoning_effort_is_rejected_before_dispatch():
 
 @pytest.mark.parametrize(
     "model",
-    ["", "../model", "qwen3:1.7b\nignore", " model", "x" * 129],
+    ["", "../model", "qwen3:1.7b\nignore", " model", "x" * 129, "gemma4:cloud"],
 )
 def test_invalid_model_ids_are_rejected(model):
     with pytest.raises(ValueError, match="Ollama model identifier"):
@@ -183,6 +183,41 @@ def test_missing_or_invalid_local_usage_is_rejected(usage):
         asyncio.run(provider.generate(make_request()))
 
     assert captured.value.code == "usage_or_response_invalid"
+
+
+def test_factory_transport_is_closed_when_provider_closes():
+    client = FakeClient(make_response())
+    factory_calls = []
+
+    def factory(**kwargs):
+        factory_calls.append(kwargs)
+        return client
+
+    provider = OllamaLocalProvider("qwen3:1.7b", client_factory=factory)
+    asyncio.run(provider.generate(make_request()))
+    transport = factory_calls[0]["http_client"]
+    assert transport.is_closed is False
+
+    asyncio.run(provider.close())
+
+    assert transport.is_closed is True
+    assert client.closed is True
+
+
+def test_http_transport_is_closed_if_client_factory_raises():
+    created = []
+
+    def broken_factory(**kwargs):
+        created.append(kwargs["http_client"])
+        raise RuntimeError("synthetic factory failure")
+
+    provider = OllamaLocalProvider("qwen3:1.7b", client_factory=broken_factory)
+    with pytest.raises(ProviderError) as captured:
+        asyncio.run(provider.generate(make_request()))
+
+    assert captured.value.code == "local_request_failed"
+    assert created[0].is_closed is True
+    assert provider._http_client is None
 
 
 def test_local_request_failure_is_sanitized_and_not_retried():
