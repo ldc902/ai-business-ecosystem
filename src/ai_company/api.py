@@ -51,6 +51,11 @@ from .agent_message_ledger import (
     AgentMessageLedger,
     AgentMessageNotFound,
 )
+from .agent_credentials import (
+    AgentCredentialError,
+    AgentCredentialLedger,
+    AgentCredentialNotFound,
+)
 from .owner_goal_ledger import (
     OwnerGoalConflict,
     OwnerGoalError,
@@ -181,6 +186,7 @@ autonomy_controller = AutonomyController(settings.database_path)
 portfolio_registry = PortfolioRegistry(settings.database_path)
 owner_goal_ledger = OwnerGoalLedger(settings.database_path)
 agent_message_ledger = AgentMessageLedger(settings.database_path)
+agent_credential_ledger = AgentCredentialLedger(settings.database_path)
 proposal_artifact_store = ProposalArtifactStore(settings.database_path)
 proposal_validation_ledger = ProposalValidationLedger(settings.database_path)
 
@@ -734,6 +740,21 @@ class OwnerGoalTransitionRequest(BaseModel):
         "planning", "planned", "queued", "in_progress", "owner_review",
         "accepted", "rejected", "blocked", "done", "cancelled", "received"
     ]
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
+class AgentCredentialIssueRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer"
+    ]
+
+
+class AgentCredentialRevokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
@@ -1936,6 +1957,84 @@ async def transition_owner_goal(
         raise HTTPException(status_code=422, detail="Owner-goal transition was rejected.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/agent-credentials",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def issue_owner_agent_credential(
+    request: AgentCredentialIssueRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Issue one agent bearer token; plaintext is returned once and never stored."""
+    try:
+        issued = agent_credential_ledger.issue_credential(
+            agent_id=request.agent_id,
+            actor=_owner_operational_actor(),
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {**issued["metadata"], "credential": issued["credential"]}
+    except AgentCredentialError:
+        raise HTTPException(status_code=422, detail="Agent credential request was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent credential storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-credentials",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_credentials(
+    agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer"
+    ] | None = None,
+    include_revoked: bool = True,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        credentials = agent_credential_ledger.list_credentials(
+            agent_id=agent_id,
+            include_revoked=include_revoked,
+            limit=limit,
+        )
+    except AgentCredentialError:
+        raise HTTPException(status_code=422, detail="Agent credential filters were rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent credential storage is unavailable.") from None
+    return {"count": len(credentials), "credentials": credentials}
+
+
+@app.post(
+    "/v1/owner/agent-credentials/{credential_id}/revoke",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def revoke_owner_agent_credential(
+    credential_id: str,
+    request: AgentCredentialRevokeRequest,
+) -> dict[str, Any]:
+    try:
+        require_provider_safe_texts([request.reason])
+        credential, changed = agent_credential_ledger.revoke_credential(
+            credential_id,
+            actor=_owner_operational_actor(),
+            reason=request.reason,
+        )
+        return {**credential, "revoked_now": changed}
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Credential revocation reason was blocked.", "finding_categories": list(exc.categories)},
+        ) from None
+    except AgentCredentialNotFound:
+        raise HTTPException(status_code=404, detail="Agent credential was not found.") from None
+    except AgentCredentialError:
+        raise HTTPException(status_code=422, detail="Agent credential revocation was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent credential storage is unavailable.") from None
 
 
 @app.post(
