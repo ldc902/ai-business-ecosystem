@@ -5,16 +5,44 @@ from fastapi.testclient import TestClient
 from ai_company import api
 from ai_company.agent_credentials import AgentCredentialLedger
 from ai_company.agent_message_ledger import AgentMessageLedger
+from ai_company.agent_registry import AgentRegistry
 
 
 APP_KEY = "ordinary-app-key-not-an-agent-credential"
 
 
+def _enable_agent(registry, agent_id: str):
+    registry.configure_agent(
+        agent_id,
+        display_name=f"{agent_id.title()} Specialist",
+        role=agent_id,
+        provider="ollama_local",
+        model="qwen3:1.7b",
+        adapter_version="ollama-local-v1",
+        modalities=["text"],
+        capabilities=[],
+        declared_scopes=[],
+        actor="test-human-owner",
+        reason="Prepare the identity for agent transport tests.",
+    )
+    registry.transition_agent(
+        agent_id,
+        new_status="enabled",
+        actor="test-human-owner",
+        reason="Enable the identity for local transport tests.",
+    )
+
+
 def setup_transport(monkeypatch, tmp_path):
-    message_ledger = AgentMessageLedger(str(tmp_path / "agent-messages.sqlite3"))
-    credential_ledger = AgentCredentialLedger(str(tmp_path / "agent-credentials.sqlite3"))
+    database = str(tmp_path / "agent-transport.sqlite3")
+    message_ledger = AgentMessageLedger(database)
+    credential_ledger = AgentCredentialLedger(database)
+    registry = AgentRegistry(database)
+    for agent_id in ("research", "strategy", "critic"):
+        _enable_agent(registry, agent_id)
     monkeypatch.setattr(api, "agent_message_ledger", message_ledger)
     monkeypatch.setattr(api, "agent_credential_ledger", credential_ledger)
+    monkeypatch.setattr(api, "agent_registry", registry)
     monkeypatch.setattr(
         api,
         "settings",
@@ -580,3 +608,92 @@ def test_acknowledgement_rejects_non_loopback_peer(monkeypatch, tmp_path):
             headers={"Authorization": f"Bearer {critic['credential']}"},
         )
     assert response.status_code == 403
+
+
+def test_pausing_agent_revokes_credentials_and_blocks_old_token_after_reenable(
+    monkeypatch, tmp_path
+):
+    _, ledger, research, _ = setup_transport(monkeypatch, tmp_path)
+    owner_headers = {"Authorization": "Bearer owner-control-key-for-tests"}
+    old_token = research["credential"]
+
+    with client() as test_client:
+        paused = test_client.post(
+            "/v1/owner/agents/research/transition",
+            json={
+                "new_status": "paused",
+                "reason": "Pause the research agent for credential rotation.",
+            },
+            headers=owner_headers,
+        )
+        blocked = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(),
+            headers={"Authorization": f"Bearer {old_token}"},
+        )
+        issue_while_paused = test_client.post(
+            "/v1/owner/agent-credentials",
+            json={"agent_id": "research"},
+            headers=owner_headers,
+        )
+        reenabled = test_client.post(
+            "/v1/owner/agents/research/transition",
+            json={
+                "new_status": "enabled",
+                "reason": "Re-enable research after credential rotation.",
+            },
+            headers=owner_headers,
+        )
+        old_after_reenable = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(),
+            headers={"Authorization": f"Bearer {old_token}"},
+        )
+        new_credential = test_client.post(
+            "/v1/owner/agent-credentials",
+            json={"agent_id": "research"},
+            headers=owner_headers,
+        )
+        new_token = new_credential.json()["credential"]
+        new_request = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="after-reenable-new-token"),
+            headers={"Authorization": f"Bearer {new_token}"},
+        )
+
+    assert paused.status_code == 200
+    assert paused.json()["status"] == "paused"
+    assert paused.json()["revoked_credential_count"] == 1
+    assert blocked.status_code == 401
+    assert issue_while_paused.status_code == 409
+    assert reenabled.status_code == 200
+    assert reenabled.json()["status"] == "enabled"
+    assert old_after_reenable.status_code == 401
+    assert new_credential.status_code == 201
+    assert new_request.status_code == 201
+    assert ledger.authenticate(old_token, require_enabled_agent=True) is None
+    assert ledger.authenticate(new_token, require_enabled_agent=True)["agent_id"] == "research"
+
+
+def test_paused_recipient_cannot_receive_new_agent_messages(monkeypatch, tmp_path):
+    _, _, research, _ = setup_transport(monkeypatch, tmp_path)
+    owner_headers = {"Authorization": "Bearer owner-control-key-for-tests"}
+
+    with client() as test_client:
+        paused = test_client.post(
+            "/v1/owner/agents/critic/transition",
+            json={
+                "new_status": "paused",
+                "reason": "Pause critic while its roster assignment is reviewed.",
+            },
+            headers=owner_headers,
+        )
+        submitted = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="to-paused-recipient"),
+            headers={"Authorization": f"Bearer {research['credential']}"},
+        )
+
+    assert paused.status_code == 200
+    assert paused.json()["status"] == "paused"
+    assert submitted.status_code == 422
