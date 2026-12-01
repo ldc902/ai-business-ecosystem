@@ -165,7 +165,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m compileall -q src/ai_company/proposal_validation_ledger.py src/ai_company/proposal_validation.py src/ai_company/api.py tests
+          python -m compileall -q \
+            src/ai_company/proposal_validation_ledger.py \
+            src/ai_company/proposal_validation.py \
+            src/ai_company/api.py \
+            tests/test_api_security.py \
+            tests/test_config_security.py \
+            tests/test_proposal_validation_config.py \
+            tests/test_proposal_snapshot.py \
+            tests/test_proposal_sandbox.py \
+            tests/test_proposal_artifacts.py \
+            tests/test_proposal_handoff.py \
+            tests/test_proposal_diff.py \
+            tests/test_proposal_review_api.py \
+            tests/test_proposal_validation_ledger.py \
+            tests/test_proposal_validation.py \
+            tests/test_proposal_validation_api.py \
+            tests/test_portfolio_api.py \
+            tests/test_development_contracts.py \
+            tests/test_development_orchestrator.py
           python -m pytest -q -p no:cacheprovider \
             tests/test_api_security.py \
             tests/test_config_security.py \
