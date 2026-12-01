@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Target commit at authoring:** `8292910f79c1ef515b5fcb6d299f49b7205dc384`  
+**Target source/test commit:** `7d61082d6d42c4880cb9ac79f5e7741f5483b494`  
 **Purpose:** execute the append-only validation journal, owner history API, and surrounding proposal/sandbox regressions without provider credentials, paid API usage, or real code execution.
 
 This is an execution procedure, not a test result. The tests listed below have not been run against the target commit in this work session.
@@ -24,6 +24,15 @@ python -m pytest --version
 ```
 
 Confirm that the reported Python interpreter is from the intended project environment. If the repository is a ZIP extraction without `.git`, record the archive's source commit separately; do not claim a local Git SHA.
+
+On Windows, if the `PYTHONPATH` environment variable points to a different checkout, clear it for the current PowerShell session before verifying imports:
+
+```powershell
+$env:PYTHONPATH = $null
+python -c "import ai_company.proposal_snapshot as p; print(p.__file__)"
+```
+
+The printed path must be under the checkout being tested. Windows workspace-root test fixtures now provision explicit restricted NTFS DACLs through `tests/_windows_acl.py`; do not substitute `chmod(0o700)` for ACL configuration.
 
 If using a Git checkout, record the exact source:
 
