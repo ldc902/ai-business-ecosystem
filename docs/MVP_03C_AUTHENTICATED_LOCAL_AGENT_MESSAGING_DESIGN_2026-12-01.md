@@ -74,7 +74,7 @@ MVP-03C does not:
 ## Implementation sequence
 
 1. Add credential digest storage, owner provisioning/revocation APIs, and audit events.
-2. **Complete in MVP-03C.2:** add loopback-only agent authentication and identity-derived message submission. Focused owner-run validation pending.
+2. **Complete in MVP-03C.2:** add loopback-only agent authentication and identity-derived message submission. Owner-run Windows/Python validation passed: 74 tests, 1 non-failing warning, 16.14 seconds.
 3. **Implemented in MVP-03C.3; owner validation pending:** add a transactional pull inbox and append-only delivery-attempt events; preserve at-least-once redelivery until acknowledgement.
 4. **Next MVP-03C.4 increment:** add atomic recipient-only acknowledgement, idempotent repeat handling, cross-recipient denial, and terminal-state tests.
 5. Record owner-run Windows test evidence before declaring MVP-03C complete.
