@@ -26,6 +26,8 @@ from .agent_run_ledger import AgentRunLedger
 from .agent_message_ledger import AgentMessageLedger
 from .agent_registry import AgentRegistry
 from .agent_run_worker import NoProviderAgentRunHandler
+from .owner_goal_ledger import OwnerGoalLedger
+from .goal_run_planner import GoalRunPlanner, GoalTaskAssignmentHandler
 from .runtime_lock import DatabaseProcessLock
 from .council_queue import CouncilReviewTaskHandler, enqueue_council_review
 from .providers import LLMGateway
@@ -160,14 +162,28 @@ class WorkerService:
         self.autonomy = AutonomyController(database_path)
         self.portfolio_registry = PortfolioRegistry(database_path)
         self.proposal_artifact_store = ProposalArtifactStore(database_path)
-        self.agent_run_ledger = AgentRunLedger(database_path)
+        self.owner_goal_ledger = OwnerGoalLedger(database_path)
         self.agent_message_ledger = AgentMessageLedger(database_path)
         self.agent_registry = AgentRegistry(database_path)
+        self.agent_run_ledger = AgentRunLedger(database_path)
         self.agent_run_no_provider_handler = NoProviderAgentRunHandler(
             self.queue,
             self.agent_run_ledger,
             self.agent_message_ledger,
             self.agent_registry,
+        )
+        self.goal_run_planner = GoalRunPlanner(
+            database_path,
+            goals=self.owner_goal_ledger,
+            portfolio=self.portfolio_registry,
+            agents=self.agent_registry,
+            runs=self.agent_run_ledger,
+            messages=self.agent_message_ledger,
+            no_provider_handler=self.agent_run_no_provider_handler,
+        )
+        self.goal_task_assignment_handler = GoalTaskAssignmentHandler(
+            self.queue,
+            self.goal_run_planner,
         )
         self.council_handler = CouncilReviewTaskHandler(
             self.settings,
@@ -189,6 +205,7 @@ class WorkerService:
         self.registry.register("business_opportunity_review", self.council_handler.handle)
         self.registry.register("portfolio_work_item_preflight", self._portfolio_work_item_preflight)
         self.registry.register("agent_run_no_provider", self.agent_run_no_provider_handler.handle)
+        self.registry.register("goal_task_assignment", self.goal_task_assignment_handler.handle)
         self.scheduler = DurableScheduler(
             self.queue,
             allowed_task_types=self.registry.task_types,
