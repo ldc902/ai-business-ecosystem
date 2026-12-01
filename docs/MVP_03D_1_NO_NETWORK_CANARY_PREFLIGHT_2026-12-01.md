@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** implementation committed; first owner-run attempt exposed a test-fixture defect (42 passed, 1 failed); fixture and validator pin corrected; exact-source rerun pending.  
+**Status:** implementation committed and owner-validated on Windows/Python 3.12: 43 passed, 1 non-failing Starlette/httpx deprecation warning, 3.01 seconds.  
 **Predecessor:** MVP-03C authenticated local messaging is owner-validated through recipient acknowledgement: **90 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 18.09 seconds**.
 
 ## Scope implemented
@@ -58,7 +58,9 @@ The validation helper pins its eight downloaded source/test files to commit `d93
 - **First owner-run attempt (1 Dec 2026): 42 passed, 1 failed in 3.85 seconds**, with one non-failing Starlette/httpx TestClient deprecation warning. The single failure occurred before the preflight assertion: the `rate_card` test helper unconditionally called `.isoformat()` on the deliberately malformed string `"not-a-time"`. This was a test-fixture construction defect, not evidence of a production preflight failure.
 - Corrected `tests/test_provider_canary_preflight.py` so the helper preserves an explicitly supplied string and still ISO-formats datetime inputs. The corrected test source is committed at `d9388cd828f251eaa5f2c58f36d1f6d1a38d18c0`.
 - Updated the PowerShell validator to pin that corrected source; validator commit: `32d21c3919c7856cf05f40fe26b4a37c40095aac`.
-- **Owner rerun is still pending.** No all-green result is claimed; this environment cannot run the owner's Windows `.venv`.
+- **Corrected owner rerun (1 Dec 2026): 43 passed, 0 failed, 1 non-failing Starlette/httpx TestClient deprecation warning in 3.01 seconds.** The PowerShell validator downloaded all eight pinned files successfully and ran the focused suite from the owner's Windows `.venv`.
+- The earlier 42-passed/1-failed run was caused by the malformed-timestamp test fixture calling `.isoformat()` on a string before the production preflight assertion. The fixture correction resolved it; the final 43-test run is green.
+- The validator output explicitly confirms that no live provider call was part of this selection. No provider connectivity or paid usage is claimed.
 
 To run from the project root in PowerShell:
 
@@ -74,4 +76,4 @@ The corrected validator was committed at `32d21c3919c7856cf05f40fe26b4a37c40095a
 
 ## Next step
 
-Rerun the corrected pinned focused validator. If it passes, record the exact count/time/warning in this report and stage index. Then continue to MVP-03D.2: an isolated OpenAI one-call canary implementation using the existing spend reservation, exact-payload permission, single-dispatch and usage-settlement controls, with fake transport tests only. No real provider call is authorized by MVP-03D.1.
+MVP-03D.1 is closed. Continue to MVP-03D.2: implement an isolated owner-only OpenAI canary execution path using the existing spend reservation, exact-payload permission, single-dispatch, and usage-settlement controls. All implementation tests must use a fake provider transport. Keep the canary execution feature flag default-off, keep the global business-council live-mode lock closed, and do not make a live provider request without a separate explicit owner approval.
