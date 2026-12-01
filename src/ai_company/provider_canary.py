@@ -262,7 +262,9 @@ def build_openai_canary_preview(
         "rate_card": {
             "current_exact_card_count": len(current_cards),
             "covered": len(current_cards) == 1,
-            "rate_card_id": current_cards[0].get("rate_card_id") if len(current_cards) == 1 else None,
+            "rate_card_id": (
+                current_cards[0].get("rate_card_id") if len(current_cards) == 1 else None
+            ),
             "pricing_review_reference": (
                 current_cards[0].get("pricing_review_reference")
                 if len(current_cards) == 1 else None
