@@ -305,7 +305,7 @@ def test_uncertain_provider_outcome_keeps_budget_held_until_reconciled(tmp_path)
     assert uncertain["status"] == "uncertain"
     budget = executor.get_reservation_by_key(reserved["approval_budget_key"])
     assert budget.status == "reserved"
-    with pytest.raises(ProviderDispatchPolicyError, match="confirmed"):
+    with pytest.raises(ProviderDispatchPolicyError, match="confirmation"):
         policy.release_dispatch(
             reserved["reservation_id"],
             approval_executor=executor,
