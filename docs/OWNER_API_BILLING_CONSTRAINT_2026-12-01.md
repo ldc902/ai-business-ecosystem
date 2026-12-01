@@ -64,7 +64,7 @@ Official provider sources:
 
 ## Hardware inventory helper
 
-The read-only helper is committed at `scripts/inspect_local_model_host.ps1`. It is intentionally informational: WMI's reported `AdapterRAM` may be capped or inaccurate for some GPUs, and the report must not be treated as an authoritative VRAM measurement. If the GPU memory value is unclear, inspect the GPU model's vendor specifications separately. The helper performs no installation or model download.
+The read-only helper is committed at `scripts/inspect_local_model_host.ps1`. It has not yet been run or PowerShell-parser-validated on the owner's Windows host. It is intentionally informational: WMI's reported `AdapterRAM` may be capped or inaccurate for some GPUs, and the report must not be treated as an authoritative VRAM measurement. If the GPU memory value is unclear, inspect the GPU model's vendor specifications separately. The helper performs no installation or model download.
 
 Run from the project root after the current API process has stopped:
 
