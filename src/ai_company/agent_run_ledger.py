@@ -229,6 +229,36 @@ class AgentRunLedger:
                     SELECT RAISE(ABORT, 'agent run proposal history is immutable');
                 END;
 
+                CREATE TABLE IF NOT EXISTS agent_run_handlings (
+                    handling_id TEXT PRIMARY KEY,
+                    run_id TEXT NOT NULL REFERENCES agent_runs(run_id) ON DELETE RESTRICT,
+                    message_id TEXT NOT NULL REFERENCES agent_messages(message_id) ON DELETE RESTRICT,
+                    reply_message_id TEXT NOT NULL REFERENCES agent_messages(message_id) ON DELETE RESTRICT,
+                    agent_id TEXT NOT NULL REFERENCES agent_registry(agent_id) ON DELETE RESTRICT,
+                    input_sha256 TEXT NOT NULL CHECK (length(input_sha256) = 64),
+                    outcome TEXT NOT NULL CHECK (
+                        outcome IN ('context_validated', 'context_mismatch', 'coordination_note_acknowledged')
+                    ),
+                    summary TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(run_id, message_id),
+                    UNIQUE(reply_message_id)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_agent_run_handlings_run
+                    ON agent_run_handlings(run_id, created_at);
+
+                CREATE TRIGGER IF NOT EXISTS agent_run_handlings_no_update
+                BEFORE UPDATE ON agent_run_handlings
+                BEGIN
+                    SELECT RAISE(ABORT, 'agent run message handling records are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS agent_run_handlings_no_delete
+                BEFORE DELETE ON agent_run_handlings
+                BEGIN
+                    SELECT RAISE(ABORT, 'agent run message handling records are immutable');
+                END;
+
                 CREATE TABLE IF NOT EXISTS agent_run_events (
                     event_id TEXT PRIMARY KEY,
                     run_id TEXT NOT NULL REFERENCES agent_runs(run_id) ON DELETE RESTRICT,
@@ -593,6 +623,253 @@ class AgentRunLedger:
             result = _run_from_row(updated)
             assert result is not None
             return result
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def list_pending_inbox(self, run_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
+        """List only supported, unacknowledged messages correlated to one run."""
+        clean_run = _uuid(run_id, "run_id")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise AgentRunError("limit must be between 1 and 100.")
+        with closing(self._connect()) as conn:
+            run = conn.execute(
+                "SELECT agent_id, correlation_id FROM agent_runs WHERE run_id=?",
+                (clean_run,),
+            ).fetchone()
+            if run is None:
+                raise AgentRunNotFound("Agent run was not found.")
+            rows = conn.execute(
+                """
+                SELECT message_id, message_type, sender_agent_id, recipient_agent_id,
+                       correlation_id, task_id, created_at
+                FROM agent_messages
+                WHERE recipient_agent_id=? AND correlation_id=? AND status='recorded'
+                  AND message_type IN ('task_context', 'coordination_note')
+                ORDER BY created_at, message_id
+                LIMIT ?
+                """,
+                (run["agent_id"], run["correlation_id"], limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def complete_inbox_message(
+        self,
+        run_id: str,
+        message_id: str,
+        reply_message_id: str,
+        *,
+        outcome: str,
+        summary: str,
+        actor: str,
+    ) -> bool:
+        """Atomically link handling/reply, record its result and acknowledge the input.
+
+        The outbound status message is created through AgentMessageLedger first with an
+        idempotency key derived from run/message identity. This transaction then fences the
+        input message, links both envelopes, writes the immutable handling result and
+        acknowledges the input. A retry after a crash can safely reuse the same reply.
+        """
+        clean_run = _uuid(run_id, "run_id")
+        clean_message = _uuid(message_id, "message_id")
+        clean_reply = _uuid(reply_message_id, "reply_message_id")
+        clean_actor = _actor(actor)
+        clean_summary = _reason(summary)
+        allowed_outcomes = {
+            "context_validated",
+            "context_mismatch",
+            "coordination_note_acknowledged",
+        }
+        if outcome not in allowed_outcomes:
+            raise AgentRunError("outcome is not supported.")
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            run = conn.execute(
+                "SELECT * FROM agent_runs WHERE run_id=?",
+                (clean_run,),
+            ).fetchone()
+            if run is None:
+                raise AgentRunNotFound("Agent run was not found.")
+            if run["status"] != "running":
+                raise AgentRunError("Only a running agent run may process inbox messages.")
+            if run["agent_id"] != clean_actor:
+                raise AgentRunConflict("Only the assigned agent may complete its inbox message.")
+            agent = conn.execute(
+                "SELECT status, version FROM agent_registry WHERE agent_id=?",
+                (clean_actor,),
+            ).fetchone()
+            if (
+                agent is None
+                or agent["status"] != "enabled"
+                or agent["version"] != run["agent_registry_version"]
+            ):
+                raise AgentRunConflict("Assigned agent identity is no longer enabled at the snapshotted version.")
+
+            message = conn.execute(
+                "SELECT * FROM agent_messages WHERE message_id=?",
+                (clean_message,),
+            ).fetchone()
+            if (
+                message is None
+                or message["recipient_agent_id"] != clean_actor
+                or message["correlation_id"] != run["correlation_id"]
+            ):
+                raise AgentRunConflict("Inbox message does not belong to the assigned run identity.")
+            if message["status"] != "recorded":
+                existing = conn.execute(
+                    """
+                    SELECT * FROM agent_run_handlings
+                    WHERE run_id=? AND message_id=?
+                    """,
+                    (clean_run, clean_message),
+                ).fetchone()
+                if existing is not None and existing["reply_message_id"] == clean_reply:
+                    conn.commit()
+                    return False
+                raise AgentRunConflict("Inbox message is not pending acknowledgement.")
+            expected_type = {
+                "context_validated": "task_context",
+                "context_mismatch": "task_context",
+                "coordination_note_acknowledged": "coordination_note",
+            }[outcome]
+            if message["message_type"] != expected_type:
+                raise AgentRunConflict("Handling outcome does not match the inbound message type.")
+            deliveries = conn.execute(
+                """
+                SELECT COUNT(*) AS n FROM agent_message_events
+                WHERE message_id=? AND event_type='message_delivery_attempted'
+                """,
+                (clean_message,),
+            ).fetchone()["n"]
+            if deliveries < 1:
+                raise AgentRunError("Inbox message must be delivered before processing.")
+
+            reply = conn.execute(
+                "SELECT * FROM agent_messages WHERE message_id=?",
+                (clean_reply,),
+            ).fetchone()
+            if (
+                reply is None
+                or reply["sender_agent_id"] != clean_actor
+                or reply["recipient_agent_id"] != message["sender_agent_id"]
+                or reply["correlation_id"] != run["correlation_id"]
+                or reply["message_type"] != "status_update"
+            ):
+                raise AgentRunConflict("Outbound status reply does not match the inbound run message.")
+            existing = conn.execute(
+                "SELECT * FROM agent_run_handlings WHERE run_id=? AND message_id=?",
+                (clean_run, clean_message),
+            ).fetchone()
+            input_digest = hashlib.sha256(
+                (
+                    message["message_id"] + "\n" + message["message_type"] + "\n"
+                    + message["correlation_id"] + "\n" + message["payload_json"]
+                ).encode("utf-8")
+            ).hexdigest()
+            if existing is not None:
+                if (
+                    existing["reply_message_id"] == clean_reply
+                    and existing["input_sha256"] == input_digest
+                    and existing["outcome"] == outcome
+                ):
+                    conn.commit()
+                    return False
+                raise AgentRunConflict("Inbox message already has a different handling result.")
+
+            now = _now()
+            handling_id = str(uuid.uuid4())
+            conn.execute(
+                """
+                INSERT INTO agent_run_handlings(
+                    handling_id, run_id, message_id, reply_message_id, agent_id,
+                    input_sha256, outcome, summary, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    handling_id, clean_run, clean_message, clean_reply, clean_actor,
+                    input_digest, outcome, clean_summary, now,
+                ),
+            )
+            for linked_id in (clean_message, clean_reply):
+                linked = conn.execute(
+                    "SELECT 1 FROM agent_run_messages WHERE run_id=? AND message_id=?",
+                    (clean_run, linked_id),
+                ).fetchone()
+                if linked is None:
+                    conn.execute(
+                        """
+                        INSERT INTO agent_run_messages(run_id, message_id, linked_by, linked_at)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (clean_run, linked_id, clean_actor, now),
+                    )
+                    self._event(
+                        conn,
+                        run_id=clean_run,
+                        event_type="message_linked",
+                        actor=clean_actor,
+                        details={
+                            "message_id": linked_id,
+                            "handling_id": handling_id,
+                            "inbound_message_id": clean_message,
+                            "outbound_reply_message_id": clean_reply,
+                        },
+                        created_at=now,
+                    )
+
+            conn.execute(
+                """
+                UPDATE agent_messages SET status='acknowledged', updated_at=?
+                WHERE message_id=? AND status='recorded'
+                """,
+                (now, clean_message),
+            )
+            sequence = conn.execute(
+                """
+                SELECT COALESCE(MAX(sequence), 0) + 1 AS n
+                FROM agent_message_events WHERE message_id=?
+                """,
+                (clean_message,),
+            ).fetchone()["n"]
+            acknowledgement_details = json.dumps(
+                {
+                    "recipient_agent_id": clean_actor,
+                    "status": "acknowledged",
+                    "acknowledgement": "no_provider_agent_run_worker",
+                    "handling_id": handling_id,
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            conn.execute(
+                """
+                INSERT INTO agent_message_events(
+                    event_id, message_id, sequence, event_type, actor, details_json, created_at
+                ) VALUES (?, ?, ?, 'message_acknowledged', ?, ?, ?)
+                """,
+                (str(uuid.uuid4()), clean_message, sequence, clean_actor, acknowledgement_details, now),
+            )
+            self._event(
+                conn,
+                run_id=clean_run,
+                event_type="message_linked",
+                actor=clean_actor,
+                details={
+                    "message_processed": clean_message,
+                    "reply_message_id": clean_reply,
+                    "handling_id": handling_id,
+                    "outcome": outcome,
+                    "input_sha256": input_digest,
+                },
+                created_at=now,
+            )
+            conn.commit()
+            return True
         except Exception:
             if conn.in_transaction:
                 conn.rollback()
