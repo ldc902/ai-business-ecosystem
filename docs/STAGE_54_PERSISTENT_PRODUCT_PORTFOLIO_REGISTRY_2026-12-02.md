@@ -32,7 +32,7 @@ Give the ecosystem durable, addressable product and work-item records before con
 
 ## Regression coverage
 
-- `tests/test_portfolio_registry.py`: **16 test functions** covering durable/idempotent records, conflict handling, unsafe repository URLs/path allowlists, work-item transitions, product lifecycle, release-blocker gates and owner-attributed blocker resolution, and append-only database audit guards.
+- `tests/test_portfolio_registry.py`: **17 test functions** covering durable/idempotent records, conflict handling, unsafe repository URLs/path allowlists, work-item transitions, product lifecycle, release-blocker gates and owner-attributed blocker resolution, deterministic event ordering when timestamps tie, and append-only database audit guards.
 - `tests/test_portfolio_api.py`: **7 test functions** covering separate owner authentication, product/work-item creation and inspection, extra-field rejection, invalid transitions, release-blocker promotion gates, blocker clearing and non-empty work-item path scopes.
 
 ## Acceptance gates
