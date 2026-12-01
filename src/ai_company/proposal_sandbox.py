@@ -489,75 +489,52 @@ class ProposalSandboxRunner:
     def _verify_container_configuration(self, container_id: str, workspace: Path) -> None:
         """Inspect the created container and fail closed before starting its process."""
         template = (
-            '{{printf "network=%s\\nreadonly_root=%t\\nuser=%s\\npids=%d\\n'
-            'memory=%d\\nmemory_swap=%d\\nnano_cpus=%d\\n" '
-            '.HostConfig.NetworkMode .HostConfig.ReadonlyRootfs .Config.User '
-            '.HostConfig.PidsLimit .HostConfig.Memory .HostConfig.MemorySwap '
-            '.HostConfig.NanoCpus}}'
-            '{{range .HostConfig.CapDrop}}{{printf "cap_drop=%s\\n" .}}{{end}}'
-            '{{range .HostConfig.SecurityOpt}}{{printf "security_opt=%s\\n" .}}{{end}}'
-            '{{range $path, $options := .HostConfig.Tmpfs}}{{printf "tmpfs=%s|%s\\n" $path $options}}{{end}}'
-            '{{range .HostConfig.Ulimits}}{{printf "ulimit=%s|%d|%d\\n" .Name .Soft .Hard}}{{end}}'
-            '{{range .Mounts}}{{printf "mount=%s|%s|%s|%t\\n" .Type .Source .Destination .RW}}{{end}}'
+            '{{printf "{\\"host_config\\":%s,\\"user\\":%s,\\"mounts\\":%s}" '
+            '(json .HostConfig) (json .Config.User) (json .Mounts)}}'
         )
         output = self._control(("inspect", f"--format={template}", container_id))
         try:
-            rendered = output.decode("utf-8", errors="strict")
-        except UnicodeDecodeError:
-            raise SandboxLaunchError("sandbox_container_inspect_invalid_encoding") from None
+            inspection = json.loads(output.decode("utf-8", errors="strict").strip())
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise SandboxLaunchError("sandbox_container_inspect_invalid") from None
+        if not isinstance(inspection, dict):
+            raise SandboxLaunchError("sandbox_container_inspect_invalid")
 
-        scalar_keys = {
-            "network",
-            "readonly_root",
-            "user",
-            "pids",
-            "memory",
-            "memory_swap",
-            "nano_cpus",
-        }
-        repeated_keys = {"cap_drop", "security_opt", "tmpfs", "ulimit", "mount"}
-        scalar_values: dict[str, str] = {}
-        repeated_values: dict[str, list[str]] = {key: [] for key in repeated_keys}
-        for line in rendered.splitlines():
-            if not line.strip():
-                continue
-            key, separator, value = line.partition("=")
-            if not separator:
-                raise SandboxLaunchError("sandbox_container_inspect_invalid_separator")
-            if key not in scalar_keys and key not in repeated_keys:
-                raise SandboxLaunchError("sandbox_container_inspect_unexpected_field")
-            if key in scalar_keys:
-                if key in scalar_values:
-                    raise SandboxLaunchError("sandbox_container_inspect_duplicate_field")
-                scalar_values[key] = value
-            else:
-                repeated_values[key].append(value)
+        host_config = inspection.get("host_config")
+        user = inspection.get("user")
+        mounts = inspection.get("mounts")
+        if not isinstance(host_config, dict) or not isinstance(mounts, list):
+            raise SandboxLaunchError("sandbox_container_inspect_invalid")
 
         limits = self.config.limits
-        expected_scalars = {
-            "network": "none",
-            "readonly_root": "true",
-            "user": f"{self.config.uid}:{self.config.gid}",
-            "pids": str(limits.pids_limit),
-            "memory": str(limits.memory_bytes),
-            "memory_swap": str(limits.memory_bytes),
-            "nano_cpus": str(round(limits.cpu_count * 1_000_000_000)),
+        expected_host_values = {
+            "NetworkMode": "none",
+            "ReadonlyRootfs": True,
+            "PidsLimit": limits.pids_limit,
+            "Memory": limits.memory_bytes,
+            "MemorySwap": limits.memory_bytes,
+            "NanoCpus": round(limits.cpu_count * 1_000_000_000),
+            "Privileged": False,
         }
         mismatches = [
-            f"scalar_{key}"
-            for key, expected in expected_scalars.items()
-            if scalar_values.get(key) != expected
+            f"host_{key.casefold()}"
+            for key, expected in expected_host_values.items()
+            if host_config.get(key) != expected
         ]
-        if repeated_values["cap_drop"] != ["ALL"]:
+        if user != f"{self.config.uid}:{self.config.gid}":
+            mismatches.append("user")
+        if host_config.get("CapDrop") != ["ALL"]:
             mismatches.append("cap_drop")
-        if repeated_values["security_opt"] != ["no-new-privileges:true"]:
+        if host_config.get("CapAdd") not in (None, []):
+            mismatches.append("cap_add")
+        if host_config.get("SecurityOpt") != ["no-new-privileges:true"]:
             mismatches.append("security_opt")
 
-        tmpfs_entries = repeated_values["tmpfs"]
-        if len(tmpfs_entries) != 1:
-            mismatches.append("tmpfs_entry_count")
+        tmpfs = host_config.get("Tmpfs")
+        if not isinstance(tmpfs, dict) or set(tmpfs) != {"/tmp"}:
+            mismatches.append("tmpfs_paths")
         else:
-            tmpfs_path, separator, tmpfs_options = tmpfs_entries[0].partition("|")
+            tmpfs_options = set(str(tmpfs["/tmp"]).split(","))
             required_tmpfs_options = {
                 "rw",
                 "noexec",
@@ -567,38 +544,37 @@ class ProposalSandboxRunner:
                 f"uid={self.config.uid}",
                 f"gid={self.config.gid}",
             }
-            if (
-                not separator
-                or tmpfs_path != "/tmp"
-                or not required_tmpfs_options.issubset(set(tmpfs_options.split(",")))
-            ):
+            if not required_tmpfs_options.issubset(tmpfs_options):
                 mismatches.append("tmpfs_options")
 
-        expected_ulimit = f"nofile|{limits.nofile_limit}|{limits.nofile_limit}"
-        if repeated_values["ulimit"] != [expected_ulimit]:
-            mismatches.append("ulimit")
+        expected_ulimit = {
+            "Name": "nofile",
+            "Hard": limits.nofile_limit,
+            "Soft": limits.nofile_limit,
+        }
+        if host_config.get("Ulimits") != [expected_ulimit]:
+            mismatches.append("ulimits")
 
-        expected_bind = f"bind|{workspace}|/workspace|false"
         workspace_mount_seen = False
-        for mount in repeated_values["mount"]:
-            parts = mount.split("|")
-            if len(parts) != 4:
-                raise SandboxLaunchError("sandbox_container_inspect_invalid_mount_shape")
-            mount_type, source, destination, writable = parts
+        for mount in mounts:
+            if not isinstance(mount, dict):
+                raise SandboxLaunchError("sandbox_container_inspect_invalid_mount")
+            mount_type = mount.get("Type")
+            destination = mount.get("Destination")
             if (
                 mount_type == "bind"
-                and source == str(workspace)
+                and mount.get("Source") == str(workspace)
                 and destination == "/workspace"
-                and writable == "false"
+                and mount.get("RW") is False
             ):
                 if workspace_mount_seen:
                     mismatches.append("duplicate_workspace_mount")
                 workspace_mount_seen = True
-            elif mount_type == "tmpfs" and destination == "/tmp" and writable == "true":
+            elif mount_type == "tmpfs" and destination == "/tmp" and mount.get("RW") is True:
                 continue
             else:
                 mismatches.append("unexpected_mount")
-        if not workspace_mount_seen or expected_bind not in repeated_values["mount"]:
+        if not workspace_mount_seen:
             mismatches.append("workspace_mount")
 
         if mismatches:
