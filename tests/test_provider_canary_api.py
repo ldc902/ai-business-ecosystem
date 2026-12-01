@@ -156,7 +156,7 @@ def test_execute_route_rebuilds_preflight_and_blocks_before_execution(
     execution_calls = []
 
     async def fake_execute(*args, **kwargs):
-        execution_calls.append(kwargs)
+        execution_calls.append((args, kwargs))
         raise CanaryExecutionBlocked("openai_canary_feature_flag_disabled")
 
     monkeypatch.setattr(api, "execute_openai_canary", fake_execute)
@@ -175,7 +175,7 @@ def test_execute_route_rebuilds_preflight_and_blocks_before_execution(
     assert response.json()["detail"]["code"] == "openai_canary_preflight_blocked"
     assert preflight_calls == [True]
     assert len(execution_calls) == 1
-    assert execution_calls[0]["preflight"] == blocked
+    assert execution_calls[0][0][1] == blocked
 
 
 def test_run_and_append_only_event_inspection_are_owner_only_and_no_store(
