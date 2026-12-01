@@ -39,7 +39,7 @@ In a second PowerShell window, from the same project root, download and run the 
 
 ```powershell
 Invoke-WebRequest `
-  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/73775421415801d38cb5271bfc98e6c4c577628e/scripts/review_mvp_03d_3.ps1" `
+  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/401fa3d2bd6761d6c8bdf3ea18aaed3cfe1db8a0/scripts/review_mvp_03d_3.ps1" `
   -OutFile ".\scripts\review_mvp_03d_3.ps1"
 
 & .\scripts\review_mvp_03d_3.ps1
