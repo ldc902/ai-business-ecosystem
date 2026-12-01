@@ -88,7 +88,8 @@ def spend_limits(*, omit=None):
 
 
 def data_grant(*, payload_hash=None, expiry=None, status="active", use_count=0, max_uses=1, max_bytes=None):
-    payload_hash, payload_bytes = payload_fingerprint(CANARY_SYSTEM_PROMPT, CANARY_USER_PROMPT)
+    exact_hash, payload_bytes = payload_fingerprint(CANARY_SYSTEM_PROMPT, CANARY_USER_PROMPT)
+    payload_hash = payload_hash or exact_hash
     return {
         "grant_id": "canary-data-grant-id",
         "task_id": CANARY_TASK_ID,
