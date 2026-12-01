@@ -249,24 +249,25 @@ def test_materializer_rejects_symlinks_and_secret_files_inside_allowed_source_ro
         secret_builder.materialize(secret_meta["proposal_id"])
 
 
-def test_materializer_rejects_case_collisions_in_pinned_source_tree(tmp_path):
-    repo, source_sha = make_source_repo(
-        tmp_path,
-        extra_source={
-            "src/app/Case.py": b"VALUE = 1\n",
-            "src/app/case.py": b"VALUE = 2\n",
-        },
+def test_materializer_rejects_case_collisions_in_pinned_source_tree(tmp_path, monkeypatch):
+    # Model a Git tree that can contain case-colliding paths even when the host
+    # filesystem is case-insensitive and cannot materialize both names on disk.
+    materializer = ProposalSnapshotMaterializer.__new__(ProposalSnapshotMaterializer)
+    object_sha = "a" * 40
+    entries = b"".join(
+        (
+            b"100644 blob " + object_sha.encode("ascii") + b"\\tsrc/app/" + name + b"\\x00"
+        )
+        for name in (b"Case.py", b"case.py")
     )
-    metadata, _registry, _store, materializer, _private_root = create_artifact(
-        tmp_path,
-        repo=repo,
-        source_sha=source_sha,
-        changes=(("src/app/existing.py", "modify", "VALUE = 6\n"),),
-    )
+
+    def fake_git(_checkout, *arguments, **_kwargs):
+        assert arguments[0] == "ls-tree"
+        return entries
+
+    monkeypatch.setattr(materializer, "_git", fake_git, raising=False)
     with pytest.raises(ProposalSnapshotError, match="case-colliding"):
-        materializer.materialize(metadata["proposal_id"])
-
-
+        materializer._source_entries(tmp_path, "b" * 40)
 def test_materializer_rejects_proposals_outside_fixed_snapshot_roots(tmp_path):
     repo, source_sha = make_source_repo(tmp_path)
     metadata, _registry, _store, materializer, _private_root = create_artifact(
@@ -370,13 +371,8 @@ def test_materializer_rejects_binary_source_file_modification(tmp_path):
         materializer.materialize(metadata["proposal_id"])
 
 
-def test_materializer_rejects_nonportable_source_paths(tmp_path):
-    repo, source_sha = make_source_repo(
-        tmp_path, extra_source={"src/app/CON.py": b"VALUE = 1\n"}
-    )
-    metadata, _registry, _store, materializer, _root = create_artifact(
-        tmp_path / "nonportable", repo=repo, source_sha=source_sha,
-        changes=(("src/app/existing.py", "modify", "VALUE = 3\n"),),
-    )
+def test_materializer_rejects_nonportable_source_paths():
+    # Reserved Windows device names cannot be created on Windows filesystems;
+    # exercise the path validator directly so this guard is tested on every OS.
     with pytest.raises(ProposalSnapshotError, match="non-portable path"):
-        materializer.materialize(metadata["proposal_id"])
+        ProposalSnapshotMaterializer._validate_source_path("src/app/CON.py")
