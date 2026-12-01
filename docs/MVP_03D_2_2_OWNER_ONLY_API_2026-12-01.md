@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** implementation committed; pinned owner-run Windows/Python validation pending. No execution request has been made.  
+**Status:** implementation committed and owner-validated on Windows/Python 3.12: **204 passed, 0 failed, 1 non-failing Starlette deprecation warning in 71.54 seconds**. The selected tests use fake provider transports; no live provider request or paid usage occurred.  
 **Predecessors:** MVP-03D.1 passed **43 tests, 1 non-failing warning in 3.01 seconds**; MVP-03D.2.1 passed **43 tests, 1 non-failing warning in 4.74 seconds**, both on Windows/Python 3.12.
 
 ## Owner-only API surface
@@ -60,14 +60,14 @@ Run from the project root in Windows PowerShell:
 
 ```powershell
 Invoke-WebRequest `
-  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/4de03ba0e3542ee5719ad9430c15ab6104635631/scripts/validate_mvp_03d_2_2.ps1" `
+  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/30be9fa726127867cba7ecc551e4542ca42ca44d/scripts/validate_mvp_03d_2_2.ps1" `
   -OutFile ".\\scripts\\validate_mvp_03d_2_2.ps1"
 
 & .\\scripts\\validate_mvp_03d_2_2.ps1
 ```
 
-**First owner-run attempt:** 203 passed and 1 failed in 40.15 seconds. The isolated failure was in `test_unknown_run_is_not_found_and_provider_errors_return_safe_reconciliation_state`: its `SimpleNamespace` fake reservation omitted `max_cost_micro_usd`, a required field on the production `SpendReservation` contract. The test fixture now supplies the already-confirmed `1234` micro-USD cap in commit `7ca6dc2bb53d64b9d1bdb5e7279ad3b686de819b`, and the validator is repinned to that revision. **A corrected rerun is still pending.** This environment has not executed the owner's Windows `.venv`; no passing MVP-03D.2.2 result is claimed. The pinned suite uses fake provider transport/test doubles and makes no live OpenAI request. No provider API execution endpoint has been invoked, no external provider request has been sent, and no paid usage has occurred.
+**First owner-run attempt:** 203 passed and 1 failed in 40.15 seconds. The isolated failure was in `test_unknown_run_is_not_found_and_provider_errors_return_safe_reconciliation_state`: its `SimpleNamespace` fake reservation omitted `max_cost_micro_usd`, a required field on the production `SpendReservation` contract. The fixture was corrected to supply the already-confirmed `1234` micro-USD cap in source commit `7ca6dc2bb53d64b9d1bdb5e7279ad3b686de819b`, and the validator was repinned in commit `30be9fa726127867cba7ecc551e4542ca42ca44d`. **Corrected owner-run Windows/Python 3.12 validation: 204 passed, 0 failed, 1 non-failing Starlette/httpx deprecation warning in 71.54 seconds.** The pinned selection ran against the corrected 17-file source/test set and used fake provider transports/test doubles. No live OpenAI request, external provider request, or paid usage occurred.
 
 ## Next gate
 
-After the owner-run validation passes, close MVP-03D.2.2 and perform a separate, read-only review of the real local preflight, official pricing, budget scopes, provider billing cap, data-retention attestation, exact one-use grant, and flag state. A later paid canary still requires a deliberate owner POST containing the exact model, rate-card ID, reservation maximum and authorization phrase. Do not invoke that POST during validation or without separate explicit owner approval.
+With MVP-03D.2.2 owner validation passed, the next gate is a separate, read-only review of the real local preflight, official pricing, budget scopes, provider billing cap, data-retention attestation, exact one-use grant, and flag state. A later paid canary still requires a deliberate owner POST containing the exact model, rate-card ID, reservation maximum and authorization phrase. Do not invoke that POST during validation or without separate explicit owner approval.
