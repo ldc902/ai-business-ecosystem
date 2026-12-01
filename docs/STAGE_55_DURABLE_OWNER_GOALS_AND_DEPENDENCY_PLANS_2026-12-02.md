@@ -3,7 +3,7 @@
 **Date:** 2 December 2026  
 **Branch:** `feat/owner-goal-ledger-2026-12-02`  
 **Dependencies:** PR #113 (agent registry), PR #114 (authenticated local messaging), PR #115 (product/work-item portfolio)  
-**Implementation status:** Goal ledger, owner-only API, and regression tests are committed. Exact-head GitHub Actions validation is pending.
+**Implementation status:** Goal ledger, owner-only API, and regression tests are committed. Exact-head GitHub Actions CI passed on code head `8bc74b441f60322ea4524ac19cf3098413b2587c`.
 
 ## Objective
 
@@ -32,6 +32,13 @@ Provide a durable, owner-authenticated goal-intake and plan record before introd
 - `execution_enabled` is explicitly false in the plan audit event.
 - No provider inference, cross-vendor dispatch, message-triggered reasoning, worker process, shell command, generated-code execution, repository write, deployment, publishing, buyer contact, spending or payment is performed.
 - The next stage should connect a plan to exact queued portfolio work items and pinned source SHAs, assign only enabled capability-compatible agents, respect dependencies and capacity, and produce auditable run/message/queue records. It should initially remain provider-free and non-executing.
+
+## Validation evidence
+
+- GitHub Actions [CI run 46724096923](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46724096923) completed successfully on code head `8bc74b441f60322ea4524ac19cf3098413b2587c`.
+- Python 3.11: **710 passed, 1 non-failing Starlette/httpx TestClient deprecation warning**.
+- Python 3.12: **710 passed, 1 non-failing Starlette/httpx TestClient deprecation warning**.
+- Both jobs completed dependency installation, source compilation and the full repository `pytest -q` suite.
 
 ## Acceptance gates
 
