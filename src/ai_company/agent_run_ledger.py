@@ -551,8 +551,37 @@ class AgentRunLedger:
             conn.close()
 
     def start_assigned_run(self, run_id: str, *, agent_id: str) -> dict[str, Any]:
+        clean_id = _uuid(run_id, "run_id")
+        if agent_id not in AGENT_IDS:
+            raise AgentRunNotFound("Assigned agent run was not found.")
+        run = self.get_run(clean_id)
+        if run is None or run["agent_id"] != agent_id:
+            raise AgentRunNotFound("Assigned agent run was not found.")
+
+        profile = self.agents.get_agent(agent_id)
+        matches_snapshot = (
+            profile is not None
+            and profile["status"] == "enabled"
+            and profile["version"] == run["agent_registry_version"]
+            and profile["role"] == run["agent_role_snapshot"]
+            and profile["provider"] == run["provider_snapshot"]
+            and profile["model"] == run["model_snapshot"]
+            and profile["adapter_version"] == run["adapter_version_snapshot"]
+        )
+        if not matches_snapshot:
+            if run["status"] == "planned":
+                self.transition(
+                    clean_id,
+                    new_status="blocked",
+                    actor=agent_id,
+                    reason="Assigned agent registry identity no longer matches the run snapshot.",
+                    expected_agent_id=agent_id,
+                )
+            raise AgentRunError(
+                "Assigned agent is disabled or its registry identity changed after run creation."
+            )
         return self.transition(
-            run_id,
+            clean_id,
             new_status="running",
             actor=agent_id,
             reason="Assigned agent started its source-bound run.",
