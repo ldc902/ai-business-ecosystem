@@ -91,6 +91,38 @@ The Windows and Ubuntu unit tests use fake OpenAI-compatible clients. They verif
 
 An earlier full-suite run (#19) had one failure in `tests/test_operational_controls.py::test_concurrent_subsystem_transitions_preserve_every_flag_and_event` because SQLite returned `database is locked` during `PRAGMA journal_mode=WAL`. The latest full-suite run #27 passed the same repository suite. No operational-control production code was changed as part of MVP-03E; track this as a separate intermittent SQLite-concurrency issue rather than attributing it to the Ollama adapter.
 
+
+
+## Native API correction and current runner status — 1 December 2026
+
+The owner directly tested Ollama's native chat endpoint with `think: false`. It returned `LOCAL_NATIVE_API_OK`, zero thinking characters, 40 prompt tokens, 5 output tokens, and completed in 1.224 seconds. This proves the native local endpoint behavior for that synthetic request; it does not prove the Python adapter until the owner runs the adapter smoke script.
+
+The adapter was corrected to use Ollama's native `POST /api/chat` JSON API rather than the OpenAI-compatible `/v1/chat/completions` endpoint. The corrected request explicitly disables thinking and streaming, sets the output limit through `options.num_predict`, reads only `message.content`, rejects incomplete responses and unexpected tool calls, and records usage from `prompt_eval_count` and `eval_count`. The transport remains fixed to loopback, uses `httpx.AsyncClient(trust_env=False, follow_redirects=False)`, has no retry loop, and does not support cloud fallback. HTTPX is now declared as a direct runtime dependency.
+
+The revised tests use a fake HTTP client and an HTTPX `MockTransport` test to validate serialization and response handling without contacting a network service. They do not prove the actual owner-host adapter connection.
+
+### GitHub Actions startup failures after the native adapter change
+
+The following push-triggered workflow runs were created but ended with `startup_failure` before any jobs were allocated:
+
+| Run | Commit | Result |
+|---|---|---|
+| [#28](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46656680461) | `2f8e70a4` | `startup_failure`; no jobs |
+| [#29](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46657919480) | `5efaec27` | `startup_failure`; no jobs |
+| [#30](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46658001898) | `356ad305` | `startup_failure`; no jobs |
+| [#31](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46658022630) | `5338b95b` | `startup_failure`; no jobs |
+| [#32](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46658524736) | `c5260cc1` | `startup_failure`; no jobs |
+
+The latest attempt's jobs endpoint returned an empty list. This is a runner/workflow startup problem, not a pytest failure: no code test step ran. The previous successful run #27 predates the native API rewrite and does not validate the revised adapter. The exact cause of the startup failures is not exposed by the available run metadata. Do not mark the revised adapter as CI-validated until a run with allocated Windows and Ubuntu jobs completes.
+
+### Current acceptance boundary
+
+- Direct native Ollama API with `think: false`: **owner-verified passed**.
+- Revised adapter implementation and tests: **committed on the integration branch**.
+- Revised adapter fake-client / MockTransport tests in a GitHub-hosted runner: **not yet run; runs #28–32 failed before job allocation**.
+- Real owner-host adapter smoke through `scripts/smoke_test_ollama_local.py`: **pending**.
+- Business council/worker integration and autonomous execution: **still disabled**.
+
 ## Current acceptance boundary
 
 - Adapter implementation: committed and automated Windows/Ubuntu tests passed.
