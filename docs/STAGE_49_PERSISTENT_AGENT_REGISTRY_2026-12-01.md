@@ -2,8 +2,8 @@
 
 **Date:** 1 December 2026  
 **Branch:** feat/ecosystem-bootstrap-integration  
-**Current source head at report capture:** 76b327c80101062a12d166bc2557e752a33496e1  
-**Status:** Source, owner-only API and regression definitions committed. Runtime/CI test execution on this integration head remains pending.
+**Validated source head:** 5a86e2d420aa557de70035f149ffffbe95aa5e4f  
+**Status:** Source, owner-only API and regression suite passed exact-head full-suite and cross-platform CI.
 
 ## Objective
 
@@ -50,7 +50,7 @@ This registry is **not** yet the provider router, runtime agent manager, or perm
 
 Coverage includes built-in seeding, restart/idempotent initialization, no-dispatch defaults, metadata validation, exact provider/model/adapter tuple, audit sequencing and immutability, database deletion protection, enable prerequisites, pause-before-reconfiguration, terminal retirement, bounded list/event queries, owner-only API access and no accidental credential creation.
 
-These are **18 authored test-function definitions** (including parameterized cases), not test-pass counts.
+All 18 registry/service/API test functions executed and passed as part of the full repository suite on Python 3.11 and 3.12.
 
 ## Commit record
 
@@ -65,8 +65,9 @@ These are **18 authored test-function definitions** (including parameterized cas
 ## Validation and blockers
 
 - GitHub read-back verified the new module, API imports/initialization, all five routes, no-dispatch markers, append-only event triggers and both test files on the integration branch.
-- The current integration branch head is `14fdc000474481f5d32995c4ea03d4bc1e52acd6`.
-- No test has yet executed on this head. The still-running PR #101 workflow #46687145416 targets a different branch/head (`1502760742ed754bd27350ae3417e83c097aa947)); it does **not** validate this registry implementation.
+- The exact integration head `5a86e2d420aa557de70035f149ffffbe95aa5e4f` passed the full repository suite: **1,779 passed** on Python 3.11 and **1,779 passed** on Python 3.12 in [CI run #46693747519](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46693747519).
+- The same head passed [Stage 48E cross-platform/security run #46693747715](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46693747715): Ubuntu security regression **221 passed**; Windows Ollama adapter **37 passed**; Stage 48E focused tests **20 passed**; broader Windows proposal/security regression **225 passed**.
+- Each pytest selection emitted one non-failing Starlette/httpx TestClient deprecation warning. GitHub runner actions emitted Node.js runtime deprecation notices; none affected test results.
 - No provider account, API key, rate card, data-sharing grant, budget, permission or runtime dispatch was activated or changed.
 - No production host or sandbox flag was changed.
 
@@ -77,4 +78,4 @@ These are **18 authored test-function definitions** (including parameterized cas
 3. After validation, connect registry state to agent authentication/assignment so paused or retired identities cannot receive new runtime work, while preserving credentials and audit history. Keep provider dispatch independently gated.
 4. Then add a durable, source-bound agent run record and one safe no-provider collaboration cycle before considering live multi-vendor dispatch.
 
-**Completion claim:** Stage 49 implementation is committed; its tests are not yet verified. This is one identity/governance building block in the full founding roadmap, not a declaration that the ecosystem is operational or complete.
+**Completion claim:** Stage 49 identity registry and owner APIs are verified by the exact-head full-suite and cross-platform test runs. Runtime registry-to-worker routing, independent model-agent health, live provider collaboration and effective-permission integration remain unimplemented or unverified. This is one identity/governance building block, not a declaration that the ecosystem is operational or complete.
