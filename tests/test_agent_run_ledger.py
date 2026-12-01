@@ -425,7 +425,11 @@ def test_changes_requested_requires_new_source_bound_proposal_before_second_revi
     assert changed["status"] == "running"
     assert changed["proposal_id"] is None
     review = context["runs"].list_reviews(run["run_id"])[0]
-    assert review["reviewed_proposal_id"] if "reviewed_proposal_id" in review else review["decision"] == "changes_requested"
+    review_event = next(
+        event for event in context["runs"].list_events(run["run_id"])
+        if event["event_type"] == "review_recorded"
+    )
+    assert review_event["details"]["reviewed_proposal_id"] == first["proposal_id"]
     assert review["reviewer_provider"] == "ollama_local"
     assert review["reviewer_model"] == "qwen3:1.7b"
     assert context["runs"].list_proposals(run["run_id"])[0]["proposal_id"] == first["proposal_id"]
