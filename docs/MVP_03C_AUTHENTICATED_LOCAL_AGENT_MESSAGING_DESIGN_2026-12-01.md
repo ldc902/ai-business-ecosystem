@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** design baseline recorded; MVP-03C.1 credential lifecycle implementation committed, owner-run acceptance pending. Agent-authenticated message transport remains unimplemented.  
+**Status:** design baseline recorded; MVP-03C.1 credential lifecycle implementation and focused owner-run validation complete (64 passed, 1 non-failing warning). Agent-authenticated message send, inbox receive, and recipient acknowledgement remain unimplemented.  
 **Predecessor evidence:** MVP-03B owner-run Windows validation: **53 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 10.86 seconds**. See [MVP-03B report](MVP_03B_TYPED_AGENT_MESSAGE_LEDGER_2026-12-01.md).
 
 ## Goal
@@ -64,7 +64,11 @@ MVP-03C does not:
 7. Non-loopback agent requests are rejected.
 8. Focused Windows/Python tests pass; no provider call, hosted action, paid service, or external network dependency is used.
 
-## Implementation status\n\nCredential ledger, owner-only issue/list/revoke/audit routes, focused ledger/API tests, and a pinned local validation task are implemented in [MVP-03C.1 report](MVP_03C_1_AGENT_CREDENTIAL_LIFECYCLE_2026-12-01.md). The owner-run 64-case validation is pending. Send, inbox receive, and recipient acknowledgement remain future increments.\n\n## Implementation sequence
+## Implementation status
+
+Credential ledger, owner-only issue/list/revoke/audit routes, focused ledger/API tests, and a pinned local validation task are implemented in [MVP-03C.1 report](MVP_03C_1_AGENT_CREDENTIAL_LIFECYCLE_2026-12-01.md). The owner ran the corrected 64-case Windows/Python selection: **64 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 11.66 seconds**. Authenticated message submission, inbox receive, and recipient acknowledgement remain future increments.
+
+## Implementation sequence
 
 1. Add credential digest storage, owner provisioning/revocation APIs, and audit events.
 2. Add loopback-only agent authentication and identity-derived message-send endpoint.
