@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi.testclient import TestClient
 
+from ai_company import api
 from ai_company.agent_credentials import AgentCredentialLedger
 from ai_company.agent_message_ledger import AgentMessageLedger
 from ai_company.agent_registry import AgentRegistry
@@ -370,3 +373,66 @@ def test_model_input_fingerprint_changes_when_the_task_contract_changes(tmp_path
     assert first_intent.task_contract_sha256 != second_intent.task_contract_sha256
     assert first_intent.model_input_sha256 != second_intent.model_input_sha256
     assert first_intent.approval_request_hash != second_intent.approval_request_hash
+
+
+
+def test_owner_api_previews_exact_intent_without_reserving_or_dispatching(
+    monkeypatch, tmp_path
+):
+    context = make_context(tmp_path)
+    owner_key = "provider-intent-owner-key-" + "w" * 32
+    monkeypatch.setattr(api, "provider_dispatch_coordinator", context["coordinator"])
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            app_env="development",
+            app_api_key="ordinary-provider-intent-app",
+            owner_admin_api_key=owner_key,
+            owner_approver_id=ACTOR,
+            demo_mode=True,
+            embedded_worker_enabled=False,
+        ),
+    )
+    payload = {
+        "run_id": context["run"]["run_id"],
+        "agent_id": AGENT,
+        "data_classification": "public_business_information",
+        "provider_sharing_consent": True,
+        "requested_input_tokens": 1000,
+        "requested_output_tokens": 500,
+        "estimated_cost_vnd_minor": 300,
+    }
+
+    with TestClient(api.app) as client:
+        denied = client.post(
+            "/v1/owner/provider-dispatch/intents/preview",
+            json=payload,
+        )
+        preview = client.post(
+            "/v1/owner/provider-dispatch/intents/preview",
+            json=payload,
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        no_consent = client.post(
+            "/v1/owner/provider-dispatch/intents/preview",
+            json={**payload, "provider_sharing_consent": False},
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+
+    assert denied.status_code == 401
+    assert preview.status_code == 200
+    assert preview.headers["cache-control"] == "no-store, max-age=0"
+    assert preview.headers["pragma"] == "no-cache"
+    assert preview.json()["approval_action"] == "call_ai_provider"
+    assert preview.json()["approval_action_class"] == "financial"
+    assert preview.json()["approval_max_uses"] == 1
+    assert preview.json()["approval_request_payload"]["run_id"] == context["run"]["run_id"]
+    assert preview.json()["approval_request_payload"]["model_input_sha256"]
+    assert preview.json()["one_shot_owner_approval_required"] is True
+    assert preview.json()["vnd_budget_reservation_required"] is True
+    assert preview.json()["provider_dispatch_enabled"] is False
+    assert preview.json()["execution_enabled"] is False
+    assert context["policies"].list_reservations() == []
+    assert no_consent.status_code == 422
