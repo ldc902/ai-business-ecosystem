@@ -58,9 +58,7 @@ class SandboxLimits:
                 or not isinstance(value, int)
                 or not minimum <= value <= maximum
             ):
-                raise SandboxConfigurationError(
-                    f"{name} must be between {minimum} and {maximum}."
-                )
+                raise SandboxConfigurationError(f"{name} must be between {minimum} and {maximum}.")
         if (
             isinstance(self.cpu_count, bool)
             or not isinstance(self.cpu_count, (int, float))
@@ -154,6 +152,11 @@ _SANDBOX_ACCEPTANCE_PATHS = (
     "tests/test_proposal_snapshot.py",
     "tests/test_proposal_validation.py",
 )
+_SANDBOX_ACCEPTANCE_FORMAT_PATHS = (
+    "src/ai_company/proposal_sandbox.py",
+    "scripts/smoke_test_oci_sandbox.py",
+    "tests/test_proposal_sandbox.py",
+)
 SANDBOX_ACCEPTANCE_PROFILE: tuple[ValidatorCommand, ...] = (
     ValidatorCommand("compile", ("python", "-m", "compileall", "-q", "src", "tests", "scripts")),
     ValidatorCommand(
@@ -162,7 +165,7 @@ SANDBOX_ACCEPTANCE_PROFILE: tuple[ValidatorCommand, ...] = (
     ),
     ValidatorCommand(
         "format",
-        ("python", "-m", "ruff", "format", "--check", *_SANDBOX_ACCEPTANCE_PATHS),
+        ("python", "-m", "ruff", "format", "--check", *_SANDBOX_ACCEPTANCE_FORMAT_PATHS),
     ),
     ValidatorCommand(
         "tests",

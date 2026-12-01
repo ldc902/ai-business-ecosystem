@@ -17,8 +17,14 @@ from ai_company.proposal_sandbox import (
 
 _EXCLUDED_PARTS = frozenset(
     {
-        ".git", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache",
-        "build", "dist", "data",
+        ".git",
+        ".venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".ruff_cache",
+        "build",
+        "dist",
+        "data",
     }
 )
 
@@ -48,11 +54,13 @@ def _tracked_source_snapshot(repository: Path, destination: Path) -> str:
         target = destination.joinpath(*relative.parts)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-        entries.append({
-            "path": relative.as_posix(),
-            "size": len(data),
-            "sha256": hashlib.sha256(data).hexdigest(),
-        })
+        entries.append(
+            {
+                "path": relative.as_posix(),
+                "size": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+        )
     if not entries:
         raise RuntimeError("The tracked OCI validation snapshot is empty.")
 
@@ -145,9 +153,7 @@ def main() -> int:
                         "cleanup_verified": step.cleanup_verified,
                         "failure_code": step.failure_code,
                         "output_bytes": len(step.output.encode("utf-8")),
-                        "output_sha256": hashlib.sha256(
-                            step.output.encode("utf-8")
-                        ).hexdigest(),
+                        "output_sha256": hashlib.sha256(step.output.encode("utf-8")).hexdigest(),
                     }
                     for step in result.steps
                 ],
