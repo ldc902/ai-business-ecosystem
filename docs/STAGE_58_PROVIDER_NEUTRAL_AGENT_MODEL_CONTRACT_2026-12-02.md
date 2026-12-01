@@ -30,7 +30,7 @@ The previous Stage 57 inbox remains loopback-only. This stage does not weaken th
 
 ## Validation — exact PR head
 
-The CI run was triggered for PR head `30926d3f0ea875aac702a98fa231c2f4d4f6573f`, which included the final implementation and test changes. The source file's last change was `952baa0a294e399a1b49ad0ffec5113722a716dc`; the test file's last change was `8f65586a9abe46ee2da5969a3c99dbe9be8534e6`. The later report-only commit `310ed5df2c409a8f8e0dab6c93fcbe4ec8fb6341` changes documentation only and does not modify runtime or test source.
+The CI run was triggered for PR head `30926d3f0ea875aac702a98fa231c2f4d4f6573f`, which included the final implementation and test changes. The source file's last change was `952baa0a294e399a1b49ad0ffec5113722a716dc`; the test file's last change was `8f65586a9abe46ee2da5969a3c99dbe9be8534e6`. Subsequent commits after the CI run update documentation only; no runtime or test source has changed since the validated run.
 
 - GitHub Actions [run 46728792051](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46728792051) completed successfully.
 - Python 3.11: **736 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
