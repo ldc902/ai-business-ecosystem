@@ -280,7 +280,9 @@ class AgentRunLedger:
                 END;
                 CREATE TRIGGER IF NOT EXISTS agent_run_proposal_replace_guard
                 BEFORE UPDATE OF proposal_id, proposal_sha256 ON agent_runs
-                WHEN OLD.proposal_id IS NOT NULL AND NEW.proposal_id IS NOT OLD.proposal_id
+                WHEN OLD.proposal_id IS NOT NULL
+                    AND NEW.proposal_id IS NOT NULL
+                    AND NEW.proposal_id IS NOT OLD.proposal_id
                 BEGIN
                     SELECT RAISE(ABORT, 'proposal revision must be linked from an empty current proposal slot');
                 END;
