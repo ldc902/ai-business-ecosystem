@@ -26,7 +26,7 @@ _STATES = frozenset(
 _TRANSITIONS = {
     "planned": frozenset({"running", "blocked", "cancelled"}),
     "running": frozenset({"awaiting_review", "blocked", "failed", "cancelled"}),
-    "awaiting_review": frozenset({"succeeded", "rejected", "running", "blocked", "cancelled"}),
+    "awaiting_review": frozenset({"succeeded", "rejected", "blocked", "cancelled"}),
     "succeeded": frozenset(),
     "rejected": frozenset(),
     "blocked": frozenset({"running", "cancelled"}),
@@ -94,6 +94,7 @@ def _run_from_row(row: sqlite3.Row | None) -> dict[str, Any] | None:
         "work_item_id": row["work_item_id"],
         "product_id": row["product_id"],
         "agent_id": row["agent_id"],
+        "agent_role_snapshot": row["agent_role_snapshot"],
         "agent_registry_version": row["agent_registry_version"],
         "provider_snapshot": row["provider_snapshot"],
         "model_snapshot": row["model_snapshot"],
@@ -145,6 +146,7 @@ class AgentRunLedger:
                     work_item_id TEXT NOT NULL REFERENCES portfolio_work_items(work_item_id) ON DELETE RESTRICT,
                     product_id TEXT NOT NULL REFERENCES portfolio_products(product_id) ON DELETE RESTRICT,
                     agent_id TEXT NOT NULL REFERENCES agent_registry(agent_id) ON DELETE RESTRICT,
+                    agent_role_snapshot TEXT NOT NULL,
                     agent_registry_version INTEGER NOT NULL CHECK (agent_registry_version >= 1),
                     provider_snapshot TEXT NOT NULL,
                     model_snapshot TEXT NOT NULL,
@@ -192,6 +194,10 @@ class AgentRunLedger:
                     run_id TEXT NOT NULL REFERENCES agent_runs(run_id) ON DELETE RESTRICT,
                     sequence INTEGER NOT NULL CHECK (sequence >= 1),
                     reviewer_agent_id TEXT NOT NULL REFERENCES agent_registry(agent_id) ON DELETE RESTRICT,
+                    reviewer_registry_version INTEGER NOT NULL CHECK (reviewer_registry_version >= 1),
+                    reviewer_provider TEXT NOT NULL,
+                    reviewer_model TEXT NOT NULL,
+                    reviewer_adapter_version TEXT NOT NULL,
                     decision TEXT NOT NULL CHECK (
                         decision IN ('approved', 'rejected', 'changes_requested')
                     ),
@@ -200,6 +206,28 @@ class AgentRunLedger:
                     created_at TEXT NOT NULL,
                     UNIQUE(run_id, sequence)
                 );
+
+                CREATE TABLE IF NOT EXISTS agent_run_proposals (
+                    run_id TEXT NOT NULL REFERENCES agent_runs(run_id) ON DELETE RESTRICT,
+                    proposal_id TEXT NOT NULL REFERENCES proposal_artifacts(proposal_id) ON DELETE RESTRICT,
+                    sequence INTEGER NOT NULL CHECK (sequence >= 1),
+                    proposal_sha256 TEXT NOT NULL CHECK (length(proposal_sha256) = 64),
+                    attached_by TEXT NOT NULL,
+                    attached_at TEXT NOT NULL,
+                    PRIMARY KEY(run_id, sequence),
+                    UNIQUE(run_id, proposal_id)
+                );
+
+                CREATE TRIGGER IF NOT EXISTS agent_run_proposals_no_update
+                BEFORE UPDATE ON agent_run_proposals
+                BEGIN
+                    SELECT RAISE(ABORT, 'agent run proposal history is immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS agent_run_proposals_no_delete
+                BEFORE DELETE ON agent_run_proposals
+                BEGIN
+                    SELECT RAISE(ABORT, 'agent run proposal history is immutable');
+                END;
 
                 CREATE TABLE IF NOT EXISTS agent_run_events (
                     event_id TEXT PRIMARY KEY,
@@ -235,13 +263,26 @@ class AgentRunLedger:
                 BEGIN
                     SELECT RAISE(ABORT, 'agent run history cannot be deleted');
                 END;
-                CREATE TRIGGER IF NOT EXISTS agent_run_proposal_one_way
-                BEFORE UPDATE OF proposal_id, proposal_sha256 ON agent_runs
-                WHEN OLD.proposal_id IS NOT NULL AND (
-                    NEW.proposal_id IS NULL OR NEW.proposal_sha256 IS NULL
-                )
+                CREATE TRIGGER IF NOT EXISTS agent_run_proposal_clear_guard
+                BEFORE UPDATE OF proposal_id, proposal_sha256, status ON agent_runs
+                WHEN OLD.proposal_id IS NOT NULL AND NEW.proposal_id IS NULL
+                    AND NOT (
+                        OLD.status = 'awaiting_review'
+                        AND NEW.status = 'running'
+                        AND (
+                            SELECT decision FROM agent_run_reviews
+                            WHERE run_id=OLD.run_id
+                            ORDER BY sequence DESC LIMIT 1
+                        ) = 'changes_requested'
+                    )
                 BEGIN
-                    SELECT RAISE(ABORT, 'agent run proposal linkage cannot be cleared');
+                    SELECT RAISE(ABORT, 'only a changes-requested review may clear the current proposal');
+                END;
+                CREATE TRIGGER IF NOT EXISTS agent_run_proposal_replace_guard
+                BEFORE UPDATE OF proposal_id, proposal_sha256 ON agent_runs
+                WHEN OLD.proposal_id IS NOT NULL AND NEW.proposal_id IS NOT OLD.proposal_id
+                BEGIN
+                    SELECT RAISE(ABORT, 'proposal revision must be linked from an empty current proposal slot');
                 END;
                 CREATE TRIGGER IF NOT EXISTS agent_run_events_no_update
                 BEFORE UPDATE ON agent_run_events
@@ -357,7 +398,7 @@ class AgentRunLedger:
 
             agent = conn.execute(
                 """
-                SELECT agent_id, status, version, provider, model, adapter_version
+                SELECT agent_id, status, version, role, provider, model, adapter_version
                 FROM agent_registry WHERE agent_id=?
                 """,
                 (agent_id,),
@@ -419,16 +460,16 @@ class AgentRunLedger:
                 """
                 INSERT INTO agent_runs(
                     run_id, idempotency_key, goal_id, work_item_id, product_id, agent_id,
-                    agent_registry_version, provider_snapshot, model_snapshot,
+                    agent_role_snapshot, agent_registry_version, provider_snapshot, model_snapshot,
                     adapter_version_snapshot, correlation_id, source_branch, source_sha,
                     task_contract_sha256, task_contract_json, status, proposal_id,
                     proposal_sha256, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned',
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned',
                           NULL, NULL, ?, ?)
                 """,
                 (
                     run_id, idempotency_key, clean_goal, clean_work_item, work["product_id"],
-                    agent_id, agent["version"], agent["provider"], agent["model"],
+                    agent_id, agent["role"], agent["version"], agent["provider"], agent["model"],
                     agent["adapter_version"], correlation_id, clean_branch, source_sha,
                     contract_sha, contract_json, now, now,
                 ),
@@ -616,7 +657,8 @@ class AgentRunLedger:
                 raise AgentRunNotFound("Agent run was not found.")
             proposal = conn.execute(
                 """
-                SELECT proposal_id, work_item_id, source_sha, artifact_sha256
+                SELECT proposal_id, work_item_id, source_sha, artifact_sha256,
+                       role, provider, model, adapter_version
                 FROM proposal_artifacts WHERE proposal_id=?
                 """,
                 (clean_proposal,),
@@ -627,6 +669,14 @@ class AgentRunLedger:
                 raise AgentRunConflict("Proposal belongs to a different portfolio work item.")
             if proposal["source_sha"] != run["source_sha"]:
                 raise AgentRunConflict("Proposal source_sha does not match the agent run source revision.")
+            if proposal["role"] != run["agent_role_snapshot"]:
+                raise AgentRunConflict("Proposal role does not match the assigned agent role snapshot.")
+            if (
+                proposal["provider"] != run["provider_snapshot"]
+                or proposal["model"] != run["model_snapshot"]
+                or proposal["adapter_version"] != run["adapter_version_snapshot"]
+            ):
+                raise AgentRunConflict("Proposal provider/model/adapter provenance does not match the assigned agent.")
             if run["status"] not in {"running", "awaiting_review"}:
                 raise AgentRunError("A proposal can only be attached to a running or reviewable run.")
             previous_proposal_id = run["proposal_id"]
@@ -635,7 +685,17 @@ class AgentRunLedger:
                 result = self.get_run(clean_run)
                 assert result is not None
                 return result
-            if previous_proposal_id is not None:
+            already_used = conn.execute(
+                "SELECT 1 FROM agent_run_proposals WHERE run_id=? AND proposal_id=?",
+                (clean_run, clean_proposal),
+            ).fetchone()
+            if already_used is not None:
+                raise AgentRunConflict("A previously reviewed proposal cannot be reused as a new revision.")
+            history_count = conn.execute(
+                "SELECT COUNT(*) AS n FROM agent_run_proposals WHERE run_id=?",
+                (clean_run,),
+            ).fetchone()["n"]
+            if history_count:
                 latest_review = conn.execute(
                     "SELECT decision FROM agent_run_reviews WHERE run_id=? ORDER BY sequence DESC LIMIT 1",
                     (clean_run,),
@@ -644,11 +704,24 @@ class AgentRunLedger:
                     run["status"] != "running"
                     or latest_review is None
                     or latest_review["decision"] != "changes_requested"
+                    or previous_proposal_id is not None
                 ):
                     raise AgentRunConflict(
                         "A replacement proposal requires a preceding changes_requested review."
                     )
             now = _now()
+            sequence = conn.execute(
+                "SELECT COALESCE(MAX(sequence), 0) + 1 AS n FROM agent_run_proposals WHERE run_id=?",
+                (clean_run,),
+            ).fetchone()["n"]
+            conn.execute(
+                """
+                INSERT INTO agent_run_proposals(
+                    run_id, proposal_id, sequence, proposal_sha256, attached_by, attached_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (clean_run, clean_proposal, sequence, proposal["artifact_sha256"], clean_actor, now),
+            )
             conn.execute(
                 "UPDATE agent_runs SET proposal_id=?, proposal_sha256=?, updated_at=? WHERE run_id=?",
                 (clean_proposal, proposal["artifact_sha256"], now, clean_run),
@@ -710,11 +783,16 @@ class AgentRunLedger:
             if reviewer_agent_id == run["agent_id"]:
                 raise AgentRunError("The assigned agent cannot review its own run.")
             reviewer = conn.execute(
-                "SELECT status FROM agent_registry WHERE agent_id=?",
+                """
+                SELECT status, version, provider, model, adapter_version
+                FROM agent_registry WHERE agent_id=?
+                """,
                 (reviewer_agent_id,),
             ).fetchone()
             if reviewer is None or reviewer["status"] != "enabled":
                 raise AgentRunError("Reviewer identity must be enabled.")
+            if not all(reviewer[field] for field in ("provider", "model", "adapter_version")):
+                raise AgentRunError("Reviewer identity has incomplete provider provenance.")
             sequence = conn.execute(
                 "SELECT COALESCE(MAX(sequence), 0) + 1 AS n FROM agent_run_reviews WHERE run_id=?",
                 (clean_run,),
@@ -723,12 +801,14 @@ class AgentRunLedger:
             conn.execute(
                 """
                 INSERT INTO agent_run_reviews(
-                    review_id, run_id, sequence, reviewer_agent_id, decision,
-                    evidence_sha256, reason, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    review_id, run_id, sequence, reviewer_agent_id, reviewer_registry_version,
+                    reviewer_provider, reviewer_model, reviewer_adapter_version,
+                    decision, evidence_sha256, reason, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (str(uuid.uuid4()), clean_run, sequence, reviewer_agent_id, decision,
-                 evidence_sha256, clean_reason, now),
+                (str(uuid.uuid4()), clean_run, sequence, reviewer_agent_id, reviewer["version"],
+                 reviewer["provider"], reviewer["model"], reviewer["adapter_version"],
+                 decision, evidence_sha256, clean_reason, now),
             )
             current = run["status"]
             target = {
@@ -736,10 +816,20 @@ class AgentRunLedger:
                 "rejected": "rejected",
                 "changes_requested": "running",
             }[decision]
-            conn.execute(
-                "UPDATE agent_runs SET status=?, updated_at=? WHERE run_id=?",
-                (target, now, clean_run),
-            )
+            if decision == "changes_requested":
+                conn.execute(
+                    """
+                    UPDATE agent_runs
+                    SET status=?, proposal_id=NULL, proposal_sha256=NULL, updated_at=?
+                    WHERE run_id=?
+                    """,
+                    (target, now, clean_run),
+                )
+            else:
+                conn.execute(
+                    "UPDATE agent_runs SET status=?, updated_at=? WHERE run_id=?",
+                    (target, now, clean_run),
+                )
             self._event(
                 conn,
                 run_id=clean_run,
@@ -747,6 +837,12 @@ class AgentRunLedger:
                 actor=clean_actor,
                 details={
                     "reviewer_agent_id": reviewer_agent_id,
+                    "reviewer_registry_version": reviewer["version"],
+                    "reviewer_provider": reviewer["provider"],
+                    "reviewer_model": reviewer["model"],
+                    "reviewer_adapter_version": reviewer["adapter_version"],
+                    "reviewed_proposal_id": run["proposal_id"],
+                    "reviewed_proposal_sha256": run["proposal_sha256"],
                     "decision": decision,
                     "evidence_sha256": evidence_sha256,
                     "from": current,
@@ -784,13 +880,26 @@ class AgentRunLedger:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def list_proposals(self, run_id: str) -> list[dict[str, Any]]:
+        clean_run = _uuid(run_id, "run_id")
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                """
+                SELECT run_id, proposal_id, sequence, proposal_sha256, attached_by, attached_at
+                FROM agent_run_proposals WHERE run_id=? ORDER BY sequence
+                """,
+                (clean_run,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def list_reviews(self, run_id: str) -> list[dict[str, Any]]:
         clean_run = _uuid(run_id, "run_id")
         with closing(self._connect()) as conn:
             rows = conn.execute(
                 """
-                SELECT review_id, run_id, sequence, reviewer_agent_id, decision,
-                       evidence_sha256, reason, created_at
+                SELECT review_id, run_id, sequence, reviewer_agent_id,
+                       reviewer_registry_version, reviewer_provider, reviewer_model,
+                       reviewer_adapter_version, decision, evidence_sha256, reason, created_at
                 FROM agent_run_reviews WHERE run_id=? ORDER BY sequence
                 """,
                 (clean_run,),
