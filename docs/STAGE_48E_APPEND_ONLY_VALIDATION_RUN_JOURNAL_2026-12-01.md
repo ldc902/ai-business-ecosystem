@@ -154,3 +154,16 @@ Commits:
 - `f8944bf217d868a42da2337080226a88911f4ab4` — include the owner-scoped ACE in the Windows fixture
 
 **Verification status:** code and fixture are committed and read back from GitHub, but have **not yet been rerun on Windows**. The next validation must run the isolated ACL preflight and the full three-module Stage 48E selection at the updated source/test commit. No pass is claimed. Real-host OCI acceptance remains separate and open.
+
+## Windows runner-exception event-order test correction — 1 December 2026
+
+After the OWNER RIGHTS correction, the owner reran the three focused Stage 48E modules on Windows/Python 3.12. The result was **19 passed, 1 failed, 1 warning in 4.73 seconds**. The Windows ACL preflight passed and ten earlier fixture-construction failures were resolved.
+
+The single failure was an outdated assertion in `test_validation_cleans_snapshot_when_runner_raises`. The service's actual sequence is chronological: it records `snapshot_cleanup_verified` from the `finally` cleanup path, then records `validation_failed` with `validator_execution_error` and `snapshot_cleanup_verified=true`, then appends the terminal `attempt_finished` event. The test had incorrectly assumed cleanup was the penultimate event and ignored the explicit failure event.
+
+The test now asserts the complete expected event sequence: `attempt_started`, `snapshot_materialized`, `snapshot_cleanup_verified`, `validation_failed`, `attempt_finished`. It also checks the failure code and verifies the failure event records snapshot cleanup as verified. Production service behavior and event semantics were not changed.
+
+Commit:
+- `e553d58921c85c7752af61bb032fb9c264cd3340` — assert validation failure after verified snapshot cleanup
+
+**Verification status:** the assertion correction is committed and read back from GitHub, but the focused three-module suite has **not yet been rerun** against this commit. The 19-pass/1-fail result remains the actual last test outcome; no new passing result is claimed. Real-host OCI acceptance remains separate and open.
