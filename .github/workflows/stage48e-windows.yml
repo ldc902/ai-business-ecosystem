@@ -19,10 +19,6 @@ on:
       - ".github/workflows/stage48e-windows.yml"
   workflow_dispatch:
 
-concurrency:
-  group: stage48e-windows-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -34,10 +30,10 @@ jobs:
 
     steps:
       - name: Check out exact commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -150,10 +146,10 @@ jobs:
 
     steps:
       - name: Check out exact commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -208,10 +204,10 @@ jobs:
 
     steps:
       - name: Check out exact commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
