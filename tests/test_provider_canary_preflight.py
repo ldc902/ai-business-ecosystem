@@ -122,7 +122,7 @@ def build(settings_value=None, *, cards=None, limits=None, unresolved=None, gran
     )
 
 
-def test_preflight_returns_exact_fixed_prompt_hash_and_never_enables_execution():
+def test_preflight_returns_exact_fixed_prompt_hash_and_reports_separate_execution_gate():
     snapshot = build()
 
     expected_hash, expected_bytes = payload_fingerprint(
@@ -142,9 +142,9 @@ def test_preflight_returns_exact_fixed_prompt_hash_and_never_enables_execution()
     assert snapshot["ready_for_owner_review"] is True
     assert snapshot["provider_calls_enabled"] is False
     assert snapshot["network_probe_performed"] is False
-    assert snapshot["execution_implemented"] is False
-    assert snapshot["execution_available"] is False
-    assert "openai_canary_execution_not_implemented" in snapshot["blockers"]
+    assert snapshot["execution_implemented"] is True
+    assert snapshot["execution_available"] is True
+    assert "openai_canary_execution_not_implemented" not in snapshot["blockers"]
 
 
 def test_provider_canary_flag_defaults_off_and_can_be_explicitly_enabled(monkeypatch):
