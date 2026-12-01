@@ -28,9 +28,14 @@ This stage defines a contract; it does not dispatch model calls:
 
 The previous Stage 57 inbox remains loopback-only. This stage does not weaken that boundary. Remote cross-vendor agents still need a separately reviewed authenticated TLS/broker transport with identity mapping, rate limiting, revocation, audit and owner setup.
 
-## Validation
+## Validation — exact PR head
 
-Full-suite Python 3.11/3.12 GitHub Actions validation is requested on this branch. No test pass is claimed until the real jobs complete successfully.
+Validated implementation head: `8f65586a9abe46ee2da5969a3c99dbe9be8534e6` (tests file update); documentation-only follow-up commit: `30926d3f0ea875aac702a98fa231c2f4d4f6573f`. The final report-only commit updates this document and does not change runtime or test source.
+
+- GitHub Actions [run 46728792051](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46728792051) completed successfully.
+- Python 3.11: **736 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **736 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both matrix jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
 
 ## Provider connection decision
 
@@ -49,5 +54,5 @@ The next safe step is to add a local runtime client and mock end-to-end tests ag
 ## Current state
 
 - This branch is stacked after the open Stage 57 PR (#118), which is itself stacked on PRs #113–#117.
-- All prerequisite PRs remain open/unmerged; no dependency was merged as part of this stage.
+- PR #119 remains Draft, open and unmerged; all prerequisite PRs remain open/unmerged.
 - No live model call, autonomous business operation, public deployment, commercial activity, sale or revenue is claimed.
