@@ -6,6 +6,7 @@ from ai_company.agent_message_ledger import (
     AgentMessageConflict,
     AgentMessageError,
     AgentMessageLedger,
+    AgentMessageNotFound,
 )
 
 
@@ -242,3 +243,64 @@ def test_inbox_delivery_attempts_are_persistent_and_redeliver_until_acknowledged
     ]
     assert [event["details"]["delivery_attempt"] for event in events[1:]] == [1, 2]
     assert reopened.get_message(message["message_id"])["status"] == "recorded"
+
+
+def test_recipient_acknowledgement_is_atomic_idempotent_and_persistent(tmp_path):
+    database = str(tmp_path / "agent-messages.sqlite3")
+    ledger = AgentMessageLedger(database)
+    message, _ = ledger.record_message(**message_args())
+    ledger.receive_inbox(recipient_agent_id="critic")
+
+    acknowledged, changed = ledger.acknowledge_message(
+        message["message_id"], recipient_agent_id="critic"
+    )
+    replay, replay_changed = ledger.acknowledge_message(
+        message["message_id"], recipient_agent_id="critic"
+    )
+
+    assert changed is True
+    assert replay_changed is False
+    assert acknowledged["status"] == "acknowledged"
+    assert replay == acknowledged
+
+    reopened = AgentMessageLedger(database)
+    events = reopened.list_events(message["message_id"])
+    assert [event["event_type"] for event in events] == [
+        "message_recorded",
+        "message_delivery_attempted",
+        "message_acknowledged",
+    ]
+    assert events[-1]["actor"] == "critic"
+    assert events[-1]["details"]["acknowledgement"] == "recipient"
+    assert reopened.get_message(message["message_id"])["status"] == "acknowledged"
+
+
+def test_acknowledgement_rejects_foreign_unknown_undelivered_and_rejected_messages(tmp_path):
+    database = str(tmp_path / "agent-messages.sqlite3")
+    ledger = AgentMessageLedger(database)
+    message, _ = ledger.record_message(**message_args())
+
+    with pytest.raises(AgentMessageNotFound):
+        ledger.acknowledge_message(
+            message["message_id"], recipient_agent_id="strategy"
+        )
+    with pytest.raises(AgentMessageNotFound):
+        ledger.acknowledge_message(
+            "00000000-0000-4000-8000-000000000000", recipient_agent_id="critic"
+        )
+    with pytest.raises(AgentMessageError, match="delivered"):
+        ledger.acknowledge_message(
+            message["message_id"], recipient_agent_id="critic"
+        )
+
+    ledger.transition_message(
+        message["message_id"],
+        new_status="rejected",
+        actor="test-human-owner",
+        reason="Owner rejected the message before recipient acknowledgement.",
+    )
+    with pytest.raises(AgentMessageError, match="rejected"):
+        ledger.acknowledge_message(
+            message["message_id"], recipient_agent_id="critic"
+        )
+    assert ledger.get_message(message["message_id"])["status"] == "rejected"
