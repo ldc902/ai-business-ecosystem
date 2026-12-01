@@ -27,20 +27,19 @@ This model is a feasibility candidate, not evidence that local inference works o
 New module: `src/ai_company/llm/ollama_local.py`.
 
 - Provider identity is `ollama_local`.
-- The only endpoint is hard-coded to `http://127.0.0.1:11434/v1`; no caller or environment variable can supply a URL.
-- HTTP proxy environment variables are ignored (`httpx trust_env=False`).
-- Redirect following is disabled.
-- SDK retries are disabled (`max_retries=0`).
-- The SDK receives a fixed non-secret placeholder key, because the compatibility client requires a key parameter and the local Ollama server ignores it.
+- The only endpoint is hard-coded to `http://127.0.0.1:11434/api/chat`; no caller or environment variable can supply a URL.
+- The adapter uses Ollama's native chat JSON API through HTTPX rather than the OpenAI-compatible `/v1` endpoint.
+- HTTP proxy environment variables are ignored (`httpx trust_env=False`), redirects are disabled, and no retry loop is implemented.
+- The request explicitly sets `think: false`, `stream: false`, and `options.num_predict` from the request's output-token cap.
+- Only `message.content` is returned; `message.thinking` is never exposed. Unexpected tool calls and incomplete responses are rejected.
 - Model IDs are validated; `:cloud` tags are rejected.
 - The configured model is pinned for each adapter instance; request-time model substitution is rejected.
-- Streaming, tools and reasoning-effort overrides are not exposed.
-- Prompt/completion/total usage must be present, non-negative integers, and arithmetically consistent.
+- Prompt and completion usage must be present as non-negative integers in Ollama's `prompt_eval_count` and `eval_count` fields; totals are derived and validated by `TokenUsage`.
 - Errors are reduced to safe provider codes and exception class names; request bodies and local prompts are not copied into exception strings.
 - There is no cloud fallback and no external URL path.
 - The adapter is deliberately **not wired into `LLMGateway`, business role routing, the worker, or the proposal execution system**. This prevents its mere presence from changing current demo/live behavior.
 
-Tests: `tests/test_ollama_local_provider.py`. They use an injected fake OpenAI-compatible client; they prove request construction and fail-closed behavior only. They do not launch Ollama, download a model, or prove real local inference.
+Tests: `tests/test_ollama_local_provider.py`. They use an injected fake HTTP client to verify the native request shape, strict loopback target, thinking suppression, token limits, response validation, usage parsing, tool-call rejection, sanitized errors, and transport cleanup. They do not launch Ollama or prove owner-host runtime availability.
 
 ## Owner-host installation and observed CLI results
 
@@ -50,13 +49,15 @@ The user-level `OLLAMA_MODELS` setting points to `D:\\AI\\Ollama\\Models`, and t
 
 ## Owner-run real adapter smoke
 
-Added `scripts/smoke_test_ollama_local.py`. It sends one synthetic exact-string prompt through the actual `OllamaLocalProvider` and the OpenAI-compatible endpoint fixed at `http://127.0.0.1:11434/v1`. The existing adapter enforces loopback-only transport, ignores proxy environment variables, disables redirects and retries, pins the configured local model, and has no cloud fallback. The script prints the synthetic response, elapsed time, and token counts; it does not enable tools, workers, agent routing, code execution, or external provider calls.
+Added `scripts/smoke_test_ollama_local.py`. It sends one synthetic exact-string prompt through the actual `OllamaLocalProvider` and the native endpoint fixed at `http://127.0.0.1:11434/api/chat`. The adapter enforces loopback-only transport, ignores proxy environment variables, disables redirects and retries, pins the configured local model, disables thinking, and has no cloud fallback. The script prints the synthetic response, elapsed time, and token counts; it does not enable tools, workers, agent routing, code execution, or external provider calls.
 
 Run it from the repository root using the dedicated Windows/Python 3.12 environment:
 
 ```powershell
 D:\\Projects\\.venvs\\ai-business-ecosystem-stage48e-py312\\Scripts\\python.exe scripts\\smoke_test_ollama_local.py
 ```
+
+The owner's direct native `/api/chat` probe succeeded: `LOCAL_NATIVE_API_OK`, zero thinking characters, 40 prompt tokens, 5 output tokens, and 1.224 seconds. This verifies the native server path independently; it does not yet test the Python adapter.
 
 The next acceptance sequence is:
 1. Run the owner-run adapter smoke script and confirm `result=passed`.
@@ -95,9 +96,10 @@ An earlier full-suite run (#19) had one failure in `tests/test_operational_contr
 - Adapter implementation: committed and automated Windows/Ubuntu tests passed.
 - Owner-host Ollama installation and Qwen3 model download: **completed by the owner**.
 - Real local CLI inference: **verified with a synthetic exact-response prompt**; the observed runtime was CPU-only with 4,096 context.
+- Direct native `/api/chat` request with `think: false`: **owner-verified passed (1.224 seconds)**.
 - Real local HTTP adapter inference through `OllamaLocalProvider`: **pending owner-run smoke script**.
 - Final confirmation of active D: model-store selection and safe removal of the old C: copy: **pending; preserve both copies**.
 - Business-council/worker integration: **intentionally not enabled**.
 - Hosted provider calls, paid spend, model-generated code execution and cloud fallback: **not enabled**.
 
-The next required evidence is a successful owner-host run of `scripts/smoke_test_ollama_local.py`. Only after the real adapter HTTP path succeeds should a separately owner-gated local inference route be considered.
+The implementation now uses the native Ollama chat endpoint, based on the successful direct native API probe. The next required evidence is a successful owner-host run of `scripts/smoke_test_ollama_local.py` after CI validates this correction. Only after the adapter HTTP path succeeds should a separately owner-gated local inference route be considered.
