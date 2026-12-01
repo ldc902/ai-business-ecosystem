@@ -116,6 +116,8 @@ class OpenAICompatibleChatProvider:
             raise ProviderError(self.provider_name, "model_not_allowlisted")
         if not self._config.configured:
             raise ProviderError(self.provider_name, "provider_not_configured")
+        if request.reasoning_effort is not None and self.provider_name != "openai":
+            raise ProviderError(self.provider_name, "reasoning_effort_not_supported")
         try:
             client = self._get_client()
             token_limit_field = (
@@ -133,6 +135,8 @@ class OpenAICompatibleChatProvider:
                 # Do not inherit a Project-level auto tier: that can change billing.
                 # The spend ledger's OpenAI card is for standard/default processing.
                 request_arguments["service_tier"] = "default"
+                if request.reasoning_effort is not None:
+                    request_arguments["reasoning_effort"] = request.reasoning_effort
                 if request.client_request_id is not None:
                     request_arguments["extra_headers"] = {
                         "X-Client-Request-Id": request.client_request_id
