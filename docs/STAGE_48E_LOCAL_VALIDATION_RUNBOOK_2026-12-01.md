@@ -41,7 +41,7 @@ git branch --show-current
 git rev-parse HEAD
 ```
 
-The expected branch is `feat/ecosystem-bootstrap-integration`; the target commit at authoring is `8292910f79c1ef515b5fcb6d299f49b7205dc384`. A later commit requires rechecking the source files before treating this runbook as current.
+The expected branch is `feat/ecosystem-bootstrap-integration`; the source/test fixture target is `7d61082d6d42c4880cb9ac79f5e7741f5483b494`. Later documentation-only commits do not change that source/test target; a later source or test commit requires rechecking the relevant files before treating this runbook as current.
 
 ## 2. Compile Stage 48E source and tests
 
