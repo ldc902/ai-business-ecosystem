@@ -13,7 +13,7 @@ Provide an authenticated, per-agent read path for source-bound work assignments.
 - The endpoint returns the immutable task-contract/source snapshot already stored by the run ledger.
 - Responses use `Cache-Control: no-store, max-age=0` and `Pragma: no-cache`.
 - The response explicitly reports `provider_dispatch_enabled: false` and `execution_enabled: false`.
-- Added API regressions for two-agent isolation, ignored caller-supplied identity filters, no-store headers, removal from the inbox after an authenticated agent starts a run, and rejection of missing/ordinary/owner credentials.
+- Added two API regressions for two-agent isolation, ignored caller-supplied identity filters, no-store headers, removal from the inbox after an authenticated agent starts a run, and rejection of missing/ordinary/owner credentials.
 
 ## Deliberate non-capabilities
 
@@ -27,9 +27,15 @@ This endpoint is a read-only inbox, not an autonomous agent or a worker:
 
 A separately hosted vendor agent cannot use this loopback-only transport directly. Supporting remote agents requires a dedicated, authenticated TLS/broker transport, rate limits, revocation handling, auditability, and explicit owner setup; it must not be achieved by weakening the current loopback boundary.
 
-## Validation
+## Validation — exact PR head
 
-Two new test functions were added to `tests/test_agent_run_api.py`. Full-suite validation is pending the GitHub Actions run on this branch. No test pass is claimed until actual Python 3.11 and 3.12 jobs complete.
+Validated exact head: `1e121ee7f98702aa266a315c8567c8b4b32b68fc`.
+
+- GitHub Actions [run 46727942184](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46727942184) completed successfully.
+- Python 3.11: **727 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **727 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both matrix jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- No runtime source was changed after this validated head. The stage report records the exact PR head and run evidence.
 
 ## Next small stages
 
@@ -42,6 +48,6 @@ Two new test functions were added to `tests/test_agent_run_api.py`. Full-suite v
 ## Current state
 
 - This branch is stacked on the open Stage 56 source-bound agent-run PR (#117).
-- The implementation is a small API increment; PR #117 and earlier prerequisite PRs remain open/unmerged.
+- PR #118 is Draft, open and unmerged; PRs #113–#117 and #118 remain unmerged pending owner review in dependency order.
 - No AI vendor account has been connected and no external model call has been made.
 - No live autonomous execution, public deployment, commercial activity, sale, or revenue is claimed.
