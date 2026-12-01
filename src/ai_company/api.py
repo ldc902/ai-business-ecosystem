@@ -45,6 +45,7 @@ from .privacy import (
 )
 from .providers import LLMGateway
 from .provider_readiness import build_provider_readiness_snapshot
+from .provider_canary import build_openai_canary_preview
 from .agent_message_ledger import (
     AgentMessageConflict,
     AgentMessageError,
@@ -3146,6 +3147,32 @@ async def get_owner_provider_readiness() -> dict[str, Any]:
             status_code=503,
             detail="Provider readiness metadata is temporarily unavailable.",
         ) from None
+
+
+@app.get(
+    "/v1/owner/providers/openai-canary/preview",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_openai_canary_preview(response: Response) -> dict[str, Any]:
+    """Return the fixed OpenAI canary prompt and local gate status without network I/O."""
+    try:
+        preview = build_openai_canary_preview(
+            settings,
+            rate_cards=provider_spend_admin.list_rate_cards(limit=1000),
+            spend_limits=provider_spend_admin.list_limits(),
+            unresolved_reservations=provider_spend_admin.list_unresolved(limit=1000),
+            data_share_grants=provider_data_sharing_admin.list_grants(limit=1000),
+        )
+    except (OSError, sqlite3.Error, ValueError, TypeError):
+        raise HTTPException(
+            status_code=503,
+            detail="OpenAI canary preflight metadata is temporarily unavailable.",
+        ) from None
+
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Vary"] = "Authorization"
+    return preview
 
 
 @app.get(
