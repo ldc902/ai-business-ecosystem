@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** MVP-03C.1 credential lifecycle implementation and owner-run validation complete (64 passed, 1 warning); MVP-03C.2 loopback-authenticated message submission implemented with focused tests pending owner execution. Recipient inbox delivery and acknowledgement remain unimplemented.  
+**Status:** MVP-03C.1 credential lifecycle implementation and owner-run validation complete (64 passed, 1 warning); MVP-03C.2 loopback-authenticated message submission and focused owner-run validation complete (74 passed, 1 non-failing warning in 16.14 seconds). MVP-03C.3 transactional recipient inbox retrieval and delivery-attempt audit are the next increment; recipient acknowledgement follows separately.  
 **Predecessor evidence:** MVP-03B owner-run Windows validation: **53 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 10.86 seconds**. See [MVP-03B report](MVP_03B_TYPED_AGENT_MESSAGE_LEDGER_2026-12-01.md).
 
 ## Goal
@@ -67,7 +67,7 @@ MVP-03C does not:
 ## Implementation status
 
 - **MVP-03C.1 — credential lifecycle:** owner-run Windows/Python selection passed: **64 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 11.66 seconds**. See [MVP-03C.1 report](MVP_03C_1_AGENT_CREDENTIAL_LIFECYCLE_2026-12-01.md).
-- **MVP-03C.2 — authenticated submission:** `POST /v1/agent/messages` now derives sender identity from a per-agent bearer credential, enforces loopback-only peer access, scopes idempotency keys by authenticated sender, screens payloads, and records messages without enabling delivery or execution. Ten focused tests and a pinned 74-case Windows helper are committed; owner-run validation is pending. See [MVP-03C.2 report](MVP_03C_2_AUTHENTICATED_AGENT_SUBMISSION_2026-12-01.md).
+- **MVP-03C.2 — authenticated submission:** `POST /v1/agent/messages` now derives sender identity from a per-agent bearer credential, enforces loopback-only peer access, scopes idempotency keys by authenticated sender, screens payloads, and records messages without enabling delivery or execution. Ten focused tests and a pinned Windows helper are committed. The owner ran the 74-case selection: **74 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.14 seconds**. See [MVP-03C.2 report](MVP_03C_2_AUTHENTICATED_AGENT_SUBMISSION_2026-12-01.md).
 
 ## Implementation sequence
 
