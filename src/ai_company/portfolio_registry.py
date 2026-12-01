@@ -571,6 +571,8 @@ class PortfolioRegistry:
         if not clean_criteria:
             raise PortfolioError("acceptance_criteria must contain at least one criterion.")
         clean_paths = _strings(path_allowlist, "path_allowlist", max_items=100, max_length=240)
+        if not clean_paths:
+            raise PortfolioError("path_allowlist must contain at least one explicit repository path.")
         for path in clean_paths:
             if (
                 path.startswith(("/", "\\"))
