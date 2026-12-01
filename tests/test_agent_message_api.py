@@ -103,7 +103,7 @@ def test_owner_can_record_replay_list_read_and_transition_message(monkeypatch, t
         "message_recorded",
         "message_acknowledged",
     ]
-    assert history.json()["events"][-1]["actor"] == "test-human-owner"
+    assert history.json()["events"][-1]["actor"] == "owner-admin-api"
     assert ledger.get_message(message_id)["status"] == "acknowledged"
 
 
