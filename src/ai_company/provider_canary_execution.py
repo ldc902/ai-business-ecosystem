@@ -182,6 +182,20 @@ class OpenAICanaryExecutionLedger:
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
+            active = connection.execute(
+                """
+                SELECT run_id, status FROM openai_canary_runs
+                WHERE status IN (
+                    'claimed', 'reserved', 'dispatch_claimed',
+                    'reconciliation_required', 'settled_result_unknown'
+                )
+                ORDER BY started_at LIMIT 1
+                """
+            ).fetchone()
+            if active is not None:
+                raise CanaryExecutionConflict(
+                    "An earlier OpenAI canary is active or unresolved; inspect and reconcile it first."
+                )
             try:
                 connection.execute(
                     """
