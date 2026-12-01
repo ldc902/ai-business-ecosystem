@@ -4,6 +4,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 
 CANARY_PROVIDER = "openai"
@@ -51,6 +52,27 @@ def _payload_fingerprint() -> tuple[str, int]:
     return hashlib.sha256(encoded).hexdigest(), len(encoded)
 
 
+def _official_openai_pricing_source(value: Any) -> bool:
+    if not isinstance(value, str) or len(value) > 2048:
+        return False
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower().rstrip(".")
+    return (
+        parsed.scheme == "https"
+        and (host == "openai.com" or host.endswith(".openai.com"))
+        and port in (None, 443)
+        and parsed.username is None
+        and parsed.password is None
+        and not parsed.query
+        and not parsed.fragment
+        and parsed.path.startswith("/")
+    )
+
+
 def _current_rate_card(card: dict[str, Any], instant: datetime, model: str) -> bool:
     valid_from = _parse_instant(card.get("valid_from"))
     expires_at = _parse_instant(card.get("expires_at"))
@@ -58,7 +80,7 @@ def _current_rate_card(card: dict[str, Any], instant: datetime, model: str) -> b
         card.get("provider") == CANARY_PROVIDER
         and card.get("model") == model
         and card.get("revoked_at") is None
-        and bool(str(card.get("pricing_source_url") or "").strip())
+        and _official_openai_pricing_source(card.get("pricing_source_url"))
         and bool(str(card.get("pricing_review_reference") or "").strip())
         and valid_from is not None
         and valid_from <= instant
