@@ -214,3 +214,31 @@ def test_each_supported_message_type_has_a_validated_payload_contract(
     assert created is True
     assert message["message_type"] == message_type
     assert message["payload"] == payload
+
+
+def test_inbox_delivery_attempts_are_persistent_and_redeliver_until_acknowledged(tmp_path):
+    database = str(tmp_path / "agent-messages.sqlite3")
+    ledger = AgentMessageLedger(database)
+    message, _ = ledger.record_message(**message_args())
+
+    first = ledger.receive_inbox(recipient_agent_id="critic")
+    assert len(first) == 1
+    assert first[0]["message_id"] == message["message_id"]
+    assert first[0]["delivery_attempt"] == 1
+    assert first[0]["redelivered"] is False
+
+    reopened = AgentMessageLedger(database)
+    second = reopened.receive_inbox(recipient_agent_id="critic")
+    assert len(second) == 1
+    assert second[0]["message_id"] == message["message_id"]
+    assert second[0]["delivery_attempt"] == 2
+    assert second[0]["redelivered"] is True
+
+    events = reopened.list_events(message["message_id"])
+    assert [event["event_type"] for event in events] == [
+        "message_recorded",
+        "message_delivery_attempted",
+        "message_delivery_attempted",
+    ]
+    assert [event["details"]["delivery_attempt"] for event in events[1:]] == [1, 2]
+    assert reopened.get_message(message["message_id"])["status"] == "recorded"
