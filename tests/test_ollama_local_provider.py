@@ -131,6 +131,43 @@ def test_injected_client_avoids_constructing_any_network_client():
     assert len(client.calls) == 1
 
 
+def test_native_httpx_transport_serializes_request_without_network():
+    import httpx
+    import json
+
+    observed = []
+
+    def handler(request):
+        observed.append(request)
+        return httpx.Response(200, json=make_response(content="httpx local answer"))
+
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        trust_env=False,
+        follow_redirects=False,
+        timeout=30,
+    )
+    provider = OllamaLocalProvider("qwen3:1.7b", client=client)
+
+    result = asyncio.run(provider.generate(make_request()))
+    asyncio.run(provider.close())
+
+    assert result.text == "httpx local answer"
+    assert len(observed) == 1
+    assert str(observed[0].url) == "http://127.0.0.1:11434/api/chat"
+    assert json.loads(observed[0].content) == {
+        "model": "qwen3:1.7b",
+        "messages": [
+            {"role": "system", "content": "You are a local assistant."},
+            {"role": "user", "content": "Summarize this synthetic text."},
+        ],
+        "stream": False,
+        "think": False,
+        "options": {"num_predict": 128},
+    }
+    assert client.is_closed is True
+
+
 def test_unapproved_model_override_is_rejected_before_dispatch():
     client = FakeHTTPClient(make_response())
     provider = OllamaLocalProvider("qwen3:1.7b", client=client)
