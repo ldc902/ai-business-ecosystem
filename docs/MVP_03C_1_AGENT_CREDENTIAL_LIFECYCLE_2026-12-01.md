@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** implementation committed; owner-run Windows validation pending.  
+**Status:** implementation committed; first owner-run Windows selection: 63 passed, 1 failed, 1 non-failing dependency warning in 13.81 seconds. The failure was a false-positive test assertion that searched for the ordinary word `credential` in audit metadata; the test now checks the actual plaintext token and stored digest. Rerun of the corrected pinned source is pending.  
 **Parent design:** [MVP-03C authenticated local agent messaging](MVP_03C_AUTHENTICATED_LOCAL_AGENT_MESSAGING_DESIGN_2026-12-01.md).
 
 ## Scope delivered
@@ -62,7 +62,7 @@ The local validator includes these 11 new cases plus the previous 53-case MVP-03
 
 ## Validation status and limitations
 
-No test execution for this increment has yet been observed. The source is committed, but MVP-03C.1 remains pending the owner's local Windows/Python run.
+The owner ran the first pinned Windows/Python selection: **63 passed, 1 failed, 1 warning in 13.81 seconds**. The only failure was in `test_revocation_is_audited_once_and_immediately_invalidates_token`: `assert "credential" not in repr(events)` incorrectly treated ordinary fields such as `credential_id` and `credential_issued` as leaked secrets. The implementation correctly records those metadata labels. The test was corrected to assert that neither the actual plaintext token nor the database-stored SHA-256 digest appears in the audit representation. The validator now pins corrected commit `8962b79460e0cb27cb26b72b9373071a66c9deb5`. The corrected selection has not yet been rerun; MVP-03C.1 is not marked passed.
 
 This increment does **not** yet:
 - authenticate agent processes on message endpoints;
