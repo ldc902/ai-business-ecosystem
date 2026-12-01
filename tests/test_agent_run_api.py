@@ -10,10 +10,13 @@ from ai_company.agent_credentials import AgentCredentialLedger
 from ai_company.agent_message_ledger import AgentMessageLedger
 from ai_company.agent_registry import AgentRegistry
 from ai_company.agent_run_ledger import AgentRunLedger
+from ai_company.agent_run_worker import NoProviderAgentRunHandler
 from ai_company.development.orchestrator import ProposedChange
 from ai_company.development.contracts import DevelopmentTask
 from ai_company.owner_goal_ledger import OwnerGoalLedger
 from ai_company.portfolio_registry import PortfolioRegistry
+from ai_company.operational_controls import OperationalControlLedger
+from ai_company.work_queue import WorkQueue
 from ai_company.proposal_artifacts import ProposalArtifactStore
 
 
@@ -46,6 +49,8 @@ def _enable_agent(registry: AgentRegistry, agent_id: str):
 
 def setup_api(monkeypatch, tmp_path):
     database = str(tmp_path / "agent-run-api.sqlite3")
+    OperationalControlLedger(database)
+    queue = WorkQueue(database, enforce_operational_controls=True)
     portfolio = PortfolioRegistry(database)
     goals = OwnerGoalLedger(database)
     registry = AgentRegistry(database)
@@ -97,7 +102,7 @@ def setup_api(monkeypatch, tmp_path):
         actor=ACTOR,
     )
 
-    for agent_id in ("implementer", "reviewer", "critic"):
+    for agent_id in ("implementer", "reviewer", "critic", "research"):
         _enable_agent(registry, agent_id)
 
     for name, value in (
@@ -108,6 +113,11 @@ def setup_api(monkeypatch, tmp_path):
         ("agent_credential_ledger", credentials),
         ("proposal_artifact_store", proposals),
         ("agent_run_ledger", runs),
+        ("agent_run_enqueue_queue", queue),
+        (
+            "agent_run_no_provider_handler",
+            NoProviderAgentRunHandler(queue, runs, messages, registry),
+        ),
     ):
         monkeypatch.setattr(api, name, value)
 
@@ -131,7 +141,7 @@ def setup_api(monkeypatch, tmp_path):
             actor=ACTOR,
             require_enabled_agent=True,
         )["credential"]
-        for agent_id in ("implementer", "reviewer", "critic")
+        for agent_id in ("implementer", "reviewer", "critic", "research")
     }
     return {
         "database": database,
@@ -407,3 +417,60 @@ def test_wrong_agent_cannot_start_or_attach_to_another_agents_run(monkeypatch, t
     assert created.status_code == 201
     assert wrong_start.status_code == 403
     assert wrong_attach.status_code == 403
+
+
+
+def test_owner_can_queue_only_a_supported_correlated_no_provider_message_batch(
+    monkeypatch, tmp_path
+):
+    context = setup_api(monkeypatch, tmp_path)
+
+    with TestClient(api.app) as client:
+        created = client.post(
+            "/v1/owner/agent-runs",
+            json=run_payload(context),
+            headers=owner_headers(),
+        )
+        run_id = created.json()["run_id"]
+        before_message = client.post(
+            f"/v1/owner/agent-runs/{run_id}/enqueue",
+            headers=owner_headers(),
+        )
+        run = context["runs"].get_run(run_id)
+        message = client.post(
+            "/v1/owner/agent-messages",
+            json={
+                "sender_agent_id": "research",
+                "recipient_agent_id": "implementer",
+                "message_type": "task_context",
+                "correlation_id": run["correlation_id"],
+                "task_id": "api_task_context",
+                "payload": {
+                    "objective": context["work"]["objective"],
+                    "acceptance_criteria": context["work"]["acceptance_criteria"],
+                },
+                "idempotency_key": "api-agent-run-task-context",
+            },
+            headers=owner_headers(),
+        )
+        queued = client.post(
+            f"/v1/owner/agent-runs/{run_id}/enqueue",
+            headers=owner_headers(),
+        )
+        replay = client.post(
+            f"/v1/owner/agent-runs/{run_id}/enqueue",
+            headers=owner_headers(),
+        )
+
+    assert created.status_code == 201
+    assert before_message.status_code == 409
+    assert message.status_code == 201
+    assert queued.status_code == 202
+    assert queued.json()["task_type"] == "agent_run_no_provider"
+    assert queued.json()["queue_status"] == "pending"
+    assert queued.json()["provider_calls"] == 0
+    assert queued.json()["code_execution"] is False
+    assert queued.json()["worker_service_enabled"] is False
+    assert replay.status_code == 202
+    assert replay.json()["queue_item_id"] == queued.json()["queue_item_id"]
+    assert context["runs"].get_run(run_id)["status"] == "planned"
