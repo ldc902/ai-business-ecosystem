@@ -47,8 +47,8 @@ def make_repository(tmp_path: Path) -> tuple[Path, str]:
     (repo / "src" / "app" / "symlink.py").symlink_to("existing.py")
     (repo / "src" / "app" / "binary.py").write_bytes(b"\xff\x00\x80")
     (repo / "src" / "app" / "nul.py").write_bytes(b"VALUE = 1\x00\n")
-    (repo / "src" / "app" / "wild*.py").write_text("WILDCARD = 1\n", encoding="utf-8")
-    (repo / "src" / "app" / "wild-match.py").write_text("OTHER = 1\n", encoding="utf-8")
+    (repo / "src" / "app" / "wild[1].py").write_text("WILDCARD = 1\n", encoding="utf-8")
+    (repo / "src" / "app" / "wild1.py").write_text("OTHER = 1\n", encoding="utf-8")
     git(repo, "add", "src/app")
     git(repo, "commit", "-q", "-m", "initial source")
     return repo, git(repo, "rev-parse", "HEAD")
@@ -267,12 +267,12 @@ def test_git_path_lookup_treats_glob_characters_as_literal_filename(tmp_path):
         tmp_path,
         repo=repo,
         source_sha=source_sha,
-        changes=(("src/app/wild*.py", "modify", "WILDCARD = 2\n"),),
+        changes=(("src/app/wild[1].py", "modify", "WILDCARD = 2\n"),),
     )
 
     result = builder.build_diff(metadata["proposal_id"])
 
-    assert result["files"][0]["path"] == "src/app/wild*.py"
+    assert result["files"][0]["path"] == "src/app/wild[1].py"
     assert "-WILDCARD = 1" in result["files"][0]["patch"]
     assert "+WILDCARD = 2" in result["files"][0]["patch"]
 
