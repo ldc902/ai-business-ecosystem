@@ -297,6 +297,48 @@ def test_success_records_actual_settled_cost_from_spend_ledger(tmp_path):
     assert settlement_event["details"]["settled_cost_micro_usd"] == 37
 
 
+def test_changed_rate_card_is_cancelled_before_grant_or_provider_dispatch(tmp_path):
+    provider = FakeProvider()
+    spend = FakeSpendGate()
+    data = FakeDataSharingGate()
+    with pytest.raises(ProviderError) as error:
+        run(
+            tmp_path,
+            provider=provider,
+            spend_gate=spend,
+            data_gate=data,
+            spend_audit_reader=FakeSpendAuditReader(
+                rate_card_id="different-rate-card-001"
+            ),
+        )
+
+    assert error.value.code == "canary_reservation_confirmation_mismatch"
+    assert provider.calls == 0
+    assert data.authorizations == []
+    assert spend.dispatches == []
+    assert len(spend.cancellations) == 1
+
+
+def test_changed_reservation_cap_is_cancelled_before_grant_or_dispatch(tmp_path):
+    provider = FakeProvider()
+    spend = FakeSpendGate()
+    data = FakeDataSharingGate()
+    with pytest.raises(ProviderError) as error:
+        run(
+            tmp_path,
+            provider=provider,
+            spend_gate=spend,
+            data_gate=data,
+            spend_audit_reader=FakeSpendAuditReader(reserved_cost=101),
+        )
+
+    assert error.value.code == "canary_reservation_confirmation_mismatch"
+    assert provider.calls == 0
+    assert data.authorizations == []
+    assert spend.dispatches == []
+    assert len(spend.cancellations) == 1
+
+
 def test_replayed_idempotency_key_is_rejected_before_a_second_dispatch(tmp_path):
     provider = FakeProvider()
     spend = FakeSpendGate()
