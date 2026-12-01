@@ -128,16 +128,24 @@ def _validate_payload(message_type: str, payload: Any) -> dict[str, Any]:
     elif message_type == "task_result":
         clean = {
             "summary": _clean_text(payload["summary"], "summary", minimum=1, maximum=2000),
-            "artifact_refs": _clean_references(payload["artifact_refs"], "artifact_refs", minimum_items=0),
+            "artifact_refs": _clean_references(
+                payload["artifact_refs"], "artifact_refs", minimum_items=0
+            ),
         }
     elif message_type == "review_request":
         clean = {
-            "artifact_refs": _clean_references(payload["artifact_refs"], "artifact_refs", minimum_items=1),
-            "review_scope": _clean_text(payload["review_scope"], "review_scope", minimum=10, maximum=1000),
+            "artifact_refs": _clean_references(
+                payload["artifact_refs"], "artifact_refs", minimum_items=1
+            ),
+            "review_scope": _clean_text(
+                payload["review_scope"], "review_scope", minimum=10, maximum=1000
+            ),
         }
     elif message_type == "review_result":
         verdict = payload["verdict"]
-        if not isinstance(verdict, str) or verdict not in {"approved", "changes_requested", "blocked"}:
+        if not isinstance(verdict, str) or verdict not in {
+            "approved", "changes_requested", "blocked"
+        }:
             raise AgentMessageError("review_result verdict is not supported.")
         clean = {
             "verdict": verdict,
@@ -148,7 +156,9 @@ def _validate_payload(message_type: str, payload: Any) -> dict[str, Any]:
         }
     elif message_type == "status_update":
         status = payload["status"]
-        if not isinstance(status, str) or status not in {"planning", "in_progress", "blocked", "done"}:
+        if not isinstance(status, str) or status not in {
+            "planning", "in_progress", "blocked", "done"
+        }:
             raise AgentMessageError("status_update status is not supported.")
         clean = {
             "status": status,
@@ -159,7 +169,9 @@ def _validate_payload(message_type: str, payload: Any) -> dict[str, Any]:
         artifact_kind = payload["artifact_kind"]
         if not _REFERENCE_RE.fullmatch(artifact_id):
             raise AgentMessageError("artifact_id is not a valid reference identifier.")
-        if not isinstance(artifact_kind, str) or artifact_kind not in {"proposal", "diff", "test_report", "document", "other"}:
+        if not isinstance(artifact_kind, str) or artifact_kind not in {
+            "proposal", "diff", "test_report", "document", "other"
+        }:
             raise AgentMessageError("artifact_kind is not supported.")
         clean = {"artifact_id": artifact_id, "artifact_kind": artifact_kind}
     else:
@@ -262,7 +274,8 @@ class AgentMessageLedger:
 
                 CREATE TABLE IF NOT EXISTS agent_message_events (
                     event_id TEXT PRIMARY KEY,
-                    message_id TEXT NOT NULL REFERENCES agent_messages(message_id) ON DELETE RESTRICT,
+                    message_id TEXT NOT NULL REFERENCES agent_messages(message_id)
+                        ON DELETE RESTRICT,
                     sequence INTEGER NOT NULL CHECK (sequence >= 1),
                     event_type TEXT NOT NULL,
                     actor TEXT NOT NULL,
@@ -357,7 +370,11 @@ class AgentMessageLedger:
             raise AgentMessageError("actor must be a validated audit identifier.")
         clean_payload = _validate_payload(message_type, payload)
         payload_json = json.dumps(
-            clean_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+            clean_payload,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
         )
         now = _now()
         message_id = str(uuid.uuid4())
@@ -465,7 +482,8 @@ class AgentMessageLedger:
         parameters.append(limit)
         with closing(self._connect()) as conn:
             rows = conn.execute(
-                f"SELECT * FROM agent_messages {where} ORDER BY created_at DESC, message_id DESC LIMIT ?",
+                f"SELECT * FROM agent_messages {where} "
+                "ORDER BY created_at DESC, message_id DESC LIMIT ?",
                 parameters,
             ).fetchall()
         return [_message_from_row(row) for row in rows if row is not None]

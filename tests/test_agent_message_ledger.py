@@ -165,3 +165,52 @@ def test_message_payload_types_reject_non_string_discriminators(tmp_path):
             message_type="review_result",
             payload={"verdict": [], "findings": []},
         ))
+
+
+@pytest.mark.parametrize(
+    ("message_type", "payload"),
+    [
+        (
+            "task_result",
+            {"summary": "Research completed.", "artifact_refs": ["report:001"]},
+        ),
+        (
+            "review_request",
+            {
+                "artifact_refs": ["proposal:001"],
+                "review_scope": "Check factual support and acceptance criteria.",
+            },
+        ),
+        (
+            "review_result",
+            {"verdict": "changes_requested", "findings": ["Clarify the source of the estimate."]},
+        ),
+        (
+            "status_update",
+            {"status": "blocked", "summary": "Waiting for a missing acceptance criterion."},
+        ),
+        (
+            "artifact_reference",
+            {"artifact_id": "artifact-001", "artifact_kind": "test_report"},
+        ),
+        (
+            "coordination_note",
+            {"note": "The reviewer should inspect the acceptance criteria before proceeding."},
+        ),
+    ],
+)
+def test_each_supported_message_type_has_a_validated_payload_contract(
+    tmp_path, message_type, payload
+):
+    ledger = AgentMessageLedger(str(tmp_path / "agent-messages.sqlite3"))
+    message, created = ledger.record_message(
+        **message_args(
+            message_type=message_type,
+            payload=payload,
+            idempotency_key=f"message-{message_type}-schema-v1",
+        )
+    )
+
+    assert created is True
+    assert message["message_type"] == message_type
+    assert message["payload"] == payload

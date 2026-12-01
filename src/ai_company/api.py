@@ -1950,7 +1950,11 @@ async def create_owner_agent_message(
     """Record an owner-controlled message envelope; this does not deliver or execute it."""
     try:
         encoded_payload = json.dumps(
-            request.payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+            request.payload,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
         )
         require_provider_safe_texts([encoded_payload])
         message, created = agent_message_ledger.record_message(
@@ -1980,9 +1984,13 @@ async def create_owner_agent_message(
             detail="Idempotency key conflicts with an existing agent message.",
         ) from None
     except AgentMessageError:
-        raise HTTPException(status_code=422, detail="Agent message envelope failed validation.") from None
+        raise HTTPException(
+            status_code=422, detail="Agent message envelope failed validation."
+        ) from None
     except (TypeError, ValueError):
-        raise HTTPException(status_code=422, detail="Agent message payload must be bounded JSON.") from None
+        raise HTTPException(
+            status_code=422, detail="Agent message payload must be bounded JSON."
+        ) from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
 
