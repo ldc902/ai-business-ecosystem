@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 
-_SID_PATTERN = re.compile(r"^S-\\d+(?:-\\d+)+$")
+_SID_PATTERN = re.compile(r"^S-\d+(?:-\d+)+$")
 
 
 def restrict_windows_directory_to_test_principals(path: Path) -> None:
