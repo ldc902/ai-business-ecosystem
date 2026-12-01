@@ -27,7 +27,7 @@ CONTAINER_ID = "d" * 64
 def fake_runtime(tmp_path: Path, *, mode: str = "normal") -> tuple[Path, Path]:
     state_path = tmp_path / "runtime-state.json"
     script_path = tmp_path / "fake-oci-runtime"
-    script = f'''#!/usr/bin/python3
+    script = f"""#!/usr/bin/python3
 import json
 import os
 import pathlib
@@ -92,7 +92,7 @@ elif args and args[0] == "ps":
         print({CONTAINER_ID!r})
 else:
     sys.exit(2)
-'''
+"""
     script_path.write_text(script, encoding="utf-8")
     script_path.chmod(0o755)
     return script_path, state_path
@@ -180,9 +180,7 @@ def test_local_image_id_mismatch_fails_before_container_creation(tmp_path):
     runner = ProposalSandboxRunner(config(runtime, image_ref=LOCAL_IMAGE_ID))
 
     with pytest.raises(SandboxLaunchError, match="sandbox_image_digest_mismatch"):
-        runner.run_profile(
-            workspace(tmp_path), source_sha=SOURCE_SHA, manifest_sha256=MANIFEST_SHA
-        )
+        runner.run_profile(workspace(tmp_path), source_sha=SOURCE_SHA, manifest_sha256=MANIFEST_SHA)
 
     state = read_state(state_path)
     assert not any(call and call[0] == "create" for call in state["calls"])
@@ -199,7 +197,10 @@ def test_resource_limits_reject_unbounded_or_invalid_values():
 
 def test_fixed_validator_profile_contains_only_repository_owned_commands():
     assert [command.command_id for command in VALIDATOR_PROFILE] == [
-        "compile", "lint", "format", "tests"
+        "compile",
+        "lint",
+        "format",
+        "tests",
     ]
     assert all(isinstance(command.argv, tuple) for command in VALIDATOR_PROFILE)
     assert all(command.argv[0] == "python" for command in VALIDATOR_PROFILE)
@@ -228,9 +229,7 @@ def test_runner_executes_the_repository_owned_acceptance_profile(tmp_path):
 def test_runner_rejects_non_repository_validator_profiles_before_runtime_call(tmp_path):
     runtime, state_path = fake_runtime(tmp_path)
     runner = ProposalSandboxRunner(config(runtime))
-    injected_profile = (
-        ValidatorCommand("untrusted", ("python", "-c", "print('not allowed')")),
-    )
+    injected_profile = (ValidatorCommand("untrusted", ("python", "-c", "print('not allowed')")),)
 
     with pytest.raises(SandboxConfigurationError, match="repository-allowlisted"):
         runner.run_profile(
@@ -448,13 +447,9 @@ def test_runtime_control_output_is_bounded_before_image_can_be_used(tmp_path):
     runner = ProposalSandboxRunner(config(runtime))
 
     with pytest.raises(SandboxLaunchError, match="control_output_exceeded"):
-        runner.run_profile(
-            workspace(tmp_path), source_sha=SOURCE_SHA, manifest_sha256=MANIFEST_SHA
-        )
+        runner.run_profile(workspace(tmp_path), source_sha=SOURCE_SHA, manifest_sha256=MANIFEST_SHA)
 
-    assert not any(
-        call and call[0] == "create" for call in read_state(state_path)["calls"]
-    )
+    assert not any(call and call[0] == "create" for call in read_state(state_path)["calls"])
 
 
 def test_runtime_control_timeout_fails_before_container_creation(tmp_path):
@@ -463,10 +458,6 @@ def test_runtime_control_timeout_fails_before_container_creation(tmp_path):
     runner = ProposalSandboxRunner(config(runtime, limits=limits))
 
     with pytest.raises(SandboxLaunchError, match="control_timeout"):
-        runner.run_profile(
-            workspace(tmp_path), source_sha=SOURCE_SHA, manifest_sha256=MANIFEST_SHA
-        )
+        runner.run_profile(workspace(tmp_path), source_sha=SOURCE_SHA, manifest_sha256=MANIFEST_SHA)
 
-    assert not any(
-        call and call[0] == "create" for call in read_state(state_path)["calls"]
-    )
+    assert not any(call and call[0] == "create" for call in read_state(state_path)["calls"])
