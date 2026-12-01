@@ -519,6 +519,84 @@ class AgentMessageLedger:
         finally:
             conn.close()
 
+    def acknowledge_message(
+        self, message_id: str, *, recipient_agent_id: str
+    ) -> tuple[dict[str, Any], bool]:
+        """Atomically acknowledge a delivered message as its intended recipient.
+
+        Repeated acknowledgements by the same recipient are idempotent and do not
+        append duplicate events. A recipient cannot acknowledge another agent's
+        message or a message that has not yet been delivered to its inbox.
+        """
+        clean_id = _clean_uuid(message_id, "message_id")
+        if not isinstance(recipient_agent_id, str) or recipient_agent_id not in AGENT_IDS:
+            raise AgentMessageError("recipient_agent_id is not a registered agent identifier.")
+
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT * FROM agent_messages WHERE message_id=?", (clean_id,)
+            ).fetchone()
+            if row is None or row["recipient_agent_id"] != recipient_agent_id:
+                # Use the same result for unknown and foreign messages to avoid
+                # revealing whether a different agent owns the message.
+                raise AgentMessageNotFound("Agent message was not found.")
+
+            if row["status"] == "acknowledged":
+                conn.commit()
+                record = _message_from_row(row)
+                assert record is not None
+                return record, False
+            if row["status"] != "recorded":
+                raise AgentMessageError("A rejected message cannot be acknowledged.")
+
+            delivery = conn.execute(
+                """
+                SELECT COUNT(*) AS delivery_count
+                FROM agent_message_events
+                WHERE message_id=? AND event_type='message_delivery_attempted'
+                """,
+                (clean_id,),
+            ).fetchone()
+            if delivery["delivery_count"] < 1:
+                raise AgentMessageError("A message must be delivered before it can be acknowledged.")
+
+            now = _now()
+            conn.execute(
+                """
+                UPDATE agent_messages
+                SET status='acknowledged', updated_at=?
+                WHERE message_id=? AND status='recorded'
+                """,
+                (now, clean_id),
+            )
+            self._record_event(
+                conn,
+                message_id=clean_id,
+                event_type="message_acknowledged",
+                actor=recipient_agent_id,
+                details={
+                    "recipient_agent_id": recipient_agent_id,
+                    "status": "acknowledged",
+                    "acknowledgement": "recipient",
+                },
+                created_at=now,
+            )
+            updated = conn.execute(
+                "SELECT * FROM agent_messages WHERE message_id=?", (clean_id,)
+            ).fetchone()
+            conn.commit()
+            record = _message_from_row(updated)
+            assert record is not None
+            return record, True
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def list_messages(
         self,
         *,
