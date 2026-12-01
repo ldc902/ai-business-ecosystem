@@ -114,6 +114,6 @@ Relevant commits:
 - Windows DACL validation: `ea03b43c17033496e22860b7a3679728151df6f7`
 - Validation fixture portability: `59b22f7fa97377a5316d2c333634c7ca74cbd8ea`
 - Snapshot fixture portability: `c32d62d41f800a025da600bde500a5f55013fc77`
-- DACL bounds/fail-closed hardening: `22fe01b2b25bf02aa2684c047799615fd1463771`
+- DACL fail-closed and ACE bounds hardening: `22fe01b2b25bf02aa2684c047799615fd1463771`; `dd68a96b0122b598645de5c9eef991985b294624`
 
 **Verification status:** these corrective changes have been committed and read-back from GitHub, but have **not yet been executed** on Windows. The reported 10/10 failure run is evidence for the original defect, not evidence that the fix passes. Re-run the Stage 48E focused selection and the proposal/sandbox regression selection using the updated branch head. The real OCI host-security acceptance remains separate and open; neither sandbox enablement flag may be changed.
