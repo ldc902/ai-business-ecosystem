@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from _windows_acl import restrict_windows_directory_to_test_principals
+
 from ai_company.development.contracts import DevelopmentTask
 from ai_company.development.orchestrator import ProposedChange
 from ai_company.portfolio_registry import PortfolioRegistry
@@ -138,6 +140,7 @@ def create_artifact(
     private_root.mkdir(mode=0o700)
     if os.name != "nt":
         os.chmod(private_root, 0o700)
+    restrict_windows_directory_to_test_principals(private_root)
     materializer = ProposalSnapshotMaterializer(
         store,
         registry,
