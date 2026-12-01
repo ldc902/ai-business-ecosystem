@@ -136,3 +136,21 @@ Relevant fixture commits:
 - `7d61082d6d42c4880cb9ac79f5e7741f5483b494` — correct the helper's SID-format validation
 
 **Verification status:** the fixture correction is committed and read back from GitHub, but has **not yet been executed on Windows**. The next run must first confirm that pytest imports `tests/_windows_acl.py`, then rerun the focused three-module selection. A passing result is not claimed. If the DACL reader still rejects the fixture, inspect the actual DACL and the helper's Win32 calls; do not relax the production allowlist. Real-host OCI security acceptance remains separate and open.
+
+
+## Windows OWNER RIGHTS ACL follow-up — 1 December 2026
+
+The owner inspected the exact pytest-failing workspace with PowerShell. Its owner was `DESKTOP-2QG3U3I\\ADMIN`, and the current process SID reported by `whoami /user` was the same account. The protected DACL contained explicit allow entries for the owner, SYSTEM, Administrators, and CREATOR OWNER (inherit-only), plus an `OWNER RIGHTS:(OI)(CI)(F)` entry. The earlier checker rejected the latter because it was not yet in its allowlist.
+
+Microsoft documents SID `S-1-3-4` (`OWNER RIGHTS`) as a group representing the current owner of the object. Because the checker already requires the object's owner SID to equal the current process token user, this ACE is owner-scoped rather than a grant to an unrelated group. It is therefore accepted as an owner alias, while unknown principals and broad principals such as Everyone remain rejected. Reference: [Microsoft Learn — Security Identifiers](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-identifiers).
+
+### Corrective changes committed
+
+- `src/ai_company/proposal_snapshot.py`: added SID `S-1-3-4` to the trusted principal set and treats a non-inherit-only OWNER RIGHTS allow ACE as an owner-level grant, but only after verifying the object's owner matches the current process user.
+- `tests/_windows_acl.py`: the Windows fixture now explicitly adds an OWNER RIGHTS ACE to exercise the exact owner-only case. The existing broad Everyone negative test remains unchanged.
+
+Commits:
+- `2580bc486f8cdff12c54b2e015fa8584b918c653` — recognize Windows OWNER RIGHTS as the current owner
+- `f8944bf217d868a42da2337080226a88911f4ab4` — include the owner-scoped ACE in the Windows fixture
+
+**Verification status:** code and fixture are committed and read back from GitHub, but have **not yet been rerun on Windows**. The next validation must run the isolated ACL preflight and the full three-module Stage 48E selection at the updated source/test commit. No pass is claimed. Real-host OCI acceptance remains separate and open.
