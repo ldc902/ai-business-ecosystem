@@ -330,3 +330,43 @@ def test_agent_registry_model_change_blocks_prepare_before_dispatch(tmp_path):
     )
     with pytest.raises(ProviderDispatchIntentError, match="registry snapshot"):
         prepare(context)
+
+
+
+def test_approval_for_one_run_cannot_be_reused_for_another_task_contract(tmp_path):
+    original = make_context(tmp_path / "original")
+    approved_intent = prepare(original)
+    grant = grant_intent(original, approved_intent)
+
+    changed = make_context(
+        tmp_path / "changed",
+        objective="Analyze a different public product workflow and document its trade-offs.",
+    )
+    with pytest.raises(ProviderDispatchIntentError, match="reservation failed"):
+        changed["coordinator"].reserve(
+            approval_executor=original["executor"],
+            approval_id=grant.approval_id,
+            run_id=changed["run"]["run_id"],
+            authenticated_agent_id=AGENT,
+            data_classification="public_business_information",
+            provider_sharing_consent=True,
+            requested_input_tokens=1000,
+            requested_output_tokens=500,
+            estimated_cost_vnd_minor=300,
+            idempotency_key="approval-reuse-other-task",
+            actor=ACTOR,
+        )
+
+
+def test_model_input_fingerprint_changes_when_the_task_contract_changes(tmp_path):
+    first = make_context(tmp_path / "first")
+    second = make_context(
+        tmp_path / "second",
+        objective="Analyze a different public product workflow and document its trade-offs.",
+    )
+    first_intent = prepare(first)
+    second_intent = prepare(second)
+
+    assert first_intent.task_contract_sha256 != second_intent.task_contract_sha256
+    assert first_intent.model_input_sha256 != second_intent.model_input_sha256
+    assert first_intent.approval_request_hash != second_intent.approval_request_hash
