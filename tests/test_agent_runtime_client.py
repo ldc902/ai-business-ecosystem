@@ -171,7 +171,7 @@ def owner_headers():
     return {"Authorization": f"Bearer {OWNER_KEY}"}
 
 
-def create_run(client, context, **overrides):
+async def create_run(client, context, **overrides):
     payload = {
         "work_item_id": context["work"]["work_item_id"],
         "goal_id": context["goal"]["goal_id"],
@@ -181,7 +181,7 @@ def create_run(client, context, **overrides):
         "idempotency_key": "local-mock-runtime-run-v1",
     }
     payload.update(overrides)
-    response = client.post(
+    response = await client.post(
         "/v1/owner/agent-runs",
         json=payload,
         headers=owner_headers(),
@@ -212,7 +212,7 @@ def test_local_mock_runtime_processes_one_run_and_requests_independent_review(
         async with httpx.AsyncClient(
             transport=transport, base_url="http://127.0.0.1"
         ) as http_client:
-            created = create_run(http_client, context)
+            created = await create_run(http_client, context)
             runtime = make_client(http_client, context["token"], registry)
             outcome = await runtime.process_once()
             second_poll = await runtime.process_once()
@@ -263,7 +263,7 @@ def test_runtime_resumes_after_result_message_was_saved_but_review_request_faile
         async with httpx.AsyncClient(
             transport=transport, base_url="http://127.0.0.1"
         ) as http_client:
-            created = create_run(http_client, context)
+            created = await create_run(http_client, context)
             started = await http_client.post(
                 f"/v1/agent/runs/{created['run_id']}/start",
                 headers={"Authorization": f"Bearer {context['token']}"},
@@ -351,7 +351,7 @@ def test_runtime_does_not_start_a_run_for_a_real_provider(monkeypatch, tmp_path)
         async with httpx.AsyncClient(
             transport=transport, base_url="http://127.0.0.1"
         ) as http_client:
-            created = create_run(http_client, context)
+            created = await create_run(http_client, context)
             runtime = AgentRuntimeClient(
                 http_client,
                 bearer_token=token,
@@ -374,7 +374,7 @@ def test_only_assigned_agent_can_read_run_detail_or_request_review(monkeypatch, 
         async with httpx.AsyncClient(
             transport=transport, base_url="http://127.0.0.1"
         ) as http_client:
-            created = create_run(http_client, context)
+            created = await create_run(http_client, context)
             foreign_detail = await http_client.get(
                 f"/v1/agent/runs/{created['run_id']}",
                 headers={"Authorization": f"Bearer {context['reviewer_token']}"},
