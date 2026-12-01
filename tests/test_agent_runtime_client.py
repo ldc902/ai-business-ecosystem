@@ -393,9 +393,9 @@ def test_only_assigned_agent_can_read_run_detail_or_request_review(monkeypatch, 
                 f"/v1/agent/runs/{created['run_id']}/request-review",
                 headers={"Authorization": f"Bearer {context['token']}"},
             )
-        return foreign_detail, foreign_review, own_review_without_result
+        return created, foreign_detail, foreign_review, own_review_without_result
 
-    detail, foreign_review, own_review = asyncio.run(scenario())
+    created, detail, foreign_review, own_review = asyncio.run(scenario())
     assert detail.status_code == 404
     assert foreign_review.status_code == 404
     assert own_review.status_code == 409
@@ -433,9 +433,9 @@ def test_request_review_rejects_a_task_result_not_addressed_to_the_reviewer(
                 f"/v1/agent/runs/{created['run_id']}/request-review",
                 headers={"Authorization": f"Bearer {context['token']}"},
             )
-        return started, other_result, not_a_result
+        return created, started, other_result, not_a_result
 
-    started, other_result, not_a_result = asyncio.run(scenario())
+    created, started, other_result, not_a_result = asyncio.run(scenario())
     assert started.status_code == 200
     assert other_result.status_code == 201
     assert not_a_result.status_code == 409
