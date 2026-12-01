@@ -105,6 +105,16 @@ class OpenAICanaryExecutionLedger:
                 );
                 CREATE INDEX IF NOT EXISTS openai_canary_events_run_idx
                     ON openai_canary_events(run_id, event_id);
+                CREATE TRIGGER IF NOT EXISTS openai_canary_events_no_update
+                BEFORE UPDATE ON openai_canary_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'OpenAI canary events are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS openai_canary_events_no_delete
+                BEFORE DELETE ON openai_canary_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'OpenAI canary events are append-only');
+                END;
                 """
             )
             columns = {
