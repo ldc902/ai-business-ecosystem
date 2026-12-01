@@ -10,6 +10,7 @@ from ai_company.agent_run_worker import NoProviderAgentRunError, NoProviderAgent
 from ai_company.owner_goal_ledger import OwnerGoalLedger
 from ai_company.operational_controls import OperationalControlLedger
 from ai_company.portfolio_registry import PortfolioRegistry
+from ai_company.proposal_artifacts import ProposalArtifactStore
 from ai_company.worker import HandlerRegistry, QueueWorker
 from ai_company.work_queue import WorkQueue
 
@@ -45,6 +46,7 @@ def setup_worker(tmp_path):
     OperationalControlLedger(database)
     queue = WorkQueue(database, enforce_operational_controls=True)
     portfolio = PortfolioRegistry(database)
+    ProposalArtifactStore(database)
     goals = OwnerGoalLedger(database)
     registry = AgentRegistry(database)
     messages = AgentMessageLedger(database)
