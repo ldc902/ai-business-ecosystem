@@ -472,6 +472,74 @@ class PortfolioRegistry:
             conn.close()
         return self.get_product(product_id)  # type: ignore[return-value]
 
+
+    def update_release_blockers(
+        self,
+        product_id: str,
+        *,
+        release_blockers: list[str] | tuple[str, ...],
+        actor: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        """Replace release-blocker declarations with an owner-attributed audit event.
+
+        Clearing a blocker is an owner assertion, not independently verified evidence.
+        Promotion to pilot_ready/live remains blocked while any blocker is present.
+        """
+        if not isinstance(product_id, str) or not _PRODUCT_ID.fullmatch(product_id):
+            raise PortfolioError("product_id is invalid.")
+        clean_blockers = _strings(
+            release_blockers, "release_blockers", max_items=30, max_length=300
+        )
+        clean_actor = _actor(actor)
+        clean_reason = _text(reason, "reason", 500, minimum=5)
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT * FROM portfolio_products WHERE product_id=?", (product_id,)
+            ).fetchone()
+            if row is None:
+                raise PortfolioNotFound("product_id was not found.")
+            previous = json.loads(row["release_blockers_json"])
+            requested = list(clean_blockers)
+            if previous == requested:
+                conn.commit()
+                return _product_from_row(row)
+            if requested and row["lifecycle_status"] in {"pilot_ready", "live"}:
+                raise PortfolioError(
+                    "Pilot-ready or live products cannot be assigned unresolved release blockers."
+                )
+            updated = _now()
+            conn.execute(
+                """
+                UPDATE portfolio_products
+                SET release_blockers_json=?, updated_at=?
+                WHERE product_id=?
+                """,
+                (_json_list(clean_blockers), updated, product_id),
+            )
+            self._record_event(
+                conn,
+                entity_type="product",
+                entity_id=product_id,
+                event_type="release_blockers_changed",
+                actor=clean_actor,
+                details={
+                    "from": previous,
+                    "to": requested,
+                    "reason": clean_reason,
+                    "owner_asserted_resolution": len(requested) < len(previous),
+                },
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return self.get_product(product_id)  # type: ignore[return-value]
+
     def list_products(self, *, limit: int = 100) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise PortfolioError("limit must be between 1 and 500.")
