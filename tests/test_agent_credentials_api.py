@@ -100,6 +100,10 @@ def test_owner_can_revoke_credential_and_repeat_without_duplicate_audit(monkeypa
             json={"reason": "Owner is rotating the local critic credential."},
             headers=owner_headers(),
         )
+        history = client.get(
+            f"/v1/owner/agent-credentials/{credential_id}/events",
+            headers=owner_headers(),
+        )
 
     assert issued.status_code == 201
     assert first.status_code == 200
@@ -107,6 +111,11 @@ def test_owner_can_revoke_credential_and_repeat_without_duplicate_audit(monkeypa
     assert first.json()["revoked_now"] is True
     assert replay.status_code == 200
     assert replay.json()["revoked_now"] is False
+    assert history.status_code == 200
+    assert [event["event_type"] for event in history.json()["events"]] == [
+        "credential_issued",
+        "credential_revoked",
+    ]
     assert ledger.authenticate(issued.json()["credential"]) is None
     assert [event["event_type"] for event in ledger.list_events(credential_id)] == [
         "credential_issued",
