@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** design and acceptance boundary recorded; implementation and all real provider calls remain disabled.  
+**Status:** design recorded; MVP-03D.1 no-network preview implementation committed; owner-run Windows/Python validation pending. All actual provider calls remain disabled.  
 **Predecessor:** MVP-03C authenticated local agent messaging is owner-validated, including recipient acknowledgement: **90 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 18.09 seconds**.
 
 ## Goal
@@ -37,6 +37,19 @@ Add a separate owner-only, one-call OpenAI canary path. It must be distinct from
 
 The dedicated canary must fail closed if the feature flag is off, owner authentication fails, OpenAI credentials/model are not configured, the route is not exactly allowlisted, any spend/data-sharing gate is missing, a reservation is unresolved, or the request would exceed any applicable limit.
 
+## MVP-03D.1 implementation
+
+The first increment adds a read-only owner preflight at `GET /v1/owner/providers/openai-canary/preview`.
+
+- The response contains a fixed non-sensitive system/user prompt pair, exact SHA-256 payload fingerprint, byte count, task identifier, and 32-token output ceiling.
+- The route is protected by the existing owner-admin bearer dependency and sends `Cache-Control: no-store`, `Pragma: no-cache`, and `Vary: Authorization`.
+- The preflight checks the configured OpenAI credential by presence only, exact official endpoint, exact configured model, exactly one current reviewed official-domain rate card, all 11 required spend-limit scopes, unresolved reservations, exact active data-sharing grant, owner billing/data-retention attestations, and the dedicated feature flag.
+- `PROVIDER_CONNECTIVITY_CANARY_ENABLED` is loaded as a separate setting and defaults to `false`; `.env.example` documents that default.
+- No provider client is constructed or called by the preview. It does not reserve spend, consume a grant, enable normal business-council live mode, or enable a worker.
+- The preview always returns `provider_calls_enabled=false`, `network_probe_performed=false`, `execution_implemented=false`, and `execution_available=false`. A feature flag alone cannot turn on execution; MVP-03D.1 contains no execution endpoint.
+
+Implementation paths: `src/ai_company/provider_canary.py`, `src/ai_company/config.py`, `src/ai_company/api.py`, and `.env.example`. Focused tests are in `tests/test_provider_canary_preflight.py`. The pinned Windows/.venv validation helper is `scripts/validate_mvp_03d_1.ps1`. Owner-run validation remains pending until its exact pytest summary is supplied.
+
 ## Acceptance criteria
 
 - Unit and API tests use a fake provider transport; the test suite performs zero real provider requests and incurs zero provider spend.
@@ -66,7 +79,7 @@ A successful preflight is not permission to spend. The owner must explicitly app
 
 ## Implementation sequence
 
-1. **MVP-03D.1 — owner-only canary contract and no-network preflight.** Define the fixed prompt, exact preview, required prerequisites and refusal reasons; keep the actual call path disabled.
+1. **MVP-03D.1 — implemented; owner-run validation pending.** The owner-only no-network preview, fixed prompt/hash, 11 spend-scope checks, exact grant/price-card validation, default-off feature flag, and pinned Windows test helper are committed. The actual call path remains absent and disabled.
 2. **MVP-03D.2 — isolated OpenAI canary implementation.** Reuse existing provider/spend/data-sharing primitives; add the dedicated default-off flag, one-call owner route and append-only audit; test with fake transport only.
 3. **MVP-03D.3 — owner-run preflight validation.** Verify exact local route readiness, official pricing review, spend scopes, billing/privacy attestations and grant matching without network access.
 4. **MVP-03D.4 — one paid OpenAI canary.** Only after the owner explicitly approves the precise call. Capture usage, request ID, cost and reconciliation evidence.
