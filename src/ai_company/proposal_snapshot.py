@@ -66,6 +66,232 @@ _MAX_FILE_BYTES = 10 * 1024 * 1024
 _MAX_TOTAL_BYTES = 50 * 1024 * 1024
 
 
+
+def _windows_workspace_acl_is_private(path: Path) -> bool:
+    """Return true only when a Windows directory DACL grants access to trusted principals.
+
+    Windows does not expose POSIX group/world permission bits through chmod or stat.
+    Inspect the actual NTFS DACL instead. Any unknown allow ACE or unsupported ACE type
+    fails closed. The owner must be the current process user; SYSTEM and local
+    Administrators are allowed because they are OS-level principals.
+    """
+    if os.name != "nt":
+        return False
+
+    import ctypes
+    from ctypes import wintypes
+
+    class _SidAndAttributes(ctypes.Structure):
+        _fields_ = [("Sid", ctypes.c_void_p), ("Attributes", wintypes.DWORD)]
+
+    class _TokenUser(ctypes.Structure):
+        _fields_ = [("User", _SidAndAttributes)]
+
+    class _AclSizeInformation(ctypes.Structure):
+        _fields_ = [
+            ("AceCount", wintypes.DWORD),
+            ("AclBytesInUse", wintypes.DWORD),
+            ("AclBytesFree", wintypes.DWORD),
+        ]
+
+    class _AceHeader(ctypes.Structure):
+        _fields_ = [
+            ("AceType", wintypes.BYTE),
+            ("AceFlags", wintypes.BYTE),
+            ("AceSize", wintypes.WORD),
+        ]
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    advapi32.GetNamedSecurityInfoW.argtypes = [
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    advapi32.GetSecurityDescriptorDacl.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.BOOL),
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(wintypes.BOOL),
+    ]
+    advapi32.GetSecurityDescriptorDacl.restype = wintypes.BOOL
+    advapi32.GetAclInformation.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+    ]
+    advapi32.GetAclInformation.restype = wintypes.BOOL
+    advapi32.GetAce.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetAce.restype = wintypes.BOOL
+    advapi32.ConvertStringSidToSidW.argtypes = [
+        wintypes.LPCWSTR,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.ConvertStringSidToSidW.restype = wintypes.BOOL
+    advapi32.EqualSid.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    advapi32.EqualSid.restype = wintypes.BOOL
+    advapi32.IsValidSid.argtypes = [ctypes.c_void_p]
+    advapi32.IsValidSid.restype = wintypes.BOOL
+    advapi32.OpenProcessToken.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.OpenProcessToken.restype = wintypes.BOOL
+    advapi32.GetTokenInformation.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.GetTokenInformation.restype = wintypes.BOOL
+    kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    security_descriptor = ctypes.c_void_p()
+    owner_sid = ctypes.c_void_p()
+    dacl = ctypes.c_void_p()
+    token = ctypes.c_void_p()
+    allocated_sids: list[ctypes.c_void_p] = []
+
+    try:
+        # SE_FILE_OBJECT=1; OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION.
+        status = advapi32.GetNamedSecurityInfoW(
+            str(path),
+            1,
+            0x00000001 | 0x00000004,
+            ctypes.byref(owner_sid),
+            None,
+            ctypes.byref(dacl),
+            None,
+            ctypes.byref(security_descriptor),
+        )
+        if status != 0 or not security_descriptor.value or not owner_sid.value:
+            return False
+
+        dacl_present = wintypes.BOOL()
+        dacl_defaulted = wintypes.BOOL()
+        if not advapi32.GetSecurityDescriptorDacl(
+            security_descriptor,
+            ctypes.byref(dacl_present),
+            ctypes.byref(dacl),
+            ctypes.byref(dacl_defaulted),
+        ):
+            return False
+        # An absent or NULL DACL grants unrestricted access.
+        if not dacl_present.value or not dacl.value:
+            return False
+
+        if not advapi32.OpenProcessToken(
+            kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)
+        ):
+            return False
+        required = wintypes.DWORD()
+        advapi32.GetTokenInformation(token, 1, None, 0, ctypes.byref(required))
+        if required.value <= 0:
+            return False
+        token_buffer = ctypes.create_string_buffer(required.value)
+        if not advapi32.GetTokenInformation(
+            token, 1, token_buffer, required.value, ctypes.byref(required)
+        ):
+            return False
+        current_user_sid = ctypes.cast(
+            token_buffer, ctypes.POINTER(_TokenUser)
+        ).contents.User.Sid
+        if not current_user_sid or not advapi32.EqualSid(owner_sid, current_user_sid):
+            return False
+
+        trusted_sids = [owner_sid]
+        for sid_text in ("S-1-5-18", "S-1-5-32-544", "S-1-3-0"):
+            sid_pointer = ctypes.c_void_p()
+            if not advapi32.ConvertStringSidToSidW(
+                sid_text, ctypes.byref(sid_pointer)
+            ):
+                return False
+            allocated_sids.append(sid_pointer)
+            trusted_sids.append(sid_pointer)
+
+        acl_info = _AclSizeInformation()
+        if not advapi32.GetAclInformation(
+            dacl,
+            ctypes.byref(acl_info),
+            ctypes.sizeof(acl_info),
+            2,  # AclSizeInformation
+        ):
+            return False
+
+        owner_has_applicable_allow = False
+        creator_owner = allocated_sids[2]
+        for index in range(acl_info.AceCount):
+            ace_pointer = ctypes.c_void_p()
+            if not advapi32.GetAce(dacl, index, ctypes.byref(ace_pointer)):
+                return False
+            header = ctypes.cast(
+                ace_pointer, ctypes.POINTER(_AceHeader)
+            ).contents
+            if header.AceType == 1:  # ACCESS_DENIED_ACE_TYPE can only reduce access.
+                continue
+            if header.AceType != 0 or header.AceSize < 8:  # ACCESS_ALLOWED_ACE_TYPE only.
+                return False
+
+            ace_address = ace_pointer.value
+            ace_sid = ctypes.c_void_p(ace_address + 8)  # ACE_HEADER + ACCESS_MASK.
+            if not advapi32.IsValidSid(ace_sid):
+                return False
+
+            is_trusted = any(
+                advapi32.EqualSid(ace_sid, trusted_sid)
+                for trusted_sid in trusted_sids
+                if trusted_sid
+            )
+            inherit_only = bool(header.AceFlags & 0x08)
+            if not is_trusted:
+                return False
+            # CREATOR OWNER is safe only on inherit-only ACEs; it grants no access
+            # to the current directory itself and resolves to the child owner.
+            if advapi32.EqualSid(ace_sid, creator_owner):
+                if not inherit_only:
+                    return False
+                continue
+            if advapi32.EqualSid(ace_sid, owner_sid) and not inherit_only:
+                owner_has_applicable_allow = True
+
+        return owner_has_applicable_allow
+    except (AttributeError, OSError, TypeError, ValueError):
+        return False
+    finally:
+        for sid_pointer in allocated_sids:
+            if sid_pointer:
+                kernel32.LocalFree(sid_pointer)
+        if security_descriptor.value:
+            kernel32.LocalFree(security_descriptor)
+        if token.value:
+            kernel32.CloseHandle(token)
+
+
+def _workspace_root_is_private(path: Path) -> bool:
+    """Check POSIX mode bits or the effective Windows DACL, failing closed."""
+    if os.name == "nt":
+        return _windows_workspace_acl_is_private(path)
+    return (stat.S_IMODE(path.stat().st_mode) & 0o077) == 0
+
+
 class ProposalSnapshotError(ValueError):
     """An immutable proposal could not be materialized into a safe snapshot."""
 
@@ -136,8 +362,7 @@ class ProposalSnapshotMaterializer:
         for checkout in resolved_checkouts.values():
             if resolved_root == checkout or resolved_root in checkout.parents or checkout in resolved_root.parents:
                 raise ValueError("workspace_root must be outside every trusted source checkout.")
-        root_mode = stat.S_IMODE(resolved_root.stat().st_mode)
-        if root_mode & 0o077:
+        if not _workspace_root_is_private(resolved_root):
             raise ValueError("workspace_root must be private (no group/world permissions).")
 
         self._artifact_store = artifact_store
