@@ -283,7 +283,7 @@ def test_openai_chat_pins_standard_service_tier_and_validates_the_returned_tier(
     assert fake.chat.completions.calls[0]["service_tier"] == "default"
 
 def test_openai_chat_forwards_explicit_reasoning_effort_when_requested():
-    fake = FakeClient(response("openai"))
+    fake = FakeClient(response("openai", model="gpt-6-luna"))
     provider = OpenAICompatibleChatProvider(
         config("openai", model="gpt-6-luna"),
         client=fake,
