@@ -447,6 +447,78 @@ class AgentMessageLedger:
         finally:
             conn.close()
 
+    def receive_inbox(
+        self, *, recipient_agent_id: str, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        """Return pending messages for one agent and append delivery-attempt events.
+
+        Selection and event creation share one SQLite write transaction. Messages
+        remain in the 'recorded' state until the recipient acknowledgement stage
+        is implemented, so repeated receives deliberately redeliver them.
+        """
+        if not isinstance(recipient_agent_id, str) or recipient_agent_id not in AGENT_IDS:
+            raise AgentMessageError("recipient_agent_id is not a registered agent identifier.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise AgentMessageError("limit must be between 1 and 100.")
+
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            rows = conn.execute(
+                """
+                SELECT *
+                FROM agent_messages
+                WHERE recipient_agent_id=? AND status='recorded'
+                ORDER BY created_at ASC, message_id ASC
+                LIMIT ?
+                """,
+                (recipient_agent_id, limit),
+            ).fetchall()
+
+            delivered: list[dict[str, Any]] = []
+            for row in rows:
+                message_id = row["message_id"]
+                previous_attempts = conn.execute(
+                    """
+                    SELECT COUNT(*) AS attempt_count
+                    FROM agent_message_events
+                    WHERE message_id=? AND event_type='message_delivery_attempted'
+                    """,
+                    (message_id,),
+                ).fetchone()["attempt_count"]
+                attempt_number = previous_attempts + 1
+                now = _now()
+                self._record_event(
+                    conn,
+                    message_id=message_id,
+                    event_type="message_delivery_attempted",
+                    actor=recipient_agent_id,
+                    details={
+                        "recipient_agent_id": recipient_agent_id,
+                        "delivery_attempt": attempt_number,
+                        "redelivered": previous_attempts > 0,
+                    },
+                    created_at=now,
+                )
+                message = _message_from_row(row)
+                assert message is not None
+                delivered.append(
+                    {
+                        **message,
+                        "delivery_attempt": attempt_number,
+                        "redelivered": previous_attempts > 0,
+                    }
+                )
+
+            conn.commit()
+            return delivered
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def list_messages(
         self,
         *,
