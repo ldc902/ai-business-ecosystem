@@ -32,6 +32,8 @@ _TRANSITIONS = {
 _AGENT_ID = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 _ACTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _SLUG = re.compile(r"^[a-z][a-z0-9_:-]{0,63}$")
+_MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+_ADAPTER_VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_EVENT_JSON_BYTES = 16_000
 
@@ -385,7 +387,11 @@ class AgentRegistry:
         ):
             clean_provider = provider
             clean_model = _text(model, "model", minimum=1, maximum=128)
+            if not _MODEL_ID.fullmatch(clean_model):
+                raise AgentRegistryError("model must be a bounded provider model identifier.")
             clean_adapter = _text(adapter_version, "adapter_version", minimum=1, maximum=64)
+            if not _ADAPTER_VERSION.fullmatch(clean_adapter):
+                raise AgentRegistryError("adapter_version must be a bounded version identifier.")
         else:
             raise AgentRegistryError(
                 "provider, model and adapter_version must be supplied together from the supported registry."
