@@ -27,6 +27,10 @@ from .provider_canary import (
 
 CANARY_TIMEOUT_SECONDS = 20
 CANARY_ACKNOWLEDGEMENT = "OPENAI_CANARY_OK"
+# GPT-6 Luna supports Chat Completions with reasoning_effort="none".
+# Keep this override scoped to the fixed one-call canary, never ordinary agent requests.
+CANARY_REASONING_EFFORT_MODEL = "gpt-6-luna"
+CANARY_REASONING_EFFORT = "none"
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,99}$")
 _ACTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$")
 _ERROR_CODE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -847,6 +851,11 @@ async def execute_openai_canary(
             max_output_tokens=CANARY_MAX_OUTPUT_TOKENS,
             model=provider_config.model,
             project_id=settings.provider_spend_project_id,
+            reasoning_effort=(
+                CANARY_REASONING_EFFORT
+                if provider_config.model == CANARY_REASONING_EFFORT_MODEL
+                else None
+            ),
         )
         response = await guarded.generate(
             request,
