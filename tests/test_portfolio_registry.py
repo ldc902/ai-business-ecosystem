@@ -312,6 +312,38 @@ def test_unresolved_release_blockers_prevent_pilot_ready_and_live_states(tmp_pat
     assert registry.list_events(entity_type="product", entity_id="csv_schema_guard") == before
 
 
+def test_portfolio_event_order_is_stable_when_timestamps_tie(tmp_path, monkeypatch):
+    from ai_company import portfolio_registry as portfolio_module
+
+    monkeypatch.setattr(
+        portfolio_module,
+        "_now",
+        lambda: "2026-12-02T00:00:00.000000+00:00",
+    )
+    registry = make_registry(tmp_path)
+    register_product(registry)
+    registry.transition_product(
+        "csv_schema_guard",
+        new_status="validation",
+        actor="owner",
+        reason="Record the validation transition at the fixed timestamp.",
+    )
+    registry.transition_product(
+        "csv_schema_guard",
+        new_status="development",
+        actor="owner",
+        reason="Record the development return at the same fixed timestamp.",
+    )
+
+    events = registry.list_events(entity_type="product", entity_id="csv_schema_guard")
+    assert [event["event_type"] for event in reversed(events)] == [
+        "created", "lifecycle_changed", "lifecycle_changed"
+    ]
+    assert [event["details"].get("to") for event in reversed(events)][1:] == [
+        "validation", "development"
+    ]
+
+
 def test_portfolio_event_history_is_append_only_at_the_database_boundary(tmp_path):
     registry = make_registry(tmp_path)
     register_product(registry)
