@@ -397,3 +397,28 @@ Financial values are parsed only when text resolves to a numeric form with at mo
 **Guardrails:** The default spend and data-sharing gates deny. The exact prompt preview is owner-authenticated, returns Cache-Control: no-store, private, and makes no provider call. Owner-admin capabilities never enter the agent context. The development agent cannot modify its own llm/ or development/ controls, application configuration, persistence, approval, privacy, worker, or security-regression code. Ambiguous post-send failures retain the reservation and do not auto-retry. No owner key, rate card, spend limit, or data-sharing grant is configured by this ADR.
 
 **Release status:** Stage 12D is staged on feat/multi-agent-openai-foundation; the branch is not merged or deployed. The complete branch suite has not been executed and no GitHub Actions runner has executed its workflows. Do not create a PR or merge until executable CI and independent review are available. This decision authorizes no live provider usage, repository write, public launch, paid spend, or deployment.
+
+
+## ADR-051 — Treat the owner's lack of an international payment card as a hard constraint and pursue no-card activation
+
+**Decision:** Pause all paid hosted-provider usage, including the selected GPT-6 Luna canary, until the owner independently confirms that a legitimate API billing method or provider-granted credits are available. Preserve `gpt-6-luna` as the future one-call OpenAI canary target; do not silently replace it with another hosted model. Continue ecosystem engineering through no-network tests, deterministic fakes, and a hardware-qualified local-inference path. Consider hosted free tiers only as separate, explicitly reviewed options.
+
+**Reason:** On 1 December 2026 the owner stated: "I do not have an international payment card to make the token purchase." OpenAI's current prepaid API guide specifies a US$5 minimum initial credit purchase and instructs API organization owners to add payment details. OpenAI's payment guidance says API credit purchases require standard credit/debit cards and reject prepaid cards. ChatGPT subscription payment methods are not API billing methods. The system must not assume that local currency support for a ChatGPT subscription can fund API tokens.
+
+**No-card alternatives:** A local model server such as Ollama may avoid hosted API token purchases but consumes local compute, disk and electricity, and must pass a host-hardware preflight. Gemini's official Free tier offers limited free model access, but its unpaid-service terms say submitted inputs and generated responses may be used to improve Google products and may be reviewed by humans; sensitive, confidential and personal data must not be submitted. Groq documents a Free plan and separate free-plan rate limits, while a Developer-tier upgrade requires a payment method; actual free-tier eligibility and quota must be verified in the owner's account. DeepSeek API pricing documents paid token charges against topped-up or granted balances. No provider free tier is assumed to be active for the owner.
+
+**Guardrails:** Do not purchase credits, borrow another person's card/account, bypass payment or region restrictions, enable paid auto-recharge, or invoke any billable endpoint. Keep `DEMO_MODE=true` and `PROVIDER_CONNECTIVITY_CANARY_ENABLED=false`. Do not invent zero-price hosted rate cards or fake spend reservations. Do not attest billing or data-retention controls without owner-reviewed evidence. If a hosted free tier is later considered, use only synthetic/public prompts after the owner accepts its terms; never send private source code, secrets, personal data or customer information to a free tier whose terms permit product improvement/review. A local provider must have a distinct identity, loopback-only endpoint, local resource caps, and audit trail; it must not be represented as external multi-provider federation.
+
+**Next action:** The owner stops the local API to verify launcher cleanup. Then collect a privacy-minimized hardware inventory (OS, CPU, RAM, GPU/VRAM, free disk) and evaluate the smallest appropriate local model before implementing/installing a local runtime. The GPT-6 Luna canary stays paused until the exact current rate card, 11 application spend scopes, provider billing and data-retention review, exact one-use data-sharing grant, and separate one-call authorization are all satisfied.
+
+**Status:** Constraint recorded. No code path or provider configuration was changed by this ADR; no provider request, payment, reservation, data grant or external data transfer was made. See [owner API billing constraint and no-card continuation plan](OWNER_API_BILLING_CONSTRAINT_2026-12-01.md).
+
+**Sources reviewed:**
+- OpenAI prepaid API billing: https://help.openai.com/en/articles/8264644-setting-up-and-managing-prepaid-api-billing
+- OpenAI accepted API-credit payment methods: https://help.openai.com/en/articles/7232916-why-was-my-credit-card-declined
+- OpenAI separate ChatGPT/API billing: https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform
+- Gemini pricing: https://ai.google.dev/gemini-api/docs/pricing
+- Gemini unpaid-service terms: https://ai.google.dev/gemini-api/docs/terms
+- Groq billing FAQs/rate limits: https://console.groq.com/docs/billing-faqs and https://console.groq.com/docs/rate-limits
+- Ollama Windows: https://docs.ollama.com/windows
+- DeepSeek pricing: https://api-docs.deepseek.com/quick_start/pricing/
