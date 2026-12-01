@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .agent_catalog import AGENT_IDS
-from .approvals import ApprovalExecutor, ReservationConflict, request_fingerprint
+from .approvals import ApprovalExecutor, request_fingerprint
 from .config import ensure_database_directory
 
 
@@ -556,6 +556,7 @@ class ProviderDispatchPolicyLedger:
             "requested_input_tokens": requested_input_tokens,
             "requested_output_tokens": requested_output_tokens,
             "estimated_cost_vnd_minor": cost_minor,
+            "policy_version": eligibility["policy_version"],
         }
         if approval_request_payload != expected_payload:
             raise ProviderDispatchPolicyError(
@@ -648,6 +649,47 @@ class ProviderDispatchPolicyLedger:
                 created_at=now,
             )
             conn.commit()
+
+        grant = approval_executor.get_approval(approval_id)
+        if (
+            grant is None
+            or grant.status != "active"
+            or grant.action != "call_ai_provider"
+            or grant.action_class != "financial"
+            or grant.target != target
+            or grant.request_hash != fingerprint
+            or grant.max_uses != 1
+            or grant.use_count != 0
+            or grant.max_amount_minor is None
+            or grant.max_amount_minor < cost_minor
+            or grant.currency != "VND"
+            or grant.expires_at <= now
+        ):
+            with closing(self._connect()) as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.execute(
+                    """
+                    UPDATE provider_dispatch_reservations
+                    SET status='rejected', updated_at=?
+                    WHERE reservation_id=? AND status='pending_approval'
+                    """,
+                    (_now(), reservation_id),
+                )
+                self._append_event(
+                    conn,
+                    provider_name=provider,
+                    event_type="dispatch_reservation_rejected",
+                    actor=actor,
+                    details={
+                        "reservation_id": reservation_id,
+                        "reason_code": "approval_not_exact_one_shot",
+                    },
+                    created_at=_now(),
+                )
+                conn.commit()
+            raise ProviderDispatchPolicyError(
+                "A matching active one-shot financial approval with an adequate VND cap is required."
+            )
 
         try:
             budget = approval_executor.reserve(
