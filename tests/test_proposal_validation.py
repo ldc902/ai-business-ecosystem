@@ -2,17 +2,16 @@ import os
 from pathlib import Path
 
 import pytest
-
 from _windows_acl import restrict_windows_directory_to_test_principals
 
 from ai_company.portfolio_registry import PortfolioRegistry
 from ai_company.proposal_artifacts import ProposalArtifactStore
 from ai_company.proposal_sandbox import (
+    VALIDATOR_PROFILE,
     ProposalSandboxRunner,
     SandboxConfig,
     ValidatorRunResult,
     ValidatorStepResult,
-    VALIDATOR_PROFILE,
 )
 from ai_company.proposal_snapshot import (
     MaterializedProposalSnapshot,
