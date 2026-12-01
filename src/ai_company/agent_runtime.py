@@ -285,12 +285,16 @@ def validate_adapter_result(
     if result.provider_name != request.provider_name or result.model_name != request.model_name:
         raise AgentModelContractError("adapter result provider/model does not match the run snapshot.")
     _text(result.text, "result.text", minimum=1, maximum=_MAX_RESULT_BYTES)
+    if len(result.text.encode("utf-8")) > _MAX_RESULT_BYTES:
+        raise AgentModelContractError("result.text exceeds its UTF-8 byte limit.")
     for name, value in (
         ("input_tokens", result.input_tokens),
         ("output_tokens", result.output_tokens),
     ):
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             raise AgentModelContractError(f"{name} must be a non-negative integer.")
+    if result.output_tokens > request.max_output_tokens:
+        raise AgentModelContractError("output_tokens exceeds the run output-token limit.")
     if not isinstance(result.simulated, bool):
         raise AgentModelContractError("result.simulated must be a boolean.")
     return result
