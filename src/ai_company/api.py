@@ -950,6 +950,12 @@ class AgentMessageSubmitRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    run_id: str | None = Field(
+        default=None,
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
     recipient_agent_id: Literal[
         "research", "strategy", "critic", "executive", "secondary_researcher",
         "architect", "implementer", "test_engineer", "reviewer"
@@ -2873,6 +2879,12 @@ async def create_owner_agent_message(
             status_code=409,
             detail="Idempotency key conflicts with an existing agent message.",
         ) from None
+    except AgentRunConflict:
+        raise HTTPException(
+            status_code=409, detail="Agent message could not be linked to the source-bound run."
+        ) from None
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Agent run message link failed validation.") from None
     except AgentMessageError:
         raise HTTPException(
             status_code=422, detail="Agent message envelope failed validation."
@@ -2901,6 +2913,18 @@ async def submit_agent_message(
             status_code=422,
             detail="An agent cannot send a message to itself.",
         )
+
+    linked_run = None
+    if request.run_id is not None:
+        linked_run = agent_run_ledger.get_run(request.run_id)
+        if linked_run is None:
+            raise HTTPException(status_code=404, detail="Agent run was not found.")
+        if linked_run["agent_id"] != sender_agent_id:
+            raise HTTPException(status_code=403, detail="This run is assigned to a different agent.")
+        if linked_run["correlation_id"] != request.correlation_id:
+            raise HTTPException(status_code=409, detail="Message correlation does not match the run.")
+        if linked_run["status"] not in {"planned", "running", "awaiting_review"}:
+            raise HTTPException(status_code=409, detail="Messages cannot be linked to this run state.")
 
     try:
         encoded_payload = json.dumps(
@@ -2931,6 +2955,12 @@ async def submit_agent_message(
             actor=sender_agent_id,
             require_enabled_agents=True,
         )
+        if linked_run is not None:
+            agent_run_ledger.link_message(
+                linked_run["run_id"],
+                message["message_id"],
+                actor=sender_agent_id,
+            )
         if not created:
             response.status_code = 200
         response.headers["Cache-Control"] = "no-store, max-age=0"
@@ -2938,6 +2968,7 @@ async def submit_agent_message(
         return {
             **message,
             "idempotency_key": request.idempotency_key,
+            "run_id": linked_run["run_id"] if linked_run is not None else None,
             "delivery_enabled": False,
             "execution_enabled": False,
         }
