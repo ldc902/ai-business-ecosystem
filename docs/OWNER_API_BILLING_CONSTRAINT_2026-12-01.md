@@ -56,11 +56,23 @@ Official provider sources:
 ## Implementation sequence under the no-card constraint
 
 1. **Close the current local API cleanly.** The owner must stop the running Uvicorn process with Ctrl+C. The launcher process-environment restoration is not yet evidenced; do not mark it complete until the terminal confirms shutdown.
-2. **Run a read-only hardware feasibility inventory.** Record OS version, CPU, installed RAM, GPU name/dedicated memory and free disk space without collecting serial numbers, usernames, file paths or personal files. Determine whether a small local model can run acceptably.
+2. **Run a read-only hardware feasibility inventory.** From the project root, run `& .\\scripts\\inspect_local_model_host.ps1`. The script reports OS, CPU, installed RAM, GPU names/driver versions, WMI-reported GPU memory (diagnostic only), fixed-disk free space, and whether the Ollama CLI is already on PATH. It does not read `.env` or other environment files, collect serial numbers or usernames, access the network, install software, download models, or write files. Determine whether a small local model can run acceptably.
 3. **Evaluate local inference before hosted free tiers.** If hardware permits, implement a distinct loopback-only local provider adapter (for example, Ollama) with its own resource/time limits and audit identity. Do not disguise it as OpenAI, Gemini, or a second independent cloud provider. It must never accept non-loopback endpoints or forward data to a cloud.
 4. **Keep synthetic/fake test providers for deterministic test suites.** These prove orchestration, schemas, idempotency, budgets and failure behavior, but are not real AI collaboration and must not be reported as such.
 5. **Optionally qualify a free hosted route.** Consider Gemini Free only for non-sensitive synthetic/public prompts with the unpaid data terms explicitly acknowledged. Consider Groq Free only after the account's actual Free-plan status and quota are confirmed. Do not assume free-tier availability from public documentation alone.
 6. **Resume the GPT-6 Luna canary only after legitimate API funding/access exists.** Re-run fresh no-network preview; require the exact reviewed rate card, all 11 spend scopes, provider account billing review, data-retention review, exact one-use prompt grant, and separate explicit one-call owner authorization.
+
+## Hardware inventory helper
+
+The read-only helper is committed at `scripts/inspect_local_model_host.ps1`. It is intentionally informational: WMI's reported `AdapterRAM` may be capped or inaccurate for some GPUs, and the report must not be treated as an authoritative VRAM measurement. If the GPU memory value is unclear, inspect the GPU model's vendor specifications separately. The helper performs no installation or model download.
+
+Run from the project root after the current API process has stopped:
+
+```powershell
+& .\\scripts\\inspect_local_model_host.ps1
+```
+
+Share only the resulting hardware JSON. It does not include serial numbers, host name, account identifiers, credentials, or file paths.
 
 ## Current state
 
