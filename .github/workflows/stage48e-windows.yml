@@ -127,7 +127,8 @@ jobs:
             "tests/test_proposal_validation_api.py",
             "tests/_windows_acl.py",
             "src/ai_company/llm/ollama_local.py",
-            "tests/test_ollama_local_provider.py"
+            "tests/test_ollama_local_provider.py",
+            "scripts/smoke_test_ollama_local.py"
           )
           python -m compileall -q @compile
           if ($LASTEXITCODE -ne 0) {
