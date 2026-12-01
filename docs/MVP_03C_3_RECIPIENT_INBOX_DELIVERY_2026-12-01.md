@@ -30,15 +30,15 @@ This increment lets a registered agent retrieve pending messages addressed only 
 
 - Transactional ledger inbox: `src/ai_company/agent_message_ledger.py`, commit `ba2ee95bb56a2f862659506794fcc19dbf2cad97`.
 - Authenticated receive endpoint: `src/ai_company/api.py`, commit `a91933a46a8096d343773f9daf536f4ddc07240f`.
-- Six API tests: `tests/test_agent_transport_api.py`, commit `84311af861174d37fd9087ddd66364f98d3401f2`.
+- Six API tests: `tests/test_agent_transport_api.py`, including deterministic sort-key verification, commit `09ca329860b1c2df3251d51f5a846305bbbadd64`.
 - Persistent redelivery unit test: `tests/test_agent_message_ledger.py`, commit `38be5f06ece290dda5a14267b86d74eddf806720`.
-- Pinned Windows validator: `scripts/validate_mvp_03c_3.ps1`, commit `08b3cfcec6c18e7f98016c12ec6b0abdaf3fcecb`.
+- Pinned Windows validator: `scripts/validate_mvp_03c_3.ps1`, commit `f9c8d6c0e29c6b09e94edfe3cee27bdbb55ed976`.
 
 ## Focused test coverage
 
 Six new API tests cover recipient isolation and stable ordering, repeated redelivery with ordered audit events, missing/invalid/revoked credentials, non-loopback rejection, recipient-ID spoofing and invalid limits, and owner-rejected message exclusion. One ledger test verifies that delivery attempt counts and append-only audit survive reopening the SQLite ledger.
 
-The pinned helper runs the previous MVP-03C.1/MVP-03C.2 regression selection plus these seven inbox tests: **81 cases expected**. It downloads the exact pinned source/test files from `38be5f06ece290dda5a14267b86d74eddf806720`, backs up replaced files under the Windows temporary directory, and uses the project's existing `.venv`. No provider calls, hosted Actions, or paid services are involved. Owner-run execution has not yet occurred.
+The pinned helper runs the previous MVP-03C.1/MVP-03C.2 regression selection plus these seven inbox tests: **81 cases expected**. It downloads the exact pinned source/test files from `09ca329860b1c2df3251d51f5a846305bbbadd64`, backs up replaced files under the Windows temporary directory, and uses the project's existing `.venv`. No provider calls, hosted Actions, or paid services are involved. Owner-run execution has not yet occurred.
 
 ## Explicit limitations
 
