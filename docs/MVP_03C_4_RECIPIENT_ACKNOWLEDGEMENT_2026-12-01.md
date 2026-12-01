@@ -1,0 +1,50 @@
+# MVP-03C.4 — recipient-only message acknowledgement
+
+**Date:** 1 December 2026  
+**Branch:** `feat/ecosystem-bootstrap-integration`  
+**Status:** implementation and focused tests committed; owner-run Windows/Python validation pending.  
+**Predecessor evidence:** MVP-03C.1 credentials **64 passed**; MVP-03C.2 authenticated submission **74 passed**; MVP-03C.3 recipient inbox **81 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.51 seconds**.
+
+## Scope delivered
+
+This increment completes the local message lifecycle from credential-authenticated submission through recipient inbox receipt and explicit acknowledgement.
+
+### Recipient acknowledgement
+
+- `POST /v1/agent/messages/{message_id}/acknowledge` requires the per-agent bearer credential and the existing loopback-only transport guard.
+- The authenticated credential determines the recipient identity. No request-body actor or recipient field is accepted.
+- The ledger performs the message lookup, recipient check, prior-delivery check, state transition, and audit insertion in one SQLite `BEGIN IMMEDIATE` transaction.
+- A message can be acknowledged only by its registered recipient and only after at least one inbox delivery attempt.
+- Unknown messages and messages belonging to another agent both return HTTP 404 to avoid leaking message ownership.
+- Undelivered messages and owner-rejected messages return HTTP 409 and remain unchanged.
+- The first valid acknowledgement sets status to `acknowledged` and appends one `message_acknowledged` event with the recipient as actor.
+- Repeating the same acknowledgement returns the already-acknowledged message with `acknowledged_now=false`; it does not append a duplicate event.
+- Cache-control headers prevent acknowledgement responses from being cached. `execution_enabled=false` remains enforced.
+
+## Source changes
+
+- Atomic ledger operation: `src/ai_company/agent_message_ledger.py`, commit `dde56962652cb29ab1b3181d2bd97e91aa142340`.
+- Authenticated acknowledgement endpoint: `src/ai_company/api.py`, commit `baa0a3ead3a21ce6b0a50823af853275f3302f5a`.
+- Seven API tests: `tests/test_agent_transport_api.py`, commit `7b538ced35ddf5a4caff4de49a376957813699f0`.
+- Two ledger tests: `tests/test_agent_message_ledger.py`, commit `26b06e6144e1b210cfa9d620e5ddb4f683f084e2`.
+- Pinned Windows validator: `scripts/validate_mvp_03c_4.ps1`, commit `b33c4bdb8fc4b80d833ee4810665ff0e72c7911c`.
+
+The validator pins the combined source and test state to `26b06e6144e1b210cfa9d620e5ddb4f683f084e2`. GitHub read-back confirms the API, ledger, and both changed test-file blob IDs at that pinned commit match the integration branch. It downloads ten source/test files, backs up local replacements under the Windows temporary directory, and uses the existing project `.venv`.
+
+## Focused test coverage
+
+Seven API tests cover successful recipient acknowledgement and audit identity, idempotent replay without duplicate events, cross-recipient denial, no acknowledgement before delivery, owner-rejected terminal state, active-credential enforcement, and non-loopback rejection.
+
+Two ledger tests cover atomic/idempotent/persistent acknowledgement and rejection of foreign, unknown, undelivered, or owner-rejected messages.
+
+The expected focused selection is **90 cases**: the previous 81-case regression set plus nine acknowledgement cases. Owner-run execution has not yet occurred. Do not infer a test pass until the local PowerShell validator reports it.
+
+## Explicit limitations
+
+This increment does not:
+- start agent workers or run task payloads;
+- invoke any model provider;
+- enable non-loopback agent transport;
+- enable paid usage, hosted Actions, or external services.
+
+With acknowledgement, the message transport's local lifecycle is functionally complete. Provider federation and autonomous task dispatch remain separate future milestones, gated by provider cost/data-sharing approvals and the existing runtime/security acceptance requirements.
