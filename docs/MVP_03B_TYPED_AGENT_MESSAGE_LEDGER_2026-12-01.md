@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Implementation commit:** `bb12003770b9eeee276b0326414dfce8cedbc454`  
+**Implementation commit:** `87210ccbb4e1407c8ae742ad5351a85a33075704` (follow-up to initial source commit `bb12003770b9eeee276b0326414dfce8cedbc454`)  
 **Status:** source, owner-only API, console inspection command, and regression tests committed; owner-run test execution pending.
 
 ## Purpose
@@ -73,15 +73,15 @@ This increment does not:
 
 ## Tests authored — owner execution pending
 
-Added eight ledger tests and five API tests covering persistence/reopen, idempotency/conflict, typed payload and identity validation, inbox/correlation filters, owner-only authentication, lifecycle audit, immutable storage, sensitive-content rejection, and authority-field rejection. The console regression test now checks the `/messages` command.
+Added eight direct ledger tests, six parameterized cases that verify the valid payload contract for every supported message type, and five API tests covering persistence/reopen, idempotency/conflict, identity validation, inbox/correlation filters, owner-only authentication, lifecycle audit, immutable storage, sensitive-content rejection, and authority-field rejection. The console regression test now checks the `/messages` command.
 
-Run this focused Windows/Python 3.12 selection after downloading the files from implementation commit `bb12003770b9eeee276b0326414dfce8cedbc454`:
+Run this focused Windows/Python 3.12 selection after downloading the files from implementation commit `87210ccbb4e1407c8ae742ad5351a85a33075704`:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q tests\test_agent_message_ledger.py tests\test_agent_message_api.py tests\test_console.py tests\test_owner_goal_ledger.py tests\test_owner_goal_api.py tests\test_provider_readiness.py
 ```
 
-The expected selection is 47 test cases based on the currently committed test suite. Treat the actual pytest output as the evidence. A Starlette/httpx TestClient deprecation warning may remain non-failing.
+The expected selection is 53 test cases based on the currently committed test suite. Treat the actual pytest output as the evidence. A Starlette/httpx TestClient deprecation warning may remain non-failing.
 
 ## Exit criteria for MVP-03B
 
