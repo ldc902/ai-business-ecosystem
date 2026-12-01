@@ -167,3 +167,22 @@ Commit:
 - `e553d58921c85c7752af61bb032fb9c264cd3340` — assert validation failure after verified snapshot cleanup
 
 **Verification status:** the assertion correction is committed and read back from GitHub, but the focused three-module suite has **not yet been rerun** against this commit. The 19-pass/1-fail result remains the actual last test outcome; no new passing result is claimed. Real-host OCI acceptance remains separate and open.
+
+## Owner-run focused Windows/Python 3.12 validation — 1 December 2026
+
+**Result: PASS — 20 passed, 0 failed, 1 warning in 3.67 seconds.** The run used the dedicated interpreter `D:\\Projects\\.venvs\\ai-business-ecosystem-stage48e-py312\\Scripts\\python.exe` from checkout `D:\\Projects\\ai-business-ecosystem-stage48e-verified`, at source/test commit `d27068c5ffaa485b079ac2f117236d0eaa4df5ee` on branch `feat/ecosystem-bootstrap-integration`.
+
+Exact command:
+
+```powershell
+$focused = @(
+    "tests/test_proposal_validation_ledger.py",
+    "tests/test_proposal_validation.py",
+    "tests/test_proposal_validation_api.py"
+)
+& $python -m pytest -q -p no:cacheprovider @focused
+```
+
+The only warning was `StarletteDeprecationWarning`: using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead. It did not fail the test selection. The owner separately confirmed that the production Windows workspace ACL checker accepts the fixture DACL containing the owner-scoped OWNER RIGHTS ACE.
+
+This is focused offline test evidence only. It does not establish that the broader proposal/security regression selection or the full repository suite passes, and it does not establish real OCI isolation. No provider request, paid operation, real OCI container execution, or proposal execution was performed. Sandbox execution and security-attestation flags remain false.
