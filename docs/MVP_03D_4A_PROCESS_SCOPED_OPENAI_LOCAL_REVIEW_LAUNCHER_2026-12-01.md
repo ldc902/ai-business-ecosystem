@@ -42,7 +42,9 @@ Invoke-WebRequest \`
 & .\\scripts\\validate_mvp_03d_4a_local_launcher.ps1
 \`\`\`
 
-The validator's syntax and assertions are committed, but the owner has not yet run it on Windows. Do not claim the launcher has passed runtime acceptance until the PowerShell output is reviewed.
+The owner ran the pinned validator on Windows PowerShell on 1 December 2026. **PowerShell syntax parse passed; all 12 of 12 source-level safety checks passed.** The output confirmed the mandatory model argument, model validation, hidden SecureString key prompt, no key command-line argument, loopback binding, demo mode on, worker off, canary flag off, process-environment restoration, BSTR freeing, SecureString disposal, and absence of common file-export commands. The validator then installed the pinned launcher at the project path. The run requested no key, started no server, and made no provider request.
+
+This is static parser/safety acceptance only. The launcher itself has not yet been exercised through hidden credential entry, server startup, environment restoration, or the subsequent GET-only readiness review. Do not claim runtime acceptance or provider connectivity until those separate steps are completed.
 
 ## Local workflow
 
