@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** adapter and deterministic unit tests passed on Windows and Ubuntu in GitHub Actions run #27. The owner has since installed Ollama, downloaded `qwen3:1.7b`, and verified real CPU-only CLI inference. The real OpenAI-compatible HTTP adapter smoke test is the remaining MVP-03E acceptance step.
+**Status:** owner-host CLI and real native-HTTP adapter inference both passed with `qwen3:1.7b`. The native API adapter correction and revised fake-client/MockTransport tests are committed. GitHub Actions run #27 validated only the earlier OpenAI-compatible adapter; runs #28–32 failed before job allocation, so the revised test suite still lacks hosted-runner validation. The adapter remains isolated from normal agent routing.
 
 ## Objective
 
@@ -57,13 +57,25 @@ Run it from the repository root using the dedicated Windows/Python 3.12 environm
 D:\\Projects\\.venvs\\ai-business-ecosystem-stage48e-py312\\Scripts\\python.exe scripts\\smoke_test_ollama_local.py
 ```
 
-The owner's direct native `/api/chat` probe succeeded: `LOCAL_NATIVE_API_OK`, zero thinking characters, 40 prompt tokens, 5 output tokens, and 1.224 seconds. This verifies the native server path independently; it does not yet test the Python adapter.
+The owner's direct native `/api/chat` probe succeeded: `LOCAL_NATIVE_API_OK`, zero thinking characters, 40 prompt tokens, 5 output tokens, and 1.224 seconds. The subsequent real adapter smoke also passed: `LOCAL_ADAPTER_OK`, 8.201 seconds, 54 prompt tokens, 4 completion tokens, and 58 total tokens. This second result verifies an actual HTTP request through `OllamaLocalProvider`, not just the server CLI or a fake client. The two timings use different prompts and are not directly comparable.
 
-The next acceptance sequence is:
-1. Run the owner-run adapter smoke script and confirm `result=passed`.
-2. Review its response, latency, and usage counts; this verifies the actual local HTTP compatibility path, unlike the existing fake-client tests.
-3. Keep the C: model copy until the active D: store is verified; do not delete model files manually during this test.
-4. Only after the real adapter smoke succeeds, design a separately owner-gated local inference entry point. Do not wire the adapter into the council or worker automatically.
+Owner-host adapter smoke result on 1 December 2026:
+
+```text
+provider=ollama_local
+model=qwen3:1.7b
+elapsed_seconds=8.201
+prompt_tokens=54
+completion_tokens=4
+total_tokens=58
+response=LOCAL_ADAPTER_OK
+result=passed
+```
+
+The owner-host adapter smoke is now complete. Remaining acceptance work:
+1. Restore GitHub-hosted runner execution and run the revised Windows/Ubuntu fake-client and HTTPX MockTransport tests. Runs #28–32 show `startup_failure` with zero jobs; no code tests ran in those attempts.
+2. Preserve the original C: model copy until the active D: store is conclusively verified; do not delete model files manually.
+3. After the revised adapter test matrix passes, design a separately owner-gated local inference entry point with audit and explicit local-data policy. Do not wire the adapter into the council or worker automatically.
 
 ## Non-goals and safety gates
 
@@ -74,7 +86,7 @@ The next acceptance sequence is:
 - No automatic tool use, shell execution, repository modification, publication, or financial operation.
 - No change to `DEMO_MODE=true`, the OpenAI canary flag, spend limits, data-sharing grants, or OCI sandbox flags.
 
-Fake-client tests and successful CLI inference are distinct evidence. The remaining gate is a real HTTP call through `OllamaLocalProvider`; CLI success alone does not close adapter acceptance.
+Fake-client tests, CLI inference, and real adapter HTTP inference are separate evidence. The owner-host real HTTP adapter smoke has now passed. Hosted validation of the revised fake-client and HTTPX MockTransport tests remains open because runs #28–32 failed before job allocation.
 
 ## Automated validation — 1 December 2026
 
@@ -85,7 +97,7 @@ Fake-client tests and successful CLI inference are distinct evidence. The remain
 - **Ubuntu / Python 3.12 full repository suite:** full source/test/script compilation passed; **1,694 passed, 0 failed**, one non-failing Starlette/httpx warning.
 - All three jobs were assigned distinct GitHub-hosted runners and completed successfully. No Node.js 20 action-runtime deprecation warning appeared.
 
-The Windows and Ubuntu unit tests use fake OpenAI-compatible clients. They verify the adapter's strict loopback URL, proxy isolation, redirect/retry restrictions, model pinning, cloud-tag rejection, usage validation, sanitised errors and transport cleanup. They do not launch Ollama or prove a real local model response.
+Run #27's Windows and Ubuntu unit tests used fake OpenAI-compatible clients and predate the native API rewrite. The revised tests use a fake HTTP client and HTTPX MockTransport. They verify the strict native loopback URL, proxy isolation, redirect restrictions, `think: false`, model pinning, cloud-tag rejection, native token usage, sanitized errors, tool-call rejection and transport cleanup. The revised tests have not yet run on hosted CI because runs #28–32 had no allocated jobs. The owner-host smoke above independently verifies one actual native HTTP adapter request.
 
 ### Intermittent pre-existing test failure observed
 
@@ -120,18 +132,18 @@ The latest attempt's jobs endpoint returned an empty list. This is a runner/work
 - Direct native Ollama API with `think: false`: **owner-verified passed**.
 - Revised adapter implementation and tests: **committed on the integration branch**.
 - Revised adapter fake-client / MockTransport tests in a GitHub-hosted runner: **not yet run; runs #28–32 failed before job allocation**.
-- Real owner-host adapter smoke through `scripts/smoke_test_ollama_local.py`: **pending**.
+- Real owner-host adapter smoke through `scripts/smoke_test_ollama_local.py`: **passed; 8.201 seconds, 54 prompt tokens, 4 completion tokens, exact `LOCAL_ADAPTER_OK` response**.
 - Business council/worker integration and autonomous execution: **still disabled**.
 
 ## Current acceptance boundary
 
-- Adapter implementation: committed and automated Windows/Ubuntu tests passed.
+- Adapter implementation: committed. The revised native API tests are committed but not yet validated on hosted Windows/Ubuntu runners.
 - Owner-host Ollama installation and Qwen3 model download: **completed by the owner**.
 - Real local CLI inference: **verified with a synthetic exact-response prompt**; the observed runtime was CPU-only with 4,096 context.
 - Direct native `/api/chat` request with `think: false`: **owner-verified passed (1.224 seconds)**.
-- Real local HTTP adapter inference through `OllamaLocalProvider`: **pending owner-run smoke script**.
+- Real local HTTP adapter inference through `OllamaLocalProvider`: **owner-verified passed; exact `LOCAL_ADAPTER_OK`, 8.201 seconds, 54 prompt tokens and 4 completion tokens**.
 - Final confirmation of active D: model-store selection and safe removal of the old C: copy: **pending; preserve both copies**.
 - Business-council/worker integration: **intentionally not enabled**.
 - Hosted provider calls, paid spend, model-generated code execution and cloud fallback: **not enabled**.
 
-The implementation now uses the native Ollama chat endpoint, based on the successful direct native API probe. The next required evidence is a successful owner-host run of `scripts/smoke_test_ollama_local.py` after CI validates this correction. Only after the adapter HTTP path succeeds should a separately owner-gated local inference route be considered.
+The native Ollama adapter and its owner-host synthetic HTTP smoke are now verified. The next required evidence is successful hosted validation of the revised Windows/Ubuntu adapter tests. After that, a separately owner-gated local inference route may be designed; provider council/worker routing remains intentionally disabled.
