@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** implementation and focused tests committed; owner-run Windows/Python validation pending.  
+**Status:** implementation committed; first owner-run validation exposed a test-fixture identity error (86 passed, 4 failed); fixture correction and validator pin committed; corrected owner-run validation pending.  
 **Predecessor evidence:** MVP-03C.1 credentials **64 passed**; MVP-03C.2 authenticated submission **74 passed**; MVP-03C.3 recipient inbox **81 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.51 seconds**.
 
 ## Scope delivered
@@ -29,7 +29,7 @@ This increment completes the local message lifecycle from credential-authenticat
 - Two ledger tests: `tests/test_agent_message_ledger.py`, commit `26b06e6144e1b210cfa9d620e5ddb4f683f084e2`.
 - Pinned Windows validator: `scripts/validate_mvp_03c_4.ps1`, commit `b33c4bdb8fc4b80d833ee4810665ff0e72c7911c`.
 
-The validator pins the combined source and test state to `26b06e6144e1b210cfa9d620e5ddb4f683f084e2`. GitHub read-back confirms the API, ledger, and both changed test-file blob IDs at that pinned commit match the integration branch. It downloads ten source/test files, backs up local replacements under the Windows temporary directory, and uses the existing project `.venv`.
+The initial validator pinned the combined source and test state to `26b06e6144e1b210cfa9d620e5ddb4f683f084e2`. After the fixture correction, the validator was repinned to `4801c76d0e69ddda1fbadf9993299aae32d49a4d`, which preserves the same API and ledger implementation while carrying the corrected transport tests. It downloads ten source/test files, backs up local replacements under the Windows temporary directory, and uses the existing project `.venv`.
 
 ## Focused test coverage
 
@@ -38,6 +38,18 @@ Seven API tests cover successful recipient acknowledgement and audit identity, i
 Two ledger tests cover atomic/idempotent/persistent acknowledgement and rejection of foreign, unknown, undelivered, or owner-rejected messages.
 
 The expected focused selection is **90 cases**: the previous 81-case regression set plus nine acknowledgement cases. Owner-run execution has not yet occurred. Do not infer a test pass until the local PowerShell validator reports it.
+
+## First owner run and test-fixture correction
+
+The first Windows/Python validator run on 1 December 2026 executed all 90 selected cases and reported **86 passed, 4 failed, 1 non-failing Starlette/httpx deprecation warning in 18.02 seconds**. All four failures were acknowledgement API tests returning HTTP 404 where the test expected success or HTTP 409.
+
+The investigation traced the failures to the test fixture, not the route or ledger: `setup_transport()` provisioned `research` and `strategy` credentials, while six acknowledgement tests incorrectly assigned the fourth return value to a variable named `critic`. The messages are addressed to `critic`; the ledger correctly returned the privacy-preserving 404 for a credential belonging to `strategy`.
+
+The six acknowledgement tests now issue an explicit `critic` credential from the fixture's credential ledger. The tests that require a second sender retain their separate `strategy` credentials. No production API or ledger behavior was weakened or changed.
+
+- Test-fixture correction: commit `4801c76d0e69ddda1fbadf9993299aae32d49a4d`.
+- Corrected pinned validator: commit `6c0590b36604ad7594c6b6ba17d968309e0ef3ad`; it downloads the exact source/test set from the correction commit above.
+- The corrected 90-case owner rerun has not yet been performed. The MVP-03C.4 validation gate therefore remains open.
 
 ## Explicit limitations
 
