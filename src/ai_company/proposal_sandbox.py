@@ -543,36 +543,40 @@ class ProposalSandboxRunner:
             "memory_swap": str(limits.memory_bytes),
             "nano_cpus": str(round(limits.cpu_count * 1_000_000_000)),
         }
-        if scalar_values != expected_scalars:
-            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+        mismatches = [
+            f"scalar_{key}"
+            for key, expected in expected_scalars.items()
+            if scalar_values.get(key) != expected
+        ]
         if repeated_values["cap_drop"] != ["ALL"]:
-            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
-        if repeated_values["security_opt"] != ["no-new-privileges:true"]:
-            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+            mismatches.append("cap_drop")
+        if repeated_values["security_opt"] != ["no_new_privileges"]:
+            mismatches.append("security_opt")
 
         tmpfs_entries = repeated_values["tmpfs"]
         if len(tmpfs_entries) != 1:
-            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
-        tmpfs_path, separator, tmpfs_options = tmpfs_entries[0].partition("|")
-        required_tmpfs_options = {
-            "rw",
-            "noexec",
-            "nosuid",
-            "nodev",
-            f"size={limits.tmpfs_bytes}",
-            f"uid={self.config.uid}",
-            f"gid={self.config.gid}",
-        }
-        if (
-            not separator
-            or tmpfs_path != "/tmp"
-            or not required_tmpfs_options.issubset(set(tmpfs_options.split(",")))
-        ):
-            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+            mismatches.append("tmpfs_entry_count")
+        else:
+            tmpfs_path, separator, tmpfs_options = tmpfs_entries[0].partition("|")
+            required_tmpfs_options = {
+                "rw",
+                "noexec",
+                "nosuid",
+                "nodev",
+                f"size={limits.tmpfs_bytes}",
+                f"uid={self.config.uid}",
+                f"gid={self.config.gid}",
+            }
+            if (
+                not separator
+                or tmpfs_path != "/tmp"
+                or not required_tmpfs_options.issubset(set(tmpfs_options.split(",")))
+            ):
+                mismatches.append("tmpfs_options")
 
         expected_ulimit = f"nofile|{limits.nofile_limit}|{limits.nofile_limit}"
         if repeated_values["ulimit"] != [expected_ulimit]:
-            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+            mismatches.append("ulimit")
 
         expected_bind = f"bind|{workspace}|/workspace|false"
         workspace_mount_seen = False
@@ -588,14 +592,19 @@ class ProposalSandboxRunner:
                 and writable == "false"
             ):
                 if workspace_mount_seen:
-                    raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+                    mismatches.append("duplicate_workspace_mount")
                 workspace_mount_seen = True
             elif mount_type == "tmpfs" and destination == "/tmp" and writable == "true":
                 continue
             else:
-                raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+                mismatches.append("unexpected_mount")
         if not workspace_mount_seen or expected_bind not in repeated_values["mount"]:
-            raise SandboxLaunchError("sandbox_container_configuration_mismatch")
+            mismatches.append("workspace_mount")
+
+        if mismatches:
+            raise SandboxLaunchError(
+                "sandbox_container_configuration_mismatch_" + "_".join(mismatches)
+            )
 
     def _attached_start(
         self, container_id: str, output_limit: int, timeout_seconds: float
