@@ -538,7 +538,7 @@ def test_created_container_policy_is_inspected_before_any_validator_process_star
     )
 
     assert result.success is False
-    assert result.failure_code == "sandbox_container_configuration_mismatch"
+    assert result.failure_code == "sandbox_container_configuration_mismatch_host_networkmode"
     assert len(result.steps) == 1
     assert result.steps[0].cleanup_verified is True
     state = read_state(state_path)
