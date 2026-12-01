@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** owner-host CLI and real native-HTTP adapter inference both passed with `qwen3:1.7b`. The native API adapter correction and revised fake-client/MockTransport tests are committed. GitHub Actions run #27 validated only the earlier OpenAI-compatible adapter; runs #28–32 failed before job allocation, so the revised test suite still lacks hosted-runner validation. The adapter remains isolated from normal agent routing.
+**Status:** owner-host CLI and real native-HTTP adapter inference passed with `qwen3:1.7b`. The separate owner-only local inference API is default-off, loopback-only and disconnected from the business gateway/worker. GitHub Actions run #33 passed all three jobs on commit `a438c9d542c404794270784a36fcef9566f64c12`: Ubuntu full suite 1,729 passed; Ubuntu security regression 212 passed; Windows Ollama adapter tests 37 passed, Stage 48E focused tests 20 passed, and broader proposal/security regressions 220 passed. One non-failing Starlette/httpx TestClient deprecation warning appeared in the Python test jobs. The API remains disabled until the owner explicitly enables it locally.
 
 ## Objective
 
@@ -72,10 +72,10 @@ response=LOCAL_ADAPTER_OK
 result=passed
 ```
 
-The owner-host adapter smoke is now complete. Remaining acceptance work:
-1. Restore GitHub-hosted runner execution and run the revised Windows/Ubuntu fake-client and HTTPX MockTransport tests. Runs #28–32 show `startup_failure` with zero jobs; no code tests ran in those attempts.
-2. Preserve the original C: model copy until the active D: store is conclusively verified; do not delete model files manually.
-3. After the revised adapter test matrix passes, design a separately owner-gated local inference entry point with audit and explicit local-data policy. Do not wire the adapter into the council or worker automatically.
+The owner-host adapter smoke and revised hosted test matrix are now complete. Remaining acceptance work:
+1. Preserve the original C: model copy until the active D: store is conclusively verified; do not delete model files manually.
+2. Keep `LOCAL_INFERENCE_ENABLED=false` unless the owner explicitly opts into the local-only endpoint through local configuration. The feature is not connected to the council or worker.
+3. Proceed to MVP-04 only through the real-host OCI sandbox acceptance gate; do not use a host-shell fallback.
 
 ## Non-goals and safety gates
 
@@ -86,7 +86,7 @@ The owner-host adapter smoke is now complete. Remaining acceptance work:
 - No automatic tool use, shell execution, repository modification, publication, or financial operation.
 - No change to `DEMO_MODE=true`, the OpenAI canary flag, spend limits, data-sharing grants, or OCI sandbox flags.
 
-Fake-client tests, CLI inference, and real adapter HTTP inference are separate evidence. The owner-host real HTTP adapter smoke has now passed. Hosted validation of the revised fake-client and HTTPX MockTransport tests remains open because runs #28–32 failed before job allocation.
+Fake-client tests, CLI inference, and real adapter HTTP inference are separate evidence. The owner-host real HTTP adapter smoke has passed. Hosted validation of the revised fake-client and HTTPX MockTransport tests is now complete in run #33 on the integration branch.
 
 ## Automated validation — 1 December 2026
 
@@ -97,7 +97,7 @@ Fake-client tests, CLI inference, and real adapter HTTP inference are separate e
 - **Ubuntu / Python 3.12 full repository suite:** full source/test/script compilation passed; **1,694 passed, 0 failed**, one non-failing Starlette/httpx warning.
 - All three jobs were assigned distinct GitHub-hosted runners and completed successfully. No Node.js 20 action-runtime deprecation warning appeared.
 
-Run #27's Windows and Ubuntu unit tests used fake OpenAI-compatible clients and predate the native API rewrite. The revised tests use a fake HTTP client and HTTPX MockTransport. They verify the strict native loopback URL, proxy isolation, redirect restrictions, `think: false`, model pinning, cloud-tag rejection, native token usage, sanitized errors, tool-call rejection and transport cleanup. The revised tests have not yet run on hosted CI because runs #28–32 had no allocated jobs. The owner-host smoke above independently verifies one actual native HTTP adapter request.
+Run #27's Windows and Ubuntu unit tests used fake OpenAI-compatible clients and predate the native API rewrite. The revised tests use a fake HTTP client and HTTPX MockTransport. They verify the strict native loopback URL, proxy isolation, redirect restrictions, `think: false`, model pinning, cloud-tag rejection, native token usage, sanitized errors, tool-call rejection and transport cleanup. The revised tests passed in GitHub Actions run #33; the owner-host smoke above independently verifies one actual native HTTP adapter request.
 
 ### Intermittent pre-existing test failure observed
 
@@ -131,7 +131,7 @@ The latest attempt's jobs endpoint returned an empty list. This is a runner/work
 
 - Direct native Ollama API with `think: false`: **owner-verified passed**.
 - Revised adapter implementation and tests: **committed on the integration branch**.
-- Revised adapter fake-client / MockTransport tests in a GitHub-hosted runner: **not yet run; runs #28–32 failed before job allocation**.
+- Revised adapter fake-client / MockTransport tests in a GitHub-hosted runner: **passed in run #33**.
 - Real owner-host adapter smoke through `scripts/smoke_test_ollama_local.py`: **passed; 8.201 seconds, 54 prompt tokens, 4 completion tokens, exact `LOCAL_ADAPTER_OK` response**.
 - Business council/worker integration and autonomous execution: **still disabled**.
 
@@ -163,6 +163,23 @@ A separate owner-controlled API entry point is added without wiring the local ad
 
 This is a local development capability, not business-agent activation. It remains disabled by default. `DEMO_MODE=true`, provider spend/data-sharing gates, and OCI proposal-execution gates remain unchanged.
 
-The new tests cover configuration fail-closed behavior, owner authentication, default-off state, data-policy rejection, metadata-only append-only audit, provider-failure sanitization and the native request context/output cap. They are added to the Windows and Ubuntu CI regression jobs.
+The new tests cover configuration fail-closed behavior, owner authentication, default-off state, data-policy rejection, metadata-only append-only audit, provider-failure sanitization and the native request context/output cap. They are included in the Windows and Ubuntu CI regression jobs. Run #33 passed the full Ubuntu suite (1,729), Ubuntu security regression (212), Windows adapter tests (37), Windows Stage 48E focused tests (20), and Windows broader proposal/security regression (220). All three CI jobs succeeded.
 
-The real owner-host adapter smoke already passed (exact `LOCAL_ADAPTER_OK`, 8.201 seconds, 54 prompt tokens and 4 completion tokens). GitHub Actions runs #28–32 ended in `startup_failure` before job allocation, so this new API and its tests still need hosted-runner validation.
+
+## Hosted CI evidence — run #33
+
+**Workflow run:** [Stage 48E Windows Validation #33](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46663591702)  
+**Commit:** `a438c9d542c404794270784a36fcef9566f64c12`  
+**Outcome:** all three jobs succeeded.
+
+| Job / selection | Result |
+|---|---:|
+| Ubuntu / Python 3.12 full repository suite | 1,729 passed |
+| Ubuntu / Python 3.12 security regression | 212 passed |
+| Windows / Python 3.12 Ollama adapter tests | 37 passed |
+| Windows / Python 3.12 Stage 48E focused selection | 20 passed |
+| Windows / Python 3.12 broader proposal/security regression | 220 passed |
+
+All compile steps succeeded. Python test jobs reported one non-failing Starlette/httpx TestClient deprecation warning. CI used fake clients/HTTPX MockTransport for local adapter tests; it did not contact the owner's Ollama server or any paid cloud provider. This is hosted CI evidence, not end-to-end activation on the owner's host.
+
+**Acceptance status:** hosted CI validation for this increment is complete. This does not enable the feature, connect it to business agents, prove host-local API behavior end-to-end, or satisfy MVP-04 OCI sandbox acceptance.
