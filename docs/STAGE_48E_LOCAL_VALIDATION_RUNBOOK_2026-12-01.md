@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Latest platform-validated source/test commit:** `e6554bb8a2bc93f64606f76169454c20799909a0`  
+**Latest platform-validated source/test baseline:** `e6554bb8a2bc93f64606f76169454c20799909a0`; full-suite syntax correction: `96f6941f4fdb07cef4e14f8fd6ccb7a8e07e63b0`  
 **Purpose:** execute the append-only validation journal, owner history API, and surrounding proposal/sandbox regressions without provider credentials, paid API usage, or real code execution.
 
 This is an execution procedure, not a test result. The tests listed below have not been run against the target commit in this work session.
