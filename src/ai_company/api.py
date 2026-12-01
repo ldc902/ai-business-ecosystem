@@ -1284,6 +1284,10 @@ async def transition_owner_agent(
         raise HTTPException(status_code=404, detail="Agent was not found.") from None
     except AgentRegistryError:
         raise HTTPException(status_code=422, detail="Agent transition was rejected.") from None
+    except AgentCredentialError:
+        # The registry state has already denied agent authentication; report credential
+        # storage trouble without implying the paused/retired identity is still usable.
+        raise HTTPException(status_code=503, detail="Agent credential revocation is unavailable.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent registry is unavailable.") from None
     return {
