@@ -234,9 +234,9 @@ def build_openai_canary_preview(
     if not bool(getattr(settings, "provider_connectivity_canary_enabled", False)):
         blockers.append("openai_canary_feature_flag_disabled")
 
-    # MVP-03D.1 intentionally implements preview only. The independent execution
-    # route is not present yet and must not be inferred from a configured flag.
-    blockers.append("openai_canary_execution_not_implemented")
+    # Execution is implemented as a separate owner-only path. A configured feature
+    # flag and complete local gates can make it available, but this read-only preview
+    # never invokes it; the POST route still requires an exact owner authorization phrase.
 
     return {
         "provider": CANARY_PROVIDER,
@@ -251,8 +251,8 @@ def build_openai_canary_preview(
         ),
         "provider_calls_enabled": False,
         "network_probe_performed": False,
-        "execution_implemented": False,
-        "execution_available": False,
+        "execution_implemented": True,
+        "execution_available": not blockers,
         "task_id": CANARY_TASK_ID,
         "system_prompt": CANARY_SYSTEM_PROMPT,
         "user_prompt": CANARY_USER_PROMPT,
@@ -301,7 +301,6 @@ def build_openai_canary_preview(
         "ready_for_owner_review": not any(
             blocker not in {
                 "openai_canary_feature_flag_disabled",
-                "openai_canary_execution_not_implemented",
             }
             for blocker in blockers
         ),
