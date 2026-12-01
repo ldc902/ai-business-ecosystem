@@ -396,3 +396,181 @@ def test_inbox_excludes_messages_rejected_by_owner(monkeypatch, tmp_path):
     assert [item["message_id"] for item in inbox.json()["messages"]] == [
         pending.json()["message_id"]
     ]
+
+
+
+def test_recipient_can_acknowledge_a_delivered_message_and_audit_identity(monkeypatch, tmp_path):
+    _, _, research, critic = setup_transport(monkeypatch, tmp_path)
+    sender_headers = {"Authorization": f"Bearer {research['credential']}"}
+    recipient_headers = {"Authorization": f"Bearer {critic['credential']}"}
+
+    with client() as test_client:
+        sent = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="acknowledge-success"),
+            headers=sender_headers,
+        )
+        message_id = sent.json()["message_id"]
+        received = test_client.post(
+            "/v1/agent/inbox/receive", json={}, headers=recipient_headers
+        )
+        acknowledged = test_client.post(
+            f"/v1/agent/messages/{message_id}/acknowledge",
+            headers=recipient_headers,
+        )
+        history = test_client.get(
+            f"/v1/owner/agent-messages/{message_id}/events",
+            headers={"Authorization": "Bearer owner-control-key-for-tests"},
+        )
+
+    assert sent.status_code == 201
+    assert received.status_code == 200
+    assert acknowledged.status_code == 200
+    data = acknowledged.json()
+    assert data["status"] == "acknowledged"
+    assert data["acknowledged_now"] is True
+    assert data["delivery_enabled"] is True
+    assert data["execution_enabled"] is False
+    assert acknowledged.headers["cache-control"] == "no-store, max-age=0"
+    assert acknowledged.headers["pragma"] == "no-cache"
+    assert [event["event_type"] for event in history.json()["events"]] == [
+        "message_recorded",
+        "message_delivery_attempted",
+        "message_acknowledged",
+    ]
+    assert history.json()["events"][-1]["actor"] == "critic"
+    assert history.json()["events"][-1]["details"]["acknowledgement"] == "recipient"
+
+
+def test_recipient_acknowledgement_is_idempotent_without_duplicate_audit(monkeypatch, tmp_path):
+    _, _, research, critic = setup_transport(monkeypatch, tmp_path)
+    sender_headers = {"Authorization": f"Bearer {research['credential']}"}
+    recipient_headers = {"Authorization": f"Bearer {critic['credential']}"}
+
+    with client() as test_client:
+        sent = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="acknowledge-idempotent"),
+            headers=sender_headers,
+        )
+        message_id = sent.json()["message_id"]
+        test_client.post("/v1/agent/inbox/receive", json={}, headers=recipient_headers)
+        first = test_client.post(
+            f"/v1/agent/messages/{message_id}/acknowledge", headers=recipient_headers
+        )
+        replay = test_client.post(
+            f"/v1/agent/messages/{message_id}/acknowledge", headers=recipient_headers
+        )
+        history = test_client.get(
+            f"/v1/owner/agent-messages/{message_id}/events",
+            headers={"Authorization": "Bearer owner-control-key-for-tests"},
+        )
+
+    assert first.status_code == replay.status_code == 200
+    assert first.json()["acknowledged_now"] is True
+    assert replay.json()["acknowledged_now"] is False
+    assert replay.json()["message_id"] == message_id
+    assert [event["event_type"] for event in history.json()["events"]].count(
+        "message_acknowledged"
+    ) == 1
+
+
+def test_non_recipient_cannot_acknowledge_another_agents_message(monkeypatch, tmp_path):
+    ledger, credentials, research, _ = setup_transport(monkeypatch, tmp_path)
+    critic = credentials.issue_credential(agent_id="critic", actor="test-human-owner")
+    strategy = credentials.issue_credential(agent_id="strategy", actor="test-human-owner")
+    with client() as test_client:
+        sent = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="acknowledge-wrong-recipient"),
+            headers={"Authorization": f"Bearer {research['credential']}"},
+        )
+        message_id = sent.json()["message_id"]
+        test_client.post(
+            "/v1/agent/inbox/receive",
+            json={},
+            headers={"Authorization": f"Bearer {critic['credential']}"},
+        )
+        denied = test_client.post(
+            f"/v1/agent/messages/{message_id}/acknowledge",
+            headers={"Authorization": f"Bearer {strategy['credential']}"},
+        )
+    assert sent.status_code == 201
+    assert denied.status_code == 404
+    assert ledger.get_message(message_id)["status"] == "recorded"
+
+
+def test_agent_cannot_acknowledge_before_message_is_delivered(monkeypatch, tmp_path):
+    ledger, _, research, critic = setup_transport(monkeypatch, tmp_path)
+    with client() as test_client:
+        sent = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="acknowledge-before-delivery"),
+            headers={"Authorization": f"Bearer {research['credential']}"},
+        )
+        message_id = sent.json()["message_id"]
+        denied = test_client.post(
+            f"/v1/agent/messages/{message_id}/acknowledge",
+            headers={"Authorization": f"Bearer {critic['credential']}"},
+        )
+    assert sent.status_code == 201
+    assert denied.status_code == 409
+    assert ledger.get_message(message_id)["status"] == "recorded"
+
+
+def test_recipient_cannot_acknowledge_owner_rejected_message(monkeypatch, tmp_path):
+    ledger, _, research, critic = setup_transport(monkeypatch, tmp_path)
+    with client() as test_client:
+        sent = test_client.post(
+            "/v1/agent/messages",
+            json=message_body(idempotency_key="acknowledge-owner-rejected"),
+            headers={"Authorization": f"Bearer {research['credential']}"},
+        )
+        message_id = sent.json()["message_id"]
+        rejected = test_client.post(
+            f"/v1/owner/agent-messages/{message_id}/transition",
+            json={
+                "new_status": "rejected",
+                "reason": "Owner rejected this message before recipient acknowledgement.",
+            },
+            headers={"Authorization": "Bearer owner-control-key-for-tests"},
+        )
+        denied = test_client.post(
+            f"/v1/agent/messages/{message_id}/acknowledge",
+            headers={"Authorization": f"Bearer {critic['credential']}"},
+        )
+    assert rejected.status_code == 200
+    assert denied.status_code == 409
+    assert ledger.get_message(message_id)["status"] == "rejected"
+
+
+def test_acknowledgement_requires_an_active_agent_credential(monkeypatch, tmp_path):
+    _, credentials, research, critic = setup_transport(monkeypatch, tmp_path)
+    credentials.revoke_credential(
+        critic["metadata"]["credential_id"],
+        actor="test-human-owner",
+        reason="Revoke agent credential for acknowledgement authentication test.",
+    )
+    with client() as test_client:
+        missing = test_client.post(
+            "/v1/agent/messages/00000000-0000-4000-8000-000000000000/acknowledge"
+        )
+        invalid = test_client.post(
+            "/v1/agent/messages/00000000-0000-4000-8000-000000000000/acknowledge",
+            headers={"Authorization": "Bearer invalid-agent-token"},
+        )
+        revoked = test_client.post(
+            "/v1/agent/messages/00000000-0000-4000-8000-000000000000/acknowledge",
+            headers={"Authorization": f"Bearer {critic['credential']}"},
+        )
+    assert missing.status_code == invalid.status_code == revoked.status_code == 401
+
+
+def test_acknowledgement_rejects_non_loopback_peer(monkeypatch, tmp_path):
+    _, _, _, critic = setup_transport(monkeypatch, tmp_path)
+    with client("192.0.2.27") as test_client:
+        response = test_client.post(
+            "/v1/agent/messages/00000000-0000-4000-8000-000000000000/acknowledge",
+            headers={"Authorization": f"Bearer {critic['credential']}"},
+        )
+    assert response.status_code == 403
