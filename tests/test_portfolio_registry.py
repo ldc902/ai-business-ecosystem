@@ -267,7 +267,7 @@ def test_product_lifecycle_transition_is_audited_and_persistent(tmp_path):
     assert [event["event_type"] for event in reversed(events)] == [
         "created", "lifecycle_changed", "lifecycle_changed", "lifecycle_changed"
     ]
-    assert [event["details"]["to"] for event in reversed(events)][1:] == [
+    assert [event["details"]["to"] for event in list(reversed(events))[1:]] == [
         "validation", "pilot_ready", "live"
     ]
 
