@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** \`feat/ecosystem-bootstrap-integration\`  
-**Status:** implementation committed; owner-run Windows/Python validation pending. No owner API route is wired in this increment.  
+**Status:** implementation committed and owner-validated on Windows/Python 3.12: **43 passed, 1 non-failing Starlette/httpx deprecation warning in 4.74 seconds**. No owner API route is wired in this increment.  
 **Predecessor:** MVP-03D.1 no-network preflight is owner-validated: **43 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 3.01 seconds**.
 
 ## Scope
@@ -53,7 +53,7 @@ The validator pins four files to immutable commit \`5f398827ec8be85b3b0e565f107a
 - GitHub read-back confirms the service, test and validator files exist on the integration branch.
 - The service and execution-test files contain no lines longer than the configured 100-character Ruff line length.
 - Eight new execution tests cover successful fixed-prompt execution and audit, key replay, default-off and demo-mode gates, preflight blockers, pre-send grant denial, ambiguous post-dispatch failure, settlement failure, and unexpected acknowledgement handling.
-- **No pytest or Ruff result is claimed yet.** The owner-run validator is the acceptance gate. The selected tests use fake provider transports; they must not make a real OpenAI request.
+- **Owner-run Windows/Python 3.12 validation (1 Dec 2026): 43 passed, 0 failed, 1 non-failing Starlette/httpx TestClient deprecation warning in 4.74 seconds.** The four pinned files downloaded successfully. The selected tests used fake provider transports and made no live OpenAI request.
 - No execution route is added, no real provider request has been made, and no provider spend has occurred.
 
 Run from the project root in Windows PowerShell:
@@ -68,4 +68,4 @@ Invoke-WebRequest \`
 
 ## Next increment
 
-After the fake-transport and spend-guard regression selection passes on the owner's Windows environment, add the separate owner-admin execution POST route and read-only run/event inspection routes. That later increment must rebuild the preflight from local metadata immediately before execution, pass the server-configured owner identity, accept only a bounded idempotency key, and return only safe run metadata. Keep the canary default-off; do not perform a paid/live call without separate explicit owner approval.
+MVP-03D.2.1 is closed. Add the separate owner-admin execution POST route and read-only run/event inspection routes. The route must rebuild the preflight from local metadata immediately before execution, use the server-configured owner identity, require a bounded idempotency key and a separate exact one-call authorization phrase, and return only safe run metadata. Keep the canary default-off; no paid/live call is performed by this implementation or test work.
