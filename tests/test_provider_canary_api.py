@@ -325,6 +325,7 @@ def test_unknown_run_is_not_found_and_provider_errors_return_safe_reconciliation
             model=MODEL,
             task_id="openai_connectivity_canary",
             idempotency_key="openai-canary:canary-api-key-0005",
+            max_cost_micro_usd=1234,
         )
         ledger.record_reservation(
             run_id, reservation, rate_card_id="test-rate-card-id"
