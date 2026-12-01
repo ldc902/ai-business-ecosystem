@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** MVP-03D.1 no-network preview is owner-validated (43 passed, 1 non-failing Starlette/httpx warning in 3.01 seconds). MVP-03D.2.1 isolated execution service and audit ledger are owner-validated on Windows/Python 3.12 (43 passed, 1 non-failing warning in 4.74 seconds). MVP-03D.2.2 owner-only API wiring is now in progress. No paid/live call has been made; the default-off feature flag and separate one-call authorization gate remain required.  
+**Status:** MVP-03D.1 no-network preview is owner-validated (43 passed, 1 non-failing Starlette/httpx warning in 3.01 seconds). MVP-03D.2.1 isolated execution service and audit ledger are owner-validated on Windows/Python 3.12 (43 passed, 1 non-failing warning in 4.74 seconds). MVP-03D.2.2 owner-only execution and audit-inspection API implementation is committed; its pinned Windows/Python validation is pending. No paid/live call has been made. The default-off feature flag, owner authentication, fixed model/rate-card/cost confirmation and explicit one-call authorization remain required.  
 **Predecessor:** MVP-03C authenticated local agent messaging is owner-validated, including recipient acknowledgement: **90 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 18.09 seconds**.
 
 ## Goal
@@ -30,7 +30,7 @@ Add a separate owner-only, one-call OpenAI canary path. It must be distinct from
 4. **Exact route:** accept only the configured OpenAI model and the official OpenAI endpoint. Do not accept arbitrary base URLs, arbitrary models, caller-selected providers, or arbitrary tools.
 5. **Spend before send:** reuse `ProviderSpendExecutor` and `SpendGuardedProvider`. Require exactly one current owner-reviewed rate card for the model; applicable global/project per-call, daily and monthly limits; provider/model daily and monthly limits; a positive task-specific per-task limit; no unresolved reservations; and sufficient budget under every applicable scope.
 6. **Exact data permission:** require a current one-use (or explicitly bounded) owner grant for the exact task, provider, model and prompt hash, with a payload-byte ceiling and expiry. A grant does not itself authorize paid usage.
-7. **Explicit owner action:** the owner-admin POST that starts the canary is the final, visible, one-call authorization. The request must be idempotent and audited. A repeated request must not create a second provider dispatch.
+7. **Explicit owner action:** the owner-admin POST that starts the canary is the final, visible, one-call authorization. In addition to owner authentication and the exact phrase, the request must echo the model, rate-card ID and conservative maximum reservation shown by a freshly rebuilt preview. Any mismatch blocks before data-share authorization or adapter entry. The request must be idempotent and audited; replay cannot create a second provider dispatch.
 8. **Single attempt:** no retry after the durable dispatch claim. Enforce a small fixed output-token ceiling and short bounded timeout. Any ambiguous post-dispatch failure stays unresolved and blocks subsequent attempts until owner reconciliation.
 9. **Evidence:** record provider/model, owner actor, task/canary ID, exact payload hash, rate-card identity, reservation identity, one-time dispatch claim, provider request ID when available, normalized token usage, settled cost, elapsed time, and final outcome. Never record API keys or raw prompt content in logs/audit events.
 10. **No side effects:** return a bounded connectivity result only. Do not enqueue work, publish, send messages to third parties, or modify product repositories.
@@ -46,9 +46,24 @@ The first increment adds a read-only owner preflight at `GET /v1/owner/providers
 - The preflight checks the configured OpenAI credential by presence only, exact official endpoint, exact configured model, exactly one current reviewed official-domain rate card, all 11 required spend-limit scopes, unresolved reservations, exact active data-sharing grant, owner billing/data-retention attestations, and the dedicated feature flag.
 - `PROVIDER_CONNECTIVITY_CANARY_ENABLED` is loaded as a separate setting and defaults to `false`; `.env.example` documents that default.
 - No provider client is constructed or called by the preview. It does not reserve spend, consume a grant, enable normal business-council live mode, or enable a worker.
-- The preview always returns `provider_calls_enabled=false`, `network_probe_performed=false`, `execution_implemented=false`, and `execution_available=false`. A feature flag alone cannot turn on execution; MVP-03D.1 contains no execution endpoint.
+- At MVP-03D.1, the preview returned `execution_implemented=false` and `execution_available=false` because no execution route existed. MVP-03D.2.2 adds that separate owner-only route; the current preview reports implementation status and derives `execution_available` from the dedicated flag and all current local blockers. It still always reports `provider_calls_enabled=false` and `network_probe_performed=false` because a GET preview never invokes the provider. The direct POST requires separate owner authorization.
 
-Implementation paths: `src/ai_company/provider_canary.py`, `src/ai_company/config.py`, `src/ai_company/api.py`, and `.env.example`. Focused tests are in `tests/test_provider_canary_preflight.py`. The pinned Windows/.venv validation helper is `scripts/validate_mvp_03d_1.ps1`. The first owner run reported 42 passed and 1 failed in 3.85 seconds because the test fixture attempted `.isoformat()` on the deliberate malformed timestamp string before the assertion. The fixture and validator pin were corrected, and the owner reran the exact pinned selection successfully: **43 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 3.01 seconds**. No real provider request was made.
+Implementation paths for MVP-03D.1: `src/ai_company/provider_canary.py`, `src/ai_company/config.py`, `src/ai_company/api.py`, and `.env.example`. Focused tests are in `tests/test_provider_canary_preflight.py`. The pinned Windows/.venv validation helper is `scripts/validate_mvp_03d_1.ps1`. The first owner run reported 42 passed and 1 failed in 3.85 seconds because the test fixture attempted `.isoformat()` on the deliberate malformed timestamp string before the assertion. The fixture and validator pin were corrected, and the owner reran the exact pinned selection successfully: **43 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 3.01 seconds**. No real provider request was made.
+
+## MVP-03D.2.2 implementation
+
+The owner-only route and inspection API are committed; pinned owner-run validation remains pending.
+
+- `POST /v1/owner/providers/openai-canary/execute` accepts only a strict request containing a unique idempotency key, the configured model, the current rate-card ID, the conservative maximum reservation in integer micro-USD, and the exact `AUTHORIZE_ONE_OPENAI_CANARY_CALL` phrase.
+- The route rebuilds the no-network preview immediately before calling the execution service. It rejects stale model/rate-card/cost confirmations before creating an execution claim.
+- The preview calculates the maximum reservation with the exact helper functions used by the spend ledger: prompt-token ceiling, conservative maximum input/cache-write rate, fixed 32-token output ceiling, and integer micro-USD rounding.
+- Immediately after reservation creation, the service reads the persisted reservation through the spend-admin view and compares the exact rate-card ID and reserved maximum against the owner-confirmed values. A mismatch is cancelled only while still provably unsent, before consuming the data-sharing grant or entering the provider adapter.
+- The canary ledger permits only one active or unresolved run at a time. Events have SQLite no-update/no-delete triggers.
+- Owner-only run-list, run-detail and per-run event routes return bounded metadata only; prompt text, model response bodies and credentials are not stored or returned.
+
+Paths: `src/ai_company/api.py`, `src/ai_company/provider_canary.py`, `src/ai_company/provider_canary_execution.py`, `tests/test_provider_canary_api.py`, and the updated execution/preflight tests. The pinned validator is `scripts/validate_mvp_03d_2_2.ps1`, which downloads 17 source/test files from commit `947c4be9da529b3819017114dceb0f8d54eb525d`. Its validator commit is `4de03ba0e3542ee5719ad9430c15ab6104635631`.
+
+The selected tests use fake providers and local fake ledgers. No live provider call, network request, or paid usage has occurred. The exact Windows/Python validation result is pending.
 
 ## Acceptance criteria
 
@@ -80,11 +95,11 @@ A successful preflight is not permission to spend. The owner must explicitly app
 ## Implementation sequence
 
 1. **MVP-03D.1 — complete and owner-validated.** The owner-only no-network preview, fixed prompt/hash, 11 spend-scope checks, exact grant/rate-card validation, default-off feature flag, and pinned Windows test helper are committed. Final owner-run Windows/Python result: **43 passed, 1 non-failing warning in 3.01 seconds**. The first run's fixture bug was corrected before this successful run. The actual provider-call path remains absent and disabled.
-2. **MVP-03D.2.1 — execution service and audit ledger implemented; owner validation pending.** The internal service uses the fixed prompt, exact official OpenAI route/model, separate default-off flag, DEMO_MODE=true, existing spend/data-sharing guards, unique idempotency claim, append-only audit and usage settlement. Tests inject fake provider/spend/data-sharing implementations. No owner API route is included yet.
-3. **MVP-03D.2.2 — owner-only API integration, after 03D.2.1 validation.** Add a direct owner-admin POST execution endpoint plus safe run/event inspection routes. Rebuild the no-network preflight immediately before execution; never expose an arbitrary prompt, model, provider or endpoint.
-4. **MVP-03D.3 — owner-run live readiness review.** Verify exact local route readiness, official pricing review, spend scopes, billing/privacy attestations and grant matching without network access.
-5. **MVP-03D.4 — one paid OpenAI canary.** Only after the owner explicitly approves the precise call. Capture usage, request ID, cost and reconciliation evidence.
-5. Prove a second provider separately after the OpenAI canary is validated. Do not claim cross-provider federation before each required provider has passed its own bounded test.
+2. **MVP-03D.2.1 — complete and owner-validated.** The isolated internal service and durable audit ledger passed **43 tests, 1 non-failing Starlette/httpx warning in 4.74 seconds** on Windows/Python 3.12. No execution API was included in that increment.
+3. **MVP-03D.2.2 — owner-only API implemented; owner validation pending.** The direct POST now rebuilds local preflight, requires owner-admin authentication, exact model, exact rate-card ID, exact maximum reservation in micro-USD, the one-call phrase, and a bounded idempotency key. It read-backs the actual spend reservation and cancels before grant consumption/dispatch if rate-card identity or reserved cost differs. Owner-only GET routes expose run and immutable event history.
+4. **MVP-03D.3 — owner-run live readiness review.** Verify the actual local route, official pricing review, spend scopes, billing/privacy attestations, exact one-use grant and flag without sending a provider request.
+5. **MVP-03D.4 — one paid OpenAI canary.** Only after the owner explicitly authorizes the precise model, rate-card revision and maximum reservation in a direct POST. Capture actual usage, request ID, settled cost and reconciliation evidence.
+6. Prove a second provider separately after the OpenAI canary is validated. Do not claim cross-provider federation before each required provider has passed its own bounded test.
 
 ## Explicit non-goals
 
