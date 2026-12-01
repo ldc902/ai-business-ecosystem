@@ -745,7 +745,7 @@ class PortfolioRegistry:
                 SELECT event_id, entity_type, entity_id, event_type, actor, details_json, created_at
                 FROM portfolio_events
                 WHERE entity_type=? AND entity_id=?
-                ORDER BY created_at DESC, event_id DESC LIMIT ?
+                ORDER BY rowid DESC LIMIT ?
                 """,
                 (entity_type, entity_id, limit),
             ).fetchall()
