@@ -41,7 +41,7 @@ where = ["src"]
 ai_company = ["static/*.html", "static/*.js", "static/*.css"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 
 [tool.ruff]
