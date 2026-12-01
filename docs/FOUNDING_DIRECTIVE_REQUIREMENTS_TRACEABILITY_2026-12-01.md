@@ -90,7 +90,7 @@ This order accelerates useful activation without deleting later requirements:
 2. Integrate durable agent identities, authenticated messages and bounded orchestration into one no-provider synthetic task flow; persist each transition and audit record.
 3. Add a read-only capability/health report that separately identifies local model, cloud providers, tools, worker, sandbox, repository, publishing and finance states.
 4. Prove API/worker restart, task recovery, pause/stop, backup/restore and owner review in one integrated runtime.
-5. Configure exact provider spend/data-sharing controls, then prove a two-vendor synthetic/public task only when legitimate credentials and owner authorization are available.
+5. Configure exact provider spend/data-sharing controls, then prove a two-vendor synthetic/public task only when legitimate credentials and owner authorization are available. See [ADR-053](DECISION_LOG.md#adr-053--treat-groq-free-as-a-conditional-second-provider-pilot-path) for the conditional Groq Free candidate and its strict owner/setup gates; no provider is yet connected.
 6. Complete dedicated target-host sandbox acceptance before executing generated code.
 7. Pass product portfolio handoff, then let the ecosystem own routine product completion and subsequent market/revenue work.
 
