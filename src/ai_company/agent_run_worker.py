@@ -161,6 +161,7 @@ class NoProviderAgentRunHandler:
             limit=_MAX_BATCH_MESSAGES,
             require_enabled_agent=True,
             correlation_id=run["correlation_id"],
+            message_types=("task_context", "coordination_note"),
         )
         by_id = {message["message_id"]: message for message in inbox}
         processed = 0
