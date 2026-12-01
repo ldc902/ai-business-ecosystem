@@ -22,7 +22,6 @@ from .development.contracts import (
 from .portfolio_registry import PortfolioRegistry
 from .proposal_artifacts import ProposalArtifactError, ProposalArtifactStore
 
-
 _GIT_SHA = re.compile(r"^[a-f0-9]{40}$")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _SOURCE_ROOTS = ("src/", "tests/", "scripts/")

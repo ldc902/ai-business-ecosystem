@@ -18,13 +18,13 @@ from ai_company.proposal_snapshot import (
     MaterializedProposalSnapshot,
     ProposalSnapshotMaterializer,
 )
-from ai_company.proposal_validation_ledger import ProposalValidationLedger
 from ai_company.proposal_validation import (
     ProposalValidationBlocked,
     ProposalValidationCleanupError,
     ProposalValidationError,
     ProposalValidationService,
 )
+from ai_company.proposal_validation_ledger import ProposalValidationLedger
 
 REPOSITORY_URL = "https://github.com/example/validation-product"
 SOURCE_SHA = "a" * 40

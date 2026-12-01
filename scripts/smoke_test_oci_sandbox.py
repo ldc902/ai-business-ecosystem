@@ -10,11 +10,10 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 from ai_company.proposal_sandbox import (
-    ProposalSandboxRunner,
     SANDBOX_ACCEPTANCE_PROFILE,
+    ProposalSandboxRunner,
     SandboxConfig,
 )
-
 
 _EXCLUDED_PARTS = frozenset(
     {

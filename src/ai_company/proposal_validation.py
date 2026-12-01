@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from .proposal_sandbox import (
-    ProposalSandboxRunner,
     VALIDATOR_PROFILE,
+    ProposalSandboxRunner,
     ValidatorRunResult,
 )
 from .proposal_snapshot import ProposalSnapshotMaterializer

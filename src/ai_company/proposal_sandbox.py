@@ -12,7 +12,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-
 _IMAGE_DIGEST = re.compile(r"^(?:[A-Za-z0-9][A-Za-z0-9._/:+-]*@)?sha256:[a-f0-9]{64}$")
 _CONTAINER_ID = re.compile(r"^[a-f0-9]{12,64}$")
 _SOURCE_SHA = re.compile(r"^[a-f0-9]{40}$")

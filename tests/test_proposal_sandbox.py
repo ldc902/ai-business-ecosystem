@@ -6,17 +6,16 @@ from pathlib import Path
 import pytest
 
 from ai_company.proposal_sandbox import (
-    ProposalSandboxRunner,
     SANDBOX_ACCEPTANCE_PROFILE,
+    VALIDATOR_PROFILE,
+    ProposalSandboxRunner,
     SandboxBlocked,
     SandboxConfig,
     SandboxConfigurationError,
     SandboxLaunchError,
     SandboxLimits,
     ValidatorCommand,
-    VALIDATOR_PROFILE,
 )
-
 
 IMAGE_REF = "registry.example.test/ai-validator@sha256:" + "a" * 64
 LOCAL_IMAGE_ID = "sha256:" + "f" * 64

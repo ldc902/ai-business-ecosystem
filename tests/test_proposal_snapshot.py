@@ -6,7 +6,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from _windows_acl import restrict_windows_directory_to_test_principals
 
 from ai_company.development.contracts import DevelopmentTask
@@ -18,7 +17,6 @@ from ai_company.proposal_snapshot import (
     ProposalSnapshotMaterializer,
     ProposalSnapshotUnavailable,
 )
-
 
 REPOSITORY_URL = "https://github.com/example/snapshot-product"
 OBJECTIVE = "Prepare a validated disposable source snapshot."

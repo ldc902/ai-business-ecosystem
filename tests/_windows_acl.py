@@ -7,7 +7,6 @@ import re
 import subprocess
 from pathlib import Path
 
-
 _SID_PATTERN = re.compile(r"^S-\d+(?:-\d+)+$")
 
 
