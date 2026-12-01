@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** adapter and deterministic unit tests committed; automated Windows/Ubuntu validation pending. Ollama is not installed on the owner host, no model is downloaded, and no real local inference has been performed.
+**Status:** adapter and deterministic unit tests committed; GitHub Actions run #27 passed on Windows and Ubuntu. Ollama is not installed on the owner host, no model is downloaded, and no real local inference has been performed.
 
 ## Objective
 
@@ -72,3 +72,29 @@ Do not install or download anything without the owner's local action. Do not com
 - No change to `DEMO_MODE=true`, the OpenAI canary flag, spend limits, data-sharing grants, or OCI sandbox flags.
 
 A green fake-client test suite is not real local inference acceptance. The next gate is an observed local model response on the owner host, followed by measured memory and latency.
+
+## Automated validation — 1 December 2026
+
+[GitHub Actions run #27](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46643883967) completed successfully on commit `71cc42b2d77b8aee971b59e3498a8d14c1429e8e`.
+
+- **Windows / Python 3.12:** both owner-local PowerShell scripts parsed; the new isolated Ollama fake-client unit selection passed; Stage 48E compilation and focused regression passed (**20 passed**); broader Windows-compatible regressions passed (**185 passed**). Each pytest step had one non-failing Starlette/httpx TestClient deprecation warning.
+- **Ubuntu / Python 3.12 security regression:** **205 passed, 0 failed**, one non-failing Starlette/httpx warning.
+- **Ubuntu / Python 3.12 full repository suite:** full source/test/script compilation passed; **1,694 passed, 0 failed**, one non-failing Starlette/httpx warning.
+- All three jobs were assigned distinct GitHub-hosted runners and completed successfully. No Node.js 20 action-runtime deprecation warning appeared.
+
+The Windows and Ubuntu unit tests use fake OpenAI-compatible clients. They verify the adapter's strict loopback URL, proxy isolation, redirect/retry restrictions, model pinning, cloud-tag rejection, usage validation, sanitised errors and transport cleanup. They do not launch Ollama or prove a real local model response.
+
+### Intermittent pre-existing test failure observed
+
+An earlier full-suite run (#19) had one failure in `tests/test_operational_controls.py::test_concurrent_subsystem_transitions_preserve_every_flag_and_event` because SQLite returned `database is locked` during `PRAGMA journal_mode=WAL`. The latest full-suite run #27 passed the same repository suite. No operational-control production code was changed as part of MVP-03E; track this as a separate intermittent SQLite-concurrency issue rather than attributing it to the Ollama adapter.
+
+## Current acceptance boundary
+
+- Adapter implementation: committed and automated Windows/Ubuntu tests passed.
+- Owner-host Ollama installation: **not performed**.
+- Model download: **not performed**.
+- Real local inference, model latency, CPU/RAM use and restart behavior: **not verified**.
+- Business-council/worker integration: **intentionally not enabled**.
+- Hosted provider calls, paid spend, model-generated code execution and cloud fallback: **not enabled**.
+
+The next required evidence is one owner-host synthetic local inference smoke test with the selected model and the 4,096-token profile. Only after that should a separately owner-gated local inference route be integrated into agent workflows.
