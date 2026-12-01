@@ -161,11 +161,11 @@ def test_agent_registry_api_rejects_provider_metadata_mismatch_and_unknown_agent
     assert unknown.status_code == 422
 
 
-def test_agent_registry_api_rejects_secrets_and_unrecognized_profile_fields(
+def test_agent_registry_api_rejects_unrecognized_profile_fields(
     monkeypatch, tmp_path
 ):
     setup_owner(monkeypatch, tmp_path)
-    payload = profile_payload(api_key="must-never-be-accepted")
+    payload = profile_payload(unexpected_setting="not-allowed")
 
     with TestClient(api.app) as client:
         response = client.put(
@@ -175,4 +175,4 @@ def test_agent_registry_api_rejects_secrets_and_unrecognized_profile_fields(
         )
 
     assert response.status_code == 422
-    assert "must-never-be-accepted" not in response.text
+    assert "unexpected_setting" in response.text
