@@ -245,6 +245,7 @@ async def lifespan(application: FastAPI):
 
 bearer_scheme = HTTPBearer(auto_error=False)
 owner_admin_bearer_scheme = HTTPBearer(auto_error=False, scheme_name="OwnerAdminBearer")
+agent_bearer_scheme = HTTPBearer(auto_error=False, scheme_name="AgentBearer")
 
 
 async def require_api_key(
@@ -300,6 +301,34 @@ async def require_owner_admin(
             status_code=403,
             detail="Owner-admin requests require HTTPS or a loopback connection.",
         )
+
+
+async def require_agent_identity(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer_scheme),
+) -> dict[str, Any]:
+    """Authenticate one registered agent and require a loopback peer."""
+    peer_host = request.client.host if request.client is not None else ""
+    try:
+        loopback = bool(peer_host) and ipaddress.ip_address(peer_host).is_loopback
+    except ValueError:
+        # Starlette TestClient's synthetic peer is only accepted outside production.
+        loopback = settings.app_env.lower() != "production" and peer_host == "testclient"
+    if not loopback:
+        raise HTTPException(
+            status_code=403,
+            detail="Agent requests are restricted to loopback connections.",
+        )
+
+    supplied_token = credentials.credentials if credentials is not None else ""
+    identity = agent_credential_ledger.authenticate(supplied_token)
+    if identity is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid agent credential.",
+            headers={"WWW-Authenticate": "Bearer realm=agent"},
+        )
+    return identity
 
 
 app = FastAPI(
@@ -765,6 +794,35 @@ class AgentMessageCreateRequest(BaseModel):
         "research", "strategy", "critic", "executive", "secondary_researcher",
         "architect", "implementer", "test_engineer", "reviewer"
     ]
+    recipient_agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer"
+    ]
+    message_type: Literal[
+        "task_context", "task_result", "review_request", "review_result",
+        "status_update", "artifact_reference", "coordination_note"
+    ]
+    correlation_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    task_id: str | None = Field(
+        default=None, min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_-]{1,63}$"
+    )
+    payload: dict[str, Any]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class AgentMessageSubmitRequest(BaseModel):
+    """Agent submission body; sender identity is derived exclusively from its token."""
+
+    model_config = ConfigDict(extra="forbid")
+
     recipient_agent_id: Literal[
         "research", "strategy", "critic", "executive", "secondary_researcher",
         "architect", "implementer", "test_engineer", "reviewer"
@@ -2100,6 +2158,86 @@ async def create_owner_agent_message(
         raise HTTPException(
             status_code=409,
             detail="Idempotency key conflicts with an existing agent message.",
+        ) from None
+    except AgentMessageError:
+        raise HTTPException(
+            status_code=422, detail="Agent message envelope failed validation."
+        ) from None
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=422, detail="Agent message payload must be bounded JSON."
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/agent/messages",
+    status_code=201,
+)
+async def submit_agent_message(
+    request: AgentMessageSubmitRequest,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Persist a typed message as the authenticated sender; inbox delivery is separate."""
+    sender_agent_id = identity["agent_id"]
+    if request.recipient_agent_id == sender_agent_id:
+        raise HTTPException(
+            status_code=422,
+            detail="An agent cannot send a message to itself.",
+        )
+
+    try:
+        encoded_payload = json.dumps(
+            request.payload,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        require_provider_safe_texts([encoded_payload])
+
+        # The underlying MVP-03B ledger uses one unique key column. Hashing the
+        # authenticated sender together with the client key gives each agent
+        # an isolated idempotency namespace without trusting client identity.
+        scoped_key_digest = hashlib.sha256(
+            f"{sender_agent_id}\0{request.idempotency_key}".encode("utf-8")
+        ).hexdigest()
+        scoped_idempotency_key = f"ag1-{scoped_key_digest}"
+
+        message, created = agent_message_ledger.record_message(
+            sender_agent_id=sender_agent_id,
+            recipient_agent_id=request.recipient_agent_id,
+            message_type=request.message_type,
+            correlation_id=request.correlation_id,
+            task_id=request.task_id,
+            payload=request.payload,
+            idempotency_key=scoped_idempotency_key,
+            actor=sender_agent_id,
+        )
+        if not created:
+            response.status_code = 200
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {
+            **message,
+            "idempotency_key": request.idempotency_key,
+            "delivery_enabled": False,
+            "execution_enabled": False,
+        }
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Message payload was blocked before local persistence.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except AgentMessageConflict:
+        raise HTTPException(
+            status_code=409,
+            detail="Idempotency key conflicts with an existing message from this agent.",
         ) from None
     except AgentMessageError:
         raise HTTPException(
