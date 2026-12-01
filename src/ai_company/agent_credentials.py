@@ -207,9 +207,17 @@ class AgentCredentialLedger:
             ),
         )
 
-    def issue_credential(self, *, agent_id: str, actor: str) -> dict[str, Any]:
+    def issue_credential(
+        self,
+        *,
+        agent_id: str,
+        actor: str,
+        require_enabled_agent: bool = False,
+    ) -> dict[str, Any]:
         clean_agent_id = _clean_agent_id(agent_id)
         clean_actor = _clean_actor(actor)
+        if not isinstance(require_enabled_agent, bool):
+            raise AgentCredentialError("require_enabled_agent must be a boolean.")
         credential_id = str(uuid.uuid4())
         token = f"aic_{credential_id}_{secrets.token_urlsafe(32)}"
         token_digest = hashlib.sha256(token.encode("ascii")).hexdigest()
@@ -218,6 +226,15 @@ class AgentCredentialLedger:
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
+            if require_enabled_agent:
+                registry_row = conn.execute(
+                    "SELECT status FROM agent_registry WHERE agent_id=?",
+                    (clean_agent_id,),
+                ).fetchone()
+                if registry_row is None or registry_row["status"] != "enabled":
+                    raise AgentCredentialError(
+                        "agent identity must be enabled before issuing a credential."
+                    )
             conn.execute(
                 """
                 INSERT INTO agent_credentials(
@@ -249,8 +266,15 @@ class AgentCredentialLedger:
         finally:
             conn.close()
 
-    def authenticate(self, token: str) -> dict[str, Any] | None:
+    def authenticate(
+        self,
+        token: str,
+        *,
+        require_enabled_agent: bool = False,
+    ) -> dict[str, Any] | None:
         """Return safe identity metadata for an active token; never return its digest."""
+        if not isinstance(require_enabled_agent, bool):
+            raise AgentCredentialError("require_enabled_agent must be a boolean.")
         if not isinstance(token, str) or len(token) > 128:
             return None
         match = _TOKEN_RE.fullmatch(token)
@@ -266,9 +290,42 @@ class AgentCredentialLedger:
                 """,
                 (credential_id,),
             ).fetchone()
-        if row is None or not hmac.compare_digest(row["token_digest"], supplied_digest):
-            return None
+            if row is None or not hmac.compare_digest(row["token_digest"], supplied_digest):
+                return None
+            if require_enabled_agent:
+                registry_row = conn.execute(
+                    "SELECT status FROM agent_registry WHERE agent_id=?",
+                    (row["agent_id"],),
+                ).fetchone()
+                if registry_row is None or registry_row["status"] != "enabled":
+                    return None
         return _credential_from_row(row)
+
+    def revoke_active_for_agent(
+        self,
+        agent_id: str,
+        *,
+        actor: str,
+        reason: str,
+    ) -> int:
+        """Revoke every currently active credential for one agent; history stays append-only."""
+        clean_agent_id = _clean_agent_id(agent_id)
+        clean_actor = _clean_actor(actor)
+        clean_reason = _clean_reason(reason)
+        active = self.list_credentials(
+            agent_id=clean_agent_id,
+            include_revoked=False,
+            limit=500,
+        )
+        revoked_count = 0
+        for item in active:
+            _, changed = self.revoke_credential(
+                item["credential_id"],
+                actor=clean_actor,
+                reason=clean_reason,
+            )
+            revoked_count += int(changed)
+        return revoked_count
 
     def list_credentials(
         self, *, agent_id: str | None = None, include_revoked: bool = True, limit: int = 100
