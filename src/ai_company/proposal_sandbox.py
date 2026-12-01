@@ -392,9 +392,8 @@ class ProposalSandboxRunner:
         )
         mandatory_access_control = any(
             item == "name=apparmor"
-            or item.startswith("name=apparmor,")
             or item == "name=selinux"
-            or item.startswith("name=selinux,")
+            or item.startswith(("name=apparmor,", "name=selinux,"))
             for item in normalized
         )
         if not seccomp_active:
@@ -505,7 +504,7 @@ class ProposalSandboxRunner:
         try:
             rendered = output.decode("utf-8", errors="strict")
         except UnicodeDecodeError:
-            raise SandboxLaunchError("sandbox_container_inspect_invalid") from None
+            raise SandboxLaunchError("sandbox_container_inspect_invalid_encoding") from None
 
         scalar_keys = {
             "network",
@@ -520,12 +519,16 @@ class ProposalSandboxRunner:
         scalar_values: dict[str, str] = {}
         repeated_values: dict[str, list[str]] = {key: [] for key in repeated_keys}
         for line in rendered.splitlines():
+            if not line.strip():
+                continue
             key, separator, value = line.partition("=")
-            if not separator or (key not in scalar_keys and key not in repeated_keys):
-                raise SandboxLaunchError("sandbox_container_inspect_invalid")
+            if not separator:
+                raise SandboxLaunchError("sandbox_container_inspect_invalid_separator")
+            if key not in scalar_keys and key not in repeated_keys:
+                raise SandboxLaunchError("sandbox_container_inspect_unexpected_field")
             if key in scalar_keys:
                 if key in scalar_values:
-                    raise SandboxLaunchError("sandbox_container_inspect_invalid")
+                    raise SandboxLaunchError("sandbox_container_inspect_duplicate_field")
                 scalar_values[key] = value
             else:
                 repeated_values[key].append(value)
@@ -576,7 +579,7 @@ class ProposalSandboxRunner:
         for mount in repeated_values["mount"]:
             parts = mount.split("|")
             if len(parts) != 4:
-                raise SandboxLaunchError("sandbox_container_inspect_invalid")
+                raise SandboxLaunchError("sandbox_container_inspect_invalid_mount_shape")
             mount_type, source, destination, writable = parts
             if (
                 mount_type == "bind"
