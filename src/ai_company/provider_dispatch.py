@@ -707,11 +707,13 @@ class ProviderDispatchPolicyLedger:
                 INSERT INTO provider_dispatch_reservations(
                     reservation_id, idempotency_key, approval_budget_key, approval_id,
                     budget_reservation_id, provider_name, model_name, agent_id, run_id,
+                    correlation_id, agent_registry_version, agent_role, adapter_version,
+                    source_branch, source_sha, task_contract_sha256, model_input_sha256,
                     data_classification, requested_input_tokens, requested_output_tokens,
                     estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
                     actual_cost_vnd_minor, status, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL,
-                          'pending_approval', ?, ?)
+                ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                          NULL, NULL, NULL, 'pending_approval', ?, ?)
                 """,
                 (
                     reservation_id,
