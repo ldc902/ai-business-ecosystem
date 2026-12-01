@@ -262,8 +262,11 @@ def test_materializer_rejects_case_collisions_in_pinned_source_tree(tmp_path, mo
     )
 
     def fake_git(_checkout, *arguments, **_kwargs):
-        assert arguments[0] == "ls-tree"
-        return entries
+        if arguments[0] == "ls-tree":
+            return entries
+        if arguments[:2] == ("cat-file", "-s"):
+            return b"1"
+        raise AssertionError(f"Unexpected Git command: {arguments}")
 
     monkeypatch.setattr(materializer, "_git", fake_git, raising=False)
     with pytest.raises(ProposalSnapshotError, match="case-colliding"):
