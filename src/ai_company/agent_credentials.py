@@ -31,6 +31,10 @@ class AgentCredentialNotFound(AgentCredentialError):
     """An agent credential does not exist."""
 
 
+class AgentCredentialAgentDisabled(AgentCredentialError):
+    """A credential cannot be issued to an agent that is not enabled."""
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
@@ -232,7 +236,7 @@ class AgentCredentialLedger:
                     (clean_agent_id,),
                 ).fetchone()
                 if registry_row is None or registry_row["status"] != "enabled":
-                    raise AgentCredentialError(
+                    raise AgentCredentialAgentDisabled(
                         "agent identity must be enabled before issuing a credential."
                     )
             conn.execute(
