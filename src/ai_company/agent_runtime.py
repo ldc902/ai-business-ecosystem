@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import re
 import uuid
@@ -225,7 +226,7 @@ class AgentModelAdapterRegistry:
             getattr(adapter, "adapter_version", None), "adapter_version", _VERSION_RE
         )
         complete = getattr(adapter, "complete", None)
-        if not callable(complete) or not __import__("inspect").iscoroutinefunction(complete):
+        if not callable(complete) or not inspect.iscoroutinefunction(complete):
             raise TypeError("Agent model adapters must expose an async complete(request) method.")
         key = (provider_name, adapter_version)
         if key in self._adapters:
