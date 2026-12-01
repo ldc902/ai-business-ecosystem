@@ -2,10 +2,10 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Latest source/test baseline:** `96f6941f4fdb07cef4e14f8fd6ccb7a8e07e63b0`; **automated Windows/Ubuntu/full-suite workflow commit:** `5e46e6b0ab5978cb9b1a01f93df138f5145a8f8a`  
+**Validated source/test commit:** `96f6941f4fdb07cef4e14f8fd6ccb7a8e07e63b0`; **successful automated full-matrix workflow commit:** `5e46e6b0ab5978cb9b1a01f93df138f5145a8f8a`  
 **Purpose:** execute the append-only validation journal, owner history API, and surrounding proposal/sandbox regressions without provider credentials, paid API usage, or real code execution.
 
-This is an execution procedure, not a test result. The tests listed below have not been run against the target commit in this work session.
+This document preserves the reproducible local commands. Automated evidence is recorded in the Stage 48E report: GitHub Actions run #16 passed the Ubuntu full repository suite (1,664 tests), Windows focused Stage 48E selection (20 tests), Windows broader compatible regressions (155 tests), and Ubuntu broader proposal/security regressions (175 tests).
 
 ## 1. Safety and environment
 
@@ -82,7 +82,6 @@ $regression = @(
   "tests/test_config_security.py",
   "tests/test_proposal_validation_config.py",
   "tests/test_proposal_snapshot.py",
-  "tests/test_proposal_sandbox.py",
   "tests/test_proposal_artifacts.py",
   "tests/test_proposal_handoff.py",
   "tests/test_proposal_diff.py",
@@ -95,21 +94,21 @@ $regression = @(
   "tests/test_development_orchestrator.py"
 )
 python -m pytest -q -p no:cacheprovider @regression
-if ($LASTEXITCODE -ne 0) { throw "Proposal/security regression tests failed: $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) { throw "Windows proposal/security regression tests failed: $LASTEXITCODE" }
 ```
 
 Do not infer that this selection passed from the older Stage 48D result of 165 passed. Stage 48E adds new journal and history behavior, so its exact current result must be captured.
 
-## 5. Optional full suite
+## 5. Full repository suite (automated on Ubuntu)
 
-After reviewing the focused and broader results, run the entire suite as a separate step:
+The full repository suite is automated by the `ubuntu-full-suite` job in `.github/workflows/stage48e-windows.yml`. It compiles all `src`, `tests`, and `scripts`, then runs:
 
-```powershell
+```bash
+python -m compileall -q src tests scripts
 python -m pytest -q -p no:cacheprovider
-if ($LASTEXITCODE -ne 0) { throw "Full repository suite failed: $LASTEXITCODE" }
 ```
 
-A focused pass is not a full-suite pass. Record skips, xfails, warnings, and failures rather than suppressing them.
+The full suite passed 1,664 tests on Ubuntu/Python 3.12 in GitHub Actions run #16. Do not substitute the Windows-compatible regression subset for the full suite: `tests/test_proposal_sandbox.py` exercises POSIX process-launch and process-group behavior and runs on Ubuntu.
 
 ## 6. Record evidence
 
