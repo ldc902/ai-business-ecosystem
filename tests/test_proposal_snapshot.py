@@ -136,7 +136,8 @@ def create_artifact(
     )
     private_root = tmp_path / "private-snapshots"
     private_root.mkdir(mode=0o700)
-    os.chmod(private_root, 0o700)
+    if os.name != "nt":
+        os.chmod(private_root, 0o700)
     materializer = ProposalSnapshotMaterializer(
         store,
         registry,
@@ -173,7 +174,8 @@ def test_materializer_overlays_proposal_on_exact_source_without_touching_checkou
     assert not (snapshot.workspace / ".env").exists()
     assert not (snapshot.workspace / "src/.env.local").exists()
     assert snapshot.workspace.parent == private_root.resolve()
-    assert snapshot.workspace.stat().st_mode & 0o777 == 0o555
+    if os.name != "nt":
+        assert snapshot.workspace.stat().st_mode & 0o777 == 0o555
     assert (repo / "src/app/existing.py").read_bytes() == original
     assert not (repo / "src/app/new.py").exists()
     assert git(repo, "status", "--porcelain") == ""
@@ -282,7 +284,21 @@ def test_materializer_rejects_private_or_source_checkout_workspace_roots(tmp_pat
     store = ProposalArtifactStore(database)
     public_root = tmp_path / "public-root"
     public_root.mkdir(mode=0o755)
-    os.chmod(public_root, 0o755)
+    if os.name == "nt":
+        # Add a real broad Windows allow ACE; chmod cannot model POSIX permissions on NTFS.
+        subprocess.run(
+            [
+                "icacls",
+                str(public_root),
+                "/grant",
+                "*S-1-1-0:(OI)(CI)(M)",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    else:
+        os.chmod(public_root, 0o755)
     with pytest.raises(ValueError, match="private"):
         ProposalSnapshotMaterializer(store, registry, {REPOSITORY_URL: repo}, public_root)
 
