@@ -21,6 +21,27 @@
         "clear": true
       },
       "problemMatcher": []
+    },
+    {
+      "label": "AI Ecosystem: Validate MVP-03C.1 credentials (sync + pytest)",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\\\scripts\\\\validate_mvp_03c_1.ps1"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      },
+      "problemMatcher": []
     }
   ]
 }
