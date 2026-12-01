@@ -210,7 +210,16 @@ def test_validation_cleans_snapshot_when_runner_raises(tmp_path, monkeypatch):
     journal = ledger.list_recent()[0]
     assert journal["status"] == "failed"
     assert journal["failure_code"] == "validator_execution_error"
-    assert journal["events"][-2]["event_type"] == "snapshot_cleanup_verified"
+    assert [event["event_type"] for event in journal["events"]] == [
+        "attempt_started",
+        "snapshot_materialized",
+        "snapshot_cleanup_verified",
+        "validation_failed",
+        "attempt_finished",
+    ]
+    failure_event = journal["events"][-2]
+    assert failure_event["payload"]["failure_code"] == "validator_execution_error"
+    assert failure_event["payload"]["snapshot_cleanup_verified"] is True
 
 
 def test_validation_fails_closed_when_cleanup_fails(tmp_path, monkeypatch):
