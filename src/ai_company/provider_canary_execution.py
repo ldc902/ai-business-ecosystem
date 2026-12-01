@@ -194,7 +194,8 @@ class OpenAICanaryExecutionLedger:
             ).fetchone()
             if active is not None:
                 raise CanaryExecutionConflict(
-                    "An earlier OpenAI canary is active or unresolved; inspect and reconcile it first."
+                    "An earlier OpenAI canary is active or unresolved; "
+                    "inspect and reconcile it first."
                 )
             try:
                 connection.execute(
