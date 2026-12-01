@@ -2,7 +2,7 @@
 
 **Date:** 1 December 2026  
 **Branch:** `feat/ecosystem-bootstrap-integration`  
-**Status:** implementation and focused tests committed; owner-run Windows/Python validation pending.  
+**Status:** implementation and focused owner-run Windows/Python validation complete: **81 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.51 seconds** on 1 December 2026.  
 **Predecessor evidence:** MVP-03C.1 credentials: **64 passed, 1 non-failing warning in 11.66 seconds**. MVP-03C.2 authenticated message submission: **74 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.14 seconds**.
 
 ## Scope delivered
@@ -38,7 +38,7 @@ This increment lets a registered agent retrieve pending messages addressed only 
 
 Six new API tests cover recipient isolation and stable ordering, repeated redelivery with ordered audit events, missing/invalid/revoked credentials, non-loopback rejection, recipient-ID spoofing and invalid limits, and owner-rejected message exclusion. One ledger test verifies that delivery attempt counts and append-only audit survive reopening the SQLite ledger.
 
-The pinned helper runs the previous MVP-03C.1/MVP-03C.2 regression selection plus these seven inbox tests: **81 cases expected**. It downloads the exact pinned source/test files from `09ca329860b1c2df3251d51f5a846305bbbadd64`, backs up replaced files under the Windows temporary directory, and uses the project's existing `.venv`. No provider calls, hosted Actions, or paid services are involved. Owner-run execution has not yet occurred.
+The pinned helper runs the prior MVP-03C.1/MVP-03C.2 regression selection plus these seven inbox tests. The owner ran it from the Windows ZIP-extracted project folder with the existing `.venv`: **81 passed, 1 non-failing Starlette/httpx TestClient deprecation warning in 16.51 seconds**. No provider calls, hosted Actions, or paid services were used. This closes MVP-03C.3 focused owner-run validation.
 
 ## Explicit limitations
 
