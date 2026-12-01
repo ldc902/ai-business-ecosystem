@@ -441,6 +441,8 @@ class ProposalSandboxRunner:
             "--env",
             "TMPDIR=/tmp",
             "--env",
+            "DATABASE_PATH=/tmp/ai-ecosystem-validation.sqlite3",
+            "--env",
             "PYTHONDONTWRITEBYTECODE=1",
             "--env",
             "PYTHONPYCACHEPREFIX=/tmp/pycache",

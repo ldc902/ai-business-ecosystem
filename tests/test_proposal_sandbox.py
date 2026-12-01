@@ -281,6 +281,7 @@ def test_runner_builds_restricted_create_arguments_and_cleans_each_container(tmp
     assert "--privileged" not in args
     assert "--network=host" not in args
     assert "PYTHONPYCACHEPREFIX=/tmp/pycache" in args
+    assert "DATABASE_PATH=/tmp/ai-ecosystem-validation.sqlite3" in args
     assert "DOCKER_HOST" not in " ".join(args)
     assert "PYTHONPYCACHEPREFIX=/tmp/pycache" in args
     assert "OPENAI_API_KEY" not in state["runtime_environment"]
