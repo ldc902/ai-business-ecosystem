@@ -49,6 +49,68 @@ jobs:
       - name: Install project for the host-side smoke harness
         run: python -m pip install -e ".[dev]"
 
+      - name: Summarize fixed-profile Ruff baseline
+        shell: bash
+        run: |
+          python - <<'PY'
+          import collections
+          import json
+          import subprocess
+          import sys
+
+          completed = subprocess.run(
+              [
+                  sys.executable,
+                  "-m",
+                  "ruff",
+                  "check",
+                  "src",
+                  "tests",
+                  "scripts",
+                  "--output-format",
+                  "json",
+              ],
+              capture_output=True,
+              text=True,
+              check=False,
+          )
+          if completed.returncode not in (0, 1):
+              print("Ruff diagnostic execution failed.")
+              print(completed.stderr[-4000:])
+              raise SystemExit(completed.returncode)
+
+          findings = json.loads(completed.stdout or "[]")
+          by_rule = collections.Counter(
+              item.get("code", "UNKNOWN") for item in findings
+          )
+          by_file = collections.Counter(
+              item.get("filename", "UNKNOWN") for item in findings
+          )
+          print(f"ruff_findings={len(findings)}")
+          print("top_rule_counts:")
+          for rule, count in by_rule.most_common(20):
+              print(f"  {rule}: {count}")
+          print("top_file_counts:")
+          for filename, count in by_file.most_common(20):
+              print(f"  {filename}: {count}")
+          print("sample_findings:")
+          for item in findings[:12]:
+              location = item.get("location") or {}
+              print(
+                  "  "
+                  + json.dumps(
+                      {
+                          "code": item.get("code"),
+                          "file": item.get("filename"),
+                          "row": location.get("row"),
+                          "column": location.get("column"),
+                          "message": item.get("message"),
+                      },
+                      sort_keys=True,
+                  )
+              )
+          PY
+
       - name: Execute fixed validator profile inside networkless OCI containers
         env:
           GITHUB_SHA: ${{ github.sha }}
