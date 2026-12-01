@@ -114,6 +114,11 @@ def test_two_configured_vendor_routes_do_not_claim_live_cross_provider_collabora
     settings, providers, agents, products, work_items, worker = base_inputs()
     providers["business_council_routes"][1]["route_configured"] = True
     providers["business_council_routes"][1]["provider"] = "groq"
+    groq = next(item for item in providers["provider_adapters"] if item["provider"] == "groq")
+    groq["credential_configured"] = True
+    groq["model_configured"] = True
+    groq["model"] = "llama-test-model"
+    groq["route_configured"] = True
 
     snapshot = build_ecosystem_capability_snapshot(
         settings,
@@ -151,7 +156,7 @@ def test_enabling_local_and_proposal_flags_does_not_claim_target_host_acceptance
         work_items=work_items,
     )
 
-    assert snapshot["local_inference"]["owner_endpoint_enabled"] is True
+    assert snapshot["local_inference"]["enabled_by_configuration"] is True
     assert snapshot["local_inference"]["connected_to_business_gateway"] is False
     assert snapshot["local_inference"]["connected_to_development_orchestrator"] is False
     assert snapshot["development_factory"]["proposal_sandbox_feature_flag"] is True
