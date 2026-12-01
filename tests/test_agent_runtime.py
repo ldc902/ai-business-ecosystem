@@ -170,3 +170,34 @@ def test_result_validation_rejects_provider_mismatch_and_invalid_token_usage():
                 input_tokens=-1,
             ),
         )
+
+
+
+def test_result_validation_enforces_the_run_output_token_limit():
+    request = AgentModelRequest.from_started_run(
+        started_run(), authenticated_agent_id=AGENT_ID, max_output_tokens=12
+    )
+    result = AgentModelResult(
+        text="too many tokens",
+        provider_name="mock",
+        model_name="mock-model",
+        output_tokens=13,
+    )
+    with pytest.raises(AgentModelContractError, match="output-token limit"):
+        validate_adapter_result(request, result)
+
+
+def test_registry_rejects_synchronous_adapter_implementations():
+    class SynchronousAdapter:
+        provider_name = "mock_sync"
+        adapter_version = "v1"
+
+        def complete(self, _request):
+            return AgentModelResult(
+                text="not async",
+                provider_name="mock_sync",
+                model_name="test",
+            )
+
+    with pytest.raises(TypeError, match="async complete"):
+        AgentModelAdapterRegistry().register(SynchronousAdapter())
