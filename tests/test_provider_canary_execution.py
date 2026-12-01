@@ -97,6 +97,21 @@ class FakeSpendGate:
         return True
 
 
+class FakeSpendAuditReader:
+    def __init__(self, *, actual_cost=37, rate_card_id="canary-rate-card-001", reserved_cost=100):
+        self.actual_cost = actual_cost
+        self.rate_card_id = rate_card_id
+        self.reserved_cost = reserved_cost
+
+    def get_reservation(self, reservation_id):
+        return {
+            "reservation_id": reservation_id,
+            "rate_card_id": self.rate_card_id,
+            "reserved_cost_micro_usd": self.reserved_cost,
+            "actual_cost_micro_usd": self.actual_cost,
+        }
+
+
 class FakeDataSharingGate:
     def __init__(self, *, fail=False):
         self.fail = fail
@@ -150,6 +165,10 @@ def preflight(*, extra_blockers=None):
         "payload_sha256": payload_hash,
         "payload_bytes": payload_bytes,
         "ready_for_owner_review": True,
+        "rate_card": {
+            "rate_card_id": "canary-rate-card-001",
+            "estimated_max_reservation_micro_usd": 100,
+        },
         "blockers": [*(extra_blockers or [])],
     }
 
@@ -173,6 +192,7 @@ def run(
         assert client_factory is None
         return provider
 
+    audit_reader = spend_audit_reader or FakeSpendAuditReader()
     result = asyncio.run(
         execute_openai_canary(
             configured_settings or settings(),
@@ -183,7 +203,7 @@ def run(
             idempotency_key=key,
             actor=ACTOR,
             provider_factory=provider_factory,
-            spend_audit_reader=spend_audit_reader,
+            spend_audit_reader=audit_reader,
         )
     )
     return result, ledger
@@ -261,12 +281,7 @@ def test_success_uses_fixed_payload_and_records_append_only_execution_evidence(t
 def test_success_records_actual_settled_cost_from_spend_ledger(tmp_path):
     provider = FakeProvider()
     spend = FakeSpendGate()
-    spend_reader = SimpleNamespace(
-        get_reservation=lambda reservation_id: {
-            "reservation_id": reservation_id,
-            "actual_cost_micro_usd": 37,
-        }
-    )
+    spend_reader = FakeSpendAuditReader(actual_cost=37)
 
     result, ledger = run(
         tmp_path,
@@ -297,6 +312,7 @@ def test_replayed_idempotency_key_is_rejected_before_a_second_dispatch(tmp_path)
         "spend_gate": spend,
         "data_sharing_gate": data,
         "ledger": ledger,
+        "spend_audit_reader": FakeSpendAuditReader(),
         "idempotency_key": "canary-execution-key-002",
         "actor": ACTOR,
         "provider_factory": provider_factory,
@@ -346,6 +362,7 @@ def test_disabled_flag_or_non_demo_business_mode_blocks_before_run_claim(tmp_pat
                 spend_gate=spend,
                 data_sharing_gate=data,
                 ledger=ledger,
+                spend_audit_reader=FakeSpendAuditReader(),
                 idempotency_key="canary-execution-key-003",
                 actor=ACTOR,
                 provider_factory=lambda *args, **kwargs: provider,
@@ -359,6 +376,7 @@ def test_disabled_flag_or_non_demo_business_mode_blocks_before_run_claim(tmp_pat
                 spend_gate=spend,
                 data_sharing_gate=data,
                 ledger=ledger,
+                spend_audit_reader=FakeSpendAuditReader(),
                 idempotency_key="canary-execution-key-004",
                 actor=ACTOR,
                 provider_factory=lambda *args, **kwargs: provider,
@@ -384,6 +402,7 @@ def test_any_preflight_blocker_other_than_the_not_yet_implemented_marker_blocks(
                 spend_gate=FakeSpendGate(),
                 data_sharing_gate=FakeDataSharingGate(),
                 ledger=ledger,
+                spend_audit_reader=FakeSpendAuditReader(),
                 idempotency_key="canary-execution-key-005",
                 actor=ACTOR,
                 provider_factory=lambda *args, **kwargs: provider,
@@ -406,6 +425,7 @@ def test_data_share_denial_releases_unsent_reservation_and_never_calls_provider(
                 spend_gate=spend,
                 data_sharing_gate=FakeDataSharingGate(fail=True),
                 ledger=ledger,
+                spend_audit_reader=FakeSpendAuditReader(),
                 idempotency_key="canary-execution-key-006",
                 actor=ACTOR,
                 provider_factory=lambda *args, **kwargs: provider,
@@ -437,6 +457,7 @@ def test_failure_after_dispatch_is_recorded_for_reconciliation_and_never_retried
                 spend_gate=spend,
                 data_sharing_gate=FakeDataSharingGate(),
                 ledger=ledger,
+                spend_audit_reader=FakeSpendAuditReader(),
                 idempotency_key="canary-execution-key-007",
                 actor=ACTOR,
                 provider_factory=lambda *args, **kwargs: provider,
@@ -465,6 +486,7 @@ def test_usage_settlement_failure_is_not_retried_and_stays_reconcilable(tmp_path
                 spend_gate=spend,
                 data_sharing_gate=FakeDataSharingGate(),
                 ledger=ledger,
+                spend_audit_reader=FakeSpendAuditReader(),
                 idempotency_key="canary-execution-key-008",
                 actor=ACTOR,
                 provider_factory=lambda *args, **kwargs: provider,
