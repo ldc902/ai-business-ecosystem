@@ -295,6 +295,27 @@ def test_replayed_idempotency_key_is_rejected_before_a_second_dispatch(tmp_path)
     assert len(spend.dispatches) == 1
 
 
+def test_only_one_active_or_unresolved_canary_run_can_be_claimed(tmp_path):
+    ledger = OpenAICanaryExecutionLedger(str(tmp_path / "canary.sqlite3"))
+    first = ledger.claim(
+        idempotency_key="canary-active-key-0001",
+        actor=ACTOR,
+        model=MODEL,
+        payload_sha256="d" * 64,
+    )
+
+    with pytest.raises(CanaryExecutionConflict, match="active or unresolved"):
+        ledger.claim(
+            idempotency_key="canary-active-key-0002",
+            actor=ACTOR,
+            model=MODEL,
+            payload_sha256="d" * 64,
+        )
+
+    assert ledger.get_run(first)["status"] == "claimed"
+    assert ledger.get_run_by_idempotency_key("canary-active-key-0002") is None
+
+
 def test_disabled_flag_or_non_demo_business_mode_blocks_before_run_claim(tmp_path):
     provider = FakeProvider()
     ledger = OpenAICanaryExecutionLedger(str(tmp_path / "canary.sqlite3"))
