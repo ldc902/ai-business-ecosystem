@@ -72,7 +72,7 @@ def setup_ledgers(tmp_path):
             "Persist the exact source revision.",
             "Require an independent enabled reviewer.",
         ],
-        path_allowlist=["README.md"],
+        path_allowlist=["docs/README.md"],
         priority=70,
         idempotency_key="agent-run-work-item-1",
         actor=ACTOR,
@@ -138,7 +138,7 @@ def store_proposal(context, *, idempotency_key="agent-run-proposal-1", prompt="F
     )
     body = f"{prompt}\n"
     change = ProposedChange(
-        path="README.md",
+        path="docs/README.md",
         operation="create",
         content=body,
         content_sha256=hashlib.sha256(body.encode("utf-8")).hexdigest(),
@@ -240,7 +240,7 @@ def test_run_rejects_product_without_pinned_head_sha(tmp_path):
         product_id="unpinned_product",
         objective="Attempt to assign work without a pinned source revision.",
         acceptance_criteria=["The source must be immutable."],
-        path_allowlist=["README.md"],
+        path_allowlist=["docs/README.md"],
         idempotency_key="unpinned-work-item",
         actor=ACTOR,
     )
@@ -266,7 +266,7 @@ def test_run_rejects_non_assignable_work_item_and_wrong_product_branch(tmp_path)
         product_id="test_product",
         objective="Keep this work item in backlog for assignment validation.",
         acceptance_criteria=["It cannot be assigned before queuing."],
-        path_allowlist=["README.md"],
+        path_allowlist=["docs/README.md"],
         idempotency_key="backlog-work-item",
         actor=ACTOR,
     )
@@ -280,6 +280,12 @@ def test_run_status_transitions_require_source_bound_proposal_before_review(tmp_
     context = setup_ledgers(tmp_path)
     run, _ = create_run(context)
 
+    context["runs"].transition(
+        run["run_id"],
+        new_status="running",
+        actor=ACTOR,
+        reason="Start the recorded run before the proposal guard check.",
+    )
     with pytest.raises(AgentRunError, match="proposal"):
         context["runs"].transition(
             run["run_id"],
@@ -319,7 +325,7 @@ def test_run_message_link_requires_matching_correlation_and_agent_participation(
         message_type="review_request",
         correlation_id=run["correlation_id"],
         task_id="review_request",
-        payload={"proposal_id": "waiting-for-proposal"},
+        payload={"artifact_refs": ["pending-proposal"], "review_scope": "Check provenance and acceptance criteria."},
         idempotency_key="agent-run-message-1",
         actor="implementer",
         require_enabled_agents=True,
@@ -334,7 +340,7 @@ def test_run_message_link_requires_matching_correlation_and_agent_participation(
         message_type="review_request",
         correlation_id="00000000-0000-4000-8000-000000000001",
         task_id="review_request",
-        payload={"proposal_id": "unlinked"},
+        payload={"artifact_refs": ["unlinked-proposal"], "review_scope": "Check source provenance."},
         idempotency_key="agent-run-message-2",
         actor="implementer",
         require_enabled_agents=True,
