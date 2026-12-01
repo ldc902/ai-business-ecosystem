@@ -28,6 +28,22 @@ As with any process environment variable, the API key is available to the runnin
 
 Do not paste a key into ChatGPT, source code, command arguments, terminal commands, or repository files.
 
+## Zero-secret static validation
+
+A separate Windows PowerShell validator is available at \`scripts/validate_mvp_03d_4a_local_launcher.ps1\`. It downloads the launcher from immutable source commit \`e5e0e6171d6d47d6e5e18ad71e428b3da616ac2b\`, parses the PowerShell source with the built-in PowerShell language parser, and checks the required source-level safety invariants before replacing the local launcher. It does not execute the launcher, request a key, start the API, contact OpenAI, or mutate configuration/database state. Existing local launcher content is backed up before replacement.
+
+The validator is committed at \`dcdd8642d49f7115d9536876d15ca91a92d452d7\`. Run it from the project root:
+
+\`\`\`powershell
+Invoke-WebRequest \`
+  "https://raw.githubusercontent.com/ldc902/ai-business-ecosystem/dcdd8642d49f7115d9536876d15ca91a92d452d7/scripts/validate_mvp_03d_4a_local_launcher.ps1" \`
+  -OutFile ".\\scripts\\validate_mvp_03d_4a_local_launcher.ps1"
+
+& .\\scripts\\validate_mvp_03d_4a_local_launcher.ps1
+\`\`\`
+
+The validator's syntax and assertions are committed, but the owner has not yet run it on Windows. Do not claim the launcher has passed runtime acceptance until the PowerShell output is reviewed.
+
 ## Local workflow
 
 From the project root in Windows PowerShell, start the local review API in the first terminal:
