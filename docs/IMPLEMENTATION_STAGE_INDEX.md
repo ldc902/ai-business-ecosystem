@@ -6,6 +6,7 @@
 **Repository AI instructions:** [`AGENTS.md`](../AGENTS.md)  
 **Short continuation prompt:** [`docs/ECOSYSTEM_CONTINUATION_PROMPT.md`](ECOSYSTEM_CONTINUATION_PROMPT.md)  
 **Implementation target:** [Phased target and acceptance roadmap](FOUNDING_DIRECTIVE_IMPLEMENTATION_TARGET_2026-11-30.md)  
+**Full founding-directive requirements matrix:** [Compliance and acceptance traceability](FOUNDING_DIRECTIVE_REQUIREMENTS_TRACEABILITY_2026-12-01.md)  
 **Integration branch:** `feat/ecosystem-bootstrap-integration`  
 **Starting point:** PR #101 head `89fdd64bfb75544240db96cae7c5f002a29cf476`  
 **Current repository default branch:** `main` (not modified by this integration stage)
@@ -13,6 +14,8 @@
 ## Active execution priority — minimum ecosystem activation
 
 **Current objective:** complete and activate the minimum governed AI ecosystem, then hand the existing product portfolio to that ecosystem for completion. This priority comes from the owner's latest directive (1 Dec 2026) and supersedes the older next-action ordering below it.
+
+**Scope preservation:** the minimum operating pilot is an intermediate activation gate, not the definition or completion of the founding vision. The full provider-federated, multi-agent, multimodal, product, business, sustainability and measurable self-improvement target remains required; see the compliance matrix.
 
 
 ## Temporary owner funding constraint — no international payment card yet (1 December 2026)
