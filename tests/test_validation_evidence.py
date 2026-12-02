@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -194,10 +193,11 @@ def test_runner_rejects_symlinked_evidence_root(tmp_path):
 
 
 def test_cli_requires_explicit_source_pin_and_has_no_arbitrary_command_option(capsys):
-    result = main(["--help"])
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--help"])
     output = capsys.readouterr().out
 
-    assert result == 0
+    assert exit_info.value.code == 0
     assert "--expected-branch" in output
     assert "--expected-sha" in output
     assert "--timeout-seconds" in output
