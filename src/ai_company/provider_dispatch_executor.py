@@ -6,10 +6,7 @@ from typing import Any
 
 from .approvals import ApprovalExecutor
 from .credential_store import CredentialStoreError
-from .provider_dispatch_intent import (
-    ProviderDispatchCoordinator,
-    ProviderDispatchIntentError,
-)
+from .provider_dispatch_intent import ProviderDispatchCoordinator
 
 
 class ProviderCredentialBrokerError(PermissionError):
@@ -70,8 +67,10 @@ class ReservedProviderCredentialBroker:
         actor: str,
     ) -> ProviderCredentialLease:
         policies = self.coordinator.policies
-        if not isinstance(actor, str) or not actor.strip() or len(actor) > 128:
-            raise ProviderCredentialBrokerError("actor is not a valid local audit identity.")
+        if not isinstance(actor, str) or actor != authenticated_agent_id:
+            raise ProviderCredentialBrokerError(
+                "The audit actor must be the authenticated agent assigned to this run."
+            )
         reservation = policies.get_reservation(reservation_id)
         if reservation is None:
             raise ProviderCredentialBrokerError("Provider dispatch reservation was not found.")
