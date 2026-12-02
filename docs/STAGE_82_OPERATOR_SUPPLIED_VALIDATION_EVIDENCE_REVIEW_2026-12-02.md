@@ -87,6 +87,10 @@ An earlier CI attempt found one faulty test assertion that inspected the nested 
 
 No local Windows/macOS runtime or real Ollama session is claimed by this change.
 
+## Repository integration context
+
+The dated branch dependency and integration-readiness findings for the outstanding PR stack are recorded in [`INTEGRATION_READINESS_AUDIT_2026-12-02.md`](INTEGRATION_READINESS_AUDIT_2026-12-02.md). Do not merge the divergent #129–#136 and #137–#145 development lines without explicit reconciliation.
+
 ## Next boundary
 
 This stage only supplies supplementary local validation evidence to the reviewer. A future signed or trusted remote execution attestation would require a separately designed provenance authority and key-management model. Any owner completion decision must remain a distinct, explicit, source-bound action and cannot be inferred from local test counts or AI consensus.
