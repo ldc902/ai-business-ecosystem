@@ -186,6 +186,11 @@ class ProviderDispatchPolicyLedger:
                     ),
                     credential_issued INTEGER NOT NULL DEFAULT 0 CHECK (credential_issued IN (0, 1)),
                     credential_issued_at TEXT,
+                    provider_attempt_started INTEGER NOT NULL DEFAULT 0 CHECK (provider_attempt_started IN (0, 1)),
+                    provider_attempt_started_at TEXT,
+                    provider_response_id TEXT,
+                    provider_usage_input_tokens INTEGER,
+                    provider_usage_output_tokens INTEGER,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -242,6 +247,11 @@ class ProviderDispatchPolicyLedger:
                 "policy_version": "INTEGER NOT NULL DEFAULT 0",
                 "credential_issued": "INTEGER NOT NULL DEFAULT 0",
                 "credential_issued_at": "TEXT",
+                "provider_attempt_started": "INTEGER NOT NULL DEFAULT 0",
+                "provider_attempt_started_at": "TEXT",
+                "provider_response_id": "TEXT",
+                "provider_usage_input_tokens": "INTEGER",
+                "provider_usage_output_tokens": "INTEGER",
             }
             for column, definition in migrations.items():
                 if column not in existing_columns:
@@ -276,6 +286,30 @@ class ProviderDispatchPolicyLedger:
                 )
                 BEGIN
                     SELECT RAISE(ABORT, 'provider credential issue marker is permanent');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS provider_dispatch_attempt_marker_monotonic
+                BEFORE UPDATE OF provider_attempt_started, provider_attempt_started_at
+                ON provider_dispatch_reservations
+                WHEN OLD.provider_attempt_started = 1 AND (
+                    NEW.provider_attempt_started != 1
+                    OR NEW.provider_attempt_started_at != OLD.provider_attempt_started_at
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider attempt marker is permanent');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS provider_dispatch_response_receipt_immutable
+                BEFORE UPDATE OF
+                    provider_response_id, provider_usage_input_tokens, provider_usage_output_tokens
+                ON provider_dispatch_reservations
+                WHEN OLD.provider_response_id IS NOT NULL AND (
+                    NEW.provider_response_id != OLD.provider_response_id
+                    OR NEW.provider_usage_input_tokens != OLD.provider_usage_input_tokens
+                    OR NEW.provider_usage_output_tokens != OLD.provider_usage_output_tokens
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider response receipt is immutable');
                 END;
                 """
             )
@@ -1237,6 +1271,254 @@ class ProviderDispatchPolicyLedger:
                     "agent_id": row["agent_id"],
                     "run_id": row["run_id"],
                     "provider_call_sent": False,
+                },
+                created_at=now,
+            )
+            updated = conn.execute(
+                "SELECT * FROM provider_dispatch_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            conn.commit()
+        result = self._reservation_from_row(updated)
+        assert result is not None
+        return result
+
+    def begin_provider_attempt(
+        self,
+        reservation_id: str,
+        *,
+        actor: str,
+    ) -> dict[str, Any]:
+        """Atomically consume the single provider-attempt capability before network I/O."""
+        if not isinstance(reservation_id, str) or not _RUN_ID.fullmatch(reservation_id):
+            raise ProviderDispatchPolicyError("reservation_id must be a canonical lowercase UUID.")
+        if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
+            raise ProviderDispatchPolicyError("actor must be a validated audit identifier.")
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat(timespec="microseconds")
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT * FROM provider_dispatch_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            if row is None:
+                raise ProviderDispatchPolicyError("Provider dispatch reservation was not found.")
+            if row["status"] != "reserved" or not bool(row["credential_issued"]):
+                raise ProviderDispatchPolicyError(
+                    "A provider attempt requires an active reservation with a committed credential handoff."
+                )
+            if bool(row["provider_attempt_started"]):
+                raise ProviderDispatchPolicyError(
+                    "This reservation already consumed its single provider attempt; do not retry it."
+                )
+            if actor != row["agent_id"]:
+                raise ProviderDispatchPolicyError("Only the assigned agent may start this provider attempt.")
+            run = conn.execute(
+                "SELECT * FROM agent_runs WHERE run_id=?",
+                (row["run_id"],),
+            ).fetchone()
+            if (
+                run is None
+                or run["status"] != "running"
+                or run["agent_id"] != row["agent_id"]
+                or run["correlation_id"] != row["correlation_id"]
+                or run["agent_registry_version"] != row["agent_registry_version"]
+                or run["agent_role_snapshot"] != row["agent_role"]
+                or run["provider_snapshot"] != row["provider_name"]
+                or run["model_snapshot"] != row["model_name"]
+                or run["adapter_version_snapshot"] != row["adapter_version"]
+                or run["source_branch"] != row["source_branch"]
+                or run["source_sha"] != row["source_sha"]
+                or run["task_contract_sha256"] != row["task_contract_sha256"]
+            ):
+                raise ProviderDispatchPolicyError("The source-bound agent run changed before provider dispatch.")
+            agent = conn.execute(
+                "SELECT * FROM agent_registry WHERE agent_id=?",
+                (row["agent_id"],),
+            ).fetchone()
+            if (
+                agent is None
+                or agent["status"] != "enabled"
+                or agent["version"] != row["agent_registry_version"]
+                or agent["provider"] != row["provider_name"]
+                or agent["model"] != row["model_name"]
+                or agent["adapter_version"] != row["adapter_version"]
+            ):
+                raise ProviderDispatchPolicyError("The assigned agent profile changed before provider dispatch.")
+            policy = conn.execute(
+                "SELECT * FROM provider_dispatch_policies WHERE provider_name=?",
+                (row["provider_name"],),
+            ).fetchone()
+            if (
+                policy is None
+                or not bool(policy["enabled"])
+                or policy["version"] != row["policy_version"]
+            ):
+                raise ProviderDispatchPolicyError("The provider policy changed before provider dispatch.")
+            target = f"{row['provider_name']}:{row['model_name']}"
+            expected_payload = {
+                "provider_name": row["provider_name"],
+                "model_name": row["model_name"],
+                "agent_id": row["agent_id"],
+                "run_id": row["run_id"],
+                "correlation_id": row["correlation_id"],
+                "agent_registry_version": row["agent_registry_version"],
+                "agent_role": row["agent_role"],
+                "adapter_version": row["adapter_version"],
+                "source_branch": row["source_branch"],
+                "source_sha": row["source_sha"],
+                "task_contract_sha256": row["task_contract_sha256"],
+                "model_input_sha256": row["model_input_sha256"],
+                "data_classification": row["data_classification"],
+                "provider_sharing_consent": True,
+                "requested_input_tokens": row["requested_input_tokens"],
+                "requested_output_tokens": row["requested_output_tokens"],
+                "estimated_cost_vnd_minor": row["estimated_cost_vnd_minor"],
+                "policy_version": row["policy_version"],
+            }
+            fingerprint = request_fingerprint(expected_payload)
+            grant = conn.execute(
+                "SELECT * FROM approval_grants WHERE approval_id=?",
+                (row["approval_id"],),
+            ).fetchone()
+            try:
+                expiry = datetime.fromisoformat(grant["expires_at"]) if grant is not None else None
+            except (TypeError, ValueError):
+                expiry = None
+            if (
+                grant is None
+                or grant["status"] != "active"
+                or grant["action"] != "call_ai_provider"
+                or grant["action_class"] != "financial"
+                or grant["target"] != target
+                or grant["request_hash"] != fingerprint
+                or grant["max_uses"] != 1
+                or grant["use_count"] != 1
+                or grant["max_amount_minor"] is None
+                or grant["max_amount_minor"] < row["estimated_cost_vnd_minor"]
+                or grant["currency"] != "VND"
+                or expiry is None
+                or expiry.tzinfo is None
+                or expiry.astimezone(timezone.utc) <= now_dt
+            ):
+                raise ProviderDispatchPolicyError("The one-shot owner approval is no longer valid.")
+            budget = conn.execute(
+                "SELECT * FROM budget_reservations WHERE reservation_id=?",
+                (row["budget_reservation_id"],),
+            ).fetchone()
+            if (
+                budget is None
+                or budget["idempotency_key"] != row["approval_budget_key"]
+                or budget["approval_id"] != row["approval_id"]
+                or budget["status"] != "reserved"
+                or budget["action"] != "call_ai_provider"
+                or budget["target"] != target
+                or budget["request_hash"] != fingerprint
+                or budget["scope"] != f"provider_{row['provider_name']}"
+                or budget["amount_minor"] != row["estimated_cost_vnd_minor"]
+                or budget["currency"] != "VND"
+            ):
+                raise ProviderDispatchPolicyError("The VND reservation is no longer valid for provider dispatch.")
+            changed = conn.execute(
+                """
+                UPDATE provider_dispatch_reservations
+                SET provider_attempt_started=1, provider_attempt_started_at=?
+                WHERE reservation_id=? AND status='reserved'
+                  AND credential_issued=1 AND provider_attempt_started=0
+                """,
+                (now, reservation_id),
+            ).rowcount
+            if changed != 1:
+                raise ProviderDispatchPolicyError("The single provider attempt was concurrently consumed.")
+            self._append_event(
+                conn,
+                provider_name=row["provider_name"],
+                event_type="provider_attempt_started",
+                actor=actor,
+                details={
+                    "reservation_id": reservation_id,
+                    "run_id": row["run_id"],
+                    "agent_id": row["agent_id"],
+                    "model_name": row["model_name"],
+                    "network_request_started": False,
+                },
+                created_at=now,
+            )
+            updated = conn.execute(
+                "SELECT * FROM provider_dispatch_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            conn.commit()
+        result = self._reservation_from_row(updated)
+        assert result is not None
+        return result
+
+    def record_provider_response(
+        self,
+        reservation_id: str,
+        *,
+        response_id: str,
+        input_tokens: int,
+        output_tokens: int,
+        actor: str,
+    ) -> dict[str, Any]:
+        """Persist only immutable provider receipt metadata; never persist raw output here."""
+        if not isinstance(response_id, str) or not re.fullmatch(r"^resp_[A-Za-z0-9_-]{3,200}$", response_id):
+            raise ProviderDispatchPolicyError("The provider response ID is invalid.")
+        input_count = _integer(input_tokens, "input_tokens", minimum=0, maximum=_MAX_INPUT_TOKENS)
+        output_count = _integer(output_tokens, "output_tokens", minimum=0, maximum=_MAX_OUTPUT_TOKENS)
+        if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
+            raise ProviderDispatchPolicyError("actor must be a validated audit identifier.")
+        now = _now()
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT * FROM provider_dispatch_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            if row is None:
+                raise ProviderDispatchPolicyError("Provider dispatch reservation was not found.")
+            if (
+                row["status"] != "reserved"
+                or not bool(row["provider_attempt_started"])
+                or row["agent_id"] != actor
+            ):
+                raise ProviderDispatchPolicyError("No active provider attempt can accept this response receipt.")
+            if input_count > row["requested_input_tokens"] or output_count > row["requested_output_tokens"]:
+                raise ProviderDispatchPolicyError("Provider usage exceeded the approved token ceilings.")
+            if row["provider_response_id"] is not None:
+                if (
+                    row["provider_response_id"] == response_id
+                    and row["provider_usage_input_tokens"] == input_count
+                    and row["provider_usage_output_tokens"] == output_count
+                ):
+                    conn.commit()
+                    result = self._reservation_from_row(row)
+                    assert result is not None
+                    return result
+                raise ProviderDispatchPolicyError("A provider response receipt cannot be replaced.")
+            conn.execute(
+                """
+                UPDATE provider_dispatch_reservations
+                SET provider_response_id=?, provider_usage_input_tokens=?,
+                    provider_usage_output_tokens=?, updated_at=?
+                WHERE reservation_id=? AND provider_attempt_started=1
+                  AND provider_response_id IS NULL
+                """,
+                (response_id, input_count, output_count, now, reservation_id),
+            )
+            self._append_event(
+                conn,
+                provider_name=row["provider_name"],
+                event_type="provider_response_received",
+                actor=actor,
+                details={
+                    "reservation_id": reservation_id,
+                    "response_id": response_id,
+                    "input_tokens": input_count,
+                    "output_tokens": output_count,
+                    "cost_settled": False,
                 },
                 created_at=now,
             )
