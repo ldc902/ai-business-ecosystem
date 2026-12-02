@@ -79,7 +79,7 @@ def test_ollama_adapter_sends_one_non_streaming_tool_free_local_request():
         {
             "model": "qwen3:4b",
             "done": True,
-            "message": {"role": "assistant", "content": "A source-bound\\nimplementation\\tplan."},
+            "message": {"role": "assistant", "content": "A source-bound\nimplementation\tplan."},
             "prompt_eval_count": 143,
             "eval_count": 24,
         }
