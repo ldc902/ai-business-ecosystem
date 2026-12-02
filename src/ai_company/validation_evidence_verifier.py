@@ -6,6 +6,8 @@ import os
 import re
 import stat
 import subprocess
+import threading
+import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import datetime
@@ -175,22 +177,80 @@ class LocalValidationEvidenceVerifier:
             "GIT_OPTIONAL_LOCKS": "0",
         }
         try:
-            result = subprocess.run(
+            process = subprocess.Popen(
                 ["git", "-C", str(self.repository_root), *args],
                 cwd=str(self.repository_root),
                 env=environment,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
-                timeout=20,
-                check=False,
                 shell=False,
             )
-        except (OSError, subprocess.SubprocessError):
+        except OSError:
             raise ValidationEvidenceVerificationError("The pinned Git commit could not be inspected safely.") from None
-        if result.returncode != 0 or len(result.stdout) > max_output_bytes:
+
+        captured = bytearray()
+        output_limit_reached = threading.Event()
+        read_failed = threading.Event()
+
+        def drain_output() -> None:
+            stream = process.stdout
+            if stream is None:
+                read_failed.set()
+                return
+            while True:
+                try:
+                    chunk = stream.read(8192)
+                except (OSError, ValueError):
+                    read_failed.set()
+                    return
+                if not chunk:
+                    return
+                remaining = max_output_bytes - len(captured)
+                if len(chunk) > remaining:
+                    if remaining > 0:
+                        captured.extend(chunk[:remaining])
+                    output_limit_reached.set()
+                    return
+                captured.extend(chunk)
+
+        reader = threading.Thread(target=drain_output, name="evidence-verifier-git-output", daemon=True)
+        reader.start()
+        deadline = time.monotonic() + 20
+        timed_out = False
+        while process.poll() is None:
+            if output_limit_reached.is_set():
+                process.kill()
+                break
+            if time.monotonic() >= deadline:
+                timed_out = True
+                process.kill()
+                break
+            time.sleep(0.02)
+
+        try:
+            return_code = process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            return_code = process.wait(timeout=5)
+            timed_out = True
+        reader.join(timeout=5)
+        capture_incomplete = reader.is_alive() or read_failed.is_set()
+        if reader.is_alive() and process.stdout is not None:
+            try:
+                process.stdout.close()
+            except OSError:
+                pass
+            reader.join(timeout=1)
+
+        if (
+            return_code != 0
+            or timed_out
+            or output_limit_reached.is_set()
+            or capture_incomplete
+        ):
             raise ValidationEvidenceVerificationError("The pinned Git source or diff could not be verified.")
-        return result.stdout
+        return bytes(captured)
 
     @staticmethod
     def _hash_and_size(data: bytes, expected_sha: Any, expected_size: Any, label: str) -> None:
