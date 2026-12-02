@@ -547,7 +547,7 @@ def _apply_owner_decision(registry, item, *, new_status="accepted", **overrides)
 
 
 def test_owner_adjudication_atomically_accepts_matching_owner_review_work_item(tmp_path):
-    registry, item = make_owner_review_registry()
+    registry, item = make_owner_review_registry(tmp_path)
 
     updated, created, transition_id = _apply_owner_decision(registry, item)
 
@@ -568,7 +568,7 @@ def test_owner_adjudication_atomically_accepts_matching_owner_review_work_item(t
 
 
 def test_owner_adjudication_transition_idempotent_replay_returns_original_receipt(tmp_path):
-    registry, item = make_owner_review_registry()
+    registry, item = make_owner_review_registry(tmp_path)
 
     first_item, created, transition_id = _apply_owner_decision(registry, item)
     replay_item, replay_created, replay_transition_id = _apply_owner_decision(registry, item)
@@ -606,7 +606,7 @@ def test_owner_verdict_maps_to_only_its_allowed_work_item_state(
 
 
 def test_owner_adjudication_rejects_verdict_status_mismatch(tmp_path):
-    registry, item = make_owner_review_registry(verdict="insufficient_evidence", artifact_verified=False)
+    registry, item = make_owner_review_registry(tmp_path, verdict="insufficient_evidence", artifact_verified=False)
 
     with pytest.raises(PortfolioError, match="does not authorize"):
         _apply_owner_decision(registry, item, new_status="accepted")
@@ -616,7 +616,7 @@ def test_owner_adjudication_rejects_verdict_status_mismatch(tmp_path):
 
 @pytest.mark.parametrize("new_status", ["accepted", "rejected", "blocked"])
 def test_generic_owner_review_transition_cannot_bypass_adjudication(tmp_path, new_status):
-    registry, item = make_owner_review_registry()
+    registry, item = make_owner_review_registry(tmp_path)
 
     with pytest.raises(PortfolioError, match="require a matching source-bound owner adjudication"):
         registry.transition_work_item(
@@ -630,7 +630,7 @@ def test_generic_owner_review_transition_cannot_bypass_adjudication(tmp_path, ne
 
 
 def test_accepted_work_item_cannot_be_marked_done_without_completion_evidence(tmp_path):
-    registry, item = make_owner_review_registry()
+    registry, item = make_owner_review_registry(tmp_path)
     accepted, created, _ = _apply_owner_decision(registry, item)
 
     assert created is True
@@ -646,7 +646,7 @@ def test_accepted_work_item_cannot_be_marked_done_without_completion_evidence(tm
 
 
 def test_owner_adjudication_transition_rejects_wrong_owner_or_stale_run(tmp_path):
-    registry, item = make_owner_review_registry(owner_id="different-owner")
+    registry, item = make_owner_review_registry(tmp_path, owner_id="different-owner")
     with pytest.raises(PortfolioError, match="current owner"):
         _apply_owner_decision(registry, item)
     assert registry.get_work_item(item["work_item_id"])["status"] == "owner_review"
@@ -675,7 +675,7 @@ def test_owner_adjudication_transition_requires_verified_artifact_for_accept_or_
 
 
 def test_owner_adjudication_transition_rejects_idempotency_conflicts_and_duplicate_receipt(tmp_path):
-    registry, item = make_owner_review_registry()
+    registry, item = make_owner_review_registry(tmp_path)
     _apply_owner_decision(registry, item)
 
     with pytest.raises(PortfolioConflict, match="idempotency key conflicts"):
@@ -694,7 +694,7 @@ def test_owner_adjudication_transition_rejects_idempotency_conflicts_and_duplica
 
 
 def test_owner_adjudication_transition_receipt_is_append_only(tmp_path):
-    registry, item = make_owner_review_registry()
+    registry, item = make_owner_review_registry(tmp_path)
     _updated, _created, transition_id = _apply_owner_decision(registry, item)
 
     with sqlite3.connect(registry.database_path) as conn:
@@ -711,7 +711,7 @@ def test_owner_adjudication_transition_receipt_is_append_only(tmp_path):
 
 
 def test_owner_adjudication_acceptance_rejects_malformed_artifact_digest(tmp_path):
-    registry, item = make_owner_review_registry()
+    registry, item = make_owner_review_registry(tmp_path)
     with sqlite3.connect(registry.database_path) as conn:
         conn.execute(
             "UPDATE owner_run_adjudications SET artifact_sha256='not-a-sha256' WHERE adjudication_id=?",
