@@ -480,6 +480,33 @@ def test_owner_adjudication_rejects_unpaired_surrogates_without_leaking_encoding
         _record(ledger, criterion_decisions=decisions, rationale=rationale)
 
 
+@pytest.mark.parametrize(
+    "sensitive_excerpt",
+    [
+        "The source records owner@example.com.",
+        "OPENAI_API_KEY=sk-1234567890abcdef",
+    ],
+)
+def test_owner_adjudication_rejects_sensitive_evidence_quotes_before_persistence(
+    tmp_path, sensitive_excerpt
+):
+    content = (
+        "# Implementation result\\n\\n"
+        f"{sensitive_excerpt}\\n"
+        "The artifact is written to a fixed run directory.\\n"
+    )
+    runs = FakeRuns(summary=content)
+    verifier = FakeArtifactVerifier(content=content)
+    ledger, _, _ = _create_ledger(tmp_path, runs=runs, verifier=verifier)
+    decisions = _decisions()
+    decisions[0]["evidence_quotes"] = [sensitive_excerpt]
+
+    with pytest.raises(OwnerAdjudicationError, match="privacy policy"):
+        _record(ledger, criterion_decisions=decisions)
+
+    assert ledger.list_adjudications(RUN_ID) == []
+
+
 def test_owner_adjudication_rejects_unpaired_surrogate_owner_identity(tmp_path):
     ledger, _, _ = _create_ledger(tmp_path)
 
