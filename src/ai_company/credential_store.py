@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from hmac import compare_digest
 from typing import Any
 
 
@@ -123,7 +124,7 @@ class KeyringSecretStore:
             raise CredentialStoreError(
                 "The operating-system credential store could not save this provider credential."
             ) from None
-        if not isinstance(saved, str) or not __import__("hmac").compare_digest(saved, value):
+        if not isinstance(saved, str) or not compare_digest(saved, value):
             raise CredentialStoreError(
                 "The operating-system credential store did not confirm the saved credential."
             )
