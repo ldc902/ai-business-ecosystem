@@ -13,3 +13,6 @@ dist/
 
 # Run-scoped local agent outputs (never commit generated model content)
 .agent-artifacts/
+
+# Local source-pinned validation reports and test logs (never commit)
+.agent-validation/
