@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+import uuid
 from pathlib import Path
 
 import httpx
@@ -14,6 +15,7 @@ from .agent_review_worker import LocalAgentReviewWorker
 from .agent_runtime_cli import _validate_loopback_url
 from .credential_cli import _get_hidden_secret
 from .credential_store import CredentialStoreError
+from .validation_evidence_verifier import LocalValidationEvidenceVerifier
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -38,6 +40,13 @@ def _parser() -> argparse.ArgumentParser:
         default="http://127.0.0.1:11434",
         help="Loopback Ollama URL used only with --semantic-model.",
     )
+    parser.add_argument(
+        "--validation-run-id",
+        help=(
+            "Optional operator-supplied local validation evidence UUID. "
+            "Its pinned branch and commit must exactly match each reviewed run."
+        ),
+    )
     parser.add_argument("--max-reviews", type=int, default=1)
     parser.add_argument("--max-idle-polls", type=int, default=3)
     parser.add_argument("--poll-interval-seconds", type=float, default=2.0)
@@ -52,12 +61,21 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
             follow_redirects=False,
             trust_env=False,
         ) as http_client:
+            validation_run_id = getattr(args, "validation_run_id", None)
+            validation_verifier = (
+                LocalValidationEvidenceVerifier(Path.cwd())
+                if validation_run_id is not None
+                else None
+            )
+
             async def run_worker(semantic_assessor=None):
                 review_client = AgentReviewClient(
                     http_client,
                     bearer_token=bearer_token,
                     artifact_verifier=LocalAgentArtifactVerifier(Path.cwd()),
                     semantic_assessor=semantic_assessor,
+                    validation_evidence_verifier=validation_verifier,
+                    validation_run_id=validation_run_id,
                 )
                 worker = LocalAgentReviewWorker(
                     review_client,
@@ -114,6 +132,8 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
             f"(artifact_bytes_verified={item.get('artifact_bytes_verified', False)}, "
             f"semantic_assessment={item.get('semantic_assessment_status', 'not_run')}, "
             f"criteria_assessed={item.get('semantic_criteria_assessed', 0)}, "
+            f"validation_evidence={item.get('validation_evidence_status', 'not_supplied')}, "
+            f"validation_tests={item.get('validation_evidence_test_count')}, "
             f"findings={item['findings_count']}, review_message_id={item['review_message_id']})"
         )
     if summary.reviews_recorded == 0:
@@ -137,6 +157,16 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("--max-idle-polls must be between 1 and 60.")
         if not 0.1 <= args.poll_interval_seconds <= 30:
             raise ValueError("--poll-interval-seconds must be between 0.1 and 30.")
+        validation_run_id = getattr(args, "validation_run_id", None)
+        if validation_run_id is not None:
+            try:
+                if (
+                    not isinstance(validation_run_id, str)
+                    or str(uuid.UUID(validation_run_id)) != validation_run_id
+                ):
+                    raise ValueError
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("--validation-run-id must be a canonical UUID.") from None
         token = _get_hidden_secret(
             "Enter the one-time reviewer agent credential (input hidden): "
         )
