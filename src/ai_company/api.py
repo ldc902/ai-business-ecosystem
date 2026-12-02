@@ -50,6 +50,13 @@ from .owner_adjudication_transition import (
     OwnerAdjudicationTransitionLedger,
     OwnerAdjudicationTransitionNotFound,
 )
+from .artifact_evidence import ReadOnlyArtifactEvidenceReader
+from .owner_completion import (
+    OwnerCompletionConflict,
+    OwnerCompletionError,
+    OwnerCompletionNotFound,
+    OwnerAttestedWorkItemCompletionLedger,
+)
 from .agent_message_ledger import (
     AgentMessageConflict,
     AgentMessageError,
@@ -68,6 +75,7 @@ from .portfolio_registry import (
     PortfolioError,
     PortfolioNotFound,
     PortfolioOwnerAdjudicationRequired,
+    PortfolioOwnerCompletionRequired,
     PortfolioRegistry,
 )
 from .owner_goal_ledger import (
@@ -135,6 +143,19 @@ owner_adjudication_ledger = OwnerAdjudicationLedger(
 owner_adjudication_transition_ledger = OwnerAdjudicationTransitionLedger(
     settings.database_path,
 )
+owner_attested_work_item_completion_ledger = OwnerAttestedWorkItemCompletionLedger(
+    settings.database_path,
+)
+# Completion evidence is disabled unless the operator explicitly configures a local workspace.
+try:
+    artifact_evidence_reader = (
+        ReadOnlyArtifactEvidenceReader(settings.agent_artifact_root)
+        if settings.agent_artifact_root
+        else None
+    )
+except ValueError:
+    logger.warning("Configured read-only evidence workspace is unavailable; completion stays disabled.")
+    artifact_evidence_reader = None
 provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
 provider_dispatch_coordinator = ProviderDispatchCoordinator(
     runs=agent_run_ledger,
@@ -578,6 +599,36 @@ class OwnerAdjudicationApplyRequest(BaseModel):
         min_length=36,
         max_length=36,
         pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    reason: Annotated[
+        str, StringConstraints(min_length=20, max_length=500, strip_whitespace=True)
+    ]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class OwnerAdjudicationCompletionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adjudication_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    build_evidence_ref: Annotated[
+        str, StringConstraints(min_length=1, max_length=240, strip_whitespace=True)
+    ]
+    build_evidence_sha256: str = Field(
+        min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$"
+    )
+    test_evidence_ref: Annotated[
+        str, StringConstraints(min_length=1, max_length=240, strip_whitespace=True)
+    ]
+    test_evidence_sha256: str = Field(
+        min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$"
     )
     reason: Annotated[
         str, StringConstraints(min_length=20, max_length=500, strip_whitespace=True)
@@ -2757,6 +2808,94 @@ async def list_owner_agent_run_adjudication_transitions(
 
 
 @app.post(
+    "/v1/owner/agent-runs/{run_id}/complete-work-item",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def complete_owner_agent_run_work_item(
+    run_id: str,
+    request: OwnerAdjudicationCompletionRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Mark accepted work done using exact owner-attested source-bound evidence."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    owner_id = settings.owner_approver_id
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise HTTPException(status_code=503, detail="Configured owner audit identity is unavailable.")
+    reader = artifact_evidence_reader
+    if reader is None:
+        raise HTTPException(status_code=503, detail="Read-only owner evidence workspace is not configured.")
+    try:
+        completion, created, work_item_status = owner_attested_work_item_completion_ledger.complete(
+            run_id,
+            adjudication_id=request.adjudication_id,
+            build_evidence_ref=request.build_evidence_ref,
+            build_evidence_sha256=request.build_evidence_sha256,
+            test_evidence_ref=request.test_evidence_ref,
+            test_evidence_sha256=request.test_evidence_sha256,
+            actor=owner_id,
+            reason=request.reason,
+            idempotency_key=request.idempotency_key,
+            artifact_reader=reader,
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            "completion": asdict(completion),
+            "created": created,
+            "work_item_status": work_item_status,
+            "agent_run_status": "awaiting_review",
+            "agent_run_status_changed": False,
+            "completion_semantics": "owner_attested",
+            "automated_ci_attestation_verified": False,
+            "artifact_signature_verified": False,
+            "release_enabled": False,
+            "publication_enabled": False,
+            "financial_actions_enabled": False,
+        }
+    except OwnerCompletionConflict:
+        raise HTTPException(status_code=409, detail="Completion request conflicts with immutable history.") from None
+    except OwnerCompletionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound run, adjudication, or work item was not found.") from None
+    except OwnerCompletionError:
+        raise HTTPException(status_code=422, detail="Completion evidence or owner attestation failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner completion storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}/completion-receipts",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_run_completion_receipts(
+    run_id: str,
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    """Read append-only owner-attested completion receipts for one source-bound run."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        records = owner_attested_work_item_completion_ledger.list_for_run(run_id, limit=limit)
+        return {
+            "count": len(records),
+            "completions": [asdict(item) for item in records],
+            "completion_semantics": "owner_attested",
+            "automated_ci_attestation_verified": False,
+            "artifact_signature_verified": False,
+            "release_enabled": False,
+            "publication_enabled": False,
+        }
+    except OwnerCompletionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except OwnerCompletionError:
+        raise HTTPException(status_code=422, detail="Completion receipt query was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner completion storage is unavailable.") from None
+
+
+@app.post(
     "/v1/owner/agent-runs/{run_id}/transition",
     dependencies=[Depends(require_owner_admin)],
 )
@@ -3328,6 +3467,11 @@ async def transition_owner_portfolio_work_item(
         raise HTTPException(
             status_code=409,
             detail="Owner-review outcomes must use the exact source-bound owner adjudication.",
+        ) from None
+    except PortfolioOwnerCompletionRequired:
+        raise HTTPException(
+            status_code=409,
+            detail="Work-item completion must consume an exact owner-attested completion receipt.",
         ) from None
     except PortfolioError:
         raise HTTPException(status_code=422, detail="Requested work-item transition was rejected.") from None
