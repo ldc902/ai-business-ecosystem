@@ -1355,8 +1355,24 @@ class ProviderDispatchPolicyLedger:
                 policy is None
                 or not bool(policy["enabled"])
                 or policy["version"] != row["policy_version"]
+                or not bool(policy["billing_limits_confirmed"])
+                or not bool(policy["data_sharing_review_confirmed"])
             ):
                 raise ProviderDispatchPolicyError("The provider policy changed before provider dispatch.")
+            try:
+                allowed_models = json.loads(policy["allowed_models_json"])
+                allowed_agents = json.loads(policy["allowed_agent_ids_json"])
+                allowed_data_classes = json.loads(policy["allowed_data_classes_json"])
+            except (TypeError, ValueError):
+                raise ProviderDispatchPolicyError("The provider policy allowlists are invalid.") from None
+            if (
+                row["model_name"] not in allowed_models
+                or row["agent_id"] not in allowed_agents
+                or row["data_classification"] not in allowed_data_classes
+                or row["requested_input_tokens"] > policy["max_input_tokens_per_call"]
+                or row["requested_output_tokens"] > policy["max_output_tokens_per_call"]
+            ):
+                raise ProviderDispatchPolicyError("The current provider policy no longer permits this request.")
             target = f"{row['provider_name']}:{row['model_name']}"
             expected_payload = {
                 "provider_name": row["provider_name"],
@@ -1414,6 +1430,7 @@ class ProviderDispatchPolicyLedger:
                 or budget["approval_id"] != row["approval_id"]
                 or budget["status"] != "reserved"
                 or budget["action"] != "call_ai_provider"
+                or budget["action_class"] != "financial"
                 or budget["target"] != target
                 or budget["request_hash"] != fingerprint
                 or budget["scope"] != f"provider_{row['provider_name']}"
