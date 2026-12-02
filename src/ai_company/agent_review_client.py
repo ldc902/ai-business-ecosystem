@@ -228,15 +228,17 @@ class AgentReviewClient:
                     semantic_criteria_assessed = len(semantic_assessment.assessments)
                     semantic_model_name = semantic_assessment.model_name
                     for assessment in semantic_assessment.assessments:
+                        short_excerpt = assessment.evidence_excerpt[:200]
                         excerpt = (
-                            f' Quoted artifact excerpt: "{assessment.evidence_excerpt}".'
-                            if assessment.evidence_excerpt
+                            f' Quoted artifact excerpt: "{short_excerpt}".'
+                            if short_excerpt
                             else " No relevant artifact excerpt was found."
                         )
                         findings.append(
                             f"Criterion {assessment.criterion_index} [{assessment.status}] "
-                            f"(semantic model {semantic_model_name}): {assessment.reason}{excerpt} "
-                            "This is advisory evidence classification, not independent test execution or approval."
+                            f"(semantic model {semantic_model_name[:48]}): "
+                            f"{assessment.reason[:240]}{excerpt} "
+                            "Advisory only; not independent test execution or approval."
                         )
         elif self.semantic_assessor is not None:
             semantic_assessment_status = "skipped_unverified_artifact"
