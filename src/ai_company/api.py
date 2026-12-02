@@ -3087,6 +3087,10 @@ async def complete_owner_agent_run_work_item(
         }
     except HTTPException:
         raise
+    except AgentRunError:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except PortfolioError:
+        raise HTTPException(status_code=404, detail="Linked portfolio product or work item was not found.") from None
     except GitHubActionsUnavailable:
         raise HTTPException(status_code=503, detail="GitHub Actions public API is unavailable or rate-limited.") from None
     except GitHubActionsVerificationError:
