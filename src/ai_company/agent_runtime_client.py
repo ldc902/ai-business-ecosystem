@@ -187,9 +187,8 @@ class AgentRuntimeClient:
                 "run_id": run_id,
                 "status": review.get("status"),
                 "message_id": existing_result.get("message_id"),
-                "simulated": str(
-                    (existing_result.get("payload") or {}).get("summary", "")
-                ).lstrip().upper().startswith("SIMULATED:"),
+                # Derive execution mode from immutable run metadata, never model-generated text.
+                "simulated": current.get("adapter_version_snapshot") == "mock-v1",
                 "resumed": True,
                 "provider_dispatch_enabled": False,
                 "execution_enabled": False,
