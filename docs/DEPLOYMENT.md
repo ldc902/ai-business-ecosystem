@@ -1,5 +1,12 @@
 # Deployment checklist
 
+## Owner-supplied project instructions
+
+Before planning deployment or making architecture, product, or business decisions, consult [the owner-supplied project instructions (verbatim)](OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md). The linked document preserves the wording provided by the owner on 2 December 2026 without editorial rewriting.
+
+These instructions establish the project's vision and intended direction. They do not override applicable law, provider or platform terms, repository protections, security controls, or action-specific approval requirements. In particular, a general request for autonomy is not blanket authorization for spending, publishing, account changes, financial transactions, legally binding commitments, or irreversible external actions. Keep the deployment requirements below as operational safeguards and record any material interpretation or conflict in the project decision log.
+
+
 ## GitHub
 
 - The dedicated private repository is `ldc902/ai-business-ecosystem`. Keep the application files at the repository root on `main`.
