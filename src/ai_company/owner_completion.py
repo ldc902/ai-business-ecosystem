@@ -13,6 +13,11 @@ from typing import Any
 
 from .artifact_evidence import ArtifactEvidenceError, ReadOnlyArtifactEvidenceReader
 from .config import ensure_database_directory
+from .github_actions_provenance import (
+    GitHubActionsRunVerifier,
+    GitHubActionsUnavailable,
+    GitHubActionsVerificationError,
+)
 from .privacy import ProviderDataPolicyError, require_provider_safe_texts
 
 
@@ -61,6 +66,23 @@ class OwnerAttestedWorkItemCompletion:
     passed_tests: int
     failed_tests: int
     skipped_tests: int
+    repository_full_name: str | None
+    workflow_run_id: int | None
+    workflow_run_url: str | None
+    workflow_id: int | None
+    workflow_name: str | None
+    workflow_path: str | None
+    workflow_event: str | None
+    workflow_run_attempt: int | None
+    workflow_run_created_at: str | None
+    workflow_run_updated_at: str | None
+    workflow_job_names: tuple[str, ...]
+    workflow_jobs_sha256: str | None
+    workflow_verification_sha256: str | None
+    workflow_verified_at: str | None
+    completion_semantics: str
+    automated_ci_attestation_verified: bool
+    artifact_signature_verified: bool
     actor: str
     reason: str
     idempotency_key: str
@@ -168,6 +190,23 @@ def _completion_from_row(row: sqlite3.Row) -> OwnerAttestedWorkItemCompletion:
         passed_tests=row["passed_tests"],
         failed_tests=row["failed_tests"],
         skipped_tests=row["skipped_tests"],
+        repository_full_name=row["repository_full_name"],
+        workflow_run_id=row["workflow_run_id"],
+        workflow_run_url=row["workflow_run_url"],
+        workflow_id=row["workflow_id"],
+        workflow_name=row["workflow_name"],
+        workflow_path=row["workflow_path"],
+        workflow_event=row["workflow_event"],
+        workflow_run_attempt=row["workflow_run_attempt"],
+        workflow_run_created_at=row["workflow_run_created_at"],
+        workflow_run_updated_at=row["workflow_run_updated_at"],
+        workflow_job_names=tuple(json.loads(row["workflow_job_names_json"] or "[]")),
+        workflow_jobs_sha256=row["workflow_jobs_sha256"],
+        workflow_verification_sha256=row["workflow_verification_sha256"],
+        workflow_verified_at=row["workflow_verified_at"],
+        completion_semantics=row["completion_semantics"] or "owner_attested",
+        automated_ci_attestation_verified=bool(row["automated_ci_attestation_verified"]),
+        artifact_signature_verified=bool(row["artifact_signature_verified"]),
         actor=row["actor"],
         reason=row["reason"],
         idempotency_key=row["idempotency_key"],
@@ -178,9 +217,10 @@ def _completion_from_row(row: sqlite3.Row) -> OwnerAttestedWorkItemCompletion:
 class OwnerAttestedWorkItemCompletionLedger:
     """Atomically mark accepted work done after owner-attested, source-bound evidence.
 
-    The service verifies evidence-file bytes, schema, allowlist membership, source SHA,
-    test counters, and the exact latest accepted owner-adjudication transition. It does not
-    execute the build/tests or cryptographically authenticate an external CI provider.
+    The service verifies allowlisted evidence bytes, the exact latest adjudication and
+    transition, and read-only GitHub Actions metadata for the same source SHA and both
+    Python matrix jobs. It does not execute build/tests or cryptographically authenticate
+    the workflow or output artifact.
     An authenticated owner is responsible for inspecting the referenced reports.
     """
 
@@ -234,7 +274,24 @@ class OwnerAttestedWorkItemCompletionLedger:
                     reason TEXT NOT NULL CHECK (length(reason) BETWEEN 20 AND 500),
                     idempotency_key TEXT NOT NULL UNIQUE,
                     request_hash TEXT NOT NULL CHECK (length(request_hash) = 64),
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    repository_full_name TEXT,
+                    workflow_run_id INTEGER,
+                    workflow_run_url TEXT,
+                    workflow_id INTEGER,
+                    workflow_name TEXT,
+                    workflow_path TEXT,
+                    workflow_event TEXT,
+                    workflow_run_attempt INTEGER,
+                    workflow_run_created_at TEXT,
+                    workflow_run_updated_at TEXT,
+                    workflow_job_names_json TEXT,
+                    workflow_jobs_sha256 TEXT,
+                    workflow_verification_sha256 TEXT,
+                    workflow_verified_at TEXT,
+                    completion_semantics TEXT NOT NULL DEFAULT 'owner_attested',
+                    automated_ci_attestation_verified INTEGER NOT NULL DEFAULT 0,
+                    artifact_signature_verified INTEGER NOT NULL DEFAULT 0
                 );
 
                 CREATE INDEX IF NOT EXISTS owner_attested_completions_run_idx
@@ -265,12 +322,41 @@ class OwnerAttestedWorkItemCompletionLedger:
                 END;
                 """
             )
+            existing_columns = {
+                row[1]
+                for row in conn.execute("PRAGMA table_info(owner_attested_work_item_completions)")
+            }
+            migrations = {
+                "repository_full_name": "TEXT",
+                "workflow_run_id": "INTEGER",
+                "workflow_run_url": "TEXT",
+                "workflow_id": "INTEGER",
+                "workflow_name": "TEXT",
+                "workflow_path": "TEXT",
+                "workflow_event": "TEXT",
+                "workflow_run_attempt": "INTEGER",
+                "workflow_run_created_at": "TEXT",
+                "workflow_run_updated_at": "TEXT",
+                "workflow_job_names_json": "TEXT",
+                "workflow_jobs_sha256": "TEXT",
+                "workflow_verification_sha256": "TEXT",
+                "workflow_verified_at": "TEXT",
+                "completion_semantics": "TEXT NOT NULL DEFAULT 'owner_attested'",
+                "automated_ci_attestation_verified": "INTEGER NOT NULL DEFAULT 0",
+                "artifact_signature_verified": "INTEGER NOT NULL DEFAULT 0",
+            }
+            for column, declaration in migrations.items():
+                if column not in existing_columns:
+                    conn.execute(
+                        f"ALTER TABLE owner_attested_work_item_completions ADD COLUMN {column} {declaration}"
+                    )
 
     def complete(
         self,
         run_id: str,
         *,
         adjudication_id: str,
+        workflow_run_id: int,
         build_evidence_ref: str,
         build_evidence_sha256: str,
         test_evidence_ref: str,
@@ -279,9 +365,12 @@ class OwnerAttestedWorkItemCompletionLedger:
         reason: str,
         idempotency_key: str,
         artifact_reader: ReadOnlyArtifactEvidenceReader | None,
+        github_verifier: GitHubActionsRunVerifier,
     ) -> tuple[OwnerAttestedWorkItemCompletion, bool, str]:
         clean_run_id = _uuid(run_id, "run_id")
         clean_adjudication_id = _uuid(adjudication_id, "adjudication_id")
+        if isinstance(workflow_run_id, bool) or not isinstance(workflow_run_id, int) or workflow_run_id < 1:
+            raise OwnerCompletionError("workflow_run_id must be a positive integer.")
         clean_build_ref = _safe_text(build_evidence_ref, "build_evidence_ref", 1, 240)
         clean_test_ref = _safe_text(test_evidence_ref, "test_evidence_ref", 1, 240)
         if clean_build_ref == clean_test_ref:
@@ -299,6 +388,7 @@ class OwnerAttestedWorkItemCompletionLedger:
         request_data = {
             "run_id": clean_run_id,
             "adjudication_id": clean_adjudication_id,
+            "workflow_run_id": workflow_run_id,
             "build_evidence_ref": clean_build_ref,
             "build_evidence_sha256": build_evidence_sha256,
             "test_evidence_ref": clean_test_ref,
@@ -316,6 +406,69 @@ class OwnerAttestedWorkItemCompletionLedger:
         if len(request_bytes) > _MAX_JSON_BYTES:
             raise OwnerCompletionError("Completion request exceeds the storage limit.")
         request_hash = hashlib.sha256(request_bytes).hexdigest()
+
+        # Exact retries return the immutable existing receipt without another API request.
+        with closing(self._connect()) as replay_conn:
+            replay_conn.execute("BEGIN IMMEDIATE")
+            replay = replay_conn.execute(
+                "SELECT * FROM owner_attested_work_item_completions WHERE idempotency_key=?",
+                (idempotency_key,),
+            ).fetchone()
+            if replay is not None:
+                replay_record = _completion_from_row(replay)
+                if (
+                    replay_record.run_id != clean_run_id
+                    or replay_record.adjudication_id != clean_adjudication_id
+                    or replay["request_hash"] != request_hash
+                ):
+                    replay_conn.rollback()
+                    raise OwnerCompletionConflict("Idempotency key belongs to a different completion request.")
+                replay_work = replay_conn.execute(
+                    "SELECT status FROM portfolio_work_items WHERE work_item_id=?",
+                    (replay_record.work_item_id,),
+                ).fetchone()
+                if replay_work is None:
+                    replay_conn.rollback()
+                    raise OwnerCompletionNotFound("Portfolio work item was not found.")
+                replay_conn.commit()
+                return replay_record, False, replay_work["status"]
+            replay_conn.commit()
+
+        # Read immutable source/repository identity before public API access.
+        with closing(self._connect()) as preflight_conn:
+            preflight = preflight_conn.execute(
+                """
+                SELECT run.run_id, run.work_item_id, run.source_branch, run.source_sha,
+                       run.task_contract_sha256, run.status,
+                       work.status AS work_status, product.repository_url
+                FROM agent_runs AS run
+                JOIN portfolio_work_items AS work ON work.work_item_id=run.work_item_id
+                JOIN portfolio_products AS product ON product.product_id=work.product_id
+                WHERE run.run_id=?
+                """,
+                (clean_run_id,),
+            ).fetchone()
+        if preflight is None:
+            raise OwnerCompletionNotFound("Source-bound run, work item or registered product was not found.")
+        if preflight["status"] != "awaiting_review" or preflight["work_status"] != "accepted":
+            raise OwnerCompletionError("Workflow verification requires an awaiting_review run and accepted work item.")
+        if not isinstance(preflight["source_sha"], str) or not _SOURCE_SHA_RE.fullmatch(preflight["source_sha"]):
+            raise OwnerCompletionError("Agent run does not contain a full canonical source commit SHA.")
+        if not isinstance(preflight["source_branch"], str) or not preflight["source_branch"].strip():
+            raise OwnerCompletionError("Agent run does not contain a canonical source branch.")
+
+        try:
+            verified_run = github_verifier.verify(
+                repository_url=preflight["repository_url"],
+                workflow_run_id=workflow_run_id,
+                expected_branch=preflight["source_branch"],
+                expected_sha=preflight["source_sha"],
+            )
+        except GitHubActionsVerificationError:
+            raise OwnerCompletionError("GitHub Actions run does not match the registered repository and source commit.") from None
+        except GitHubActionsUnavailable:
+            raise
+
         now = _now()
         conn = self._connect()
         try:
@@ -371,7 +524,7 @@ class OwnerAttestedWorkItemCompletionLedger:
 
             work = conn.execute(
                 """
-                SELECT work_item_id, status, path_allowlist_json
+                SELECT work_item_id, product_id, status, path_allowlist_json
                 FROM portfolio_work_items WHERE work_item_id=?
                 """,
                 (run["work_item_id"],),
@@ -380,6 +533,18 @@ class OwnerAttestedWorkItemCompletionLedger:
                 raise OwnerCompletionNotFound("Linked portfolio work item was not found.")
             if work["status"] != "accepted":
                 raise OwnerCompletionError("Only an accepted work item can move to done.")
+            if (
+                run["source_branch"] != preflight["source_branch"]
+                or run["source_sha"] != preflight["source_sha"]
+                or run["task_contract_sha256"] != preflight["task_contract_sha256"]
+            ):
+                raise OwnerCompletionConflict("Agent-run source identity changed during GitHub verification.")
+            product = conn.execute(
+                "SELECT repository_url FROM portfolio_products WHERE product_id=?",
+                (work["product_id"],),
+            ).fetchone()
+            if product is None or product["repository_url"] != preflight["repository_url"]:
+                raise OwnerCompletionConflict("Registered repository identity changed during GitHub verification.")
             duplicate_work = conn.execute(
                 """
                 SELECT completion_id FROM owner_attested_work_item_completions
@@ -517,7 +682,12 @@ class OwnerAttestedWorkItemCompletionLedger:
                 "failed_tests": failed_tests,
                 "skipped_tests": skipped_tests,
                 "reason": clean_reason,
-                "completion_semantics": "owner_attested",
+                "completion_semantics": "owner_attested_github_actions_metadata_verified",
+                "github_actions_metadata_verified": True,
+                "workflow_run_id": verified_run.workflow_run_id,
+                "workflow_verification_sha256": verified_run.verification_sha256,
+                "automated_ci_attestation_verified": False,
+                "artifact_signature_verified": False,
                 "external_actions_enabled": False,
             }
             encoded_details = json.dumps(
@@ -537,8 +707,14 @@ class OwnerAttestedWorkItemCompletionLedger:
                     build_command, build_output_ref, build_output_sha256, test_evidence_ref,
                     test_evidence_sha256, test_command, passed_tests,
                     failed_tests, skipped_tests, actor, reason,
-                    idempotency_key, request_hash, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    idempotency_key, request_hash, created_at,
+                    repository_full_name, workflow_run_id, workflow_run_url, workflow_id,
+                    workflow_name, workflow_path, workflow_event, workflow_run_attempt,
+                    workflow_run_created_at, workflow_run_updated_at, workflow_job_names_json,
+                    workflow_jobs_sha256, workflow_verification_sha256, workflow_verified_at,
+                    completion_semantics, automated_ci_attestation_verified, artifact_signature_verified
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     completion_id, clean_run_id, run["work_item_id"], clean_adjudication_id,
@@ -547,6 +723,23 @@ class OwnerAttestedWorkItemCompletionLedger:
                     build_command, output_ref, output_sha256, clean_test_ref, test_sha, test_command,
                     passed_tests, failed_tests, skipped_tests, actor, clean_reason,
                     idempotency_key, request_hash, created_at,
+                    verified_run.repository_full_name,
+                    verified_run.workflow_run_id,
+                    verified_run.workflow_run_url,
+                    verified_run.workflow_id,
+                    verified_run.workflow_name,
+                    verified_run.workflow_path,
+                    verified_run.event,
+                    verified_run.run_attempt,
+                    verified_run.run_created_at,
+                    verified_run.run_updated_at,
+                    json.dumps(verified_run.job_names, ensure_ascii=False, separators=(",", ":")),
+                    verified_run.jobs_sha256,
+                    verified_run.verification_sha256,
+                    verified_run.verified_at,
+                    "owner_attested_github_actions_metadata_verified",
+                    0,
+                    0,
                 ),
             )
             conn.execute(
