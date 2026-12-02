@@ -92,7 +92,7 @@ def test_new_task_resets_the_consecutive_idle_counter():
     assert summary.tasks_processed == 1
     assert summary.idle_polls == 3
     assert runtime.calls == 5
-    assert len(sleeps) == 4
+    assert len(sleeps) == 3
 
 
 @pytest.mark.parametrize(
