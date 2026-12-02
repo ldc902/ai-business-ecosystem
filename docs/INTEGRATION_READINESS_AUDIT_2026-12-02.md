@@ -152,6 +152,6 @@ These require separate, reproducible evidence.
 
 ## Audit conclusion
 
-Do not create more feature PRs on top of divergent foundations until the integration sequence is reconciled. The next engineering priority should be a controlled integration/reconciliation plan, then operator verification of the local minimum runtime, followed by the smallest evidence-backed revenue experiment that the ecosystem can prepare within the existing approval boundaries.
+Stage 83 now selectively ports owner adjudication into the #137–#145 local-runtime line as an append-only record, without changing run or work-item state. The next integration priority remains controlled reconciliation of the unique #130–#136 owner-transition and signed-attestation capabilities; do not merge the divergent histories blindly. Then verify the local minimum runtime on the operator's device before a revenue experiment.
 
 All relationships above are based on GitHub API commit comparisons and PR file lists observed on 2 December 2026. Re-check live state before using this report as an execution instruction.
