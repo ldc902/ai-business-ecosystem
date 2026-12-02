@@ -58,7 +58,7 @@ The runtime integration tests now cover:
 
 ## Validation status
 
-CI has not yet completed for this Stage 72 branch at the time this report was prepared. The report will be updated with the exact tested head and workflow run after source compilation and both Python-version test suites complete.
+The repository CI workflow is restricted to pull requests targeting `main`. For validation only, this draft PR is temporarily targeted at `main`; after the exact-head matrix completes, it will be restored to its Stage 71 dependency branch before review. The report will be updated with the exact tested head and workflow run.
 
 ## Next stage
 
