@@ -4,7 +4,7 @@
 **Data store:** local SQLite at `DATABASE_PATH` (default `./data/ai_company.sqlite3`)  
 **Model transport:** Ollama over loopback only  
 **Cloud provider dispatch:** disabled  
-**Tracked-source writes, code execution, cloud dispatch, GitHub writes and publication:** disabled  
+**Agent tracked-source writes, generated-code execution, cloud dispatch, GitHub writes and publication:** disabled  
 **Local result output:** fixed-path, immutable files under the git-ignored `.agent-artifacts/` directory
 
 ## What is operational in this minimum slice
