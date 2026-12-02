@@ -3206,7 +3206,7 @@ async def apply_owner_adjudication_to_portfolio_work_item(
     if not isinstance(owner_id, str) or not owner_id.strip():
         raise HTTPException(status_code=503, detail="Owner audit identity is not configured.")
     try:
-        require_provider_safe_texts([request.reason, request.idempotency_key])
+        require_provider_safe_texts([owner_id, request.reason, request.idempotency_key])
         item, created, transition_id = portfolio_registry.transition_work_item_from_adjudication(
             work_item_id,
             adjudication_id=request.adjudication_id,
