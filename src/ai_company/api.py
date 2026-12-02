@@ -684,6 +684,23 @@ class PortfolioWorkItemTransitionRequest(BaseModel):
     reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
+class PortfolioWorkItemAdjudicationTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adjudication_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    new_status: Literal["accepted", "rejected", "blocked"]
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
 class OwnerAgentConfigureRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -3169,6 +3186,61 @@ async def create_owner_portfolio_work_item(
         raise HTTPException(status_code=409, detail="Work-item idempotency key conflicts with existing work.") from None
     except PortfolioError:
         raise HTTPException(status_code=422, detail="Work-item record failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Portfolio storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/portfolio/work-items/{work_item_id}/adjudication-transition",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def apply_owner_adjudication_to_portfolio_work_item(
+    work_item_id: str,
+    request: PortfolioWorkItemAdjudicationTransitionRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Apply one matching immutable owner adjudication; never marks work done."""
+    response.headers["Cache-Control"] = "no-store"
+    owner_id = settings.owner_approver_id
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise HTTPException(status_code=503, detail="Owner audit identity is not configured.")
+    try:
+        require_provider_safe_texts([request.reason, request.idempotency_key])
+        item, created, transition_id = portfolio_registry.transition_work_item_from_adjudication(
+            work_item_id,
+            adjudication_id=request.adjudication_id,
+            new_status=request.new_status,
+            owner_id=owner_id,
+            reason=request.reason,
+            idempotency_key=request.idempotency_key,
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            **item,
+            "transition_id": transition_id,
+            "adjudication_id": request.adjudication_id,
+            "created": created,
+            "agent_run_status_changed": False,
+            "completion_enabled": False,
+            "execution_enabled": False,
+            "deployment_enabled": False,
+        }
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Owner adjudication transition was blocked by data-safety screening.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except PortfolioConflict:
+        raise HTTPException(status_code=409, detail="Owner adjudication transition conflicts with immutable history.") from None
+    except PortfolioNotFound:
+        raise HTTPException(status_code=404, detail="Work item or source-bound owner adjudication was not found.") from None
+    except PortfolioError:
+        raise HTTPException(status_code=422, detail="Owner adjudication does not authorize the requested work-item transition.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Portfolio storage is unavailable.") from None
 
