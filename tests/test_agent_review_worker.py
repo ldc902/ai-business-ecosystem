@@ -111,3 +111,36 @@ def test_reviewer_worker_rejects_approval_or_malformed_outcomes(bad_result):
 def test_reviewer_worker_rejects_unbounded_settings(kwargs):
     with pytest.raises(ValueError):
         LocalAgentReviewWorker(FakeReviewer([]), **kwargs)
+
+
+def test_reviewer_worker_preserves_operator_validation_evidence_summary():
+    item = review(
+        "run-with-validation",
+        validation_evidence_status="matched_passed",
+        validation_evidence_test_count=12,
+        validation_evidence_passed_count=12,
+        validation_evidence_failure_count=0,
+        validation_evidence_error_count=0,
+        validation_evidence_skipped_count=0,
+        validation_evidence_source_branch="feature/review-client-test",
+        validation_evidence_source_sha="a" * 40,
+    )
+    summary = asyncio.run(LocalAgentReviewWorker(FakeReviewer([item])).run())
+
+    assert summary.outcomes[0]["validation_evidence_status"] == "matched_passed"
+    assert summary.outcomes[0]["validation_evidence_test_count"] == 12
+    assert summary.outcomes[0]["validation_evidence_source_sha"] == "a" * 40
+    assert summary.outcomes[0]["verdict"] == "blocked"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"validation_evidence_status": "approved"},
+        {"validation_evidence_status": "matched_passed", "validation_evidence_test_count": True},
+        {"validation_evidence_status": "matched_passed", "validation_evidence_failure_count": -1},
+    ],
+)
+def test_reviewer_worker_rejects_invalid_validation_evidence_summary(overrides):
+    with pytest.raises(AgentReviewWorkerError):
+        asyncio.run(LocalAgentReviewWorker(FakeReviewer([review(**overrides)])).run())
