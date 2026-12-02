@@ -487,6 +487,26 @@ def test_owner_adjudication_rejects_unpaired_surrogate_owner_identity(tmp_path):
         _record(ledger, owner_id="owner-\ud800")
 
 
+def test_owner_adjudication_rejects_verifier_result_with_incorrect_byte_count(tmp_path):
+    artifact_bytes = CONTENT.encode("utf-8")
+    invalid = SimpleNamespace(
+        run_id=RUN_ID,
+        relative_path=f".agent-artifacts/{RUN_ID}/result.md",
+        sha256=hashlib.sha256(artifact_bytes).hexdigest(),
+        size_bytes=len(artifact_bytes) + 1,
+        content=CONTENT,
+    )
+
+    class IncorrectSizeVerifier:
+        def verify(self, *, run, message):
+            return invalid
+
+    ledger, _, _ = _create_ledger(tmp_path, verifier=IncorrectSizeVerifier())
+
+    with pytest.raises(OwnerAdjudicationError, match="inconsistent artifact bytes, size, or digest"):
+        _record(ledger)
+
+
 def test_owner_adjudication_rejects_verifier_result_for_different_artifact_identity(tmp_path):
     invalid = SimpleNamespace(
         run_id="00000000-0000-4000-8000-000000000001",
