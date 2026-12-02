@@ -36,17 +36,18 @@ Close the source/identity/input binding gap between the agent run ledger and pai
 - No reservation automatically starts work, calls a provider, executes code, writes to GitHub, deploys, publishes, contacts buyers or spends funds beyond the explicit VND reservation already described in Stage 61.
 - No uncertain outcome is retried or released automatically.
 
-## Validation — exact tested PR head
+## Validation — synchronized PR head
 
-Validated source/test head: `e5a9b12d5c17cbd988043b284f8d776ed3136bc2`. The subsequent report-only commit changes documentation; runtime source and tests are unchanged.
+Validated integrated code/test head: `9b04f1a6313708ad2c13e2150eac42b22918cc87`.
 
-- GitHub Actions [run 46829261375](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46829261375) completed successfully.
-- Python 3.11: **783 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
-- Python 3.12: **783 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- GitHub Actions [CI run 46959904116](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46959904116) completed successfully.
+- Python 3.11: **786 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **786 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
 - Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
-- The migration test creates a Stage 61-format SQLite database, confirms the existing uncertain reservation survives, verifies new source-binding columns receive empty/zero legacy defaults, and proves the new source metadata is immutable.
-- Earlier exact-head attempts exposed four issues (source-bound SQL parameter counts, legacy recovery fixture columns, and rejection-message assertion text). These were corrected; the final exact-head CI run is green.
-
+- GitHub Actions [CodeQL run 46959884816](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46959884816) completed successfully for the Actions, Python and JavaScript/TypeScript analysis jobs.
+- All 17 Stage 61 provider-reservation regression tests remain present. The Stage 62 source-binding tests and migration test also pass within the full suite.
+- The migration test starts from a Stage 61 schema containing `policy_version` and `request_sha256`, confirms both remain unchanged, verifies legacy source-binding fields receive empty/zero defaults, and proves the new source metadata is immutable.
+- The integrated version preserves Stage 61 exact budget-identity verification, in-transaction policy-version recheck, ambiguous/lost-response recovery and settlement/release checks.
 
 ## Next small stages
 
@@ -59,6 +60,6 @@ Validated source/test head: `e5a9b12d5c17cbd988043b284f8d776ed3136bc2`. The subs
 ## Current state
 
 - Prerequisite PRs #113–#122 have been merged into `main`.
-- PR #123 remains a draft and is pending review after synchronization with the current `main` branch.
-- The source/test head `e5a9b12d5c17cbd988043b284f8d776ed3136bc2` passed the full Python 3.11 and 3.12 suites (**783 passed** on each). The current documentation-only head `d6fe56a696892e818dac1fee9a392b53fdbc1132` also has a successful CI run. CI must run again after this merge-branch synchronization.
-- No real provider connection, live inference, autonomous background worker, public deployment, sale, revenue or payout is claimed.
+- This branch was synchronized with the current `main` commit `0fe6f7078014ad0e30aa3034384ab5a7e117a7d8` using a normal two-parent merge commit; no force push or history rewrite was used.
+- The integrated PR head `9b04f1a6313708ad2c13e2150eac42b22918cc87` passed the full Python 3.11 and 3.12 suites (**786 passed** each) and the CodeQL workflow.
+- PR #123 remains a draft pending owner review. The current stage is still credential-free and non-dispatching: no live inference, autonomous background worker, public deployment, sale, revenue or payout is claimed.
