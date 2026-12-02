@@ -4,7 +4,7 @@ A governed multi-provider AI business orchestration prototype. It is not an auto
 
 ## Minimum local AI ecosystem
 
-A first operator-started local inference loop is now available. It uses a real Ollama model over loopback, a persistent source-bound task/run ledger, a bounded implementer CLI and a separate deterministic evidence reviewer. No paid cloud API key is required. The reviewer deliberately blocks completion until it can inspect source-bound artifact bytes. The runtime does not execute generated code, write files, modify GitHub, publish or spend money. Follow [the minimum local operating guide](docs/MINIMUM_LOCAL_AI_ECOSYSTEM_OPERATING_GUIDE_2026-12-02.md) to bootstrap and run the first task.
+A first operator-started local inference loop is now available. It uses a real Ollama model over loopback, a persistent source-bound task/run ledger, an allowlisted read-only Git workspace reader, a bounded implementer CLI and a separate deterministic evidence reviewer. No paid cloud API key is required. The reviewer deliberately blocks completion until it can inspect source-bound artifact bytes. The runtime does not execute generated code, write files, modify GitHub, publish or spend money. Follow [the minimum local operating guide](docs/MINIMUM_LOCAL_AI_ECOSYSTEM_OPERATING_GUIDE_2026-12-02.md) to bootstrap and run the first task.
 
 
 ## Included
