@@ -169,15 +169,18 @@ def _validate_decisions(
     if not isinstance(task_payload, dict) or not isinstance(reviewer_payload, dict):
         raise AgentOwnerReviewError("Linked task-result or reviewer payload is malformed.")
     declared_refs = task_payload.get("artifact_refs")
+    summary = task_payload.get("summary")
     findings = reviewer_payload.get("findings")
     if (
         not isinstance(declared_refs, list)
         or any(not isinstance(item, str) for item in declared_refs)
+        or not isinstance(summary, str)
         or not isinstance(findings, list)
         or any(not isinstance(item, str) for item in findings)
         or len(findings) != len(acceptance_criteria)
     ):
         raise AgentOwnerReviewError("Linked review findings do not cover the immutable criteria.")
+    simulated_result = summary.lstrip().upper().startswith("SIMULATED:")
 
     normalized: list[dict[str, Any]] = []
     seen_indexes: set[int] = set()
@@ -199,6 +202,12 @@ def _validate_decisions(
             raise AgentOwnerReviewError("Criterion indexes must be unique and cover the task contract.")
         if not isinstance(assessment, str) or assessment not in _CRITERION_ASSESSMENTS:
             raise AgentOwnerReviewError("Criterion assessment is not supported.")
+        if simulated_result and assessment not in {
+            "insufficient_evidence", "requires_domain_expert"
+        }:
+            raise AgentOwnerReviewError(
+                "A simulated task result cannot be treated as supporting or contradicting execution evidence."
+            )
         if (
             not isinstance(evidence_refs, Sequence)
             or isinstance(evidence_refs, (str, bytes))
@@ -222,11 +231,14 @@ def _validate_decisions(
                 "A supporting or contradicting criterion assessment requires a cited evidence excerpt."
             )
 
+        finding_prefix = (
+            f"contract_sha256={task_contract_sha256}; criterion_{index} [UNRESOLVED]:"
+        )
+        simulated_finding_prefix = "SIMULATED result; " + finding_prefix
         matching_findings = [
             finding for finding in findings
-            if finding.startswith(
-                f"contract_sha256={task_contract_sha256}; criterion_{index} [UNRESOLVED]:"
-            )
+            if finding.startswith(finding_prefix)
+            or finding.startswith(simulated_finding_prefix)
         ]
         if len(matching_findings) != 1:
             raise AgentOwnerReviewError("Reviewer finding does not match the requested criterion index.")
@@ -441,10 +453,19 @@ class AgentRunOwnerReviewLedger:
         decisions = _validate_decisions(
             criterion_decisions,
             acceptance_criteria=run.get("task_contract", {}).get("acceptance_criteria"),
-            task_result=task_results[-1],
+            task_result=task_results[0],
             review_message=review_message,
             task_contract_sha256=task_contract_sha256,
         )
+        simulated_result = task_results[0]["payload"]["summary"].lstrip().upper().startswith(
+            "SIMULATED:"
+        )
+        if simulated_result and verdict not in {
+            "insufficient_evidence", "requires_domain_expert"
+        }:
+            raise AgentOwnerReviewError(
+                "A simulated task result can only be recorded as insufficient evidence or an expert referral."
+            )
         clean_verdict = _validate_verdict(verdict, decisions)
         clean_rationale = _clean_rationale(
             rationale,
