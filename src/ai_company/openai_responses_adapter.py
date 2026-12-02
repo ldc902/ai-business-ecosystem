@@ -44,11 +44,9 @@ class ProviderAttemptPermit:
 
 
 def _valid_permit(value: Any) -> bool:
-    return (
-        isinstance(value, ProviderAttemptPermit)
-        and value._seal is _PERMIT_SEAL
-        and is_broker_issued_lease(value.lease)
-    )
+    # Permit provenance is checked here; broker-lease provenance is validated separately
+    # by _validate_request so a malformed lease cannot pass the second capability gate.
+    return isinstance(value, ProviderAttemptPermit) and value._seal is _PERMIT_SEAL
 
 
 @dataclass(frozen=True, slots=True)
