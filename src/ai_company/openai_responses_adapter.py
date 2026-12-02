@@ -14,6 +14,7 @@ from .provider_dispatch_executor import (
     is_broker_issued_lease,
 )
 from .provider_dispatch import ProviderDispatchPolicyError, ProviderDispatchPolicyLedger
+from .provider_pricing import ProviderModelPricingLedger, ProviderPricingError
 from .provider_dispatch_intent import PROVIDER_MODEL_INSTRUCTIONS
 
 
@@ -295,6 +296,7 @@ class ProviderExecutionReceipt:
     cached_input_tokens: int = 0
     cache_write_30m_tokens: int = 0
     cache_write_12h_tokens: int = 0
+    actual_cost_vnd_minor: int | None = None
     budget_status: str = "reserved"
     metering_pending: bool = True
 
@@ -308,6 +310,7 @@ class ProviderExecutionReceipt:
             f"cached_input_tokens={self.cached_input_tokens}, "
             f"cache_write_30m_tokens={self.cache_write_30m_tokens}, "
             f"cache_write_12h_tokens={self.cache_write_12h_tokens}, "
+            f"actual_cost_vnd_minor={self.actual_cost_vnd_minor!r}, "
             f"budget_status={self.budget_status!r}, metering_pending={self.metering_pending!r})"
         )
 
@@ -321,6 +324,8 @@ class ProviderDispatchExecutionService:
         policies: ProviderDispatchPolicyLedger,
         broker: ReservedProviderCredentialBroker,
         openai_adapter: OpenAIResponsesAdapter,
+        pricing_ledger: ProviderModelPricingLedger,
+        approval_executor: Any,
     ) -> None:
         if not isinstance(policies, ProviderDispatchPolicyLedger):
             raise TypeError("policies must be a ProviderDispatchPolicyLedger.")
@@ -328,9 +333,15 @@ class ProviderDispatchExecutionService:
             raise TypeError("broker must be a ReservedProviderCredentialBroker.")
         if not isinstance(openai_adapter, OpenAIResponsesAdapter):
             raise TypeError("openai_adapter must be an OpenAIResponsesAdapter.")
+        if not isinstance(pricing_ledger, ProviderModelPricingLedger):
+            raise TypeError("pricing_ledger must be a ProviderModelPricingLedger.")
+        if not isinstance(approval_executor, __import__("ai_company.approvals", fromlist=["ApprovalExecutor"]).ApprovalExecutor):
+            raise TypeError("approval_executor must be an ApprovalExecutor.")
         self.policies = policies
         self.broker = broker
         self.openai_adapter = openai_adapter
+        self.pricing_ledger = pricing_ledger
+        self.approval_executor = approval_executor
 
     async def execute_openai(
         self,
@@ -342,6 +353,15 @@ class ProviderDispatchExecutionService:
             raise ProviderAdapterError(
                 "The OpenAI adapter is disabled. No credential was fetched and no request was sent."
             )
+        try:
+            if not self.policies.has_valid_pricing_binding(reservation_id):
+                raise ProviderAdapterError(
+                    "An owner-confirmed pricing schedule must be bound before any credential or provider request."
+                )
+        except ProviderDispatchPolicyError:
+            raise ProviderAdapterError(
+                "The reservation's pricing binding could not be validated; no credential was fetched."
+            ) from None
         lease = self.broker.acquire(
             reservation_id,
             authenticated_agent_id=authenticated_agent_id,
@@ -398,6 +418,27 @@ class ProviderDispatchExecutionService:
                 "OpenAI returned a response but the usage receipt could not be persisted. "
                 "The budget remains held and the attempt must be reconciled."
             ) from None
+        try:
+            settled = self.pricing_ledger.settle_provider_response(
+                reservation_id,
+                dispatch_ledger=self.policies,
+                approval_executor=self.approval_executor,
+                actor=authenticated_agent_id,
+            )
+        except Exception:
+            try:
+                self.policies.mark_dispatch_uncertain(
+                    reservation_id,
+                    actor=authenticated_agent_id,
+                    reason_code="provider_cost_settlement_failed",
+                )
+            except Exception:
+                pass
+            raise ProviderAdapterError(
+                "Provider usage was recorded, but deterministic VND settlement failed. "
+                "The budget remains held and requires owner reconciliation."
+            ) from None
+
         return ProviderExecutionReceipt(
             reservation_id=reservation_id,
             provider_name="openai",
@@ -409,4 +450,7 @@ class ProviderDispatchExecutionService:
             cached_input_tokens=result.cached_input_tokens,
             cache_write_30m_tokens=result.cache_write_30m_tokens,
             cache_write_12h_tokens=result.cache_write_12h_tokens,
+            actual_cost_vnd_minor=settled["actual_cost_vnd_minor"],
+            budget_status=settled["status"],
+            metering_pending=False,
         )
