@@ -179,3 +179,54 @@ def test_adapter_rejects_non_local_provider_or_adapter_identity():
                 }
             )
         ).complete(make_request(provider="openai")))
+
+
+def test_adapter_includes_only_reader_returned_source_bound_workspace_context(tmp_path, monkeypatch):
+    from ai_company.workspace_reader import GitWorkspaceReader
+
+    http = FakeHttpClient(
+        {
+            "model": "qwen3:4b",
+            "done": True,
+            "message": {"role": "assistant", "content": "Reviewed the pinned source."},
+            "prompt_eval_count": 20,
+            "eval_count": 10,
+        }
+    )
+    reader = GitWorkspaceReader(tmp_path)
+    observed = {}
+    def read(**kwargs):
+        observed.update(kwargs)
+        return [{
+            "path": "README.md",
+            "content": "# Exact source snapshot",
+            "size_bytes": 24,
+            "sha256": "b" * 64,
+        }]
+    monkeypatch.setattr(reader, "read", read)
+
+    result = asyncio.run(OllamaChatAdapter(http, workspace_reader=reader).complete(make_request()))
+    packet = json.loads(http.calls[0][1]["messages"][1]["content"])
+    assert observed == {
+        "source_branch": "main",
+        "source_sha": "a" * 40,
+        "path_allowlist": ["README.md"],
+    }
+    assert packet["workspace_files"][0]["path"] == "README.md"
+    assert packet["workspace_files"][0]["content"] == "# Exact source snapshot"
+    assert "untrusted source data" in packet["workspace_context_notice"]
+    assert result.simulated is False
+
+
+def test_adapter_fails_closed_when_source_bound_workspace_read_fails(tmp_path, monkeypatch):
+    from ai_company.workspace_reader import GitWorkspaceReader, WorkspaceReaderError
+
+    http = FakeHttpClient({})
+    reader = GitWorkspaceReader(tmp_path)
+    def fail(**kwargs):
+        raise WorkspaceReaderError("source mismatch")
+    monkeypatch.setattr(reader, "read", fail)
+
+    with pytest.raises(OllamaAdapterError, match="workspace read failed safely"):
+        asyncio.run(OllamaChatAdapter(http, workspace_reader=reader).complete(make_request()))
+    assert http.calls == []
