@@ -46,7 +46,7 @@ The runner verifies the branch, HEAD SHA and clean working tree again after pyte
 
 ## Evidence status
 
-- `passed`: pytest returned zero, a bounded JUnit report was parsed, it reports no failures or errors, no timeout/output limit was reached, and branch/HEAD/working-tree checks remain valid.
+- `passed`: pytest returned zero, a bounded JUnit report was parsed, it reports no failures or errors and at least one passing test, no timeout/output limit/capture interruption occurred, and branch/HEAD/working-tree checks remain valid.
 - `failed`: pytest completed but failed, or the checkout changed during test execution.
 - `incomplete`: the process timed out, exceeded output limits, or did not produce a valid bounded JUnit report.
 
