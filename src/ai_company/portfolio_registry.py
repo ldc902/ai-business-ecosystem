@@ -64,6 +64,10 @@ class PortfolioNotFound(PortfolioError):
     """The referenced product or work item does not exist."""
 
 
+class PortfolioOwnerAdjudicationRequired(PortfolioError):
+    """An owner-review outcome must consume the exact append-only adjudication receipt."""
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
@@ -706,6 +710,10 @@ class PortfolioRegistry:
             if current == new_status:
                 conn.commit()
                 return _work_item_from_row(row)
+            if current == "owner_review" and new_status in {"accepted", "rejected", "blocked"}:
+                raise PortfolioOwnerAdjudicationRequired(
+                    "Owner-review outcomes must consume the exact source-bound owner adjudication."
+                )
             if new_status not in _TRANSITIONS[current]:
                 raise PortfolioError(f"transition {current} -> {new_status} is not allowed.")
             updated = _now()
