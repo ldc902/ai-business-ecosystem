@@ -440,3 +440,68 @@ def test_request_review_rejects_a_task_result_not_addressed_to_the_reviewer(
     assert other_result.status_code == 201
     assert not_a_result.status_code == 409
     assert context["runs"].get_run(created["run_id"])["status"] == "running"
+
+
+def test_runtime_rejects_real_provider_even_if_mock_adapter_version_is_pinned(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    context["registry"].transition_agent(
+        "implementer",
+        new_status="paused",
+        actor=ACTOR,
+        reason="Pause before pinning a real-provider identity with the mock version.",
+    )
+    context["registry"].configure_agent(
+        "implementer",
+        display_name="Implementer Runtime Specialist",
+        role="implementer",
+        provider="openai",
+        model="not-called-model",
+        adapter_version="mock-v1",
+        modalities=["text"],
+        capabilities=["bounded_task_work"],
+        declared_scopes=["task:read", "message:send", "message:receive"],
+        actor=ACTOR,
+        reason="Verify mock runtime cannot start any real-provider run.",
+    )
+    context["registry"].transition_agent(
+        "implementer",
+        new_status="enabled",
+        actor=ACTOR,
+        reason="Enable the real-provider metadata for fail-closed test.",
+    )
+    token = context["credentials"].issue_credential(
+        agent_id="implementer",
+        actor=ACTOR,
+        require_enabled_agent=True,
+    )["credential"]
+    registry = AgentModelAdapterRegistry()
+    registry.register(
+        MockAgentModelAdapter(
+            "SIMULATED: must not be used for real provider.",
+            provider_name="ollama_local",
+        )
+    )
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            runtime = AgentRuntimeClient(
+                http_client,
+                bearer_token=token,
+                agent_id="implementer",
+                adapter_registry=registry,
+            )
+            with pytest.raises(
+                AgentRuntimeClientError,
+                match="Only the local ollama_local/mock-v1 adapter",
+            ):
+                await runtime.process_once()
+        return created
+
+    created = asyncio.run(scenario())
+    assert context["runs"].get_run(created["run_id"])["status"] == "planned"
