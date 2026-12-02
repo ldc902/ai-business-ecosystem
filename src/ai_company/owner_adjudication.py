@@ -286,6 +286,7 @@ class OwnerAdjudicationLedger:
         artifact_ref = getattr(artifact, "relative_path", None) if artifact_verified else None
         artifact_sha = getattr(artifact, "sha256", None) if artifact_verified else None
         artifact_run_id = getattr(artifact, "run_id", None) if artifact_verified else None
+        artifact_size = getattr(artifact, "size_bytes", None) if artifact_verified else None
         if artifact_verified:
             expected_ref = f".agent-artifacts/{run.get('run_id')}/result.md"
             if (
@@ -303,9 +304,14 @@ class OwnerAdjudicationLedger:
                 raise OwnerAdjudicationError("Verified artifact content must be valid UTF-8.") from None
             if (
                 len(artifact_bytes) > 64 * 1024
+                or isinstance(artifact_size, bool)
+                or not isinstance(artifact_size, int)
+                or artifact_size != len(artifact_bytes)
                 or hashlib.sha256(artifact_bytes).hexdigest() != artifact_sha
             ):
-                raise OwnerAdjudicationError("The local artifact verifier returned inconsistent artifact bytes or digest.")
+                raise OwnerAdjudicationError(
+                    "The local artifact verifier returned inconsistent artifact bytes, size, or digest."
+                )
 
         normalized: list[dict[str, Any]] = []
         seen: set[int] = set()
