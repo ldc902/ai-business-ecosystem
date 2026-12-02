@@ -44,6 +44,7 @@ def jobs_payload(**overrides):
     for job_id, python_version in enumerate(("3.11", "3.12"), start=1):
         jobs.append({
             "id": job_id,
+            "run_id": RUN_ID,
             "name": f"test ({python_version})",
             "status": "completed",
             "conclusion": "success",
@@ -122,6 +123,7 @@ def test_verifies_exact_source_sha_workflow_and_both_python_matrix_jobs():
 @pytest.mark.parametrize(
     "overrides",
     [
+        {"id": RUN_ID + 1},
         {"head_sha": "b" * 40},
         {"head_branch": "main"},
         {"path": ".github/workflows/untrusted.yml"},
@@ -185,6 +187,17 @@ def test_rejects_missing_matrix_job_and_duplicate_job_identity():
     duplicate = jobs_payload()
     duplicate["jobs"][1]["id"] = duplicate["jobs"][0]["id"]
     verifier, _ = make_verifier(jobs=duplicate)
+    with pytest.raises(GitHubActionsVerificationError):
+        verifier.verify(
+            repository_url=REPOSITORY_URL,
+            workflow_run_id=RUN_ID,
+            expected_branch=SOURCE_BRANCH,
+            expected_sha=SOURCE_SHA,
+        )
+
+    wrong_run = jobs_payload()
+    wrong_run["jobs"][1]["run_id"] = RUN_ID + 1
+    verifier, _ = make_verifier(jobs=wrong_run)
     with pytest.raises(GitHubActionsVerificationError):
         verifier.verify(
             repository_url=REPOSITORY_URL,
