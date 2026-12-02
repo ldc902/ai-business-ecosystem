@@ -80,7 +80,16 @@ New tests cover:
 
 ## Validation
 
-CI validation is pending for the final Stage 84 branch head. The feature-branch CI workflow runs the full Python 3.11 and 3.12 test matrix, including compilation. No test pass is claimed until the run on the final documented commit succeeds.
+Exact Stage 84 implementation commit validated: `047f3f12b4a1cf2614b9ab7ef9ef1fbd309f32da`.
+
+GitHub Actions [run #46931247293](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46931247293) passed on this exact commit:
+
+- Python 3.11: **1,090 passed, 1 warning** (25.11 seconds).
+- Python 3.12: **1,090 passed, 1 warning** (36.30 seconds).
+- Dependency installation and `python -m compileall -q src tests` passed on both versions.
+- The remaining warning is the existing Starlette/httpx `TestClient` deprecation notice.
+
+The complete matrix was rerun on each subsequent documentation commit in this Stage 84 branch: `1d6f1aecda915906615f1b0b780e1e23534dded7` (run #46931186099), `bee172b15b8e3a812bdf08ba119fca194fdb4cab` (run #46931237433), and `d0049f8ec0b373647e673fdcb356526335f41a43` (run #46931242800). Each run also passed **1,090 tests on Python 3.11 and 3.12**.
 
 ## Safety boundaries
 
