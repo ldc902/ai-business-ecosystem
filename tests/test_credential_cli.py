@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import getpass
+from types import SimpleNamespace
 
 from ai_company import credential_cli
 
@@ -17,7 +18,10 @@ class FakeStore:
         return self.secrets.pop(provider, None) is not None
 
     def list_status(self):
-        return []
+        return [
+            SimpleNamespace(provider_name="openai", configured=True),
+            SimpleNamespace(provider_name="deepseek", configured=False),
+        ]
 
 
 def test_cli_set_prompts_twice_without_secret_command_argument(monkeypatch, capsys):
