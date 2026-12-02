@@ -95,6 +95,18 @@ The agent runner accepts only loopback API and Ollama URLs, disables HTTP redire
 
 Use the platform's Python 3.11/3.12 virtual-environment activation command, then run the same package installation, `ollama list`, bootstrap, API, agent and reviewer commands shown above. The API and model endpoints remain loopback-only.
 
+## Independently inspect validation evidence
+
+After an operator run, copy the run UUID printed by `ai-ecosystem-validation-evidence` and verify its bundle from the repository root:
+
+```powershell
+ai-ecosystem-validation-verify --run-id <run-uuid>
+```
+
+The read-only verifier checks the manifest's canonical JSON encoding and fixed schema, the run-directory paths, SHA-256 and byte counts for the source diff/log/JUnit files, the exact first-parent Git diff from the pinned commit, the fixed pytest argument sequence, JUnit test counts, process flags and consistency of the recorded `passed`/`failed`/`incomplete` status. It does not execute tests or modify the bundle.
+
+A successful result is labelled `locally_consistent`. This means the local files match one another and the referenced Git commit; it does **not** prove who created them or prove that the pytest process actually ran. The manifest is unsigned and the evidence directory is local mutable storage. Do not treat this command as owner approval, external attestation, or proof that acceptance criteria are met. The reviewer remains blocked and does not consume this report yet. See `docs/STAGE_81_INDEPENDENT_VALIDATION_EVIDENCE_VERIFIER_2026-12-02.md`.
+
 ## Expected result and limitations
 
 - The implementer performs one real local Ollama inference only when its run is pinned to `ollama_local/ollama-http-v1`. A `mock-v1` run remains explicitly simulated.
