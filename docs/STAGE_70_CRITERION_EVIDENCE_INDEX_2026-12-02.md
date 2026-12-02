@@ -15,6 +15,8 @@ Connect independently verified artifact bytes to the immutable acceptance criter
 - Criteria with no lexical anchor remain unresolved. The finding explicitly states that absence of a lexical anchor is not proof of failure.
 - Simulated task results remain explicitly labelled `SIMULATED`.
 - Updated `AgentReviewClient` to return candidate-quote count, unresolved-criterion count and `semantic_review_performed=false`.
+- Pre-indexes bounded token sequences once per artifact to avoid rescanning each file for every criterion.
+- Uses review idempotency key version `v2` because the review-finding payload format changed; any interrupted legacy `v1` review should be inspected manually rather than silently replayed with a different payload.
 - Updated the local reviewer CLI and README to describe the actual scope.
 
 ## Evidence semantics
