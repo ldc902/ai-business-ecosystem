@@ -118,6 +118,7 @@ def test_cli_keeps_json_as_default_and_supports_markdown_output(tmp_path):
         check=False,
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
 
     assert json_result.returncode == 0, json_result.stderr
