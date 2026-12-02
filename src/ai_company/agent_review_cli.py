@@ -9,6 +9,7 @@ from .agent_review_client import AgentReviewClient, AgentReviewClientError
 from .agent_review_worker import LocalAgentReviewWorker
 from .agent_runtime_cli import _validate_loopback_url
 from .credential_cli import _get_hidden_secret
+from .credential_store import CredentialStoreError
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -97,6 +98,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         return asyncio.run(_run(args, token))
     except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    except CredentialStoreError as exc:
         print(str(exc), file=sys.stderr)
         return 2
     except (EOFError, KeyboardInterrupt):
