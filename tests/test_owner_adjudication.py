@@ -508,6 +508,37 @@ def test_owner_adjudication_rejects_sensitive_evidence_quotes_before_persistence
     assert ledger.list_adjudications(RUN_ID) == []
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("owner_id", "owner@example.com"),
+        ("key", "0912345678"),
+    ],
+)
+def test_owner_adjudication_screens_persisted_owner_and_idempotency_identifiers(
+    tmp_path, field, value
+):
+    ledger, _, _ = _create_ledger(tmp_path)
+
+    with pytest.raises(OwnerAdjudicationError, match="privacy policy"):
+        _record(ledger, **{field: value})
+
+    assert ledger.list_adjudications(RUN_ID) == []
+
+
+def test_owner_adjudication_screens_criterion_text_copied_from_task_contract(tmp_path):
+    runs = FakeRuns()
+    runs.run["task_contract"]["acceptance_criteria"][0] = (
+        "Inspect source associated with owner@example.com."
+    )
+    ledger, _, _ = _create_ledger(tmp_path, runs=runs)
+
+    with pytest.raises(OwnerAdjudicationError, match="privacy policy"):
+        _record(ledger)
+
+    assert ledger.list_adjudications(RUN_ID) == []
+
+
 def test_owner_adjudication_rejects_unpaired_surrogate_owner_identity(tmp_path):
     ledger, _, _ = _create_ledger(tmp_path)
 
