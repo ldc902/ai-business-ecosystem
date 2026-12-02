@@ -2970,6 +2970,7 @@ def _owner_attested_completion_record(record: Any) -> dict[str, Any]:
         "build_evidence_sha256": record.build_evidence_sha256,
         "build_command": record.build_command,
         "build_output_ref": record.build_output_ref,
+        "build_output_sha256": record.build_output_sha256,
         "test_evidence_ref": record.test_evidence_ref,
         "test_evidence_sha256": record.test_evidence_sha256,
         "test_command": record.test_command,
