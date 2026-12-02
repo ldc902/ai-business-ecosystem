@@ -16,8 +16,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ai-ecosystem-agent-reviewer",
         description=(
-            "Run a bounded local independent evidence-gate reviewer. "
-            "It records blocked reviews when artifact bytes are not independently verifiable."
+            "Run a bounded local criterion-evidence indexer. "
+            "It records exact lexical quote anchors while keeping every criterion unresolved."
         ),
     )
     parser.add_argument(
@@ -69,9 +69,10 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
 
     print("Independent evidence-gate reviewer finished.")
     print(f"Reviews recorded: {summary.reviews_recorded}")
-    print("Verdict: blocked (artifact evidence not independently verified)")
+    print("Verdict: blocked (lexical anchors are not semantic review or approval)")
     print(f"Approval enabled: {summary.approval_enabled}")
     print(f"Code execution enabled: {summary.execution_enabled}")
+    print("All acceptance criteria remain unresolved; inspect source-linked findings before any human decision.")
     for item in summary.outcomes:
         print(
             f"Run {item['run_id']}: blocked "
