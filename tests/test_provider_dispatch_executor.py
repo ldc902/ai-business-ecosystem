@@ -7,6 +7,7 @@ import pytest
 from ai_company.approvals import ApprovalAdmin, ApprovalExecutor, ApprovalLedger
 from ai_company.governance import ActionClass
 from ai_company.provider_dispatch import ProviderDispatchPolicyLedger
+from ai_company.provider_pricing import ProviderModelPricingLedger
 from ai_company.provider_dispatch_executor import (
     ProviderCredentialBrokerError,
     ReservedProviderCredentialBroker,
@@ -85,6 +86,7 @@ def setup_context(tmp_path):
     admin = ApprovalAdmin(approvals)
     executor = ApprovalExecutor(approvals)
     policies = ProviderDispatchPolicyLedger(database)
+    pricing = ProviderModelPricingLedger(database)
 
     product = portfolio.register_product(
         product_id="provider_credential_broker_product",
@@ -197,6 +199,27 @@ def setup_context(tmp_path):
         idempotency_key="credential-broker-reservation",
         actor=ACTOR,
     )
+    price = pricing.create_schedule(
+        provider_name=PROVIDER,
+        model_name=MODEL,
+        input_usd_per_million="1",
+        cached_input_usd_per_million="1",
+        cache_write_30m_usd_per_million="1",
+        cache_write_12h_usd_per_million="1",
+        output_usd_per_million="1",
+        usd_vnd_rate="200000",
+        source_url="https://developers.openai.com/api/docs/pricing",
+        fx_source_url="https://www.examplebank.com/market-data/usd-vnd",
+        owner_confirmed=True,
+        actor=ACTOR,
+        reason="Owner-reviewed test fixture price and exchange-rate snapshot.",
+    )
+    price_binding = pricing.bind_schedule_to_reservation(
+        reservation["reservation_id"],
+        pricing_schedule_id=price["pricing_schedule_id"],
+        dispatch_ledger=policies,
+        actor=ACTOR,
+    )
     return {
         "database": database,
         "agents": agents,
@@ -205,6 +228,9 @@ def setup_context(tmp_path):
         "admin": admin,
         "executor": executor,
         "policies": policies,
+        "pricing": pricing,
+        "price": price,
+        "price_binding": price_binding,
         "coordinator": coordinator,
         "grant": grant,
         "intent": intent,
@@ -479,6 +505,8 @@ def test_provider_dispatch_execution_service_stays_disabled_without_adapter_enab
         policies=context["policies"],
         broker=broker,
         openai_adapter=OpenAIResponsesAdapter(network_enabled=False),
+        pricing_ledger=context["pricing"],
+        approval_executor=context["executor"],
     )
 
     with pytest.raises(ProviderAdapterError, match="No credential was fetched"):
@@ -572,6 +600,8 @@ def test_full_openai_execution_service_uses_one_permit_and_records_usage_without
             network_enabled=True,
             client_factory=client_factory,
         ),
+        pricing_ledger=context["pricing"],
+        approval_executor=context["executor"],
     )
     import asyncio
     receipt = asyncio.run(
@@ -585,8 +615,9 @@ def test_full_openai_execution_service_uses_one_permit_and_records_usage_without
     assert receipt.output_text == "A fully validated mock provider response."
     assert receipt.input_tokens == 800
     assert receipt.output_tokens == 120
-    assert receipt.budget_status == "reserved"
-    assert receipt.metering_pending is True
+    assert receipt.budget_status == "settled"
+    assert receipt.metering_pending is False
+    assert receipt.actual_cost_vnd_minor == 184
     assert len([call for call in factory_calls if "request" in call]) == 1
     request = next(call["request"] for call in factory_calls if "request" in call)
     assert request["store"] is False
@@ -602,6 +633,6 @@ def test_full_openai_execution_service_uses_one_permit_and_records_usage_without
     assert reservation["provider_response_id"] == "resp_fullpath123"
     assert reservation["provider_usage_input_tokens"] == 800
     assert reservation["provider_usage_output_tokens"] == 120
-    assert reservation["status"] == "reserved"
-    assert reservation["actual_cost_vnd_minor"] is None
+    assert reservation["status"] == "settled"
+    assert reservation["actual_cost_vnd_minor"] == 184
     assert store._keyring.reads >= 1
