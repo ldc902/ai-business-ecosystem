@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from .agent_catalog import AGENT_IDS
 from .agent_runtime import AgentModelAdapterRegistry, MockAgentModelAdapter
+from .ollama_adapter import OllamaChatAdapter
 from .agent_runtime_client import AgentRuntimeClient, AgentRuntimeClientError
 from .agent_runtime_worker import LocalMockAgentWorker
 from .credential_cli import _get_hidden_secret
@@ -55,8 +56,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ai-ecosystem-agent-runtime",
         description=(
-            "Run a bounded local mock agent against the loopback ecosystem API. "
-            "This command does not call a model provider or execute code."
+            "Run a bounded local agent against the loopback ecosystem API. "
+            "Real inference uses a loopback-only Ollama model; generated code is never executed."
         ),
     )
     parser.add_argument(
@@ -70,6 +71,12 @@ def _parser() -> argparse.ArgumentParser:
         default="implementer",
         help="Enabled local mock agent whose bearer credential was issued once by the owner API.",
     )
+    parser.add_argument(
+        "--ollama-url",
+        default="http://127.0.0.1:11434",
+        help="Loopback Ollama URL only (default: http://127.0.0.1:11434).",
+    )
+    parser.add_argument("--max-output-tokens", type=int, default=512)
     parser.add_argument("--max-tasks", type=int, default=1)
     parser.add_argument("--max-idle-polls", type=int, default=3)
     parser.add_argument("--poll-interval-seconds", type=float, default=2.0)
@@ -99,13 +106,20 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
             timeout=httpx.Timeout(15.0, connect=5.0),
             follow_redirects=False,
             trust_env=False,
-        ) as http_client:
+        ) as http_client, httpx.AsyncClient(
+            base_url=args.ollama_url,
+            timeout=httpx.Timeout(120.0, connect=5.0),
+            follow_redirects=False,
+            trust_env=False,
+        ) as ollama_http_client:
+            adapter_registry.register(OllamaChatAdapter(ollama_http_client))
             runtime_client = AgentRuntimeClient(
                 http_client,
                 bearer_token=bearer_token,
                 agent_id=args.agent_id,
                 adapter_registry=adapter_registry,
                 review_agent_id="reviewer",
+                max_output_tokens=args.max_output_tokens,
             )
             worker = LocalMockAgentWorker(
                 runtime_client,
@@ -139,7 +153,8 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
     print(f"Agent: {args.agent_id}")
     print(f"Tasks handed to review: {summary.tasks_processed}")
     print(f"Simulated only: {summary.simulated_only}")
-    print(f"Provider dispatch enabled: {summary.provider_dispatch_enabled}")
+    print("Local Ollama inference enabled for ollama-http-v1 tasks.")
+    print(f"Cloud provider dispatch enabled: {summary.provider_dispatch_enabled}")
     print(f"Code execution enabled: {summary.execution_enabled}")
     for item in summary.outcomes:
         print(
@@ -157,6 +172,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         # Validate URL and bounds before prompting for a token or creating an HTTP client.
         _validate_loopback_url(args.base_url)
+        _validate_loopback_url(args.ollama_url)
+        if not 1 <= args.max_output_tokens <= 2048:
+            raise ValueError("--max-output-tokens must be between 1 and 2048.")
         if not 1 <= args.max_tasks <= 100:
             raise ValueError("--max-tasks must be between 1 and 100.")
         if not 1 <= args.max_idle_polls <= 60:
