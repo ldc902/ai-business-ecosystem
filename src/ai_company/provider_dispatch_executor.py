@@ -12,6 +12,13 @@ from .provider_dispatch_intent import (
 )
 
 
+_BROKER_LEASE_SEAL = object()
+
+
+def is_broker_issued_lease(value: Any) -> bool:
+    return isinstance(value, ProviderCredentialLease) and value._seal is _BROKER_LEASE_SEAL
+
+
 class ProviderCredentialBrokerError(PermissionError):
     """A local provider credential was not eligible to be issued for this reserved run."""
 
@@ -25,6 +32,11 @@ class ProviderCredentialLease:
     model_name: str
     agent_id: str
     api_key: str = field(repr=False, compare=False)
+    model_input_json: str = field(repr=False, compare=False)
+    model_input_sha256: str
+    requested_input_tokens: int
+    requested_output_tokens: int
+    _seal: object = field(repr=False, compare=False)
 
     def __repr__(self) -> str:
         return (
@@ -32,7 +44,7 @@ class ProviderCredentialLease:
             f"reservation_id={self.reservation_id!r}, "
             f"provider_name={self.provider_name!r}, "
             f"model_name={self.model_name!r}, "
-            f"agent_id={self.agent_id!r}, api_key=<redacted>)"
+            f"agent_id={self.agent_id!r}, api_key=<redacted>, model_input=<redacted>)"
         )
 
 
@@ -205,4 +217,9 @@ class ReservedProviderCredentialBroker:
             model_name=intent.model_name,
             agent_id=intent.agent_id,
             api_key=secret,
+            model_input_json=intent.model_input_json,
+            model_input_sha256=intent.model_input_sha256,
+            requested_input_tokens=intent.requested_input_tokens,
+            requested_output_tokens=intent.requested_output_tokens,
+            _seal=_BROKER_LEASE_SEAL,
         )
