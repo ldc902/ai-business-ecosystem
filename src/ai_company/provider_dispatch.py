@@ -312,7 +312,10 @@ class ProviderDispatchPolicyLedger:
     def _reservation_from_row(row: sqlite3.Row | None) -> dict[str, Any] | None:
         if row is None:
             return None
-        return dict(row)
+        record = dict(row)
+        if "credential_issued" in record:
+            record["credential_issued"] = bool(record["credential_issued"])
+        return record
 
     def configure_policy(
         self,
