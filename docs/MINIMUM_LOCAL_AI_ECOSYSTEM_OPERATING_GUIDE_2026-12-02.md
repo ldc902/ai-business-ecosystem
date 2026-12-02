@@ -132,6 +132,24 @@ A `SIMULATED:` task result, or a result whose artifact bytes cannot be verified,
 
 The same `idempotency_key` replays the original record only when the complete request is identical. A reviewer message can have only one owner adjudication. See `docs/STAGE_83_OWNER_ADJUDICATION_LEDGER_2026-12-02.md`.
 
+## Apply an owner adjudication to the portfolio (Stage 84)
+
+Only after Stage 83 has recorded an immutable owner adjudication can the owner advance a work item from `owner_review`:
+
+```text
+POST /v1/owner/portfolio/work-items/{work-item-id}/adjudication-transition
+```
+
+The authenticated owner request supplies the exact `adjudication_id`, a state consistent with its immutable verdict, a reason, and an idempotency key. Verdict mapping is strict:
+
+- `supports_all_criteria` → `accepted` (requires a byte-verified artifact and a valid SHA-256).
+- `changes_requested` or `rejected` → `rejected` (requires a byte-verified artifact and a valid SHA-256).
+- `insufficient_evidence` or `requires_domain_expert` → `blocked`.
+
+The API applies the owner transition in one SQLite transaction, checks the adjudication owner, run/work-item link, task-contract digest, current run state, artifact evidence and exact requested status, then records an append-only transition receipt and portfolio audit event. An identical request replay returns the original receipt; a conflicting reuse is rejected.
+
+The generic work-item transition route cannot directly change `owner_review` to `accepted`, `rejected` or `blocked`. It also cannot change `accepted` to `done`. That last transition is deliberately disabled until a later completion-evidence stage verifies the exact build/test/artifact result. Stage 84 does not change the agent-run status, deploy, publish, merge code or authorize external business actions. See `docs/STAGE_84_ADJUDICATION_BOUND_PORTFOLIO_TRANSITIONS_2026-12-03.md`.
+
 ## Expected result and limitations
 
 - The implementer performs one real local Ollama inference only when its run is pinned to `ollama_local/ollama-http-v1`. A `mock-v1` run remains explicitly simulated.
