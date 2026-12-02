@@ -25,6 +25,8 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
                 requested_input_tokens INTEGER NOT NULL,
                 requested_output_tokens INTEGER NOT NULL,
                 estimated_cost_vnd_minor INTEGER NOT NULL,
+                policy_version INTEGER NOT NULL,
+                request_sha256 TEXT NOT NULL,
                 actual_input_tokens INTEGER,
                 actual_output_tokens INTEGER,
                 actual_cost_vnd_minor INTEGER,
@@ -40,9 +42,10 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
                 reservation_id, idempotency_key, approval_budget_key, approval_id,
                 budget_reservation_id, provider_name, model_name, agent_id, run_id,
                 data_classification, requested_input_tokens, requested_output_tokens,
-                estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
-                actual_cost_vnd_minor, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                estimated_cost_vnd_minor, policy_version, request_sha256,
+                actual_input_tokens, actual_output_tokens, actual_cost_vnd_minor,
+                status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 reservation_id,
@@ -58,6 +61,8 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
                 1000,
                 500,
                 300,
+                2,
+                "a" * 64,
                 None,
                 None,
                 None,
@@ -75,6 +80,8 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
     assert migrated["approval_id"] == "legacy-stage61-approval"
     assert migrated["budget_reservation_id"] == "legacy-budget-reservation"
     assert migrated["provider_name"] == "openai"
+    assert migrated["policy_version"] == 2
+    assert migrated["request_sha256"] == "a" * 64
     # Legacy rows have no source-binding proof and are never upgraded into eligible dispatches.
     assert migrated["correlation_id"] == ""
     assert migrated["agent_registry_version"] == 0
@@ -96,6 +103,8 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
             "source_sha",
             "task_contract_sha256",
             "model_input_sha256",
+            "policy_version",
+            "request_sha256",
         }.issubset(columns)
         try:
             conn.execute(
