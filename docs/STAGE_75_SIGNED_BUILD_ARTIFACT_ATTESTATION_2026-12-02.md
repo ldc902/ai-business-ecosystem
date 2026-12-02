@@ -58,6 +58,13 @@ No provider calls, repository secrets, publishing, release, production deploymen
 
 ## Validation
 
+Final implementation/test head `a4053c51f5fb147ec9eac5215c986fdea9d75b19` passed GitHub Actions [run 46883900075](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46883900075):
+
+- Python 3.11: **1,002 passed, 1 warning** (20.32 seconds).
+- Python 3.12: **1,002 passed, 1 warning** (21.55 seconds).
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- The pytest warning is the existing Starlette/httpx TestClient deprecation notice recommending `httpx2`; it does not fail the test suite.
+
 Unit tests use mocked GitHub CLI output to cover the command policy, exact subject digest, expected repository/workflow/source constraints, certificate and timestamp presence, malformed output, CLI failures, timeouts, symlink rejection, private temporary copies and credential-free child environment.
 
 A live signed attestation cannot be generated from this draft PR because the new workflow is intentionally main-branch-only and its workflow definition is not active until merged. The first live end-to-end verification must therefore happen after owner approval and a successful main-branch CI run.
