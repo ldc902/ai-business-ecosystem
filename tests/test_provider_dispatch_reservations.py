@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -130,6 +131,89 @@ def reserve(
         idempotency_key=idempotency_key,
         actor=ACTOR,
     )
+
+
+def test_existing_reservation_schema_migrates_fail_closed_and_protects_new_identity(tmp_path):
+    database = str(tmp_path / "legacy-provider-dispatch.sqlite3")
+    created_at = datetime.now(timezone.utc).isoformat()
+    with sqlite3.connect(database) as conn:
+        conn.execute(
+            """
+            CREATE TABLE provider_dispatch_reservations (
+                reservation_id TEXT PRIMARY KEY,
+                idempotency_key TEXT NOT NULL UNIQUE,
+                approval_budget_key TEXT NOT NULL UNIQUE,
+                approval_id TEXT NOT NULL,
+                budget_reservation_id TEXT,
+                provider_name TEXT NOT NULL,
+                model_name TEXT NOT NULL,
+                agent_id TEXT NOT NULL,
+                run_id TEXT NOT NULL,
+                data_classification TEXT NOT NULL,
+                requested_input_tokens INTEGER NOT NULL,
+                requested_output_tokens INTEGER NOT NULL,
+                estimated_cost_vnd_minor INTEGER NOT NULL,
+                actual_input_tokens INTEGER,
+                actual_output_tokens INTEGER,
+                actual_cost_vnd_minor INTEGER,
+                status TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO provider_dispatch_reservations (
+                reservation_id, idempotency_key, approval_budget_key, approval_id,
+                budget_reservation_id, provider_name, model_name, agent_id, run_id,
+                data_classification, requested_input_tokens, requested_output_tokens,
+                estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
+                actual_cost_vnd_minor, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?)
+            """,
+            (
+                "b7b6a2b3-fbaf-4ad4-b66a-779ebf9bcd56",
+                "legacy-provider-request",
+                "legacy-provider-budget-key",
+                "legacy-provider-approval",
+                "legacy-budget-reservation-id",
+                PROVIDER,
+                MODEL,
+                AGENT,
+                RUN_ID,
+                "public_business_information",
+                1000,
+                500,
+                300,
+                "pending_approval",
+                created_at,
+                created_at,
+            ),
+        )
+
+    policy = ProviderDispatchPolicyLedger(database)
+    migrated = policy.get_reservation_by_key("legacy-provider-request")
+
+    assert migrated is not None
+    assert migrated["policy_version"] == 0
+    assert migrated["request_sha256"] == ""
+    assert policy._budget_matches_reservation(object(), migrated) is False
+
+    # Reopening an already-migrated database must be idempotent.
+    second_open = ProviderDispatchPolicyLedger(database)
+    reopened = second_open.get_reservation_by_key("legacy-provider-request")
+    assert reopened is not None
+    assert reopened["policy_version"] == 0
+    assert reopened["request_sha256"] == ""
+
+    with sqlite3.connect(database) as conn:
+        with pytest.raises(sqlite3.IntegrityError, match="identity is immutable"):
+            conn.execute(
+                "UPDATE provider_dispatch_reservations SET policy_version=1 "
+                "WHERE idempotency_key='legacy-provider-request'"
+            )
+        conn.rollback()
 
 
 def test_provider_call_action_is_financial_and_requires_exact_owner_approval():
@@ -412,7 +496,7 @@ def test_reconciliation_rejects_a_budget_record_with_a_different_approved_identi
 
     idempotency_key = "provider-recovery-identity-mismatch"
     budget_key = "pdp-" + __import__("hashlib").sha256(
-        f"{PROVIDER}\\0{idempotency_key}".encode()
+        f"{PROVIDER}\0{idempotency_key}".encode()
     ).hexdigest()
     different_fingerprint = request_fingerprint(different_payload)
     budget = executor.reserve(
