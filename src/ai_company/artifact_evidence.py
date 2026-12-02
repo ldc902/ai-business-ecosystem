@@ -124,6 +124,12 @@ class ReadOnlyArtifactEvidenceReader:
             text = raw.decode("utf-8", errors="strict")
         except UnicodeDecodeError:
             raise ArtifactEvidenceError("Only valid UTF-8 text artifacts are supported.") from None
+        if any(
+            (ord(char) < 32 and char not in {"\\t", "\\n", "\\r"})
+            or ord(char) == 127
+            for char in text
+        ):
+            raise ArtifactEvidenceError("Artifact text contains unsupported control characters.")
 
         return ReadOnlyArtifactEvidence(
             artifact_ref=clean_ref,
