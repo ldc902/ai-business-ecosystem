@@ -714,7 +714,7 @@ class OwnerAttestedWorkItemCompletionLedger:
                     workflow_jobs_sha256, workflow_verification_sha256, workflow_verified_at,
                     completion_semantics, automated_ci_attestation_verified, artifact_signature_verified
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     completion_id, clean_run_id, run["work_item_id"], clean_adjudication_id,
