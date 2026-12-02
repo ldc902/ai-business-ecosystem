@@ -436,7 +436,7 @@ def test_distribution_workflow_requires_windows_installer_and_smoke_validation()
     assert "windows-validate:" in workflow
     assert "needs: build" in workflow
     assert "runs-on: windows-latest" in workflow
-    assert "actions/download-artifact@v4" in workflow
+    assert "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333" in workflow
     assert "scripts\\install_windows.ps1" in workflow
     assert "scripts\\smoke_test.py" in workflow
     assert "csv-schema-guard-candidate-0.1.0" in workflow
