@@ -213,6 +213,7 @@ def test_verifier_rejects_wrong_run_id_and_missing_directory(tmp_path):
 
     with pytest.raises(ValidationEvidenceVerificationError, match="canonical UUID"):
         verifier.verify("../outside")
+    (repository / ".agent-validation").mkdir()
     with pytest.raises(ValidationEvidenceVerificationError, match="run directory"):
         verifier.verify("00000000-0000-4000-8000-000000000099")
 
@@ -222,7 +223,7 @@ from ai_company.validation_evidence_verify_cli import main as verify_main
 def test_verifier_preserves_incomplete_timeout_evidence(tmp_path):
     repository, head = _make_repository(
         tmp_path,
-        "import time\\ndef test_slow():\\n    time.sleep(3)\\n",
+        "import time\ndef test_slow():\n    time.sleep(3)\n",
     )
     execution = LocalValidationEvidenceRunner(repository).run(
         expected_branch="evidence-fixture",
@@ -238,7 +239,7 @@ def test_verifier_preserves_incomplete_timeout_evidence(tmp_path):
 
 
 def test_verifier_cli_requires_run_uuid_and_reports_local_consistency(tmp_path, capsys, monkeypatch):
-    repository, head = _make_repository(tmp_path, "def test_one():\\n    assert True\\n")
+    repository, head = _make_repository(tmp_path, "def test_one():\n    assert True\n")
     execution = LocalValidationEvidenceRunner(repository).run(
         expected_branch="evidence-fixture",
         expected_sha=head,
