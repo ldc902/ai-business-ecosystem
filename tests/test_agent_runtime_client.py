@@ -735,3 +735,76 @@ def test_reviewer_artifact_endpoint_denies_non_reviewer_or_undeclared_paths(
     assert requested.status_code == 200
     assert forbidden.status_code == 403
     assert not_declared.status_code == 403
+
+
+def test_reviewer_artifact_endpoint_blocks_sensitive_file_content(
+    monkeypatch, tmp_path
+):
+    from ai_company.artifact_evidence import ReadOnlyArtifactEvidenceReader
+
+    context = setup_runtime(monkeypatch, tmp_path)
+    workspace = tmp_path / "artifact-sensitive-workspace"
+    artifact_path = workspace / "docs" / "README.md"
+    artifact_path.parent.mkdir(parents=True)
+    artifact_path.write_text(
+        "OPENAI_API_KEY=sk-ABCDEFGHIJKLMNOPQRSTUVWX\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        api,
+        "artifact_evidence_reader",
+        ReadOnlyArtifactEvidenceReader(str(workspace)),
+    )
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            started = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/start",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            result = await http_client.post(
+                "/v1/agent/messages",
+                headers={"Authorization": f"Bearer {context['token']}"},
+                json={
+                    "recipient_agent_id": "reviewer",
+                    "message_type": "task_result",
+                    "correlation_id": created["correlation_id"],
+                    "payload": {
+                        "summary": "Result with a sensitive artifact.",
+                        "artifact_refs": ["docs/README.md"],
+                    },
+                    "idempotency_key": f"artifact-sensitive-{created['run_id']}",
+                },
+            )
+            requested = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/request-review",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            forbidden = await http_client.post(
+                f"/v1/agent/reviews/{created['run_id']}/artifacts",
+                headers={"Authorization": f"Bearer {context['reviewer_token']}"},
+                json={"artifact_refs": ["docs/README.md"]},
+            )
+            owner_detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+        return created, started, result, requested, forbidden, owner_detail
+
+    created, started, result, requested, forbidden, owner_detail = asyncio.run(scenario())
+
+    assert started.status_code == 200
+    assert result.status_code == 201
+    assert requested.status_code == 200
+    assert forbidden.status_code == 403
+    assert "finding_categories" in forbidden.json()["detail"]
+    assert owner_detail.status_code == 200
+    assert owner_detail.json()["run"]["status"] == "awaiting_review"
+    assert not any(
+        item["message_type"] == "review_result"
+        for item in owner_detail.json()["messages"]
+    )
