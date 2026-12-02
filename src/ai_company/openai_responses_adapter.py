@@ -318,7 +318,7 @@ class ProviderDispatchExecutionService:
         permit = ProviderAttemptPermit(lease=lease, _seal=_PERMIT_SEAL)
         try:
             result = await self.openai_adapter.execute(permit)
-        except ProviderAdapterError:
+        except Exception:
             try:
                 self.policies.mark_dispatch_uncertain(
                     reservation_id,
@@ -327,7 +327,11 @@ class ProviderDispatchExecutionService:
                 )
             except Exception:
                 pass
-            raise
+            if isinstance(__import__("sys").exc_info()[1], ProviderAdapterError):
+                raise
+            raise ProviderAdapterError(
+                "The provider attempt ended with an unknown outcome. The VND reservation remains held; do not retry."
+            ) from None
         try:
             self.policies.record_provider_response(
                 reservation_id,
@@ -336,7 +340,7 @@ class ProviderDispatchExecutionService:
                 output_tokens=result.output_tokens,
                 actor=authenticated_agent_id,
             )
-        except ProviderDispatchPolicyError:
+        except Exception:
             try:
                 self.policies.mark_dispatch_uncertain(
                     reservation_id,
