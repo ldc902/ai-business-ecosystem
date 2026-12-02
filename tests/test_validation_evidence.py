@@ -139,6 +139,27 @@ def test_runner_records_failed_pytest_result_without_calling_it_a_pass(tmp_path)
     assert manifest["evidence_status"] == "failed"
 
 
+def test_runner_does_not_pass_when_every_test_is_skipped(tmp_path):
+    repository, head = _make_repository(
+        tmp_path,
+        "import pytest\n@pytest.mark.skip(reason='fixture')\ndef test_skipped():\n    assert True\n",
+    )
+
+    result = LocalValidationEvidenceRunner(repository).run(
+        expected_branch="validation-fixture",
+        expected_sha=head,
+        timeout_seconds=30,
+    )
+    manifest = json.loads((repository / result.manifest_path).read_text(encoding="utf-8"))
+
+    assert result.pytest_exit_code == 0
+    assert result.tests == 1
+    assert result.passed == 0
+    assert result.skipped == 1
+    assert result.status == "failed"
+    assert manifest["evidence_status"] == "failed"
+
+
 def test_runner_marks_timeout_as_incomplete(tmp_path):
     repository, head = _make_repository(
         tmp_path,
