@@ -266,7 +266,7 @@ def test_broker_rejects_revoked_owner_approval_before_secret_access(tmp_path):
         make_broker(context, store).acquire(
             context["reservation"]["reservation_id"],
             authenticated_agent_id=AGENT,
-            actor=ACTOR,
+            actor=AGENT,
         )
     assert store.reads == 0
 
@@ -278,7 +278,7 @@ def test_broker_rejects_missing_os_credential_without_marking_it_issued(tmp_path
         make_broker(context, store).acquire(
             context["reservation"]["reservation_id"],
             authenticated_agent_id=AGENT,
-            actor=ACTOR,
+            actor=AGENT,
         )
     row = context["policies"].get_reservation(context["reservation"]["reservation_id"])
     assert row["credential_issued"] is False
@@ -296,6 +296,6 @@ def test_broker_rejects_settled_or_released_vnd_reservation_before_secret_access
         make_broker(context, store).acquire(
             context["reservation"]["reservation_id"],
             authenticated_agent_id=AGENT,
-            actor=ACTOR,
+            actor=AGENT,
         )
     assert store.reads == 0
