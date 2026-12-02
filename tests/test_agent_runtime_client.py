@@ -551,7 +551,10 @@ def test_independent_reviewer_blocks_simulated_task_result_and_preserves_run_sta
     assert produced["status"] == "awaiting_review"
     assert reviewed["run_id"] == created["run_id"]
     assert reviewed["verdict"] == "blocked"
-    assert reviewed["findings_count"] >= 3
+    assert reviewed["findings_count"] == 2
+    assert reviewed["candidate_quote_count"] == 0
+    assert reviewed["unresolved_criterion_count"] == 2
+    assert reviewed["semantic_review_performed"] is False
     assert reviewed["approval_enabled"] is False
     assert reviewed["run_status_changed"] is False
     assert idle is None
@@ -601,8 +604,9 @@ def test_reviewer_reads_only_declared_allowlisted_artifact_and_still_blocks_appr
     artifact_path = workspace / "docs" / "README.md"
     artifact_path.parent.mkdir(parents=True)
     artifact_content = (
-        "# Implementation evidence\n\n"
-        "This text file is available for read-only reviewer inspection.\n"
+        "# Implementation evidence\n"
+        "Do not contact a model provider.\n"
+        "Bind the result to the exact registered source commit.\n"
     )
     artifact_path.write_text(artifact_content, encoding="utf-8")
     reader = ReadOnlyArtifactEvidenceReader(str(workspace))
@@ -657,6 +661,9 @@ def test_reviewer_reads_only_declared_allowlisted_artifact_and_still_blocks_appr
     assert reviewed["artifact_reference_count"] == 1
     assert reviewed["verified_artifact_count"] == 1
     assert reviewed["artifact_bytes_read"] == len(artifact_content.encode("utf-8"))
+    assert reviewed["candidate_quote_count"] == 2
+    assert reviewed["unresolved_criterion_count"] == 2
+    assert reviewed["semantic_review_performed"] is False
     assert reviewed["verdict"] == "blocked"
     assert reviewed["approval_enabled"] is False
     assert owner_detail.status_code == 200
@@ -667,10 +674,17 @@ def test_reviewer_reads_only_declared_allowlisted_artifact_and_still_blocks_appr
     ]
     assert len(review_messages) == 1
     assert review_messages[0]["payload"]["verdict"] == "blocked"
-    assert any(
-        "semantic review" in finding
+    assert len(review_messages[0]["payload"]["findings"]) == 2
+    assert all(
+        "semantic review has not been performed" in finding
         for finding in review_messages[0]["payload"]["findings"]
     )
+    assert any(
+        "quote='not contact a model provider'" in finding
+        for finding in review_messages[0]["payload"]["findings"]
+    )
+    assert all("sha256=" in finding and "quote_sha256=" in finding
+               for finding in review_messages[0]["payload"]["findings"])
 
 
 def test_reviewer_artifact_endpoint_denies_non_reviewer_or_undeclared_paths(
