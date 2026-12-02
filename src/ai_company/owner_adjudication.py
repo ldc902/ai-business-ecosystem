@@ -280,13 +280,27 @@ class OwnerAdjudicationLedger:
         artifact_content = getattr(artifact, "content", None) if artifact_verified else None
         artifact_ref = getattr(artifact, "relative_path", None) if artifact_verified else None
         artifact_sha = getattr(artifact, "sha256", None) if artifact_verified else None
-        if artifact_verified and (
-            not isinstance(artifact_content, str)
-            or not isinstance(artifact_ref, str)
-            or not isinstance(artifact_sha, str)
-            or not _SHA256_RE.fullmatch(artifact_sha)
-        ):
-            raise OwnerAdjudicationError("The local artifact verifier returned an invalid evidence record.")
+        artifact_run_id = getattr(artifact, "run_id", None) if artifact_verified else None
+        if artifact_verified:
+            expected_ref = f".agent-artifacts/{run.get('run_id')}/result.md"
+            if (
+                not isinstance(artifact_content, str)
+                or not isinstance(artifact_ref, str)
+                or artifact_ref != expected_ref
+                or artifact_run_id != run.get("run_id")
+                or not isinstance(artifact_sha, str)
+                or not _SHA256_RE.fullmatch(artifact_sha)
+            ):
+                raise OwnerAdjudicationError("The local artifact verifier returned an invalid source-bound evidence record.")
+            try:
+                artifact_bytes = artifact_content.encode("utf-8", "strict")
+            except UnicodeEncodeError:
+                raise OwnerAdjudicationError("Verified artifact content must be valid UTF-8.") from None
+            if (
+                len(artifact_bytes) > 64 * 1024
+                or hashlib.sha256(artifact_bytes).hexdigest() != artifact_sha
+            ):
+                raise OwnerAdjudicationError("The local artifact verifier returned inconsistent artifact bytes or digest.")
 
         normalized: list[dict[str, Any]] = []
         seen: set[int] = set()
