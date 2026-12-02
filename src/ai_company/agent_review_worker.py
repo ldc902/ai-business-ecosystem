@@ -86,6 +86,7 @@ class LocalAgentReviewWorker:
                     "source_message_id": outcome.get("source_message_id"),
                     "verdict": "blocked",
                     "findings_count": outcome.get("findings_count", 0),
+                    "artifact_bytes_verified": outcome.get("artifact_bytes_verified") is True,
                 }
             )
             idle_polls = 0
