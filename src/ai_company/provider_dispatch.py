@@ -712,8 +712,11 @@ class ProviderDispatchPolicyLedger:
                     data_classification, requested_input_tokens, requested_output_tokens,
                     estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
                     actual_cost_vnd_minor, status, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                          NULL, NULL, NULL, 'pending_approval', ?, ?)
+                ) VALUES (
+                    ?, ?, ?, ?, NULL,
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    NULL, NULL, NULL, 'pending_approval', ?, ?
+                )
                 """,
                 (
                     reservation_id,
