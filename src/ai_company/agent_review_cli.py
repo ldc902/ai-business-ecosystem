@@ -167,6 +167,10 @@ def main(argv: list[str] | None = None) -> int:
                     raise ValueError
             except (ValueError, TypeError, AttributeError):
                 raise ValueError("--validation-run-id must be a canonical UUID.") from None
+            if args.max_reviews != 1:
+                raise ValueError(
+                    "--max-reviews must be 1 when --validation-run-id is supplied."
+                )
         token = _get_hidden_secret(
             "Enter the one-time reviewer agent credential (input hidden): "
         )
