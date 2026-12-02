@@ -15,7 +15,11 @@ from ai_company.provider_dispatch_intent import (
     ProviderDispatchCoordinator,
     ProviderDispatchIntentError,
 )
-from ai_company.credential_store import CredentialStoreError
+from ai_company.credential_store import (
+    CredentialStoreError,
+    KEYRING_SERVICE,
+    KeyringSecretStore,
+)
 from ai_company.agent_credentials import AgentCredentialLedger
 from ai_company.agent_message_ledger import AgentMessageLedger
 from ai_company.agent_registry import AgentRegistry
@@ -35,16 +39,39 @@ RUN_ID = "a7ab6b19-7e40-4bca-8537-2c7b7745d9f8"
 SECRET = "never-log-this-provider-key-0123456789"
 
 
-class FakeCredentialStore:
+class ApprovedFakeKeyringBackend:
+    priority = 1
+
+
+ApprovedFakeKeyringBackend.__module__ = "keyring.backends.Windows"
+ApprovedFakeKeyringBackend.__name__ = "WinVaultKeyring"
+
+
+class FakeKeyringAPI:
     def __init__(self, secret=SECRET):
         self.secret = secret
         self.reads = 0
 
-    def get_secret(self, provider):
+    def get_keyring(self):
+        return ApprovedFakeKeyringBackend()
+
+    def get_password(self, service, username):
         self.reads += 1
-        if provider != PROVIDER or self.secret is None:
-            raise CredentialStoreError("No credential is configured for this provider.")
+        if service != KEYRING_SERVICE or username != PROVIDER:
+            return None
         return self.secret
+
+    def set_password(self, service, username, password):
+        if service == KEYRING_SERVICE and username == PROVIDER:
+            self.secret = password
+
+    def delete_password(self, service, username):
+        if service == KEYRING_SERVICE and username == PROVIDER:
+            self.secret = None
+
+
+def make_store(secret=SECRET):
+    return KeyringSecretStore(FakeKeyringAPI(secret))
 
 
 def setup_context(tmp_path):
@@ -196,7 +223,7 @@ def make_broker(context, store):
 
 def test_broker_issues_secret_only_for_exact_active_reservation_and_redacts_repr(tmp_path):
     context = setup_context(tmp_path)
-    store = FakeCredentialStore()
+    store = make_store()
     lease = make_broker(context, store).acquire(
         context["reservation"]["reservation_id"],
         authenticated_agent_id=AGENT,
@@ -216,36 +243,36 @@ def test_broker_issues_secret_only_for_exact_active_reservation_and_redacts_repr
     assert marker["details"]["provider_call_sent"] is False
     assert SECRET not in repr(row)
     assert SECRET not in repr(events)
-    assert store.reads == 1
+    assert store._keyring.reads == 1
 
 
 def test_broker_cannot_issue_same_reservation_credential_twice(tmp_path):
     context = setup_context(tmp_path)
-    store = FakeCredentialStore()
+    store = make_store()
     broker = make_broker(context, store)
     reservation_id = context["reservation"]["reservation_id"]
 
     broker.acquire(reservation_id, authenticated_agent_id=AGENT, actor=AGENT)
     with pytest.raises(ProviderCredentialBrokerError, match="one-time credential"):
         broker.acquire(reservation_id, authenticated_agent_id=AGENT, actor=AGENT)
-    assert store.reads == 1
+    assert store._keyring.reads == 1
 
 
 def test_broker_rejects_foreign_agent_before_reading_secret(tmp_path):
     context = setup_context(tmp_path)
-    store = FakeCredentialStore()
+    store = make_store()
     with pytest.raises(ProviderCredentialBrokerError, match="does not own"):
         make_broker(context, store).acquire(
             context["reservation"]["reservation_id"],
             authenticated_agent_id="critic",
             actor="critic",
         )
-    assert store.reads == 0
+    assert store._keyring.reads == 0
 
 
 def test_broker_rechecks_current_agent_registry_snapshot_before_secret_access(tmp_path):
     context = setup_context(tmp_path)
-    store = FakeCredentialStore()
+    store = make_store()
     context["agents"].transition_agent(
         AGENT, new_status="paused", actor=ACTOR, reason="Pause assigned agent before credential handoff."
     )
@@ -255,12 +282,12 @@ def test_broker_rechecks_current_agent_registry_snapshot_before_secret_access(tm
             authenticated_agent_id=AGENT,
             actor=AGENT,
         )
-    assert store.reads == 0
+    assert store._keyring.reads == 0
 
 
 def test_broker_rejects_revoked_owner_approval_before_secret_access(tmp_path):
     context = setup_context(tmp_path)
-    store = FakeCredentialStore()
+    store = make_store()
     context["admin"].revoke(context["grant"].approval_id, revoked_by=ACTOR)
     with pytest.raises(ProviderCredentialBrokerError, match="one-shot owner approval"):
         make_broker(context, store).acquire(
@@ -268,12 +295,12 @@ def test_broker_rejects_revoked_owner_approval_before_secret_access(tmp_path):
             authenticated_agent_id=AGENT,
             actor=AGENT,
         )
-    assert store.reads == 0
+    assert store._keyring.reads == 0
 
 
 def test_broker_rejects_missing_os_credential_without_marking_it_issued(tmp_path):
     context = setup_context(tmp_path)
-    store = FakeCredentialStore(secret=None)
+    store = make_store(secret=None)
     with pytest.raises(ProviderCredentialBrokerError, match="operating-system keyring"):
         make_broker(context, store).acquire(
             context["reservation"]["reservation_id"],
@@ -286,7 +313,7 @@ def test_broker_rejects_missing_os_credential_without_marking_it_issued(tmp_path
 
 def test_broker_rejects_settled_or_released_vnd_reservation_before_secret_access(tmp_path):
     context = setup_context(tmp_path)
-    store = FakeCredentialStore()
+    store = make_store()
     context["executor"].release(
         context["reservation"]["budget_reservation_id"],
         reason_code="owner_cancelled",
@@ -298,7 +325,7 @@ def test_broker_rejects_settled_or_released_vnd_reservation_before_secret_access
             authenticated_agent_id=AGENT,
             actor=AGENT,
         )
-    assert store.reads == 0
+    assert store._keyring.reads == 0
 
 
 
