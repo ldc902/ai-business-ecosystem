@@ -792,7 +792,7 @@ class PortfolioRegistry:
             raise PortfolioError("work_item_id must be a canonical UUID.")
         if not isinstance(adjudication_id, str) or not _WORK_ITEM_ID.fullmatch(adjudication_id):
             raise PortfolioError("adjudication_id must be a canonical UUID.")
-        if new_status not in _ADJUDICATION_TRANSITION_TARGETS:
+        if not isinstance(new_status, str) or new_status not in _ADJUDICATION_TRANSITION_TARGETS:
             raise PortfolioError("new_status must be accepted, rejected, or blocked.")
         clean_owner = _actor(owner_id)
         clean_reason = _text(reason, "reason", 500, minimum=5)
