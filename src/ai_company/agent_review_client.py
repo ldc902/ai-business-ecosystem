@@ -348,7 +348,11 @@ class AgentReviewClient:
                     "verdict": "blocked",
                     "findings": findings,
                 },
-                "idempotency_key": f"evidence-review-{run_id}-v1",
+                "idempotency_key": (
+                    f"evidence-review-{run_id}-v2-validation-{self.validation_run_id}"
+                    if self.validation_run_id is not None
+                    else f"evidence-review-{run_id}-v1"
+                ),
             },
         )
         if (
