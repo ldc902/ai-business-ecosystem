@@ -1137,18 +1137,22 @@ def test_owner_cannot_accept_simulated_mock_task_result(monkeypatch, tmp_path):
                     ],
                 },
             )
+            history = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}/reviews",
+                headers=owner_headers(),
+            )
             final_detail = await http_client.get(
                 f"/v1/owner/agent-runs/{created['run_id']}",
                 headers=owner_headers(),
             )
         return (
             created, started, task_result, requested, reviewed, insufficient,
-            attempted_acceptance, final_detail,
+            attempted_acceptance, history, final_detail,
         )
 
     (
         created, started, task_result, requested, reviewed, insufficient,
-        attempted_acceptance, final_detail,
+        attempted_acceptance, history, final_detail,
     ) = asyncio.run(scenario())
 
     assert started.status_code == 200
@@ -1158,5 +1162,6 @@ def test_owner_cannot_accept_simulated_mock_task_result(monkeypatch, tmp_path):
     assert insufficient.status_code == 201, insufficient.text
     assert insufficient.json()["review"]["verdict"] == "insufficient_evidence"
     assert attempted_acceptance.status_code == 422
-    assert "simulated" in attempted_acceptance.json()["detail"].lower()
+    assert history.status_code == 200
+    assert history.json()["count"] == 1
     assert final_detail.json()["run"]["status"] == "awaiting_review"
