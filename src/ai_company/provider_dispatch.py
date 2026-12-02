@@ -1077,6 +1077,34 @@ class ProviderDispatchPolicyLedger:
             if (record := self._reservation_from_row(row)) is not None
         ]
 
+    @staticmethod
+    def _pricing_snapshot_matches(
+        binding: sqlite3.Row | dict[str, Any] | None,
+        schedule: sqlite3.Row | dict[str, Any] | None,
+    ) -> bool:
+        if binding is None or schedule is None or not bool(schedule["owner_confirmed"]):
+            return False
+        try:
+            snapshot = json.loads(binding["rate_snapshot_json"])
+        except (TypeError, ValueError):
+            return False
+        expected = {
+            "pricing_schedule_id": schedule["pricing_schedule_id"],
+            "provider_name": schedule["provider_name"],
+            "model_name": schedule["model_name"],
+            "price_version": schedule["price_version"],
+            "input_usd_per_million": schedule["input_usd_per_million"],
+            "cached_input_usd_per_million": schedule["cached_input_usd_per_million"],
+            "cache_write_30m_usd_per_million": schedule["cache_write_30m_usd_per_million"],
+            "cache_write_12h_usd_per_million": schedule["cache_write_12h_usd_per_million"],
+            "output_usd_per_million": schedule["output_usd_per_million"],
+            "usd_vnd_rate": schedule["usd_vnd_rate"],
+            "source_url": schedule["source_url"],
+            "fx_source_url": schedule["fx_source_url"],
+            "owner_confirmed": True,
+        }
+        return snapshot == expected
+
     def has_valid_pricing_binding(self, reservation_id: str) -> bool:
         """Return true only for an owner-confirmed, immutable schedule bound to this reservation."""
         if not isinstance(reservation_id, str) or not _RUN_ID.fullmatch(reservation_id):
@@ -1112,26 +1140,7 @@ class ProviderDispatchPolicyLedger:
             or schedule["price_version"] != binding["price_version"]
         ):
             return False
-        try:
-            snapshot = json.loads(binding["rate_snapshot_json"])
-        except (TypeError, ValueError):
-            return False
-        expected = {
-            "pricing_schedule_id": schedule["pricing_schedule_id"],
-            "provider_name": schedule["provider_name"],
-            "model_name": schedule["model_name"],
-            "price_version": schedule["price_version"],
-            "input_usd_per_million": schedule["input_usd_per_million"],
-            "cached_input_usd_per_million": schedule["cached_input_usd_per_million"],
-            "cache_write_30m_usd_per_million": schedule["cache_write_30m_usd_per_million"],
-            "cache_write_12h_usd_per_million": schedule["cache_write_12h_usd_per_million"],
-            "output_usd_per_million": schedule["output_usd_per_million"],
-            "usd_vnd_rate": schedule["usd_vnd_rate"],
-            "source_url": schedule["source_url"],
-            "fx_source_url": schedule["fx_source_url"],
-            "owner_confirmed": bool(schedule["owner_confirmed"]),
-        }
-        return snapshot == expected
+        return self._pricing_snapshot_matches(binding, schedule)
 
     def claim_credential_for_dispatch(
         self,
@@ -1199,6 +1208,7 @@ class ProviderDispatchPolicyLedger:
                 or not bool(price_schedule["owner_confirmed"])
                 or price_schedule["provider_name"] != row["provider_name"]
                 or price_schedule["model_name"] != row["model_name"]
+                or not self._pricing_snapshot_matches(price_binding, price_schedule)
             ):
                 raise ProviderDispatchPolicyError(
                     "The immutable owner-confirmed pricing snapshot is missing or mismatched."
@@ -1440,6 +1450,7 @@ class ProviderDispatchPolicyLedger:
                 or not bool(price_schedule["owner_confirmed"])
                 or price_schedule["provider_name"] != row["provider_name"]
                 or price_schedule["model_name"] != row["model_name"]
+                or not self._pricing_snapshot_matches(price_binding, price_schedule)
             ):
                 raise ProviderDispatchPolicyError(
                     "The immutable owner-confirmed pricing snapshot is missing or mismatched."
