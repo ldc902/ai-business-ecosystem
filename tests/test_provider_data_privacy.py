@@ -188,3 +188,35 @@ def test_combined_sensitive_categories_are_reported_without_matched_values():
         "email_address",
     }
     assert value not in str(exc.value)
+
+
+
+def test_labelled_sha256_digests_do_not_create_random_phone_or_card_false_positives():
+    phone_collision = ("a" * 10) + "0350000000" + ("b" * 44)
+    card_collision = ("a" * 8) + "4111111111111111" + ("b" * 40)
+
+    phone = inspect_provider_texts([f"artifact_sha256={phone_collision}"])
+    card = inspect_provider_texts([f"quote_sha256={card_collision}"])
+
+    assert phone.allowed is True
+    assert phone.finding_counts == {}
+    assert card.allowed is True
+    assert card.finding_counts == {}
+
+
+def test_labelled_sha256_digest_masking_does_not_hide_real_sensitive_values():
+    phone_collision = ("a" * 10) + "0350000000" + ("b" * 44)
+    mixed = f"artifact_sha256={phone_collision}; contact +84901234567"
+
+    inspection = inspect_provider_texts([mixed])
+
+    assert inspection.allowed is False
+    assert inspection.finding_counts["vietnamese_phone_number"] == 1
+
+
+def test_unlabelled_hexadecimal_credential_values_are_still_screened():
+    unlabelled_secret = "a" * 64
+    inspection = inspect_provider_texts([f"API_KEY={unlabelled_secret}"])
+
+    assert inspection.allowed is False
+    assert inspection.finding_counts["credential_assignment"] == 1
