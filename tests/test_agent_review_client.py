@@ -294,13 +294,7 @@ def test_reviewer_records_per_criterion_semantic_findings_but_keeps_verdict_bloc
 def _run_review_with_validation_evidence(tmp_path, monkeypatch, validation_result):
     import asyncio
     from pathlib import Path
-    from types import SimpleNamespace
-
-    from ai_company.validation_evidence_verifier import (
-        LocalValidationEvidenceVerifier,
-        ValidationEvidenceVerification,
-        ValidationEvidenceVerificationError,
-    )
+    from ai_company.validation_evidence_verifier import LocalValidationEvidenceVerifier
 
     packet = review_packet()
     run = packet["run"]
