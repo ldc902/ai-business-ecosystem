@@ -237,7 +237,7 @@ class AgentRuntimeClient:
                     "summary": result.text,
                     "artifact_refs": artifact_refs,
                 },
-                "idempotency_key": f"run-result-${request.run_id}",
+                "idempotency_key": f"run-result-{request.run_id}",
             },
         )
         if message.get("linked_run_id") != run_id:
