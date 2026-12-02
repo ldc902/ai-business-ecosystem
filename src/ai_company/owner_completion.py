@@ -55,6 +55,8 @@ class OwnerWorkItemCompletion:
     source_branch: str
     source_sha: str
     task_contract_sha256: str
+    task_artifact_ref: str
+    task_artifact_sha256: str
     repository_full_name: str
     workflow_run_id: int
     workflow_run_url: str
@@ -189,6 +191,8 @@ def _completion_from_row(row: sqlite3.Row) -> OwnerWorkItemCompletion:
         source_branch=row["source_branch"],
         source_sha=row["source_sha"],
         task_contract_sha256=row["task_contract_sha256"],
+        task_artifact_ref=row["task_artifact_ref"],
+        task_artifact_sha256=row["task_artifact_sha256"],
         repository_full_name=row["repository_full_name"],
         workflow_run_id=row["workflow_run_id"],
         workflow_run_url=row["workflow_run_url"],
@@ -264,6 +268,8 @@ class OwnerWorkItemCompletionLedger:
                     source_branch TEXT NOT NULL,
                     source_sha TEXT NOT NULL CHECK (length(source_sha)=40),
                     task_contract_sha256 TEXT NOT NULL CHECK (length(task_contract_sha256)=64),
+                    task_artifact_ref TEXT NOT NULL,
+                    task_artifact_sha256 TEXT NOT NULL CHECK (length(task_artifact_sha256)=64),
                     repository_full_name TEXT NOT NULL,
                     workflow_run_id INTEGER NOT NULL CHECK (workflow_run_id > 0),
                     workflow_run_url TEXT NOT NULL,
@@ -479,6 +485,8 @@ class OwnerWorkItemCompletionLedger:
         request_data = {
             "run_id": clean_run_id,
             "adjudication_id": clean_adjudication_id,
+            "task_artifact_ref": preflight.get("adjudication_artifact_ref"),
+            "task_artifact_sha256": preflight.get("adjudication_artifact_sha256"),
             "workflow_run_id": verified_run.workflow_run_id,
             "workflow_verification_sha256": verified_run.verification_sha256,
             "build_evidence_ref": clean_build_ref,
@@ -578,7 +586,7 @@ class OwnerWorkItemCompletionLedger:
             adjudication = conn.execute(
                 """
                 SELECT adjudication_id, run_id, task_contract_sha256, owner_id, verdict,
-                       artifact_bytes_verified, artifact_sha256
+                       artifact_bytes_verified, artifact_ref, artifact_sha256
                 FROM owner_run_adjudications
                 WHERE adjudication_id=? AND run_id=?
                 """,
@@ -600,10 +608,25 @@ class OwnerWorkItemCompletionLedger:
                 or adjudication["verdict"] != "supports_all_criteria"
                 or adjudication["task_contract_sha256"] != task_contract_sha256
                 or adjudication["artifact_bytes_verified"] != 1
+                or not isinstance(adjudication["artifact_ref"], str)
                 or not isinstance(adjudication["artifact_sha256"], str)
                 or not _SHA256_RE.fullmatch(adjudication["artifact_sha256"])
             ):
                 raise OwnerCompletionError("Completion requires the latest byte-verified all-criteria owner adjudication.")
+
+            task_artifact_ref = adjudication["artifact_ref"]
+            task_artifact_sha256 = adjudication["artifact_sha256"]
+            if task_artifact_ref not in current_allowlist:
+                raise OwnerCompletionError("The adjudicated task artifact is not in the exact work-item allowlist.")
+            try:
+                task_artifact = artifact_reader.read_text(
+                    task_artifact_ref,
+                    path_allowlist=current_allowlist,
+                )
+            except ArtifactEvidenceError:
+                raise OwnerCompletionError("The adjudicated task artifact is no longer readable.") from None
+            if task_artifact.sha256 != task_artifact_sha256:
+                raise OwnerCompletionError("Task artifact bytes changed after owner adjudication.")
 
             transition = conn.execute(
                 """
@@ -651,6 +674,8 @@ class OwnerWorkItemCompletionLedger:
                 "source_branch": source_branch,
                 "source_sha": source_sha,
                 "task_contract_sha256": task_contract_sha256,
+                "task_artifact_ref": task_artifact_ref,
+                "task_artifact_sha256": task_artifact_sha256,
                 "workflow_run_id": verified_run.workflow_run_id,
                 "workflow_run_url": verified_run.workflow_run_url,
                 "workflow_verification_sha256": verified_run.verification_sha256,
@@ -676,7 +701,8 @@ class OwnerWorkItemCompletionLedger:
                 """
                 INSERT INTO owner_work_item_completions (
                     completion_id, run_id, work_item_id, adjudication_id, transition_id,
-                    source_branch, source_sha, task_contract_sha256, repository_full_name,
+                    source_branch, source_sha, task_contract_sha256, task_artifact_ref,
+                    task_artifact_sha256, repository_full_name,
                     workflow_run_id, workflow_run_url, workflow_id, workflow_name,
                     workflow_path, workflow_event, workflow_run_attempt, workflow_run_created_at,
                     workflow_run_updated_at, workflow_job_names_json, workflow_jobs_sha256,
@@ -689,8 +715,8 @@ class OwnerWorkItemCompletionLedger:
                     artifact_signature_verified, actor, reason, idempotency_key,
                     request_hash, created_at
                 ) VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?
                 )
                 """,
                 (
@@ -702,6 +728,8 @@ class OwnerWorkItemCompletionLedger:
                     source_branch,
                     source_sha,
                     task_contract_sha256,
+                    task_artifact_ref,
+                    task_artifact_sha256,
                     verified_run.repository_full_name,
                     verified_run.workflow_run_id,
                     verified_run.workflow_run_url,
