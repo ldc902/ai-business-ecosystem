@@ -6,6 +6,12 @@ on:
     paths:
       - "products/csv-schema-guard/**"
       - "src/ai_company/csv_schema_guard.py"
+      - ".github/workflows/build-csv-schema-guard.yml"
+  pull_request:
+    paths:
+      - "products/csv-schema-guard/**"
+      - "src/ai_company/csv_schema_guard.py"
+      - ".github/workflows/build-csv-schema-guard.yml"
   workflow_dispatch:
 
 permissions:
@@ -16,9 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.11"
       - name: Build standalone wheel
@@ -52,25 +58,121 @@ jobs:
               raise SystemExit("Generated sample drift report differs from the checked-in golden report.")
           print("Sample drift report matches the checked-in golden report.")
           PY
-      - name: Create source bundle
+      - name: Create complete recursive source bundle
+        run: |
+          python products/csv-schema-guard/package_source_bundle.py \
+            --product-dir products/csv-schema-guard \
+            --output dist/csv-schema-guard-source.zip
+      - name: Build customer-ready starter kit
+        run: |
+          WHEEL="$(find dist -maxdepth 1 -type f -name 'csv_schema_guard-0.1.0-*.whl' -print -quit)"
+          if [ -z "$WHEEL" ]; then
+            echo "The CSV Schema Guard wheel was not found."
+            exit 1
+          fi
+          python products/csv-schema-guard/package_customer_kit.py \
+            --product-dir products/csv-schema-guard \
+            --wheel "$WHEEL" \
+            --output dist/csv-schema-guard-customer-kit-0.1.0.zip
+      - name: Validate customer-ready starter kit on Ubuntu
         run: |
           python - <<'PY'
           from pathlib import Path
-          from zipfile import ZIP_DEFLATED, ZipFile
+          from zipfile import ZipFile
 
-          product = Path("products/csv-schema-guard")
-          archive = Path("dist/csv-schema-guard-source.zip")
-          with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
-              for path in sorted(product.iterdir()):
-                  if path.is_file():
-                      bundle.write(path, arcname=path.name)
+          archive = Path("dist/csv-schema-guard-customer-kit-0.1.0.zip")
+          destination = Path("dist/customer-kit-check")
+          destination.mkdir(parents=True, exist_ok=True)
+          with ZipFile(archive) as bundle:
+              bad_member = bundle.testzip()
+              if bad_member:
+                  raise SystemExit(f"Corrupt customer kit member: {bad_member}")
+              bundle.extractall(destination)
           PY
-      - name: Upload private workflow artifact
-        uses: actions/upload-artifact@v4
+          BUNDLED_WHEEL="$(find dist/customer-kit-check/wheel -maxdepth 1 -type f -name 'csv_schema_guard-0.1.0-*.whl' -print -quit)"
+          if [ -z "$BUNDLED_WHEEL" ]; then
+            echo "The customer kit did not contain its CSV Schema Guard wheel."
+            exit 1
+          fi
+          python dist/customer-kit-check/scripts/verify_wheel.py \
+            dist/customer-kit-check/BUILD_MANIFEST.txt "$BUNDLED_WHEEL"
+          python -m venv dist/customer-kit-check/.venv
+          dist/customer-kit-check/.venv/bin/python -m pip install --no-index "$BUNDLED_WHEEL"
+          dist/customer-kit-check/.venv/bin/python \
+            dist/customer-kit-check/scripts/smoke_test.py
+      - name: Upload candidate for Windows validation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: csv-schema-guard-0.1.0
+          name: csv-schema-guard-candidate-0.1.0
           path: |
             dist/*.whl
             dist/*.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  windows-validate:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.11"
+      - name: Download candidate package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: csv-schema-guard-candidate-0.1.0
+          path: dist/candidate
+      - name: Validate wheel, install and run packaged smoke tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidate = (Resolve-Path 'dist/candidate').Path
+          $customerZip = @(Get-ChildItem -LiteralPath $candidate -Filter 'csv-schema-guard-customer-kit-0.1.0.zip' -File)
+          if ($customerZip.Count -ne 1) {
+            throw "Expected exactly one customer starter-kit ZIP; found $($customerZip.Count)."
+          }
+
+          $destination = Join-Path $env:RUNNER_TEMP 'csv-schema-guard-customer-kit'
+          if (Test-Path -LiteralPath $destination) {
+            Remove-Item -LiteralPath $destination -Recurse -Force
+          }
+          Expand-Archive -LiteralPath $customerZip[0].FullName -DestinationPath $destination
+
+          $wheelDirectory = Join-Path $destination 'wheel'
+          $wheels = @(Get-ChildItem -LiteralPath $wheelDirectory -Filter 'csv_schema_guard-0.1.0-*.whl' -File)
+          if ($wheels.Count -ne 1) {
+            throw "Expected exactly one bundled wheel; found $($wheels.Count)."
+          }
+
+          $manifest = Join-Path $destination 'BUILD_MANIFEST.txt'
+          $verifier = Join-Path $destination 'scripts\verify_wheel.py'
+          & python $verifier $manifest $wheels[0].FullName
+          if ($LASTEXITCODE -ne 0) {
+            throw "The bundled wheel failed its manifest digest check."
+          }
+
+          $installer = Join-Path $destination 'scripts\install_windows.ps1'
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File $installer
+          if ($LASTEXITCODE -ne 0) {
+            throw "The Windows customer-kit installer failed with exit code $LASTEXITCODE."
+          }
+
+          $venvPython = Join-Path $destination '.venv\Scripts\python.exe'
+          if (-not (Test-Path -LiteralPath $venvPython)) {
+            throw "The Windows installer did not create the expected virtual environment."
+          }
+          $smokeTest = Join-Path $destination 'scripts\smoke_test.py'
+          & $venvPython $smokeTest
+          if ($LASTEXITCODE -ne 0) {
+            throw "The Windows packaged smoke test failed with exit code $LASTEXITCODE."
+          }
+      - name: Publish validated private distribution artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: csv-schema-guard-0.1.0
+          path: |
+            dist/candidate/*.whl
+            dist/candidate/*.zip
           if-no-files-found: error
           retention-days: 14
