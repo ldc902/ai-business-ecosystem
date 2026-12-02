@@ -326,9 +326,9 @@ class OwnerAttestedWorkItemCompletionLedger:
             duplicate = conn.execute(
                 """
                 SELECT completion_id FROM owner_attested_work_item_completions
-                WHERE run_id=? OR work_item_id=? OR owner_review_id=?
+                WHERE run_id=? OR owner_review_id=?
                 """,
-                (clean_run_id, clean_run_id, clean_review_id),
+                (clean_run_id, clean_review_id),
             ).fetchone()
             if duplicate is not None:
                 raise OwnerCompletionConflict("A completion receipt already exists for this run or decision.")
@@ -359,6 +359,15 @@ class OwnerAttestedWorkItemCompletionLedger:
                 raise OwnerCompletionNotFound("Linked portfolio work item was not found.")
             if work["status"] != "accepted":
                 raise OwnerCompletionError("Only an accepted work item can move to done.")
+            duplicate_work = conn.execute(
+                """
+                SELECT completion_id FROM owner_attested_work_item_completions
+                WHERE work_item_id=?
+                """,
+                (run["work_item_id"],),
+            ).fetchone()
+            if duplicate_work is not None:
+                raise OwnerCompletionConflict("A completion receipt already exists for this work item.")
 
             review = conn.execute(
                 """
