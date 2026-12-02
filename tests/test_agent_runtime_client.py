@@ -1497,6 +1497,16 @@ def test_owner_attested_completion_requires_exact_source_bound_build_and_test_ev
                     "reason": "Attempt to skip the source-bound completion gate.",
                 },
             )
+            connection = sqlite3.connect(context["runs"].database_path)
+            try:
+                with pytest.raises(sqlite3.IntegrityError):
+                    connection.execute(
+                        "UPDATE portfolio_work_items SET status='done' WHERE work_item_id=?",
+                        (context["work"]["work_item_id"],),
+                    )
+                connection.rollback()
+            finally:
+                connection.close()
             valid_payload = {
                 "owner_review_id": owner_review.json()["review"]["review_id"],
                 "build_evidence_ref": "docs/build-evidence.json",
