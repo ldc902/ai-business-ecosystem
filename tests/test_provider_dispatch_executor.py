@@ -200,7 +200,7 @@ def test_broker_issues_secret_only_for_exact_active_reservation_and_redacts_repr
     lease = make_broker(context, store).acquire(
         context["reservation"]["reservation_id"],
         authenticated_agent_id=AGENT,
-        actor=ACTOR,
+        actor=AGENT,
     )
     assert lease.api_key == SECRET
     assert lease.provider_name == PROVIDER
