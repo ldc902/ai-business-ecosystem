@@ -57,6 +57,10 @@ from .owner_completion import (
     OwnerCompletionNotFound,
     OwnerAttestedWorkItemCompletionLedger,
 )
+from .github_actions_provenance import (
+    GitHubActionsRunVerifier,
+    GitHubActionsUnavailable,
+)
 from .agent_message_ledger import (
     AgentMessageConflict,
     AgentMessageError,
@@ -150,6 +154,7 @@ artifact_evidence_reader = (
 owner_attested_work_item_completion_ledger = OwnerAttestedWorkItemCompletionLedger(
     settings.database_path,
 )
+github_actions_run_verifier = GitHubActionsRunVerifier()
 provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
 provider_dispatch_coordinator = ProviderDispatchCoordinator(
     runs=agent_run_ledger,
@@ -612,6 +617,7 @@ class OwnerWorkItemCompletionRequest(BaseModel):
         max_length=36,
         pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
     )
+    github_actions_run_id: int = Field(gt=0, strict=True)
     build_evidence_ref: str = Field(min_length=1, max_length=240)
     build_evidence_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
     test_evidence_ref: str = Field(min_length=1, max_length=240)
@@ -2783,6 +2789,7 @@ async def complete_owner_agent_run_work_item(
         completion, created, work_item_status = owner_attested_work_item_completion_ledger.complete(
             run_id,
             adjudication_id=request.adjudication_id,
+            workflow_run_id=request.github_actions_run_id,
             build_evidence_ref=request.build_evidence_ref,
             build_evidence_sha256=request.build_evidence_sha256,
             test_evidence_ref=request.test_evidence_ref,
@@ -2791,6 +2798,7 @@ async def complete_owner_agent_run_work_item(
             reason=request.reason,
             idempotency_key=request.idempotency_key,
             artifact_reader=artifact_evidence_reader,
+            github_verifier=github_actions_run_verifier,
         )
         if not created:
             response.status_code = 200
@@ -2800,7 +2808,8 @@ async def complete_owner_agent_run_work_item(
             "work_item_status": work_item_status,
             "agent_run_status": "awaiting_review",
             "agent_run_status_changed": False,
-            "completion_semantics": "owner_attested",
+            "completion_semantics": completion.completion_semantics,
+            "github_actions_metadata_verified": True,
             "automated_ci_attestation_verified": False,
             "artifact_signature_verified": False,
             "release_enabled": False,
@@ -2811,6 +2820,8 @@ async def complete_owner_agent_run_work_item(
         raise HTTPException(status_code=409, detail="Owner completion idempotency or decision state conflicts.") from None
     except OwnerCompletionNotFound:
         raise HTTPException(status_code=404, detail="Source-bound run, adjudication, or linked work item was not found.") from None
+    except GitHubActionsUnavailable:
+        raise HTTPException(status_code=503, detail="GitHub Actions metadata is unavailable or rate-limited.") from None
     except OwnerCompletionError:
         raise HTTPException(status_code=422, detail="Owner-attested completion evidence failed validation.") from None
     except (OSError, sqlite3.Error):
@@ -2834,7 +2845,12 @@ async def list_owner_agent_run_completion_receipts(
         return {
             "count": len(records),
             "completions": [asdict(item) for item in records],
-            "completion_semantics": "owner_attested",
+            "completion_semantics": (
+                records[0].completion_semantics if records else "owner_attested"
+            ),
+            "github_actions_metadata_verified": bool(records) and all(
+                record.workflow_run_id is not None for record in records
+            ),
             "automated_ci_attestation_verified": False,
             "artifact_signature_verified": False,
             "release_enabled": False,
