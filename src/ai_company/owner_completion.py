@@ -421,6 +421,10 @@ class OwnerWorkItemCompletionLedger:
         source_sha = preflight["source_sha"]
         source_branch = preflight["source_branch"]
         task_contract_sha256 = preflight["task_contract_sha256"]
+        task_artifact_ref = preflight["adjudication_artifact_ref"]
+        task_artifact_sha256 = preflight["adjudication_artifact_sha256"]
+        if task_artifact_ref in {clean_build_ref, clean_test_ref}:
+            raise OwnerCompletionError("Build and test evidence must be separate from the adjudicated task artifact.")
         if not isinstance(source_sha, str) or not _SOURCE_SHA_RE.fullmatch(source_sha):
             raise OwnerCompletionError("Agent run does not contain a full canonical source commit SHA.")
         if not isinstance(source_branch, str) or not source_branch or source_branch != source_branch.strip():
@@ -463,8 +467,11 @@ class OwnerWorkItemCompletionLedger:
         output_sha = build_doc["output_sha256"]
         if not isinstance(output_sha, str) or not _SHA256_RE.fullmatch(output_sha):
             raise OwnerCompletionError("Build output SHA-256 value is invalid.")
-        if output_ref not in allowlist or output_ref in {clean_build_ref, clean_test_ref}:
-            raise OwnerCompletionError("Build output must be a distinct file inside the exact task allowlist.")
+        if (
+            output_ref not in allowlist
+            or output_ref in {clean_build_ref, clean_test_ref, task_artifact_ref}
+        ):
+            raise OwnerCompletionError("Build output must be distinct from all evidence reports and the task artifact.")
         try:
             output_evidence = artifact_reader.read_text(output_ref, path_allowlist=allowlist)
         except ArtifactEvidenceError:
