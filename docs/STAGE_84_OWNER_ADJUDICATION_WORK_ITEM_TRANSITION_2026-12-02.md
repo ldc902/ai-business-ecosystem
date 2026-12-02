@@ -63,7 +63,7 @@ GET /v1/owner/agent-runs/{run_id}/adjudication-transitions
 
 Both routes set no-store cache headers. The API response explicitly reports that the agent-run status is unchanged and that completion, release, publication and financial actions remain disabled.
 
-The generic owner work-item transition endpoint rejects direct `owner_review → accepted/rejected/blocked` attempts. The underlying portfolio registry also enforces that boundary within its own write transaction, preventing a read-then-write race from bypassing the adjudication ledger. The generic API rejects `done` until a distinct owner-attested completion gate exists.
+The generic owner work-item transition endpoint rejects direct `owner_review → accepted/rejected/blocked` attempts. The underlying portfolio registry also enforces that boundary within its own write transaction, preventing a read-then-write race from bypassing the adjudication ledger. Both the generic API and the portfolio registry reject `done` until a distinct owner-attested completion gate exists; in particular, direct domain-layer calls cannot bypass the completion restriction after a work item becomes `accepted`.
 
 ## Tests
 

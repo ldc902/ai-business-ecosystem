@@ -68,6 +68,10 @@ class PortfolioOwnerAdjudicationRequired(PortfolioError):
     """An owner-review outcome must consume the exact append-only adjudication receipt."""
 
 
+class PortfolioCompletionRequired(PortfolioError):
+    """Work-item completion requires the separate owner-attested completion gate."""
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
@@ -710,6 +714,10 @@ class PortfolioRegistry:
             if current == new_status:
                 conn.commit()
                 return _work_item_from_row(row)
+            if new_status == "done":
+                raise PortfolioCompletionRequired(
+                    "Work-item completion requires a separate owner-attested completion gate."
+                )
             if current == "owner_review" and new_status in {"accepted", "rejected", "blocked"}:
                 raise PortfolioOwnerAdjudicationRequired(
                     "Owner-review outcomes must consume the exact source-bound owner adjudication."
