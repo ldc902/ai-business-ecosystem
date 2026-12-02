@@ -165,14 +165,12 @@ class AgentReviewClient:
             artifacts = evidence_payload.get("artifacts")
             if (
                 evidence_payload.get("run_id") != run_id
-                or evidence_payload.get("source_sha") != message.get("source_sha", evidence_payload.get("source_sha"))
+                or evidence_payload.get("source_sha") != contract.get("source_sha")
                 or evidence_payload.get("code_execution_enabled") is not False
                 or not isinstance(artifacts, list)
                 or len(artifacts) != len(artifact_refs)
             ):
                 raise AgentReviewClientError("Artifact evidence response does not match the requested review packet.")
-            import hashlib
-
             expected_refs = set(artifact_refs)
             for artifact in artifacts:
                 if not isinstance(artifact, dict):
@@ -182,7 +180,8 @@ class AgentReviewClient:
                 digest = artifact.get("sha256")
                 byte_length = artifact.get("byte_length")
                 if (
-                    reference not in expected_refs
+                    not isinstance(reference, str)
+                    or reference not in expected_refs
                     or not isinstance(text_value, str)
                     or not isinstance(digest, str)
                     or not _SHA256_RE.fullmatch(digest)
