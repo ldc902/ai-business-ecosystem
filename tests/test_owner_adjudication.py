@@ -611,3 +611,27 @@ def test_owner_adjudication_rejects_task_result_payload_changed_after_artifact_v
         _record(ledger)
 
     assert ledger.list_adjudications(RUN_ID) == []
+
+
+def test_owner_adjudication_rejects_reviewer_payload_changed_after_initial_review(
+    tmp_path,
+):
+    database = tmp_path / "owner-adjudication.sqlite3"
+
+    def mutate_reviewer_payload():
+        with sqlite3.connect(database) as conn:
+            conn.execute(
+                "UPDATE agent_messages SET payload_json=? WHERE message_id=?",
+                (
+                    '{"findings":["replacement reviewer content"],"verdict":"blocked"}',
+                    REVIEW_MESSAGE_ID,
+                ),
+            )
+
+    verifier = FakeArtifactVerifier(on_verify=mutate_reviewer_payload)
+    ledger, _, _ = _create_ledger(tmp_path, verifier=verifier)
+
+    with pytest.raises(OwnerAdjudicationNotFound, match="no longer eligible"):
+        _record(ledger)
+
+    assert ledger.list_adjudications(RUN_ID) == []
