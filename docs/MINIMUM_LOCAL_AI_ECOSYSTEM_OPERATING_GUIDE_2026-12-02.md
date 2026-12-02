@@ -16,7 +16,7 @@ The repository now has the pieces for one bounded local agent cycle:
 3. A real Ollama chat adapter restricted to `localhost` or an IP loopback address. It sends one non-streaming request with tools disabled and returns text plus usage counts.
 4. A source-bound workspace reader that loads only regular UTF-8 Git blobs from the exact pinned branch and commit, under the task path allowlist. It ignores uncommitted working-tree edits and rejects symlinks, submodules, binary files and oversized inputs.
 5. A bounded agent runner that consumes one assigned task, writes one immutable result Markdown file and deterministic provenance manifest under `.agent-artifacts/<run-id>/`, records a content-addressed task-result reference and hands the result to the independent reviewer.
-6. An independent reviewer that retrieves the fixed run-scoped result and manifest, verifies the content-addressed artifact hash, canonical manifest and immutable run/source/contract linkage, and records a `blocked` verdict until semantic acceptance criteria are reviewed.
+6. An independent reviewer that retrieves the fixed run-scoped result and manifest, verifies the content-addressed artifact hash, canonical manifest and immutable run/source/contract linkage, and records a `blocked` verdict. When explicitly configured, a second, distinct local Ollama model also classifies candidate evidence against every acceptance criterion.
 
 This is an operator-started local inference loop with read-only access to explicitly allowlisted files at the exact source commit. Its only write capability is the separate `.agent-artifacts/` output area: one fixed `result.md` and one `manifest.json` per run. It does not write into tracked source paths, apply model-generated code, execute code, run tests automatically, open PRs, contact buyers, publish products or earn revenue. The reviewer does not approve completion. Successful byte-integrity checks are evidence that the inspected bytes match their recorded digest and run linkage, not proof that the task is correct. A blocked review is an honest result, not a successful completion claim.
 
@@ -73,11 +73,21 @@ Run the implementer in Terminal 2 (or another terminal). Paste the implementer c
 ai-ecosystem-agent-runtime --agent-id implementer --max-tasks 1
 ```
 
-Then run the deterministic reviewer with the reviewer credential:
+Then run the independent reviewer with the reviewer credential:
 
 ```powershell
 ai-ecosystem-agent-reviewer --max-reviews 1
 ```
+
+For an optional per-criterion semantic evidence pass, first ensure a **different** Ollama model tag is installed (the assessor refuses to reuse the implementer's exact model tag):
+
+```powershell
+ollama list
+ollama pull <different-review-model-tag>
+ai-ecosystem-agent-reviewer --max-reviews 1 --semantic-model <different-review-model-tag>
+```
+
+The semantic assessor uses the loopback Ollama service at `http://127.0.0.1:11434` by default. Override it only with another loopback URL using `--ollama-url`. This makes an additional local inference call per reviewed run; no cloud API key or cloud dispatch is involved.
 
 The agent runner accepts only loopback API and Ollama URLs, disables HTTP redirects and environment proxy inheritance, and exits after the configured task/idle limits. Use `--help` for bounded runtime options.
 
@@ -93,8 +103,12 @@ Use the platform's Python 3.11/3.12 virtual-environment activation command, then
 - The authenticated `task_result` message carries a bounded `local-artifact:<run-id>:<sha256>` reference linked to the exact source-bound run.
 - The writer allows only the fixed run-scoped result and manifest names, rejects symlink destinations and oversized/non-text output, creates files exclusively, and only reuses an existing pair when both bytes exactly match. It cannot overwrite or select arbitrary paths.
 - The independent reviewer reads only `.agent-artifacts/<run-id>/result.md` and `manifest.json`. It checks the artifact SHA-256 against the authenticated task-result reference and manifest, verifies canonical manifest encoding, exact run/agent/provider/model/source/contract fields, allowed result filename, regular-file status, file-size limits and exact parity between artifact text and task-result summary.
-- A successful byte check is reported explicitly as `artifact_bytes_verified=true`. The verdict nevertheless remains `blocked`: this deterministic checker does not establish semantic correctness, test execution, or satisfaction of every acceptance criterion.
+- A successful byte check is reported explicitly as `artifact_bytes_verified=true`.
+- Without `--semantic-model`, every criterion is recorded as `not_assessed` because no distinct semantic model was configured.
+- With `--semantic-model`, a second, distinct local Ollama model assesses each criterion as `candidate_evidence`, `claim_only`, `not_addressed`, or `external_verification_required`. The response must contain every criterion exactly once, with no extra fields. Any quoted excerpt must occur verbatim in the verified artifact; malformed or incomplete model output is rejected.
+- These semantic labels are advisory classifications, not proof. `candidate_evidence` means the model identified a relevant passage in the artifact; it does not prove the passage is true, that tests ran, or that external actions occurred. The verdict always remains `blocked`; semantic model output cannot approve work or change run state.
 - The manifest is not digitally signed. The content-addressed artifact digest is carried in the authenticated task-result message; the manifest's provenance fields are checked against the immutable run record. This is integrity/provenance consistency, not a hardware-backed or third-party attestation.
+- The semantic model receives the verified artifact text and acceptance criteria as untrusted review data. It has no tools, filesystem, shell, network, browser or GitHub access. Its quote checks prevent fabricated excerpts but do not prevent incorrect reasoning.
 - The run remains `awaiting_review`; the reviewer does not mark work complete or alter portfolio state.
 - A local Ollama request does not enable the paid-provider dispatcher. It cannot call cloud models through this adapter.
 - Generated text is not automatically applied to source files. Only the isolated result Markdown and provenance manifest are persisted; generated code is never executed.
@@ -110,4 +124,4 @@ Use the platform's Python 3.11/3.12 virtual-environment activation command, then
 
 ## Next required engineering step
 
-The next increment must add a separately governed semantic-review stage that assesses the verified artifact against every acceptance criterion, with traceable evidence and explicit handling for claims that require running tests or external observation. The local artifact verifier remains read-only; a separate owner-authorized integration is required before generated source changes can become pull requests. Public deployment, paid provider dispatch, external communications, sales, purchases and payout actions remain separate capabilities.
+The next increment must add independently verifiable test execution and source-diff evidence, followed by an owner-reviewed completion gate. Semantic model classifications remain advisory and must never substitute for test execution, external observation or owner authorization. The local artifact verifier and semantic assessor remain read-only; a separate owner-authorized integration is required before generated source changes can become pull requests. Public deployment, paid provider dispatch, external communications, sales, purchases and payout actions remain separate capabilities.
