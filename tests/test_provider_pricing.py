@@ -95,7 +95,7 @@ def test_cost_formula_prices_ordinary_cached_cache_write_and_output_tokens_exact
 
 def test_reservation_ceiling_prices_every_input_token_at_the_highest_input_rate(tmp_path):
     ledger = make_ledger(tmp_path)
-    schedule = create_openai_schedule(ledger)
+    schedule = create_openai_schedule(ledger, usd_vnd_rate="200000")
 
     quote = ledger.quote_reservation_ceiling(
         schedule["pricing_schedule_id"],
