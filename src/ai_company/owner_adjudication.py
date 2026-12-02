@@ -266,8 +266,13 @@ class OwnerAdjudicationLedger:
         artifact: Any | None,
         simulated_result: bool,
     ) -> tuple[dict[str, Any], ...]:
-        criteria = run.get("task_contract", {}).get("acceptance_criteria")
-        if not isinstance(criteria, list) or not 1 <= len(criteria) <= _MAX_CRITERIA:
+        contract = run.get("task_contract")
+        criteria = contract.get("acceptance_criteria") if isinstance(contract, dict) else None
+        if (
+            not isinstance(criteria, list)
+            or not 1 <= len(criteria) <= _MAX_CRITERIA
+            or any(not isinstance(item, str) or not item.strip() for item in criteria)
+        ):
             raise OwnerAdjudicationError("The immutable task contract has invalid acceptance criteria.")
         if (
             not isinstance(value, Sequence)
