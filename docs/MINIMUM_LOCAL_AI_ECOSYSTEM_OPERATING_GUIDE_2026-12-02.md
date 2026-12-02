@@ -115,6 +115,23 @@ The read-only verifier checks the manifest's canonical JSON encoding and fixed s
 
 A successful result is labelled `locally_consistent`. This means the local files match one another and the referenced Git commit; it does **not** prove who created them or prove that the pytest process actually ran. The manifest is unsigned and the evidence directory is local mutable storage. Do not treat this command as owner approval, external attestation, or proof that acceptance criteria are met. The reviewer can consume it only through the explicit operator-supplied `--validation-run-id` option described above, and only when its pinned branch and SHA match the reviewed run. It remains supplementary evidence; the reviewer stays blocked. See `docs/STAGE_81_INDEPENDENT_VALIDATION_EVIDENCE_VERIFIER_2026-12-02.md` and `docs/STAGE_82_OPERATOR_SUPPLIED_VALIDATION_EVIDENCE_REVIEW_2026-12-02.md`.
 
+## Owner adjudication of a blocked review
+
+Stage 83 adds a separate owner-only adjudication record. After a reviewer message is recorded as `blocked`, the owner can adjudicate every task-contract criterion through the authenticated owner API:
+
+```text
+POST /v1/owner/agent-runs/{run-id}/adjudications
+GET  /v1/owner/agent-runs/{run-id}/adjudications
+```
+
+The POST body must include the immutable `task_contract_sha256`, the linked blocked `review_message_id`, one decision for every criterion, an overall verdict, rationale and idempotency key. Each criterion uses one of `supports`, `contradicts`, `insufficient_evidence` or `requires_domain_expert`. Supporting or contradicting decisions must cite exact excerpts from the verified `.agent-artifacts/<run-id>/result.md`; the ledger independently recalculates the artifact and excerpt SHA-256 digests. The caller cannot supply its own evidence digests.
+
+The owner API uses the separate `OWNER_ADMIN_API_KEY` bearer credential. The recorded owner identity comes from `OWNER_APPROVER_ID` server configuration and is never accepted from the request body. Do not put either secret directly in a command-line argument or commit it to the repository; keep them in the local secret store/environment.
+
+A `SIMULATED:` task result, or a result whose artifact bytes cannot be verified, cannot be adjudicated as supporting or contradicting execution evidence. It may only be recorded as insufficient evidence or referred to a domain expert. The route writes an append-only adjudication record and returns `run_status_changed=false`, `work_item_status_changed=false` and `completion_enabled=false`. It does not transition a run or work item, generate a completion receipt, deploy, publish, merge or authorize an external action.
+
+The same `idempotency_key` replays the original record only when the complete request is identical. A reviewer message can have only one owner adjudication. See `docs/STAGE_83_OWNER_ADJUDICATION_LEDGER_2026-12-02.md`.
+
 ## Expected result and limitations
 
 - The implementer performs one real local Ollama inference only when its run is pinned to `ollama_local/ollama-http-v1`. A `mock-v1` run remains explicitly simulated.
