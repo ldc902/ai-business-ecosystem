@@ -16,7 +16,9 @@ The signing job compares the triggering source SHA with the signing workflow's `
 
 ## Cryptographic attestation and least privilege
 
-The job requests only the permissions needed for signing:
+The workflow separates build execution from signing. The `build-wheel` job runs project build code with only `contents: read`, then hands off the wheel as a one-day artifact. The separate `attest-wheel` job downloads that artifact and performs only the attestation, cryptographic verification and final upload steps. Project build-backend code never runs in the job that has OIDC or attestation-write permissions.
+
+The signing job requests only the permissions needed for signing:
 
 - `contents: read` for source checkout.
 - `id-token: write` to obtain a short-lived Sigstore signing identity through GitHub OIDC.
@@ -35,6 +37,8 @@ All JavaScript actions are pinned to full commit SHAs and run on Node.js 24:
 | `actions/upload-artifact` | `v7.0.2` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
 
 Each upstream commit was confirmed as GitHub signature-verified, and each action manifest declares `node24`. The last observed GitHub-hosted runner was version `2.338.2`; Node 24 actions require runner `2.327.1` or later.
+
+The unsigned build handoff is retained for one day only; the final verified wheel and provenance bundle are retained for 30 days.
 
 ## In-workflow verification
 

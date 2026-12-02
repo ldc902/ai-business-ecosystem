@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  build-attestation:
+  build-wheel:
     if: >-
       github.event.workflow_run.workflow_id == 432768155 &&
       github.event.workflow_run.path == '.github/workflows/ci.yml' &&
@@ -19,12 +19,9 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write
-      attestations: write
-      artifact-metadata: write
     steps:
       - name: Require exact main source revision
         env:
@@ -52,6 +49,35 @@ jobs:
           python -m pip wheel --no-deps --wheel-dir dist .
           test "$(find dist -maxdepth 1 -type f -name '*.whl' | wc -l)" -eq 1
 
+      - name: Upload short-lived unsigned build handoff
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2
+        with:
+          name: unsigned-wheel-${{ github.event.workflow_run.head_sha }}
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 1
+
+  attest-wheel:
+    needs: build-wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - name: Download the exact wheel from this workflow run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # actions/download-artifact v8.0.2
+        with:
+          name: unsigned-wheel-${{ github.event.workflow_run.head_sha }}
+          path: dist
+
+      - name: Require exactly one downloaded wheel
+        run: |
+          set -euo pipefail
+          test "$(find dist -maxdepth 1 -type f -name '*.whl' | wc -l)" -eq 1
+
       - name: Generate signed SLSA build provenance
         id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # actions/attest v4.2.2
@@ -73,7 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           WHEEL="$(find dist -maxdepth 1 -type f -name '*.whl' -print -quit)"
-          gh version
+          test -n "$WHEEL"
           gh attestation verify "$WHEEL" \
             --repo "$GITHUB_REPOSITORY" \
             --bundle dist/attestation.bundle.jsonl \
