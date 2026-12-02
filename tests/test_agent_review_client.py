@@ -357,7 +357,7 @@ def _run_review_with_validation_evidence(tmp_path, monkeypatch, validation_resul
     review_payload = next(
         payload for endpoint, payload in http.calls if endpoint == "/v1/agent/messages"
     )
-    return outcome, review_payload["payload"]
+    return outcome, review_payload["payload"], review_payload
 
 
 def test_reviewer_adds_matching_operator_validation_evidence_as_supplementary_only(
@@ -379,14 +379,14 @@ def test_reviewer_adds_matching_operator_validation_evidence_as_supplementary_on
         verified_files=("manifest.json", "source-diff.patch", "stdout.log", "junit.xml"),
     )
 
-    outcome, payload = _run_review_with_validation_evidence(tmp_path, monkeypatch, result)
+    outcome, payload, request = _run_review_with_validation_evidence(tmp_path, monkeypatch, result)
 
     assert outcome["verdict"] == "blocked"
     assert outcome["validation_evidence_status"] == "matched_passed"
     assert outcome["validation_evidence_test_count"] == 12
     assert outcome["validation_evidence_passed_count"] == 12
     assert payload["verdict"] == "blocked"
-    assert payload["idempotency_key"] == (
+    assert request["idempotency_key"] == (
         "evidence-review-5f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82-"
         "v2-validation-1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501"
     )
@@ -414,7 +414,7 @@ def test_reviewer_rejects_validation_evidence_when_branch_or_commit_does_not_mat
         verified_files=("manifest.json", "source-diff.patch", "stdout.log", "junit.xml"),
     )
 
-    outcome, payload = _run_review_with_validation_evidence(tmp_path, monkeypatch, result)
+    outcome, payload, _request = _run_review_with_validation_evidence(tmp_path, monkeypatch, result)
 
     assert outcome["verdict"] == "blocked"
     assert outcome["validation_evidence_status"] == "source_mismatch"
@@ -429,7 +429,7 @@ def test_reviewer_records_invalid_operator_validation_bundle_without_failing_ope
 ):
     from ai_company.validation_evidence_verifier import ValidationEvidenceVerificationError
 
-    outcome, payload = _run_review_with_validation_evidence(
+    outcome, payload, _request = _run_review_with_validation_evidence(
         tmp_path,
         monkeypatch,
         ValidationEvidenceVerificationError("tampered evidence"),
