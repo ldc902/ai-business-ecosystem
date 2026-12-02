@@ -114,6 +114,15 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
             raise AssertionError("Migrated source identity fields must be immutable.")
         try:
             conn.execute(
+                "UPDATE provider_dispatch_reservations SET policy_version=1 WHERE reservation_id=?",
+                (reservation_id,),
+            )
+        except sqlite3.IntegrityError as exc:
+            assert "policy version is immutable" in str(exc)
+        else:
+            raise AssertionError("Migrated policy version must be immutable.")
+        try:
+            conn.execute(
                 "UPDATE provider_dispatch_reservations SET credential_issued=1, credential_issued_at=? WHERE reservation_id=?",
                 ("2026-12-02T10:00:00+00:00", reservation_id),
             )
