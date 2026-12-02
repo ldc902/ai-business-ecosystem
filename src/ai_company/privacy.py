@@ -80,7 +80,7 @@ _SHA256_ASSIGNMENT = re.compile(
     r"""(?ix)
     (?<![A-Za-z0-9_])
     (?:contract_sha256|task_contract_sha256|artifact_sha256|excerpt_sha256|quote_sha256|sha256)
-    \\s*["']?\\s*[:=]\\s*["']?
+    \s*["']?\s*[:=]\s*["']?
     ([0-9a-f]{64})
     (?![0-9a-f])
     """
