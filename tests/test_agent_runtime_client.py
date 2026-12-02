@@ -14,6 +14,7 @@ from ai_company.agent_message_ledger import AgentMessageLedger
 from ai_company.agent_registry import AgentRegistry
 from ai_company.agent_run_ledger import AgentRunLedger
 from ai_company.agent_owner_review_ledger import AgentRunOwnerReviewLedger
+from ai_company.owner_review_transition import OwnerReviewWorkItemTransitionLedger
 from ai_company.agent_runtime import AgentModelAdapterRegistry, MockAgentModelAdapter
 from ai_company.agent_runtime_client import AgentRuntimeClient, AgentRuntimeClientError
 from ai_company.owner_goal_ledger import OwnerGoalLedger
@@ -124,6 +125,7 @@ def setup_runtime(monkeypatch, tmp_path):
         messages=messages,
     )
     owner_reviews = AgentRunOwnerReviewLedger(database, runs=runs)
+    review_transitions = OwnerReviewWorkItemTransitionLedger(database)
     for name, value in (
         ("portfolio_registry", portfolio),
         ("owner_goal_ledger", goals),
@@ -132,6 +134,7 @@ def setup_runtime(monkeypatch, tmp_path):
         ("agent_message_ledger", messages),
         ("agent_run_ledger", runs),
         ("agent_run_owner_review_ledger", owner_reviews),
+        ("owner_review_work_item_transition_ledger", review_transitions),
     ):
         monkeypatch.setattr(api, name, value)
     monkeypatch.setattr(
@@ -165,6 +168,7 @@ def setup_runtime(monkeypatch, tmp_path):
         "credentials": credentials,
         "runs": runs,
         "owner_reviews": owner_reviews,
+        "review_transitions": review_transitions,
         "product": product,
         "work": work,
         "goal": goal,
