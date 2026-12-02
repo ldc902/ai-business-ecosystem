@@ -34,6 +34,7 @@ The owner decision is a recorded human interpretation of the exact evidence refe
 - Every criterion must be assessed once; duplicate, missing or out-of-range criterion indexes are rejected.
 - Evidence fingerprints must match the exact candidate excerpt for that criterion and an artifact declared by the assigned agent.
 - The decision record is append-only and idempotent.
+- A task result whose summary is prefixed `SIMULATED:` cannot be assessed as `supports` or `contradicts`, and its overall owner verdict is restricted to `insufficient_evidence` or `requires_domain_expert`. A simulated mock output cannot be accepted as execution evidence.
 - No run status changes, approval grants, lifecycle completion, code execution, provider inference, publication, deployment, external contact, purchase or financial action is enabled.
 
 The response explicitly returns `run_status_changed=false`, `approval_enabled=false`, and `execution_enabled=false`.
@@ -56,9 +57,15 @@ The owner-admin credential must remain in the API process's secret store. Never 
 - The API's existing owner-authentication boundary is configuration-based; this stage does not add multi-factor authentication or an external identity provider.
 - Privacy screening is best-effort common-pattern detection, not complete DLP.
 
-## Validation status
+## Validation
 
-CI has not yet completed for the Stage 71 branch at the time this report was prepared. This report will be updated with the exact tested head and workflow run after the source and end-to-end tests pass.
+GitHub Actions [run 46870329870](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46870329870) completed successfully for exact source/test commit `1696d8d31e325bd4efebb9d0db3aea6a2ad42934`:
+
+- Python 3.11: **970 passed, 1 non-failing warning**.
+- Python 3.12: **970 passed, 1 non-failing warning**.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- The warning is the existing Starlette/httpx TestClient deprecation notice.
+- Earlier CI runs exposed two test-only assertion mismatches: the existing owner API returns 401 for an unauthenticated request, and the API deliberately masks detailed owner-review validation messages. The assertions were corrected to test the actual authentication contract and the no-write/no-state-change invariant. The successful run above validates the exact source/test head.
 
 ## Next stage
 
