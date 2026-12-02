@@ -18,7 +18,6 @@ from .privacy import ProviderDataPolicyError, require_provider_safe_texts
 _UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 )
-_ACTOR_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _IDEMPOTENCY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _MAX_JSON_BYTES = 24_000
 
@@ -210,7 +209,13 @@ class OwnerReviewWorkItemTransitionLedger:
     ) -> tuple[OwnerReviewWorkItemTransition, bool, str]:
         clean_run_id = _uuid(run_id, "run_id")
         clean_review_id = _uuid(owner_review_id, "owner_review_id")
-        if not isinstance(actor, str) or not _ACTOR_RE.fullmatch(actor):
+        if (
+            not isinstance(actor, str)
+            or not actor.strip()
+            or actor != actor.strip()
+            or len(actor) > 128
+            or any(ord(char) < 33 or ord(char) == 127 for char in actor)
+        ):
             raise OwnerReviewTransitionError("actor must be a configured owner audit identity.")
         if not isinstance(idempotency_key, str) or not _IDEMPOTENCY_RE.fullmatch(idempotency_key):
             raise OwnerReviewTransitionError("idempotency_key is invalid.")
