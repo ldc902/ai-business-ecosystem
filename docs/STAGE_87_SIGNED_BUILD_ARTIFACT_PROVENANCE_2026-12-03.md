@@ -60,7 +60,7 @@ The signing workflow is main-only and will not execute from this draft PR. No li
 
 Focused tests use a fake GitHub CLI process to verify exact command construction, isolated credential-free environment, repository/workflow/source identity, subject digest matching, certificate and Rekor proof requirements, malformed outputs, CLI failure/timeout handling and safe temporary copies. These tests do not create a real Sigstore signature.
 
-The exact PR-head GitHub Actions test suite must pass before this change is runner-validated. The live signing workflow's first run is only possible after the workflow is present on `main`.
+The CI workflow inherited from Stage86 already runs on `feat/**` pushes and all pull requests, including this stacked PR's base branch. The Stage87 branch also pins its CI checkout/setup-python actions to the same verified Node.js 24 releases and disables persisted checkout credentials. No native run has yet appeared for the Stage87 head; the latest commit is intended to cause the CI matrix to execute. This change must not be treated as runner-validated until GitHub reports passing jobs. The live signing workflow's first run is only possible after the signing workflow is present on `main`.
 
 ## Upstream references
 
