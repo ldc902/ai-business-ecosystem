@@ -709,6 +709,7 @@ class ProviderDispatchPolicyLedger:
                     and existing["source_sha"] == source_sha
                     and existing["task_contract_sha256"] == task_contract_sha256
                     and existing["model_input_sha256"] == model_input_sha256
+                    and existing["policy_version"] == eligibility["policy_version"]
                     and existing["data_classification"] == data_classification
                     and existing["requested_input_tokens"] == requested_input_tokens
                     and existing["requested_output_tokens"] == requested_output_tokens
@@ -729,12 +730,12 @@ class ProviderDispatchPolicyLedger:
                     budget_reservation_id, provider_name, model_name, agent_id, run_id,
                     correlation_id, agent_registry_version, agent_role, adapter_version,
                     source_branch, source_sha, task_contract_sha256, model_input_sha256,
-                    data_classification, requested_input_tokens, requested_output_tokens,
+                    policy_version, data_classification, requested_input_tokens, requested_output_tokens,
                     estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
                     actual_cost_vnd_minor, status, created_at, updated_at
                 ) VALUES (
                     ?, ?, ?, ?, NULL,
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                     NULL, NULL, NULL, 'pending_approval', ?, ?
                 )
                 """,
