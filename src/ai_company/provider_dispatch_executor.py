@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .approvals import ApprovalExecutor
-from .credential_store import CredentialStoreError
+from .credential_store import CredentialStoreError, KeyringSecretStore
 from .provider_dispatch_intent import ProviderDispatchCoordinator
 
 
@@ -53,8 +53,8 @@ class ReservedProviderCredentialBroker:
             raise TypeError("coordinator must be a ProviderDispatchCoordinator.")
         if not isinstance(approval_executor, ApprovalExecutor):
             raise TypeError("approval_executor must be an ApprovalExecutor.")
-        if not callable(getattr(credential_store, "get_secret", None)):
-            raise TypeError("credential_store must provide a get_secret method.")
+        if not isinstance(credential_store, KeyringSecretStore):
+            raise TypeError("credential_store must be an approved KeyringSecretStore instance.")
         self.coordinator = coordinator
         self.approval_executor = approval_executor
         self.credential_store = credential_store
