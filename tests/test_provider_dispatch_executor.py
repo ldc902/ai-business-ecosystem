@@ -581,7 +581,16 @@ def test_full_openai_execution_service_uses_one_permit_and_records_usage_without
                 id="resp_fullpath123",
                 status="completed",
                 output_text="A fully validated mock provider response.",
-                usage=SimpleNamespace(input_tokens=800, output_tokens=120),
+                usage=SimpleNamespace(
+                    input_tokens=800,
+                    output_tokens=120,
+                    total_tokens=920,
+                    input_tokens_details=SimpleNamespace(
+                        cached_tokens=100,
+                        cache_write_tokens=20,
+                        cache_write_tokens_details=SimpleNamespace(ttl_30m_tokens=20, ttl_12h_tokens=0),
+                    ),
+                ),
             )
 
     class FakeClient:
