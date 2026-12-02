@@ -201,10 +201,16 @@ class AgentReviewClient:
             if expected_refs:
                 raise AgentReviewClientError("Artifact evidence response omitted a requested artifact.")
 
-        findings = [
-            "Read-only artifact bytes and SHA-256 digests were verified locally, but no semantic review of the content has been performed.",
-            "Acceptance criteria still require an independent human or model review that can assess the inspected artifact content.",
-        ]
+        if verified_artifact_count:
+            findings = [
+                "Read-only artifact bytes and SHA-256 digests were verified locally, but no semantic review of the content has been performed.",
+                "Acceptance criteria still require an independent human or model review that can assess the inspected artifact content.",
+            ]
+        else:
+            findings = [
+                "No artifact content was attached for independent inspection.",
+                "Acceptance criteria cannot be confirmed from a task summary alone.",
+            ]
         if summary.lstrip().upper().startswith("SIMULATED:"):
             findings.insert(
                 0,
