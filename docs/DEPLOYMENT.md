@@ -51,7 +51,7 @@ The application rejects null, plaintext, unapproved third-party and unapproved f
 
 The one-time credential broker revalidates the running agent, source-bound task, current registry snapshot, privacy classification, exact one-shot owner approval and active VND budget before retrieving a credential. It marks the reservation's one-time credential handoff before returning the key in local process memory. It does not create an SDK client or send a network request. If the process stops after the handoff marker, the same reservation cannot retrieve the key again and must be reconciled by an owner.
 
-The existing approval and VND reservation stages, local keyring storage and credential broker are prerequisites only. A real provider adapter, provider receipt reconciliation, live usage caps and supervised executor still need separate implementation and validation. Do not set `DEMO_MODE=false`, perform a live connectivity test, or place provider keys in environment variables until that later integration is explicitly completed.
+The source-bound approval and VND reservation stages, local keyring storage and credential broker are in place. A narrow OpenAI Responses adapter and one-attempt execution service now exist, but the adapter's network switch defaults off and the service is not wired into the FastAPI application or supervised worker. Per-model pricing, VND usage settlement from verified receipts, live usage caps and supervised execution still need separate implementation and validation. Keep `DEMO_MODE=true`. Do not set `DEMO_MODE=false`, perform a live connectivity test or enter provider keys until the runtime, price schedule and live-mode gate have been completed and explicitly reviewed.
 
 ## Release gates
 
