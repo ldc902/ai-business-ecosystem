@@ -1,0 +1,385 @@
+from __future__ import annotations
+
+import hashlib
+import sqlite3
+from dataclasses import dataclass
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from ai_company.owner_adjudication import (
+    OwnerAdjudicationConflict,
+    OwnerAdjudicationError,
+    OwnerAdjudicationLedger,
+)
+
+
+RUN_ID = "5f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
+TASK_MESSAGE_ID = "8f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
+REVIEW_MESSAGE_ID = "9f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
+CORRELATION_ID = "7f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
+CONTRACT_SHA = "a" * 64
+OWNER_ID = "test-owner-operator"
+CONTENT = (
+    "# Implementation result\n\n"
+    "The implementation reads the pinned source commit.\n"
+    "The artifact is written to a fixed run directory.\n"
+)
+
+
+class AgentArtifactVerificationError(Exception):
+    pass
+
+
+class FakeArtifactVerifier:
+    def __init__(self, *, content=CONTENT, fail=False):
+        self.content = content
+        self.fail = fail
+        self.calls = 0
+
+    def verify(self, *, run, message):
+        self.calls += 1
+        assert run["run_id"] == RUN_ID
+        assert message["message_id"] == TASK_MESSAGE_ID
+        if self.fail:
+            raise AgentArtifactVerificationError("artifact unavailable")
+        return SimpleNamespace(
+            run_id=RUN_ID,
+            relative_path=f".agent-artifacts/{RUN_ID}/result.md",
+            sha256=hashlib.sha256(self.content.encode("utf-8")).hexdigest(),
+            size_bytes=len(self.content.encode("utf-8")),
+            content=self.content,
+        )
+
+
+class FakeRuns:
+    def __init__(self, *, summary="Implementation completed."):
+        self.run = {
+            "run_id": RUN_ID,
+            "status": "awaiting_review",
+            "agent_id": "implementer",
+            "correlation_id": CORRELATION_ID,
+            "source_branch": "feature/owner-review-test",
+            "source_sha": "b" * 40,
+            "task_contract_sha256": CONTRACT_SHA,
+            "task_contract": {
+                "acceptance_criteria": [
+                    "Read only the exact pinned source.",
+                    "Write only to the fixed artifact directory.",
+                ],
+            },
+        }
+        self.messages = [
+            {
+                "message_id": TASK_MESSAGE_ID,
+                "message_type": "task_result",
+                "sender_agent_id": "implementer",
+                "recipient_agent_id": "reviewer",
+                "correlation_id": CORRELATION_ID,
+                "status": "acknowledged",
+                "payload": {
+                    "summary": summary,
+                    "artifact_refs": [f"local-artifact:{RUN_ID}:" + "c" * 64],
+                },
+            },
+            {
+                "message_id": REVIEW_MESSAGE_ID,
+                "message_type": "review_result",
+                "sender_agent_id": "reviewer",
+                "recipient_agent_id": "implementer",
+                "correlation_id": CORRELATION_ID,
+                "status": "recorded",
+                "payload": {
+                    "verdict": "blocked",
+                    "findings": ["Criterion 1 [candidate_evidence]", "Criterion 2 [candidate_evidence]"],
+                },
+            },
+        ]
+
+    def get_run(self, run_id):
+        return dict(self.run) if run_id == RUN_ID else None
+
+    def list_messages(self, run_id, *, limit=100):
+        assert run_id == RUN_ID
+        return list(self.messages[:limit])
+
+
+def _decisions():
+    return [
+        {
+            "criterion_index": 1,
+            "assessment": "supports",
+            "evidence_quotes": ["The implementation reads the pinned source commit."],
+            "rationale": "The exact artifact text supports the source-pinning requirement.",
+        },
+        {
+            "criterion_index": 2,
+            "assessment": "supports",
+            "evidence_quotes": ["The artifact is written to a fixed run directory."],
+            "rationale": "The artifact explicitly states the fixed output location.",
+        },
+    ]
+
+
+def _create_ledger(tmp_path, *, runs=None, verifier=None):
+    database = tmp_path / "owner-adjudication.sqlite3"
+    with sqlite3.connect(database) as conn:
+        conn.execute("CREATE TABLE agent_runs (run_id TEXT PRIMARY KEY)")
+        conn.execute("CREATE TABLE agent_messages (message_id TEXT PRIMARY KEY)")
+        conn.execute("INSERT INTO agent_runs(run_id) VALUES (?)", (RUN_ID,))
+        conn.executemany(
+            "INSERT INTO agent_messages(message_id) VALUES (?)",
+            [(TASK_MESSAGE_ID,), (REVIEW_MESSAGE_ID,)],
+        )
+    fake_runs = runs or FakeRuns()
+    fake_verifier = verifier or FakeArtifactVerifier()
+    return (
+        OwnerAdjudicationLedger(
+            str(database),
+            runs=fake_runs,
+            artifact_verifier=fake_verifier,
+        ),
+        fake_runs,
+        fake_verifier,
+    )
+
+
+def _record(ledger, *, key="owner-review-idempotency-v1", **overrides):
+    values = {
+        "task_contract_sha256": CONTRACT_SHA,
+        "review_message_id": REVIEW_MESSAGE_ID,
+        "owner_id": OWNER_ID,
+        "verdict": "supports_all_criteria",
+        "criterion_decisions": _decisions(),
+        "rationale": "The owner inspected the source-bound artifact and each cited excerpt.",
+        "idempotency_key": key,
+    }
+    values.update(overrides)
+    return ledger.record_adjudication(RUN_ID, **values)
+
+
+def test_owner_can_record_source_bound_adjudication_without_changing_run(tmp_path):
+    ledger, runs, verifier = _create_ledger(tmp_path)
+
+    record, created = _record(ledger)
+
+    assert created is True
+    assert record.run_id == RUN_ID
+    assert record.review_message_id == REVIEW_MESSAGE_ID
+    assert record.owner_id == OWNER_ID
+    assert record.verdict == "supports_all_criteria"
+    assert record.artifact_bytes_verified is True
+    assert record.artifact_ref == f".agent-artifacts/{RUN_ID}/result.md"
+    assert record.artifact_sha256 == hashlib.sha256(CONTENT.encode("utf-8")).hexdigest()
+    assert record.criterion_decisions[0]["evidence_quotes"][0]["quote_sha256"] == hashlib.sha256(
+        b"The implementation reads the pinned source commit."
+    ).hexdigest()
+    assert runs.run["status"] == "awaiting_review"
+    assert verifier.calls == 1
+
+
+def test_owner_adjudication_idempotent_replay_returns_original_record(tmp_path):
+    ledger, _, verifier = _create_ledger(tmp_path)
+
+    first, created = _record(ledger)
+    replay, replay_created = _record(ledger)
+
+    assert created is True
+    assert replay_created is False
+    assert replay.adjudication_id == first.adjudication_id
+    assert verifier.calls == 2
+
+
+def test_owner_adjudication_rejects_quote_not_in_verified_artifact(tmp_path):
+    ledger, _, _ = _create_ledger(tmp_path)
+    decisions = _decisions()
+    decisions[0]["evidence_quotes"] = ["This text was never in the artifact."]
+
+    with pytest.raises(OwnerAdjudicationError, match="not present in verified artifact"):
+        _record(ledger, criterion_decisions=decisions)
+
+
+def test_owner_adjudication_requires_every_criterion_exactly_once(tmp_path):
+    ledger, _, _ = _create_ledger(tmp_path)
+
+    with pytest.raises(OwnerAdjudicationError, match="exactly one"):
+        _record(ledger, criterion_decisions=_decisions()[:1])
+
+
+def test_owner_support_verdict_requires_all_criteria_to_support(tmp_path):
+    ledger, _, _ = _create_ledger(tmp_path)
+    decisions = _decisions()
+    decisions[1] = {
+        "criterion_index": 2,
+        "assessment": "insufficient_evidence",
+        "evidence_quotes": [],
+        "rationale": "The output does not establish this condition.",
+    }
+
+    with pytest.raises(OwnerAdjudicationError, match="every criterion"):
+        _record(ledger, criterion_decisions=decisions)
+
+
+def test_unverified_artifact_allows_only_unresolved_owner_decisions(tmp_path):
+    ledger, _, verifier = _create_ledger(tmp_path, verifier=FakeArtifactVerifier(fail=True))
+    decisions = [
+        {
+            "criterion_index": index,
+            "assessment": "insufficient_evidence",
+            "evidence_quotes": [],
+            "rationale": "No independently verified artifact excerpt is available.",
+        }
+        for index in (1, 2)
+    ]
+
+    record, created = _record(
+        ledger,
+        verdict="insufficient_evidence",
+        criterion_decisions=decisions,
+    )
+
+    assert created is True
+    assert record.artifact_bytes_verified is False
+    assert record.artifact_ref is None
+    assert record.artifact_sha256 is None
+    assert verifier.calls == 1
+
+
+def test_unverified_artifact_cannot_support_or_contradict_criteria(tmp_path):
+    ledger, _, _ = _create_ledger(tmp_path, verifier=FakeArtifactVerifier(fail=True))
+
+    with pytest.raises(OwnerAdjudicationError, match="not present in verified artifact"):
+        _record(ledger)
+
+
+def test_simulated_result_cannot_be_owner_accepted_or_rejected(tmp_path):
+    runs = FakeRuns(summary="SIMULATED: no actual task execution.")
+    ledger, _, _ = _create_ledger(tmp_path, runs=runs)
+    decisions = [
+        {
+            "criterion_index": index,
+            "assessment": "insufficient_evidence",
+            "evidence_quotes": [],
+            "rationale": "The simulated output cannot establish task completion.",
+        }
+        for index in (1, 2)
+    ]
+
+    with pytest.raises(OwnerAdjudicationError, match="simulated result"):
+        _record(ledger, verdict="supports_all_criteria", criterion_decisions=decisions)
+
+
+def test_simulated_result_can_only_be_recorded_as_insufficient_or_expert_referral(tmp_path):
+    runs = FakeRuns(summary="SIMULATED: no actual task execution.")
+    ledger, _, verifier = _create_ledger(tmp_path, runs=runs)
+    decisions = [
+        {
+            "criterion_index": index,
+            "assessment": "insufficient_evidence",
+            "evidence_quotes": [],
+            "rationale": "The simulated output cannot establish task completion.",
+        }
+        for index in (1, 2)
+    ]
+
+    record, created = _record(
+        ledger,
+        verdict="insufficient_evidence",
+        criterion_decisions=decisions,
+    )
+
+    assert created is True
+    assert record.verdict == "insufficient_evidence"
+    assert record.artifact_bytes_verified is False
+    assert verifier.calls == 0
+
+
+def test_owner_adjudication_rejects_unlinked_or_nonblocked_reviewer_message(tmp_path):
+    ledger, runs, _ = _create_ledger(tmp_path)
+    runs.messages[1]["payload"]["verdict"] = "approved"
+
+    with pytest.raises(OwnerAdjudicationError, match="not linked"):
+        _record(ledger)
+
+
+def test_owner_adjudication_rejects_run_not_awaiting_review(tmp_path):
+    ledger, runs, _ = _create_ledger(tmp_path)
+    runs.run["status"] = "blocked"
+
+    with pytest.raises(OwnerAdjudicationError, match="awaits review"):
+        _record(ledger)
+
+
+def test_owner_adjudication_rejects_contract_digest_mismatch(tmp_path):
+    ledger, _, _ = _create_ledger(tmp_path)
+
+    with pytest.raises(OwnerAdjudicationError, match="digest does not match"):
+        _record(ledger, task_contract_sha256="d" * 64)
+
+
+def test_owner_adjudication_is_unique_per_review_message(tmp_path):
+    ledger, _, _ = _create_ledger(tmp_path)
+    _record(ledger, key="first-owner-adjudication")
+
+    with pytest.raises(OwnerAdjudicationConflict, match="already has"):
+        _record(ledger, key="second-owner-adjudication")
+
+
+def test_owner_adjudication_rejects_idempotency_key_reuse_for_different_content(tmp_path):
+    ledger, _, _ = _create_ledger(tmp_path)
+    _record(ledger)
+
+    with pytest.raises(OwnerAdjudicationConflict, match="different owner adjudication"):
+        _record(
+            ledger,
+            rationale="A different owner rationale for the exact same blocked reviewer message.",
+        )
+
+
+def test_owner_adjudication_history_is_read_only_and_append_only(tmp_path):
+    ledger, _, _ = _create_ledger(tmp_path)
+    record, _ = _record(ledger)
+
+    history = ledger.list_adjudications(RUN_ID)
+
+    assert len(history) == 1
+    assert history[0].adjudication_id == record.adjudication_id
+    with sqlite3.connect(ledger.database_path) as conn:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute(
+                "UPDATE owner_run_adjudications SET verdict='rejected' WHERE adjudication_id=?",
+                (record.adjudication_id,),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute(
+                "DELETE FROM owner_run_adjudications WHERE adjudication_id=?",
+                (record.adjudication_id,),
+            )
+
+
+@pytest.mark.parametrize(
+    "owner_id",
+    ["", " owner", "owner\nadmin", "x" * 129],
+)
+def test_owner_adjudication_rejects_invalid_owner_audit_identity(tmp_path, owner_id):
+    ledger, _, _ = _create_ledger(tmp_path)
+
+    with pytest.raises(OwnerAdjudicationError, match="owner audit identity"):
+        _record(ledger, owner_id=owner_id)
+
+
+def test_owner_adjudication_requires_canonical_run_uuid(tmp_path):
+    ledger, _, _ = _create_ledger(tmp_path)
+
+    with pytest.raises(OwnerAdjudicationError, match="canonical lowercase UUID"):
+        ledger.record_adjudication(
+            "../outside",
+            task_contract_sha256=CONTRACT_SHA,
+            review_message_id=REVIEW_MESSAGE_ID,
+            owner_id=OWNER_ID,
+            verdict="insufficient_evidence",
+            criterion_decisions=[],
+            rationale="The selected run identifier is invalid.",
+            idempotency_key="invalid-uuid-test",
+        )
