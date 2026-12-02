@@ -708,3 +708,17 @@ def test_owner_adjudication_transition_receipt_is_append_only(tmp_path):
                 "DELETE FROM portfolio_owner_adjudication_transitions WHERE transition_id=?",
                 (transition_id,),
             )
+
+
+def test_owner_adjudication_acceptance_rejects_malformed_artifact_digest(tmp_path):
+    registry, item = make_owner_review_registry()
+    with sqlite3.connect(registry.database_path) as conn:
+        conn.execute(
+            "UPDATE owner_run_adjudications SET artifact_sha256='not-a-sha256' WHERE adjudication_id=?",
+            (ADJUDICATION_ID,),
+        )
+
+    with pytest.raises(PortfolioError, match="valid SHA-256 digest"):
+        _apply_owner_decision(registry, item)
+
+    assert registry.get_work_item(item["work_item_id"])["status"] == "owner_review"
