@@ -58,7 +58,15 @@ The runtime integration tests now cover:
 
 ## Validation status
 
-The repository CI workflow is restricted to pull requests targeting `main`. For validation only, this draft PR is temporarily targeted at `main`; after the exact-head matrix completes, it will be restored to its Stage 71 dependency branch before review. The report will be updated with the exact tested head and workflow run.
+The repository CI workflow is restricted to pull requests targeting `main`. Exact source/test commit `83fb5066be9f51cdcce2dc3b3d6bc7802eea2cc3` passed GitHub Actions [run 46873086732](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46873086732):
+
+- Python 3.11: **970 passed, 1 non-failing warning**.
+- Python 3.12: **970 passed, 1 non-failing warning**.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- The warning is the existing Starlette/httpx TestClient deprecation notice.
+- Earlier runs exposed two corrected Stage 72 test setup issues. One intermediate Python 3.12 run also hit an unrelated randomized UUID false positive in an existing privacy-screening test (`vietnamese_phone_number`); the subsequent full matrix at the exact head above passed on both versions.
+
+A report-only follow-up will receive its own CI run before the PR base is restored to Stage 71.
 
 ## Next stage
 
