@@ -814,6 +814,27 @@ class ProviderDispatchPolicyLedger:
                 actor=actor,
             )
         except Exception:
+            # A caller can lose the return response after the approval ledger commits.
+            # Inspect the durable idempotency key before declaring this reservation rejected.
+            try:
+                observed_budget = approval_executor.get_reservation_by_key(approval_budget_key)
+            except Exception:
+                raise ProviderDispatchPolicyError(
+                    "The VND budget result could not be verified; the provider reservation remains pending for reconciliation."
+                ) from None
+            if observed_budget is not None:
+                pending_record = self.get_reservation(reservation_id)
+                if (
+                    pending_record is None
+                    or not self._budget_matches_reservation(observed_budget, pending_record)
+                ):
+                    raise ProviderDispatchPolicyError(
+                        "A VND budget record exists but does not match the pending provider request; reconciliation is required."
+                    ) from None
+                raise ProviderDispatchPolicyError(
+                    "The VND budget may already be reserved; the provider reservation remains pending for reconciliation."
+                ) from None
+
             with closing(self._connect()) as conn:
                 conn.execute("BEGIN IMMEDIATE")
                 conn.execute(
