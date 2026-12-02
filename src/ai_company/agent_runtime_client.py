@@ -133,17 +133,25 @@ class AgentRuntimeClient:
         if run is None:
             return None
 
-        # Check both adapter version and provider identity before the durable start
-        # transition. A real-provider run must never be stranded in "running" by this mock client.
-        if (
-            run.get("provider_snapshot") != "ollama_local"
-            or run.get("adapter_version_snapshot") != MockAgentModelAdapter.adapter_version
-        ):
+        # Resolve the exact adapter before the durable start transition so unsupported
+        # profiles cannot be stranded in "running".
+        provider_name = run.get("provider_snapshot")
+        adapter_version = run.get("adapter_version_snapshot")
+        if provider_name != "ollama_local" or adapter_version not in {
+            "mock-v1",
+            "ollama-http-v1",
+        }:
             raise AgentRuntimeClientError(
-                "Only the local ollama_local/mock-v1 adapter is enabled in this mock runtime."
+                "Only the loopback Ollama and deterministic mock adapters are enabled locally."
             )
         if run.get("agent_id") != self.agent_id:
             raise AgentRuntimeClientError("Inbox returned a run for a different agent.")
+        try:
+            self.adapter_registry.resolve(provider_name, adapter_version)
+        except AgentModelContractError:
+            raise AgentRuntimeClientError(
+                "The exact provider and adapter version is not registered in this local runtime."
+            ) from None
 
         run_id = run.get("run_id")
         if not isinstance(run_id, str) or not run_id:
@@ -179,7 +187,9 @@ class AgentRuntimeClient:
                 "run_id": run_id,
                 "status": review.get("status"),
                 "message_id": existing_result.get("message_id"),
-                "simulated": True,
+                "simulated": str(
+                    (existing_result.get("payload") or {}).get("summary", "")
+                ).lstrip().upper().startswith("SIMULATED:"),
                 "resumed": True,
                 "provider_dispatch_enabled": False,
                 "execution_enabled": False,
@@ -194,14 +204,7 @@ class AgentRuntimeClient:
             request.provider_name,
             request.adapter_version,
         )
-        # The current stage intentionally supports only the bundled deterministic mock.
-        if not isinstance(adapter, MockAgentModelAdapter):
-            raise AgentRuntimeClientError(
-                "Only the bundled MockAgentModelAdapter is enabled in this stage."
-            )
         result = validate_adapter_result(request, await adapter.complete(request))
-        if not result.simulated:
-            raise AgentRuntimeClientError("The local runtime accepts only explicitly simulated results.")
         if len(result.text) > _MAX_RESULT_SUMMARY_CHARS:
             raise AgentRuntimeClientError(
                 "Mock result exceeds the task_result message summary limit."
