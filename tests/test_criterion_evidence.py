@@ -11,6 +11,9 @@ from ai_company.criterion_evidence import (
 )
 
 
+CONTRACT_SHA = "f" * 64
+
+
 def artifact(reference: str, text: str) -> dict[str, object]:
     encoded = text.encode("utf-8")
     return {
@@ -68,7 +71,7 @@ def test_no_literal_anchor_stays_unresolved_and_does_not_claim_failure():
     assert result["assessment"] == "unresolved"
     assert result["reason_code"] == "no_literal_anchor_found"
     assert result["candidate_quote"] is None
-    finding = format_criterion_findings([result])[0]
+    finding = format_criterion_findings([result], task_contract_sha256=CONTRACT_SHA)[0]
     assert "UNRESOLVED" in finding
     assert "absence of a lexical anchor is not evidence of failure" in finding
 
@@ -93,7 +96,7 @@ def test_simulated_result_is_explicit_in_each_finding():
         [],
     )
 
-    finding = format_criterion_findings(result, simulated_result=True)[0]
+    finding = format_criterion_findings(result, task_contract_sha256=CONTRACT_SHA, simulated_result=True)[0]
 
     assert finding.startswith("SIMULATED result;")
     assert "UNRESOLVED" in finding
@@ -151,7 +154,7 @@ def test_artifact_and_finding_limits_are_enforced():
     )
     # A long path may still be indexed safely, but its rendered finding stays within
     # the existing review_result schema's 1000-character field limit.
-    assert len(format_criterion_findings(result)[0]) <= 1000
+    assert len(format_criterion_findings(result, task_contract_sha256=CONTRACT_SHA)[0]) <= 1000
 
 
 def test_source_quote_does_not_cross_lines_or_include_control_characters():
