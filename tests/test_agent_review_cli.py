@@ -140,3 +140,18 @@ def test_reviewer_cli_rejects_invalid_validation_run_id_before_token_prompt(monk
 
     assert result == 2
     assert "canonical UUID" in capsys.readouterr().err
+
+
+def test_reviewer_cli_requires_one_review_when_validation_bundle_is_supplied(monkeypatch, capsys):
+    def unexpected_prompt(_prompt):
+        raise AssertionError("Reviewer credential must not be requested for an ambiguous evidence scope.")
+
+    monkeypatch.setattr(agent_review_cli, "_get_hidden_secret", unexpected_prompt)
+
+    result = agent_review_cli.main([
+        "--max-reviews", "2",
+        "--validation-run-id", "1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501",
+    ])
+
+    assert result == 2
+    assert "--max-reviews must be 1" in capsys.readouterr().err
