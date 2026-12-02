@@ -225,9 +225,9 @@ def test_broker_cannot_issue_same_reservation_credential_twice(tmp_path):
     broker = make_broker(context, store)
     reservation_id = context["reservation"]["reservation_id"]
 
-    broker.acquire(reservation_id, authenticated_agent_id=AGENT, actor=ACTOR)
+    broker.acquire(reservation_id, authenticated_agent_id=AGENT, actor=AGENT)
     with pytest.raises(ProviderCredentialBrokerError, match="one-time credential"):
-        broker.acquire(reservation_id, authenticated_agent_id=AGENT, actor=ACTOR)
+        broker.acquire(reservation_id, authenticated_agent_id=AGENT, actor=AGENT)
     assert store.reads == 1
 
 
@@ -238,7 +238,7 @@ def test_broker_rejects_foreign_agent_before_reading_secret(tmp_path):
         make_broker(context, store).acquire(
             context["reservation"]["reservation_id"],
             authenticated_agent_id="critic",
-            actor=ACTOR,
+            actor="critic",
         )
     assert store.reads == 0
 
@@ -253,7 +253,7 @@ def test_broker_rechecks_current_agent_registry_snapshot_before_secret_access(tm
         make_broker(context, store).acquire(
             context["reservation"]["reservation_id"],
             authenticated_agent_id=AGENT,
-            actor=ACTOR,
+            actor=AGENT,
         )
     assert store.reads == 0
 
