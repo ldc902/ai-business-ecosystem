@@ -7,7 +7,6 @@ import sys
 import uuid
 from pathlib import Path
 
-from .agent_catalog import AGENT_IDS
 from .agent_credentials import AgentCredentialLedger
 from .agent_message_ledger import AgentMessageLedger
 from .agent_registry import AgentRegistry
@@ -222,8 +221,8 @@ def main(argv: list[str] | None = None) -> int:
             idempotency_key=f"local-run-{uuid.uuid4().hex}",
             actor=_ACTOR,
         )
-        implementer = credentials.issue_credential("implementer", actor=_ACTOR)
-        reviewer = credentials.issue_credential("reviewer", actor=_ACTOR)
+        implementer = credentials.issue_credential(agent_id="implementer", actor=_ACTOR, require_enabled_agent=True)
+        reviewer = credentials.issue_credential(agent_id="reviewer", actor=_ACTOR, require_enabled_agent=True)
     except Exception as exc:
         print(
             f"Local bootstrap failed safely ({type(exc).__name__}). No credential values were printed.",
