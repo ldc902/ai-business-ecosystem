@@ -163,9 +163,21 @@ class AgentReviewClient:
                 {"artifact_refs": artifact_refs},
             )
             artifacts = evidence_payload.get("artifacts")
+            canonical_contract = json.dumps(
+                contract,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+            expected_contract_digest = hashlib.sha256(
+                canonical_contract.encode("utf-8")
+            ).hexdigest()
             if (
                 evidence_payload.get("run_id") != run_id
                 or evidence_payload.get("source_sha") != contract.get("source_sha")
+                or evidence_payload.get("task_contract_sha256") != expected_contract_digest
+                or evidence_payload.get("read_only") is not True
                 or evidence_payload.get("code_execution_enabled") is not False
                 or not isinstance(artifacts, list)
                 or len(artifacts) != len(artifact_refs)
