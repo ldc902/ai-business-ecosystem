@@ -165,3 +165,23 @@ def test_pricing_api_rejects_unknown_schedule_quote(monkeypatch, tmp_path):
         )
 
     assert missing.status_code == 422
+
+
+
+def test_owner_price_schedule_bind_route_refuses_mismatched_or_missing_reservations(
+    monkeypatch, tmp_path
+):
+    setup_api(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        schedule = client.post(
+            "/v1/owner/provider-pricing/schedules",
+            json=schedule_payload(),
+            headers=headers(),
+        ).json()
+        missing = client.post(
+            "/v1/owner/provider-pricing/reservations/00000000-0000-4000-8000-000000000002/bind",
+            json={"pricing_schedule_id": schedule["pricing_schedule_id"]},
+            headers=headers(),
+        )
+
+    assert missing.status_code == 422
