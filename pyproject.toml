@@ -18,6 +18,7 @@ dependencies = [
   "openpyxl>=3.1,<4.0",
   "SQLAlchemy>=2.0,<3.0",
   "psycopg[binary]>=3.2,<4.0",
+  "keyring>=25.7,<26",
 ]
 
 [project.optional-dependencies]
@@ -30,6 +31,7 @@ csv-quality = "ai_company.csv_quality:main"
 csv-schema-guard = "ai_company.csv_schema_guard:main"
 finance-ops-audit = "ai_company.finance_ops_audit:main"
 ai-ecosystem-db-backup = "ai_company.database_backup:main"
+ai-ecosystem-provider-credential = "ai_company.credential_cli:main"
 bank-ledger-reconcile = "ai_company.bank_ledger_reconcile:main"
 
 [tool.setuptools.packages.find]
