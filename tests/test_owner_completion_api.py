@@ -52,7 +52,6 @@ def _context(monkeypatch, tmp_path, *, configure_reader=True):
         ("planning", "Prepare the source-bound task for review."),
         ("proposal_ready", "Record a complete source-bound proposal."),
         ("owner_review", "Require an explicit human adjudication."),
-        ("accepted", "Apply the exact positive owner adjudication."),
     ]:
         work = portfolio.transition_work_item(
             work["work_item_id"],
@@ -62,6 +61,25 @@ def _context(monkeypatch, tmp_path, *, configure_reader=True):
         )
 
     with sqlite3.connect(database) as conn:
+        # Seed the already-committed Stage 84 owner outcome for this isolated API test.
+        conn.execute(
+            "UPDATE portfolio_work_items SET status='accepted' WHERE work_item_id=?",
+            (work["work_item_id"],),
+        )
+        conn.execute(
+            """
+            INSERT INTO portfolio_events(
+                event_id, entity_type, entity_id, event_type, actor, details_json, created_at
+            ) VALUES (?, 'work_item', ?, 'owner_adjudication_applied', ?, ?, ?)
+            """,
+            (
+                "7f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82",
+                work["work_item_id"],
+                OWNER_ID,
+                json.dumps({"from":"owner_review","to":"accepted","adjudication_id":ADJUDICATION_ID}),
+                "2026-12-02T00:00:00.000002+00:00",
+            ),
+        )
         conn.execute(
             """
             CREATE TABLE agent_runs (
