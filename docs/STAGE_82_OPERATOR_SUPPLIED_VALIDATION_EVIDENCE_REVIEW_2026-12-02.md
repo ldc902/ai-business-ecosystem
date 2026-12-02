@@ -22,7 +22,7 @@ From the same repository checkout that contains the local `.agent-validation/` d
 ai-ecosystem-agent-reviewer --max-reviews 1 --validation-run-id <validation-run-uuid>
 ```
 
-Use the canonical UUID printed by `ai-ecosystem-validation-evidence`. Keep the normal reviewer credential entry at its hidden terminal prompt. The UUID is not a credential and is not written to the API or persisted by this feature.
+Use the canonical UUID printed by `ai-ecosystem-validation-evidence`. Keep the normal reviewer credential entry at its hidden terminal prompt. The UUID is not a credential and is not written to the API or persisted by this feature. When this option is supplied, `--max-reviews` must be exactly `1`; this prevents one operator-selected bundle from being reused for multiple inbox runs in the same invocation.
 
 When `--validation-run-id` is omitted, the reviewer follows its existing path and does not inspect any Stage 80/81 validation bundle.
 
@@ -48,7 +48,7 @@ The review outcome includes one of:
 - `source_mismatch` — local verification succeeded, but branch or commit SHA differed; the counts are not used.
 - `verification_failed` — the supplied bundle could not be verified; the counts are not used.
 
-The reviewer CLI prints the status and, only for a source-matched bundle, the test count. The durable blocked review message includes the evidence status, source identity and counts where available.
+The reviewer CLI prints the status and, only for a source-matched bundle, the test count. The durable blocked review message includes the evidence status, source identity and counts where available. Its idempotency key is scoped to the supplied validation UUID so a retry cannot silently reuse a prior review message that omitted the operator's evidence bundle.
 
 ## Safety boundaries
 
