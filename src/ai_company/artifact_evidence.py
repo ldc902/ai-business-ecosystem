@@ -125,7 +125,7 @@ class ReadOnlyArtifactEvidenceReader:
         except UnicodeDecodeError:
             raise ArtifactEvidenceError("Only valid UTF-8 text artifacts are supported.") from None
         if any(
-            (ord(char) < 32 and char not in {"\\t", "\\n", "\\r"})
+            (ord(char) < 32 and char not in (chr(9), chr(10), chr(13)))
             or ord(char) == 127
             for char in text
         ):
