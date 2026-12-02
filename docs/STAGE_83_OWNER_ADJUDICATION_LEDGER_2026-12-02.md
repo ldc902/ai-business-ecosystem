@@ -79,20 +79,21 @@ A verified local artifact means its bytes, manifest, source/run linkage and task
 
 ## Validation
 
-Exact current branch commit validated: `02210e05640348cccdbe544586012b101c6d6b33`.
+Exact implementation and test commit validated: `64810e34f3182ec13f279785405aea71db8f0686`.
 
-GitHub Actions [run #46929244888](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46929244888), triggered by a push to this feature branch, passed the full CI workflow:
+GitHub Actions [run #46933450904](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46933450904), triggered by a push to this feature branch, passed the full CI workflow on the exact commit:
 
-- Python 3.11: **1,070 passed, 1 warning** (29.50 seconds).
-- Python 3.12: **1,070 passed, 1 warning** (38.85 seconds).
+- Python 3.11: **1,072 passed, 1 warning** (28.96 seconds).
+- Python 3.12: **1,072 passed, 1 warning** (32.35 seconds).
 - Dependency installation and `python -m compileall -q src tests` passed on both versions.
-- The remaining warning is the existing Starlette/httpx `TestClient` deprecation notice.
+- The pytest warning is the existing Starlette/httpx `TestClient` deprecation notice.
+- GitHub also emitted a non-failing Node.js 20 deprecation notice for `actions/checkout@v4` and `actions/setup-python@v5`, which are being forced to Node.js 24 by the runner.
 
-Earlier intermediate CI runs exposed incomplete SQLite test fixtures and a mismatched fake-verifier exception type. Those were corrected before the final run. The final run includes regression coverage for persisted owner IDs, idempotency keys, task criteria and evidence-excerpt privacy screening.
+Earlier intermediate CI runs exposed incomplete SQLite test fixtures, a mismatched fake-verifier exception type, and edge cases in Unicode, artifact identity/size, privacy screening, and transaction-time message consistency. Those were corrected before this exact-head green run. The suite includes regression coverage for source/message binding, idempotency, append-only storage, sensitive-text screening, invalid Unicode, artifact identity/size, and both task-result and reviewer-payload changes during the write window.
 
 ## Next boundary
 
-Stage 84 adds the separate owner-controlled work-item transition in `docs/STAGE_84_OWNER_ADJUDICATION_WORK_ITEM_TRANSITION_2026-12-02.md`. It consumes only the exact latest adjudication and leaves the agent run in `awaiting_review`; it does not grant completion, release, deployment, publication, customer-contact or financial authority.
+Stage 84 adds the separate owner-controlled work-item transition in [the Stage 84 implementation note](STAGE_84_OWNER_ADJUDICATION_WORK_ITEM_TRANSITION_2026-12-02.md). It consumes only the exact latest adjudication and leaves the agent run in `awaiting_review`; it does not grant completion, release, deployment, publication, customer-contact or financial authority.
 
 ## CI workflow integration
 
