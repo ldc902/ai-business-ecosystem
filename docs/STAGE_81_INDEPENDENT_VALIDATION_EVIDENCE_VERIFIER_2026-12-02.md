@@ -58,7 +58,9 @@ A missing or malformed JUnit report is accepted only as an incomplete Stage 80 r
 
 ## Limitations and next boundary
 
-- The verifier is not yet integrated with `AgentReviewClient` or `LocalAgentReviewWorker`. Agents cannot invoke it and the reviewer does not consume its result.
+Stage 82's operator-supplied reviewer integration is documented in `docs/STAGE_82_OPERATOR_SUPPLIED_VALIDATION_EVIDENCE_REVIEW_2026-12-02.md`.
+
+- Stage 82 adds an operator-only integration with `AgentReviewClient` and `LocalAgentReviewWorker`. The reviewer consumes a bundle only when the operator explicitly supplies its UUID and its verified source branch/SHA exactly match the reviewed run. Agents still cannot invoke the verifier; the result remains unsigned supplementary evidence and cannot approve work.
 - No evidence is uploaded to GitHub or a cloud provider; no AI provider is contacted and no paid usage is created.
 - No source files, local artifacts or run lifecycle states are modified.
 - The local manifest has no signature and cannot establish trusted execution identity.
