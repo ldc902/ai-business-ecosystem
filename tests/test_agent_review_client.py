@@ -229,7 +229,7 @@ def test_reviewer_records_per_criterion_semantic_findings_but_keeps_verdict_bloc
     }
 
     class SemanticHttp:
-        base_url = type("BaseUrl", (), {"host": "127.0.0.1", "scheme": "http"})()
+        base_url = "http://127.0.0.1:11434"
 
         def __init__(self):
             self.calls = []
