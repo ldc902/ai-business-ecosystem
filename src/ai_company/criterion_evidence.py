@@ -269,7 +269,7 @@ def format_criterion_findings(
             ):
                 raise CriterionEvidenceError("Candidate quote is malformed.")
             finding += (
-                " Candidate lexical anchor only (not proof): "
+                " candidate lexical anchor only (not proof): "
                 f"artifact={quote['artifact_ref']}; "
                 f"sha256={quote['artifact_sha256']}; "
                 f"quote_sha256={quote['excerpt_sha256']}; "
