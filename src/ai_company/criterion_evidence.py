@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 
-_TOKEN_RE = re.compile(r"[^\\W_]+(?:[_./:-][^\\W_]+)*", re.UNICODE)
+_TOKEN_RE = re.compile(r"[^\W_]+(?:[_./:-][^\W_]+)*", re.UNICODE)
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _REFERENCE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/#-]{0,255}$")
 _STOP_WORDS = frozenset(
@@ -62,7 +62,7 @@ def _validated_artifacts(value: Any) -> list[dict[str, Any]]:
             not isinstance(reference, str)
             or len(reference) > 240
             or not _REFERENCE_RE.fullmatch(reference)
-            or "\\\\" in reference
+            or "\\" in reference
             or reference.startswith("/")
             or any(part in {"", ".", ".."} for part in PurePosixPath(reference).parts)
             or PurePosixPath(reference).as_posix() != reference
