@@ -142,7 +142,7 @@ class AgentRuntimeClient:
             "ollama-http-v1",
         }:
             raise AgentRuntimeClientError(
-                "Only the loopback Ollama and deterministic mock adapters are enabled locally."
+                "Only the local ollama_local/mock-v1 or ollama-http-v1 adapter is enabled in this runtime."
             )
         if run.get("agent_id") != self.agent_id:
             raise AgentRuntimeClientError("Inbox returned a run for a different agent.")
