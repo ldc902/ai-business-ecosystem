@@ -86,7 +86,7 @@ class LocalMockAgentWorker:
                 not isinstance(run_id, str)
                 or not run_id
                 or status != "awaiting_review"
-                or outcome.get("simulated") is not True
+                or not isinstance(outcome.get("simulated"), bool)
                 or outcome.get("provider_dispatch_enabled") is not False
                 or outcome.get("execution_enabled") is not False
             ):
@@ -101,6 +101,7 @@ class LocalMockAgentWorker:
                     "run_id": run_id,
                     "status": status,
                     "message_id": message_id,
+                    "simulated": outcome["simulated"],
                     "resumed": outcome.get("resumed") is True,
                 }
             )
@@ -110,4 +111,5 @@ class LocalMockAgentWorker:
             tasks_processed=len(outcomes),
             idle_polls=idle_polls,
             outcomes=tuple(outcomes),
+            simulated_only=all(item["simulated"] for item in outcomes),
         )
