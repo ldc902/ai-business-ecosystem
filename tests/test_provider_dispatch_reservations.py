@@ -386,8 +386,11 @@ def test_reconciliation_links_a_budget_reserved_before_local_commit(tmp_path):
                 data_classification, requested_input_tokens, requested_output_tokens,
                 estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
                 actual_cost_vnd_minor, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                      NULL, NULL, NULL, 'pending_approval', ?, ?)
+            ) VALUES (
+                ?, ?, ?, ?, NULL,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                NULL, NULL, NULL, 'pending_approval', ?, ?
+            )
             """,
             (
                 reservation_id,
@@ -440,8 +443,11 @@ def test_reconcile_pending_without_budget_does_not_guess_or_enable_dispatch(tmp_
                 data_classification, requested_input_tokens, requested_output_tokens,
                 estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
                 actual_cost_vnd_minor, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                      NULL, NULL, NULL, 'pending_approval', ?, ?)
+            ) VALUES (
+                ?, ?, ?, ?, NULL,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                NULL, NULL, NULL, 'pending_approval', ?, ?
+            )
             """,
             (
                 reservation_id,
