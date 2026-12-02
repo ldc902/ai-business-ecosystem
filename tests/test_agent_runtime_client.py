@@ -1,0 +1,442 @@
+from __future__ import annotations
+
+import asyncio
+from dataclasses import replace
+
+import httpx
+import pytest
+
+from ai_company import api
+from ai_company.agent_credentials import AgentCredentialLedger
+from ai_company.agent_message_ledger import AgentMessageLedger
+from ai_company.agent_registry import AgentRegistry
+from ai_company.agent_run_ledger import AgentRunLedger
+from ai_company.agent_runtime import AgentModelAdapterRegistry, MockAgentModelAdapter
+from ai_company.agent_runtime_client import AgentRuntimeClient, AgentRuntimeClientError
+from ai_company.owner_goal_ledger import OwnerGoalLedger
+from ai_company.portfolio_registry import PortfolioRegistry
+
+
+OWNER_KEY = "agent-runtime-owner-key-" + "z" * 32
+APP_KEY = "ordinary-agent-runtime-app-key"
+ACTOR = "runtime-test-owner"
+SOURCE_SHA = "b" * 40
+SOURCE_BRANCH = "feature/local-mock-runtime-test"
+
+
+def _enable_agent(registry: AgentRegistry, agent_id: str) -> None:
+    registry.configure_agent(
+        agent_id,
+        display_name=f"{agent_id.title()} Runtime Specialist",
+        role=agent_id,
+        provider="ollama_local",
+        model="offline-test-model",
+        adapter_version="mock-v1",
+        modalities=["text"],
+        capabilities=["bounded_task_work"],
+        declared_scopes=["task:read", "message:send", "message:receive"],
+        actor=ACTOR,
+        reason="Configure the local mock runtime test identity.",
+    )
+    registry.transition_agent(
+        agent_id,
+        new_status="enabled",
+        actor=ACTOR,
+        reason="Enable the local mock runtime test identity.",
+    )
+
+
+def setup_runtime(monkeypatch, tmp_path):
+    database = str(tmp_path / "local-mock-runtime.sqlite3")
+    portfolio = PortfolioRegistry(database)
+    goals = OwnerGoalLedger(database)
+    registry = AgentRegistry(database)
+    messages = AgentMessageLedger(database)
+    credentials = AgentCredentialLedger(database)
+
+    product = portfolio.register_product(
+        product_id="local_mock_runtime_product",
+        name="Local Mock Runtime Test",
+        description="Fixture for a fully local deterministic runtime flow.",
+        repository_url="https://github.com/example/local-mock-runtime",
+        branch=SOURCE_BRANCH,
+        lifecycle_status="development",
+        platforms=["linux"],
+        head_sha=SOURCE_SHA,
+        actor=ACTOR,
+    )
+    work = portfolio.create_work_item(
+        product_id=product["product_id"],
+        objective="Produce a bounded result using the local mock agent runtime.",
+        acceptance_criteria=[
+            "Do not contact a model provider.",
+            "Bind the result to the exact registered source commit.",
+        ],
+        path_allowlist=["docs/README.md"],
+        dependencies=[],
+        priority=75,
+        idempotency_key="local-mock-runtime-work",
+        actor=ACTOR,
+    )
+    work = portfolio.transition_work_item(
+        work["work_item_id"],
+        new_status="queued",
+        actor=ACTOR,
+        reason="Queue the local mock agent runtime work item.",
+    )
+    goal, _ = goals.create_goal(
+        objective="Exercise the local mock agent runtime end-to-end.",
+        constraints=["No real model provider calls.", "No code execution."],
+        priority=75,
+        idempotency_key="local-mock-runtime-goal",
+        actor=ACTOR,
+    )
+    goals.transition_goal(
+        goal["goal_id"],
+        new_status="planning",
+        actor=ACTOR,
+        reason="Start the owner-authored local runtime plan.",
+    )
+    goals.record_plan(
+        goal["goal_id"],
+        tasks=[{
+            "task_id": "mock_runtime_task",
+            "title": "Run local mock adapter",
+            "objective": work["objective"],
+            "assigned_role": "implementer",
+            "depends_on": [],
+            "acceptance_criteria": work["acceptance_criteria"],
+        }],
+        actor=ACTOR,
+        rationale="Use the exact queued work item for the local mock test.",
+    )
+    _enable_agent(registry, "implementer")
+    _enable_agent(registry, "reviewer")
+
+    runs = AgentRunLedger(
+        database,
+        portfolio=portfolio,
+        goals=goals,
+        agents=registry,
+        messages=messages,
+    )
+    for name, value in (
+        ("portfolio_registry", portfolio),
+        ("owner_goal_ledger", goals),
+        ("agent_registry", registry),
+        ("agent_credential_ledger", credentials),
+        ("agent_message_ledger", messages),
+        ("agent_run_ledger", runs),
+    ):
+        monkeypatch.setattr(api, name, value)
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            app_env="development",
+            app_api_key=APP_KEY,
+            owner_admin_api_key=OWNER_KEY,
+            owner_approver_id=ACTOR,
+            demo_mode=True,
+            embedded_worker_enabled=False,
+        ),
+    )
+    token = credentials.issue_credential(
+        agent_id="implementer",
+        actor=ACTOR,
+        require_enabled_agent=True,
+    )["credential"]
+    reviewer_token = credentials.issue_credential(
+        agent_id="reviewer",
+        actor=ACTOR,
+        require_enabled_agent=True,
+    )["credential"]
+    return {
+        "portfolio": portfolio,
+        "goals": goals,
+        "registry": registry,
+        "messages": messages,
+        "credentials": credentials,
+        "runs": runs,
+        "product": product,
+        "work": work,
+        "goal": goal,
+        "token": token,
+        "reviewer_token": reviewer_token,
+    }
+
+
+def owner_headers():
+    return {"Authorization": f"Bearer {OWNER_KEY}"}
+
+
+async def create_run(client, context, **overrides):
+    payload = {
+        "work_item_id": context["work"]["work_item_id"],
+        "goal_id": context["goal"]["goal_id"],
+        "agent_id": "implementer",
+        "source_branch": SOURCE_BRANCH,
+        "source_sha": SOURCE_SHA,
+        "idempotency_key": "local-mock-runtime-run-v1",
+    }
+    payload.update(overrides)
+    response = await client.post(
+        "/v1/owner/agent-runs",
+        json=payload,
+        headers=owner_headers(),
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def make_client(http_client, token, registry):
+    return AgentRuntimeClient(
+        http_client,
+        bearer_token=token,
+        agent_id="implementer",
+        adapter_registry=registry,
+        review_agent_id="reviewer",
+    )
+
+
+def test_local_mock_runtime_processes_one_run_and_requests_independent_review(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    registry = AgentModelAdapterRegistry()
+    registry.register(MockAgentModelAdapter(
+        "SIMULATED: local task contract completed.",
+        provider_name="ollama_local",
+    ))
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            runtime = make_client(http_client, context["token"], registry)
+            outcome = await runtime.process_once()
+            second_poll = await runtime.process_once()
+
+            reviewer_inbox = await http_client.post(
+                "/v1/agent/inbox/receive",
+                json={"limit": 10},
+                headers={"Authorization": f"Bearer {context['reviewer_token']}"},
+            )
+            owner_detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+        return created, outcome, second_poll, reviewer_inbox, owner_detail
+
+    created, outcome, second_poll, reviewer_inbox, owner_detail = asyncio.run(scenario())
+    assert outcome["run_id"] == created["run_id"]
+    assert outcome["status"] == "awaiting_review"
+    assert outcome["simulated"] is True
+    assert outcome["resumed"] is False
+    assert outcome["provider_dispatch_enabled"] is False
+    assert outcome["execution_enabled"] is False
+    assert outcome["message_id"]
+    assert second_poll is None
+    assert reviewer_inbox.status_code == 200
+    assert reviewer_inbox.json()["count"] == 1
+    delivered = reviewer_inbox.json()["messages"][0]
+    assert delivered["message_type"] == "task_result"
+    assert delivered["sender_agent_id"] == "implementer"
+    assert delivered["recipient_agent_id"] == "reviewer"
+    assert delivered["payload"]["summary"] == "SIMULATED: local task contract completed."
+    assert reviewer_inbox.json()["execution_enabled"] is False
+    assert owner_detail.status_code == 200
+    assert owner_detail.json()["run"]["status"] == "awaiting_review"
+    assert any(event["event_type"] == "message_linked" for event in owner_detail.json()["events"])
+
+
+def test_runtime_resumes_after_result_message_was_saved_but_review_request_failed(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    registry = AgentModelAdapterRegistry()
+    mock = MockAgentModelAdapter(
+        "SIMULATED: recovered from an interrupted handoff.",
+        provider_name="ollama_local",
+    )
+    registry.register(mock)
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            started = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/start",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            message = await http_client.post(
+                "/v1/agent/messages",
+                headers={"Authorization": f"Bearer {context['token']}"},
+                json={
+                    "recipient_agent_id": "reviewer",
+                    "message_type": "task_result",
+                    "correlation_id": created["correlation_id"],
+                    "payload": {
+                        "summary": "SIMULATED: previously persisted task result.",
+                        "artifact_refs": [],
+                    },
+                    "idempotency_key": f"run-result-{created['run_id']}",
+                },
+            )
+            runtime = make_client(http_client, context["token"], registry)
+            outcome = await runtime.process_once()
+            return started, message, outcome
+
+    started, message, outcome = asyncio.run(scenario())
+    assert started.status_code == 200
+    assert message.status_code == 201
+    assert outcome["status"] == "awaiting_review"
+    assert outcome["resumed"] is True
+    # A previously linked result is discovered; the mock adapter is not called again.
+    assert context["runs"].get_run(outcome["run_id"])["status"] == "awaiting_review"
+
+
+def test_runtime_rejects_non_loopback_http_client():
+    class BaseUrl:
+        host = "203.0.113.20"
+        scheme = "https"
+
+    class RemoteClient:
+        base_url = BaseUrl()
+
+        async def get(self, *_args, **_kwargs):
+            raise AssertionError("A remote request must never be sent.")
+
+        async def post(self, *_args, **_kwargs):
+            raise AssertionError("A remote request must never be sent.")
+
+    with pytest.raises(ValueError, match="loopback"):
+        make_client(RemoteClient(), "aic_test_token", AgentModelAdapterRegistry())
+
+
+def test_runtime_does_not_start_a_run_for_a_real_provider(monkeypatch, tmp_path):
+    context = setup_runtime(monkeypatch, tmp_path)
+    context["registry"].transition_agent(
+        "implementer",
+        new_status="paused",
+        actor=ACTOR,
+        reason="Pause before configuring the real-provider gate test.",
+    )
+    context["registry"].configure_agent(
+        "implementer",
+        display_name="Implementer Runtime Specialist",
+        role="implementer",
+        provider="openai",
+        model="not-called-model",
+        adapter_version="openai-v1",
+        modalities=["text"],
+        capabilities=["bounded_task_work"],
+        declared_scopes=["task:read", "message:send", "message:receive"],
+        actor=ACTOR,
+        reason="Pin a real-provider identity for the disabled-dispatch test.",
+    )
+    context["registry"].transition_agent(
+        "implementer",
+        new_status="enabled",
+        actor=ACTOR,
+        reason="Re-enable the real-provider identity metadata.",
+    )
+    token = context["credentials"].issue_credential(
+        agent_id="implementer",
+        actor=ACTOR,
+        require_enabled_agent=True,
+    )["credential"]
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            runtime = AgentRuntimeClient(
+                http_client,
+                bearer_token=token,
+                agent_id="implementer",
+                adapter_registry=AgentModelAdapterRegistry(),
+            )
+            with pytest.raises(AgentRuntimeClientError, match="Live provider dispatch is disabled"):
+                await runtime.process_once()
+        return created
+
+    created = asyncio.run(scenario())
+    assert context["runs"].get_run(created["run_id"])["status"] == "planned"
+
+
+def test_only_assigned_agent_can_read_run_detail_or_request_review(monkeypatch, tmp_path):
+    context = setup_runtime(monkeypatch, tmp_path)
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            foreign_detail = await http_client.get(
+                f"/v1/agent/runs/{created['run_id']}",
+                headers={"Authorization": f"Bearer {context['reviewer_token']}"},
+            )
+            foreign_review = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/request-review",
+                headers={"Authorization": f"Bearer {context['reviewer_token']}"},
+            )
+            own_review_without_result = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/request-review",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+        return created, foreign_detail, foreign_review, own_review_without_result
+
+    created, detail, foreign_review, own_review = asyncio.run(scenario())
+    assert detail.status_code == 404
+    assert foreign_review.status_code == 404
+    assert own_review.status_code == 409
+    assert context["runs"].get_run(created["run_id"])["status"] == "planned"
+
+
+
+def test_request_review_rejects_a_task_result_not_addressed_to_the_reviewer(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            started = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/start",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            other_result = await http_client.post(
+                "/v1/agent/messages",
+                headers={"Authorization": f"Bearer {context['token']}"},
+                json={
+                    "recipient_agent_id": "reviewer",
+                    "message_type": "coordination_note",
+                    "correlation_id": created["correlation_id"],
+                    "payload": {"note": "A coordination message is not a task result."},
+                    "idempotency_key": f"run-note-{created['run_id']}",
+                },
+            )
+            not_a_result = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/request-review",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+        return created, started, other_result, not_a_result
+
+    created, started, other_result, not_a_result = asyncio.run(scenario())
+    assert started.status_code == 200
+    assert other_result.status_code == 201
+    assert not_a_result.status_code == 409
+    assert context["runs"].get_run(created["run_id"])["status"] == "running"

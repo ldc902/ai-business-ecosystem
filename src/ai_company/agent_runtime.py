@@ -256,7 +256,13 @@ class MockAgentModelAdapter:
     provider_name = "mock"
     adapter_version = "mock-v1"
 
-    def __init__(self, response_text: str = "SIMULATED: adapter contract test response.") -> None:
+    def __init__(
+        self,
+        response_text: str = "SIMULATED: adapter contract test response.",
+        *,
+        provider_name: str = "mock",
+    ) -> None:
+        self.provider_name = _identifier(provider_name, "provider_name", _PROVIDER_RE)
         self.response_text = _text(
             response_text, "response_text", minimum=1, maximum=32_000
         )
