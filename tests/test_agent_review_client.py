@@ -87,3 +87,84 @@ def test_review_packet_rejects_non_mapping_and_malformed_result_payload():
     packet["task_result"]["payload"]["artifact_refs"] = ["not-text", 12]
     with pytest.raises(AgentReviewClientError):
         AgentReviewClient._validate_packet(packet)
+
+
+def test_reviewer_verifies_artifact_bytes_but_keeps_semantic_verdict_blocked(tmp_path):
+    import asyncio
+    from pathlib import Path
+
+    from ai_company.agent_artifact_verifier import LocalAgentArtifactVerifier
+    from ai_company.agent_artifact_writer import LocalAgentArtifactWriter
+
+    packet = review_packet()
+    run = packet["run"]
+    run.update(
+        provider_snapshot="ollama_local",
+        model_snapshot="qwen3:4b",
+    )
+    content = "# Implementation result\n\nThe output is tied to the pinned source.\n"
+    request = type("Request", (), {
+        "run_id": run["run_id"],
+        "agent_id": run["agent_id"],
+        "provider_name": run["provider_snapshot"],
+        "model_name": run["model_snapshot"],
+        "source_branch": run["source_branch"],
+        "source_sha": run["source_sha"],
+        "task_contract_sha256": run["task_contract_sha256"],
+    })()
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    receipt = LocalAgentArtifactWriter(repository).write(request, content)
+    packet["task_result"]["payload"] = {
+        "summary": content,
+        "artifact_refs": [receipt.reference],
+    }
+
+    class Response:
+        def __init__(self, data):
+            self.data = data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.data
+
+    class FakeHttpClient:
+        base_url = type("BaseUrl", (), {"host": "127.0.0.1", "scheme": "http"})()
+
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, path, *, headers, json):
+            self.calls.append((path, json))
+            if path == "/v1/agent/reviews/inbox":
+                return Response({"agent_id": "reviewer", "reviews": [packet]})
+            if path == "/v1/agent/messages":
+                return Response({
+                    "message_type": "review_result",
+                    "linked_run_id": run["run_id"],
+                    "sender_agent_id": "reviewer",
+                    "recipient_agent_id": "implementer",
+                    "message_id": "review-message-id",
+                })
+            if path.endswith("/acknowledge"):
+                return Response({"status": "acknowledged"})
+            raise AssertionError(f"Unexpected endpoint: {path}")
+
+    http = FakeHttpClient()
+    reviewer = AgentReviewClient(
+        http,
+        bearer_token="aic_reviewer_test_token",
+        artifact_verifier=LocalAgentArtifactVerifier(Path(repository)),
+    )
+    outcome = asyncio.run(reviewer.process_once())
+
+    assert outcome["verdict"] == "blocked"
+    assert outcome["artifact_bytes_verified"] is True
+    review_payload = next(payload for path, payload in http.calls if path == "/v1/agent/messages")
+    findings = review_payload["payload"]["findings"]
+    assert any("Artifact bytes verified" in finding for finding in findings)
+    assert any("task-contract digest" in finding for finding in findings)
+    assert any("semantic correctness" in finding for finding in findings)
+    assert review_payload["payload"]["verdict"] == "blocked"
