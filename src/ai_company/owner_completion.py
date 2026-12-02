@@ -498,8 +498,8 @@ class OwnerWorkItemCompletionLedger:
         request_data = {
             "run_id": clean_run_id,
             "adjudication_id": clean_adjudication_id,
-            "task_artifact_ref": preflight.get("adjudication_artifact_ref"),
-            "task_artifact_sha256": preflight.get("adjudication_artifact_sha256"),
+            "task_artifact_ref": preflight["adjudication_artifact_ref"],
+            "task_artifact_sha256": preflight["adjudication_artifact_sha256"],
             "workflow_run_id": verified_run.workflow_run_id,
             "workflow_verification_sha256": verified_run.verification_sha256,
             "build_evidence_ref": clean_build_ref,
@@ -672,8 +672,26 @@ class OwnerWorkItemCompletionLedger:
                 clean_build_ref not in current_allowlist
                 or clean_test_ref not in current_allowlist
                 or output_ref not in current_allowlist
+                or task_artifact_ref not in current_allowlist
             ):
                 raise OwnerCompletionError("Completion evidence paths are no longer in the exact task allowlist.")
+
+            # Re-read every evidence file immediately before the atomic receipt/state update.
+            for artifact_ref, expected_sha in (
+                (task_artifact_ref, task_artifact_sha256),
+                (clean_build_ref, build_sha),
+                (clean_test_ref, test_sha),
+                (output_ref, output_sha),
+            ):
+                try:
+                    current_bytes = artifact_reader.read_text(
+                        artifact_ref,
+                        path_allowlist=current_allowlist,
+                    )
+                except ArtifactEvidenceError:
+                    raise OwnerCompletionError("A completion evidence file changed or became unreadable.") from None
+                if current_bytes.sha256 != expected_sha:
+                    raise OwnerCompletionError("Completion evidence bytes changed before the receipt could commit.")
 
             completion_id = str(uuid.uuid4())
             created_at = now
