@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import ipaddress
 import sys
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from .agent_catalog import AGENT_IDS
@@ -13,6 +14,7 @@ from .agent_runtime_client import AgentRuntimeClient, AgentRuntimeClientError
 from .agent_runtime_worker import LocalMockAgentWorker
 from .credential_cli import _get_hidden_secret
 from .credential_store import CredentialStoreError
+from .workspace_reader import GitWorkspaceReader
 
 
 _ALLOWED_LOCAL_AGENT_IDS = tuple(sorted(agent_id for agent_id in AGENT_IDS if agent_id != "reviewer"))
@@ -112,7 +114,12 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
             follow_redirects=False,
             trust_env=False,
         ) as ollama_http_client:
-            adapter_registry.register(OllamaChatAdapter(ollama_http_client))
+            adapter_registry.register(
+                OllamaChatAdapter(
+                    ollama_http_client,
+                    workspace_reader=GitWorkspaceReader(Path.cwd()),
+                )
+            )
             runtime_client = AgentRuntimeClient(
                 http_client,
                 bearer_token=bearer_token,
