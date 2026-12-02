@@ -58,6 +58,7 @@ Validated source/test head: `e5a9b12d5c17cbd988043b284f8d776ed3136bc2`. The subs
 
 ## Current state
 
-- This branch is stacked on Stage 61 PR #122 and contains the prerequisite PR stack.
-- PRs #113–#122 remain open/unmerged pending owner review in dependency order.
-- No real provider connection, live inference, background worker, public deployment, sale, revenue or payout is claimed.
+- Prerequisite PRs #113–#122 have been merged into `main`.
+- PR #123 remains a draft and is pending review after synchronization with the current `main` branch.
+- The source/test head `e5a9b12d5c17cbd988043b284f8d776ed3136bc2` passed the full Python 3.11 and 3.12 suites (**783 passed** on each). The current documentation-only head `d6fe56a696892e818dac1fee9a392b53fdbc1132` also has a successful CI run. CI must run again after this merge-branch synchronization.
+- No real provider connection, live inference, autonomous background worker, public deployment, sale, revenue or payout is claimed.
