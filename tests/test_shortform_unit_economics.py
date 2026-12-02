@@ -148,6 +148,8 @@ def test_minor_units_must_be_bounded_integer():
         economics.calculate_unit_economics(
             labor_hours=1,
             target_hourly_rate=10,
+            direct_costs=0,
+            fixed_costs=0,
             platform_fee_percent=10,
             minor_units=5,
         )
