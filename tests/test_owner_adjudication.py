@@ -474,3 +474,22 @@ def test_owner_adjudication_rejects_unpaired_surrogate_owner_identity(tmp_path):
 
     with pytest.raises(OwnerAdjudicationError, match="valid UTF-8"):
         _record(ledger, owner_id="owner-\ud800")
+
+
+def test_owner_adjudication_rejects_verifier_result_for_different_artifact_identity(tmp_path):
+    invalid = SimpleNamespace(
+        run_id="00000000-0000-4000-8000-000000000001",
+        relative_path=".agent-artifacts/00000000-0000-4000-8000-000000000001/result.md",
+        sha256=hashlib.sha256(CONTENT.encode("utf-8")).hexdigest(),
+        size_bytes=len(CONTENT.encode("utf-8")),
+        content=CONTENT,
+    )
+
+    class MismatchedVerifier:
+        def verify(self, *, run, message):
+            return invalid
+
+    ledger, _, _ = _create_ledger(tmp_path, verifier=MismatchedVerifier())
+
+    with pytest.raises(OwnerAdjudicationError, match="source-bound evidence record"):
+        _record(ledger)
