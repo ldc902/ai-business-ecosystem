@@ -942,6 +942,15 @@ def test_owner_adjudication_is_append_only_evidence_bound_and_does_not_complete_
                 headers=owner_headers(),
                 json=payload,
             )
+            conflicting_idempotency = {
+                **payload,
+                "rationale": "A different human rationale for the same idempotency key.",
+            }
+            conflict = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/reviews",
+                headers=owner_headers(),
+                json=conflicting_idempotency,
+            )
             history = await http_client.get(
                 f"/v1/owner/agent-runs/{created['run_id']}/reviews",
                 headers=owner_headers(),
@@ -982,13 +991,13 @@ def test_owner_adjudication_is_append_only_evidence_bound_and_does_not_complete_
             )
         return (
             created, started, task_result, requested, reviewed, detail,
-            recorded, replayed, history, unauthorized,
+            recorded, replayed, conflict, history, unauthorized,
             wrong_evidence_response, wrong_contract_response, final_detail,
         )
 
     (
         created, started, task_result, requested, reviewed, detail,
-        recorded, replayed, history, unauthorized,
+        recorded, replayed, conflict, history, unauthorized,
         wrong_evidence_response, wrong_contract_response, final_detail,
     ) = asyncio.run(scenario())
 
@@ -1011,6 +1020,7 @@ def test_owner_adjudication_is_append_only_evidence_bound_and_does_not_complete_
     assert replayed.status_code == 200
     assert replayed.json()["created"] is False
     assert replayed.json()["review"]["review_id"] == owner_record["review_id"]
+    assert conflict.status_code == 409
     assert history.status_code == 200
     assert history.json()["count"] == 1
     assert unauthorized.status_code == 403
