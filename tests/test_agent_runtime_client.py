@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import sqlite3
 from dataclasses import replace
 
 import httpx
@@ -826,3 +828,209 @@ def test_reviewer_artifact_endpoint_blocks_sensitive_file_content(
         item["message_type"] == "review_result"
         for item in owner_detail.json()["messages"]
     )
+
+
+
+def test_owner_adjudication_is_append_only_evidence_bound_and_does_not_complete_run(
+    monkeypatch, tmp_path
+):
+    from ai_company.agent_review_client import AgentReviewClient
+    from ai_company.artifact_evidence import ReadOnlyArtifactEvidenceReader
+
+    context = setup_runtime(monkeypatch, tmp_path)
+    workspace = tmp_path / "owner-review-workspace"
+    artifact_path = workspace / "docs" / "README.md"
+    artifact_path.parent.mkdir(parents=True)
+    artifact_content = (
+        "# Implementation evidence\n"
+        "Do not contact a model provider.\n"
+        "Bind the result to the exact registered source commit.\n"
+    )
+    artifact_path.write_text(artifact_content, encoding="utf-8")
+    monkeypatch.setattr(
+        api,
+        "artifact_evidence_reader",
+        ReadOnlyArtifactEvidenceReader(str(workspace)),
+    )
+    artifact_sha = hashlib.sha256(artifact_content.encode("utf-8")).hexdigest()
+    quote_one = "not contact a model provider"
+    quote_two = "Bind the result to the exact registered source"
+    evidence_one = {
+        "artifact_ref": "docs/README.md",
+        "artifact_sha256": artifact_sha,
+        "excerpt_sha256": hashlib.sha256(quote_one.encode("utf-8")).hexdigest(),
+    }
+    evidence_two = {
+        "artifact_ref": "docs/README.md",
+        "artifact_sha256": artifact_sha,
+        "excerpt_sha256": hashlib.sha256(quote_two.encode("utf-8")).hexdigest(),
+    }
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            started = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/start",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            task_result = await http_client.post(
+                "/v1/agent/messages",
+                headers={"Authorization": f"Bearer {context['token']}"},
+                json={
+                    "recipient_agent_id": "reviewer",
+                    "message_type": "task_result",
+                    "correlation_id": created["correlation_id"],
+                    "payload": {
+                        "summary": "Completed the local implementation task.",
+                        "artifact_refs": ["docs/README.md"],
+                    },
+                    "idempotency_key": f"owner-review-result-{created['run_id']}",
+                },
+            )
+            requested = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/request-review",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            reviewer = AgentReviewClient(
+                http_client,
+                bearer_token=context["reviewer_token"],
+            )
+            reviewed = await reviewer.process_once()
+            detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+            review_messages = [
+                item for item in detail.json()["messages"]
+                if item["message_type"] == "review_result"
+            ]
+            assert len(review_messages) == 1
+            review_message = review_messages[0]
+            payload = {
+                "task_contract_sha256": created["task_contract_sha256"],
+                "review_message_id": review_message["message_id"],
+                "verdict": "supports_all_criteria",
+                "criterion_decisions": [
+                    {
+                        "criterion_index": 1,
+                        "assessment": "supports",
+                        "evidence_refs": [evidence_one],
+                        "rationale": "The excerpt explicitly prohibits contact with providers.",
+                    },
+                    {
+                        "criterion_index": 2,
+                        "assessment": "supports",
+                        "evidence_refs": [evidence_two],
+                        "rationale": "The excerpt identifies the exact registered source commit.",
+                    },
+                ],
+                "rationale": (
+                    "I inspected the source-linked excerpts against the immutable task contract."
+                ),
+                "idempotency_key": f"owner-review-{created['run_id']}-v1",
+            }
+            recorded = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/reviews",
+                headers=owner_headers(),
+                json=payload,
+            )
+            replayed = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/reviews",
+                headers=owner_headers(),
+                json=payload,
+            )
+            history = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}/reviews",
+                headers=owner_headers(),
+            )
+            unauthorized = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}/reviews"
+            )
+
+            wrong_evidence = {
+                **payload,
+                "idempotency_key": f"owner-review-bad-evidence-{created['run_id']}",
+                "criterion_decisions": [
+                    {
+                        **payload["criterion_decisions"][0],
+                        "evidence_refs": [{**evidence_one, "excerpt_sha256": "0" * 64}],
+                    },
+                    payload["criterion_decisions"][1],
+                ],
+            }
+            wrong_evidence_response = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/reviews",
+                headers=owner_headers(),
+                json=wrong_evidence,
+            )
+            wrong_contract = {
+                **payload,
+                "task_contract_sha256": "0" * 64,
+                "idempotency_key": f"owner-review-wrong-contract-{created['run_id']}",
+            }
+            wrong_contract_response = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/reviews",
+                headers=owner_headers(),
+                json=wrong_contract,
+            )
+            final_detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+        return (
+            created, started, task_result, requested, reviewed, detail,
+            recorded, replayed, history, unauthorized,
+            wrong_evidence_response, wrong_contract_response, final_detail,
+        )
+
+    (
+        created, started, task_result, requested, reviewed, detail,
+        recorded, replayed, history, unauthorized,
+        wrong_evidence_response, wrong_contract_response, final_detail,
+    ) = asyncio.run(scenario())
+
+    assert started.status_code == 200
+    assert task_result.status_code == 201
+    assert requested.status_code == 200
+    assert reviewed["verdict"] == "blocked"
+    assert detail.status_code == 200
+    assert detail.json()["run"]["status"] == "awaiting_review"
+    assert recorded.status_code == 201, recorded.text
+    assert recorded.json()["created"] is True
+    owner_record = recorded.json()["review"]
+    assert owner_record["reviewer_id"] == ACTOR
+    assert owner_record["verdict"] == "supports_all_criteria"
+    assert len(owner_record["criterion_decisions"]) == 2
+    assert owner_record["criterion_decisions"][0]["evidence_refs"] == [evidence_one]
+    assert owner_record["criterion_decisions"][1]["evidence_refs"] == [evidence_two]
+    assert recorded.json()["run_status_changed"] is False
+    assert recorded.json()["approval_enabled"] is False
+    assert replayed.status_code == 200
+    assert replayed.json()["created"] is False
+    assert replayed.json()["review"]["review_id"] == owner_record["review_id"]
+    assert history.status_code == 200
+    assert history.json()["count"] == 1
+    assert unauthorized.status_code == 403
+    assert wrong_evidence_response.status_code == 422
+    assert wrong_contract_response.status_code == 422
+    assert final_detail.json()["run"]["status"] == "awaiting_review"
+
+    connection = sqlite3.connect(context["runs"].database_path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "UPDATE agent_run_owner_reviews SET rationale=? WHERE review_id=?",
+                ("Attempt to rewrite the owner decision history.", owner_record["review_id"]),
+            )
+        connection.rollback()
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "DELETE FROM agent_run_owner_reviews WHERE review_id=?",
+                (owner_record["review_id"],),
+            )
+        connection.rollback()
+    finally:
+        connection.close()
