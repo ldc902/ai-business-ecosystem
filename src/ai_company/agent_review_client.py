@@ -4,7 +4,6 @@ import hashlib
 import ipaddress
 import json
 import re
-from pathlib import Path
 from typing import Any
 
 from .agent_artifact_verifier import AgentArtifactVerificationError, LocalAgentArtifactVerifier
@@ -156,7 +155,7 @@ class AgentReviewClient:
         return run_id, correlation_id, assigned_agent_id, contract, message
 
     async def process_once(self) -> dict[str, Any] | None:
-        """Review one task result; always block where artifact bytes are not independently verifiable."""
+        """Review one task result; never turn byte-integrity checks into semantic approval."""
         inbox = await self._post_json("/v1/agent/reviews/inbox", {"limit": 1})
         if inbox.get("agent_id") != "reviewer":
             raise AgentReviewClientError("Review inbox did not authenticate as the reviewer identity.")
