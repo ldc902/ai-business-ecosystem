@@ -369,6 +369,8 @@ class ProviderDispatchPolicyLedger:
         record = dict(row)
         if "credential_issued" in record:
             record["credential_issued"] = bool(record["credential_issued"])
+        if "provider_attempt_started" in record:
+            record["provider_attempt_started"] = bool(record["provider_attempt_started"])
         return record
 
     def configure_policy(
