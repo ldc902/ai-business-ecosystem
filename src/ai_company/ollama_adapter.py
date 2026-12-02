@@ -155,11 +155,20 @@ class OllamaChatAdapter:
             raise OllamaAdapterError("Ollama response did not contain an assistant message.")
         if message.get("tool_calls") not in (None, []):
             raise OllamaAdapterError("Ollama returned tool calls, which are disabled.")
-        output = message.get("content")
-        if not isinstance(output, str) or not output.strip() or len(output) > 1_900:
+        raw_output = message.get("content")
+        if not isinstance(raw_output, str) or not raw_output.strip():
+            raise OllamaAdapterError("Ollama returned an empty assistant response.")
+        # Agent-message envelopes reject control characters. Flatten model formatting
+        # into one bounded text field rather than passing raw newlines or tabs onward.
+        output = " ".join(raw_output.split())
+        if (
+            not output
+            or len(output) > 1_900
+            or any(ord(char) < 32 or ord(char) == 127 for char in output)
+        ):
             raise OllamaAdapterError("Ollama output is empty or exceeds the task-result size limit.")
         return AgentModelResult(
-            text=output.strip(),
+            text=output,
             provider_name=self.provider_name,
             model_name=request.model_name,
             input_tokens=_usage_count(value.get("prompt_eval_count", 0), "input-token"),
