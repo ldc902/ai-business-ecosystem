@@ -6,7 +6,7 @@ from typing import Any, Awaitable, Callable
 
 
 class AgentRuntimeWorkerError(RuntimeError):
-    """A bounded local mock-agent worker configuration or poll failed safely."""
+    """A bounded local-agent worker configuration or poll failed safely."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,7 +22,7 @@ class AgentRuntimeWorkerSummary:
 
 
 class LocalMockAgentWorker:
-    """Run a bounded number of local mock-agent tasks against a loopback API.
+    """Run a bounded number of local tasks against a loopback API.
 
     This class does not create an HTTP client or persist credentials. The supplied runtime
     client remains responsible for loopback enforcement and credential-scoped API access.
