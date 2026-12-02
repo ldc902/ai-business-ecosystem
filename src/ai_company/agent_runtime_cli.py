@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .agent_catalog import AGENT_IDS
+from .agent_artifact_writer import LocalAgentArtifactWriter
 from .agent_runtime import AgentModelAdapterRegistry, MockAgentModelAdapter
 from .ollama_adapter import OllamaChatAdapter
 from .agent_runtime_client import AgentRuntimeClient, AgentRuntimeClientError
@@ -127,6 +128,7 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
                 adapter_registry=adapter_registry,
                 review_agent_id="reviewer",
                 max_output_tokens=args.max_output_tokens,
+                artifact_writer=LocalAgentArtifactWriter(Path.cwd()),
             )
             worker = LocalMockAgentWorker(
                 runtime_client,
@@ -170,6 +172,7 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
         )
     if summary.tasks_processed == 0:
         print("No eligible local tasks were found before the idle-poll limit.")
+    print("Generated results, when present, are stored only under .agent-artifacts/<run-id>/.")
     print("The agent credential was used in memory only and was not saved by this command.")
     return 0
 
