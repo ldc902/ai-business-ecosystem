@@ -215,3 +215,49 @@ def test_verifier_rejects_wrong_run_id_and_missing_directory(tmp_path):
         verifier.verify("../outside")
     with pytest.raises(ValidationEvidenceVerificationError, match="run directory"):
         verifier.verify("00000000-0000-4000-8000-000000000099")
+
+from ai_company.validation_evidence_verify_cli import main as verify_main
+
+
+def test_verifier_preserves_incomplete_timeout_evidence(tmp_path):
+    repository, head = _make_repository(
+        tmp_path,
+        "import time\\ndef test_slow():\\n    time.sleep(3)\\n",
+    )
+    execution = LocalValidationEvidenceRunner(repository).run(
+        expected_branch="evidence-fixture",
+        expected_sha=head,
+        timeout_seconds=1,
+    )
+
+    verified = LocalValidationEvidenceVerifier(repository).verify(execution.run_id)
+
+    assert verified.verification_status == "locally_consistent"
+    assert verified.evidence_status == "incomplete"
+    assert verified.test_count is None
+
+
+def test_verifier_cli_requires_run_uuid_and_reports_local_consistency(tmp_path, capsys, monkeypatch):
+    repository, head = _make_repository(tmp_path, "def test_one():\\n    assert True\\n")
+    execution = LocalValidationEvidenceRunner(repository).run(
+        expected_branch="evidence-fixture",
+        expected_sha=head,
+        timeout_seconds=30,
+    )
+    monkeypatch.chdir(repository)
+
+    assert verify_main(["--run-id", execution.run_id]) == 0
+    output = capsys.readouterr().out
+    assert "Verification: locally_consistent" in output
+    assert "Recorded test status: passed" in output
+    assert "not a signed execution attestation" in output
+
+
+def test_verifier_cli_help_explains_read_only_boundary(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        verify_main(["--help"])
+    output = capsys.readouterr().out
+
+    assert exit_info.value.code == 0
+    assert "--run-id" in output
+    assert "read-only" in output.lower()
