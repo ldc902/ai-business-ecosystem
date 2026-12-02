@@ -155,9 +155,56 @@ class AgentReviewClient:
         summary = message["payload"]["summary"]
         artifact_refs = message["payload"]["artifact_refs"]
 
+        verified_artifact_count = 0
+        artifact_bytes_read = 0
+        if artifact_refs:
+            evidence_payload = await self._post_json(
+                f"/v1/agent/reviews/{run_id}/artifacts",
+                {"artifact_refs": artifact_refs},
+            )
+            artifacts = evidence_payload.get("artifacts")
+            if (
+                evidence_payload.get("run_id") != run_id
+                or evidence_payload.get("source_sha") != message.get("source_sha", evidence_payload.get("source_sha"))
+                or evidence_payload.get("code_execution_enabled") is not False
+                or not isinstance(artifacts, list)
+                or len(artifacts) != len(artifact_refs)
+            ):
+                raise AgentReviewClientError("Artifact evidence response does not match the requested review packet.")
+            import hashlib
+
+            expected_refs = set(artifact_refs)
+            for artifact in artifacts:
+                if not isinstance(artifact, dict):
+                    raise AgentReviewClientError("Artifact evidence response contains an invalid record.")
+                text_value = artifact.get("text")
+                reference = artifact.get("artifact_ref")
+                digest = artifact.get("sha256")
+                byte_length = artifact.get("byte_length")
+                if (
+                    reference not in expected_refs
+                    or not isinstance(text_value, str)
+                    or not isinstance(digest, str)
+                    or not _SHA256_RE.fullmatch(digest)
+                    or isinstance(byte_length, bool)
+                    or not isinstance(byte_length, int)
+                ):
+                    raise AgentReviewClientError("Artifact evidence record failed validation.")
+                encoded = text_value.encode("utf-8")
+                if (
+                    hashlib.sha256(encoded).hexdigest() != digest
+                    or len(encoded) != byte_length
+                ):
+                    raise AgentReviewClientError("Artifact content hash or byte length verification failed.")
+                artifact_bytes_read += byte_length
+                verified_artifact_count += 1
+                expected_refs.remove(reference)
+            if expected_refs:
+                raise AgentReviewClientError("Artifact evidence response omitted a requested artifact.")
+
         findings = [
-            "This reviewer does not retrieve or inspect artifact bytes; reference identifiers alone are not verification.",
-            "Acceptance criteria cannot be confirmed from a task summary without inspectable, source-bound evidence.",
+            "Read-only artifact bytes and SHA-256 digests were verified locally, but no semantic review of the content has been performed.",
+            "Acceptance criteria still require an independent human or model review that can assess the inspected artifact content.",
         ]
         if summary.lstrip().upper().startswith("SIMULATED:"):
             findings.insert(
@@ -201,6 +248,8 @@ class AgentReviewClient:
             "verdict": "blocked",
             "findings_count": len(findings),
             "artifact_reference_count": len(artifact_refs),
+            "verified_artifact_count": verified_artifact_count,
+            "artifact_bytes_read": artifact_bytes_read,
             "acceptance_criteria_count": len(contract.get("acceptance_criteria", [])),
             "run_status_changed": False,
             "approval_enabled": False,
