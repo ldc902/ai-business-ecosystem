@@ -151,7 +151,7 @@ class AgentReviewClient:
         return run_id, correlation_id, assigned_agent_id, contract, message
 
     async def process_once(self) -> dict[str, Any] | None:
-        """Review one task result; always block where artifact bytes are not independently verifiable."""
+        """Index exact criterion quote anchors; never infer semantic acceptance or approve work."""
         inbox = await self._post_json("/v1/agent/reviews/inbox", {"limit": 1})
         if inbox.get("agent_id") != "reviewer":
             raise AgentReviewClientError("Review inbox did not authenticate as the reviewer identity.")
@@ -164,6 +164,16 @@ class AgentReviewClient:
         run_id, correlation_id, assigned_agent_id, contract, message = self._validate_packet(packets[0])
         summary = message["payload"]["summary"]
         artifact_refs = message["payload"]["artifact_refs"]
+        canonical_contract = json.dumps(
+            contract,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        expected_contract_digest = hashlib.sha256(
+            canonical_contract.encode("utf-8")
+        ).hexdigest()
 
         verified_artifact_count = 0
         artifact_bytes_read = 0
@@ -174,16 +184,6 @@ class AgentReviewClient:
                 {"artifact_refs": artifact_refs},
             )
             artifacts = evidence_payload.get("artifacts")
-            canonical_contract = json.dumps(
-                contract,
-                ensure_ascii=False,
-                sort_keys=True,
-                separators=(",", ":"),
-                allow_nan=False,
-            )
-            expected_contract_digest = hashlib.sha256(
-                canonical_contract.encode("utf-8")
-            ).hexdigest()
             if (
                 evidence_payload.get("run_id") != run_id
                 or evidence_payload.get("source_sha") != contract.get("source_sha")
@@ -239,6 +239,7 @@ class AgentReviewClient:
             )
             findings = format_criterion_findings(
                 criterion_assessments,
+                task_contract_sha256=expected_contract_digest,
                 simulated_result=summary.lstrip().upper().startswith("SIMULATED:"),
             )
         except CriterionEvidenceError:
