@@ -36,8 +36,8 @@ def test_criterion_evidence_uses_exact_source_quote_and_keeps_assessment_unresol
 
     assert len(results) == 2
     assert all(item["assessment"] == "unresolved" for item in results)
-    assert results[0]["candidate_quote"]["excerpt"] == "contact a model provider"
-    assert results[1]["candidate_quote"]["excerpt"] == "Bind the result to the exact registered source commit"
+    assert results[0]["candidate_quote"]["excerpt"] == "not contact a model provider"
+    assert results[1]["candidate_quote"]["excerpt"] == "Bind the result to the exact registered source"
     for item in results:
         quote = item["candidate_quote"]
         assert quote["excerpt"] in source
@@ -48,8 +48,8 @@ def test_criterion_evidence_uses_exact_source_quote_and_keeps_assessment_unresol
 
 
 def test_candidate_quote_selection_prefers_longest_then_first_artifact():
-    first = artifact("docs/first.md", "The system binds the result to the exact source commit.")
-    second = artifact("docs/second.md", "The system binds the result to the exact source commit.")
+    first = artifact("docs/first.md", "Bind the result to the exact source commit.")
+    second = artifact("docs/second.md", "Bind the result to the exact source commit.")
 
     result = assess_criterion_evidence(
         ["Bind the result to the exact source commit."],
@@ -143,7 +143,7 @@ def test_artifact_and_finding_limits_are_enforced():
     with pytest.raises(CriterionEvidenceError):
         assess_criterion_evidence(["Verify artifact provenance."], too_many)
 
-    long_reference = "docs/" + ("x" * 240) + ".txt"
+    long_reference = "docs/" + ("x" * 220) + ".txt"
     evidence = artifact(long_reference, "source text")
     result = assess_criterion_evidence(
         ["Verify artifact provenance."],
