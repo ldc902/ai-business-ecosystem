@@ -71,7 +71,7 @@ GitHub Actions [run 46867971646](https://github.com/ldc902/ai-business-ecosystem
 - Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
 - The remaining warning is the existing Starlette/httpx TestClient deprecation notice; it is non-failing.
 - Earlier runs on intermediate commits exposed test-only issues after the contract-digest formatter change and finding-case adjustment. Those assertions/labels were corrected; the successful run above validates the exact complete source/test head.
-- The final report-only documentation head `b7b97e37ce8daf360e3ff3ab32c51dbba4c33d55` also passed [CI run 46868208729](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46868208729): Python 3.11 and 3.12 each reported **968 passed, 1 non-failing warning**. This follow-up includes the finalized Stage 70 validation report and does not change application source or tests.
+- The report-only update at commit `b7b97e37ce8daf360e3ff3ab32c51dbba4c33d55` passed [CI run 46868208729](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46868208729): Python 3.11 and 3.12 each reported **968 passed, 1 non-failing warning**. That report-only follow-up included the finalized Stage 70 validation evidence and did not change application source or tests.
 
 ## Next stage
 
