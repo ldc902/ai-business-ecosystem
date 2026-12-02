@@ -1341,6 +1341,7 @@ class ProviderDispatchPolicyLedger:
                 agent is None
                 or agent["status"] != "enabled"
                 or agent["version"] != row["agent_registry_version"]
+                or agent["role"] != row["agent_role"]
                 or agent["provider"] != row["provider_name"]
                 or agent["model"] != row["model_name"]
                 or agent["adapter_version"] != row["adapter_version"]
