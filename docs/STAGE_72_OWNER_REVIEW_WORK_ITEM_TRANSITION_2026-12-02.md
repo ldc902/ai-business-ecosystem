@@ -31,6 +31,7 @@ The source work-item status must be exactly `owner_review`. The run must still b
   - `GET /v1/owner/agent-runs/{run_id}/review-transitions`
 - Identical idempotent replay returns the existing receipt. A different body with the same key conflicts; attempting to apply the same review under a different key also conflicts.
 - The previous generic portfolio transition API now rejects direct movement out of `owner_review` to `accepted`, `rejected` or `blocked`. It also rejects generic transition to `done`. This prevents bypass of the exact owner-review record and prevents premature completion.
+- The existing privacy scanner now treats only explicitly labelled SHA-256 digest fields (`contract_sha256`, `task_contract_sha256`, `artifact_sha256`, `excerpt_sha256`, `quote_sha256`, or `sha256`) as opaque identifiers during common-pattern PII screening. It continues scanning surrounding text and does not exempt unlabelled 64-character hexadecimal values. This prevents randomly generated digest digits from being mistaken for Vietnamese phone numbers or payment cards in reviewer messages.
 
 ## Lifecycle boundary
 
@@ -66,7 +67,7 @@ The repository CI workflow is restricted to pull requests targeting `main`. Exac
 - The warning is the existing Starlette/httpx TestClient deprecation notice.
 - Earlier runs exposed two corrected Stage 72 test setup issues. One intermediate Python 3.12 run also hit an unrelated randomized UUID false positive in an existing privacy-screening test (`vietnamese_phone_number`); the subsequent full matrix at the exact head above passed on both versions.
 
-The final report-only head `6c15272793f019246a54e6f69961373a954fa869` also passed GitHub Actions [run 46873325478](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46873325478): Python 3.11 and 3.12 each reported **970 passed, 1 non-failing warning**. This run includes the validation report update and changes no application source or tests.
+A subsequent reviewer-message test exposed that random digits inside labelled SHA-256 evidence fingerprints could trigger false-positive phone/card matches in the common-pattern scanner. Stage 72 now masks only explicitly labelled SHA-256 values and adds regression tests proving that adjacent real PII and unlabelled hexadecimal credential values remain blocked. The updated source/test head is `6718decefdc917c13b51d857761470503db4e20f`; its full CI matrix is being rerun before this report is finalized.
 
 ## Next stage
 
