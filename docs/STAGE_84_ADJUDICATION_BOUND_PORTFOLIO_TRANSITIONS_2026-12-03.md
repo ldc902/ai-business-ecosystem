@@ -1,6 +1,6 @@
 # Stage 84 — Adjudication-bound portfolio work-item transitions
 
-**Status:** implementation committed; CI pending  
+**Status:** CI passed on Python 3.11 and 3.12  
 **API:** `POST /v1/owner/portfolio/work-items/{work_item_id}/adjudication-transition`  
 **Authentication:** separate owner-admin bearer key and configured `OWNER_APPROVER_ID`  
 **Persistence:** atomic work-item transition plus append-only receipt and portfolio event  
@@ -88,7 +88,17 @@ Regression tests cover:
 
 ## Validation
 
-CI results will be recorded after both Python 3.11 and Python 3.12 jobs complete on the exact source/test commit. No local deployment or external action is claimed by this stage.
+Exact implementation and test commit: `ad3bf3bd73aa289b51273be0aff33e91bb15286c`.
+
+GitHub Actions [run #46934179369](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46934179369) passed on the exact source/test commit:
+
+- Python 3.11: **1,091 passed, 1 warning** (28.76 seconds).
+- Python 3.12: **1,091 passed, 1 warning** (35.67 seconds).
+- Dependency installation and `python -m compileall -q src tests` passed on both versions.
+- The pytest warning is the existing Starlette/httpx `TestClient` deprecation notice.
+- The Actions runner also emits a non-failing Node.js 20 deprecation notice for `actions/checkout@v4` and `actions/setup-python@v5`.
+
+Two earlier full runs found test fixture omissions (missing `tmp_path`) and three assertion-message mismatches. Those were corrected. The exact final implementation/test commit above passes both full matrices.
 
 ## Next boundary
 
