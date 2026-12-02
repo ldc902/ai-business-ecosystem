@@ -1641,3 +1641,136 @@ def test_owner_attested_completion_requires_exact_source_bound_build_and_test_ev
         connection.rollback()
     finally:
         connection.close()
+
+
+def test_stage73_completion_receipts_migrate_without_being_rewritten(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    database = context["runs"].database_path
+    legacy_completion_id = "legacy-stage73-completion"
+    legacy_reason = "The prior owner-attested receipt must remain unchanged."
+
+    connection = sqlite3.connect(database)
+    try:
+        connection.executescript(
+            """
+            DROP TRIGGER IF EXISTS owner_attested_completions_no_update;
+            DROP TRIGGER IF EXISTS owner_attested_completions_no_delete;
+            DROP TRIGGER IF EXISTS portfolio_done_requires_completion_receipt;
+            DROP TABLE owner_attested_work_item_completions;
+
+            CREATE TABLE owner_attested_work_item_completions (
+                completion_id TEXT PRIMARY KEY,
+                run_id TEXT NOT NULL UNIQUE REFERENCES agent_runs(run_id) ON DELETE RESTRICT,
+                work_item_id TEXT NOT NULL UNIQUE REFERENCES portfolio_work_items(work_item_id)
+                    ON DELETE RESTRICT,
+                owner_review_id TEXT NOT NULL UNIQUE
+                    REFERENCES agent_run_owner_reviews(review_id) ON DELETE RESTRICT,
+                owner_review_transition_id TEXT NOT NULL UNIQUE
+                    REFERENCES owner_review_work_item_transitions(transition_id)
+                    ON DELETE RESTRICT,
+                source_branch TEXT NOT NULL,
+                source_sha TEXT NOT NULL CHECK (length(source_sha) = 40),
+                task_contract_sha256 TEXT NOT NULL CHECK (length(task_contract_sha256) = 64),
+                build_evidence_ref TEXT NOT NULL,
+                build_evidence_sha256 TEXT NOT NULL CHECK (length(build_evidence_sha256) = 64),
+                build_command TEXT NOT NULL,
+                build_output_ref TEXT NOT NULL,
+                build_output_sha256 TEXT NOT NULL CHECK (length(build_output_sha256) = 64),
+                test_evidence_ref TEXT NOT NULL,
+                test_evidence_sha256 TEXT NOT NULL CHECK (length(test_evidence_sha256) = 64),
+                test_command TEXT NOT NULL,
+                passed_tests INTEGER NOT NULL CHECK (passed_tests >= 1),
+                failed_tests INTEGER NOT NULL CHECK (failed_tests = 0),
+                skipped_tests INTEGER NOT NULL CHECK (skipped_tests >= 0),
+                actor TEXT NOT NULL CHECK (length(actor) BETWEEN 1 AND 128),
+                reason TEXT NOT NULL CHECK (length(reason) BETWEEN 20 AND 500),
+                idempotency_key TEXT NOT NULL UNIQUE,
+                request_hash TEXT NOT NULL CHECK (length(request_hash) = 64),
+                created_at TEXT NOT NULL
+            );
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO owner_attested_work_item_completions(
+                completion_id, run_id, work_item_id, owner_review_id,
+                owner_review_transition_id, source_branch, source_sha,
+                task_contract_sha256, build_evidence_ref, build_evidence_sha256,
+                build_command, build_output_ref, build_output_sha256,
+                test_evidence_ref, test_evidence_sha256, test_command,
+                passed_tests, failed_tests, skipped_tests, actor, reason,
+                idempotency_key, request_hash, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                legacy_completion_id,
+                "00000000-0000-4000-8000-000000000001",
+                "00000000-0000-4000-8000-000000000002",
+                "00000000-0000-4000-8000-000000000003",
+                "00000000-0000-4000-8000-000000000004",
+                SOURCE_BRANCH,
+                SOURCE_SHA,
+                "b" * 64,
+                "docs/build-evidence.json",
+                "c" * 64,
+                "python -m build",
+                "dist/product-output.txt",
+                "d" * 64,
+                "docs/test-evidence.json",
+                "e" * 64,
+                "python -m pytest -q",
+                42,
+                0,
+                0,
+                ACTOR,
+                legacy_reason,
+                "legacy-stage73-idempotency",
+                "f" * 64,
+                "2026-12-02T10:00:00Z",
+            ),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    migrated = OwnerAttestedWorkItemCompletionLedger(database)
+    assert migrated.database_path == database
+
+    connection = sqlite3.connect(database)
+    try:
+        columns = {
+            row[1]
+            for row in connection.execute(
+                "PRAGMA table_info(owner_attested_work_item_completions)"
+            ).fetchall()
+        }
+        assert {
+            "workflow_run_id",
+            "workflow_run_url",
+            "workflow_path",
+            "workflow_head_sha",
+            "workflow_job_names_json",
+            "workflow_verification_sha256",
+            "workflow_verified_at",
+        }.issubset(columns)
+        legacy = connection.execute(
+            """
+            SELECT completion_id, reason, workflow_run_id, workflow_verification_sha256
+            FROM owner_attested_work_item_completions WHERE completion_id=?
+            """,
+            (legacy_completion_id,),
+        ).fetchone()
+        assert legacy == (legacy_completion_id, legacy_reason, None, None)
+        trigger_names = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger'"
+            ).fetchall()
+        }
+        assert "owner_attested_completions_no_update" in trigger_names
+        assert "owner_attested_completions_no_delete" in trigger_names
+        assert "portfolio_done_requires_completion_receipt" in trigger_names
+    finally:
+        connection.close()
