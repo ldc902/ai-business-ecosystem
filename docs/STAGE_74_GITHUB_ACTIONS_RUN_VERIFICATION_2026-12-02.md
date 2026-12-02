@@ -63,6 +63,17 @@ No test or build command is executed by the API. The agent run remains `awaiting
 
 ## Test coverage
 
-Unit tests exercise repository URL allowlisting, a successful real-shaped workflow response, exact commit/branch mismatches, alternate workflow/event, fork-origin rejection, failed/incomplete matrix jobs, missing jobs/steps, duplicate job IDs, and API rate-limit/not-found responses.
+Unit tests exercise repository URL allowlisting, a successful real-shaped workflow response, exact run-ID/job-ID/commit/branch mismatches, alternate workflow/event, fork-origin rejection, failed/incomplete matrix jobs, missing jobs/steps, duplicate job IDs, and API rate-limit/not-found responses.
 
-The existing completion integration test now includes a fake verifier to test the end-to-end transaction deterministically without making a live network request. It confirms the exact CI run metadata is recorded with the completion receipt and that the agent run still remains `awaiting_review`. Exact-head CI validation is added to this report after the workflow completes.
+The existing completion integration test now includes a fake verifier to test the end-to-end transaction deterministically without making a live network request. It confirms the exact CI run metadata is recorded with the completion receipt and that the agent run still remains `awaiting_review`. A migration regression test creates the previous Stage 73 schema with an existing legacy receipt and confirms Stage 74 adds the new metadata columns without changing that receipt.
+
+## Validation
+
+Final code/test head `d7e9f40d4d3dc8fc21772cc027bc81ea2d6415cb` passed GitHub Actions [run 46880896638](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46880896638):
+
+- Python 3.11: **990 passed, 1 warning**.
+- Python 3.12: **990 passed, 1 warning**.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the complete `pytest -q` suite.
+- The pytest warning is the existing Starlette/httpx TestClient deprecation notice.
+
+An earlier run exposed an idempotent-replay guard issue after the item had already moved to `done`. The route was corrected to let the ledger compare the exact idempotency key and request hash before deciding whether to replay or conflict. A separate verifier test also confirms that returned run and job IDs must match the requested run. The final head above includes these fixes.
