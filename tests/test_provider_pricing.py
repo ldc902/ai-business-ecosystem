@@ -41,7 +41,7 @@ def create_openai_schedule(ledger, **overrides):
 def test_price_ledger_starts_empty_and_does_not_invent_model_rates(tmp_path):
     ledger = make_ledger(tmp_path)
     assert ledger.list_schedules() == []
-    with pytest.raises(ProviderPricingError, match="No owner-confirmed price schedule"):
+    with pytest.raises(ProviderPricingError, match="No owner-confirmed price and FX schedule"):
         ledger.quote(
             "00000000-0000-4000-8000-000000000001",
             input_tokens=100,
