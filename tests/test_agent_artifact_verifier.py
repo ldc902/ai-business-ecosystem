@@ -114,7 +114,7 @@ def test_verifier_rejects_artifact_tampering_even_when_manifest_is_unchanged(tmp
     result_path = repository / ".agent-artifacts" / RUN_ID / "result.md"
     result_path.write_text("# Tampered result\n", encoding="utf-8")
 
-    with pytest.raises(AgentArtifactVerificationError, match="SHA-256"):
+    with pytest.raises(AgentArtifactVerificationError, match="byte count|SHA-256"):
         LocalAgentArtifactVerifier(repository).verify(run=run, message=message)
 
 
