@@ -485,6 +485,7 @@ def test_owner_adjudication_rejects_unpaired_surrogates_without_leaking_encoding
     [
         "The source records owner@example.com.",
         "OPENAI_API_KEY=sk-1234567890abcdef",
+        "Authorization: Bearer abcdefghijklmnop1234567890",
     ],
 )
 def test_owner_adjudication_rejects_sensitive_evidence_quotes_before_persistence(
