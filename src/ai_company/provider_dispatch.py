@@ -1077,6 +1077,62 @@ class ProviderDispatchPolicyLedger:
             if (record := self._reservation_from_row(row)) is not None
         ]
 
+    def has_valid_pricing_binding(self, reservation_id: str) -> bool:
+        """Return true only for an owner-confirmed, immutable schedule bound to this reservation."""
+        if not isinstance(reservation_id, str) or not _RUN_ID.fullmatch(reservation_id):
+            raise ProviderDispatchPolicyError("reservation_id must be a canonical lowercase UUID.")
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT * FROM provider_dispatch_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            if row is None or row["pricing_schedule_id"] is None:
+                return False
+            binding = conn.execute(
+                "SELECT * FROM provider_dispatch_pricing_bindings WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            if (
+                binding is None
+                or binding["pricing_schedule_id"] != row["pricing_schedule_id"]
+                or binding["provider_name"] != row["provider_name"]
+                or binding["model_name"] != row["model_name"]
+                or binding["estimated_cost_vnd_minor"] != row["estimated_cost_vnd_minor"]
+            ):
+                return False
+            schedule = conn.execute(
+                "SELECT * FROM provider_model_price_schedules WHERE pricing_schedule_id=?",
+                (row["pricing_schedule_id"],),
+            ).fetchone()
+        if (
+            schedule is None
+            or not bool(schedule["owner_confirmed"])
+            or schedule["provider_name"] != row["provider_name"]
+            or schedule["model_name"] != row["model_name"]
+            or schedule["price_version"] != binding["price_version"]
+        ):
+            return False
+        try:
+            snapshot = json.loads(binding["rate_snapshot_json"])
+        except (TypeError, ValueError):
+            return False
+        expected = {
+            "pricing_schedule_id": schedule["pricing_schedule_id"],
+            "provider_name": schedule["provider_name"],
+            "model_name": schedule["model_name"],
+            "price_version": schedule["price_version"],
+            "input_usd_per_million": schedule["input_usd_per_million"],
+            "cached_input_usd_per_million": schedule["cached_input_usd_per_million"],
+            "cache_write_30m_usd_per_million": schedule["cache_write_30m_usd_per_million"],
+            "cache_write_12h_usd_per_million": schedule["cache_write_12h_usd_per_million"],
+            "output_usd_per_million": schedule["output_usd_per_million"],
+            "usd_vnd_rate": schedule["usd_vnd_rate"],
+            "source_url": schedule["source_url"],
+            "fx_source_url": schedule["fx_source_url"],
+            "owner_confirmed": bool(schedule["owner_confirmed"]),
+        }
+        return snapshot == expected
+
     def claim_credential_for_dispatch(
         self,
         reservation_id: str,
@@ -1119,6 +1175,33 @@ class ProviderDispatchPolicyLedger:
             if int(row["policy_version"]) < 1:
                 raise ProviderDispatchPolicyError(
                     "Legacy provider reservations have no source-bound provider policy version."
+                )
+            if row["pricing_schedule_id"] is None:
+                raise ProviderDispatchPolicyError(
+                    "An owner-confirmed model price schedule must be bound before credential issuance."
+                )
+            price_binding = conn.execute(
+                "SELECT * FROM provider_dispatch_pricing_bindings WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            price_schedule = conn.execute(
+                "SELECT * FROM provider_model_price_schedules WHERE pricing_schedule_id=?",
+                (row["pricing_schedule_id"],),
+            ).fetchone()
+            if (
+                price_binding is None
+                or price_schedule is None
+                or price_binding["pricing_schedule_id"] != row["pricing_schedule_id"]
+                or price_binding["provider_name"] != row["provider_name"]
+                or price_binding["model_name"] != row["model_name"]
+                or price_binding["price_version"] != price_schedule["price_version"]
+                or price_binding["estimated_cost_vnd_minor"] != row["estimated_cost_vnd_minor"]
+                or not bool(price_schedule["owner_confirmed"])
+                or price_schedule["provider_name"] != row["provider_name"]
+                or price_schedule["model_name"] != row["model_name"]
+            ):
+                raise ProviderDispatchPolicyError(
+                    "The immutable owner-confirmed pricing snapshot is missing or mismatched."
                 )
 
             run = conn.execute(
@@ -1333,6 +1416,33 @@ class ProviderDispatchPolicyLedger:
             if bool(row["provider_attempt_started"]):
                 raise ProviderDispatchPolicyError(
                     "This reservation already consumed its single provider attempt; do not retry it."
+                )
+            if row["pricing_schedule_id"] is None:
+                raise ProviderDispatchPolicyError(
+                    "An owner-confirmed model price schedule must be bound before provider dispatch."
+                )
+            price_binding = conn.execute(
+                "SELECT * FROM provider_dispatch_pricing_bindings WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            price_schedule = conn.execute(
+                "SELECT * FROM provider_model_price_schedules WHERE pricing_schedule_id=?",
+                (row["pricing_schedule_id"],),
+            ).fetchone()
+            if (
+                price_binding is None
+                or price_schedule is None
+                or price_binding["pricing_schedule_id"] != row["pricing_schedule_id"]
+                or price_binding["provider_name"] != row["provider_name"]
+                or price_binding["model_name"] != row["model_name"]
+                or price_binding["price_version"] != price_schedule["price_version"]
+                or price_binding["estimated_cost_vnd_minor"] != row["estimated_cost_vnd_minor"]
+                or not bool(price_schedule["owner_confirmed"])
+                or price_schedule["provider_name"] != row["provider_name"]
+                or price_schedule["model_name"] != row["model_name"]
+            ):
+                raise ProviderDispatchPolicyError(
+                    "The immutable owner-confirmed pricing snapshot is missing or mismatched."
                 )
             if actor != row["agent_id"]:
                 raise ProviderDispatchPolicyError("Only the assigned agent may start this provider attempt.")
