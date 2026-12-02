@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
+import json
 import logging
+import sqlite3
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from hmac import compare_digest
@@ -32,6 +35,19 @@ from .privacy import (
     validate_review_data_policy,
 )
 from .providers import LLMGateway
+from .agent_catalog import AGENT_IDS
+from .agent_message_ledger import (
+    AgentMessageConflict,
+    AgentMessageError,
+    AgentMessageLedger,
+    AgentMessageNotFound,
+)
+from .agent_credentials import (
+    AgentCredentialAgentDisabled,
+    AgentCredentialError,
+    AgentCredentialLedger,
+    AgentCredentialNotFound,
+)
 from .agent_registry import AgentRegistry, AgentRegistryError, AgentRegistryNotFound
 from .storage import Store
 from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
@@ -57,6 +73,8 @@ approval_ledger = ApprovalLedger(settings.database_path)
 approval_admin = ApprovalAdmin(approval_ledger)
 autonomy_controller = AutonomyController(settings.database_path)
 agent_registry = AgentRegistry(settings.database_path)
+agent_credential_ledger = AgentCredentialLedger(settings.database_path)
+agent_message_ledger = AgentMessageLedger(settings.database_path)
 
 
 @asynccontextmanager
@@ -113,6 +131,7 @@ async def lifespan(application: FastAPI):
 
 bearer_scheme = HTTPBearer(auto_error=False)
 owner_admin_bearer_scheme = HTTPBearer(auto_error=False, scheme_name="OwnerAdminBearer")
+agent_bearer_scheme = HTTPBearer(auto_error=False, scheme_name="AgentBearer")
 
 
 async def require_api_key(
@@ -168,6 +187,43 @@ async def require_owner_admin(
             status_code=403,
             detail="Owner-admin requests require HTTPS or a loopback connection.",
         )
+
+
+async def require_agent_identity(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer_scheme),
+) -> dict[str, Any]:
+    """Authenticate one enabled agent identity and require a loopback peer."""
+    peer_host = request.client.host if request.client is not None else ""
+    try:
+        loopback = bool(peer_host) and ipaddress.ip_address(peer_host).is_loopback
+    except ValueError:
+        # Starlette TestClient's synthetic peer is only accepted outside production.
+        loopback = settings.app_env.lower() != "production" and peer_host == "testclient"
+    if not loopback:
+        raise HTTPException(
+            status_code=403,
+            detail="Agent requests are restricted to loopback connections.",
+        )
+
+    supplied_token = credentials.credentials if credentials is not None else ""
+    try:
+        identity = agent_credential_ledger.authenticate(
+            supplied_token,
+            require_enabled_agent=True,
+        )
+    except (OSError, sqlite3.Error):
+        raise HTTPException(
+            status_code=503,
+            detail="Agent credential verification is unavailable.",
+        ) from None
+    if identity is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing or invalid agent credential.",
+            headers={"WWW-Authenticate": "Bearer realm=agent"},
+        )
+    return identity
 
 
 app = FastAPI(
@@ -335,6 +391,86 @@ class OwnerAgentTransitionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     new_status: Literal["enabled", "paused", "retired"]
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
+
+class AgentCredentialIssueRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer",
+    ]
+
+
+class AgentCredentialRevokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
+class AgentMessageCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sender_agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer",
+    ]
+    recipient_agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer",
+    ]
+    message_type: Literal[
+        "task_context", "task_result", "review_request", "review_result",
+        "status_update", "artifact_reference", "coordination_note",
+    ]
+    correlation_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    task_id: str | None = Field(
+        default=None, min_length=2, max_length=64,
+        pattern=r"^[a-z][a-z0-9_-]{1,63}$",
+    )
+    payload: dict[str, Any]
+    idempotency_key: str = Field(
+        min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class AgentMessageSubmitRequest(BaseModel):
+    """Agent submission body; sender identity is derived from its credential."""
+    model_config = ConfigDict(extra="forbid")
+    recipient_agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer",
+    ]
+    message_type: Literal[
+        "task_context", "task_result", "review_request", "review_result",
+        "status_update", "artifact_reference", "coordination_note",
+    ]
+    correlation_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    task_id: str | None = Field(
+        default=None, min_length=2, max_length=64,
+        pattern=r"^[a-z][a-z0-9_-]{1,63}$",
+    )
+    payload: dict[str, Any]
+    idempotency_key: str = Field(
+        min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class AgentInboxReceiveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    limit: int = Field(default=50, ge=1, le=100)
+
+
+class AgentMessageTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    new_status: Literal["acknowledged", "rejected"]
     reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
@@ -1138,6 +1274,13 @@ async def transition_owner_agent(
             actor="owner-admin-api",
             reason=request.reason,
         )
+        revoked_credentials = 0
+        if request.new_status in {"paused", "retired"}:
+            revoked_credentials = agent_credential_ledger.revoke_active_for_agent(
+                agent_id,
+                actor="owner-admin-api",
+                reason="Agent identity paused or retired; credential rotation is required.",
+            )
     except ProviderDataPolicyError as exc:
         raise HTTPException(
             status_code=403,
@@ -1147,9 +1290,18 @@ async def transition_owner_agent(
         raise HTTPException(status_code=404, detail="Agent was not found.") from None
     except AgentRegistryError:
         raise HTTPException(status_code=422, detail="Agent transition was rejected.") from None
+    except AgentCredentialError:
+        # The registry state has already denied agent authentication; report credential
+        # storage trouble without implying the paused/retired identity is still usable.
+        raise HTTPException(status_code=503, detail="Agent credential revocation is unavailable.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent registry is unavailable.") from None
-    return {**profile, "changed": changed, "provider_dispatch_enabled": False}
+    return {
+        **profile,
+        "changed": changed,
+        "revoked_credential_count": revoked_credentials,
+        "provider_dispatch_enabled": False,
+    }
 
 
 @app.get("/v1/owner/agents/{agent_id}/events", dependencies=[Depends(require_owner_admin)])
@@ -1168,6 +1320,345 @@ async def list_owner_agent_events(
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent registry audit is unavailable.") from None
     return {"count": len(events), "events": events}
+
+
+
+
+@app.post(
+    "/v1/owner/agent-credentials",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def issue_owner_agent_credential(
+    request: AgentCredentialIssueRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Issue one local agent bearer token; return plaintext once and never persist it."""
+    try:
+        issued = agent_credential_ledger.issue_credential(
+            agent_id=request.agent_id,
+            actor="owner-admin-api",
+            require_enabled_agent=True,
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {**issued["metadata"], "credential": issued["credential"]}
+    except AgentCredentialAgentDisabled:
+        raise HTTPException(
+            status_code=409,
+            detail="Configure and enable the agent before issuing a credential.",
+        ) from None
+    except AgentCredentialError:
+        raise HTTPException(status_code=422, detail="Agent credential request was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent credential storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-credentials",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_credentials(
+    agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer",
+    ] | None = None,
+    include_revoked: bool = True,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        credentials = agent_credential_ledger.list_credentials(
+            agent_id=agent_id, include_revoked=include_revoked, limit=limit
+        )
+    except AgentCredentialError:
+        raise HTTPException(status_code=422, detail="Agent credential filters were rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent credential storage is unavailable.") from None
+    return {"count": len(credentials), "credentials": credentials}
+
+
+@app.get(
+    "/v1/owner/agent-credentials/{credential_id}/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_credential_events(
+    credential_id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        events = agent_credential_ledger.list_events(credential_id, limit=limit)
+    except AgentCredentialError:
+        raise HTTPException(status_code=422, detail="Agent credential identifier is invalid.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent credential audit is unavailable.") from None
+    if not events:
+        raise HTTPException(status_code=404, detail="Agent credential was not found.")
+    return {"count": len(events), "events": events}
+
+
+@app.post(
+    "/v1/owner/agent-credentials/{credential_id}/revoke",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def revoke_owner_agent_credential(
+    credential_id: str,
+    request: AgentCredentialRevokeRequest,
+) -> dict[str, Any]:
+    try:
+        require_provider_safe_texts([request.reason])
+        credential, changed = agent_credential_ledger.revoke_credential(
+            credential_id, actor="owner-admin-api", reason=request.reason
+        )
+        return {**credential, "revoked_now": changed}
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Credential revocation reason was blocked.", "finding_categories": list(exc.categories)},
+        ) from None
+    except AgentCredentialNotFound:
+        raise HTTPException(status_code=404, detail="Agent credential was not found.") from None
+    except AgentCredentialError:
+        raise HTTPException(status_code=422, detail="Agent credential revocation was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent credential storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/agent-messages",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_agent_message(
+    request: AgentMessageCreateRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Record an owner-controlled typed message; no delivery or execution is implied."""
+    try:
+        encoded_payload = json.dumps(
+            request.payload, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False,
+        )
+        require_provider_safe_texts([encoded_payload])
+        message, created = agent_message_ledger.record_message(
+            sender_agent_id=request.sender_agent_id,
+            recipient_agent_id=request.recipient_agent_id,
+            message_type=request.message_type,
+            correlation_id=request.correlation_id,
+            task_id=request.task_id,
+            payload=request.payload,
+            idempotency_key=request.idempotency_key,
+            actor="owner-admin-api",
+        )
+        if not created:
+            response.status_code = 200
+        response.headers["Cache-Control"] = "no-store"
+        return {**message, "delivery_enabled": False, "execution_enabled": False}
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Message payload was blocked before local persistence.", "finding_categories": list(exc.categories)},
+        ) from None
+    except AgentMessageConflict:
+        raise HTTPException(status_code=409, detail="Message idempotency key conflicts with an existing envelope.") from None
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent message envelope failed validation.") from None
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Agent message payload must be bounded JSON.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+
+
+@app.post("/v1/agent/messages", status_code=201)
+async def submit_agent_message(
+    request: AgentMessageSubmitRequest,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Persist a typed message as the credential-authenticated sender."""
+    sender_agent_id = identity["agent_id"]
+    if request.recipient_agent_id == sender_agent_id:
+        raise HTTPException(status_code=422, detail="An agent cannot send a message to itself.")
+    try:
+        encoded_payload = json.dumps(
+            request.payload, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False,
+        )
+        require_provider_safe_texts([encoded_payload])
+        # Namespace the client key by the authenticated sender so identities cannot collide.
+        digest = hashlib.sha256(
+            f"{sender_agent_id}\0{request.idempotency_key}".encode("utf-8")
+        ).hexdigest()
+        scoped_idempotency_key = f"ag1-{digest}"
+        message, created = agent_message_ledger.record_message(
+            sender_agent_id=sender_agent_id,
+            recipient_agent_id=request.recipient_agent_id,
+            message_type=request.message_type,
+            correlation_id=request.correlation_id,
+            task_id=request.task_id,
+            payload=request.payload,
+            idempotency_key=scoped_idempotency_key,
+            actor=sender_agent_id,
+            require_enabled_agents=True,
+        )
+        if not created:
+            response.status_code = 200
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {
+            **message,
+            "idempotency_key": request.idempotency_key,
+            "delivery_enabled": False,
+            "execution_enabled": False,
+        }
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Message payload was blocked before local persistence.", "finding_categories": list(exc.categories)},
+        ) from None
+    except AgentMessageConflict:
+        raise HTTPException(status_code=409, detail="Message idempotency key conflicts with an existing envelope.") from None
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent message envelope failed validation.") from None
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Agent message payload must be bounded JSON.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+
+
+@app.post("/v1/agent/inbox/receive")
+async def receive_agent_inbox(
+    request: AgentInboxReceiveRequest,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Pull only messages addressed to the credential-authenticated agent."""
+    agent_id = identity["agent_id"]
+    try:
+        messages = agent_message_ledger.receive_inbox(
+            recipient_agent_id=agent_id, limit=request.limit, require_enabled_agent=True
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {
+            "agent_id": agent_id,
+            "count": len(messages),
+            "messages": messages,
+            "delivery_enabled": True,
+            "execution_enabled": False,
+        }
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent inbox request failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent inbox storage is unavailable.") from None
+
+
+@app.post("/v1/agent/messages/{message_id}/acknowledge")
+async def acknowledge_agent_message(
+    message_id: str,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Acknowledge one delivered message as its authenticated recipient."""
+    try:
+        message, changed = agent_message_ledger.acknowledge_message(
+            message_id, recipient_agent_id=identity["agent_id"]
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {
+            **message,
+            "acknowledged_now": changed,
+            "delivery_enabled": True,
+            "execution_enabled": False,
+        }
+    except AgentMessageNotFound:
+        raise HTTPException(status_code=404, detail="Agent message was not found.") from None
+    except AgentMessageError:
+        raise HTTPException(status_code=409, detail="Agent message cannot be acknowledged in its current state.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+
+
+@app.get("/v1/owner/agent-messages", dependencies=[Depends(require_owner_admin)])
+async def list_owner_agent_messages(
+    recipient_agent_id: Literal[
+        "research", "strategy", "critic", "executive", "secondary_researcher",
+        "architect", "implementer", "test_engineer", "reviewer",
+    ] | None = None,
+    correlation_id: str | None = Query(default=None, min_length=36, max_length=36),
+    status: Literal["recorded", "acknowledged", "rejected"] | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        messages = agent_message_ledger.list_messages(
+            recipient_agent_id=recipient_agent_id,
+            correlation_id=correlation_id,
+            status=status,
+            limit=limit,
+        )
+        return {"count": len(messages), "messages": messages, "delivery_enabled": False}
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent message filters failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+
+
+@app.get("/v1/owner/agent-messages/{message_id}", dependencies=[Depends(require_owner_admin)])
+async def get_owner_agent_message(message_id: str) -> dict[str, Any]:
+    try:
+        message = agent_message_ledger.get_message(message_id)
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent message identifier is invalid.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+    if message is None:
+        raise HTTPException(status_code=404, detail="Agent message was not found.")
+    return {**message, "delivery_enabled": False, "execution_enabled": False}
+
+
+@app.get("/v1/owner/agent-messages/{message_id}/events", dependencies=[Depends(require_owner_admin)])
+async def list_owner_agent_message_events(
+    message_id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    try:
+        message = agent_message_ledger.get_message(message_id)
+        if message is None:
+            raise HTTPException(status_code=404, detail="Agent message was not found.")
+        events = agent_message_ledger.list_events(message_id, limit=limit)
+        return {"count": len(events), "events": events}
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent message identifier is invalid.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message audit is unavailable.") from None
+
+
+@app.post("/v1/owner/agent-messages/{message_id}/transition", dependencies=[Depends(require_owner_admin)])
+async def transition_owner_agent_message(
+    message_id: str,
+    request: AgentMessageTransitionRequest,
+) -> dict[str, Any]:
+    try:
+        require_provider_safe_texts([request.reason])
+        message = agent_message_ledger.transition_message(
+            message_id,
+            new_status=request.new_status,
+            actor="owner-admin-api",
+            reason=request.reason,
+        )
+        return {**message, "delivery_enabled": False, "execution_enabled": False}
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={"message": "Message transition reason was blocked.", "finding_categories": list(exc.categories)},
+        ) from None
+    except AgentMessageNotFound:
+        raise HTTPException(status_code=404, detail="Agent message was not found.") from None
+    except AgentMessageError:
+        raise HTTPException(status_code=422, detail="Agent message transition was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
+
 
 
 @app.post("/v1/governance/check", dependencies=[Depends(require_api_key)])
