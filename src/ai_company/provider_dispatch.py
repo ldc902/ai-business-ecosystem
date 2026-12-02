@@ -191,6 +191,10 @@ class ProviderDispatchPolicyLedger:
                     provider_response_id TEXT,
                     provider_usage_input_tokens INTEGER,
                     provider_usage_output_tokens INTEGER,
+                    provider_usage_cached_input_tokens INTEGER,
+                    provider_usage_cache_write_30m_tokens INTEGER,
+                    provider_usage_cache_write_12h_tokens INTEGER,
+                    pricing_schedule_id TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -252,6 +256,10 @@ class ProviderDispatchPolicyLedger:
                 "provider_response_id": "TEXT",
                 "provider_usage_input_tokens": "INTEGER",
                 "provider_usage_output_tokens": "INTEGER",
+                "provider_usage_cached_input_tokens": "INTEGER",
+                "provider_usage_cache_write_30m_tokens": "INTEGER",
+                "provider_usage_cache_write_12h_tokens": "INTEGER",
+                "pricing_schedule_id": "TEXT",
             }
             for column, definition in migrations.items():
                 if column not in existing_columns:
@@ -288,6 +296,13 @@ class ProviderDispatchPolicyLedger:
                     SELECT RAISE(ABORT, 'provider credential issue marker is permanent');
                 END;
 
+                CREATE TRIGGER IF NOT EXISTS provider_dispatch_pricing_schedule_immutable
+                BEFORE UPDATE OF pricing_schedule_id ON provider_dispatch_reservations
+                WHEN OLD.pricing_schedule_id IS NOT NULL
+                     AND NEW.pricing_schedule_id IS NOT OLD.pricing_schedule_id
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider dispatch pricing schedule binding is immutable');
+                END;
                 CREATE TRIGGER IF NOT EXISTS provider_dispatch_attempt_marker_monotonic
                 BEFORE UPDATE OF provider_attempt_started, provider_attempt_started_at
                 ON provider_dispatch_reservations
@@ -301,12 +316,17 @@ class ProviderDispatchPolicyLedger:
 
                 CREATE TRIGGER IF NOT EXISTS provider_dispatch_response_receipt_immutable
                 BEFORE UPDATE OF
-                    provider_response_id, provider_usage_input_tokens, provider_usage_output_tokens
+                    provider_response_id, provider_usage_input_tokens, provider_usage_output_tokens,
+                    provider_usage_cached_input_tokens, provider_usage_cache_write_30m_tokens,
+                    provider_usage_cache_write_12h_tokens
                 ON provider_dispatch_reservations
                 WHEN OLD.provider_response_id IS NOT NULL AND (
                     NEW.provider_response_id IS NOT OLD.provider_response_id
                     OR NEW.provider_usage_input_tokens IS NOT OLD.provider_usage_input_tokens
                     OR NEW.provider_usage_output_tokens IS NOT OLD.provider_usage_output_tokens
+                    OR NEW.provider_usage_cached_input_tokens IS NOT OLD.provider_usage_cached_input_tokens
+                    OR NEW.provider_usage_cache_write_30m_tokens IS NOT OLD.provider_usage_cache_write_30m_tokens
+                    OR NEW.provider_usage_cache_write_12h_tokens IS NOT OLD.provider_usage_cache_write_12h_tokens
                 )
                 BEGIN
                     SELECT RAISE(ABORT, 'provider response receipt is immutable');
@@ -1482,12 +1502,20 @@ class ProviderDispatchPolicyLedger:
         input_tokens: int,
         output_tokens: int,
         actor: str,
+        cached_input_tokens: int = 0,
+        cache_write_30m_tokens: int = 0,
+        cache_write_12h_tokens: int = 0,
     ) -> dict[str, Any]:
         """Persist only immutable provider receipt metadata; never persist raw output here."""
         if not isinstance(response_id, str) or not re.fullmatch(r"^resp_[A-Za-z0-9_-]{3,200}$", response_id):
             raise ProviderDispatchPolicyError("The provider response ID is invalid.")
         input_count = _integer(input_tokens, "input_tokens", minimum=0, maximum=_MAX_INPUT_TOKENS)
         output_count = _integer(output_tokens, "output_tokens", minimum=0, maximum=_MAX_OUTPUT_TOKENS)
+        cached_count = _integer(cached_input_tokens, "cached_input_tokens", minimum=0, maximum=_MAX_INPUT_TOKENS)
+        write_30m_count = _integer(cache_write_30m_tokens, "cache_write_30m_tokens", minimum=0, maximum=_MAX_INPUT_TOKENS)
+        write_12h_count = _integer(cache_write_12h_tokens, "cache_write_12h_tokens", minimum=0, maximum=_MAX_INPUT_TOKENS)
+        if cached_count + write_30m_count + write_12h_count > input_count:
+            raise ProviderDispatchPolicyError("Cached and cache-write input token counts exceed total input tokens.")
         if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
             raise ProviderDispatchPolicyError("actor must be a validated audit identifier.")
         now = _now()
@@ -1512,6 +1540,9 @@ class ProviderDispatchPolicyLedger:
                     row["provider_response_id"] == response_id
                     and row["provider_usage_input_tokens"] == input_count
                     and row["provider_usage_output_tokens"] == output_count
+                    and row["provider_usage_cached_input_tokens"] == cached_count
+                    and row["provider_usage_cache_write_30m_tokens"] == write_30m_count
+                    and row["provider_usage_cache_write_12h_tokens"] == write_12h_count
                 ):
                     conn.commit()
                     result = self._reservation_from_row(row)
@@ -1522,11 +1553,13 @@ class ProviderDispatchPolicyLedger:
                 """
                 UPDATE provider_dispatch_reservations
                 SET provider_response_id=?, provider_usage_input_tokens=?,
-                    provider_usage_output_tokens=?, updated_at=?
+                    provider_usage_output_tokens=?, provider_usage_cached_input_tokens=?,
+                    provider_usage_cache_write_30m_tokens=?, provider_usage_cache_write_12h_tokens=?,
+                    updated_at=?
                 WHERE reservation_id=? AND provider_attempt_started=1
                   AND provider_response_id IS NULL
                 """,
-                (response_id, input_count, output_count, now, reservation_id),
+                (response_id, input_count, output_count, cached_count, write_30m_count, write_12h_count, now, reservation_id),
             )
             self._append_event(
                 conn,
@@ -1538,6 +1571,9 @@ class ProviderDispatchPolicyLedger:
                     "response_id": response_id,
                     "input_tokens": input_count,
                     "output_tokens": output_count,
+                    "cached_input_tokens": cached_count,
+                    "cache_write_30m_tokens": write_30m_count,
+                    "cache_write_12h_tokens": write_12h_count,
                     "cost_settled": False,
                 },
                 created_at=now,
