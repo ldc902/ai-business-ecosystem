@@ -198,7 +198,9 @@ def validate_live_mode_readiness(settings: Settings) -> dict[str, object]:
             },
         }
 
-    failures: list[str] = []
+    failures: list[str] = [
+        "governed_provider_dispatch_runtime_not_integrated",
+    ]
     app_key = settings.app_api_key.strip()
     if len(app_key) < 32 or any(ord(char) < 32 or ord(char) == 127 for char in app_key):
         failures.append("strong_app_api_key_required")
