@@ -1023,7 +1023,7 @@ def test_owner_adjudication_is_append_only_evidence_bound_and_does_not_complete_
     assert conflict.status_code == 409
     assert history.status_code == 200
     assert history.json()["count"] == 1
-    assert unauthorized.status_code == 403
+    assert unauthorized.status_code == 401
     assert wrong_evidence_response.status_code == 422
     assert wrong_contract_response.status_code == 422
     assert final_detail.json()["run"]["status"] == "awaiting_review"
