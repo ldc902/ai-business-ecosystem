@@ -330,3 +330,21 @@ def test_adapter_rejects_unexpected_approved_envelope_fields():
     with pytest.raises(ProviderAdapterError, match="unsupported shape"):
         asyncio.run(adapter.execute(ProviderAttemptPermit(lease=lease, _seal=_PERMIT_SEAL)))
     assert factory_calls == []
+
+
+def test_attempt_permit_cannot_be_reused_for_a_second_adapter_call():
+    permit = make_permit()
+    responses = FakeResponses()
+    factory_calls = []
+    adapter = OpenAIResponsesAdapter(
+        network_enabled=True,
+        client_factory=fake_factory_for(responses, factory_calls),
+    )
+
+    asyncio.run(adapter.execute(permit))
+
+    with pytest.raises(ProviderAdapterError, match="unused one-time provider-attempt permit"):
+        asyncio.run(adapter.execute(permit))
+
+    assert len(responses.calls) == 1
+    assert len(factory_calls) == 1
