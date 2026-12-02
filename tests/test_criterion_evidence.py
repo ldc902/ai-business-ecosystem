@@ -194,3 +194,15 @@ def test_per_artifact_byte_limit_is_enforced():
     evidence = artifact("docs/large.txt", "x" * 16_385)
     with pytest.raises(CriterionEvidenceError):
         assess_criterion_evidence(["Verify artifact provenance."], [evidence])
+
+
+def test_combined_criterion_findings_fit_agent_message_payload_limit():
+    long_reference = "docs/" + ("x" * 220) + ".txt"
+    evidence = artifact(long_reference, "Verify artifact provenance.")
+    results = assess_criterion_evidence(
+        ["Verify artifact provenance."] * 20,
+        [evidence],
+    )
+
+    with pytest.raises(CriterionEvidenceError, match="12000-byte review-message limit"):
+        format_criterion_findings(results, task_contract_sha256=CONTRACT_SHA)
