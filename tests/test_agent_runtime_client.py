@@ -505,3 +505,86 @@ def test_runtime_rejects_real_provider_even_if_mock_adapter_version_is_pinned(
 
     created = asyncio.run(scenario())
     assert context["runs"].get_run(created["run_id"])["status"] == "planned"
+
+
+def test_independent_reviewer_blocks_simulated_task_result_and_preserves_run_state(
+    monkeypatch, tmp_path
+):
+    from ai_company.agent_review_client import AgentReviewClient
+
+    context = setup_runtime(monkeypatch, tmp_path)
+    registry = AgentModelAdapterRegistry()
+    registry.register(
+        MockAgentModelAdapter(
+            "SIMULATED: local task contract completed.",
+            provider_name="ollama_local",
+        )
+    )
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            implementer = make_client(http_client, context["token"], registry)
+            produced = await implementer.process_once()
+            reviewer = AgentReviewClient(
+                http_client,
+                bearer_token=context["reviewer_token"],
+            )
+            reviewed = await reviewer.process_once()
+            idle = await reviewer.process_once()
+            owner_detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+            inbox_after = await http_client.post(
+                "/v1/agent/inbox/receive",
+                headers={"Authorization": f"Bearer {context['reviewer_token']}"},
+                json={"limit": 10},
+            )
+        return created, produced, reviewed, idle, owner_detail, inbox_after
+
+    created, produced, reviewed, idle, owner_detail, inbox_after = asyncio.run(scenario())
+
+    assert produced["status"] == "awaiting_review"
+    assert reviewed["run_id"] == created["run_id"]
+    assert reviewed["verdict"] == "blocked"
+    assert reviewed["findings_count"] >= 3
+    assert reviewed["approval_enabled"] is False
+    assert reviewed["run_status_changed"] is False
+    assert idle is None
+    assert owner_detail.status_code == 200
+    assert owner_detail.json()["run"]["status"] == "awaiting_review"
+    linked = owner_detail.json()["messages"]
+    review_messages = [
+        item for item in linked
+        if item["message_type"] == "review_result"
+        and item["sender_agent_id"] == "reviewer"
+        and item["recipient_agent_id"] == "implementer"
+    ]
+    assert len(review_messages) == 1
+    assert review_messages[0]["payload"]["verdict"] == "blocked"
+    assert any("SIMULATED" in finding for finding in review_messages[0]["payload"]["findings"])
+    assert inbox_after.status_code == 200
+    assert inbox_after.json()["count"] == 0
+
+
+def test_only_dedicated_reviewer_identity_can_read_review_packets(monkeypatch, tmp_path):
+    context = setup_runtime(monkeypatch, tmp_path)
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            response = await http_client.post(
+                "/v1/agent/reviews/inbox",
+                json={"limit": 5},
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+        return response
+
+    response = asyncio.run(scenario())
+    assert response.status_code == 403
