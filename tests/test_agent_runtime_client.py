@@ -364,7 +364,7 @@ def test_runtime_does_not_start_a_run_for_a_real_provider(monkeypatch, tmp_path)
                 agent_id="implementer",
                 adapter_registry=AgentModelAdapterRegistry(),
             )
-            with pytest.raises(AgentRuntimeClientError, match="Live provider dispatch is disabled"):
+            with pytest.raises(AgentRuntimeClientError, match="Only the local ollama_local/mock-v1 adapter"):
                 await runtime.process_once()
         return created
 
