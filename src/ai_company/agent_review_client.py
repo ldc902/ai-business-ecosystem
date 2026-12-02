@@ -4,10 +4,15 @@ import hashlib
 import ipaddress
 import json
 import re
+import uuid
 from typing import Any
 
 from .agent_artifact_verifier import AgentArtifactVerificationError, LocalAgentArtifactVerifier
 from .semantic_acceptance_assessor import LocalOllamaSemanticAssessor, SemanticAcceptanceError
+from .validation_evidence_verifier import (
+    LocalValidationEvidenceVerifier,
+    ValidationEvidenceVerificationError,
+)
 
 
 _TOKEN_RE = re.compile(r"^aic_[A-Za-z0-9_-]{1,160}$")
@@ -37,6 +42,8 @@ class AgentReviewClient:
         bearer_token: str,
         artifact_verifier: LocalAgentArtifactVerifier | None = None,
         semantic_assessor: LocalOllamaSemanticAssessor | None = None,
+        validation_evidence_verifier: LocalValidationEvidenceVerifier | None = None,
+        validation_run_id: str | None = None,
     ) -> None:
         if http_client is None or not all(
             callable(getattr(http_client, method, None)) for method in ("get", "post")
@@ -65,11 +72,32 @@ class AgentReviewClient:
             raise TypeError("artifact_verifier must be a LocalAgentArtifactVerifier or None.")
         if semantic_assessor is not None and not isinstance(semantic_assessor, LocalOllamaSemanticAssessor):
             raise TypeError("semantic_assessor must be a LocalOllamaSemanticAssessor or None.")
+        if validation_evidence_verifier is not None and not isinstance(
+            validation_evidence_verifier, LocalValidationEvidenceVerifier
+        ):
+            raise TypeError(
+                "validation_evidence_verifier must be a LocalValidationEvidenceVerifier or None."
+            )
+        if (validation_evidence_verifier is None) != (validation_run_id is None):
+            raise ValueError(
+                "validation_evidence_verifier and validation_run_id must be supplied together."
+            )
+        if validation_run_id is not None:
+            try:
+                if (
+                    not isinstance(validation_run_id, str)
+                    or str(uuid.UUID(validation_run_id)) != validation_run_id
+                ):
+                    raise ValueError
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("validation_run_id must be a canonical UUID.") from None
 
         self.http_client = http_client
         self._headers = {"Authorization": f"Bearer {bearer_token}"}
         self.artifact_verifier = artifact_verifier
         self.semantic_assessor = semantic_assessor
+        self.validation_evidence_verifier = validation_evidence_verifier
+        self.validation_run_id = validation_run_id
 
     async def _post_json(
         self,
@@ -245,6 +273,65 @@ class AgentReviewClient:
                 "Semantic assessment was skipped because artifact bytes and source provenance did not verify."
             )
 
+        validation_evidence_status = "not_supplied"
+        validation_evidence_test_count: int | None = None
+        validation_evidence_passed_count: int | None = None
+        validation_evidence_failure_count: int | None = None
+        validation_evidence_error_count: int | None = None
+        validation_evidence_skipped_count: int | None = None
+        validation_evidence_source_branch: str | None = None
+        validation_evidence_source_sha: str | None = None
+        if self.validation_evidence_verifier is not None and self.validation_run_id is not None:
+            try:
+                validation_evidence = self.validation_evidence_verifier.verify(
+                    self.validation_run_id
+                )
+            except ValidationEvidenceVerificationError as exc:
+                validation_evidence_status = "verification_failed"
+                findings.append(
+                    "Operator-supplied validation evidence could not be verified "
+                    f"({str(exc)[:180]}); it was not used as test evidence."
+                )
+            else:
+                validation_evidence_source_branch = validation_evidence.source_branch
+                validation_evidence_source_sha = validation_evidence.source_sha
+                if (
+                    validation_evidence.source_branch != run["source_branch"]
+                    or validation_evidence.source_sha != run["source_sha"]
+                ):
+                    validation_evidence_status = "source_mismatch"
+                    findings.append(
+                        "Operator-supplied validation evidence was locally consistent but did not "
+                        "match the reviewed run's exact source branch and commit SHA; it was not "
+                        "used as supplementary test evidence."
+                    )
+                else:
+                    validation_evidence_status = f"matched_{validation_evidence.evidence_status}"
+                    validation_evidence_test_count = validation_evidence.test_count
+                    validation_evidence_passed_count = validation_evidence.passed_count
+                    validation_evidence_failure_count = validation_evidence.failure_count
+                    validation_evidence_error_count = validation_evidence.error_count
+                    validation_evidence_skipped_count = validation_evidence.skipped_count
+                    if validation_evidence.test_count is None:
+                        test_summary = "no valid JUnit test counts were available"
+                    else:
+                        test_summary = (
+                            f"{validation_evidence.test_count} tests, "
+                            f"{validation_evidence.passed_count} passed, "
+                            f"{validation_evidence.failure_count} failed, "
+                            f"{validation_evidence.error_count} errors, "
+                            f"{validation_evidence.skipped_count} skipped"
+                        )
+                    findings.append(
+                        "Operator-supplied validation evidence matched the reviewed run's exact "
+                        f"source ({validation_evidence.source_branch} @ {validation_evidence.source_sha}); "
+                        f"verification={validation_evidence.verification_status}, "
+                        f"recorded_test_status={validation_evidence.evidence_status}, {test_summary}. "
+                        "Supplementary context only: the unsigned local bundle cannot prove who "
+                        "created it or that pytest actually executed, and it cannot establish "
+                        "semantic correctness, acceptance, or owner approval."
+                    )
+
         if summary.lstrip().upper().startswith("SIMULATED:"):
             findings.insert(
                 0,
@@ -289,6 +376,14 @@ class AgentReviewClient:
             "semantic_assessment_status": semantic_assessment_status,
             "semantic_criteria_assessed": semantic_criteria_assessed,
             "semantic_model_name": semantic_model_name,
+            "validation_evidence_status": validation_evidence_status,
+            "validation_evidence_test_count": validation_evidence_test_count,
+            "validation_evidence_passed_count": validation_evidence_passed_count,
+            "validation_evidence_failure_count": validation_evidence_failure_count,
+            "validation_evidence_error_count": validation_evidence_error_count,
+            "validation_evidence_skipped_count": validation_evidence_skipped_count,
+            "validation_evidence_source_branch": validation_evidence_source_branch,
+            "validation_evidence_source_sha": validation_evidence_source_sha,
             "acceptance_criteria_count": len(contract.get("acceptance_criteria", [])),
             "run_status_changed": False,
             "approval_enabled": False,
