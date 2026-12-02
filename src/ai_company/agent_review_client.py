@@ -6,6 +6,12 @@ import json
 import re
 from typing import Any
 
+from .criterion_evidence import (
+    CriterionEvidenceError,
+    assess_criterion_evidence,
+    format_criterion_findings,
+)
+
 
 _TOKEN_RE = re.compile(r"^aic_[A-Za-z0-9_-]{1,160}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -17,12 +23,12 @@ class AgentReviewClientError(RuntimeError):
 
 
 class AgentReviewClient:
-    """Deterministic reviewer that fails closed when artifact bytes cannot be verified.
+    """Deterministic reviewer that indexes verified artifact quotes without accepting work.
 
-    This client is intentionally not an LLM. It reads only review packets addressed to the
-    dedicated reviewer identity, verifies source/contract/message linkage, and records a
-    blocked review because the current runtime does not retrieve or verify artifact bytes.
-    It cannot approve a run, execute tools, access files or change run lifecycle status.
+    This client is intentionally not an LLM. It verifies source/contract/message linkage and
+    artifact bytes, then records exact lexical quote anchors for each acceptance criterion.
+    Every criterion remains unresolved because lexical overlap is not semantic review. The
+    client cannot approve a run, execute tools, access arbitrary files or change run status.
     """
 
     def __init__(self, http_client: Any, *, bearer_token: str) -> None:
@@ -129,6 +135,10 @@ class AgentReviewClient:
             raise AgentReviewClientError("Task-contract SHA-256 verification failed.")
         if contract.get("source_sha") != source_sha or contract.get("source_branch") != source_branch:
             raise AgentReviewClientError("Task-contract source does not match the run snapshot.")
+        try:
+            assess_criterion_evidence(contract.get("acceptance_criteria"), [])
+        except CriterionEvidenceError:
+            raise AgentReviewClientError("Task contract acceptance criteria failed bounded validation.") from None
 
         result_payload = message.get("payload")
         if (
@@ -157,6 +167,7 @@ class AgentReviewClient:
 
         verified_artifact_count = 0
         artifact_bytes_read = 0
+        verified_artifacts: list[dict[str, Any]] = []
         if artifact_refs:
             evidence_payload = await self._post_json(
                 f"/v1/agent/reviews/{run_id}/artifacts",
@@ -209,27 +220,34 @@ class AgentReviewClient:
                     raise AgentReviewClientError("Artifact content hash or byte length verification failed.")
                 artifact_bytes_read += byte_length
                 verified_artifact_count += 1
+                verified_artifacts.append(
+                    {
+                        "artifact_ref": reference,
+                        "sha256": digest,
+                        "byte_length": byte_length,
+                        "text": text_value,
+                    }
+                )
                 expected_refs.remove(reference)
             if expected_refs:
                 raise AgentReviewClientError("Artifact evidence response omitted a requested artifact.")
 
-        if verified_artifact_count:
-            findings = [
-                "Read-only artifact bytes and SHA-256 digests were verified locally, but no semantic review of the content has been performed.",
-                "Acceptance criteria still require an independent human or model review that can assess the inspected artifact content.",
-            ]
-        else:
-            findings = [
-                "No artifact content was attached for independent inspection.",
-                "Acceptance criteria cannot be confirmed from a task summary alone.",
-            ]
-        if summary.lstrip().upper().startswith("SIMULATED:"):
-            findings.insert(
-                0,
-                "The submitted result is explicitly marked SIMULATED and is not evidence of task execution.",
+        try:
+            criterion_assessments = assess_criterion_evidence(
+                contract["acceptance_criteria"],
+                verified_artifacts,
             )
-        if not artifact_refs:
-            findings.append("The task result contains no artifact references.")
+            findings = format_criterion_findings(
+                criterion_assessments,
+                simulated_result=summary.lstrip().upper().startswith("SIMULATED:"),
+            )
+        except CriterionEvidenceError:
+            raise AgentReviewClientError(
+                "Verified artifact evidence failed bounded criterion-index validation."
+            ) from None
+        candidate_quote_count = sum(
+            item["candidate_quote"] is not None for item in criterion_assessments
+        )
 
         review = await self._post_json(
             "/v1/agent/messages",
@@ -267,7 +285,10 @@ class AgentReviewClient:
             "artifact_reference_count": len(artifact_refs),
             "verified_artifact_count": verified_artifact_count,
             "artifact_bytes_read": artifact_bytes_read,
-            "acceptance_criteria_count": len(contract.get("acceptance_criteria", [])),
+            "acceptance_criteria_count": len(contract["acceptance_criteria"]),
+            "candidate_quote_count": candidate_quote_count,
+            "unresolved_criterion_count": len(criterion_assessments),
+            "semantic_review_performed": False,
             "run_status_changed": False,
             "approval_enabled": False,
             "code_execution_enabled": False,
