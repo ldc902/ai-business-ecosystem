@@ -416,7 +416,7 @@ class OwnerWorkItemCompletionLedger:
             raise OwnerCompletionError("Owner adjudication has no valid byte-verified task artifact.")
         if preflight["status"] != "awaiting_review":
             raise OwnerCompletionError("Agent run must remain awaiting_review before completion.")
-        if preflight["work_status"] != "accepted":
+        if preflight["work_status"] not in {"accepted", "done"}:
             raise OwnerCompletionError("Only an accepted portfolio work item can move to done.")
         source_sha = preflight["source_sha"]
         source_branch = preflight["source_branch"]
