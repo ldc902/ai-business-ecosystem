@@ -1,40 +1,52 @@
-# GitHub Actions Runner Compatibility (2026-12-03)
+# GitHub Actions Runner Compatibility and Supply-Chain Controls (2026-12-03)
 
-## Scope
+## Current hosted-runner evidence
 
-This maintenance change keeps the repository's current GitHub-hosted runner model and build behavior while moving workflow actions off the deprecated Node.js 20 action runtime.
+The latest pre-change CI run recorded GitHub-hosted Ubuntu with Actions runner version `2.338.2`. It completed checkout, Python setup, compilation, and the test suite. The run emitted a Node.js 20 deprecation warning for the old `actions/checkout@v4` and `actions/setup-python@v5` references, explaining that the runner was forcing them to execute on Node.js 24.
 
-## Runtime evidence
+The Node.js 24 action releases require Actions runner `2.327.1` or later. The observed runner `2.338.2` satisfies that minimum by 11 minor releases.
 
-The latest recorded CI run used GitHub-hosted Ubuntu and runner version `2.338.2`. The run completed checkout, Python setup, compilation, and tests successfully, but the runner emitted a warning that `actions/checkout@v4` and `actions/setup-python@v5` were being forced from Node.js 20 to Node.js 24.
+## Immutable action pins
 
-The Node.js 24 action releases require runner version `2.327.1` or later. The observed runner version is above that minimum.
+The workflows pin each GitHub-maintained action to a complete 40-character commit SHA instead of a mutable major tag:
 
-## Workflow updates
+| Action | Release | Immutable commit |
+|---|---|---|
+| `actions/checkout` | `v7.0.1` | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/setup-python` | `v7.1.0` | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` |
+| `actions/upload-artifact` | `v7.0.2` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
 
-- `actions/checkout@v4` → `actions/checkout@v7`
-- `actions/setup-python@v5` → `actions/setup-python@v7`
-- `actions/upload-artifact@v4` → `actions/upload-artifact@v7`
+All three upstream GitHub commit objects report a valid verified GitHub signature. Their `action.yml` manifests declare `runs.using: node24`.
 
-The SHA-pinned GitHub-owned `actions/upload-artifact` reference already used by `static-site-package.yml` is preserved.
+## Credential handling
 
-Python test versions, build commands, trigger conditions, artifact names, and upload paths are unchanged.
+Every checkout step sets:
 
-## Security compatibility
+```yaml
+with:
+  persist-credentials: false
+```
 
-- Existing workflows use GitHub-maintained actions under the `actions` organization; the repository's Actions policy permits GitHub-created actions.
-- Current workflows declare `permissions: contents: read`. This matches the repository-wide read-only `GITHUB_TOKEN` default.
-- The build steps upload workflow artifacts through `actions/upload-artifact`; no repository-content write permission or pull-request write permission is added.
-- Product-package artifacts with an explicit `retention-days: 14` remain 14-day artifacts. The repository-wide artifact/log retention default is 30 days for workflows that do not set a shorter value.
-- The workflow approval requirement for first-time contributors remains unchanged.
+No workflow runs authenticated Git operations after checkout. Disabling credential persistence keeps the checkout token out of the local Git configuration for later build and test steps.
 
-## Validation
+## Compatibility with repository Actions settings
 
-The pull request targets `main` so GitHub Actions can run the CI matrix and the affected product-package smoke-test workflows. No runner, secret, deployment, or repository visibility settings are changed by this PR.
+- All referenced actions are created by GitHub under the `actions` organization and remain allowed by the repository's GitHub-created-actions policy.
+- All workflows retain `permissions: contents: read`, matching the repository's default read-only `GITHUB_TOKEN` permission.
+- No workflow requests repository write or pull-request write permissions.
+- Product artifact uploads use the GitHub-maintained upload action and do not require repository-content write permissions.
+- Existing artifact names, paths, workflow triggers, test matrix versions, build commands, and artifact-specific retention overrides remain unchanged.
+- The 30-day repository-level artifact/log retention default remains in force where a workflow does not specify a shorter duration.
 
-## Upstream references
+## Validation status
 
-- https://github.com/actions/checkout/releases
-- https://github.com/actions/setup-python/releases
-- https://github.com/actions/upload-artifact/releases
-- https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository
+The pre-change Stage86 CI run passed 1,153 tests on Python 3.11 and 1,153 tests on Python 3.12. It predates these changes and does not validate the updated action pins.
+
+The draft PR targeting `main` is intended to trigger the actual repository CI and package smoke tests. Until GitHub reports successful runs for the updated PR head, the updated workflows must be treated as unvalidated.
+
+## Upstream release references
+
+- https://github.com/actions/checkout/releases/tag/v7.0.1
+- https://github.com/actions/setup-python/releases/tag/v7.1.0
+- https://github.com/actions/upload-artifact/releases/tag/v7.0.2
+- https://github.com/actions/runner/releases/tag/v2.327.1
