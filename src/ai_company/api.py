@@ -1397,6 +1397,63 @@ async def list_owner_governance_events(limit: int = 100) -> list[dict[str, Any]]
 
 
 @app.get(
+    "/v1/owner/provider-dispatch/reservations",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_provider_dispatch_reservations(
+    response: Response,
+    provider_name: str | None = None,
+    status: Literal[
+        "pending_approval", "reserved", "settled", "released", "uncertain", "rejected",
+    ] | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        reservations = provider_dispatch_policy_ledger.list_reservations(
+            provider_name=provider_name,
+            status=status,
+            limit=limit,
+        )
+        return {
+            "count": len(reservations),
+            "reservations": reservations,
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+        }
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=422, detail="Provider reservation filters were rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/provider-dispatch/reservations/{reservation_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_provider_dispatch_reservation(
+    reservation_id: str,
+    response: Response,
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        reservation = provider_dispatch_policy_ledger.get_reservation(reservation_id)
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=422, detail="Provider reservation identifier was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
+    if reservation is None:
+        raise HTTPException(status_code=404, detail="Provider reservation was not found.")
+    return {
+        **reservation,
+        "provider_dispatch_enabled": False,
+        "execution_enabled": False,
+    }
+
+
+@app.get(
     "/v1/owner/provider-dispatch/policies",
     dependencies=[Depends(require_owner_admin)],
 )
