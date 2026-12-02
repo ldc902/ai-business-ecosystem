@@ -1598,7 +1598,7 @@ def test_owner_attested_completion_requires_exact_source_bound_build_and_test_ev
     assert completed.status_code == 201, completed.text
     assert completed.json()["created"] is True
     assert completed.json()["work_item_status"] == "done"
-    assert completed.json()["completion_semantics"] == "owner_attested"
+    assert completed.json()["completion_semantics"] == "github_actions_api_verified"
     assert completed.json()["github_actions_run_verified"] is True
     assert completed.json()["cryptographic_build_artifact_attestation_verified"] is False
     assert completed.json()["release_enabled"] is False
