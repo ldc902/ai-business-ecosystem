@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from .agent_artifact_verifier import AgentArtifactVerificationError, LocalAgentArtifactVerifier
+from .semantic_acceptance_assessor import LocalOllamaSemanticAssessor, SemanticAcceptanceError
 
 
 _TOKEN_RE = re.compile(r"^aic_[A-Za-z0-9_-]{1,160}$")
@@ -35,6 +36,7 @@ class AgentReviewClient:
         *,
         bearer_token: str,
         artifact_verifier: LocalAgentArtifactVerifier | None = None,
+        semantic_assessor: LocalOllamaSemanticAssessor | None = None,
     ) -> None:
         if http_client is None or not all(
             callable(getattr(http_client, method, None)) for method in ("get", "post")
@@ -61,10 +63,13 @@ class AgentReviewClient:
 
         if artifact_verifier is not None and not isinstance(artifact_verifier, LocalAgentArtifactVerifier):
             raise TypeError("artifact_verifier must be a LocalAgentArtifactVerifier or None.")
+        if semantic_assessor is not None and not isinstance(semantic_assessor, LocalOllamaSemanticAssessor):
+            raise TypeError("semantic_assessor must be a LocalOllamaSemanticAssessor or None.")
 
         self.http_client = http_client
         self._headers = {"Authorization": f"Bearer {bearer_token}"}
         self.artifact_verifier = artifact_verifier
+        self.semantic_assessor = semantic_assessor
 
     async def _post_json(
         self,
@@ -196,6 +201,49 @@ class AgentReviewClient:
                     "A separate semantic review of the result against every acceptance criterion is still required.",
                 ]
 
+        semantic_assessment_status = "not_run"
+        semantic_criteria_assessed = 0
+        semantic_model_name: str | None = None
+        if artifact_bytes_verified:
+            if self.semantic_assessor is None:
+                semantic_assessment_status = "not_configured"
+                findings.extend(
+                    f"Criterion {index} [not_assessed]: configure a distinct local semantic-review model to assess this criterion."
+                    for index, _criterion in enumerate(contract.get("acceptance_criteria", []), start=1)
+                )
+            else:
+                try:
+                    semantic_assessment = await self.semantic_assessor.assess(
+                        run=run,
+                        task_contract=contract,
+                        artifact=verified,
+                    )
+                except SemanticAcceptanceError as exc:
+                    semantic_assessment_status = "failed"
+                    findings.append(
+                        f"Semantic acceptance assessment failed safely ({type(exc).__name__}); no criterion is considered satisfied."
+                    )
+                else:
+                    semantic_assessment_status = "completed"
+                    semantic_criteria_assessed = len(semantic_assessment.assessments)
+                    semantic_model_name = semantic_assessment.model_name
+                    for assessment in semantic_assessment.assessments:
+                        excerpt = (
+                            f' Quoted artifact excerpt: "{assessment.evidence_excerpt}".'
+                            if assessment.evidence_excerpt
+                            else " No relevant artifact excerpt was found."
+                        )
+                        findings.append(
+                            f"Criterion {assessment.criterion_index} [{assessment.status}] "
+                            f"(semantic model {semantic_model_name}): {assessment.reason}{excerpt} "
+                            "This is advisory evidence classification, not independent test execution or approval."
+                        )
+        elif self.semantic_assessor is not None:
+            semantic_assessment_status = "skipped_unverified_artifact"
+            findings.append(
+                "Semantic assessment was skipped because artifact bytes and source provenance did not verify."
+            )
+
         if summary.lstrip().upper().startswith("SIMULATED:"):
             findings.insert(
                 0,
@@ -237,6 +285,9 @@ class AgentReviewClient:
             "findings_count": len(findings),
             "artifact_reference_count": len(artifact_refs),
             "artifact_bytes_verified": artifact_bytes_verified,
+            "semantic_assessment_status": semantic_assessment_status,
+            "semantic_criteria_assessed": semantic_criteria_assessed,
+            "semantic_model_name": semantic_model_name,
             "acceptance_criteria_count": len(contract.get("acceptance_criteria", [])),
             "run_status_changed": False,
             "approval_enabled": False,
