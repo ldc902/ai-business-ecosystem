@@ -2055,6 +2055,35 @@ async def start_assigned_agent_run(
         raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
 
 
+@app.get("/v1/agent/runs/inbox")
+async def get_assigned_agent_run_inbox(
+    response: Response,
+    limit: int = Query(default=25, ge=1, le=100),
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Return only planned runs assigned to the credential-authenticated agent."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        agent_id = identity["agent_id"]
+        runs = agent_run_ledger.list_runs(
+            status="planned",
+            agent_id=agent_id,
+            limit=limit,
+        )
+        return {
+            "agent_id": agent_id,
+            "count": len(runs),
+            "runs": runs,
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+        }
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Assigned agent inbox query was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
+
+
 @app.post(
     "/v1/owner/goals",
     status_code=201,

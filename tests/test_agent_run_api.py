@@ -405,3 +405,114 @@ def test_authenticated_run_message_is_linked_and_foreign_agent_is_rejected_befor
     assert detail.status_code == 200
     assert len(detail.json()["messages"]) == 1
     assert detail.json()["messages"][0]["sender_agent_id"] == "implementer"
+
+
+
+def test_agent_run_inbox_is_scoped_to_the_authenticated_agent(monkeypatch, tmp_path):
+    context = setup_api(monkeypatch, tmp_path)
+    other_work = context["portfolio"].create_work_item(
+        product_id=context["product"]["product_id"],
+        objective="Prepare an independent review task for the critic agent.",
+        acceptance_criteria=["Review only the declared document scope."],
+        path_allowlist=["docs/review.md"],
+        dependencies=[],
+        priority=60,
+        idempotency_key="critic-inbox-work-item",
+        actor=ACTOR,
+    )
+    context["portfolio"].transition_work_item(
+        other_work["work_item_id"],
+        new_status="queued",
+        actor=ACTOR,
+        reason="Queue the critic's independent review task.",
+    )
+    critic_payload = run_payload(
+        context,
+        work_item_id=other_work["work_item_id"],
+        goal_id=None,
+        agent_id="critic",
+        idempotency_key="critic-inbox-run-v1",
+    )
+
+    with TestClient(api.app) as client:
+        implementer_created = client.post(
+            "/v1/owner/agent-runs",
+            json=run_payload(context),
+            headers=owner_headers(),
+        )
+        critic_created = client.post(
+            "/v1/owner/agent-runs",
+            json=critic_payload,
+            headers=owner_headers(),
+        )
+        implementer_inbox = client.get(
+            "/v1/agent/runs/inbox?limit=10",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        critic_inbox = client.get(
+            "/v1/agent/runs/inbox?limit=10&agent_id=implementer",
+            headers=agent_headers(context["tokens"]["critic"]),
+        )
+
+    assert implementer_created.status_code == 201
+    assert critic_created.status_code == 201
+    assert implementer_inbox.status_code == 200
+    assert critic_inbox.status_code == 200
+    assert implementer_inbox.headers["cache-control"] == "no-store, max-age=0"
+    assert implementer_inbox.headers["pragma"] == "no-cache"
+    assert implementer_inbox.json()["agent_id"] == "implementer"
+    assert critic_inbox.json()["agent_id"] == "critic"
+    assert implementer_inbox.json()["count"] == 1
+    assert critic_inbox.json()["count"] == 1
+    assert implementer_inbox.json()["runs"][0]["run_id"] == implementer_created.json()["run_id"]
+    assert critic_inbox.json()["runs"][0]["run_id"] == critic_created.json()["run_id"]
+    assert implementer_inbox.json()["runs"][0]["agent_id"] == "implementer"
+    assert critic_inbox.json()["runs"][0]["agent_id"] == "critic"
+    assert implementer_inbox.json()["provider_dispatch_enabled"] is False
+    assert implementer_inbox.json()["execution_enabled"] is False
+    assert critic_inbox.json()["provider_dispatch_enabled"] is False
+    assert critic_inbox.json()["execution_enabled"] is False
+
+
+def test_agent_run_inbox_hides_started_runs_and_requires_agent_credentials(
+    monkeypatch, tmp_path
+):
+    context = setup_api(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        created = client.post(
+            "/v1/owner/agent-runs",
+            json=run_payload(context),
+            headers=owner_headers(),
+        )
+        run_id = created.json()["run_id"]
+        before_start = client.get(
+            "/v1/agent/runs/inbox",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        started = client.post(
+            f"/v1/agent/runs/{run_id}/start",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        after_start = client.get(
+            "/v1/agent/runs/inbox",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        missing = client.get("/v1/agent/runs/inbox")
+        ordinary_app_key = client.get(
+            "/v1/agent/runs/inbox",
+            headers=agent_headers(APP_KEY),
+        )
+        owner_key = client.get(
+            "/v1/agent/runs/inbox",
+            headers=owner_headers(),
+        )
+
+    assert created.status_code == 201
+    assert before_start.status_code == 200
+    assert before_start.json()["count"] == 1
+    assert started.status_code == 200
+    assert after_start.status_code == 200
+    assert after_start.json()["count"] == 0
+    assert missing.status_code == 401
+    assert ordinary_app_key.status_code == 401
+    assert owner_key.status_code == 401
