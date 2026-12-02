@@ -79,7 +79,7 @@ def test_ollama_adapter_sends_one_non_streaming_tool_free_local_request():
         {
             "model": "qwen3:4b",
             "done": True,
-            "message": {"role": "assistant", "content": "A source-bound implementation plan."},
+            "message": {"role": "assistant", "content": "A source-bound\\nimplementation\\tplan."},
             "prompt_eval_count": 143,
             "eval_count": 24,
         }
@@ -104,7 +104,7 @@ def test_ollama_adapter_sends_one_non_streaming_tool_free_local_request():
     ]
     assert "api_key" not in body["messages"][1]["content"].lower()
     assert result.provider_name == "ollama_local"
-    assert result.model_name == "qwen3:4b"
+    assert result.model_name == "qwen3:4b"\n    assert result.text == "A source-bound implementation plan."
     assert result.input_tokens == 143
     assert result.output_tokens == 24
     assert result.simulated is False
