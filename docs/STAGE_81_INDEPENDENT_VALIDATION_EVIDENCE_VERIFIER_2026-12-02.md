@@ -1,6 +1,6 @@
 # Stage 81 — Independent local validation evidence verifier
 
-**Status:** implementation added; CI validation pending  
+**Status:** CI passed on Python 3.11/3.12 (1,025 tests per version); awaiting owner review  
 **Command:** `ai-ecosystem-validation-verify`  
 **Input:** one UUID under the fixed `.agent-validation/<run-id>/` directory  
 **Writes:** none  
