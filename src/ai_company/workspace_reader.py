@@ -9,9 +9,9 @@ from typing import Any
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
-_MAX_FILES = 20
-_MAX_FILE_BYTES = 16_384
-_MAX_TOTAL_BYTES = 65_536
+_MAX_FILES = 12
+_MAX_FILE_BYTES = 8_192
+_MAX_TOTAL_BYTES = 24_576
 
 
 class WorkspaceReaderError(RuntimeError):
@@ -75,12 +75,11 @@ class GitWorkspaceReader:
             raise WorkspaceReaderError("The source branch is invalid.")
         if not isinstance(source_sha, str) or not _SHA_RE.fullmatch(source_sha):
             raise WorkspaceReaderError("The source commit must be a full lowercase Git SHA.")
-        if (
-            not isinstance(path_allowlist, list)
-            or not 1 <= len(path_allowlist) <= 100
-            or len(set(path_allowlist)) != len(path_allowlist)
-        ):
+        if not isinstance(path_allowlist, list) or not 1 <= len(path_allowlist) <= 100:
             raise WorkspaceReaderError("The task path allowlist is invalid.")
+        validated_paths = [self._validate_path(item) for item in path_allowlist]
+        if len(set(validated_paths)) != len(validated_paths):
+            raise WorkspaceReaderError("The task path allowlist contains duplicate paths.")
 
         head = self._run_git(self.repository_path, "rev-parse", "--verify", "HEAD").decode("ascii", "strict").strip()
         branch = self._run_git(self.repository_path, "branch", "--show-current").decode("utf-8", "strict").strip()
@@ -89,8 +88,7 @@ class GitWorkspaceReader:
 
         selected: dict[str, bytes] = {}
         total_bytes = 0
-        for raw_path in path_allowlist:
-            path = self._validate_path(raw_path)
+        for path in validated_paths:
             entries = self._run_git(
                 self.repository_path,
                 "ls-tree", "-r", "-z", source_sha, "--", path,
@@ -115,6 +113,16 @@ class GitWorkspaceReader:
                     continue
                 if len(selected) >= _MAX_FILES:
                     raise WorkspaceReaderError("The workspace snapshot exceeds the file-count limit.")
+                try:
+                    object_size = int(
+                        self._run_git(self.repository_path, "cat-file", "-s", object_sha, max_output=32)
+                        .decode("ascii", "strict")
+                        .strip()
+                    )
+                except (ValueError, UnicodeDecodeError):
+                    raise WorkspaceReaderError("Git returned an invalid object size.") from None
+                if object_size > _MAX_FILE_BYTES:
+                    raise WorkspaceReaderError("An allowlisted source file exceeds the per-file byte limit.")
                 content = self._run_git(
                     self.repository_path,
                     "cat-file", "blob", object_sha,
