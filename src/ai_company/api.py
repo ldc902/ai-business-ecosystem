@@ -2964,6 +2964,14 @@ async def list_owner_agent_run_review_transitions(
 
 
 def _owner_attested_completion_record(record: Any) -> dict[str, Any]:
+    ci_verified = bool(
+        record.workflow_run_id is not None
+        and record.workflow_run_url
+        and record.workflow_status == "completed"
+        and record.workflow_conclusion == "success"
+        and record.workflow_head_sha == record.source_sha
+        and record.workflow_verification_sha256
+    )
     return {
         "completion_id": record.completion_id,
         "run_id": record.run_id,
@@ -3005,7 +3013,10 @@ def _owner_attested_completion_record(record: Any) -> dict[str, Any]:
         "reason": record.reason,
         "idempotency_key": record.idempotency_key,
         "created_at": record.created_at,
-        "completion_semantics": "owner_attested",
+        "completion_semantics": (
+            "github_actions_api_verified" if ci_verified else "legacy_owner_attested"
+        ),
+        "github_actions_run_verified": ci_verified,
     }
 
 
@@ -3104,11 +3115,15 @@ async def list_owner_agent_run_completion_receipts(
     response.headers["Pragma"] = "no-cache"
     try:
         records = owner_attested_work_item_completion_ledger.list_for_run(run_id, limit=limit)
+        serialized = [_owner_attested_completion_record(item) for item in records]
+        ci_verified = bool(records) and all(item["github_actions_run_verified"] for item in serialized)
         return {
             "count": len(records),
-            "completions": [_owner_attested_completion_record(item) for item in records],
-            "completion_semantics": "github_actions_api_verified",
-            "github_actions_run_verified": True,
+            "completions": serialized,
+            "completion_semantics": (
+                "github_actions_api_verified" if ci_verified else "legacy_owner_attested_or_empty"
+            ),
+            "github_actions_run_verified": ci_verified,
             "cryptographic_build_artifact_attestation_verified": False,
             "release_enabled": False,
             "publication_enabled": False,
