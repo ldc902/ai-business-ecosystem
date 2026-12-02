@@ -5,7 +5,6 @@ import json
 import os
 import platform
 import re
-import shutil
 import stat
 import subprocess
 import sys
@@ -443,17 +442,7 @@ class LocalValidationEvidenceRunner:
                 "diff_size_bytes": len(diff_bytes),
             },
             "execution": {
-                "command": [
-                    "python",
-                    "-m",
-                    "pytest",
-                    "-q",
-                    "-p",
-                    "no:cacheprovider",
-                    "--junitxml",
-                    f"{relative_directory}/junit.xml",
-                    "tests",
-                ],
+                "command": command,
                 "python_executable": Path(sys.executable).name,
                 "python_version": platform.python_version(),
                 "platform": platform.platform(),
