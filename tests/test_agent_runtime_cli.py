@@ -65,14 +65,20 @@ def test_cli_runs_bounded_worker_and_never_prints_agent_token(monkeypatch, capsy
         post=lambda *_args, **_kwargs: None,
     )
 
+    ollama_http = SimpleNamespace(
+        base_url=httpx.URL("http://127.0.0.1:11434"),
+        post=lambda *_args, **_kwargs: None,
+    )
+
     class FakeAsyncClient:
         def __init__(self, **kwargs):
             assert kwargs["base_url"] in {"http://127.0.0.1:8000", "http://127.0.0.1:11434"}
             assert kwargs["follow_redirects"] is False
             assert kwargs["trust_env"] is False
+            self.base_url = kwargs["base_url"]
 
         async def __aenter__(self):
-            return fake_http
+            return fake_http if self.base_url == "http://127.0.0.1:8000" else ollama_http
 
         async def __aexit__(self, *_args):
             return None
