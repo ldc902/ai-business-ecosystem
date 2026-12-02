@@ -92,32 +92,19 @@ All endpoint responses use `Cache-Control: no-store, max-age=0` and `Pragma: no-
 - Token receipt and price formula correctness does not independently reconcile an invoice from the vendor account. A later billing-reconciliation step is required before claiming accounting-grade financial verification.
 - A provider timeout after send remains uncertain and held; the system does not retry or release automatically.
 
-## Validation — exact tested source/test head
+## Validation — synchronized Stage 65 source/test head
 
-Validated source/test head: `9458490340c087caac3344e0b3b9f4186d52c1aa`. The later report/PR metadata commit changes documentation only; provider pricing, reservation and adapter code/tests are unchanged.
+Validated integrated source/test head: `80fad5987ce7da52f90d90317119d0322bbe45a8`.
 
-- GitHub Actions [run 46838401728](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46838401728) completed successfully.
-- Python 3.11: **859 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
-- Python 3.12: **859 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
-- Both jobs completed dependency installation, `python -m compileall -q src tests` and the full `pytest -q` suite.
-- The new migration test proves that an early Stage 65 price schedule without FX provenance is retained for audit but read as unconfirmed and cannot be quoted.
-- Formula tests verify ordinary/cached/30m/12h/output pricing, exact Decimal arithmetic, USD/VND conversion and ceiling rounding.
-- The end-to-end fake-provider test proves the immutable v1 price snapshot is used to calculate actual usage cost and settle the existing VND budget even after a newer price version is created.
-- Tests use injected in-memory SDK-compatible clients. No DNS lookup, provider HTTP call, keyring credential retrieval or paid usage occurred.
-
-
-Focused tests cover:
-- empty/default-deny price ledger;
-- append-only schedule versions/events;
-- official provider URL and HTTPS FX-source requirements;
-- strict Decimal-only rates and rejection of floats, bools, NaN, infinity, zero FX and negative rates;
-- exact ordinary/cached/30m/12h/output formula and VND ceiling rounding;
-- conservative worst-case token quote;
-- no price for local Ollama;
-- owner-authenticated/no-store pricing API;
-- refusal to fetch credentials without a price snapshot;
-- exact reservation ceiling binding, immutable price snapshot and historical price-version settlement;
-- detailed usage receipt -> exact USD cost -> VND settlement using only an injected fake provider client.
+- GitHub Actions [CI run 46966151973](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46966151973) completed successfully.
+- Python 3.11: **863 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **863 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both matrix jobs completed dependency installation, `python -m compileall -q src tests` and the full repository `pytest -q` suite.
+- GitHub Actions [CodeQL run 46966138079](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46966138079) completed successfully for Python, Actions and JavaScript/TypeScript.
+- The integrated migration test verifies existing Stage 64 databases gain cached-token/pricing columns with fail-closed defaults, preserve earlier source/policy/credential/attempt fields, and enforce detailed receipt and pricing-schedule immutability.
+- Formula tests cover ordinary, cached, 30-minute cache-write, 12-hour cache-write and output pricing; exact Decimal arithmetic; USD/VND conversion; worst-case quote and upward whole-VND rounding.
+- The end-to-end fake-provider test proves the exact owner-bound price snapshot is used to calculate actual usage and settle the existing VND reservation, even after a newer pricing version is created.
+- Tests use an injected in-memory SDK-compatible client only. No DNS lookup, provider HTTP call, real keyring credential retrieval or paid usage occurred.
 
 ## Next small stages
 
@@ -128,9 +115,10 @@ Focused tests cover:
 
 ## Current state
 
-- PR #126 is Draft and stacked on Stage 64 PR #125.
-- PRs #113–#126 remain unmerged pending owner review in dependency order.
-- No live provider connection, API credential use, paid inference, deployment, sale, revenue or payout is claimed.
+- Prerequisite PRs #113–#122 have been merged into `main`.
+- PR #123 (Stage 62), PR #124 (Stage 63) and PR #125 (Stage 64) remain separate open drafts; their validated source and safeguards are integrated into this branch with a normal two-parent merge commit. No force-push or history rewrite was used.
+- PR #126 remains an open draft. Its integrated source/test head `80fad5987ce7da52f90d90317119d0322bbe45a8` is synchronized with current `main`, passes both full Python suites (**863 passed** each), and passes CodeQL.
+- No real provider connection, API credential retrieval, paid inference, deployment, sale, revenue or payout is claimed. Price/usage settlement was validated using an injected fake provider response only.
 
 ## Official references
 

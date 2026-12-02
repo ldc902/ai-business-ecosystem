@@ -338,7 +338,7 @@ class ProviderBillingReconciliationLedger:
         clauses: list[str] = []
         params: list[Any] = []
         if provider_name is not None:
-            if provider_name not in _EXTERNAL_PROVIDERS:
+            if not isinstance(provider_name, str) or provider_name not in _EXTERNAL_PROVIDERS:
                 raise ProviderBillingReconciliationError("provider_name is not supported.")
             clauses.append("provider_name=?")
             params.append(provider_name)
@@ -356,6 +356,13 @@ class ProviderBillingReconciliationLedger:
         return [_record(row) for row in rows if row is not None]
 
     def list_events(self, reconciliation_id: str) -> list[dict[str, Any]]:
+        if not isinstance(reconciliation_id, str) or not re.fullmatch(
+            r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+            reconciliation_id,
+        ):
+            raise ProviderBillingReconciliationError(
+                "reconciliation_id must be a canonical lowercase UUID."
+            )
         with closing(self._connect()) as conn:
             rows = conn.execute(
                 """

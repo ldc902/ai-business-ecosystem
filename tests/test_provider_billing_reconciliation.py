@@ -214,3 +214,7 @@ def test_list_filters_and_limit_validation(tmp_path):
     assert len(ledger.list_reconciliations(organization_alias="secondary-org")) == 1
     with pytest.raises(ProviderBillingReconciliationError, match="limit"):
         ledger.list_reconciliations(limit=0)
+    with pytest.raises(ProviderBillingReconciliationError, match="provider_name"):
+        ledger.list_reconciliations(provider_name=[])
+    with pytest.raises(ProviderBillingReconciliationError, match="canonical lowercase UUID"):
+        ledger.list_events("not-a-reconciliation-id")
