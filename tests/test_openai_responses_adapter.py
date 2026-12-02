@@ -149,8 +149,7 @@ def test_openai_adapter_sends_exact_approved_responses_body_with_zero_retries():
         {
             "model": "gpt-test-2026",
             "instructions": PROVIDER_MODEL_INSTRUCTIONS,
-            "input": permit.lease.model_input_json
-            and json.loads(permit.lease.model_input_json)["input"],
+            "input": json.loads(permit.lease.model_input_json)["input"],
             "max_output_tokens": 500,
             "store": False,
             "stream": False,
