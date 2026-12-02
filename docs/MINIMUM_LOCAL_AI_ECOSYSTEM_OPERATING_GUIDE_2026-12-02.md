@@ -159,6 +159,20 @@ The same `idempotency_key` replays the original record only when the complete re
 - `.agent-artifacts/` is local run output and is git-ignored. The reviewer validates bytes and metadata but does not evaluate whether the model's claims are true. Do not place credentials, personal data or secrets in model output.
 - If a model request fails after an agent run has entered `running`, inspect the run before retrying. The runner does not automatically create a duplicate run or retry the model call.
 
+## Owner adjudication and work-item outcomes (Stages 83–84)
+
+After the independent reviewer records its blocked result, the owner can use the separate owner-admin API to record a criterion-level adjudication. That record is bound to the exact agent run, immutable task-contract digest, linked reviewer message and verified artifact excerpts. The owner identity is read from `OWNER_APPROVER_ID`, not accepted from the request.
+
+A second owner-only endpoint can consume the exact latest adjudication and transition only its linked portfolio work item:
+
+- `supports_all_criteria` → `accepted`
+- `changes_requested` or `rejected` → `rejected`
+- `insufficient_evidence` or `requires_domain_expert` → `blocked`
+
+The transition is atomic with its portfolio audit event and append-only receipt. Identical retries are idempotent; a previous adjudication cannot be reused after a newer one has been recorded. The agent run remains `awaiting_review`. `accepted` is not `done`, and no completion, release, deployment, publication, GitHub write, external contact or financial action is enabled.
+
+The feature is covered by Python 3.11/3.12 CI tests. The owner must still configure the local credentials/database and inspect the exact task evidence; a passing CI suite is not proof that an owner-operated runtime has been exercised. Keep `DEMO_MODE=true` and `EMBEDDED_WORKER_ENABLED=false` for the current local path.
+
 ## Next required engineering step
 
-Stage 82 should add an explicit operator-supplied validation run ID to the independent reviewer path, verify the bundle locally, and require its pinned source branch/SHA to match the reviewed agent run before displaying the test result as supplementary evidence. The evidence remains unsigned and cannot promote the reviewer verdict: `blocked` must remain the result until a separate owner-controlled completion gate exists. The agent must not launch pytest or invoke the verifier, and no automatic execution or source writes are introduced. Semantic model classifications remain advisory; external facts and actions require independent observation. Public deployment, paid provider dispatch, external communications, sales, purchases and payout actions remain separately gated.
+A later stage may add a separate owner-attested `accepted → done` completion gate. It must consume the exact Stage 84 adjudication-transition receipt and independently verified, source-bound build/test evidence. The gate must not enable release or publication by implication. The agent must not launch pytest or invoke the operator verifier, and no automatic execution or source writes are introduced. Semantic model classifications remain advisory; external facts and actions require independent observation. Public deployment, paid provider dispatch, external communications, sales, purchases and payout actions remain separately gated.
