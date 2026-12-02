@@ -81,6 +81,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _ensure_agent(
     registry: AgentRegistry,
+    credentials: AgentCredentialLedger,
     *,
     agent_id: str,
     display_name: str,
@@ -108,6 +109,12 @@ def _ensure_agent(
     matches = all(current.get(key) == value for key, value in expected.items())
     if current["status"] == "enabled" and matches:
         return
+    if current["status"] == "enabled" or not matches:
+        credentials.revoke_active_for_agent(
+            agent_id,
+            actor=_ACTOR,
+            reason="Rotate prior credentials before changing local runtime profile.",
+        )
     if current["status"] == "enabled":
         registry.transition_agent(
             agent_id,
@@ -164,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
 
         _ensure_agent(
             agents,
+            credentials,
             agent_id="implementer",
             display_name="Local Ollama Implementer",
             role="implementer",
@@ -175,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         # The reviewer uses a deterministic independent evidence gate, not an LLM.
         _ensure_agent(
             agents,
+            credentials,
             agent_id="reviewer",
             display_name="Independent Evidence Reviewer",
             role="reviewer",
