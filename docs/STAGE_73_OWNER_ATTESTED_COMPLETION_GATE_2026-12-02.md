@@ -82,4 +82,13 @@ The agent run remains `awaiting_review`. No provider call, code execution, relea
 
 ## Validation
 
-The integration test added in this stage covers the happy path, mismatched source SHA rejection, generic API bypass rejection, direct-SQL bypass rejection, exact build-output hashing, immutable receipt history, idempotent retry, conflicting retry, and unchanged agent-run state. Exact-head GitHub Actions validation is recorded below after CI completes.
+The integration test added in this stage covers the happy path, mismatched source SHA rejection, generic API bypass rejection, direct-SQL bypass rejection, exact build-output hashing, immutable receipt history, idempotent retry, conflicting retry, and unchanged agent-run state.
+
+Code and test head `1d7c6b6f94787698807dec79b4f42bf080ccb941` passed GitHub Actions [run 46877426979](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46877426979):
+
+- Python 3.11: **974 passed, 1 warning**.
+- Python 3.12: **974 passed, 1 warning**.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the complete `pytest -q` suite.
+- The pytest warning is the existing Starlette/httpx TestClient deprecation notice. GitHub also emitted Node.js action and packaging deprecation notices outside the test suite.
+
+This report-only follow-up will receive its own exact-head CI run before the stacked PR base is restored to Stage 72.
