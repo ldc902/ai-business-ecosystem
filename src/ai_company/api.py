@@ -80,6 +80,12 @@ from .owner_review_transition import (
     OwnerReviewTransitionNotFound,
     OwnerReviewWorkItemTransitionLedger,
 )
+from .owner_completion import (
+    OwnerCompletionConflict,
+    OwnerCompletionError,
+    OwnerCompletionNotFound,
+    OwnerAttestedWorkItemCompletionLedger,
+)
 from .provider_dispatch import (
     PROVIDER_IDS,
     ProviderDispatchPolicyError,
@@ -130,6 +136,9 @@ agent_run_owner_review_ledger = AgentRunOwnerReviewLedger(
     runs=agent_run_ledger,
 )
 owner_review_work_item_transition_ledger = OwnerReviewWorkItemTransitionLedger(
+    settings.database_path,
+)
+owner_attested_work_item_completion_ledger = OwnerAttestedWorkItemCompletionLedger(
     settings.database_path,
 )
 provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
@@ -857,6 +866,32 @@ class OwnerAgentRunReviewApplyRequest(BaseModel):
         min_length=36,
         max_length=36,
         pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    reason: Annotated[
+        str, StringConstraints(min_length=20, max_length=500, strip_whitespace=True)
+    ]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class OwnerWorkItemCompletionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    owner_review_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    build_evidence_ref: str = Field(min_length=1, max_length=240)
+    build_evidence_sha256: str = Field(
+        min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$",
+    )
+    test_evidence_ref: str = Field(min_length=1, max_length=240)
+    test_evidence_sha256: str = Field(
+        min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$",
     )
     reason: Annotated[
         str, StringConstraints(min_length=20, max_length=500, strip_whitespace=True)
@@ -2919,6 +2954,119 @@ async def list_owner_agent_run_review_transitions(
         raise HTTPException(status_code=422, detail="Owner-review transition query failed validation.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Owner-review transition storage is unavailable.") from None
+
+
+def _owner_attested_completion_record(record: Any) -> dict[str, Any]:
+    return {
+        "completion_id": record.completion_id,
+        "run_id": record.run_id,
+        "work_item_id": record.work_item_id,
+        "owner_review_id": record.owner_review_id,
+        "owner_review_transition_id": record.owner_review_transition_id,
+        "source_branch": record.source_branch,
+        "source_sha": record.source_sha,
+        "task_contract_sha256": record.task_contract_sha256,
+        "build_evidence_ref": record.build_evidence_ref,
+        "build_evidence_sha256": record.build_evidence_sha256,
+        "build_command": record.build_command,
+        "build_output_ref": record.build_output_ref,
+        "test_evidence_ref": record.test_evidence_ref,
+        "test_evidence_sha256": record.test_evidence_sha256,
+        "test_command": record.test_command,
+        "passed_tests": record.passed_tests,
+        "failed_tests": record.failed_tests,
+        "skipped_tests": record.skipped_tests,
+        "actor": record.actor,
+        "reason": record.reason,
+        "idempotency_key": record.idempotency_key,
+        "created_at": record.created_at,
+        "completion_semantics": "owner_attested",
+    }
+
+
+@app.post(
+    "/v1/owner/agent-runs/{run_id}/complete-work-item",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def complete_owner_agent_run_work_item(
+    run_id: str,
+    request: OwnerWorkItemCompletionRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Mark accepted work done using exact source-bound, owner-attested evidence files."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    if not settings.owner_approver_id:
+        raise HTTPException(status_code=503, detail="Configured owner reviewer identity is unavailable.")
+    if artifact_evidence_reader is None:
+        raise HTTPException(status_code=503, detail="Read-only owner evidence workspace is not configured.")
+    try:
+        completion, created, work_item_status = owner_attested_work_item_completion_ledger.complete(
+            run_id,
+            owner_review_id=request.owner_review_id,
+            build_evidence_ref=request.build_evidence_ref,
+            build_evidence_sha256=request.build_evidence_sha256,
+            test_evidence_ref=request.test_evidence_ref,
+            test_evidence_sha256=request.test_evidence_sha256,
+            actor=settings.owner_approver_id,
+            reason=request.reason,
+            idempotency_key=request.idempotency_key,
+            artifact_reader=artifact_evidence_reader,
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            "completion": _owner_attested_completion_record(completion),
+            "created": created,
+            "work_item_status": work_item_status,
+            "agent_run_status": "awaiting_review",
+            "agent_run_status_changed": False,
+            "completion_semantics": "owner_attested",
+            "automated_ci_attestation_verified": False,
+            "artifact_signature_verified": False,
+            "release_enabled": False,
+            "publication_enabled": False,
+            "financial_actions_enabled": False,
+        }
+    except OwnerCompletionConflict:
+        raise HTTPException(status_code=409, detail="Owner completion idempotency or decision state conflicts.") from None
+    except OwnerCompletionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound run or owner-review record was not found.") from None
+    except OwnerCompletionError:
+        raise HTTPException(status_code=422, detail="Owner-attested completion evidence failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner completion storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}/completion-receipts",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_run_completion_receipts(
+    run_id: str,
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    """Read immutable owner-attested completion receipts for one source-bound run."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        records = owner_attested_work_item_completion_ledger.list_for_run(run_id, limit=limit)
+        return {
+            "count": len(records),
+            "completions": [_owner_attested_completion_record(item) for item in records],
+            "completion_semantics": "owner_attested",
+            "automated_ci_attestation_verified": False,
+            "release_enabled": False,
+            "publication_enabled": False,
+        }
+    except OwnerCompletionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except OwnerCompletionError:
+        raise HTTPException(status_code=422, detail="Owner completion receipt query failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner completion storage is unavailable.") from None
 
 
 @app.post(
