@@ -2560,6 +2560,82 @@ async def get_owner_agent_run(run_id: str, response: Response) -> dict[str, Any]
 
 
 @app.post(
+    "/v1/owner/agent-runs/{run_id}/adjudications",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def record_owner_agent_run_adjudication(
+    run_id: str,
+    request: OwnerAdjudicationRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Record an append-only owner decision without changing run or portfolio state."""
+    response.headers["Cache-Control"] = "no-store"
+    owner_id = settings.owner_approver_id
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise HTTPException(status_code=503, detail="Owner audit identity is not configured.")
+    try:
+        record, created = owner_adjudication_ledger.record_adjudication(
+            run_id,
+            task_contract_sha256=request.task_contract_sha256,
+            review_message_id=request.review_message_id,
+            owner_id=owner_id,
+            verdict=request.verdict,
+            criterion_decisions=[
+                item.model_dump(mode="json") for item in request.criterion_decisions
+            ],
+            rationale=request.rationale,
+            idempotency_key=request.idempotency_key,
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            **asdict(record),
+            "created": created,
+            "run_status_changed": False,
+            "work_item_status_changed": False,
+            "completion_enabled": False,
+            "execution_enabled": False,
+        }
+    except OwnerAdjudicationConflict:
+        raise HTTPException(status_code=409, detail="Owner adjudication conflicts with immutable history.") from None
+    except OwnerAdjudicationNotFound:
+        raise HTTPException(status_code=404, detail="The source-bound run or linked reviewer message was not found.") from None
+    except OwnerAdjudicationError:
+        raise HTTPException(status_code=422, detail="Owner adjudication failed source/evidence validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner adjudication storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}/adjudications",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_run_adjudications(
+    run_id: str,
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        records = owner_adjudication_ledger.list_adjudications(run_id, limit=limit)
+        return {
+            "count": len(records),
+            "adjudications": [asdict(record) for record in records],
+            "run_status_changed": False,
+            "work_item_status_changed": False,
+            "completion_enabled": False,
+            "execution_enabled": False,
+        }
+    except OwnerAdjudicationNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except OwnerAdjudicationError:
+        raise HTTPException(status_code=422, detail="Owner adjudication query was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner adjudication storage is unavailable.") from None
+
+
+@app.post(
     "/v1/owner/agent-runs/{run_id}/transition",
     dependencies=[Depends(require_owner_admin)],
 )
