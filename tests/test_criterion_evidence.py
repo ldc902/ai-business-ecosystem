@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+import hashlib
+
+import pytest
+
+from ai_company.criterion_evidence import (
+    CriterionEvidenceError,
+    assess_criterion_evidence,
+    format_criterion_findings,
+)
+
+
+def artifact(reference: str, text: str) -> dict[str, object]:
+    encoded = text.encode("utf-8")
+    return {
+        "artifact_ref": reference,
+        "sha256": hashlib.sha256(encoded).hexdigest(),
+        "byte_length": len(encoded),
+        "text": text,
+    }
+
+
+def test_criterion_evidence_uses_exact_source_quote_and_keeps_assessment_unresolved():
+    source = (
+        "Implementation notes\n"
+        "Do not contact a model provider.\n"
+        "Bind the result to the exact registered source commit.\n"
+    )
+    criteria = [
+        "Do not contact a model provider.",
+        "Bind the result to the exact registered source commit.",
+    ]
+
+    results = assess_criterion_evidence(criteria, [artifact("docs/evidence.md", source)])
+
+    assert len(results) == 2
+    assert all(item["assessment"] == "unresolved" for item in results)
+    assert results[0]["candidate_quote"]["excerpt"] == "contact a model provider"
+    assert results[1]["candidate_quote"]["excerpt"] == "Bind the result to the exact registered source commit"
+    for item in results:
+        quote = item["candidate_quote"]
+        assert quote["excerpt"] in source
+        assert quote["artifact_sha256"] == hashlib.sha256(source.encode("utf-8")).hexdigest()
+        assert quote["excerpt_sha256"] == hashlib.sha256(
+            quote["excerpt"].encode("utf-8")
+        ).hexdigest()
+
+
+def test_candidate_quote_selection_prefers_longest_then_first_artifact():
+    first = artifact("docs/first.md", "The system binds the result to the exact source commit.")
+    second = artifact("docs/second.md", "The system binds the result to the exact source commit.")
+
+    result = assess_criterion_evidence(
+        ["Bind the result to the exact source commit."],
+        [first, second],
+    )[0]
+
+    assert result["candidate_quote"]["artifact_ref"] == "docs/first.md"
+
+
+def test_no_literal_anchor_stays_unresolved_and_does_not_claim_failure():
+    result = assess_criterion_evidence(
+        ["The reviewer must reject untrusted input."],
+        [artifact("docs/notes.md", "This file describes a local development workflow.")],
+    )[0]
+
+    assert result["assessment"] == "unresolved"
+    assert result["reason_code"] == "no_literal_anchor_found"
+    assert result["candidate_quote"] is None
+    finding = format_criterion_findings([result])[0]
+    assert "UNRESOLVED" in finding
+    assert "absence of a lexical anchor is not evidence of failure" in finding
+
+
+def test_lexical_anchor_is_never_formatted_as_semantic_support_or_approval():
+    result = assess_criterion_evidence(
+        ["Bind the result to the exact source commit."],
+        [artifact("docs/notes.md", "Bind the result to the exact source commit.")],
+    )[0]
+
+    finding = format_criterion_findings([result])[0]
+
+    assert "candidate lexical anchor only (not proof)" in finding
+    assert "Semantic review has not been performed" in finding
+    assert "approved" not in finding.lower()
+    assert "UNRESOLVED" in finding
+
+
+def test_simulated_result_is_explicit_in_each_finding():
+    result = assess_criterion_evidence(
+        ["Do not contact a model provider."],
+        [],
+    )
+
+    finding = format_criterion_findings(result, simulated_result=True)[0]
+
+    assert finding.startswith("SIMULATED result;")
+    assert "UNRESOLVED" in finding
+
+
+@pytest.mark.parametrize(
+    "criteria",
+    [
+        None,
+        [],
+        ["x" * 501],
+        ["valid criterion", "bad\ncriterion"],
+        ["only one criterion"] * 21,
+    ],
+)
+def test_invalid_acceptance_criteria_are_rejected(criteria):
+    with pytest.raises(CriterionEvidenceError):
+        assess_criterion_evidence(criteria, [])
+
+
+@pytest.mark.parametrize(
+    "bad_artifact",
+    [
+        {"artifact_ref": "../secret.txt", "sha256": "0" * 64, "byte_length": 1, "text": "x"},
+        {"artifact_ref": "docs/file.txt", "sha256": "0" * 64, "byte_length": 1, "text": "x"},
+        {"artifact_ref": "docs/file.txt", "sha256": "0" * 64, "byte_length": 2, "text": "x"},
+        {"artifact_ref": "docs/file.txt", "sha256": "0" * 64, "byte_length": True, "text": "x"},
+        {"artifact_ref": "docs/file.txt", "sha256": "0" * 64, "byte_length": 1, "text": "x\ud800"},
+    ],
+)
+def test_unverified_or_unsafe_artifact_evidence_is_rejected(bad_artifact):
+    with pytest.raises(CriterionEvidenceError):
+        assess_criterion_evidence(["Verify artifact provenance."], [bad_artifact])
+
+
+def test_duplicate_artifact_references_are_rejected():
+    source = artifact("docs/evidence.md", "source evidence")
+    with pytest.raises(CriterionEvidenceError):
+        assess_criterion_evidence(["Verify artifact provenance."], [source, source])
+
+
+def test_artifact_and_finding_limits_are_enforced():
+    too_many = [
+        artifact(f"docs/file-{index}.txt", f"evidence {index}")
+        for index in range(11)
+    ]
+    with pytest.raises(CriterionEvidenceError):
+        assess_criterion_evidence(["Verify artifact provenance."], too_many)
+
+    long_reference = "docs/" + ("x" * 240) + ".txt"
+    evidence = artifact(long_reference, "source text")
+    result = assess_criterion_evidence(
+        ["Verify artifact provenance."],
+        [evidence],
+    )
+    # A long path may still be indexed safely, but its rendered finding stays within
+    # the existing review_result schema's 1000-character field limit.
+    assert len(format_criterion_findings(result)[0]) <= 1000
+
+
+def test_source_quote_does_not_cross_lines_or_include_control_characters():
+    source = "The phrase exact source\ncommit is split across lines."
+    result = assess_criterion_evidence(
+        ["Verify the exact source commit."],
+        [artifact("docs/evidence.md", source)],
+    )[0]
+
+    assert result["candidate_quote"] is None
