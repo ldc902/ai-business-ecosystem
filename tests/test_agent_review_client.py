@@ -136,6 +136,9 @@ def test_reviewer_verifies_artifact_bytes_but_keeps_semantic_verdict_blocked(tmp
         def __init__(self):
             self.calls = []
 
+        async def get(self, path, *, headers):
+            raise AssertionError(f"Unexpected GET endpoint: {path}")
+
         async def post(self, path, *, headers, json):
             self.calls.append((path, json))
             if path == "/v1/agent/reviews/inbox":
