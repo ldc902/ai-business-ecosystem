@@ -2278,6 +2278,7 @@ async def receive_independent_review_inbox(
                 {
                     "run": {
                         "run_id": run["run_id"],
+                        "correlation_id": run["correlation_id"],
                         "agent_id": run["agent_id"],
                         "status": run["status"],
                         "source_branch": run["source_branch"],
