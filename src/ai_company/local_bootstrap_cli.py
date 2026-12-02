@@ -230,6 +230,16 @@ def main(argv: list[str] | None = None) -> int:
             idempotency_key=f"local-run-{uuid.uuid4().hex}",
             actor=_ACTOR,
         )
+        credentials.revoke_active_for_agent(
+            "implementer",
+            actor=_ACTOR,
+            reason="Rotate local implementer credential during bootstrap.",
+        )
+        credentials.revoke_active_for_agent(
+            "reviewer",
+            actor=_ACTOR,
+            reason="Rotate local reviewer credential during bootstrap.",
+        )
         implementer = credentials.issue_credential(agent_id="implementer", actor=_ACTOR, require_enabled_agent=True)
         reviewer = credentials.issue_credential(agent_id="reviewer", actor=_ACTOR, require_enabled_agent=True)
     except Exception as exc:
