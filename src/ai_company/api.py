@@ -44,6 +44,12 @@ from .owner_adjudication import (
     OwnerAdjudicationLedger,
     OwnerAdjudicationNotFound,
 )
+from .owner_adjudication_transition import (
+    OwnerAdjudicationTransitionConflict,
+    OwnerAdjudicationTransitionError,
+    OwnerAdjudicationTransitionLedger,
+    OwnerAdjudicationTransitionNotFound,
+)
 from .agent_message_ledger import (
     AgentMessageConflict,
     AgentMessageError,
@@ -61,6 +67,7 @@ from .portfolio_registry import (
     PortfolioConflict,
     PortfolioError,
     PortfolioNotFound,
+    PortfolioOwnerAdjudicationRequired,
     PortfolioRegistry,
 )
 from .owner_goal_ledger import (
@@ -124,6 +131,9 @@ owner_adjudication_ledger = OwnerAdjudicationLedger(
     settings.database_path,
     runs=agent_run_ledger,
     artifact_verifier=LocalAgentArtifactVerifier(Path.cwd()),
+)
+owner_adjudication_transition_ledger = OwnerAdjudicationTransitionLedger(
+    settings.database_path,
 )
 provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
 provider_dispatch_coordinator = ProviderDispatchCoordinator(
@@ -557,6 +567,24 @@ class OwnerAdjudicationRequest(BaseModel):
     rationale: Annotated[str, StringConstraints(min_length=20, max_length=1500, strip_whitespace=True)]
     idempotency_key: str = Field(
         min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class OwnerAdjudicationApplyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adjudication_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    reason: Annotated[
+        str, StringConstraints(min_length=20, max_length=500, strip_whitespace=True)
+    ]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
         pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
     )
 
@@ -2636,6 +2664,99 @@ async def list_owner_agent_run_adjudications(
 
 
 @app.post(
+    "/v1/owner/agent-runs/{run_id}/apply-adjudication",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def apply_owner_agent_run_adjudication(
+    run_id: str,
+    request: OwnerAdjudicationApplyRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Apply the exact latest owner adjudication to its work item only."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    owner_id = settings.owner_approver_id
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise HTTPException(status_code=503, detail="Owner audit identity is not configured.")
+    try:
+        transition, created, work_item_status, run_status = (
+            owner_adjudication_transition_ledger.apply(
+                run_id,
+                adjudication_id=request.adjudication_id,
+                actor=owner_id,
+                reason=request.reason,
+                idempotency_key=request.idempotency_key,
+            )
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            "transition": asdict(transition),
+            "created": created,
+            "work_item_status": work_item_status,
+            "agent_run_status": run_status,
+            "agent_run_status_changed": False,
+            "completion_enabled": False,
+            "release_enabled": False,
+            "publication_enabled": False,
+            "financial_actions_enabled": False,
+        }
+    except OwnerAdjudicationTransitionConflict:
+        raise HTTPException(
+            status_code=409,
+            detail="Owner adjudication transition conflicts with immutable history.",
+        ) from None
+    except OwnerAdjudicationTransitionNotFound:
+        raise HTTPException(
+            status_code=404,
+            detail="Source-bound run, adjudication, or linked work item was not found.",
+        ) from None
+    except OwnerAdjudicationTransitionError:
+        raise HTTPException(
+            status_code=422,
+            detail="Owner adjudication transition failed source/state validation.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(
+            status_code=503,
+            detail="Owner adjudication transition storage is unavailable.",
+        ) from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}/adjudication-transitions",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_run_adjudication_transitions(
+    run_id: str,
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    """Read append-only work-item transitions linked to the exact source-bound run."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        transitions = owner_adjudication_transition_ledger.list_for_run(
+            run_id,
+            limit=limit,
+        )
+        return {
+            "count": len(transitions),
+            "transitions": [asdict(item) for item in transitions],
+            "completion_enabled": False,
+            "release_enabled": False,
+            "publication_enabled": False,
+        }
+    except OwnerAdjudicationTransitionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except OwnerAdjudicationTransitionError:
+        raise HTTPException(status_code=422, detail="Adjudication transition query was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Adjudication transition storage is unavailable.") from None
+
+
+@app.post(
     "/v1/owner/agent-runs/{run_id}/transition",
     dependencies=[Depends(require_owner_admin)],
 )
@@ -3179,8 +3300,14 @@ async def transition_owner_portfolio_work_item(
     request: PortfolioWorkItemTransitionRequest,
     response: Response,
 ) -> dict[str, Any]:
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
     try:
+        if request.new_status == "done":
+            raise HTTPException(
+                status_code=409,
+                detail="Work-item completion requires a separate owner-attested completion gate.",
+            )
         require_provider_safe_texts([request.reason])
         return portfolio_registry.transition_work_item(
             work_item_id,
@@ -3188,6 +3315,8 @@ async def transition_owner_portfolio_work_item(
             actor="owner-admin-api",
             reason=request.reason,
         )
+    except HTTPException:
+        raise
     except ProviderDataPolicyError as exc:
         raise HTTPException(
             status_code=403,
@@ -3195,6 +3324,11 @@ async def transition_owner_portfolio_work_item(
         ) from None
     except PortfolioNotFound:
         raise HTTPException(status_code=404, detail="Work item was not found.") from None
+    except PortfolioOwnerAdjudicationRequired:
+        raise HTTPException(
+            status_code=409,
+            detail="Owner-review outcomes must use the exact source-bound owner adjudication.",
+        ) from None
     except PortfolioError:
         raise HTTPException(status_code=422, detail="Requested work-item transition was rejected.") from None
     except (OSError, sqlite3.Error):
