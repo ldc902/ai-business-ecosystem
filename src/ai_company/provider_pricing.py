@@ -219,6 +219,7 @@ class ProviderModelPricingLedger:
                     output_usd_per_million TEXT NOT NULL,
                     usd_vnd_rate TEXT NOT NULL,
                     source_url TEXT NOT NULL,
+                    fx_source_url TEXT NOT NULL,
                     owner_confirmed INTEGER NOT NULL CHECK(owner_confirmed IN (0, 1)),
                     actor TEXT NOT NULL,
                     reason TEXT NOT NULL,
@@ -249,18 +250,23 @@ class ProviderModelPricingLedger:
                     created_by TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                """
+            )
 
-            # Early Stage 65 builds briefly created schedules without an FX source field.
-            # Add it in place and mark those legacy rows unconfirmed; they can never be bound.
-            price_columns = {
+            # Migrate an early Stage 65 schedule table that did not store FX provenance.
+            # Keep existing rows untouched; _schedule_from_row treats a blank FX source as unconfirmed.
+            existing_columns = {
                 row["name"]
                 for row in conn.execute("PRAGMA table_info(provider_model_price_schedules)")
             }
-            if "fx_source_url" not in price_columns:
+            if "fx_source_url" not in existing_columns:
                 conn.execute(
                     "ALTER TABLE provider_model_price_schedules "
                     "ADD COLUMN fx_source_url TEXT NOT NULL DEFAULT ''"
                 )
+
+            conn.executescript(
+                """
                 CREATE TRIGGER IF NOT EXISTS provider_model_price_schedules_no_update
                 BEFORE UPDATE ON provider_model_price_schedules
                 BEGIN
