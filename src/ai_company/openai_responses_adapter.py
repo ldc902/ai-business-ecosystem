@@ -28,12 +28,13 @@ class ProviderAdapterError(RuntimeError):
     """A provider response was not safely completed or could not be validated."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class ProviderAttemptPermit:
     """One-shot local capability created only after the durable attempt marker is committed."""
 
     lease: ProviderCredentialLease = field(repr=False, compare=False)
     _seal: object = field(repr=False, compare=False)
+    _consumed: bool = field(default=False, init=False, repr=False, compare=False)
 
     def __repr__(self) -> str:
         return (
@@ -45,10 +46,17 @@ class ProviderAttemptPermit:
         )
 
 
-def _valid_permit(value: Any) -> bool:
-    # Permit provenance is checked here; broker-lease provenance is validated separately
-    # by _validate_request so a malformed lease cannot pass the second capability gate.
-    return isinstance(value, ProviderAttemptPermit) and value._seal is _PERMIT_SEAL
+def _consume_permit(value: Any) -> bool:
+    # The durable SQLite marker is the cross-process single-attempt gate. This guard
+    # also prevents accidental reuse of one permit object within this process.
+    if (
+        not isinstance(value, ProviderAttemptPermit)
+        or value._seal is not _PERMIT_SEAL
+        or value._consumed
+    ):
+        return False
+    value._consumed = True
+    return True
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,9 +189,9 @@ class OpenAIResponsesAdapter:
             raise ProviderAdapterError(
                 "OpenAI network execution is disabled. No provider request was sent."
             )
-        if not _valid_permit(permit):
+        if not _consume_permit(permit):
             raise ProviderAdapterError(
-                "The OpenAI adapter requires a one-time provider-attempt permit."
+                "The OpenAI adapter requires an unused one-time provider-attempt permit."
             )
         lease = permit.lease
         envelope = self._validate_request(lease)

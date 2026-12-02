@@ -72,16 +72,18 @@ Only within that same transaction is the one-time marker committed. Database tri
 - The keyring library documents that macOS Keychain entries may be accessible to Python processes using the same executable unless Keychain Access controls are tightened. The local machine/account must be trusted and secured; OS keyring usage is not a substitute for host security.
 - The keyring backend security documentation notes that its analysis of Windows Credential Locker, Secret Service and KWallet has not been completed. The project therefore does not claim independent security certification of those OS components.
 
-## Validation — exact tested PR head
+## Validation — synchronized Stage 63 head
 
-Validated source/test head: `cf0b1a5681f2196c4f24c27a1bd176daa93f6155`.
+Validated integrated source/test head: `70851bf921a0698678e41a4d1fce3fa97c8155d5`.
 
-- GitHub Actions [run 46832621395](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46832621395) completed successfully.
-- Python 3.11: **815 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
-- Python 3.12: **815 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- GitHub Actions [CI run 46962212371](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46962212371) completed successfully.
+- Python 3.11: **818 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **818 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
 - Both matrix jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
-- Tests verify the credential broker accepts only `KeyringSecretStore`, rejects an echoing terminal, rejects an ungoverned legacy live gateway, and rechecks current run/profile/policy/one-shot approval/VND reservation in the same SQLite write transaction as the permanent credential-issued marker.
-- The migration test verifies old reservations remain source-unbound and cannot claim credentials because their policy version is zero; source metadata, policy version and the credential-issued marker are protected against reset/tampering.
+- GitHub Actions [CodeQL run 46962197619](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46962197619) completed successfully for Python, Actions and JavaScript/TypeScript analysis.
+- Tests verify the broker accepts only `KeyringSecretStore`, rejects an echoing terminal, rejects an ungoverned legacy live gateway, and atomically rechecks the running source-bound run, current agent profile, policy version, exact one-shot financial approval and still-held VND budget before marking a one-time credential handoff.
+- The Stage 61/62 provider reservation safeguards remain in the integrated `provider_dispatch.py`: exact budget identity verification, locked policy-version recheck, ambiguous budget-response recovery and source/input fingerprint binding.
+- The migration test verifies legacy reservations retain their previous policy-version/request fingerprint, receive no source/credential proof by default, and cannot claim credentials. Source fields and policy version remain immutable. The credential marker cannot be reset, have its timestamp changed, receive an early timestamp or be issued without a timestamp.
 
 
 ## Next small stages
@@ -93,10 +95,11 @@ Validated source/test head: `cf0b1a5681f2196c4f24c27a1bd176daa93f6155`.
 
 ## Current state
 
-- PR #124 is Draft and stacked on Stage 62 PR #123.
-- PRs #113–#124 remain unmerged pending owner review in dependency order.
-- `DEMO_MODE=true` remains the only supported application mode.
-- No provider account connection, live request, charge, background worker, public deployment, sale, revenue or payout is claimed.
+- Prerequisite PRs #113–#122 have been merged into `main`.
+- PR #123's Stage 62 source-bound dispatch work is integrated into this branch by a normal two-parent merge commit; no force-push or history rewrite was used.
+- PR #124 remains a draft pending owner review. Its current source/test head `70851bf921a0698678e41a4d1fce3fa97c8155d5` passes the full Python 3.11/3.12 suites (**818 passed** each) and CodeQL.
+- `DEMO_MODE=true` remains the only supported application mode. The keyring broker is a one-time credential handoff only; it does not create an SDK client or send provider requests.
+- No provider account connection, live request, charge, autonomous background worker, public deployment, sale, revenue or payout is claimed.
 
 ## References
 

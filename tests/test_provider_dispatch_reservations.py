@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -148,6 +149,89 @@ def reserve(
     )
 
 
+def test_existing_reservation_schema_migrates_fail_closed_and_protects_new_identity(tmp_path):
+    database = str(tmp_path / "legacy-provider-dispatch.sqlite3")
+    created_at = datetime.now(timezone.utc).isoformat()
+    with sqlite3.connect(database) as conn:
+        conn.execute(
+            """
+            CREATE TABLE provider_dispatch_reservations (
+                reservation_id TEXT PRIMARY KEY,
+                idempotency_key TEXT NOT NULL UNIQUE,
+                approval_budget_key TEXT NOT NULL UNIQUE,
+                approval_id TEXT NOT NULL,
+                budget_reservation_id TEXT,
+                provider_name TEXT NOT NULL,
+                model_name TEXT NOT NULL,
+                agent_id TEXT NOT NULL,
+                run_id TEXT NOT NULL,
+                data_classification TEXT NOT NULL,
+                requested_input_tokens INTEGER NOT NULL,
+                requested_output_tokens INTEGER NOT NULL,
+                estimated_cost_vnd_minor INTEGER NOT NULL,
+                actual_input_tokens INTEGER,
+                actual_output_tokens INTEGER,
+                actual_cost_vnd_minor INTEGER,
+                status TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO provider_dispatch_reservations (
+                reservation_id, idempotency_key, approval_budget_key, approval_id,
+                budget_reservation_id, provider_name, model_name, agent_id, run_id,
+                data_classification, requested_input_tokens, requested_output_tokens,
+                estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
+                actual_cost_vnd_minor, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?)
+            """,
+            (
+                "b7b6a2b3-fbaf-4ad4-b66a-779ebf9bcd56",
+                "legacy-provider-request",
+                "legacy-provider-budget-key",
+                "legacy-provider-approval",
+                "legacy-budget-reservation-id",
+                PROVIDER,
+                MODEL,
+                AGENT,
+                RUN_ID,
+                "public_business_information",
+                1000,
+                500,
+                300,
+                "pending_approval",
+                created_at,
+                created_at,
+            ),
+        )
+
+    policy = ProviderDispatchPolicyLedger(database)
+    migrated = policy.get_reservation_by_key("legacy-provider-request")
+
+    assert migrated is not None
+    assert migrated["policy_version"] == 0
+    assert migrated["request_sha256"] == ""
+    assert policy._budget_matches_reservation(object(), migrated) is False
+
+    # Reopening an already-migrated database must be idempotent.
+    second_open = ProviderDispatchPolicyLedger(database)
+    reopened = second_open.get_reservation_by_key("legacy-provider-request")
+    assert reopened is not None
+    assert reopened["policy_version"] == 0
+    assert reopened["request_sha256"] == ""
+
+    with sqlite3.connect(database) as conn:
+        with pytest.raises(sqlite3.IntegrityError, match="identity is immutable"):
+            conn.execute(
+                "UPDATE provider_dispatch_reservations SET policy_version=1 "
+                "WHERE idempotency_key='legacy-provider-request'"
+            )
+        conn.rollback()
+
+
 def test_provider_call_action_is_financial_and_requires_exact_owner_approval():
     assert classify_action("call_ai_provider") == ActionClass.FINANCIAL
 
@@ -167,6 +251,8 @@ def test_dispatch_reservation_requires_one_shot_approval_and_vnd_budgets(tmp_pat
     assert result["requested_input_tokens"] == 1000
     assert result["requested_output_tokens"] == 500
     assert result["estimated_cost_vnd_minor"] == 300
+    assert result["policy_version"] == 2
+    assert result["request_sha256"] == grant.request_hash
     assert result["budget_reservation_id"]
     budget = executor.get_reservation_by_key(result["approval_budget_key"])
     assert budget is not None
@@ -176,6 +262,39 @@ def test_dispatch_reservation_requires_one_shot_approval_and_vnd_budgets(tmp_pat
     assert budget.amount_minor == 300
     assert ledger.get_approval(grant.approval_id).use_count == 1
     assert result["status"] != "provider_dispatched"
+
+
+def test_ambiguous_budget_reserve_response_stays_pending_and_can_reconcile(
+    tmp_path, monkeypatch
+):
+    policy, _ledger, admin, executor = setup_ledgers(tmp_path)
+    payload = create_approval_payload()
+    grant = grant_exact(admin, payload)
+    original_reserve = executor.reserve
+
+    def reserve_then_lose_response(**request):
+        original_reserve(**request)
+        raise RuntimeError("simulated lost response after durable budget commit")
+
+    monkeypatch.setattr(executor, "reserve", reserve_then_lose_response)
+
+    with pytest.raises(ProviderDispatchPolicyError, match="remains pending for reconciliation"):
+        reserve(policy, executor, grant, payload)
+
+    pending = policy.get_reservation_by_key("provider-run-one")
+    assert pending is not None
+    assert pending["status"] == "pending_approval"
+    budget = executor.get_reservation_by_key(pending["approval_budget_key"])
+    assert budget is not None
+    assert budget.status == "reserved"
+
+    reconciled = policy.reconcile_pending_dispatch(
+        "provider-run-one",
+        approval_executor=executor,
+        actor=ACTOR,
+    )
+    assert reconciled["status"] == "reserved"
+    assert reconciled["budget_reservation_id"] == budget.reservation_id
 
 
 def test_dispatch_rejects_missing_disabled_or_mismatched_provider_policy(tmp_path):
@@ -319,6 +438,7 @@ def test_uncertain_provider_outcome_keeps_budget_held_until_reconciled(tmp_path)
 
     uncertain = policy.mark_dispatch_uncertain(
         reserved["reservation_id"],
+        approval_executor=executor,
         actor=ACTOR,
         reason_code="provider_timeout",
     )
@@ -384,11 +504,12 @@ def test_reconciliation_links_a_budget_reserved_before_local_commit(tmp_path):
                 correlation_id, agent_registry_version, agent_role, adapter_version,
                 source_branch, source_sha, task_contract_sha256, model_input_sha256,
                 data_classification, requested_input_tokens, requested_output_tokens,
-                estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
-                actual_cost_vnd_minor, status, created_at, updated_at
+                estimated_cost_vnd_minor, policy_version, request_sha256,
+                actual_input_tokens, actual_output_tokens, actual_cost_vnd_minor,
+                status, created_at, updated_at
             ) VALUES (
                 ?, ?, ?, ?, NULL,
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                 NULL, NULL, NULL, 'pending_approval', ?, ?
             )
             """,
@@ -413,6 +534,8 @@ def test_reconciliation_links_a_budget_reserved_before_local_commit(tmp_path):
                 1000,
                 500,
                 300,
+                payload["policy_version"],
+                fingerprint,
                 now,
                 now,
             ),
@@ -424,6 +547,90 @@ def test_reconciliation_links_a_budget_reserved_before_local_commit(tmp_path):
     )
     assert reconciled["status"] == "reserved"
     assert reconciled["budget_reservation_id"] == budget.reservation_id
+
+
+def test_reconciliation_rejects_a_budget_record_with_a_different_approved_identity(tmp_path):
+    policy, _ledger, admin, executor = setup_ledgers(tmp_path)
+    approved_payload = create_approval_payload(policy_version=2)
+    approved_grant = grant_exact(admin, approved_payload)
+    different_payload = create_approval_payload(policy_version=3)
+    different_grant = grant_exact(admin, different_payload)
+
+    idempotency_key = "provider-recovery-identity-mismatch"
+    budget_key = "pdp-" + __import__("hashlib").sha256(
+        f"{PROVIDER}\0{idempotency_key}".encode()
+    ).hexdigest()
+    different_fingerprint = request_fingerprint(different_payload)
+    budget = executor.reserve(
+        approval_id=different_grant.approval_id,
+        idempotency_key=budget_key,
+        action="call_ai_provider",
+        target=f"{PROVIDER}:{MODEL}",
+        request_hash=different_fingerprint,
+        amount_minor=300,
+        currency="VND",
+        scope="provider_openai",
+        actor=ACTOR,
+    )
+    fingerprint = request_fingerprint(approved_payload)
+    now = datetime.now(timezone.utc).isoformat()
+    with policy._connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO provider_dispatch_reservations(
+                reservation_id, idempotency_key, approval_budget_key, approval_id,
+                budget_reservation_id, provider_name, model_name, agent_id, run_id,
+                correlation_id, agent_registry_version, agent_role, adapter_version,
+                source_branch, source_sha, task_contract_sha256, model_input_sha256,
+                data_classification, requested_input_tokens, requested_output_tokens,
+                estimated_cost_vnd_minor, policy_version, request_sha256,
+                actual_input_tokens, actual_output_tokens, actual_cost_vnd_minor,
+                status, created_at, updated_at
+            ) VALUES (
+                ?, ?, ?, ?, NULL,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                NULL, NULL, NULL, 'pending_approval', ?, ?
+            )
+            """,
+            (
+                "a1e8f3bb-cf20-4b43-9762-c1877e7cc28a",
+                idempotency_key,
+                budget_key,
+                approved_grant.approval_id,
+                PROVIDER,
+                MODEL,
+                AGENT,
+                RUN_ID,
+                approved_payload["correlation_id"],
+                approved_payload["agent_registry_version"],
+                approved_payload["agent_role"],
+                approved_payload["adapter_version"],
+                approved_payload["source_branch"],
+                approved_payload["source_sha"],
+                approved_payload["task_contract_sha256"],
+                approved_payload["model_input_sha256"],
+                "public_business_information",
+                1000,
+                500,
+                300,
+                approved_payload["policy_version"],
+                fingerprint,
+                now,
+                now,
+            ),
+        )
+
+    with pytest.raises(ProviderDispatchPolicyError, match="identity does not match"):
+        policy.reconcile_pending_dispatch(
+            idempotency_key,
+            approval_executor=executor,
+            actor=ACTOR,
+        )
+
+    local = policy.get_reservation_by_key(idempotency_key)
+    assert local["status"] == "pending_approval"
+    assert local["budget_reservation_id"] is None
+    assert budget.status == "reserved"
 
 
 def test_reconcile_pending_without_budget_does_not_guess_or_enable_dispatch(tmp_path):
@@ -441,11 +648,12 @@ def test_reconcile_pending_without_budget_does_not_guess_or_enable_dispatch(tmp_
                 correlation_id, agent_registry_version, agent_role, adapter_version,
                 source_branch, source_sha, task_contract_sha256, model_input_sha256,
                 data_classification, requested_input_tokens, requested_output_tokens,
-                estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
-                actual_cost_vnd_minor, status, created_at, updated_at
+                estimated_cost_vnd_minor, policy_version, request_sha256,
+                actual_input_tokens, actual_output_tokens, actual_cost_vnd_minor,
+                status, created_at, updated_at
             ) VALUES (
                 ?, ?, ?, ?, NULL,
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                 NULL, NULL, NULL, 'pending_approval', ?, ?
             )
             """,
@@ -470,6 +678,8 @@ def test_reconcile_pending_without_budget_does_not_guess_or_enable_dispatch(tmp_
                 1000,
                 500,
                 300,
+                payload["policy_version"],
+                request_fingerprint(payload),
                 now,
                 now,
             ),

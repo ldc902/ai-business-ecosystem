@@ -50,19 +50,18 @@ Implement the first real vendor-specific provider adapter against the source-bou
 - The private capability seals prevent accidental misuse inside the intended application architecture; they are not a security boundary against arbitrary malicious code running inside the same Python process.
 - A timeout may occur after the provider has received and charged for a request. Such an outcome remains uncertain, consumes the one attempt and is never automatically retried.
 
-## Validation — exact tested source/test head
+## Validation — synchronized PR head
 
-Validated source/test head: `133155e5abd870e982860167790798fbdb199c58`. The subsequent commit that updates this report changes documentation only; adapter, ledger and tests are unchanged.
+Validated integrated source/test head: `a0371c73f1c7a5b7ea538aa5e8035b096d5723a2`.
 
-- GitHub Actions [run 46835541296](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46835541296) completed successfully.
-- Python 3.11: **833 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
-- Python 3.12: **833 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
-- Both jobs completed dependency installation, `python -m compileall -q src tests` and the full `pytest -q` suite.
-- The adapter test suite verifies default-off network execution, exact request fingerprint, unsupported fields, broker/permit gates, response status/ID/output/usage validation, secret-safe SDK errors and zero SDK retries.
-- The end-to-end execution test uses an injected in-memory SDK-compatible client. It confirms one credential handoff, one provider attempt, one immutable usage receipt and an intentionally unsettled VND reservation. No DNS lookup or HTTP connection was made.
+- GitHub Actions [CI run 46964191172](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46964191172) completed successfully.
+- Python 3.11: **837 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **837 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both matrix jobs completed dependency installation, `python -m compileall -q src tests`, and the full repository `pytest -q` suite.
+- GitHub Actions [CodeQL run 46964173337](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46964173337) completed successfully for Python, Actions and JavaScript/TypeScript analysis.
+- Regression coverage includes: default-disabled adapter/no credential read; exact approved request body hash; in-memory attempt permit single-use; durable provider attempt single-use; immutable provider response receipt; receipt/token-bound settlement; no automatic settlement; uncertain outcome with no retry.
+- The end-to-end test injects an in-memory SDK-compatible client only. It verifies one request, `store=False`, `stream=False`, `max_retries=0`, and receipt storage while leaving VND cost unsettled. It does not resolve DNS, create an HTTP connection, access a real keyring credential or call OpenAI.
 
-
-Tests use injected in-memory SDK-compatible clients only. They do not resolve DNS, create an HTTP connection, access an API key or call OpenAI.
 
 ## Next small stages
 
@@ -73,10 +72,10 @@ Tests use injected in-memory SDK-compatible clients only. They do not resolve DN
 
 ## Current state
 
-- PR #125 is Draft and stacked on Stage 63 PR #124.
-- PRs #113–#125 remain unmerged pending owner review in dependency order.
+- Prerequisite PRs #113–#122 have been merged into `main`.
+- Stage 62 PR #123 and Stage 63 PR #124 remain separate open drafts; their latest source and security safeguards are integrated into this PR through a normal two-parent merge commit.
+- PR #125 remains an open draft. Its synchronized source/test head `a0371c73f1c7a5b7ea538aa5e8035b096d5723a2` passes both full Python matrices (**837 passed** each) and all CodeQL analyses.
 - The core app remains demo-only; the OpenAI adapter is not wired into API/worker runtime and its network switch defaults to false.
-- Pricing/metering is still pending, so successful usage receipts keep VND reserved until an owner-reviewed cost schedule and verified reconciliation exist.
 - No live provider call, paid usage, product launch, customer outreach, revenue or payout is claimed.
 
 ## References

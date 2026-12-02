@@ -699,6 +699,8 @@ class ProviderModelPricingLedger:
             ).fetchone()
         if binding is None or binding["pricing_schedule_id"] != reservation["pricing_schedule_id"]:
             raise ProviderPricingError("The reservation's immutable price snapshot is missing or mismatched.")
+        if not dispatch_ledger.has_valid_pricing_binding(reservation_id):
+            raise ProviderPricingError("The owner-confirmed price schedule snapshot no longer matches the reservation.")
         snapshot = json.loads(binding["rate_snapshot_json"])
         quote = _compute_quote(
             pricing_schedule_id=binding["pricing_schedule_id"],
