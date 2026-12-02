@@ -84,3 +84,7 @@ Exact source/test commit and GitHub Actions CI results will be recorded after th
 ## Next boundary
 
 A subsequent stage may add an owner-controlled work-item transition that consumes the exact latest adjudication record. It must be a distinct append-only transition, must not transition the agent run to success, and must not treat `supports_all_criteria` as permission to deploy, publish, merge, contact customers, or move money.
+
+## CI workflow integration
+
+The parent Stage 82 branch now runs the repository CI workflow for stacked pull requests as well as pull requests targeting `main`. Stage 83 remains pending validation until both Python 3.11 and Python 3.12 jobs pass on the latest source/test revision.
