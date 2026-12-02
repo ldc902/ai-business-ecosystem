@@ -247,7 +247,7 @@ def format_criterion_findings(
             criterion = criterion[:137] + "..."
         prefix = "SIMULATED result; " if simulated_result else ""
         finding = (
-            f"contract_sha256={task_contract_sha256}; {prefix}"
+            f"{prefix}contract_sha256={task_contract_sha256}; "
             f"criterion_{item['criterion_index']} [UNRESOLVED]: {criterion}. "
             "semantic review has not been performed."
         )
