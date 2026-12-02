@@ -260,6 +260,13 @@ class ProviderDispatchPolicyLedger:
                     SELECT RAISE(ABORT, 'provider dispatch source identity is immutable');
                 END;
 
+                CREATE TRIGGER IF NOT EXISTS provider_dispatch_policy_version_immutable
+                BEFORE UPDATE OF policy_version ON provider_dispatch_reservations
+                WHEN OLD.policy_version != NEW.policy_version
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider dispatch policy version is immutable');
+                END;
+
                 CREATE TRIGGER IF NOT EXISTS provider_dispatch_credential_marker_monotonic
                 BEFORE UPDATE OF credential_issued, credential_issued_at
                 ON provider_dispatch_reservations
