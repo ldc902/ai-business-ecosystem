@@ -75,7 +75,7 @@ def make_store(secret=SECRET):
     return KeyringSecretStore(FakeKeyringAPI(secret))
 
 
-def setup_context(tmp_path):
+def setup_context(tmp_path, *, bind_pricing=True):
     database = str(tmp_path / "provider-credential-broker.sqlite3")
     portfolio = PortfolioRegistry(database)
     goals = OwnerGoalLedger(database)
@@ -214,11 +214,14 @@ def setup_context(tmp_path):
         actor=ACTOR,
         reason="Owner-reviewed test fixture price and exchange-rate snapshot.",
     )
-    price_binding = pricing.bind_schedule_to_reservation(
-        reservation["reservation_id"],
-        pricing_schedule_id=price["pricing_schedule_id"],
-        dispatch_ledger=policies,
-        actor=ACTOR,
+    price_binding = (
+        pricing.bind_schedule_to_reservation(
+            reservation["reservation_id"],
+            pricing_schedule_id=price["pricing_schedule_id"],
+            dispatch_ledger=policies,
+            actor=ACTOR,
+        )
+        if bind_pricing else None
     )
     return {
         "database": database,
@@ -636,3 +639,96 @@ def test_full_openai_execution_service_uses_one_permit_and_records_usage_without
     assert reservation["status"] == "settled"
     assert reservation["actual_cost_vnd_minor"] == 184
     assert store._keyring.reads >= 1
+
+
+
+def test_broker_refuses_to_retrieve_key_until_owner_price_snapshot_is_bound(tmp_path):
+    context = setup_context(tmp_path, bind_pricing=False)
+    store = make_store()
+
+    with pytest.raises(ProviderCredentialBrokerError, match="pricing schedule"):
+        make_broker(context, store).acquire(
+            context["reservation"]["reservation_id"],
+            authenticated_agent_id=AGENT,
+            actor=AGENT,
+        )
+
+    assert store._keyring.reads == 0
+    reservation = context["policies"].get_reservation(context["reservation"]["reservation_id"])
+    assert reservation["credential_issued"] is False
+    assert reservation["provider_attempt_started"] is False
+
+
+def test_provider_usage_receipt_is_costed_from_bound_price_snapshot_and_vnd_settled(tmp_path):
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    store = make_store()
+    make_broker(context, store).acquire(
+        reservation_id,
+        authenticated_agent_id=AGENT,
+        actor=AGENT,
+    )
+    context["policies"].begin_provider_attempt(reservation_id, actor=AGENT)
+    receipt = context["policies"].record_provider_response(
+        reservation_id,
+        response_id="resp_pricing_settlement_123",
+        input_tokens=800,
+        output_tokens=120,
+        cached_input_tokens=100,
+        cache_write_30m_tokens=20,
+        cache_write_12h_tokens=0,
+        actor=AGENT,
+    )
+
+    # Change the model price after the reservation has captured version 1.
+    revised = context["pricing"].create_schedule(
+        provider_name=PROVIDER,
+        model_name=MODEL,
+        input_usd_per_million="9",
+        cached_input_usd_per_million="9",
+        cache_write_30m_usd_per_million="9",
+        cache_write_12h_usd_per_million="9",
+        output_usd_per_million="9",
+        usd_vnd_rate="250000",
+        source_url="https://developers.openai.com/api/docs/pricing",
+        fx_source_url="https://www.examplebank.com/market-data/usd-vnd",
+        owner_confirmed=True,
+        actor=ACTOR,
+        reason="Owner updates the price for future reservations only.",
+    )
+    assert revised["price_version"] == 2
+
+    settled = context["pricing"].settle_provider_response(
+        reservation_id,
+        dispatch_ledger=context["policies"],
+        approval_executor=context["executor"],
+        actor=AGENT,
+    )
+    assert receipt["provider_response_id"] == "resp_pricing_settlement_123"
+    assert settled["status"] == "settled"
+    assert settled["pricing_schedule_id"] == context["price"]["pricing_schedule_id"]
+    assert settled["price_version"] == 1
+    assert settled["actual_cost_usd"] == "0.00092"
+    assert settled["actual_cost_vnd_minor"] == 184
+    assert settled["actual_input_tokens"] == 800
+    assert settled["actual_output_tokens"] == 120
+    budget = context["executor"].get_reservation_by_key(
+        context["reservation"]["approval_budget_key"]
+    )
+    assert budget.status == "committed"
+    assert budget.actual_amount_minor == 184
+
+
+def test_price_settlement_rejects_missing_provider_usage_receipt(tmp_path):
+    from ai_company.provider_pricing import ProviderPricingError
+
+    context = setup_context(tmp_path)
+    with pytest.raises(ProviderPricingError, match="usage receipt"):
+        context["pricing"].settle_provider_response(
+            context["reservation"]["reservation_id"],
+            dispatch_ledger=context["policies"],
+            approval_executor=context["executor"],
+            actor=AGENT,
+        )
+    reservation = context["policies"].get_reservation(context["reservation"]["reservation_id"])
+    assert reservation["status"] == "reserved"
