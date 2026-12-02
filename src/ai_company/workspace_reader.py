@@ -91,7 +91,7 @@ class GitWorkspaceReader:
         for path in validated_paths:
             entries = self._run_git(
                 self.repository_path,
-                "ls-tree", "-r", "-z", source_sha, "--", path,
+                "ls-tree", "-r", "-z", source_sha, "--", f":(top,literal){path}",
                 max_output=_MAX_FILES * 1024,
             )
             if not entries:
