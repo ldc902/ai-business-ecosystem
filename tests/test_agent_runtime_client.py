@@ -297,6 +297,7 @@ def test_runtime_resumes_after_result_message_was_saved_but_review_request_faile
     assert message.status_code == 201
     assert outcome["status"] == "awaiting_review"
     assert outcome["resumed"] is True
+    assert outcome["simulated"] is True
     # A previously linked result is discovered; the mock adapter is not called again.
     assert context["runs"].get_run(outcome["run_id"])["status"] == "awaiting_review"
 
