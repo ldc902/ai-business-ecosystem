@@ -328,6 +328,30 @@ def test_broker_rejects_revoked_owner_approval_before_secret_access(tmp_path):
     assert store._keyring.reads == 0
 
 
+
+def test_broker_fails_closed_when_pricing_binding_validation_errors(tmp_path, monkeypatch):
+    from ai_company.provider_dispatch import ProviderDispatchPolicyError
+
+    context = setup_context(tmp_path)
+    store = make_store()
+
+    def reject_pricing_binding(_reservation_id):
+        raise ProviderDispatchPolicyError("pricing binding validation is unavailable")
+
+    monkeypatch.setattr(
+        context["policies"],
+        "has_valid_pricing_binding",
+        reject_pricing_binding,
+    )
+    with pytest.raises(ProviderCredentialBrokerError, match="pricing schedule"):
+        make_broker(context, store).acquire(
+            context["reservation"]["reservation_id"],
+            authenticated_agent_id=AGENT,
+            actor=AGENT,
+        )
+    assert store._keyring.reads == 0
+
+
 def test_broker_rejects_missing_os_credential_without_marking_it_issued(tmp_path):
     context = setup_context(tmp_path)
     store = make_store(secret=None)
