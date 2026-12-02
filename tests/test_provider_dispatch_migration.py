@@ -82,6 +82,7 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
     assert migrated["source_sha"] == ""
     assert migrated["task_contract_sha256"] == ""
     assert migrated["model_input_sha256"] == ""
+    assert migrated["policy_version"] == 0
     assert migrated["credential_issued"] is False
     assert migrated["credential_issued_at"] is None
 
@@ -100,6 +101,7 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
             "model_input_sha256",
             "credential_issued",
             "credential_issued_at",
+            "policy_version",
         }.issubset(columns)
         try:
             conn.execute(
