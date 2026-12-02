@@ -28,7 +28,7 @@ For OpenAI, the documented Usage Dashboard can export Activity data or Cost data
 Official references:
 - https://help.openai.com/en/articles/20001072-exporting-monthly-usage-details-from-the-api-usage-dashboard
 - https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs
-- https://help.openai.com/en/articles/6640792
+- https://help.openai.com/en/articles/8156167-invoice-dates-for-chatgpt-and-api-billing
 
 The first implementation deliberately accepts already-normalized totals rather than guessing undocumented CSV column names. A future import adapter must be built against a real, sanitized sample export and reject unsupported schemas. It must never infer that a missing column means zero cost.
 
@@ -41,7 +41,7 @@ OpenAI states that ChatGPT and API billing are separate. Its current prepaid API
 Before adding a payment method or purchasing API credits, the owner should review the API organization's billing overview and explicitly choose whether automatic reload is disabled. Do not enter card numbers, CVV, OTPs, bank credentials or billing identity data in ChatGPT, repository files, environment examples, issue comments or logs. This stage does not open a billing page, add a card, buy credits, change auto-reload settings or initiate a provider request. The `owner_reviewed=True` value is a caller-supplied attestation, not proof of identity or independent verification; this library must only be exposed behind the existing owner-authenticated control plane when integrated. A SHA-256 digest identifies the reviewed file bytes but does not by itself prove who issued the document.
 
 Official reference:
-- https://help.openai.com/en/articles/8264644-setting-up-prepaid-api-billing
+- https://help.openai.com/en/articles/8264644-setting-up-and-managing-prepaid-api-billing
 - https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform
 
 ## Deliberate non-capabilities
@@ -54,11 +54,24 @@ Official reference:
 - This service does not yet reconcile taxes, credits, refunds, prepaid purchases, actual card settlement, foreign-exchange charges or multiple currencies.
 - The ledger is not wired to a public or owner API route and does not enable live provider execution.
 
-## Validation status
+## Validation — synchronized source/test head
 
-Focused unit tests cover exact matches, cent-rounding classification, material discrepancies, idempotency, conflicting evidence, project scoping, timezone normalization, strict Decimal inputs, period validation, unsupported local providers, SHA-256 evidence, owner review, append-only history and list filtering.
+Validated integrated source/test head: `2b22de418c661123eb9b6e13093007a981b8e60d`.
 
-GitHub Actions run [46856718952](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46856718952) completed successfully for source/test commit `408c55600705080917526c01fdce8a2b5884fd41`:\n\n- Python 3.11: **878 passed, 1 non-failing warning**.\n- Python 3.12: **878 passed, 1 non-failing warning**.\n- Both jobs completed dependency installation, source compilation and the full `pytest -q` suite.\n- The warning is the existing Starlette/httpx TestClient deprecation notice; it does not fail validation.\n- The report-only follow-up commit does not change source or tests.
+- GitHub Actions [CI run 46966788319](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46966788319) completed successfully.
+- Python 3.11: **882 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **882 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both matrix jobs completed dependency installation, `python -m compileall -q src tests` and the full repository `pytest -q` suite.
+- GitHub Actions [CodeQL run 46966773563](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46966773563) completed successfully for Python, Actions and JavaScript/TypeScript analysis.
+- Tests verify non-overwriting idempotency, conflicting evidence rejection, UTC normalization, exact Decimal precision, invalid provider/filter rejection, and append-only reconciliation/audit events.
+- This ledger records only normalized totals, owner-chosen aliases and SHA-256 source hashes. It does not upload, fetch, store or parse raw invoice/export documents.
+
+## Current integration state
+
+- Prerequisite PRs #113–#122 have been merged into `main`.
+- PRs #123–#126 remain open drafts. Their current source/safeguards are integrated into PR #127 by a normal two-parent merge commit; no force-push or history rewrite was used.
+- PR #127 remains an open draft, synchronized with current `main`. Its integrated source/test head `2b22de418c661123eb9b6e13093007a981b8e60d` passes both full Python suites (**882 passed** each) and all three CodeQL analyses.
+- No billing portal, payment method, auto-reload setting, provider credential or live provider execution was touched.
 
 ## Next stage
 
