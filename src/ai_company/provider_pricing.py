@@ -313,7 +313,7 @@ class ProviderModelPricingLedger:
         cache_write_30m_usd_per_million: str | None = None,
         cache_write_12h_usd_per_million: str | None = None,
     ) -> dict[str, Any]:
-        if provider_name not in _PRICE_SOURCE_HOSTS:
+        if not isinstance(provider_name, str) or provider_name not in _PRICE_SOURCE_HOSTS:
             raise ProviderPricingError("This provider has no verified external pricing source catalog.")
         if not isinstance(model_name, str) or not _MODEL.fullmatch(model_name):
             raise ProviderPricingError("model_name is not a valid provider model identifier.")
@@ -553,6 +553,8 @@ class ProviderModelPricingLedger:
     ) -> dict[str, Any]:
         if not isinstance(dispatch_ledger, ProviderDispatchPolicyLedger):
             raise TypeError("dispatch_ledger must be a ProviderDispatchPolicyLedger.")
+        if dispatch_ledger.database_path != self.database_path:
+            raise ProviderPricingError("The price schedule and dispatch reservation must share the same database.")
         if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
             raise ProviderPricingError("actor must be a validated audit identifier.")
         schedule = self.get_schedule(pricing_schedule_id)
@@ -660,6 +662,12 @@ class ProviderModelPricingLedger:
         approval_executor: ApprovalExecutor,
         actor: str,
     ) -> dict[str, Any]:
+        if not isinstance(dispatch_ledger, ProviderDispatchPolicyLedger):
+            raise TypeError("dispatch_ledger must be a ProviderDispatchPolicyLedger.")
+        if dispatch_ledger.database_path != self.database_path:
+            raise ProviderPricingError("The price schedule and dispatch reservation must share the same database.")
+        if not isinstance(approval_executor, ApprovalExecutor):
+            raise TypeError("approval_executor must be an ApprovalExecutor.")
         reservation = dispatch_ledger.get_reservation(reservation_id)
         if reservation is None:
             raise ProviderPricingError("Provider dispatch reservation was not found.")
