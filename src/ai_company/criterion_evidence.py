@@ -143,9 +143,12 @@ def _candidate_quote(
                     "excerpt": excerpt,
                     "excerpt_sha256": quote_digest,
                 }
-                ranked = (phrase_size, artifact_index, quote_start, candidate)
-                if best is None or ranked[:3] > (best[0], -best[1], -best[2]):
-                    # Longer anchors win; ties prefer the earlier artifact and source offset.
+                if (
+                    best is None
+                    or phrase_size > best[0]
+                    or (phrase_size == best[0] and quote_start < best[2])
+                ):
+                    # Longer anchors win; ties within this artifact prefer the earlier source offset.
                     best = (phrase_size, artifact_index, quote_start, candidate)
         if best is not None:
             # Do not replace a longer phrase with a shorter match from another location.
