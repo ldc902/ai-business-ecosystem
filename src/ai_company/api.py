@@ -3467,6 +3467,22 @@ async def transition_owner_portfolio_work_item(
 ) -> dict[str, Any]:
     response.headers["Cache-Control"] = "no-store"
     try:
+        current_work_item = portfolio_registry.get_work_item(work_item_id)
+        if current_work_item is None:
+            raise HTTPException(status_code=404, detail="Work item was not found.")
+        if (
+            current_work_item["status"] == "owner_review"
+            and request.new_status in {"accepted", "rejected", "blocked"}
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Owner-review outcomes must be applied through the exact source-bound owner-review record.",
+            )
+        if request.new_status == "done":
+            raise HTTPException(
+                status_code=409,
+                detail="Work-item completion requires a separate verified completion gate that is not enabled.",
+            )
         require_provider_safe_texts([request.reason])
         return portfolio_registry.transition_work_item(
             work_item_id,
@@ -3474,6 +3490,8 @@ async def transition_owner_portfolio_work_item(
             actor="owner-admin-api",
             reason=request.reason,
         )
+    except HTTPException:
+        raise
     except ProviderDataPolicyError as exc:
         raise HTTPException(
             status_code=403,
