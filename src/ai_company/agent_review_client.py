@@ -260,7 +260,7 @@ class AgentReviewClient:
                     "verdict": "blocked",
                     "findings": findings,
                 },
-                "idempotency_key": f"evidence-review-{run_id}-v1",
+                "idempotency_key": f"evidence-review-{run_id}-v2",
             },
         )
         if (
