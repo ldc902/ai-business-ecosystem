@@ -79,16 +79,17 @@ A verified local artifact means its bytes, manifest, source/run linkage and task
 
 ## Validation
 
-Exact current branch commit validated: `02210e05640348cccdbe544586012b101c6d6b33`.
+Exact implementation and test commit validated: `649f8e7228223b2997942131d3e05449f1976b57`.
 
-GitHub Actions [run #46929244888](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46929244888), triggered by a push to this feature branch, passed the full CI workflow:
+GitHub Actions [run #46933297853](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46933297853), triggered by a push to this feature branch, passed the full CI workflow on the exact commit:
 
-- Python 3.11: **1,070 passed, 1 warning** (29.50 seconds).
-- Python 3.12: **1,070 passed, 1 warning** (38.85 seconds).
+- Python 3.11: **1,071 passed, 1 warning** (32.41 seconds).
+- Python 3.12: **1,071 passed, 1 warning** (25.36 seconds).
 - Dependency installation and `python -m compileall -q src tests` passed on both versions.
-- The remaining warning is the existing Starlette/httpx `TestClient` deprecation notice.
+- The pytest warning is the existing Starlette/httpx `TestClient` deprecation notice.
+- GitHub also emitted a non-failing Node.js 20 deprecation notice for `actions/checkout@v4` and `actions/setup-python@v5`, which are being forced to Node.js 24 by the runner.
 
-Earlier intermediate CI runs exposed incomplete SQLite test fixtures and a mismatched fake-verifier exception type. Those were corrected before the final run. The final run includes regression coverage for persisted owner IDs, idempotency keys, task criteria and evidence-excerpt privacy screening.
+Earlier intermediate CI runs exposed incomplete SQLite test fixtures, a mismatched fake-verifier exception type, and edge cases in Unicode, artifact identity/size, privacy screening, and transaction-time message consistency. Those were corrected before this exact-head green run. The suite includes regression coverage for source/message binding, idempotency, append-only storage, sensitive-text screening, invalid Unicode, artifact identity/size, and reviewer/task-result changes during the write window.
 
 ## Next boundary
 
