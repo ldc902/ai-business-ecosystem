@@ -113,9 +113,10 @@ def _canonical_json(value: Any) -> str:
             separators=(",", ":"),
             allow_nan=False,
         )
+        byte_length = len(encoded.encode("utf-8", "strict"))
     except (TypeError, ValueError, UnicodeEncodeError):
         raise OwnerAdjudicationError("Owner adjudication must contain canonical JSON values.") from None
-    if len(encoded.encode("utf-8")) > _MAX_RECORD_BYTES:
+    if byte_length > _MAX_RECORD_BYTES:
         raise OwnerAdjudicationError("Owner adjudication exceeds its 24000-byte record limit.")
     return encoded
 
