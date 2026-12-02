@@ -68,7 +68,7 @@ def _parser() -> argparse.ArgumentParser:
         "--agent-id",
         choices=_ALLOWED_LOCAL_AGENT_IDS,
         default="implementer",
-        help="Enabled local mock agent whose one-time credential was issued by the owner API.",
+        help="Enabled local mock agent whose bearer credential was issued once by the owner API.",
     )
     parser.add_argument("--max-tasks", type=int, default=1)
     parser.add_argument("--max-idle-polls", type=int, default=3)
