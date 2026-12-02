@@ -125,12 +125,10 @@ def _copy_regular_file(
     return str(destination_path), digest.hexdigest(), total_bytes
 
 
-def _child_environment() -> dict[str, str]:
-    """Pass only platform path/temp variables; never forward GitHub tokens or arbitrary env."""
+def _child_environment(private_config_directory: str) -> dict[str, str]:
+    """Give GitHub CLI an isolated config home and never forward stored auth or arbitrary env."""
     allowed = (
         "PATH",
-        "HOME",
-        "USERPROFILE",
         "SYSTEMROOT",
         "WINDIR",
         "TEMP",
@@ -138,6 +136,9 @@ def _child_environment() -> dict[str, str]:
     )
     environment = {key: os.environ[key] for key in allowed if key in os.environ}
     environment.update({
+        "HOME": private_config_directory,
+        "USERPROFILE": private_config_directory,
+        "GH_CONFIG_DIR": private_config_directory,
         "GH_PROMPT_DISABLED": "1",
         "GH_NO_UPDATE_NOTIFIER": "1",
         "LANG": "C.UTF-8",
@@ -236,6 +237,8 @@ def verify_github_artifact_attestation(
     source_ref = "refs/heads/main"
 
     with tempfile.TemporaryDirectory(prefix="ai-ecosystem-attestation-") as temporary_directory:
+        gh_config_directory = Path(temporary_directory) / "gh-config"
+        gh_config_directory.mkdir(mode=0o700)
         artifact_copy, artifact_sha256, artifact_size = _copy_regular_file(
             artifact_path,
             destination_directory=temporary_directory,
@@ -278,7 +281,7 @@ def verify_github_artifact_attestation(
                 timeout=timeout,
                 check=False,
                 shell=False,
-                env=_child_environment(),
+                env=_child_environment(str(gh_config_directory)),
             )
         except (FileNotFoundError, PermissionError, subprocess.TimeoutExpired, OSError):
             raise GitHubArtifactAttestationUnavailable(
