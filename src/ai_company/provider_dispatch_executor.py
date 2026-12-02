@@ -6,7 +6,10 @@ from typing import Any
 
 from .approvals import ApprovalExecutor
 from .credential_store import CredentialStoreError, KeyringSecretStore
-from .provider_dispatch_intent import ProviderDispatchCoordinator
+from .provider_dispatch_intent import (
+    ProviderDispatchCoordinator,
+    ProviderDispatchIntentError,
+)
 
 
 class ProviderCredentialBrokerError(PermissionError):
