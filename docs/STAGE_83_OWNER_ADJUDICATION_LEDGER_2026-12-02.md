@@ -79,17 +79,17 @@ A verified local artifact means its bytes, manifest, source/run linkage and task
 
 ## Validation
 
-Exact implementation and test commit validated: `649f8e7228223b2997942131d3e05449f1976b57`.
+Exact implementation and test commit validated: `64810e34f3182ec13f279785405aea71db8f0686`.
 
-GitHub Actions [run #46933297853](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46933297853), triggered by a push to this feature branch, passed the full CI workflow on the exact commit:
+GitHub Actions [run #46933450904](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46933450904), triggered by a push to this feature branch, passed the full CI workflow on the exact commit:
 
-- Python 3.11: **1,071 passed, 1 warning** (32.41 seconds).
-- Python 3.12: **1,071 passed, 1 warning** (25.36 seconds).
+- Python 3.11: **1,072 passed, 1 warning** (28.96 seconds).
+- Python 3.12: **1,072 passed, 1 warning** (32.35 seconds).
 - Dependency installation and `python -m compileall -q src tests` passed on both versions.
 - The pytest warning is the existing Starlette/httpx `TestClient` deprecation notice.
 - GitHub also emitted a non-failing Node.js 20 deprecation notice for `actions/checkout@v4` and `actions/setup-python@v5`, which are being forced to Node.js 24 by the runner.
 
-Earlier intermediate CI runs exposed incomplete SQLite test fixtures, a mismatched fake-verifier exception type, and edge cases in Unicode, artifact identity/size, privacy screening, and transaction-time message consistency. Those were corrected before this exact-head green run. The suite includes regression coverage for source/message binding, idempotency, append-only storage, sensitive-text screening, invalid Unicode, artifact identity/size, and reviewer/task-result changes during the write window.
+Earlier intermediate CI runs exposed incomplete SQLite test fixtures, a mismatched fake-verifier exception type, and edge cases in Unicode, artifact identity/size, privacy screening, and transaction-time message consistency. Those were corrected before this exact-head green run. The suite includes regression coverage for source/message binding, idempotency, append-only storage, sensitive-text screening, invalid Unicode, artifact identity/size, and both task-result and reviewer-payload changes during the write window.
 
 ## Next boundary
 
