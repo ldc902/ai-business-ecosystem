@@ -12,6 +12,7 @@ import pytest
 from ai_company.agent_artifact_verifier import AgentArtifactVerificationError
 from ai_company.owner_adjudication import (
     OwnerAdjudicationConflict,
+    OwnerAdjudicationNotFound,
     OwnerAdjudicationError,
     OwnerAdjudicationLedger,
 )
@@ -31,9 +32,10 @@ CONTENT = (
 
 
 class FakeArtifactVerifier:
-    def __init__(self, *, content=CONTENT, fail=False):
+    def __init__(self, *, content=CONTENT, fail=False, on_verify=None):
         self.content = content
         self.fail = fail
+        self.on_verify = on_verify
         self.calls = 0
 
     def verify(self, *, run, message):
@@ -42,6 +44,8 @@ class FakeArtifactVerifier:
         assert message["message_id"] == TASK_MESSAGE_ID
         if self.fail:
             raise AgentArtifactVerificationError("artifact unavailable")
+        if self.on_verify is not None:
+            self.on_verify()
         return SimpleNamespace(
             run_id=RUN_ID,
             relative_path=f".agent-artifacts/{RUN_ID}/result.md",
@@ -343,6 +347,26 @@ def test_owner_adjudication_rejects_unlinked_or_nonblocked_reviewer_message(tmp_
     with pytest.raises(OwnerAdjudicationError, match="not linked"):
         _record(ledger)
 
+
+
+
+def test_owner_adjudication_rechecks_reviewer_message_inside_write_transaction(tmp_path):
+    database = tmp_path / "owner-adjudication.sqlite3"
+
+    def reject_reviewer_message():
+        with sqlite3.connect(database) as conn:
+            conn.execute(
+                "UPDATE agent_messages SET status='rejected' WHERE message_id=?",
+                (REVIEW_MESSAGE_ID,),
+            )
+
+    verifier = FakeArtifactVerifier(on_verify=reject_reviewer_message)
+    ledger, _, _ = _create_ledger(tmp_path, verifier=verifier)
+
+    with pytest.raises(OwnerAdjudicationNotFound, match="changed during owner adjudication"):
+        _record(ledger)
+
+    assert ledger.list_adjudications(RUN_ID) == []
 
 def test_owner_adjudication_rejects_run_not_awaiting_review(tmp_path):
     ledger, runs, _ = _create_ledger(tmp_path)
