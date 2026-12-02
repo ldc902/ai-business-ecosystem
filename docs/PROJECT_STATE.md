@@ -3,7 +3,7 @@
 **Checkpoint date:** 2026-12-03  
 **Repository:** [ldc902/ai-business-ecosystem](https://github.com/ldc902/ai-business-ecosystem)  
 **Visibility:** Public — assume all repository contents, branches, PRs, and workflow logs are public.  
-**Checkpoint status:** Initial continuity snapshot. Re-verify every live GitHub fact before continuing.
+**Checkpoint status:** Selective Stage 67–68 and Stage 80–87 integration is proposed in draft PR #160. Current-head CI is in progress; not merged or deployed. Re-verify every live GitHub fact before continuing.
 
 ## 1. Mission and current operating constraints
 
@@ -36,26 +36,32 @@ Completed according to the previous repository session:
 
 Earlier consolidation closed duplicate/superseded PRs while preserving branches/history: #98, #100, #101, #105, #107, #108, #111, #123–#126, #128, #129, #132–#134. Reasons include selective recovery replacing old monolithic branches, duplicate provider work replaced by #127, and newer stages superseding older ledgers/gates. Re-check GitHub before relying on this list; never repeat closures blindly.
 
-## 3. Active and pending PR snapshot from the previous session
+## 3. Live integration and pending PR snapshot
 
-These exact heads/statuses are a historical handoff snapshot as of 2026-12-03. Verify the current PR metadata, head SHA, mergeability, reviews, and all required checks before relying on them.
+Verified during this checkpoint update on 2026-12-03. Re-query before relying on these facts in a later session.
 
-| PR | Purpose | Last recorded head | Last recorded checks/status | Gate |
-|---|---|---|---|---|
-| [#153](https://github.com/ldc902/ai-business-ecosystem/pull/153) | Selective Creative Pack recovery from old #98: deterministic brief builder, local silent procedural 9:16 MP4/cover renderer, tests and fulfillment material | `5f40c4a185d429d62a7e2e50583152884ba122ea` | Six OS/Python combinations and render/artifact upload passed; CodeQL passed | Template/vector renderer only — not generative footage, voice, music, SaaS, or proof of a sale |
-| [#156](https://github.com/ldc902/ai-business-ecosystem/pull/156) | Selective CSV Quality runtime-integrity recovery from old #100 | `d2856c645dc5e090d62e5ff8470f1b3a0913cc90` | Python 3.11/3.12, package build/smoke, and CodeQL passed | Confirm current-head checks before merge |
-| [#157](https://github.com/ldc902/ai-business-ecosystem/pull/157) | Update repository consolidation audit | `755cb5fe5c5e5047a9de50167a11cb6e148c028c` | Python jobs passed; latest current-head CodeQL Python job was still in progress at last check | Confirm every CodeQL job is green on the exact current head |
-| [#158](https://github.com/ldc902/ai-business-ecosystem/pull/158) | Recover a standard-library Decimal unit-economics calculator | `f20ddb818d455f593fc29efa7f74d014bff3d7ee` | Python 3.11/3.12 and CodeQL passed | Calculator is not market pricing advice, tax logic, or a profitability guarantee |
+| PR | Current state | Head / checks | Interpretation |
+|---|---|---|---|
+| [#160](https://github.com/ldc902/ai-business-ecosystem/pull/160) | Open, draft, mergeable | `661129a44b9668f19a684a0fd001fc0d0755f7f0`; CI run #1792 / ID `46995616368` was in progress when last checked | Selective integration of the local governed runtime, Stages 67–68 and 80–87 plus continuity files, based directly on current `main`. It is 1 commit ahead, 0 behind. Exact-current-head checks must pass before review. |
+| [#159](https://github.com/ldc902/ai-business-ecosystem/pull/159) | Open, draft, mergeable | `28bae66c1e49ccb5823381a0a84214b7c5737bdf`; Python 3.11/3.12 CI run #1791 passed | Continuity-only PR. Its five files are included in #160. Treat #159 as superseded by #160; do not merge both. Preserve its branch/history until #160 is resolved. |
+| [#137](https://github.com/ldc902/ai-business-ecosystem/pull/137) | Open, draft, not mergeable | `32f67947d788622c8b81bdef86a2dcb08d590edd`; historical exact-head CI #1628 passed 937 tests per Python version | Stale 244-commit local Ollama integration branch. Not merged; contains duplicated provider modules and diverges from current main. Use only as historical source; #160 selectively recovers its unique work. |
+| #138–#143 | Open drafts, stacked on #137 | Current recorded exact heads had CI runs #1631, #1633, #1635, #1637, #1640, #1643 passed | Components selectively recovered into #160. Do not merge the original chain separately. |
+| #144–#147 | Open drafts | #145–#147 include stages 82–84; some heads had no returned Actions run and PR #146 base/head linkage requires reconciliation | Their useful code/docs are included in #160. Do not merge stacked PRs separately. |
+| #149–#152 | Open drafts, stacked Stage 85–87 | #149 CI #1734, #150 CI #1735, #151 CI #1736 plus its product distribution jobs, and #152 CI #1742 passed on their recorded exact heads | Historical source/test validation only. Stage87's live signing workflow has not been run. Their changes are selectively integrated into #160. |
+| [#153](https://github.com/ldc902/ai-business-ecosystem/pull/153), [#156](https://github.com/ldc902/ai-business-ecosystem/pull/156), [#157](https://github.com/ldc902/ai-business-ecosystem/pull/157), [#158](https://github.com/ldc902/ai-business-ecosystem/pull/158) | Open, non-draft, based on main | Recorded exact heads: #153 `5f40c4a185d429d62a7e2e50583152884ba122ea`, #156 `d2856c645dc5e090d62e5ff8470f1b3a0913cc90`, #157 `755cb5fe5c5e5047a9de50167a11cb6e148c028c`, #158 `f20ddb818d455f593fc29efa7f74d014bff3d7ee` | Separate product/audit recovery PRs; do not merge without the prior specific owner approval because merge may trigger Cloudflare production deployment. |
+| #130–#131 | Open drafts | Historical stacked evidence work | Remain separate for careful reconciliation; don't merge or close blindly. |
 
-### Outstanding owner decision — do not bypass
+### Current consolidation design
 
-The prior session asked:
+PR #160 is a single commit directly on current `main`, rather than a merge of the old stacked chain. It selectively carries 69 source/test/doc/config blobs from the Stage87 cumulative branch plus the five continuity files from #159 and a focused README addition. Its current compare is 1 commit ahead, 0 behind. The Stage 62–66 provider stack is excluded: #127 remains the canonical provider-dispatch, OpenAI adapter, pricing and billing implementation. The old README, stale deployment doc, duplicate provider files and provider tests are excluded.
 
-> Do you authorize merging PRs #153, #156, #157 and #158, accepting that their merges may trigger a Cloudflare production deployment?
+The API route for owner portfolio transitions is the stricter Stage85/84 version: direct completion to `done` is rejected and owner-review outcomes must use the source-bound adjudication path. This preserves the owner completion gate rather than allowing a direct status change.
 
-**No answer was recorded in the project checkpoint. Treat authorization as NOT GRANTED until the owner explicitly answers.** Do not merge these PRs or trigger production deployment based on a generic “continue” instruction.
+### Outstanding deployment approval — do not bypass
 
-Cloudflare checks observed on those PRs were branch previews, not proof of production deployment. Earlier merges #127, #155, and #154 occurred before the Cloudflare automatic-deployment risk was identified. Whether those merges triggered production deployment was not verified; inspect the Cloudflare dashboard and deployed revision rather than guessing.
+The prior owner decision request for PRs #153, #156, #157 and #158 remains unanswered. Treat it as **NOT GRANTED**. The PR #160 and PR #159 are also still unmerged; any merge may interact with the Cloudflare GitHub App. Do not merge or perform production deployment based on a generic “continue” instruction. Ask for explicit approval that names the PR and accepts the deployment consequence before a merge that may deploy.
+
+Earlier merges #127, #155 and #154 happened before the Cloudflare auto-deployment risk was identified. Whether they caused production deployment remains unverified; inspect Cloudflare's dashboard and deployed revision rather than guessing.
 
 ## 4. Stage and dependency continuity
 
@@ -89,11 +95,20 @@ Re-verify the README, live runtime, and deployment dashboard before making curre
 
 ## 6. One next action
 
-**Current continuity change:** draft [PR #159](https://github.com/ldc902/ai-business-ecosystem/pull/159), branch `docs/continuity-checkpoint-2026-12-03`. It adds five continuity files: root `AGENTS.md`, `CONTINUE_HERE.md`, `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md`, and `docs/SESSION_HANDOFF_TEMPLATE.md`. The PR was opened against `main` at base SHA `ff72d17e4d1fea21efcdb1752440f58210447b2f`; its initial head was `b0520948d717abebc3ed039773ac74ab4daf4085`. No workflow runs were returned for that initial head while the PR was draft. Recheck current PR head and checks before relying on this status.
+**Current task:** get PR #160's exact current-head CI (Python 3.11 and 3.12) to completion and review any failures. Current head at the time of this update: `661129a44b9668f19a684a0fd001fc0d0755f7f0`; initial CI run #1792 / ID `46995616368` was in progress. Check the current PR head before querying results.
 
-**Next action:** review PR #159 and verify the checkpoint against the current repository state. Then verify the current `main` SHA and PR state for #153, #156, #157, #158, and the #138–#152 dependency chain. Keep all merge/deployment approval gates intact. Once the continuity files are integrated through the normal owner approval process, resume the first incomplete Stage 86/87 dependency from exact live evidence — not Stage 64 and not an assumed PR-number mapping.
+Then review the resulting full diff for:
+- compatibility with the current-main #127 provider stack (no duplicate provider stack);
+- startup/import safety and database initialization of new ledgers;
+- exact loopback-only Ollama behavior and path allowlists;
+- no unintended source writes or generated-code execution;
+- owner-only adjudication/completion API gates;
+- GitHub Actions permission scoping and signed build workflow behavior;
+- Windows/macOS/Linux operator run instructions.
 
-This checkpoint PR is documentation-only. It does not grant permission to merge any feature PR or deploy production. Treat its merge as deployment-sensitive until Cloudflare's behavior for documentation-only commits is verified or the owner approves the consequence.
+**Do not merge PR #160 yet.** It has not been validated on its exact consolidated head, and merging may trigger the Cloudflare GitHub App. Keep `DEMO_MODE=true`, `EMBEDDED_WORKER_ENABLED=false`, local API and Ollama bound to loopback, and do not enable paid cloud-provider calls. After exact-head CI and review pass, request explicit owner approval for the PR and its possible production-deployment side effect. Only after integration should the operator perform a manual local Ollama end-to-end exercise using the runbook. A production service deployment is a later, distinct owner-approved phase.
+
+PR #159 is superseded by the continuity files already included in #160. Do not merge #159 separately or duplicate those files.
 
 ## 7. Do not repeat these actions
 
@@ -108,4 +123,4 @@ This checkpoint PR is documentation-only. It does not grant permission to merge 
 
 ## 8. Evidence and known uncertainty
 
-This checkpoint was assembled from the prior project-session handoff and a fresh read of the main-branch README, roadmap, and consolidation audit on 2026-12-03. The exact current main SHA, all PR metadata, the latest CodeQL result for #157, and Cloudflare production status were not independently refreshed while this checkpoint was written. Treat those fields as **must re-verify**. The previous audit is at `docs/REPOSITORY_CONSOLIDATION_AUDIT_2026-12-03.md`; it is useful evidence but may itself be superseded by subsequent merges.
+This checkpoint was updated after a live re-read of the repository default branch and PR metadata on 2026-12-03. Verified main SHA: `ff72d17e4d1fea21efcdb1752440f58210447b2f`. PR #160 is a one-commit, current-main-based selective integration; the exact-head run #1792 was still running at the last check. Stage87 CI #1742 and other stacked PR runs are historical evidence for their original heads, not proof for #160. Cloudflare production state remains unverified. The consolidation audit at `docs/REPOSITORY_CONSOLIDATION_AUDIT_2026-12-03.md` is useful historical evidence; current facts must be re-verified.
