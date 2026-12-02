@@ -284,9 +284,19 @@ class ProviderDispatchPolicyLedger:
                 CREATE TRIGGER IF NOT EXISTS provider_dispatch_credential_marker_monotonic
                 BEFORE UPDATE OF credential_issued, credential_issued_at
                 ON provider_dispatch_reservations
-                WHEN OLD.credential_issued = 1 AND (
-                    NEW.credential_issued != 1
-                    OR NEW.credential_issued_at != OLD.credential_issued_at
+                WHEN (
+                    OLD.credential_issued = 1 AND (
+                        NEW.credential_issued != 1
+                        OR NEW.credential_issued_at != OLD.credential_issued_at
+                    )
+                ) OR (
+                    OLD.credential_issued = 0
+                    AND NEW.credential_issued = 0
+                    AND NEW.credential_issued_at IS NOT NULL
+                ) OR (
+                    OLD.credential_issued = 0
+                    AND NEW.credential_issued = 1
+                    AND NEW.credential_issued_at IS NULL
                 )
                 BEGIN
                     SELECT RAISE(ABORT, 'provider credential issue marker is permanent');

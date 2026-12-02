@@ -120,6 +120,16 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
         else:
             raise AssertionError("Migrated source identity fields must be immutable.")
 
+        try:
+            conn.execute(
+                "UPDATE provider_dispatch_reservations SET credential_issued_at=? WHERE reservation_id=?",
+                ("2026-12-02T11:59:00+00:00", reservation_id),
+            )
+        except sqlite3.IntegrityError as exc:
+            assert "permanent" in str(exc)
+        else:
+            raise AssertionError("A credential issue timestamp cannot exist before its marker.")
+
         conn.execute(
             "UPDATE provider_dispatch_reservations SET credential_issued=1, credential_issued_at=? WHERE reservation_id=?",
             ("2026-12-02T12:00:00+00:00", reservation_id),
