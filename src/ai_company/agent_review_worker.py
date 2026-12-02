@@ -87,6 +87,9 @@ class LocalAgentReviewWorker:
                     "verdict": "blocked",
                     "findings_count": outcome.get("findings_count", 0),
                     "artifact_bytes_verified": outcome.get("artifact_bytes_verified") is True,
+                    "semantic_assessment_status": outcome.get("semantic_assessment_status", "not_run"),
+                    "semantic_criteria_assessed": outcome.get("semantic_criteria_assessed", 0),
+                    "semantic_model_name": outcome.get("semantic_model_name"),
                 }
             )
             idle_polls = 0
