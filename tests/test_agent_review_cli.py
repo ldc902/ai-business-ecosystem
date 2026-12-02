@@ -128,3 +128,15 @@ def test_reviewer_cli_rejects_remote_semantic_ollama_url_before_token_prompt(mon
 
     assert result == 2
     assert "loopback" in capsys.readouterr().err.lower()
+
+
+def test_reviewer_cli_rejects_invalid_validation_run_id_before_token_prompt(monkeypatch, capsys):
+    def unexpected_prompt(_prompt):
+        raise AssertionError("Reviewer credential must not be requested for an invalid validation run ID.")
+
+    monkeypatch.setattr(agent_review_cli, "_get_hidden_secret", unexpected_prompt)
+
+    result = agent_review_cli.main(["--validation-run-id", "../outside"])
+
+    assert result == 2
+    assert "canonical UUID" in capsys.readouterr().err
