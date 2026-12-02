@@ -36,9 +36,17 @@ Close the source/identity/input binding gap between the agent run ledger and pai
 - No reservation automatically starts work, calls a provider, executes code, writes to GitHub, deploys, publishes, contacts buyers or spends funds beyond the explicit VND reservation already described in Stage 61.
 - No uncertain outcome is retried or released automatically.
 
-## Validation
+## Validation — exact tested PR head
 
-Full-suite Python 3.11/3.12 GitHub Actions validation is pending for this PR. No pass is claimed until both actual matrix jobs complete successfully.
+Validated source/test head: `e5a9b12d5c17cbd988043b284f8d776ed3136bc2`. The subsequent report-only commit changes documentation; runtime source and tests are unchanged.
+
+- GitHub Actions [run 46829261375](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46829261375) completed successfully.
+- Python 3.11: **783 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **783 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- The migration test creates a Stage 61-format SQLite database, confirms the existing uncertain reservation survives, verifies new source-binding columns receive empty/zero legacy defaults, and proves the new source metadata is immutable.
+- Earlier exact-head attempts exposed four issues (source-bound SQL parameter counts, legacy recovery fixture columns, and rejection-message assertion text). These were corrected; the final exact-head CI run is green.
+
 
 ## Next small stages
 
