@@ -368,6 +368,8 @@ def test_live_review_rejects_missing_public_attestation_and_provider_consent(mon
 
     live_settings = _ready_live_settings()
     monkeypatch.setattr(api, "settings", live_settings)
+    # This unit test isolates the request route; a separate startup test keeps live mode blocked.
+    monkeypatch.setattr(api, "validate_live_mode_readiness", lambda _settings: {"mode": "test", "ready": True})
     monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
     monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
 
@@ -404,6 +406,8 @@ def test_live_review_blocks_detected_pii_even_with_public_attestation_and_consen
 
     live_settings = _ready_live_settings()
     monkeypatch.setattr(api, "settings", live_settings)
+    # This unit test isolates the request route; a separate startup test keeps live mode blocked.
+    monkeypatch.setattr(api, "validate_live_mode_readiness", lambda _settings: {"mode": "test", "ready": True})
     monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
     monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
 
@@ -436,6 +440,8 @@ def test_live_review_passes_consent_and_classification_to_orchestrator(monkeypat
 
     live_settings = _ready_live_settings()
     monkeypatch.setattr(api, "settings", live_settings)
+    # This unit test isolates the request route; a separate startup test keeps live mode blocked.
+    monkeypatch.setattr(api, "validate_live_mode_readiness", lambda _settings: {"mode": "test", "ready": True})
     monkeypatch.setattr(api, "orchestrator", SpyOrchestrator())
     monkeypatch.setattr(api, "review_semaphore", asyncio.Semaphore(1))
 
