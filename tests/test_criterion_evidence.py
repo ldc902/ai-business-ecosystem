@@ -82,7 +82,7 @@ def test_lexical_anchor_is_never_formatted_as_semantic_support_or_approval():
         [artifact("docs/notes.md", "Bind the result to the exact source commit.")],
     )[0]
 
-    finding = format_criterion_findings([result])[0]
+    finding = format_criterion_findings([result], task_contract_sha256=CONTRACT_SHA)[0]
 
     assert "candidate lexical anchor only (not proof)" in finding
     assert "semantic review has not been performed" in finding
