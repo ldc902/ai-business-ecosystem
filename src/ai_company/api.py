@@ -36,6 +36,7 @@ from .privacy import (
 )
 from .providers import LLMGateway
 from .agent_catalog import AGENT_IDS
+from .artifact_evidence import ArtifactEvidenceError, ReadOnlyArtifactEvidenceReader
 from .agent_message_ledger import (
     AgentMessageConflict,
     AgentMessageError,
@@ -118,6 +119,13 @@ provider_dispatch_coordinator = ProviderDispatchCoordinator(
     policies=provider_dispatch_policy_ledger,
 )
 provider_model_pricing_ledger = ProviderModelPricingLedger(settings.database_path)
+
+# File evidence remains disabled unless the operator explicitly configures a workspace root.
+artifact_evidence_reader = (
+    ReadOnlyArtifactEvidenceReader(settings.agent_artifact_root)
+    if settings.agent_artifact_root
+    else None
+)
 
 
 @asynccontextmanager
@@ -741,6 +749,20 @@ class AgentMessageSubmitRequest(BaseModel):
 class AgentInboxReceiveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     limit: int = Field(default=50, ge=1, le=100)
+
+
+class AgentReviewArtifactReadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    artifact_refs: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=240)]
+    ] = Field(min_length=1, max_length=10)
+
+    @field_validator("artifact_refs")
+    @classmethod
+    def require_unique_artifact_refs(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("artifact_refs must not contain duplicates.")
+        return value
 
 
 class AgentMessageTransitionRequest(BaseModel):
@@ -2301,6 +2323,90 @@ async def receive_independent_review_inbox(
         }
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Independent review inbox is unavailable.") from None
+
+
+@app.post("/v1/agent/reviews/{run_id}/artifacts")
+async def read_independent_review_artifacts(
+    run_id: str,
+    request: AgentReviewArtifactReadRequest,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Read only exact task-allowlisted UTF-8 artifacts for an assigned independent review."""
+    if identity.get("agent_id") != "reviewer":
+        raise HTTPException(status_code=403, detail="Only the dedicated reviewer identity may inspect artifacts.")
+    reader = artifact_evidence_reader
+    if reader is None:
+        raise HTTPException(status_code=503, detail="Read-only artifact workspace is not configured.")
+
+    try:
+        run = agent_run_ledger.get_run(run_id)
+        if run is None or run["status"] != "awaiting_review":
+            raise HTTPException(status_code=404, detail="Reviewable source-bound run was not found.")
+        linked = agent_run_ledger.list_messages(run_id)
+        task_result = next(
+            (
+                message for message in linked
+                if message["message_type"] == "task_result"
+                and message["sender_agent_id"] == run["agent_id"]
+                and message["recipient_agent_id"] == "reviewer"
+                and message["correlation_id"] == run["correlation_id"]
+            ),
+            None,
+        )
+        if task_result is None:
+            raise HTTPException(status_code=409, detail="A linked task result is required before artifact inspection.")
+
+        declared_refs = task_result["payload"]["artifact_refs"]
+        if any(reference not in declared_refs for reference in request.artifact_refs):
+            raise HTTPException(status_code=403, detail="Artifact request includes a reference not declared by the task result.")
+
+        allowed_paths = run["task_contract"].get("path_allowlist", [])
+        artifacts: list[dict[str, Any]] = []
+        total_bytes = 0
+        for reference in request.artifact_refs:
+            evidence = reader.read_text(reference, path_allowlist=allowed_paths)
+            total_bytes += evidence.byte_length
+            if total_bytes > 65_536:
+                raise HTTPException(status_code=413, detail="Combined review evidence exceeds the 65536-byte limit.")
+            require_provider_safe_texts([evidence.text])
+            artifacts.append(
+                {
+                    "artifact_ref": evidence.artifact_ref,
+                    "sha256": evidence.sha256,
+                    "byte_length": evidence.byte_length,
+                    "text": evidence.text,
+                }
+            )
+
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {
+            "run_id": run_id,
+            "source_sha": run["source_sha"],
+            "task_contract_sha256": run["task_contract_sha256"],
+            "count": len(artifacts),
+            "total_bytes": total_bytes,
+            "artifacts": artifacts,
+            "read_only": True,
+            "code_execution_enabled": False,
+        }
+    except HTTPException:
+        raise
+    except ArtifactEvidenceError:
+        raise HTTPException(status_code=422, detail="Artifact reference failed safe workspace verification.") from None
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Artifact content was blocked by the local data policy.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except AgentRunError:
+        raise HTTPException(status_code=404, detail="Reviewable source-bound run was not found.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Read-only artifact evidence is unavailable.") from None
 
 
 @app.post("/v1/agent/messages/{message_id}/acknowledge")
