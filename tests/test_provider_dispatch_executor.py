@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -741,3 +742,53 @@ def test_price_settlement_rejects_missing_provider_usage_receipt(tmp_path):
         )
     reservation = context["policies"].get_reservation(context["reservation"]["reservation_id"])
     assert reservation["status"] == "reserved"
+
+
+
+def test_price_binding_rejects_a_reservation_with_insufficient_approved_ceiling(tmp_path):
+    from ai_company.provider_pricing import ProviderPricingError
+
+    context = setup_context(tmp_path, bind_pricing=False)
+    expensive = context["pricing"].create_schedule(
+        provider_name=PROVIDER,
+        model_name=MODEL,
+        input_usd_per_million="10",
+        cached_input_usd_per_million="10",
+        cache_write_30m_usd_per_million="10",
+        cache_write_12h_usd_per_million="10",
+        output_usd_per_million="10",
+        usd_vnd_rate="200000",
+        source_url="https://developers.openai.com/api/docs/pricing",
+        fx_source_url="https://www.examplebank.com/market-data/usd-vnd",
+        owner_confirmed=True,
+        actor=ACTOR,
+        reason="Owner test deliberately overprices the reserved model usage.",
+    )
+
+    with pytest.raises(ProviderPricingError, match="does not exactly match"):
+        context["pricing"].bind_schedule_to_reservation(
+            context["reservation"]["reservation_id"],
+            pricing_schedule_id=expensive["pricing_schedule_id"],
+            dispatch_ledger=context["policies"],
+            actor=ACTOR,
+        )
+    reservation = context["policies"].get_reservation(context["reservation"]["reservation_id"])
+    assert reservation["pricing_schedule_id"] is None
+    assert context["pricing"].list_schedules(provider_name=PROVIDER)[0]["pricing_schedule_id"] == expensive["pricing_schedule_id"]
+
+
+def test_bound_price_schedule_and_rate_snapshot_cannot_be_replaced(tmp_path):
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    with sqlite3.connect(context["database"]) as conn:
+        with pytest.raises(sqlite3.IntegrityError, match="pricing schedule binding is immutable"):
+            conn.execute(
+                "UPDATE provider_dispatch_reservations SET pricing_schedule_id=NULL WHERE reservation_id=?",
+                (reservation_id,),
+            )
+        conn.rollback()
+        with pytest.raises(sqlite3.IntegrityError, match="price snapshots are immutable"):
+            conn.execute(
+                "UPDATE provider_dispatch_pricing_bindings SET estimated_cost_vnd_minor=1 WHERE reservation_id=?",
+                (reservation_id,),
+            )
