@@ -299,3 +299,64 @@ def test_broker_rejects_settled_or_released_vnd_reservation_before_secret_access
             actor=AGENT,
         )
     assert store.reads == 0
+
+
+
+def test_atomic_credential_claim_rejects_revoked_approval(tmp_path):
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    context["admin"].revoke(context["grant"].approval_id, revoked_by=ACTOR)
+
+    from ai_company.provider_dispatch import ProviderDispatchPolicyError
+
+    with pytest.raises(ProviderDispatchPolicyError, match="one-shot financial owner approval"):
+        context["policies"].claim_credential_for_dispatch(reservation_id, actor=AGENT)
+    row = context["policies"].get_reservation(reservation_id)
+    assert row["credential_issued"] is False
+
+
+def test_atomic_credential_claim_rejects_paused_agent(tmp_path):
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    context["agents"].transition_agent(
+        AGENT,
+        new_status="paused",
+        actor=ACTOR,
+        reason="Pause the assigned agent before credential claim.",
+    )
+
+    from ai_company.provider_dispatch import ProviderDispatchPolicyError
+
+    with pytest.raises(ProviderDispatchPolicyError, match="profile changed or was disabled"):
+        context["policies"].claim_credential_for_dispatch(reservation_id, actor=AGENT)
+    row = context["policies"].get_reservation(reservation_id)
+    assert row["credential_issued"] is False
+
+
+def test_atomic_credential_claim_rejects_released_vnd_budget(tmp_path):
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    context["executor"].release(
+        context["reservation"]["budget_reservation_id"],
+        reason_code="owner_cancelled_before_claim",
+        actor=ACTOR,
+    )
+
+    from ai_company.provider_dispatch import ProviderDispatchPolicyError
+
+    with pytest.raises(ProviderDispatchPolicyError, match="VND budget reservation"):
+        context["policies"].claim_credential_for_dispatch(reservation_id, actor=AGENT)
+    row = context["policies"].get_reservation(reservation_id)
+    assert row["credential_issued"] is False
+
+
+def test_atomic_credential_claim_rejects_a_different_audit_actor(tmp_path):
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+
+    from ai_company.provider_dispatch import ProviderDispatchPolicyError
+
+    with pytest.raises(ProviderDispatchPolicyError, match="assigned agent identity"):
+        context["policies"].claim_credential_for_dispatch(reservation_id, actor="critic")
+    row = context["policies"].get_reservation(reservation_id)
+    assert row["credential_issued"] is False
