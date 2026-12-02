@@ -6,6 +6,8 @@ import httpx
 import sys
 
 from .agent_review_client import AgentReviewClient, AgentReviewClientError
+from .agent_artifact_verifier import LocalAgentArtifactVerifier
+from pathlib import Path
 from .agent_review_worker import LocalAgentReviewWorker
 from .agent_runtime_cli import _validate_loopback_url
 from .credential_cli import _get_hidden_secret
@@ -17,7 +19,7 @@ def _parser() -> argparse.ArgumentParser:
         prog="ai-ecosystem-agent-reviewer",
         description=(
             "Run a bounded local independent evidence-gate reviewer. "
-            "It records blocked reviews when artifact bytes are not independently verifiable."
+            "It verifies run-scoped artifact bytes and still blocks semantic completion approval."
         ),
     )
     parser.add_argument(
@@ -39,7 +41,11 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
             follow_redirects=False,
             trust_env=False,
         ) as http_client:
-            review_client = AgentReviewClient(http_client, bearer_token=bearer_token)
+            review_client = AgentReviewClient(
+                http_client,
+                bearer_token=bearer_token,
+                artifact_verifier=LocalAgentArtifactVerifier(Path.cwd()),
+            )
             worker = LocalAgentReviewWorker(
                 review_client,
                 max_reviews=args.max_reviews,
@@ -69,13 +75,14 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
 
     print("Independent evidence-gate reviewer finished.")
     print(f"Reviews recorded: {summary.reviews_recorded}")
-    print("Verdict: blocked (artifact evidence not independently verified)")
+    print("Verdict: blocked (artifact integrity is checked; semantic acceptance is not approved)")
     print(f"Approval enabled: {summary.approval_enabled}")
     print(f"Code execution enabled: {summary.execution_enabled}")
     for item in summary.outcomes:
         print(
             f"Run {item['run_id']}: blocked "
-            f"(findings={item['findings_count']}, review_message_id={item['review_message_id']})"
+            f"(artifact_bytes_verified={item['artifact_bytes_verified']}, "
+            f"findings={item['findings_count']}, review_message_id={item['review_message_id']})"
         )
     if summary.reviews_recorded == 0:
         print("No eligible independent-review packets were found before the idle-poll limit.")
