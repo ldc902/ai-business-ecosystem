@@ -171,6 +171,23 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
             raise AssertionError("A stored provider usage receipt must never be replaced.")
         try:
             conn.execute(
+                """
+                UPDATE provider_dispatch_reservations
+                SET pricing_schedule_id='2a7ef3f6-c5cf-4d72-8c63-a1a1181e2d91'
+                WHERE reservation_id=?
+                """,
+                (reservation_id,),
+            )
+            conn.execute(
+                "UPDATE provider_dispatch_reservations SET pricing_schedule_id=NULL WHERE reservation_id=?",
+                (reservation_id,),
+            )
+        except sqlite3.IntegrityError as exc:
+            assert "pricing schedule binding is immutable" in str(exc)
+        else:
+            raise AssertionError("A migrated price schedule binding must never be replaced.")
+        try:
+            conn.execute(
                 "UPDATE provider_dispatch_reservations SET policy_version=1 WHERE reservation_id=?",
                 (reservation_id,),
             )
