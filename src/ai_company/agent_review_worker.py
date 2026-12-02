@@ -67,6 +67,8 @@ class LocalAgentReviewWorker:
                 if idle_polls < self.max_idle_polls and len(outcomes) < self.max_reviews:
                     await self._sleep(self.poll_interval_seconds)
                 continue
+            semantic_status = outcome.get("semantic_assessment_status", "not_run") if isinstance(outcome, dict) else None
+            semantic_count = outcome.get("semantic_criteria_assessed", 0) if isinstance(outcome, dict) else None
             if (
                 not isinstance(outcome, dict)
                 or not isinstance(outcome.get("run_id"), str)
@@ -75,9 +77,21 @@ class LocalAgentReviewWorker:
                 or outcome.get("run_status_changed") is not False
                 or outcome.get("approval_enabled") is not False
                 or outcome.get("code_execution_enabled") is not False
+                or semantic_status not in {
+                    "not_run",
+                    "not_configured",
+                    "failed",
+                    "skipped_unverified_artifact",
+                    "completed",
+                }
+                or isinstance(semantic_count, bool)
+                or not isinstance(semantic_count, int)
+                or not 0 <= semantic_count <= 10
+                or (semantic_status == "completed" and semantic_count < 1)
+                or (semantic_status != "completed" and semantic_count != 0)
             ):
                 raise AgentReviewWorkerError(
-                    "Reviewer outcome did not satisfy the blocked, no-approval review contract."
+                    "Reviewer outcome did not satisfy the blocked, bounded semantic-review contract."
                 )
             outcomes.append(
                 {
