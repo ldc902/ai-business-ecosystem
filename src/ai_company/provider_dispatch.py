@@ -173,11 +173,12 @@ class ProviderDispatchPolicyLedger:
                     source_sha TEXT NOT NULL CHECK (length(source_sha) = 40),
                     task_contract_sha256 TEXT NOT NULL CHECK (length(task_contract_sha256) = 64),
                     model_input_sha256 TEXT NOT NULL CHECK (length(model_input_sha256) = 64),
-                    policy_version INTEGER NOT NULL DEFAULT 0 CHECK (policy_version >= 0),
                     data_classification TEXT NOT NULL,
                     requested_input_tokens INTEGER NOT NULL CHECK (requested_input_tokens >= 0),
                     requested_output_tokens INTEGER NOT NULL CHECK (requested_output_tokens >= 1),
                     estimated_cost_vnd_minor INTEGER NOT NULL CHECK (estimated_cost_vnd_minor > 0),
+                    policy_version INTEGER NOT NULL CHECK (policy_version >= 1),
+                    request_sha256 TEXT NOT NULL CHECK (length(request_sha256) = 64),
                     actual_input_tokens INTEGER,
                     actual_output_tokens INTEGER,
                     actual_cost_vnd_minor INTEGER,
@@ -198,9 +199,9 @@ class ProviderDispatchPolicyLedger:
                     reservation_id, idempotency_key, approval_budget_key, approval_id,
                     provider_name, model_name, agent_id, run_id, correlation_id,
                     agent_registry_version, agent_role, adapter_version, source_branch,
-                    source_sha, task_contract_sha256, model_input_sha256, policy_version,
-                    data_classification, requested_input_tokens, requested_output_tokens,
-                    estimated_cost_vnd_minor, created_at
+                    source_sha, task_contract_sha256, model_input_sha256, data_classification,
+                    requested_input_tokens, requested_output_tokens,
+                    estimated_cost_vnd_minor, policy_version, request_sha256, created_at
                 ON provider_dispatch_reservations
                 BEGIN
                     SELECT RAISE(ABORT, 'provider dispatch reservation identity is immutable');
@@ -225,12 +226,24 @@ class ProviderDispatchPolicyLedger:
                 END;
                 """
             )
-            # Upgrade existing Stage 61 databases without rewriting reservation history.
-            existing_columns = {
+            # SQLite databases created by an earlier draft of this feature may already
+            # have the reservation table. Add fail-closed defaults for those legacy rows.
+            columns = {
                 row["name"]
                 for row in conn.execute("PRAGMA table_info(provider_dispatch_reservations)")
             }
-            migrations = {
+            if "policy_version" not in columns:
+                conn.execute(
+                    "ALTER TABLE provider_dispatch_reservations "
+                    "ADD COLUMN policy_version INTEGER NOT NULL DEFAULT 0 "
+                    "CHECK (policy_version >= 0)"
+                )
+            if "request_sha256" not in columns:
+                conn.execute(
+                    "ALTER TABLE provider_dispatch_reservations "
+                    "ADD COLUMN request_sha256 TEXT NOT NULL DEFAULT ''"
+                )
+            source_migrations = {
                 "correlation_id": "TEXT NOT NULL DEFAULT ''",
                 "agent_registry_version": "INTEGER NOT NULL DEFAULT 0",
                 "agent_role": "TEXT NOT NULL DEFAULT ''",
@@ -239,34 +252,35 @@ class ProviderDispatchPolicyLedger:
                 "source_sha": "TEXT NOT NULL DEFAULT ''",
                 "task_contract_sha256": "TEXT NOT NULL DEFAULT ''",
                 "model_input_sha256": "TEXT NOT NULL DEFAULT ''",
-                "policy_version": "INTEGER NOT NULL DEFAULT 0",
                 "credential_issued": "INTEGER NOT NULL DEFAULT 0",
                 "credential_issued_at": "TEXT",
             }
-            for column, definition in migrations.items():
-                if column not in existing_columns:
+            for column, definition in source_migrations.items():
+                if column not in columns:
                     conn.execute(
                         f"ALTER TABLE provider_dispatch_reservations "
                         f"ADD COLUMN {column} {definition}"
                     )
-            conn.executescript(
+            # Recreate the trigger so upgrades also protect the complete immutable identity.
+            conn.execute("DROP TRIGGER IF EXISTS provider_dispatch_reservation_identity_immutable")
+            conn.execute(
                 """
-                CREATE TRIGGER IF NOT EXISTS provider_dispatch_source_identity_immutable
+                CREATE TRIGGER provider_dispatch_reservation_identity_immutable
                 BEFORE UPDATE OF
-                    correlation_id, agent_registry_version, agent_role, adapter_version,
-                    source_branch, source_sha, task_contract_sha256, model_input_sha256
+                    reservation_id, idempotency_key, approval_budget_key, approval_id,
+                    provider_name, model_name, agent_id, run_id, correlation_id,
+                    agent_registry_version, agent_role, adapter_version, source_branch,
+                    source_sha, task_contract_sha256, model_input_sha256, data_classification,
+                    requested_input_tokens, requested_output_tokens,
+                    estimated_cost_vnd_minor, policy_version, request_sha256, created_at
                 ON provider_dispatch_reservations
                 BEGIN
-                    SELECT RAISE(ABORT, 'provider dispatch source identity is immutable');
+                    SELECT RAISE(ABORT, 'provider dispatch reservation identity is immutable');
                 END;
-
-                CREATE TRIGGER IF NOT EXISTS provider_dispatch_policy_version_immutable
-                BEFORE UPDATE OF policy_version ON provider_dispatch_reservations
-                WHEN OLD.policy_version != NEW.policy_version
-                BEGIN
-                    SELECT RAISE(ABORT, 'provider dispatch policy version is immutable');
-                END;
-
+                """
+            )
+            conn.execute(
+                """
                 CREATE TRIGGER IF NOT EXISTS provider_dispatch_credential_marker_monotonic
                 BEFORE UPDATE OF credential_issued, credential_issued_at
                 ON provider_dispatch_reservations
@@ -279,7 +293,6 @@ class ProviderDispatchPolicyLedger:
                 END;
                 """
             )
-
             now = _now()
             for provider_name in sorted(PROVIDER_IDS):
                 conn.execute(
@@ -336,6 +349,88 @@ class ProviderDispatchPolicyLedger:
         if "credential_issued" in record:
             record["credential_issued"] = bool(record["credential_issued"])
         return record
+
+    @staticmethod
+    def _budget_matches_reservation(budget: Any, reservation: dict[str, Any]) -> bool:
+        """Verify the linked VND reservation against the complete immutable request."""
+        if budget is None:
+            return False
+        policy_version = reservation.get("policy_version")
+        request_sha256 = reservation.get("request_sha256")
+        if (
+            isinstance(policy_version, bool)
+            or not isinstance(policy_version, int)
+            or policy_version < 1
+            or not isinstance(request_sha256, str)
+            or not re.fullmatch(r"^[0-9a-f]{64}$", request_sha256)
+        ):
+            return False
+        payload = {
+            "provider_name": reservation["provider_name"],
+            "model_name": reservation["model_name"],
+            "agent_id": reservation["agent_id"],
+            "run_id": reservation["run_id"],
+            "data_classification": reservation["data_classification"],
+            "provider_sharing_consent": True,
+            "requested_input_tokens": reservation["requested_input_tokens"],
+            "requested_output_tokens": reservation["requested_output_tokens"],
+            "estimated_cost_vnd_minor": reservation["estimated_cost_vnd_minor"],
+            "policy_version": policy_version,
+        }
+        source_fields = {
+            "correlation_id": reservation.get("correlation_id", ""),
+            "agent_registry_version": reservation.get("agent_registry_version", 0),
+            "agent_role": reservation.get("agent_role", ""),
+            "adapter_version": reservation.get("adapter_version", ""),
+            "source_branch": reservation.get("source_branch", ""),
+            "source_sha": reservation.get("source_sha", ""),
+            "task_contract_sha256": reservation.get("task_contract_sha256", ""),
+            "model_input_sha256": reservation.get("model_input_sha256", ""),
+        }
+        has_source_proof = any(
+            value not in ("", None, 0) for value in source_fields.values()
+        )
+        if has_source_proof:
+            if (
+                not isinstance(source_fields["correlation_id"], str)
+                or not _RUN_ID.fullmatch(source_fields["correlation_id"])
+                or isinstance(source_fields["agent_registry_version"], bool)
+                or not isinstance(source_fields["agent_registry_version"], int)
+                or source_fields["agent_registry_version"] < 1
+                or source_fields["agent_role"] not in AGENT_IDS
+                or not isinstance(source_fields["adapter_version"], str)
+                or not _MODEL.fullmatch(source_fields["adapter_version"])
+                or not isinstance(source_fields["source_branch"], str)
+                or not _SOURCE_BRANCH.fullmatch(source_fields["source_branch"])
+                or not isinstance(source_fields["source_sha"], str)
+                or not _GIT_SHA.fullmatch(source_fields["source_sha"])
+                or not isinstance(source_fields["task_contract_sha256"], str)
+                or not _SHA256.fullmatch(source_fields["task_contract_sha256"])
+                or not isinstance(source_fields["model_input_sha256"], str)
+                or not _SHA256.fullmatch(source_fields["model_input_sha256"])
+            ):
+                return False
+            payload.update(source_fields)
+        try:
+            expected_fingerprint = request_fingerprint(payload)
+        except (TypeError, ValueError, KeyError):
+            return False
+        return (
+            expected_fingerprint == request_sha256
+            and budget.idempotency_key == reservation["approval_budget_key"]
+            and budget.approval_id == reservation["approval_id"]
+            and budget.action == "call_ai_provider"
+            and budget.action_class == "financial"
+            and budget.target == f"{reservation['provider_name']}:{reservation['model_name']}"
+            and budget.request_hash == request_sha256
+            and budget.scope == f"provider_{reservation['provider_name']}"
+            and budget.amount_minor == reservation["estimated_cost_vnd_minor"]
+            and budget.currency == "VND"
+            and (
+                reservation.get("budget_reservation_id") is None
+                or budget.reservation_id == reservation["budget_reservation_id"]
+            )
+        )
 
     def configure_policy(
         self,
@@ -697,6 +792,18 @@ class ProviderDispatchPolicyLedger:
 
         with closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
+            locked_policy = conn.execute(
+                "SELECT enabled, version FROM provider_dispatch_policies WHERE provider_name=?",
+                (provider,),
+            ).fetchone()
+            if (
+                locked_policy is None
+                or not bool(locked_policy["enabled"])
+                or locked_policy["version"] != eligibility["policy_version"]
+            ):
+                raise ProviderDispatchPolicyError(
+                    "Provider policy changed before the reservation was recorded; create a new exact-scope approval."
+                )
             existing = conn.execute(
                 "SELECT * FROM provider_dispatch_reservations WHERE idempotency_key=?",
                 (idempotency_key,),
@@ -716,11 +823,12 @@ class ProviderDispatchPolicyLedger:
                     and existing["source_sha"] == source_sha
                     and existing["task_contract_sha256"] == task_contract_sha256
                     and existing["model_input_sha256"] == model_input_sha256
-                    and existing["policy_version"] == eligibility["policy_version"]
                     and existing["data_classification"] == data_classification
                     and existing["requested_input_tokens"] == requested_input_tokens
                     and existing["requested_output_tokens"] == requested_output_tokens
                     and existing["estimated_cost_vnd_minor"] == cost_minor
+                    and existing["policy_version"] == eligibility["policy_version"]
+                    and existing["request_sha256"] == fingerprint
                 )
                 if not same:
                     raise ProviderDispatchPolicyError(
@@ -737,12 +845,13 @@ class ProviderDispatchPolicyLedger:
                     budget_reservation_id, provider_name, model_name, agent_id, run_id,
                     correlation_id, agent_registry_version, agent_role, adapter_version,
                     source_branch, source_sha, task_contract_sha256, model_input_sha256,
-                    policy_version, data_classification, requested_input_tokens, requested_output_tokens,
-                    estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
-                    actual_cost_vnd_minor, status, created_at, updated_at
+                    data_classification, requested_input_tokens, requested_output_tokens,
+                    estimated_cost_vnd_minor, policy_version, request_sha256,
+                    actual_input_tokens, actual_output_tokens, actual_cost_vnd_minor,
+                    status, created_at, updated_at
                 ) VALUES (
                     ?, ?, ?, ?, NULL,
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                     NULL, NULL, NULL, 'pending_approval', ?, ?
                 )
                 """,
@@ -763,11 +872,12 @@ class ProviderDispatchPolicyLedger:
                     source_sha,
                     task_contract_sha256,
                     model_input_sha256,
-                    eligibility["policy_version"],
                     data_classification,
                     requested_input_tokens,
                     requested_output_tokens,
                     cost_minor,
+                    eligibility["policy_version"],
+                    fingerprint,
                     now,
                     now,
                 ),
@@ -780,11 +890,20 @@ class ProviderDispatchPolicyLedger:
                 details={
                     "reservation_id": reservation_id,
                     "run_id": run_id,
+                    "correlation_id": correlation_id,
                     "agent_id": agent_id,
+                    "agent_registry_version": agent_registry_version,
+                    "agent_role": agent_role,
+                    "adapter_version": adapter_version,
+                    "source_branch": source_branch,
+                    "source_sha": source_sha,
+                    "task_contract_sha256": task_contract_sha256,
+                    "model_input_sha256": model_input_sha256,
                     "model_name": model_name,
                     "requested_input_tokens": requested_input_tokens,
                     "requested_output_tokens": requested_output_tokens,
                     "estimated_cost_vnd_minor": cost_minor,
+                    "policy_version": eligibility["policy_version"],
                     "approval_id": approval_id,
                     "request_sha256": fingerprint,
                 },
@@ -846,6 +965,27 @@ class ProviderDispatchPolicyLedger:
                 actor=actor,
             )
         except Exception:
+            # A caller can lose the return response after the approval ledger commits.
+            # Inspect the durable idempotency key before declaring this reservation rejected.
+            try:
+                observed_budget = approval_executor.get_reservation_by_key(approval_budget_key)
+            except Exception:
+                raise ProviderDispatchPolicyError(
+                    "The VND budget result could not be verified; the provider reservation remains pending for reconciliation."
+                ) from None
+            if observed_budget is not None:
+                pending_record = self.get_reservation(reservation_id)
+                if (
+                    pending_record is None
+                    or not self._budget_matches_reservation(observed_budget, pending_record)
+                ):
+                    raise ProviderDispatchPolicyError(
+                        "A VND budget record exists but does not match the pending provider request; reconciliation is required."
+                    ) from None
+                raise ProviderDispatchPolicyError(
+                    "The VND budget may already be reserved; the provider reservation remains pending for reconciliation."
+                ) from None
+
             with closing(self._connect()) as conn:
                 conn.execute("BEGIN IMMEDIATE")
                 conn.execute(
@@ -868,6 +1008,14 @@ class ProviderDispatchPolicyLedger:
             raise ProviderDispatchPolicyError(
                 "Exact owner approval or VND daily/monthly budget reservation was rejected."
             ) from None
+
+        pending_record = self.get_reservation(reservation_id)
+        if pending_record is None or not self._budget_matches_reservation(budget, pending_record):
+            # Leave the pending record and any budget held. Never attach an unrelated
+            # reservation or treat an identity mismatch as authorization.
+            raise ProviderDispatchPolicyError(
+                "The VND budget reservation identity did not match the approved provider request; reconciliation remains pending."
+            )
 
         finalized_at = _now()
         with closing(self._connect()) as conn:
@@ -931,6 +1079,10 @@ class ProviderDispatchPolicyLedger:
         budget = approval_executor.get_reservation_by_key(local["approval_budget_key"])
         if budget is None:
             return local
+        if not self._budget_matches_reservation(budget, local):
+            raise ProviderDispatchPolicyError(
+                "The linked VND budget reservation identity does not match; recovery remains pending."
+            )
 
         if budget.status == "reserved":
             new_status = "reserved"
@@ -1273,14 +1425,29 @@ class ProviderDispatchPolicyLedger:
         self,
         reservation_id: str,
         *,
+        approval_executor: ApprovalExecutor,
         actor: str,
         reason_code: str,
     ) -> dict[str, Any]:
-        """Keep the VND reservation held after a timeout or ambiguous provider response."""
+        """Keep a matching linked VND reservation held after an ambiguous provider response."""
+        if not isinstance(approval_executor, ApprovalExecutor):
+            raise TypeError("approval_executor must be an ApprovalExecutor.")
         if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
             raise ProviderDispatchPolicyError("actor must be a validated audit identifier.")
         if not isinstance(reason_code, str) or not re.fullmatch(r"^[a-z][a-z0-9_]{0,63}$", reason_code):
             raise ProviderDispatchPolicyError("reason_code must be a safe machine identifier.")
+        reservation = self.get_reservation(reservation_id)
+        if reservation is None:
+            raise ProviderDispatchPolicyError("Provider dispatch reservation was not found.")
+        budget = approval_executor.get_reservation_by_key(reservation["approval_budget_key"])
+        if (
+            not self._budget_matches_reservation(budget, reservation)
+            or budget.reservation_id != reservation["budget_reservation_id"]
+            or budget.status != "reserved"
+        ):
+            raise ProviderDispatchPolicyError(
+                "The linked VND budget reservation does not match or is not held."
+            )
         now = _now()
         with closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -1348,13 +1515,26 @@ class ProviderDispatchPolicyLedger:
         reservation = self.get_reservation(reservation_id)
         if reservation is None:
             raise ProviderDispatchPolicyError("Provider dispatch reservation was not found.")
+        budget = approval_executor.get_reservation_by_key(reservation["approval_budget_key"])
+        if (
+            not self._budget_matches_reservation(budget, reservation)
+            or budget.reservation_id != reservation["budget_reservation_id"]
+            or budget.status not in {"reserved", "committed"}
+        ):
+            raise ProviderDispatchPolicyError(
+                "The linked VND budget reservation does not match or is not settleable."
+            )
         if reservation["status"] == "settled":
             same = (
                 reservation["actual_input_tokens"] == actual_input
                 and reservation["actual_output_tokens"] == actual_output
                 and reservation["actual_cost_vnd_minor"] == actual_cost
             )
-            if not same:
+            if (
+                not same
+                or budget.status != "committed"
+                or budget.actual_amount_minor != actual_cost
+            ):
                 raise ProviderDispatchPolicyError("A settled dispatch cannot be reconciled differently.")
             return reservation
         if reservation["status"] not in {"reserved", "uncertain"}:
@@ -1430,13 +1610,20 @@ class ProviderDispatchPolicyLedger:
         reservation = self.get_reservation(reservation_id)
         if reservation is None:
             raise ProviderDispatchPolicyError("Provider dispatch reservation was not found.")
+        budget = approval_executor.get_reservation_by_key(reservation["approval_budget_key"])
+        if (
+            not self._budget_matches_reservation(budget, reservation)
+            or budget.reservation_id != reservation["budget_reservation_id"]
+        ):
+            raise ProviderDispatchPolicyError("Linked VND budget reservation identity does not match.")
         if reservation["status"] == "released":
+            if budget.status != "released":
+                raise ProviderDispatchPolicyError("Released provider reservation has a non-released VND budget.")
             return reservation
         if reservation["status"] not in {"reserved", "uncertain"}:
             raise ProviderDispatchPolicyError("Only a reserved or uncertain dispatch can be released.")
-        budget = approval_executor.get_reservation_by_key(reservation["approval_budget_key"])
-        if budget is None:
-            raise ProviderDispatchPolicyError("Linked VND budget reservation is missing.")
+        if budget.status not in {"reserved", "released"}:
+            raise ProviderDispatchPolicyError("The VND budget reservation is not releasable; reconcile its state.")
         if budget.status == "reserved":
             approval_executor.release(
                 reservation["budget_reservation_id"],
