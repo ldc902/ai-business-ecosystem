@@ -37,7 +37,18 @@ from .privacy import (
 )
 from .providers import LLMGateway
 from .agent_catalog import AGENT_IDS
+from .artifact_evidence import ReadOnlyArtifactEvidenceReader
 from .agent_artifact_verifier import LocalAgentArtifactVerifier
+from .github_actions_provenance import (
+    GitHubActionsRunVerifier,
+    GitHubActionsUnavailable,
+)
+from .owner_completion import (
+    OwnerCompletionConflict,
+    OwnerCompletionError,
+    OwnerCompletionNotFound,
+    OwnerWorkItemCompletionLedger,
+)
 from .owner_adjudication import (
     OwnerAdjudicationConflict,
     OwnerAdjudicationError,
@@ -125,6 +136,12 @@ owner_adjudication_ledger = OwnerAdjudicationLedger(
     runs=agent_run_ledger,
     artifact_verifier=LocalAgentArtifactVerifier(Path.cwd()),
 )
+owner_completion_ledger = OwnerWorkItemCompletionLedger(settings.database_path)
+completion_artifact_reader = ReadOnlyArtifactEvidenceReader(
+    str(Path.cwd()),
+    max_artifact_bytes=65_536,
+)
+github_actions_run_verifier = GitHubActionsRunVerifier()
 provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
 provider_dispatch_coordinator = ProviderDispatchCoordinator(
     runs=agent_run_ledger,
@@ -557,6 +574,27 @@ class OwnerAdjudicationRequest(BaseModel):
     rationale: Annotated[str, StringConstraints(min_length=20, max_length=1500, strip_whitespace=True)]
     idempotency_key: str = Field(
         min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class OwnerWorkItemCompletionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adjudication_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    workflow_run_id: int = Field(gt=0, strict=True)
+    build_evidence_ref: Annotated[str, StringConstraints(min_length=1, max_length=240)]
+    build_evidence_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    test_evidence_ref: Annotated[str, StringConstraints(min_length=1, max_length=240)]
+    test_evidence_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    reason: Annotated[str, StringConstraints(min_length=20, max_length=1500, strip_whitespace=True)]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
         pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
     )
 
@@ -2622,6 +2660,88 @@ async def record_owner_agent_run_adjudication(
         raise HTTPException(status_code=422, detail="Owner adjudication failed source/evidence validation.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Owner adjudication storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/agent-runs/{run_id}/complete-work-item",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def complete_owner_agent_run_work_item(
+    run_id: str,
+    request: OwnerWorkItemCompletionRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Complete an accepted work item using owner-attested build/test evidence and CI metadata."""
+    response.headers["Cache-Control"] = "no-store"
+    owner_id = settings.owner_approver_id
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise HTTPException(status_code=503, detail="Owner audit identity is not configured.")
+    try:
+        record, created, work_item_status = owner_completion_ledger.complete(
+            run_id,
+            adjudication_id=request.adjudication_id,
+            workflow_run_id=request.workflow_run_id,
+            build_evidence_ref=request.build_evidence_ref,
+            build_evidence_sha256=request.build_evidence_sha256,
+            test_evidence_ref=request.test_evidence_ref,
+            test_evidence_sha256=request.test_evidence_sha256,
+            actor=owner_id,
+            reason=request.reason,
+            idempotency_key=request.idempotency_key,
+            artifact_reader=completion_artifact_reader,
+            github_verifier=github_actions_run_verifier,
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            **asdict(record),
+            "created": created,
+            "work_item_status": work_item_status,
+            "agent_run_status_changed": False,
+            "automated_ci_attestation_verified": False,
+            "artifact_signature_verified": False,
+            "deployment_enabled": False,
+            "publication_enabled": False,
+        }
+    except OwnerCompletionConflict:
+        raise HTTPException(status_code=409, detail="Work-item completion conflicts with immutable history.") from None
+    except OwnerCompletionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound run, work item or owner adjudication was not found.") from None
+    except GitHubActionsUnavailable:
+        raise HTTPException(status_code=503, detail="GitHub Actions metadata is unavailable; completion was not recorded.") from None
+    except OwnerCompletionError:
+        raise HTTPException(status_code=422, detail="Completion evidence or source-bound owner state failed verification.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Completion evidence storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}/completion-receipts",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_run_completion_receipts(
+    run_id: str,
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        records = owner_completion_ledger.list_for_run(run_id, limit=limit)
+        return {
+            "count": len(records),
+            "completions": [asdict(record) for record in records],
+            "automated_ci_attestation_verified": False,
+            "artifact_signature_verified": False,
+            "deployment_enabled": False,
+            "publication_enabled": False,
+        }
+    except OwnerCompletionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except OwnerCompletionError:
+        raise HTTPException(status_code=422, detail="Completion receipt query was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Completion receipt storage is unavailable.") from None
 
 
 @app.get(
