@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sqlite3
+
 import pytest
 
 from ai_company.portfolio_registry import (
@@ -457,3 +459,250 @@ def test_new_product_must_enter_through_discovery_or_development(tmp_path, initi
             lifecycle_status=initial_status,
         )
 
+
+
+OWNER_ID = "test-owner-operator"
+RUN_ID = "5f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
+ADJUDICATION_ID = "4f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
+CONTRACT_SHA = "a" * 64
+ARTIFACT_SHA = "b" * 64
+
+
+def make_owner_review_registry(
+    tmp_path,
+    *,
+    verdict="supports_all_criteria",
+    artifact_verified=True,
+    run_status="awaiting_review",
+    owner_id=OWNER_ID,
+    work_item_id=None,
+):
+    database = tmp_path / "portfolio-adjudication.sqlite3"
+    with sqlite3.connect(database) as conn:
+        conn.execute(
+            """
+            CREATE TABLE agent_runs (
+                run_id TEXT PRIMARY KEY,
+                work_item_id TEXT NOT NULL,
+                status TEXT NOT NULL,
+                task_contract_sha256 TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE owner_run_adjudications (
+                adjudication_id TEXT PRIMARY KEY,
+                run_id TEXT NOT NULL,
+                task_contract_sha256 TEXT NOT NULL,
+                owner_id TEXT NOT NULL,
+                verdict TEXT NOT NULL,
+                artifact_bytes_verified INTEGER NOT NULL,
+                artifact_sha256 TEXT
+            )
+            """
+        )
+
+    registry = PortfolioRegistry(str(database))
+    create_work_item(registry)
+    item = registry.list_work_items()[0]
+    for status in ("queued", "planning", "proposal_ready", "owner_review"):
+        item = registry.transition_work_item(
+            item["work_item_id"],
+            new_status=status,
+            actor=OWNER_ID,
+            reason=f"Move work item into {status} through the normal audited lifecycle.",
+        )
+
+    with sqlite3.connect(database) as conn:
+        conn.execute(
+            "INSERT INTO agent_runs VALUES (?, ?, ?, ?)",
+            (RUN_ID, item["work_item_id"], run_status, CONTRACT_SHA),
+        )
+        conn.execute(
+            "INSERT INTO owner_run_adjudications VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                ADJUDICATION_ID,
+                RUN_ID,
+                CONTRACT_SHA,
+                owner_id,
+                verdict,
+                int(artifact_verified),
+                ARTIFACT_SHA if artifact_verified else None,
+            ),
+        )
+    return registry, item
+
+
+def _apply_owner_decision(registry, item, *, new_status="accepted", **overrides):
+    values = {
+        "adjudication_id": ADJUDICATION_ID,
+        "new_status": new_status,
+        "owner_id": OWNER_ID,
+        "reason": "The owner decision is source-bound and was reviewed against verified evidence.",
+        "idempotency_key": "owner-adjudication-transition-v1",
+    }
+    values.update(overrides)
+    return registry.transition_work_item_from_adjudication(item["work_item_id"], **values)
+
+
+def test_owner_adjudication_atomically_accepts_matching_owner_review_work_item(tmp_path):
+    registry, item = make_owner_review_registry()
+
+    updated, created, transition_id = _apply_owner_decision(registry, item)
+
+    assert created is True
+    assert updated["status"] == "accepted"
+    assert registry.get_work_item(item["work_item_id"])["status"] == "accepted"
+    assert len(registry.list_events(entity_type="work_item", entity_id=item["work_item_id"])) == 6
+    event = registry.list_events(entity_type="work_item", entity_id=item["work_item_id"])[0]
+    assert event["event_type"] == "owner_adjudication_applied"
+    assert event["actor"] == OWNER_ID
+    assert event["details"]["adjudication_id"] == ADJUDICATION_ID
+    assert event["details"]["run_id"] == RUN_ID
+    assert event["details"]["artifact_sha256"] == ARTIFACT_SHA
+    assert event["details"]["transition_id"] == transition_id
+    with sqlite3.connect(registry.database_path) as conn:
+        run_status = conn.execute("SELECT status FROM agent_runs WHERE run_id=?", (RUN_ID,)).fetchone()[0]
+    assert run_status == "awaiting_review"
+
+
+def test_owner_adjudication_transition_idempotent_replay_returns_original_receipt(tmp_path):
+    registry, item = make_owner_review_registry()
+
+    first_item, created, transition_id = _apply_owner_decision(registry, item)
+    replay_item, replay_created, replay_transition_id = _apply_owner_decision(registry, item)
+
+    assert created is True
+    assert replay_created is False
+    assert replay_transition_id == transition_id
+    assert first_item == replay_item
+    assert first_item["status"] == "accepted"
+    assert len(registry.list_events(entity_type="work_item", entity_id=item["work_item_id"])) == 6
+
+
+@pytest.mark.parametrize(
+    ("verdict", "artifact_verified", "new_status"),
+    [
+        ("changes_requested", True, "rejected"),
+        ("rejected", True, "rejected"),
+        ("insufficient_evidence", False, "blocked"),
+        ("requires_domain_expert", False, "blocked"),
+    ],
+)
+def test_owner_verdict_maps_to_only_its_allowed_work_item_state(
+    tmp_path, verdict, artifact_verified, new_status
+):
+    registry, item = make_owner_review_registry(
+        tmp_path,
+        verdict=verdict,
+        artifact_verified=artifact_verified,
+    )
+
+    updated, created, _ = _apply_owner_decision(registry, item, new_status=new_status)
+
+    assert created is True
+    assert updated["status"] == new_status
+
+
+def test_owner_adjudication_rejects_verdict_status_mismatch(tmp_path):
+    registry, item = make_owner_review_registry(verdict="insufficient_evidence", artifact_verified=False)
+
+    with pytest.raises(PortfolioError, match="does not authorize"):
+        _apply_owner_decision(registry, item, new_status="accepted")
+
+    assert registry.get_work_item(item["work_item_id"])["status"] == "owner_review"
+
+
+@pytest.mark.parametrize("new_status", ["accepted", "rejected", "blocked"])
+def test_generic_owner_review_transition_cannot_bypass_adjudication(tmp_path, new_status):
+    registry, item = make_owner_review_registry()
+
+    with pytest.raises(PortfolioError, match="require a matching source-bound owner adjudication"):
+        registry.transition_work_item(
+            item["work_item_id"],
+            new_status=new_status,
+            actor=OWNER_ID,
+            reason="Generic lifecycle transition must not bypass an owner adjudication.",
+        )
+
+    assert registry.get_work_item(item["work_item_id"])["status"] == "owner_review"
+
+
+def test_accepted_work_item_cannot_be_marked_done_without_completion_evidence(tmp_path):
+    registry, item = make_owner_review_registry()
+    accepted, created, _ = _apply_owner_decision(registry, item)
+
+    assert created is True
+    assert accepted["status"] == "accepted"
+    with pytest.raises(PortfolioError, match="separate completion-evidence gate"):
+        registry.transition_work_item(
+            item["work_item_id"],
+            new_status="done",
+            actor=OWNER_ID,
+            reason="A completion receipt has not yet been verified.",
+        )
+    assert registry.get_work_item(item["work_item_id"])["status"] == "accepted"
+
+
+def test_owner_adjudication_transition_rejects_wrong_owner_or_stale_run(tmp_path):
+    registry, item = make_owner_review_registry(owner_id="different-owner")
+    with pytest.raises(PortfolioError, match="current owner"):
+        _apply_owner_decision(registry, item)
+    assert registry.get_work_item(item["work_item_id"])["status"] == "owner_review"
+
+    registry2, item2 = make_owner_review_registry(
+        tmp_path / "stale",
+        run_status="blocked",
+    )
+    with pytest.raises(PortfolioError, match="current owner, contract, or work item"):
+        _apply_owner_decision(registry2, item2)
+    assert registry2.get_work_item(item2["work_item_id"])["status"] == "owner_review"
+
+
+def test_owner_adjudication_transition_requires_verified_artifact_for_accept_or_reject(tmp_path):
+    registry, item = make_owner_review_registry(
+        verdict="supports_all_criteria",
+        artifact_verified=False,
+    )
+
+    with pytest.raises(PortfolioError, match="byte-verified task artifact"):
+        _apply_owner_decision(registry, item)
+
+    assert registry.get_work_item(item["work_item_id"])["status"] == "owner_review"
+
+
+def test_owner_adjudication_transition_rejects_idempotency_conflicts_and_duplicate_receipt(tmp_path):
+    registry, item = make_owner_review_registry()
+    _apply_owner_decision(registry, item)
+
+    with pytest.raises(PortfolioConflict, match="idempotency key conflicts"):
+        _apply_owner_decision(
+            registry,
+            item,
+            reason="The repeated idempotency key now carries a different owner reason.",
+        )
+    with pytest.raises(PortfolioConflict, match="already been applied"):
+        _apply_owner_decision(
+            registry,
+            item,
+            reason="A second idempotency key cannot reuse the same adjudication.",
+            idempotency_key="owner-adjudication-transition-v2",
+        )
+
+
+def test_owner_adjudication_transition_receipt_is_append_only(tmp_path):
+    registry, item = make_owner_review_registry()
+    _updated, _created, transition_id = _apply_owner_decision(registry, item)
+
+    with sqlite3.connect(registry.database_path) as conn:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute(
+                "UPDATE portfolio_owner_adjudication_transitions SET new_status='rejected' WHERE transition_id=?",
+                (transition_id,),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute(
+                "DELETE FROM portfolio_owner_adjudication_transitions WHERE transition_id=?",
+                (transition_id,),
+            )
