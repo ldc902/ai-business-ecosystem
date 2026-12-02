@@ -3047,7 +3047,9 @@ async def complete_owner_agent_run_work_item(
         product = portfolio_registry.get_product(work_item["product_id"])
         if product is None:
             raise HTTPException(status_code=404, detail="Linked product repository was not found.")
-        if run["status"] != "awaiting_review" or work_item["status"] != "accepted":
+        # Allow done only so the ledger can resolve an exact idempotent replay.
+        # A different key or changed body still conflicts inside the atomic ledger.
+        if run["status"] != "awaiting_review" or work_item["status"] not in {"accepted", "done"}:
             raise HTTPException(status_code=409, detail="Run and work item are not eligible for verified completion.")
         ci_verification = await asyncio.to_thread(
             github_actions_run_verifier.verify,
