@@ -62,9 +62,16 @@ Added `tests/test_criterion_evidence.py` for:
 
 Updated the end-to-end reviewer tests to verify a two-criterion review, exact candidate quotes, immutable contract digest references, artifact digests, unresolved status and unchanged run lifecycle.
 
-## Validation status
+## Validation
 
-CI has not yet been run for this Stage 70 branch at the time this report was first committed. The PR description and this report will be updated with the exact tested commit and CI run after validation completes.
+GitHub Actions [run 46867971646](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46867971646) completed successfully for exact source/test commit `72bae4f189e11a60cf412000691d56e392b8ab80`:
+
+- Python 3.11: **968 passed, 1 non-failing warning**.
+- Python 3.12: **968 passed, 1 non-failing warning**.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- The remaining warning is the existing Starlette/httpx TestClient deprecation notice; it is non-failing.
+- Earlier runs on intermediate commits exposed test-only issues after the contract-digest formatter change and finding-case adjustment. Those assertions/labels were corrected; the successful run above validates the exact complete source/test head.
+- A subsequent report-only documentation commit will have its own CI run and will not change application source or tests.
 
 ## Next stage
 
