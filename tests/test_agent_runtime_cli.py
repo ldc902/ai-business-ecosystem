@@ -67,7 +67,7 @@ def test_cli_runs_bounded_worker_and_never_prints_agent_token(monkeypatch, capsy
 
     class FakeAsyncClient:
         def __init__(self, **kwargs):
-            assert kwargs["base_url"] == "http://127.0.0.1:8000"
+            assert kwargs["base_url"] in {"http://127.0.0.1:8000", "http://127.0.0.1:11434"}
             assert kwargs["follow_redirects"] is False
             assert kwargs["trust_env"] is False
 
@@ -114,6 +114,8 @@ def test_cli_runs_bounded_worker_and_never_prints_agent_token(monkeypatch, capsy
         agent_runtime_cli._run(
             Namespace(
                 base_url="http://127.0.0.1:8000",
+                ollama_url="http://127.0.0.1:11434",
+                max_output_tokens=512,
                 agent_id="implementer",
                 max_tasks=2,
                 max_idle_polls=4,
