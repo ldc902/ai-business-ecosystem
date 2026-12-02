@@ -450,6 +450,24 @@ def test_request_review_rejects_a_task_result_not_addressed_to_the_reviewer(
             transport=transport, base_url="http://127.0.0.1"
         ) as http_client:
             created = await create_run(http_client, context)
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="planning",
+                actor=ACTOR,
+                reason="Move the simulated task through the proposal workflow.",
+            )
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="proposal_ready",
+                actor=ACTOR,
+                reason="Record the simulated task proposal before review.",
+            )
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="owner_review",
+                actor=ACTOR,
+                reason="Place the simulated task in owner review.",
+            )
             started = await http_client.post(
                 f"/v1/agent/runs/{created['run_id']}/start",
                 headers={"Authorization": f"Bearer {context['token']}"},
@@ -1235,18 +1253,37 @@ def test_owner_cannot_accept_simulated_mock_task_result(monkeypatch, tmp_path):
                 f"/v1/owner/agent-runs/{created['run_id']}/reviews",
                 headers=owner_headers(),
             )
+            applied_insufficient = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/apply-review",
+                headers=owner_headers(),
+                json={
+                    "owner_review_id": insufficient.json()["review"]["review_id"],
+                    "reason": "Apply the insufficient-evidence decision to the linked work item.",
+                    "idempotency_key": f"apply-simulated-insufficient-{created['run_id']}",
+                },
+            )
+            transitions = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}/review-transitions",
+                headers=owner_headers(),
+            )
+            work_items = await http_client.get(
+                "/v1/owner/portfolio/work-items",
+                headers=owner_headers(),
+            )
             final_detail = await http_client.get(
                 f"/v1/owner/agent-runs/{created['run_id']}",
                 headers=owner_headers(),
             )
         return (
             created, started, task_result, requested, reviewed, insufficient,
-            attempted_acceptance, history, final_detail,
+            attempted_acceptance, history, applied_insufficient, transitions,
+            work_items, final_detail,
         )
 
     (
         created, started, task_result, requested, reviewed, insufficient,
-        attempted_acceptance, history, final_detail,
+        attempted_acceptance, history, applied_insufficient, transitions,
+        work_items, final_detail,
     ) = asyncio.run(scenario())
 
     assert started.status_code == 200
@@ -1258,4 +1295,14 @@ def test_owner_cannot_accept_simulated_mock_task_result(monkeypatch, tmp_path):
     assert attempted_acceptance.status_code == 422
     assert history.status_code == 200
     assert history.json()["count"] == 1
+    assert applied_insufficient.status_code == 201, applied_insufficient.text
+    assert applied_insufficient.json()["transition"]["to_status"] == "blocked"
+    assert applied_insufficient.json()["work_item_status"] == "blocked"
+    assert transitions.status_code == 200
+    assert transitions.json()["count"] == 1
+    assert any(
+        item["work_item_id"] == context["work"]["work_item_id"]
+        and item["status"] == "blocked"
+        for item in work_items.json()["work_items"]
+    )
     assert final_detail.json()["run"]["status"] == "awaiting_review"
