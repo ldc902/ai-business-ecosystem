@@ -43,7 +43,8 @@ _TRANSITIONS = {
     "validation_passed": frozenset({"owner_review", "blocked"}),
     "validation_failed": frozenset({"planning", "blocked", "cancelled"}),
     "owner_review": frozenset({"accepted", "rejected", "blocked"}),
-    "accepted": frozenset({"done"}),
+    # Completion is only possible through the owner-attested evidence gate.
+    "accepted": frozenset(),
     "rejected": frozenset({"backlog", "cancelled"}),
     "blocked": frozenset({"backlog", "queued", "cancelled"}),
     "done": frozenset(),
