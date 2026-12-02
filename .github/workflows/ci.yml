@@ -6,8 +6,8 @@ on:
       - main
       - "feat/**"
       - "fix/**"
+  # Run for stacked feature PRs as well as PRs targeting main.
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
