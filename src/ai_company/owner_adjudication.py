@@ -485,7 +485,10 @@ class OwnerAdjudicationLedger:
         try:
             require_provider_safe_texts(
                 [
+                    clean_owner,
+                    idempotency_key,
                     clean_rationale,
+                    *(item["criterion"] for item in decisions),
                     *(item["rationale"] for item in decisions),
                     *(
                         quote["quote"]
@@ -495,7 +498,7 @@ class OwnerAdjudicationLedger:
                 ]
             )
         except ProviderDataPolicyError:
-            raise OwnerAdjudicationError("Owner rationale was blocked by the local privacy policy.") from None
+            raise OwnerAdjudicationError("Owner adjudication content was blocked by the local privacy policy.") from None
 
         artifact_ref = getattr(artifact, "relative_path", None) if artifact is not None else None
         artifact_sha = getattr(artifact, "sha256", None) if artifact is not None else None
