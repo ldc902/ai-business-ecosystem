@@ -67,7 +67,11 @@ The repository CI workflow is restricted to pull requests targeting `main`. Exac
 - The warning is the existing Starlette/httpx TestClient deprecation notice.
 - Earlier runs exposed two corrected Stage 72 test setup issues. One intermediate Python 3.12 run also hit an unrelated randomized UUID false positive in an existing privacy-screening test (`vietnamese_phone_number`); the subsequent full matrix at the exact head above passed on both versions.
 
-A subsequent reviewer-message test exposed that random digits inside labelled SHA-256 evidence fingerprints could trigger false-positive phone/card matches in the common-pattern scanner. Stage 72 now masks only explicitly labelled SHA-256 values and adds regression tests proving that adjacent real PII and unlabelled hexadecimal credential values remain blocked. The updated source/test head is `6718decefdc917c13b51d857761470503db4e20f`; its full CI matrix is being rerun before this report is finalized.
+A subsequent reviewer-message test exposed that random digits inside labelled SHA-256 evidence fingerprints could trigger false-positive phone/card matches in the common-pattern scanner. Stage 72 now masks only explicitly labelled SHA-256 values and adds regression tests proving that adjacent real PII and unlabelled hexadecimal credential values remain blocked.
+
+- Corrected source/test head `6718decefdc917c13b51d857761470503db4e20f` passed [CI run 46874101751](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46874101751): Python 3.11 and 3.12 each reported **973 passed, 1 non-failing warning**.
+- Final report-only branch head `fb5c412ab2805941c91fe86bf96743369043f587` also passed [CI run 46874168512](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46874168512): Python 3.11 and 3.12 each reported **973 passed, 1 non-failing warning**.
+- Both runs completed source compilation and the full test suite. The remaining warning is the existing test-client deprecation notice.
 
 ## Next stage
 
