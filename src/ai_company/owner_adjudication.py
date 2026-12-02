@@ -525,6 +525,16 @@ class OwnerAdjudicationLedger:
                 """,
                 (clean_run_id, clean_review_id),
             ).fetchone()
+            current_task_result = conn.execute(
+                """
+                SELECT am.message_type, am.sender_agent_id, am.recipient_agent_id,
+                       am.correlation_id, am.status
+                FROM agent_run_messages AS link
+                JOIN agent_messages AS am ON am.message_id = link.message_id
+                WHERE link.run_id=? AND link.message_id=?
+                """,
+                (clean_run_id, task_results[0]["message_id"]),
+            ).fetchone()
             current_task_results = conn.execute(
                 """
                 SELECT COUNT(*) AS result_count
@@ -540,7 +550,13 @@ class OwnerAdjudicationLedger:
                 (clean_run_id, run.get("agent_id"), run.get("correlation_id")),
             ).fetchone()
             if (
-                current_review is None
+                current_task_result is None
+                or current_task_result["message_type"] != "task_result"
+                or current_task_result["sender_agent_id"] != run.get("agent_id")
+                or current_task_result["recipient_agent_id"] != "reviewer"
+                or current_task_result["correlation_id"] != run.get("correlation_id")
+                or current_task_result["status"] not in {"recorded", "acknowledged"}
+                or current_review is None
                 or current_review["message_type"] != "review_result"
                 or current_review["sender_agent_id"] != "reviewer"
                 or current_review["recipient_agent_id"] != run.get("agent_id")
