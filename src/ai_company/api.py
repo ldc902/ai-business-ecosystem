@@ -2231,6 +2231,77 @@ async def receive_agent_inbox(
         raise HTTPException(status_code=503, detail="Agent inbox storage is unavailable.") from None
 
 
+@app.post("/v1/agent/reviews/inbox")
+async def receive_independent_review_inbox(
+    request: AgentInboxReceiveRequest,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Return source-bound task results only to the dedicated independent reviewer."""
+    if identity.get("agent_id") != "reviewer":
+        raise HTTPException(status_code=403, detail="Only the dedicated reviewer identity may inspect review packets.")
+
+    reviewer_profile = agent_registry.get_agent("reviewer")
+    if (
+        reviewer_profile is None
+        or reviewer_profile.get("status") != "enabled"
+        or reviewer_profile.get("role") != "reviewer"
+    ):
+        raise HTTPException(status_code=403, detail="The independent reviewer profile is not enabled.")
+
+    try:
+        messages = agent_message_ledger.receive_inbox(
+            recipient_agent_id="reviewer",
+            limit=request.limit,
+            require_enabled_agent=True,
+            message_types=("task_result",),
+        )
+        reviews: list[dict[str, Any]] = []
+        for message in messages:
+            run = agent_run_ledger.get_run_by_correlation(message["correlation_id"])
+            if (
+                run is None
+                or run["status"] != "awaiting_review"
+                or run["agent_id"] != message["sender_agent_id"]
+                or message["recipient_agent_id"] != "reviewer"
+                or message["correlation_id"] != run["correlation_id"]
+            ):
+                continue
+            linked_messages = agent_run_ledger.list_messages(run["run_id"])
+            if not any(
+                linked.get("message_id") == message["message_id"]
+                and linked.get("message_type") == "task_result"
+                for linked in linked_messages
+            ):
+                continue
+            reviews.append(
+                {
+                    "run": {
+                        "run_id": run["run_id"],
+                        "agent_id": run["agent_id"],
+                        "status": run["status"],
+                        "source_branch": run["source_branch"],
+                        "source_sha": run["source_sha"],
+                        "task_contract": run["task_contract"],
+                        "task_contract_sha256": run["task_contract_sha256"],
+                    },
+                    "task_result": message,
+                }
+            )
+
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {
+            "agent_id": "reviewer",
+            "count": len(reviews),
+            "reviews": reviews,
+            "approval_enabled": False,
+            "execution_enabled": False,
+        }
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Independent review inbox is unavailable.") from None
+
+
 @app.post("/v1/agent/messages/{message_id}/acknowledge")
 async def acknowledge_agent_message(
     message_id: str,
