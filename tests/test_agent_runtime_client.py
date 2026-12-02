@@ -364,7 +364,7 @@ def test_runtime_does_not_start_a_run_for_a_real_provider(monkeypatch, tmp_path)
                 agent_id="implementer",
                 adapter_registry=AgentModelAdapterRegistry(),
             )
-            with pytest.raises(AgentRuntimeClientError, match="Only the local ollama_local/mock-v1 adapter"):
+            with pytest.raises(AgentRuntimeClientError, match="Only the local ollama_local/mock-v1 or ollama-http-v1 adapter"):
                 await runtime.process_once()
         return created
 
@@ -498,7 +498,7 @@ def test_runtime_rejects_real_provider_even_if_mock_adapter_version_is_pinned(
             )
             with pytest.raises(
                 AgentRuntimeClientError,
-                match="Only the local ollama_local/mock-v1 adapter",
+                match="Only the local ollama_local/mock-v1 or ollama-http-v1 adapter",
             ):
                 await runtime.process_once()
         return created
