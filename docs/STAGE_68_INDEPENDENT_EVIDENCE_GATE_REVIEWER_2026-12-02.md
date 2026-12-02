@@ -87,7 +87,14 @@ The local demo can execute the full message lifecycle with separate identities:
 
 ## Validation
 
-Full Python 3.11/3.12 GitHub Actions validation is pending for the PR head. No passing count is claimed until both complete successfully.
+GitHub Actions [run 46863428543](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46863428543) completed successfully for source/test commit `1379bbdf24b124779113ec71ea8bcdca0dc931ad`:
+
+- Python 3.11: **929 passed, 1 non-failing warning**.
+- Python 3.12: **929 passed, 1 non-failing warning**.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- The warning is the existing Starlette/httpx TestClient deprecation notice; it does not fail validation.
+- The earlier attempt exposed a missing correlation field in the reviewer packet. The corrected API response now includes the correlation ID and both Python-version suites pass on the exact source/test commit above.
+- The final report-only follow-up does not modify source or tests.
 
 ## Next integration milestone
 
