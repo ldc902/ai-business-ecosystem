@@ -78,7 +78,7 @@ class LocalValidationEvidenceRunner:
         env: dict[str, str],
         timeout_seconds: float,
         max_output_bytes: int,
-    ) -> tuple[bytes, int | None, bool, bool]:
+    ) -> tuple[bytes, int | None, bool, bool, bool]:
         """Run without a shell while enforcing time and captured-output limits."""
         try:
             process = subprocess.Popen(
@@ -101,7 +101,10 @@ class LocalValidationEvidenceRunner:
             if stream is None:
                 return
             while True:
-                chunk = stream.read(8192)
+                try:
+                    chunk = stream.read(8192)
+                except (OSError, ValueError):
+                    return
                 if not chunk:
                     return
                 remaining = max_output_bytes - len(captured)
@@ -134,11 +137,15 @@ class LocalValidationEvidenceRunner:
             return_code = process.wait(timeout=5)
             timed_out = True
         reader.join(timeout=5)
-        if reader.is_alive() and process.stdout is not None:
-            process.stdout.close()
+        capture_incomplete = reader.is_alive()
+        if capture_incomplete and process.stdout is not None:
+            try:
+                process.stdout.close()
+            except OSError:
+                pass
             reader.join(timeout=1)
 
-        return bytes(captured), return_code, timed_out, output_limit_reached.is_set()
+        return bytes(captured), return_code, timed_out, output_limit_reached.is_set(), capture_incomplete
 
     @staticmethod
     def _process_environment(home: Path, temporary: Path) -> dict[str, str]:
@@ -223,17 +230,17 @@ class LocalValidationEvidenceRunner:
 
     def _git(self, *args: str, max_output_bytes: int = 64 * 1024) -> bytes:
         environment = self._process_environment(
-            self.repository_root / _OUTPUT_DIRECTORY,
-            self.repository_root / _OUTPUT_DIRECTORY,
+            self.repository_root,
+            self.repository_root,
         )
-        output, return_code, timed_out, exceeded = self._run_bounded(
+        output, return_code, timed_out, exceeded, capture_incomplete = self._run_bounded(
             ["git", "-C", str(self.repository_root), *args],
             cwd=self.repository_root,
             env=environment,
             timeout_seconds=20,
             max_output_bytes=max_output_bytes,
         )
-        if timed_out or exceeded or return_code != 0:
+        if timed_out or exceeded or capture_incomplete or return_code != 0:
             raise ValidationEvidenceError("The source checkout could not be verified by Git.")
         return output
 
@@ -348,14 +355,14 @@ class LocalValidationEvidenceRunner:
         self._write_exclusive(diff_path, diff_bytes)
 
         environment = self._process_environment(home_directory, temporary_directory)
-        version_output, version_code, version_timeout, version_overflow = self._run_bounded(
+        version_output, version_code, version_timeout, version_overflow, version_capture_incomplete = self._run_bounded(
             [sys.executable, "-m", "pytest", "--version"],
             cwd=self.repository_root,
             env=environment,
             timeout_seconds=15,
             max_output_bytes=16 * 1024,
         )
-        if version_code != 0 or version_timeout or version_overflow:
+        if version_code != 0 or version_timeout or version_overflow or version_capture_incomplete:
             raise ValidationEvidenceError("The local pytest version could not be established.")
 
         command = [
@@ -371,7 +378,7 @@ class LocalValidationEvidenceRunner:
         ]
         started_at = datetime.now(timezone.utc)
         start_clock = time.monotonic()
-        output, exit_code, timed_out, output_limit_reached = self._run_bounded(
+        output, exit_code, timed_out, output_limit_reached, output_capture_incomplete = self._run_bounded(
             command,
             cwd=self.repository_root,
             env=environment,
@@ -414,16 +421,22 @@ class LocalValidationEvidenceRunner:
         report_size = len(junit_bytes) if junit_bytes is not None else None
         log_sha = hashlib.sha256(output).hexdigest()
         diff_sha = hashlib.sha256(diff_bytes).hexdigest()
-        execution_complete = not timed_out and not output_limit_reached and junit_counts is not None
+        execution_complete = (
+            not timed_out
+            and not output_limit_reached
+            and not output_capture_incomplete
+            and junit_counts is not None
+        )
         test_passed = (
             exit_code == 0
             and junit_counts is not None
             and junit_counts["failures"] == 0
             and junit_counts["errors"] == 0
+            and junit_counts["passed"] > 0
         )
         if execution_complete and test_passed and postflight_ok:
             evidence_status = "passed"
-        elif timed_out or output_limit_reached or junit_counts is None:
+        elif timed_out or output_limit_reached or output_capture_incomplete or junit_counts is None:
             evidence_status = "incomplete"
         else:
             evidence_status = "failed"
@@ -454,6 +467,7 @@ class LocalValidationEvidenceRunner:
                 "exit_code": exit_code,
                 "timed_out": timed_out,
                 "output_limit_reached": output_limit_reached,
+                "output_capture_incomplete": output_capture_incomplete,
                 "log_path": f"{relative_directory}/stdout.log",
                 "log_sha256": log_sha,
                 "log_size_bytes": len(output),
