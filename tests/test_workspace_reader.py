@@ -93,3 +93,13 @@ def test_reader_rejects_binary_and_oversized_files(tmp_path):
         GitWorkspaceReader(root).read(
             source_branch="main", source_sha=sha, path_allowlist=["src/binary.dat"]
         )
+
+
+def test_reader_treats_git_pathspec_magic_as_literal_user_path(tmp_path):
+    root, sha = make_repo(tmp_path)
+    with pytest.raises(WorkspaceReaderError, match="no tracked file"):
+        GitWorkspaceReader(root).read(
+            source_branch="main",
+            source_sha=sha,
+            path_allowlist=[":(glob)**/*.py"],
+        )
