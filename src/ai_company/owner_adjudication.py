@@ -509,6 +509,54 @@ class OwnerAdjudicationLedger:
                 or current["task_contract_sha256"] != task_contract_sha256
             ):
                 raise OwnerAdjudicationError("Agent run changed while the owner adjudication was being recorded.")
+
+            current_review = conn.execute(
+                """
+                SELECT am.message_type, am.sender_agent_id, am.recipient_agent_id,
+                       am.correlation_id, am.status, am.payload_json
+                FROM agent_run_messages AS link
+                JOIN agent_messages AS am ON am.message_id = link.message_id
+                WHERE link.run_id=? AND link.message_id=?
+                """,
+                (clean_run_id, clean_review_id),
+            ).fetchone()
+            current_task_results = conn.execute(
+                """
+                SELECT COUNT(*) AS result_count
+                FROM agent_run_messages AS link
+                JOIN agent_messages AS am ON am.message_id = link.message_id
+                WHERE link.run_id=?
+                  AND am.message_type='task_result'
+                  AND am.sender_agent_id=?
+                  AND am.recipient_agent_id='reviewer'
+                  AND am.correlation_id=?
+                  AND am.status IN ('recorded', 'acknowledged')
+                """,
+                (clean_run_id, run.get("agent_id"), run.get("correlation_id")),
+            ).fetchone()
+            if (
+                current_review is None
+                or current_review["message_type"] != "review_result"
+                or current_review["sender_agent_id"] != "reviewer"
+                or current_review["recipient_agent_id"] != run.get("agent_id")
+                or current_review["correlation_id"] != run.get("correlation_id")
+                or current_review["status"] not in {"recorded", "acknowledged"}
+                or current_task_results is None
+                or current_task_results["result_count"] != 1
+            ):
+                raise OwnerAdjudicationNotFound(
+                    "Linked task-result or blocked reviewer message changed during owner adjudication."
+                )
+            try:
+                current_review_payload = json.loads(current_review["payload_json"])
+            except (TypeError, ValueError):
+                raise OwnerAdjudicationError("Linked reviewer payload is malformed in storage.") from None
+            if (
+                not isinstance(current_review_payload, dict)
+                or current_review_payload.get("verdict") != "blocked"
+            ):
+                raise OwnerAdjudicationNotFound("The selected blocked reviewer message is no longer eligible.")
+
             existing = conn.execute(
                 "SELECT * FROM owner_run_adjudications WHERE idempotency_key=?",
                 (idempotency_key,),
