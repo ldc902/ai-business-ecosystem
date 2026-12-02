@@ -68,6 +68,12 @@ from .agent_run_ledger import (
     AgentRunLedger,
     AgentRunNotFound,
 )
+from .agent_owner_review_ledger import (
+    AgentOwnerReviewConflict,
+    AgentOwnerReviewError,
+    AgentOwnerReviewNotFound,
+    AgentRunOwnerReviewLedger,
+)
 from .provider_dispatch import (
     PROVIDER_IDS,
     ProviderDispatchPolicyError,
@@ -112,6 +118,10 @@ agent_run_ledger = AgentRunLedger(
     goals=owner_goal_ledger,
     agents=agent_registry,
     messages=agent_message_ledger,
+)
+agent_run_owner_review_ledger = AgentRunOwnerReviewLedger(
+    settings.database_path,
+    runs=agent_run_ledger,
 )
 provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
 provider_dispatch_coordinator = ProviderDispatchCoordinator(
@@ -763,6 +773,72 @@ class AgentReviewArtifactReadRequest(BaseModel):
         if len(set(value)) != len(value):
             raise ValueError("artifact_refs must not contain duplicates.")
         return value
+
+
+class OwnerAgentRunEvidenceRefRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    artifact_ref: str = Field(min_length=1, max_length=240)
+    artifact_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    excerpt_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+
+
+class OwnerAgentRunCriterionDecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    criterion_index: int = Field(ge=1, le=20, strict=True)
+    assessment: Literal["supports", "contradicts", "insufficient_evidence", "requires_domain_expert"]
+    evidence_refs: list[OwnerAgentRunEvidenceRefRequest] = Field(
+        default_factory=list, max_length=5,
+    )
+    rationale: Annotated[
+        str, StringConstraints(min_length=10, max_length=500, strip_whitespace=True)
+    ]
+
+    @field_validator("evidence_refs")
+    @classmethod
+    def require_unique_evidence_refs(
+        cls,
+        value: list[OwnerAgentRunEvidenceRefRequest],
+    ) -> list[OwnerAgentRunEvidenceRefRequest]:
+        fingerprints = {
+            (item.artifact_ref, item.artifact_sha256, item.excerpt_sha256)
+            for item in value
+        }
+        if len(fingerprints) != len(value):
+            raise ValueError("evidence_refs must not contain duplicates.")
+        return value
+
+
+class OwnerAgentRunReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task_contract_sha256: str = Field(
+        min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$",
+    )
+    review_message_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    verdict: Literal[
+        "supports_all_criteria",
+        "changes_requested",
+        "insufficient_evidence",
+        "requires_domain_expert",
+        "rejected",
+    ]
+    criterion_decisions: list[OwnerAgentRunCriterionDecisionRequest] = Field(
+        min_length=1, max_length=20,
+    )
+    rationale: Annotated[
+        str, StringConstraints(min_length=20, max_length=1500, strip_whitespace=True)
+    ]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
 
 
 class AgentMessageTransitionRequest(BaseModel):
@@ -2617,6 +2693,115 @@ async def get_owner_agent_run(run_id: str, response: Response) -> dict[str, Any]
         raise HTTPException(status_code=404, detail="Agent run was not found.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
+
+
+def _owner_agent_run_review_record(review: Any) -> dict[str, Any]:
+    return {
+        "review_id": review.review_id,
+        "run_id": review.run_id,
+        "task_contract_sha256": review.task_contract_sha256,
+        "review_message_id": review.review_message_id,
+        "reviewer_id": review.reviewer_id,
+        "verdict": review.verdict,
+        "criterion_decisions": list(review.criterion_decisions),
+        "rationale": review.rationale,
+        "idempotency_key": review.idempotency_key,
+        "created_at": review.created_at,
+    }
+
+
+@app.post(
+    "/v1/owner/agent-runs/{run_id}/reviews",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_agent_run_review(
+    run_id: str,
+    request: OwnerAgentRunReviewRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Append a human owner adjudication without changing the agent-run lifecycle."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    if not settings.owner_approver_id:
+        raise HTTPException(status_code=503, detail="Configured owner reviewer identity is unavailable.")
+    try:
+        rationale_texts = [
+            request.rationale,
+            *(item.rationale for item in request.criterion_decisions),
+        ]
+        require_provider_safe_texts(rationale_texts)
+        review, created = agent_run_owner_review_ledger.record_review(
+            run_id,
+            task_contract_sha256=request.task_contract_sha256,
+            review_message_id=request.review_message_id,
+            reviewer_id=settings.owner_approver_id,
+            verdict=request.verdict,
+            criterion_decisions=[
+                {
+                    **item.model_dump(),
+                    "evidence_refs": [
+                        ref.model_dump() for ref in item.evidence_refs
+                    ],
+                }
+                for item in request.criterion_decisions
+            ],
+            rationale=request.rationale,
+            idempotency_key=request.idempotency_key,
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            "review": _owner_agent_run_review_record(review),
+            "created": created,
+            "run_status_changed": False,
+            "approval_enabled": False,
+            "execution_enabled": False,
+        }
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Owner review rationale was blocked by the local data policy.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except AgentOwnerReviewConflict:
+        raise HTTPException(status_code=409, detail="Owner review idempotency key conflicts with an earlier record.") from None
+    except AgentOwnerReviewNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except AgentOwnerReviewError:
+        raise HTTPException(status_code=422, detail="Owner review failed source or evidence validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner review storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}/reviews",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_run_reviews(
+    run_id: str,
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    """Read append-only owner adjudication history for one source-bound run."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        reviews = agent_run_owner_review_ledger.list_reviews(run_id, limit=limit)
+        return {
+            "count": len(reviews),
+            "reviews": [_owner_agent_run_review_record(review) for review in reviews],
+            "run_status_changed": False,
+            "execution_enabled": False,
+        }
+    except AgentOwnerReviewNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except AgentOwnerReviewError:
+        raise HTTPException(status_code=422, detail="Owner review query failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner review storage is unavailable.") from None
 
 
 @app.post(
