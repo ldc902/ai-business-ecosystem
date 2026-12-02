@@ -43,7 +43,7 @@ Verified during this checkpoint update on 2026-12-03. Re-query before relying on
 | PR | Current state | Head / checks | Interpretation |
 |---|---|---|---|
 | [#160](https://github.com/ldc902/ai-business-ecosystem/pull/160) | Open, draft, mergeable | `661129a44b9668f19a684a0fd001fc0d0755f7f0`; CI run #1792 / ID `46995616368` was in progress when last checked | Selective integration of the local governed runtime, Stages 67–68 and 80–87 plus continuity files, based directly on current `main`. It is 1 commit ahead, 0 behind. Exact-current-head checks must pass before review. |
-| [#159](https://github.com/ldc902/ai-business-ecosystem/pull/159) | Open, draft, mergeable | `28bae66c1e49ccb5823381a0a84214b7c5737bdf`; Python 3.11/3.12 CI run #1791 passed | Continuity-only PR. Its five files are included in #160. Treat #159 as superseded by #160; do not merge both. Preserve its branch/history until #160 is resolved. |
+| [#159](https://github.com/ldc902/ai-business-ecosystem/pull/159) | Closed as superseded (not merged) | `28bae66c1e49ccb5823381a0a84214b7c5737bdf`; Python 3.11/3.12 CI run #1791 passed | Continuity-only branch preserved. Its five files are included in #160. Do not reopen or merge the duplicate. |
 | [#137](https://github.com/ldc902/ai-business-ecosystem/pull/137) | Open, draft, not mergeable | `32f67947d788622c8b81bdef86a2dcb08d590edd`; historical exact-head CI #1628 passed 937 tests per Python version | Stale 244-commit local Ollama integration branch. Not merged; contains duplicated provider modules and diverges from current main. Use only as historical source; #160 selectively recovers its unique work. |
 | #138–#143 | Open drafts, stacked on #137 | Current recorded exact heads had CI runs #1631, #1633, #1635, #1637, #1640, #1643 passed | Components selectively recovered into #160. Do not merge the original chain separately. |
 | #144–#147 | Open drafts | #145–#147 include stages 82–84; some heads had no returned Actions run and PR #146 base/head linkage requires reconciliation | Their useful code/docs are included in #160. Do not merge stacked PRs separately. |
@@ -95,7 +95,7 @@ Re-verify the README, live runtime, and deployment dashboard before making curre
 
 ## 6. One next action
 
-**Current task:** get PR #160's exact current-head CI (Python 3.11 and 3.12) to completion and review any failures. Current head at the time of this update: `661129a44b9668f19a684a0fd001fc0d0755f7f0`; initial CI run #1792 / ID `46995616368` was in progress. Check the current PR head before querying results.
+**Current task:** review PR #160 following successful consolidated validation. Source/test head `ad4a3a57e3c0b262e26016a1c2d0ac67f91b2cd8` passed CI run #1793 / ID `46995732284`: Python 3.11 **1,157 passed**, Python 3.12 **1,157 passed**, each with one non-failing Starlette/httpx deprecation warning. CodeQL run #51 / ID `46995723061` passed Python, Actions and JavaScript/TypeScript. These results apply to the exact source/test head above. Check the live PR head after this checkpoint commit and re-verify if it changes.
 
 Then review the resulting full diff for:
 - compatibility with the current-main #127 provider stack (no duplicate provider stack);
@@ -108,7 +108,7 @@ Then review the resulting full diff for:
 
 **Do not merge PR #160 yet.** It has not been validated on its exact consolidated head, and merging may trigger the Cloudflare GitHub App. Keep `DEMO_MODE=true`, `EMBEDDED_WORKER_ENABLED=false`, local API and Ollama bound to loopback, and do not enable paid cloud-provider calls. After exact-head CI and review pass, request explicit owner approval for the PR and its possible production-deployment side effect. Only after integration should the operator perform a manual local Ollama end-to-end exercise using the runbook. A production service deployment is a later, distinct owner-approved phase.
 
-PR #159 is superseded by the continuity files already included in #160. Do not merge #159 separately or duplicate those files.
+PR #159 is closed as superseded; its branch/history remain preserved and its five continuity files are included in #160. Do not reopen it or merge the duplicate.
 
 ## 7. Do not repeat these actions
 
@@ -123,4 +123,4 @@ PR #159 is superseded by the continuity files already included in #160. Do not m
 
 ## 8. Evidence and known uncertainty
 
-This checkpoint was updated after a live re-read of the repository default branch and PR metadata on 2026-12-03. Verified main SHA: `ff72d17e4d1fea21efcdb1752440f58210447b2f`. PR #160 is a one-commit, current-main-based selective integration; the exact-head run #1792 was still running at the last check. Stage87 CI #1742 and other stacked PR runs are historical evidence for their original heads, not proof for #160. Cloudflare production state remains unverified. The consolidation audit at `docs/REPOSITORY_CONSOLIDATION_AUDIT_2026-12-03.md` is useful historical evidence; current facts must be re-verified.
+This checkpoint was updated after live GitHub reads on 2026-12-03. Verified main SHA: `ff72d17e4d1fea21efcdb1752440f58210447b2f`. PR #160 is a selective one-commit integration based on that main SHA. Its source/test head `ad4a3a57e3c0b262e26016a1c2d0ac67f91b2cd8` passed CI run #1793 with 1,157 tests on each Python version; CodeQL run #51 passed all three analyses. The checkpoint update creates a later commit, so re-verify checks for the latest PR head before relying on them. Stage87 CI #1742 and other stacked PR runs are historical evidence for their original heads, not proof for a new consolidated revision. Cloudflare production state remains unverified. The consolidation audit at `docs/REPOSITORY_CONSOLIDATION_AUDIT_2026-12-03.md` is historical evidence; current facts must be re-verified.
