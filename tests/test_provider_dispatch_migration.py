@@ -90,6 +90,10 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
     assert migrated["provider_response_id"] is None
     assert migrated["provider_usage_input_tokens"] is None
     assert migrated["provider_usage_output_tokens"] is None
+    assert migrated["provider_usage_cached_input_tokens"] is None
+    assert migrated["provider_usage_cache_write_30m_tokens"] is None
+    assert migrated["provider_usage_cache_write_12h_tokens"] is None
+    assert migrated["pricing_schedule_id"] is None
 
     with sqlite3.connect(database) as conn:
         columns = {
@@ -112,6 +116,10 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
             "provider_response_id",
             "provider_usage_input_tokens",
             "provider_usage_output_tokens",
+            "provider_usage_cached_input_tokens",
+            "provider_usage_cache_write_30m_tokens",
+            "provider_usage_cache_write_12h_tokens",
+            "pricing_schedule_id",
         }.issubset(columns)
         try:
             conn.execute(
