@@ -1044,3 +1044,119 @@ def test_owner_adjudication_is_append_only_evidence_bound_and_does_not_complete_
         connection.rollback()
     finally:
         connection.close()
+
+
+
+def test_owner_cannot_accept_simulated_mock_task_result(monkeypatch, tmp_path):
+    from ai_company.agent_review_client import AgentReviewClient
+
+    context = setup_runtime(monkeypatch, tmp_path)
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            started = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/start",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            task_result = await http_client.post(
+                "/v1/agent/messages",
+                headers={"Authorization": f"Bearer {context['token']}"},
+                json={
+                    "recipient_agent_id": "reviewer",
+                    "message_type": "task_result",
+                    "correlation_id": created["correlation_id"],
+                    "payload": {
+                        "summary": "SIMULATED: the mock adapter generated a draft only.",
+                        "artifact_refs": [],
+                    },
+                    "idempotency_key": f"simulated-owner-review-{created['run_id']}",
+                },
+            )
+            requested = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/request-review",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            reviewer = AgentReviewClient(
+                http_client,
+                bearer_token=context["reviewer_token"],
+            )
+            reviewed = await reviewer.process_once()
+            detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+            review_message = next(
+                item for item in detail.json()["messages"]
+                if item["message_type"] == "review_result"
+            )
+            assert all(
+                finding.startswith(
+                    f"SIMULATED result; contract_sha256={created['task_contract_sha256']};"
+                )
+                for finding in review_message["payload"]["findings"]
+            )
+            common = {
+                "task_contract_sha256": created["task_contract_sha256"],
+                "review_message_id": review_message["message_id"],
+                "criterion_decisions": [
+                    {
+                        "criterion_index": index,
+                        "assessment": "insufficient_evidence",
+                        "evidence_refs": [],
+                        "rationale": "The mock result is not execution evidence.",
+                    }
+                    for index in (1, 2)
+                ],
+                "rationale": "The run is explicitly simulated and has no execution evidence.",
+                "idempotency_key": f"owner-simulated-review-{created['run_id']}",
+            }
+            insufficient = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/reviews",
+                headers=owner_headers(),
+                json={**common, "verdict": "insufficient_evidence"},
+            )
+            attempted_acceptance = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/reviews",
+                headers=owner_headers(),
+                json={
+                    **common,
+                    "verdict": "supports_all_criteria",
+                    "idempotency_key": f"owner-simulated-accept-{created['run_id']}",
+                    "criterion_decisions": [
+                        {
+                            "criterion_index": index,
+                            "assessment": "supports",
+                            "evidence_refs": [],
+                            "rationale": "The mock output appears to satisfy this criterion.",
+                        }
+                        for index in (1, 2)
+                    ],
+                },
+            )
+            final_detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+        return (
+            created, started, task_result, requested, reviewed, insufficient,
+            attempted_acceptance, final_detail,
+        )
+
+    (
+        created, started, task_result, requested, reviewed, insufficient,
+        attempted_acceptance, final_detail,
+    ) = asyncio.run(scenario())
+
+    assert started.status_code == 200
+    assert task_result.status_code == 201
+    assert requested.status_code == 200
+    assert reviewed["verdict"] == "blocked"
+    assert insufficient.status_code == 201, insufficient.text
+    assert insufficient.json()["review"]["verdict"] == "insufficient_evidence"
+    assert attempted_acceptance.status_code == 422
+    assert "simulated" in attempted_acceptance.json()["detail"].lower()
+    assert final_detail.json()["run"]["status"] == "awaiting_review"
