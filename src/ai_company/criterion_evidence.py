@@ -207,11 +207,14 @@ def assess_criterion_evidence(
 def format_criterion_findings(
     assessments: list[dict[str, Any]],
     *,
+    task_contract_sha256: str,
     simulated_result: bool = False,
 ) -> list[str]:
-    """Render bounded, source-linked findings for the existing review_result envelope."""
+    """Render bounded findings tied to the immutable contract and source quote digests."""
     if not isinstance(assessments, list) or not 1 <= len(assessments) <= _MAX_CRITERIA:
         raise CriterionEvidenceError("Criterion assessments must contain 1-20 entries.")
+    if not isinstance(task_contract_sha256, str) or not _SHA256_RE.fullmatch(task_contract_sha256):
+        raise CriterionEvidenceError("task_contract_sha256 must be a lowercase SHA-256 digest.")
     findings: list[str] = []
     for item in assessments:
         if (
@@ -227,7 +230,8 @@ def format_criterion_findings(
             criterion = criterion[:137] + "..."
         prefix = "SIMULATED result; " if simulated_result else ""
         finding = (
-            f"{prefix}Criterion {item['criterion_index']} [UNRESOLVED]: {criterion}. "
+            f"contract_sha256={task_contract_sha256}; {prefix}"
+            f"criterion_{item['criterion_index']} [UNRESOLVED]: {criterion}. "
             "semantic review has not been performed."
         )
         quote = item.get("candidate_quote")
