@@ -88,7 +88,15 @@ def _context(monkeypatch, tmp_path):
     database = tmp_path / "owner-adjudication-api.sqlite3"
     runs = FakeRuns()
     with sqlite3.connect(database) as conn:
-        conn.execute("CREATE TABLE agent_runs (run_id TEXT PRIMARY KEY)")
+        conn.execute(
+            """
+            CREATE TABLE agent_runs (
+                run_id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                task_contract_sha256 TEXT NOT NULL
+            )
+            """
+        )
         conn.execute(
             """
             CREATE TABLE agent_messages (
@@ -112,7 +120,10 @@ def _context(monkeypatch, tmp_path):
             )
             """
         )
-        conn.execute("INSERT INTO agent_runs(run_id) VALUES (?)", (RUN_ID,))
+        conn.execute(
+            "INSERT INTO agent_runs(run_id, status, task_contract_sha256) VALUES (?, ?, ?)",
+            (RUN_ID, "awaiting_review", CONTRACT_SHA),
+        )
         for message in runs.messages:
             conn.execute(
                 """
