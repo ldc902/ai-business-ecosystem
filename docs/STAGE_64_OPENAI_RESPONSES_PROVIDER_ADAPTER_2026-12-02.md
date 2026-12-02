@@ -50,9 +50,17 @@ Implement the first real vendor-specific provider adapter against the source-bou
 - The private capability seals prevent accidental misuse inside the intended application architecture; they are not a security boundary against arbitrary malicious code running inside the same Python process.
 - A timeout may occur after the provider has received and charged for a request. Such an outcome remains uncertain, consumes the one attempt and is never automatically retried.
 
-## Validation
+## Validation — exact tested source/test head
 
-Full-suite Python 3.11/3.12 GitHub Actions validation is pending for this PR. No pass is claimed until both actual matrix jobs complete successfully.
+Validated source/test head: `133155e5abd870e982860167790798fbdb199c58`. The subsequent commit that updates this report changes documentation only; adapter, ledger and tests are unchanged.
+
+- GitHub Actions [run 46835541296](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46835541296) completed successfully.
+- Python 3.11: **833 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **833 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both jobs completed dependency installation, `python -m compileall -q src tests` and the full `pytest -q` suite.
+- The adapter test suite verifies default-off network execution, exact request fingerprint, unsupported fields, broker/permit gates, response status/ID/output/usage validation, secret-safe SDK errors and zero SDK retries.
+- The end-to-end execution test uses an injected in-memory SDK-compatible client. It confirms one credential handoff, one provider attempt, one immutable usage receipt and an intentionally unsettled VND reservation. No DNS lookup or HTTP connection was made.
+
 
 Tests use injected in-memory SDK-compatible clients only. They do not resolve DNS, create an HTTP connection, access an API key or call OpenAI.
 
@@ -68,6 +76,7 @@ Tests use injected in-memory SDK-compatible clients only. They do not resolve DN
 - PR #125 is Draft and stacked on Stage 63 PR #124.
 - PRs #113–#125 remain unmerged pending owner review in dependency order.
 - The core app remains demo-only; the OpenAI adapter is not wired into API/worker runtime and its network switch defaults to false.
+- Pricing/metering is still pending, so successful usage receipts keep VND reserved until an owner-reviewed cost schedule and verified reconciliation exist.
 - No live provider call, paid usage, product launch, customer outreach, revenue or payout is claimed.
 
 ## References
