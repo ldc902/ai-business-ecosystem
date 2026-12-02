@@ -341,8 +341,22 @@ class GitHubActionsRunVerifier:
             ).encode("utf-8")
         ).hexdigest()
         return VerifiedGitHubActionsRun(
-            **selected,
+            repository_full_name=repository,
+            workflow_run_id=run_id,
+            workflow_run_url=run_url,
+            workflow_id=workflow_id,
+            workflow_name=_EXPECTED_WORKFLOW_NAME,
+            workflow_path=_EXPECTED_WORKFLOW_PATH,
+            event=run["event"],
+            head_branch=branch,
+            head_sha=expected_sha,
+            status="completed",
+            conclusion="success",
+            run_attempt=run_attempt,
+            run_created_at=created_at,
+            run_updated_at=updated_at,
             job_names=job_names,
+            jobs_sha256=jobs_sha256,
             verification_sha256=verification_sha256,
             verified_at=datetime.now(timezone.utc).isoformat(timespec="microseconds"),
         )
