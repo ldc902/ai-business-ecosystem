@@ -91,6 +91,10 @@ def _safe_text(value: Any, field: str, minimum: int, maximum: int) -> str:
     if not isinstance(value, str):
         raise OwnerAdjudicationError(f"{field} must be text.")
     normalized = unicodedata.normalize("NFKC", value).strip()
+    try:
+        normalized.encode("utf-8", "strict")
+    except UnicodeEncodeError:
+        raise OwnerAdjudicationError(f"{field} must be valid UTF-8 text.") from None
     if (
         not minimum <= len(normalized) <= maximum
         or any(ord(char) < 32 and char not in "\n\t" for char in normalized)
@@ -109,7 +113,7 @@ def _canonical_json(value: Any) -> str:
             separators=(",", ":"),
             allow_nan=False,
         )
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, UnicodeEncodeError):
         raise OwnerAdjudicationError("Owner adjudication must contain canonical JSON values.") from None
     if len(encoded.encode("utf-8")) > _MAX_RECORD_BYTES:
         raise OwnerAdjudicationError("Owner adjudication exceeds its 24000-byte record limit.")
@@ -320,7 +324,11 @@ class OwnerAdjudicationLedger:
                     raise OwnerAdjudicationError("Each evidence quote must be 5-300 safe characters.")
                 if not artifact_verified or quote not in artifact_content:
                     raise OwnerAdjudicationError("Evidence quote is not present in verified artifact bytes.")
-                quote_hash = hashlib.sha256(quote.encode("utf-8")).hexdigest()
+                try:
+                    quote_bytes = quote.encode("utf-8", "strict")
+                except UnicodeEncodeError:
+                    raise OwnerAdjudicationError("Evidence quotes must be valid UTF-8 text.") from None
+                quote_hash = hashlib.sha256(quote_bytes).hexdigest()
                 clean_quotes.append(
                     {
                         "artifact_ref": artifact_ref,
