@@ -75,9 +75,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         return 2
-    except (CredentialStoreError, EOFError, KeyboardInterrupt):
+    except CredentialStoreError as exc:
+        # Store errors contain only sanitized reason codes/messages, never secret values.
+        print(str(exc), file=sys.stderr)
+        return 1
+    except (EOFError, KeyboardInterrupt):
         print(
-            "Credential operation could not be completed. Check the local OS keyring and retry.",
+            "Credential operation was cancelled. No credential was saved.",
             file=sys.stderr,
         )
         return 1
