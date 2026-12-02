@@ -111,3 +111,20 @@ def test_reviewer_cli_runs_bounded_worker_without_printing_token(monkeypatch, ca
         "max_idle_polls": 4,
         "poll_interval_seconds": 0.5,
     }
+
+
+def test_reviewer_cli_rejects_remote_semantic_ollama_url_before_token_prompt(monkeypatch, capsys):
+    def unexpected_prompt(_prompt):
+        raise AssertionError("Reviewer credential must not be requested for a remote semantic model URL.")
+
+    monkeypatch.setattr(agent_review_cli, "_get_hidden_secret", unexpected_prompt)
+
+    result = agent_review_cli.main([
+        "--semantic-model",
+        "llama3.1:8b",
+        "--ollama-url",
+        "https://example.com",
+    ])
+
+    assert result == 2
+    assert "loopback" in capsys.readouterr().err.lower()
