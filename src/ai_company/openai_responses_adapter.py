@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from .approvals import ApprovalExecutor
 from .provider_dispatch_executor import (
     ProviderCredentialLease,
     ReservedProviderCredentialBroker,
@@ -335,7 +336,7 @@ class ProviderDispatchExecutionService:
             raise TypeError("openai_adapter must be an OpenAIResponsesAdapter.")
         if not isinstance(pricing_ledger, ProviderModelPricingLedger):
             raise TypeError("pricing_ledger must be a ProviderModelPricingLedger.")
-        if not isinstance(approval_executor, __import__("ai_company.approvals", fromlist=["ApprovalExecutor"]).ApprovalExecutor):
+        if not isinstance(approval_executor, ApprovalExecutor):
             raise TypeError("approval_executor must be an ApprovalExecutor.")
         self.policies = policies
         self.broker = broker
