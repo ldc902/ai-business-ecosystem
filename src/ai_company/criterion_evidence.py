@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import PurePosixPath
 from typing import Any
@@ -24,6 +25,7 @@ _MAX_ARTIFACTS = 10
 _MAX_ARTIFACT_BYTES = 16_384
 _MAX_TOTAL_BYTES = 65_536
 _MAX_QUOTE_CHARS = 100
+_MAX_REVIEW_PAYLOAD_BYTES = 12_000
 
 
 class CriterionEvidenceError(ValueError):
@@ -276,4 +278,16 @@ def format_criterion_findings(
         if len(finding) > 1000:
             raise CriterionEvidenceError("Formatted criterion finding exceeds the 1000-character limit.")
         findings.append(finding)
+
+    payload = json.dumps(
+        {"verdict": "blocked", "findings": findings},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    if len(payload.encode("utf-8")) > _MAX_REVIEW_PAYLOAD_BYTES:
+        raise CriterionEvidenceError(
+            "Combined criterion findings exceed the 12000-byte review-message limit."
+        )
     return findings
