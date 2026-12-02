@@ -7,14 +7,13 @@ import uuid
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation, ROUND_CEILING
+from decimal import Decimal, InvalidOperation, ROUND_CEILING, localcontext
 from typing import Any
 from urllib.parse import urlsplit
 
-from .agent_catalog import PROVIDER_IDS
 from .approvals import ApprovalExecutor
 from .config import ensure_database_directory
-from .provider_dispatch import ProviderDispatchPolicyError, ProviderDispatchPolicyLedger
+from .provider_dispatch import PROVIDER_IDS, ProviderDispatchPolicyError, ProviderDispatchPolicyLedger
 
 
 _PRICE_FIELDS = (
@@ -153,7 +152,7 @@ def _compute_quote(
     if write_12h and write_12h_rate is None:
         raise ProviderPricingError("This schedule has no verified 12-hour cache-write price.")
 
-    with __import__("decimal").localcontext() as ctx:
+    with localcontext() as ctx:
         ctx.prec = _DECIMAL_CONTEXT_PRECISION
         usd_numerator = (
             Decimal(ordinary_input) * input_rate
@@ -307,6 +306,7 @@ class ProviderModelPricingLedger:
         output_usd_per_million: str,
         usd_vnd_rate: str,
         source_url: str,
+        fx_source_url: str,
         owner_confirmed: bool,
         actor: str,
         reason: str,
@@ -328,6 +328,16 @@ class ProviderModelPricingLedger:
         ):
             raise ProviderPricingError("reason must contain 8-500 printable characters.")
         source = _source_url(provider_name, source_url)
+        if not isinstance(fx_source_url, str) or len(fx_source_url) > 2048:
+            raise ProviderPricingError("fx_source_url must identify the owner-reviewed exchange-rate source.")
+        fx_parsed = urlsplit(fx_source_url)
+        if (
+            fx_parsed.scheme != "https"
+            or not fx_parsed.hostname
+            or fx_parsed.username is not None
+            or fx_parsed.password is not None
+        ):
+            raise ProviderPricingError("fx_source_url must be an HTTPS URL.")
         rates = {
             "input_usd_per_million": _decimal(input_usd_per_million, "input_usd_per_million", allow_zero=False),
             "cached_input_usd_per_million": _decimal(cached_input_usd_per_million, "cached_input_usd_per_million"),
@@ -371,9 +381,9 @@ class ProviderModelPricingLedger:
                     pricing_schedule_id, provider_name, model_name, price_version,
                     input_usd_per_million, cached_input_usd_per_million,
                     cache_write_30m_usd_per_million, cache_write_12h_usd_per_million,
-                    output_usd_per_million, usd_vnd_rate, source_url, owner_confirmed,
+                    output_usd_per_million, usd_vnd_rate, source_url, fx_source_url, owner_confirmed,
                     actor, reason, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
                 """,
                 (
                     schedule_id, provider_name, model_name, version,
@@ -381,7 +391,7 @@ class ProviderModelPricingLedger:
                     normalized["cache_write_30m_usd_per_million"],
                     normalized["cache_write_12h_usd_per_million"],
                     normalized["output_usd_per_million"], _decimal_text(fx),
-                    source, actor, reason.strip(), now,
+                    source, fx_source_url, actor, reason.strip(), now,
                 ),
             )
             details = {
@@ -392,6 +402,7 @@ class ProviderModelPricingLedger:
                 "output_usd_per_million": normalized["output_usd_per_million"],
                 "usd_vnd_rate": _decimal_text(fx),
                 "source_url": source,
+                "fx_source_url": fx_source_url,
                 "owner_confirmed": True,
                 "reason": reason.strip(),
             }
@@ -576,6 +587,7 @@ class ProviderModelPricingLedger:
             "output_usd_per_million": schedule["output_usd_per_million"],
             "usd_vnd_rate": schedule["usd_vnd_rate"],
             "source_url": schedule["source_url"],
+            "fx_source_url": schedule["fx_source_url"],
             "owner_confirmed": schedule["owner_confirmed"],
         }
         serialized = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -631,6 +643,7 @@ class ProviderModelPricingLedger:
             "price_version": schedule["price_version"],
             "estimated_cost_vnd_minor": quote.estimated_cost_vnd_minor,
             "source_url": schedule["source_url"],
+            "fx_source_url": schedule["fx_source_url"],
             "created_by": actor,
             "created_at": now,
         }
