@@ -1,6 +1,6 @@
 # Stage 83 — Source-bound owner adjudication ledger
 
-**Status:** implementation committed; CI pending  
+**Status:** validated by GitHub Actions; owner runtime still requires local operator verification  
 **API:** `POST/GET /v1/owner/agent-runs/{run_id}/adjudications`  
 **Authentication:** separate owner-admin bearer key and configured `OWNER_APPROVER_ID`  
 **Persistence:** append-only SQLite records  
@@ -92,7 +92,7 @@ Earlier intermediate CI runs exposed incomplete SQLite test fixtures and a misma
 
 ## Next boundary
 
-A subsequent stage may add an owner-controlled work-item transition that consumes the exact latest adjudication record. It must be a distinct append-only transition, must not transition the agent run to success, and must not treat `supports_all_criteria` as permission to deploy, publish, merge, contact customers, or move money.
+Stage 84 adds the separate owner-controlled work-item transition in `docs/STAGE_84_OWNER_ADJUDICATION_WORK_ITEM_TRANSITION_2026-12-02.md`. It consumes only the exact latest adjudication and leaves the agent run in `awaiting_review`; it does not grant completion, release, deployment, publication, customer-contact or financial authority.
 
 ## CI workflow integration
 
