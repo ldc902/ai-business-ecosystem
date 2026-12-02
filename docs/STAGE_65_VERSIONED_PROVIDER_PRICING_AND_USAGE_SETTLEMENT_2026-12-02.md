@@ -92,9 +92,19 @@ All endpoint responses use `Cache-Control: no-store, max-age=0` and `Pragma: no-
 - Token receipt and price formula correctness does not independently reconcile an invoice from the vendor account. A later billing-reconciliation step is required before claiming accounting-grade financial verification.
 - A provider timeout after send remains uncertain and held; the system does not retry or release automatically.
 
-## Validation
+## Validation — exact tested source/test head
 
-Full-suite Python 3.11/3.12 GitHub Actions validation is pending for this PR. No test pass is claimed until both actual matrix jobs complete successfully.
+Validated source/test head: `9458490340c087caac3344e0b3b9f4186d52c1aa`. The later report/PR metadata commit changes documentation only; provider pricing, reservation and adapter code/tests are unchanged.
+
+- GitHub Actions [run 46838401728](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46838401728) completed successfully.
+- Python 3.11: **859 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **859 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both jobs completed dependency installation, `python -m compileall -q src tests` and the full `pytest -q` suite.
+- The new migration test proves that an early Stage 65 price schedule without FX provenance is retained for audit but read as unconfirmed and cannot be quoted.
+- Formula tests verify ordinary/cached/30m/12h/output pricing, exact Decimal arithmetic, USD/VND conversion and ceiling rounding.
+- The end-to-end fake-provider test proves the immutable v1 price snapshot is used to calculate actual usage cost and settle the existing VND budget even after a newer price version is created.
+- Tests use injected in-memory SDK-compatible clients. No DNS lookup, provider HTTP call, keyring credential retrieval or paid usage occurred.
+
 
 Focused tests cover:
 - empty/default-deny price ledger;
