@@ -280,6 +280,32 @@ def test_runtime_resumes_after_result_message_was_saved_but_review_request_faile
             transport=transport, base_url="http://127.0.0.1"
         ) as http_client:
             created = await create_run(http_client, context)
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="planning",
+                actor=ACTOR,
+                reason="Move the test work item into its review workflow.",
+            )
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="proposal_ready",
+                actor=ACTOR,
+                reason="Record the bounded proposal before validation review.",
+            )
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="owner_review",
+                actor=ACTOR,
+                reason="Place the linked work item in owner review.",
+            )
+            bypass_attempt = await http_client.post(
+                f"/v1/owner/portfolio/work-items/{context['work']['work_item_id']}/transition",
+                headers=owner_headers(),
+                json={
+                    "new_status": "accepted",
+                    "reason": "Attempt to bypass the exact owner review record.",
+                },
+            )
             started = await http_client.post(
                 f"/v1/agent/runs/{created['run_id']}/start",
                 headers={"Authorization": f"Bearer {context['token']}"},
@@ -959,6 +985,45 @@ def test_owner_adjudication_is_append_only_evidence_bound_and_does_not_complete_
                 f"/v1/owner/agent-runs/{created['run_id']}/reviews",
                 headers=owner_headers(),
             )
+            apply_payload = {
+                "owner_review_id": recorded.json()["review"]["review_id"],
+                "reason": "Apply the exact latest human decision to the linked work item.",
+                "idempotency_key": f"apply-owner-review-{created['run_id']}-v1",
+            }
+            applied = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/apply-review",
+                headers=owner_headers(),
+                json=apply_payload,
+            )
+            replayed_apply = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/apply-review",
+                headers=owner_headers(),
+                json=apply_payload,
+            )
+            conflicting_apply = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/apply-review",
+                headers=owner_headers(),
+                json={
+                    **apply_payload,
+                    "reason": "Use the same key with a different transition rationale.",
+                },
+            )
+            transition_history = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}/review-transitions",
+                headers=owner_headers(),
+            )
+            done_bypass = await http_client.post(
+                f"/v1/owner/portfolio/work-items/{context['work']['work_item_id']}/transition",
+                headers=owner_headers(),
+                json={
+                    "new_status": "done",
+                    "reason": "Attempt to mark work complete without a completion gate.",
+                },
+            )
+            final_work_item = await http_client.get(
+                f"/v1/owner/portfolio/work-items",
+                headers=owner_headers(),
+            )
             unauthorized = await http_client.get(
                 f"/v1/owner/agent-runs/{created['run_id']}/reviews"
             )
@@ -995,14 +1060,18 @@ def test_owner_adjudication_is_append_only_evidence_bound_and_does_not_complete_
             )
         return (
             created, started, task_result, requested, reviewed, detail,
-            recorded, replayed, conflict, history, unauthorized,
-            wrong_evidence_response, wrong_contract_response, final_detail,
+            recorded, replayed, conflict, history, applied, replayed_apply,
+            conflicting_apply, transition_history, bypass_attempt, done_bypass,
+            final_work_item, unauthorized, wrong_evidence_response,
+            wrong_contract_response, final_detail,
         )
 
     (
         created, started, task_result, requested, reviewed, detail,
-        recorded, replayed, conflict, history, unauthorized,
-        wrong_evidence_response, wrong_contract_response, final_detail,
+        recorded, replayed, conflict, history, applied, replayed_apply,
+        conflicting_apply, transition_history, bypass_attempt, done_bypass,
+        final_work_item, unauthorized, wrong_evidence_response,
+        wrong_contract_response, final_detail,
     ) = asyncio.run(scenario())
 
     assert started.status_code == 200
@@ -1030,6 +1099,27 @@ def test_owner_adjudication_is_append_only_evidence_bound_and_does_not_complete_
     assert unauthorized.status_code == 401
     assert wrong_evidence_response.status_code == 422
     assert wrong_contract_response.status_code == 422
+    assert bypass_attempt.status_code == 409
+    assert applied.status_code == 201, applied.text
+    assert applied.json()["created"] is True
+    assert applied.json()["transition"]["to_status"] == "accepted"
+    assert applied.json()["work_item_status"] == "accepted"
+    assert applied.json()["agent_run_status"] == "awaiting_review"
+    assert applied.json()["agent_run_status_changed"] is False
+    assert applied.json()["release_enabled"] is False
+    assert applied.json()["publication_enabled"] is False
+    assert replayed_apply.status_code == 200
+    assert replayed_apply.json()["created"] is False
+    assert replayed_apply.json()["transition"]["transition_id"] == applied.json()["transition"]["transition_id"]
+    assert conflicting_apply.status_code == 409
+    assert transition_history.status_code == 200
+    assert transition_history.json()["count"] == 1
+    assert done_bypass.status_code == 409
+    assert any(
+        item["work_item_id"] == context["work"]["work_item_id"]
+        and item["status"] == "accepted"
+        for item in final_work_item.json()["work_items"]
+    )
     assert final_detail.json()["run"]["status"] == "awaiting_review"
 
     connection = sqlite3.connect(context["runs"].database_path)
