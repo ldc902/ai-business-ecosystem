@@ -228,7 +228,7 @@ def format_criterion_findings(
         prefix = "SIMULATED result; " if simulated_result else ""
         finding = (
             f"{prefix}Criterion {item['criterion_index']} [UNRESOLVED]: {criterion}. "
-            "Semantic review has not been performed."
+            "semantic review has not been performed."
         )
         quote = item.get("candidate_quote")
         if quote is None:
