@@ -49,6 +49,18 @@ Establish a local, cross-platform credential boundary for future real provider a
 - `get_settings()` no longer reads `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` or `GROQ_API_KEY` from environment/`.env`. Model IDs and role routing remain non-secret configuration.
 - Updated the live-mode test expectation to assert this gate remains closed until a real governed provider adapter exists.
 
+## Final credential handoff invariant
+
+The broker does not rely solely on a sequence of independent preliminary reads. After it reads the credential into process memory, `claim_credential_for_dispatch` takes a SQLite `BEGIN IMMEDIATE` write transaction and independently rechecks:
+
+- source-bound run is still `running` and matches the reserved run/correlation/source/contract identity;
+- assigned agent is still enabled and its registry version/role/provider/model/adapter matches;
+- exact provider policy version is still enabled and still permits that model, agent, data class and token budget;
+- exact financial approval is still active, unexpired, single-use with use count one, correct target/fingerprint and adequate VND cap;
+- linked budget reservation remains reserved and matches the exact idempotency key, approval, action, target, scope, request hash, VND amount and currency.
+
+Only within that same transaction is the one-time marker committed. Database triggers prevent resetting it, changing its timestamp after issue, changing the provider policy version or altering source identity. If any recheck fails, the broker discards the in-memory credential and returns no lease.
+
 ## Deliberate non-capabilities
 
 - No provider SDK or HTTP client is constructed by the credential broker.
@@ -60,9 +72,17 @@ Establish a local, cross-platform credential boundary for future real provider a
 - The keyring library documents that macOS Keychain entries may be accessible to Python processes using the same executable unless Keychain Access controls are tightened. The local machine/account must be trusted and secured; OS keyring usage is not a substitute for host security.
 - The keyring backend security documentation notes that its analysis of Windows Credential Locker, Secret Service and KWallet has not been completed. The project therefore does not claim independent security certification of those OS components.
 
-## Validation
+## Validation — exact tested PR head
 
-Full-suite Python 3.11/3.12 GitHub Actions validation is pending for this PR. No test pass is claimed until both actual matrix jobs complete successfully.
+Validated source/test head: `cf0b1a5681f2196c4f24c27a1bd176daa93f6155`.
+
+- GitHub Actions [run 46832621395](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46832621395) completed successfully.
+- Python 3.11: **815 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **815 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both matrix jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- Tests verify the credential broker accepts only `KeyringSecretStore`, rejects an echoing terminal, rejects an ungoverned legacy live gateway, and rechecks current run/profile/policy/one-shot approval/VND reservation in the same SQLite write transaction as the permanent credential-issued marker.
+- The migration test verifies old reservations remain source-unbound and cannot claim credentials because their policy version is zero; source metadata, policy version and the credential-issued marker are protected against reset/tampering.
+
 
 ## Next small stages
 
