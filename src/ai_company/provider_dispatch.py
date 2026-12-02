@@ -304,9 +304,9 @@ class ProviderDispatchPolicyLedger:
                     provider_response_id, provider_usage_input_tokens, provider_usage_output_tokens
                 ON provider_dispatch_reservations
                 WHEN OLD.provider_response_id IS NOT NULL AND (
-                    NEW.provider_response_id != OLD.provider_response_id
-                    OR NEW.provider_usage_input_tokens != OLD.provider_usage_input_tokens
-                    OR NEW.provider_usage_output_tokens != OLD.provider_usage_output_tokens
+                    NEW.provider_response_id IS NOT OLD.provider_response_id
+                    OR NEW.provider_usage_input_tokens IS NOT OLD.provider_usage_input_tokens
+                    OR NEW.provider_usage_output_tokens IS NOT OLD.provider_usage_output_tokens
                 )
                 BEGIN
                     SELECT RAISE(ABORT, 'provider response receipt is immutable');
@@ -1647,6 +1647,13 @@ class ProviderDispatchPolicyLedger:
             raise ProviderDispatchPolicyError("Actual output tokens exceed the reserved token ceiling.")
         if actual_cost > reservation["estimated_cost_vnd_minor"]:
             raise ProviderDispatchPolicyError("Actual VND cost exceeds the reserved amount.")
+        if reservation.get("provider_response_id") is not None and (
+            reservation.get("provider_usage_input_tokens") != actual_input
+            or reservation.get("provider_usage_output_tokens") != actual_output
+        ):
+            raise ProviderDispatchPolicyError(
+                "Settlement token usage must exactly match the immutable provider response receipt."
+            )
 
         budget = approval_executor.settle(
             reservation["budget_reservation_id"],
