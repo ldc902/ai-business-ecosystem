@@ -14,6 +14,10 @@ Copy this into a new chat:
 
 > Resume the ldc902/ai-business-ecosystem project from CONTINUE_HERE.md. Read docs/PROJECT_STATE.md and docs/CONTINUITY_PROTOCOL.md first. Re-verify the repository and exact PR/check states before acting. Do not repeat completed work, skip dependencies, move backwards in stages, merge PRs, or trigger deployment without the required owner approval. Continue the recorded next action and update the checkpoint before stopping.
 
+## AI agent instructions
+
+Repository-wide instructions for coding agents are in [AGENTS.md](AGENTS.md). They require reading the checkpoint before changing code and updating it after meaningful work.
+
 ## Source of truth
 
 - `docs/PROJECT_STATE.md` — compact, current handoff state; update this after meaningful work.
