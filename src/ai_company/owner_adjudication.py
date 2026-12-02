@@ -484,7 +484,15 @@ class OwnerAdjudicationLedger:
         clean_verdict = self._validate_verdict(verdict, decisions)
         try:
             require_provider_safe_texts(
-                [clean_rationale, *(item["rationale"] for item in decisions)]
+                [
+                    clean_rationale,
+                    *(item["rationale"] for item in decisions),
+                    *(
+                        quote["quote"]
+                        for item in decisions
+                        for quote in item["evidence_quotes"]
+                    ),
+                ]
             )
         except ProviderDataPolicyError:
             raise OwnerAdjudicationError("Owner rationale was blocked by the local privacy policy.") from None
