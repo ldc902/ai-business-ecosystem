@@ -152,6 +152,6 @@ These require separate, reproducible evidence.
 
 ## Audit conclusion
 
-Stage 83 now selectively ports owner adjudication into the #137–#145 local-runtime line as an append-only record, without changing run or work-item state. The next integration priority remains controlled reconciliation of the unique #130–#136 owner-transition and signed-attestation capabilities; do not merge the divergent histories blindly. Then verify the local minimum runtime on the operator's device before a revenue experiment.
+Stage 83 ports owner adjudication into the #137–#145 local-runtime line as an append-only record. Stage 84 now consumes the exact adjudication to move an `owner_review` work item to `accepted`, `rejected` or `blocked` in one transaction with an append-only receipt; it does not change the agent-run status, and `accepted → done` remains disabled pending completion evidence. The next integration priority remains controlled reconciliation of the unique #130–#136 owner-completion and signed-attestation capabilities; do not merge the divergent histories blindly. Then verify the local minimum runtime on the operator's device before a revenue experiment.
 
 All relationships above are based on GitHub API commit comparisons and PR file lists observed on 2 December 2026. Re-check live state before using this report as an execution instruction.
