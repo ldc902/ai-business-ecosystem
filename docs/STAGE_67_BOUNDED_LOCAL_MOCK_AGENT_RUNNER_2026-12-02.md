@@ -58,7 +58,13 @@ The operator can run the local agent message/task lifecycle outside the test sui
 
 ## Validation
 
-Full Python 3.11/3.12 GitHub Actions validation is required for the PR head. No passing test count is claimed until the CI matrix completes.
+GitHub Actions [run 46860131667](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46860131667) completed successfully for source/test commit `efda3dea641c64cfa46dd0d6d3ff22d6437867cb`:
+
+- Python 3.11: **900 passed, 1 non-failing warning**.
+- Python 3.12: **900 passed, 1 non-failing warning**.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- The warning is the existing Starlette/httpx TestClient deprecation notice; it does not fail validation.
+- The report-only follow-up commit does not change source or tests.
 
 ## Next integration milestone
 
