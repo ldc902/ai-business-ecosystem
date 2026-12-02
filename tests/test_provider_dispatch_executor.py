@@ -460,3 +460,36 @@ def test_provider_response_receipt_is_bounded_idempotent_and_immutable(tmp_path)
             output_tokens=300,
             actor=AGENT,
         )
+
+
+
+def test_provider_dispatch_execution_service_stays_disabled_without_adapter_enablement(
+    tmp_path,
+):
+    from ai_company.openai_responses_adapter import (
+        OpenAIResponsesAdapter,
+        ProviderAdapterError,
+        ProviderDispatchExecutionService,
+    )
+
+    context = setup_context(tmp_path)
+    store = make_store()
+    broker = make_broker(context, store)
+    service = ProviderDispatchExecutionService(
+        policies=context["policies"],
+        broker=broker,
+        openai_adapter=OpenAIResponsesAdapter(network_enabled=False),
+    )
+
+    with pytest.raises(ProviderAdapterError, match="No credential was fetched"):
+        import asyncio
+        asyncio.run(
+            service.execute_openai(
+                context["reservation"]["reservation_id"],
+                authenticated_agent_id=AGENT,
+            )
+        )
+    row = context["policies"].get_reservation(context["reservation"]["reservation_id"])
+    assert row["credential_issued"] is False
+    assert row["provider_attempt_started"] is False
+    assert store._keyring.reads == 0
