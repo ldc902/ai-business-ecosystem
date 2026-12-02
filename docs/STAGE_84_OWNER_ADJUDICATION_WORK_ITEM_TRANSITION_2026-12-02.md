@@ -79,6 +79,7 @@ New tests cover:
 - Atomic rollback when portfolio-event insertion fails.
 - Append-only receipt update/delete triggers.
 - Owner authentication, HTTP status/replay/history behavior, agent-run state preservation, and direct transition/completion bypass rejection.
+- Accept/reject outcomes require `artifact_bytes_verified=1` and a valid full SHA-256 digest; blocked outcomes remain possible without a verified artifact.
 
 ## Validation
 
@@ -103,6 +104,17 @@ GitHub Actions [run #46933544420](https://github.com/ldc902/ai-business-ecosyste
 - Python 3.12: **1,091 passed, 1 warning** (36.01 seconds).
 - Dependency installation and `python -m compileall -q src tests` passed on both versions.
 - The remaining warning is the existing Starlette/httpx `TestClient` deprecation notice.
+
+## Artifact-verification hardening
+
+The follow-up code/test commit `dbb263d9305537da2a0bb81e5b090b0382cd862e` rechecks the persisted Stage 83 artifact-verification flag and full SHA-256 digest inside the Stage 84 transaction. `accepted` and `rejected` outcomes now fail closed if the artifact is not marked byte-verified, the digest is missing, or the digest is not exactly 64 lowercase hexadecimal characters. `blocked` outcomes for insufficient evidence or domain-expert referral do not require a verified artifact.
+
+GitHub Actions [run #46934168714](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46934168714) passed on that exact code/test commit:
+
+- Python 3.11: **1,099 passed, 1 warning** (36.74 seconds).
+- Python 3.12: **1,099 passed, 1 warning** (29.91 seconds).
+- Dependency installation and `python -m compileall -q src tests` passed on both versions.
+- The remaining pytest warning is the existing Starlette/httpx `TestClient` deprecation notice.
 
 ## Safety boundaries
 
