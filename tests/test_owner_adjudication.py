@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from ai_company.agent_artifact_verifier import AgentArtifactVerificationError
 from ai_company.owner_adjudication import (
     OwnerAdjudicationConflict,
     OwnerAdjudicationError,
@@ -26,10 +27,6 @@ CONTENT = (
     "The implementation reads the pinned source commit.\n"
     "The artifact is written to a fixed run directory.\n"
 )
-
-
-class AgentArtifactVerificationError(Exception):
-    pass
 
 
 class FakeArtifactVerifier:
