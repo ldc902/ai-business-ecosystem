@@ -7,6 +7,7 @@ import json
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from datetime import datetime, timezone
 from hmac import compare_digest
 from uuid import UUID
@@ -36,6 +37,13 @@ from .privacy import (
 )
 from .providers import LLMGateway
 from .agent_catalog import AGENT_IDS
+from .agent_artifact_verifier import LocalAgentArtifactVerifier
+from .owner_adjudication import (
+    OwnerAdjudicationConflict,
+    OwnerAdjudicationError,
+    OwnerAdjudicationLedger,
+    OwnerAdjudicationNotFound,
+)
 from .agent_message_ledger import (
     AgentMessageConflict,
     AgentMessageError,
@@ -111,6 +119,11 @@ agent_run_ledger = AgentRunLedger(
     goals=owner_goal_ledger,
     agents=agent_registry,
     messages=agent_message_ledger,
+)
+owner_adjudication_ledger = OwnerAdjudicationLedger(
+    settings.database_path,
+    runs=agent_run_ledger,
+    artifact_verifier=LocalAgentArtifactVerifier(Path.cwd()),
 )
 provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
 provider_dispatch_coordinator = ProviderDispatchCoordinator(
@@ -513,6 +526,39 @@ class OwnerAgentRunTransitionRequest(BaseModel):
 
     new_status: Literal["blocked", "cancelled"]
     reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
+class OwnerAdjudicationCriterionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    criterion_index: int = Field(ge=1, le=20, strict=True)
+    assessment: Literal[
+        "supports", "contradicts", "insufficient_evidence", "requires_domain_expert",
+    ]
+    evidence_quotes: list[
+        Annotated[str, StringConstraints(min_length=5, max_length=300)]
+    ] = Field(default_factory=list, max_length=5)
+    rationale: Annotated[str, StringConstraints(min_length=10, max_length=500, strip_whitespace=True)]
+
+
+class OwnerAdjudicationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task_contract_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    review_message_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    verdict: Literal[
+        "supports_all_criteria", "changes_requested", "insufficient_evidence",
+        "requires_domain_expert", "rejected",
+    ]
+    criterion_decisions: list[OwnerAdjudicationCriterionRequest] = Field(min_length=1, max_length=20)
+    rationale: Annotated[str, StringConstraints(min_length=20, max_length=1500, strip_whitespace=True)]
+    idempotency_key: str = Field(
+        min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
 
 
 class OwnerGoalCreateRequest(BaseModel):
