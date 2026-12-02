@@ -86,6 +86,11 @@ from .owner_completion import (
     OwnerCompletionNotFound,
     OwnerAttestedWorkItemCompletionLedger,
 )
+from .github_actions_provenance import (
+    GitHubActionsRunVerifier,
+    GitHubActionsUnavailable,
+    GitHubActionsVerificationError,
+)
 from .provider_dispatch import (
     PROVIDER_IDS,
     ProviderDispatchPolicyError,
@@ -141,6 +146,7 @@ owner_review_work_item_transition_ledger = OwnerReviewWorkItemTransitionLedger(
 owner_attested_work_item_completion_ledger = OwnerAttestedWorkItemCompletionLedger(
     settings.database_path,
 )
+github_actions_run_verifier = GitHubActionsRunVerifier()
 provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
 provider_dispatch_coordinator = ProviderDispatchCoordinator(
     runs=agent_run_ledger,
@@ -880,6 +886,7 @@ class OwnerAgentRunReviewApplyRequest(BaseModel):
 class OwnerWorkItemCompletionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    workflow_run_id: int = Field(ge=1, strict=True)
     owner_review_id: str = Field(
         min_length=36,
         max_length=36,
@@ -2977,6 +2984,23 @@ def _owner_attested_completion_record(record: Any) -> dict[str, Any]:
         "passed_tests": record.passed_tests,
         "failed_tests": record.failed_tests,
         "skipped_tests": record.skipped_tests,
+        "workflow_run_id": record.workflow_run_id,
+        "workflow_run_url": record.workflow_run_url,
+        "workflow_id": record.workflow_id,
+        "workflow_name": record.workflow_name,
+        "workflow_path": record.workflow_path,
+        "workflow_event": record.workflow_event,
+        "workflow_head_branch": record.workflow_head_branch,
+        "workflow_head_sha": record.workflow_head_sha,
+        "workflow_status": record.workflow_status,
+        "workflow_conclusion": record.workflow_conclusion,
+        "workflow_run_attempt": record.workflow_run_attempt,
+        "workflow_created_at": record.workflow_created_at,
+        "workflow_updated_at": record.workflow_updated_at,
+        "workflow_job_names": list(record.workflow_job_names),
+        "workflow_jobs_sha256": record.workflow_jobs_sha256,
+        "workflow_verification_sha256": record.workflow_verification_sha256,
+        "workflow_verified_at": record.workflow_verified_at,
         "actor": record.actor,
         "reason": record.reason,
         "idempotency_key": record.idempotency_key,
@@ -3003,6 +3027,24 @@ async def complete_owner_agent_run_work_item(
     if artifact_evidence_reader is None:
         raise HTTPException(status_code=503, detail="Read-only owner evidence workspace is not configured.")
     try:
+        run = agent_run_ledger.get_run(run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="Source-bound agent run was not found.")
+        work_item = portfolio_registry.get_work_item(run["work_item_id"])
+        if work_item is None:
+            raise HTTPException(status_code=404, detail="Linked portfolio work item was not found.")
+        product = portfolio_registry.get_product(work_item["product_id"])
+        if product is None:
+            raise HTTPException(status_code=404, detail="Linked product repository was not found.")
+        if run["status"] != "awaiting_review" or work_item["status"] != "accepted":
+            raise HTTPException(status_code=409, detail="Run and work item are not eligible for verified completion.")
+        ci_verification = await asyncio.to_thread(
+            github_actions_run_verifier.verify,
+            repository_url=product["repository_url"],
+            workflow_run_id=request.workflow_run_id,
+            expected_branch=run["source_branch"],
+            expected_sha=run["source_sha"],
+        )
         completion, created, work_item_status = owner_attested_work_item_completion_ledger.complete(
             run_id,
             owner_review_id=request.owner_review_id,
@@ -3010,6 +3052,8 @@ async def complete_owner_agent_run_work_item(
             build_evidence_sha256=request.build_evidence_sha256,
             test_evidence_ref=request.test_evidence_ref,
             test_evidence_sha256=request.test_evidence_sha256,
+            workflow_run_id=request.workflow_run_id,
+            github_actions_verification=ci_verification,
             actor=settings.owner_approver_id,
             reason=request.reason,
             idempotency_key=request.idempotency_key,
@@ -3023,13 +3067,19 @@ async def complete_owner_agent_run_work_item(
             "work_item_status": work_item_status,
             "agent_run_status": "awaiting_review",
             "agent_run_status_changed": False,
-            "completion_semantics": "owner_attested",
-            "automated_ci_attestation_verified": False,
-            "artifact_signature_verified": False,
+            "completion_semantics": "github_actions_api_verified",
+            "github_actions_run_verified": True,
+            "cryptographic_build_artifact_attestation_verified": False,
             "release_enabled": False,
             "publication_enabled": False,
             "financial_actions_enabled": False,
         }
+    except HTTPException:
+        raise
+    except GitHubActionsUnavailable:
+        raise HTTPException(status_code=503, detail="GitHub Actions public API is unavailable or rate-limited.") from None
+    except GitHubActionsVerificationError:
+        raise HTTPException(status_code=422, detail="GitHub Actions run did not match the required source-bound CI profile.") from None
     except OwnerCompletionConflict:
         raise HTTPException(status_code=409, detail="Owner completion idempotency or decision state conflicts.") from None
     except OwnerCompletionNotFound:
@@ -3057,8 +3107,9 @@ async def list_owner_agent_run_completion_receipts(
         return {
             "count": len(records),
             "completions": [_owner_attested_completion_record(item) for item in records],
-            "completion_semantics": "owner_attested",
-            "automated_ci_attestation_verified": False,
+            "completion_semantics": "github_actions_api_verified",
+            "github_actions_run_verified": True,
+            "cryptographic_build_artifact_attestation_verified": False,
             "release_enabled": False,
             "publication_enabled": False,
         }
