@@ -25,7 +25,7 @@ The dedicated job:
 4. Runs `gh attestation verify` against the local bundle and exact repository, signer workflow, `refs/heads/main`, source commit SHA, and hosted-runner policy.
 5. Uploads the wheel, bundle and JSON verification output as a 30-day GitHub Actions artifact named `signed-build-<source-sha>`.
 
-The attestation and upload actions are pinned to immutable commit SHAs. The signing job uses only `contents: read`, `id-token: write` and `attestations: write`; it is not run for pull-request events or fork-originated builds.
+The attestation and upload actions are pinned to immutable commit SHAs. The trigger additionally pins the upstream workflow ID and `.github/workflows/ci.yml` path, not only its display name. The signing job uses only `contents: read`, `id-token: write`, `attestations: write` and `artifact-metadata: write`; it is not run for pull-request events or fork-originated builds.
 
 ## Local verification
 
@@ -40,7 +40,7 @@ ai-ecosystem-verify-attestation \
   --source-sha <40-character-main-commit-sha>
 ```
 
-GitHub CLI must be installed and available as `gh`. The verifier copies both inputs into a private temporary directory, rejects symlinks and non-regular files, caps artifact/bundle sizes, hashes the copied bytes, and invokes the fixed `gh attestation verify` command without a shell. It does not forward `GH_TOKEN` or other credential variables to the child process.
+GitHub CLI must be installed and available as `gh`. The verifier copies both inputs into a private temporary directory, rejects symlinks and non-regular files, caps artifact/bundle sizes, hashes the copied bytes, and invokes the fixed `gh attestation verify` command without a shell. It does not forward `GH_TOKEN` or other credential variables to the child process, and gives GitHub CLI a private empty configuration directory so a user's pre-existing CLI login cannot be reused.
 
 It enforces the repository, signer workflow, source ref, source digest, SLSA v1 predicate and hosted-runner policy. It also checks that the verified statement's subject digest equals the SHA-256 of the exact copied artifact and that the CLI returned a certificate and verified timestamp proof. The CLI is responsible for cryptographic certificate, signature, bundle and transparency-log verification.
 
