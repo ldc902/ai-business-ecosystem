@@ -85,6 +85,11 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
     assert migrated["policy_version"] == 0
     assert migrated["credential_issued"] is False
     assert migrated["credential_issued_at"] is None
+    assert migrated["provider_attempt_started"] is False
+    assert migrated["provider_attempt_started_at"] is None
+    assert migrated["provider_response_id"] is None
+    assert migrated["provider_usage_input_tokens"] is None
+    assert migrated["provider_usage_output_tokens"] is None
 
     with sqlite3.connect(database) as conn:
         columns = {
