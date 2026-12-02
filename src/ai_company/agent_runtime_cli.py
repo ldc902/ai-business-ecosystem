@@ -49,7 +49,7 @@ def _validate_loopback_url(value: str) -> None:
         except ValueError:
             is_loopback = False
     if not is_loopback:
-        raise ValueError("The local mock runtime accepts loopback API URLs only.")
+        raise ValueError("The local runtime accepts loopback URLs only.")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -69,7 +69,7 @@ def _parser() -> argparse.ArgumentParser:
         "--agent-id",
         choices=_ALLOWED_LOCAL_AGENT_IDS,
         default="implementer",
-        help="Enabled local mock agent whose bearer credential was issued once by the owner API.",
+        help="Enabled local agent whose one-time credential was issued by the local bootstrap command.",
     )
     parser.add_argument(
         "--ollama-url",
@@ -146,10 +146,10 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
         return 1
     except Exception as exc:
         # Never include arbitrary exception text that could contain request headers or payloads.
-        print(f"Local mock runtime stopped safely ({type(exc).__name__}).", file=sys.stderr)
+        print(f"Local agent runtime stopped safely ({type(exc).__name__}).", file=sys.stderr)
         return 1
 
-    print("Local mock agent runtime finished.")
+    print("Local agent runtime finished.")
     print(f"Agent: {args.agent_id}")
     print(f"Tasks handed to review: {summary.tasks_processed}")
     print(f"Simulated only: {summary.simulated_only}")
@@ -162,7 +162,7 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
             f"(resumed={item['resumed']}, message_id={item['message_id'] or 'none'})"
         )
     if summary.tasks_processed == 0:
-        print("No eligible local mock tasks were found before the idle-poll limit.")
+        print("No eligible local tasks were found before the idle-poll limit.")
     print("The agent credential was used in memory only and was not saved by this command.")
     return 0
 
@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         print(str(exc), file=sys.stderr)
         return 2
     except (EOFError, KeyboardInterrupt):
-        print("Local mock runtime cancelled. No task was processed.", file=sys.stderr)
+        print("Local runtime cancelled. No task was processed.", file=sys.stderr)
         return 1
 
 
