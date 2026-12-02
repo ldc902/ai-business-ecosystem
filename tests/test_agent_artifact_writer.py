@@ -135,10 +135,9 @@ def test_writer_rejects_a_symlink_artifact_root(tmp_path):
     repository.mkdir()
     external.mkdir()
     (repository / ".agent-artifacts").symlink_to(external, target_is_directory=True)
-    writer = LocalAgentArtifactWriter(repository)
 
-    with pytest.raises(AgentArtifactWriterError, match="symbolic link"):
-        writer.write(make_request(), RESULT_TEXT)
+    with pytest.raises(ValueError, match="symbolic link"):
+        LocalAgentArtifactWriter(repository)
 
     assert list(external.iterdir()) == []
 
@@ -153,7 +152,7 @@ def test_writer_rejects_a_symlink_run_directory(tmp_path):
     (artifact_root / RUN_ID).symlink_to(external, target_is_directory=True)
     writer = LocalAgentArtifactWriter(repository)
 
-    with pytest.raises(AgentArtifactWriterError, match="symbolic-link"):
+    with pytest.raises(AgentArtifactWriterError, match="Symbolic-link"):
         writer.write(make_request(), RESULT_TEXT)
 
     assert list(external.iterdir()) == []
