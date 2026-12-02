@@ -545,7 +545,7 @@ class OwnerAdjudicationLedger:
             current_task_result = conn.execute(
                 """
                 SELECT am.message_type, am.sender_agent_id, am.recipient_agent_id,
-                       am.correlation_id, am.status
+                       am.correlation_id, am.status, am.payload_json
                 FROM agent_run_messages AS link
                 JOIN agent_messages AS am ON am.message_id = link.message_id
                 WHERE link.run_id=? AND link.message_id=?
@@ -566,8 +566,18 @@ class OwnerAdjudicationLedger:
                 """,
                 (clean_run_id, run.get("agent_id"), run.get("correlation_id")),
             ).fetchone()
+            try:
+                current_task_payload = (
+                    json.loads(current_task_result["payload_json"])
+                    if current_task_result is not None
+                    else None
+                )
+            except (TypeError, ValueError):
+                raise OwnerAdjudicationError("Linked task-result payload is malformed in storage.") from None
             if (
                 current_task_result is None
+                or not isinstance(current_task_payload, dict)
+                or current_task_payload != task_result.get("payload")
                 or current_task_result["message_type"] != "task_result"
                 or current_task_result["sender_agent_id"] != run.get("agent_id")
                 or current_task_result["recipient_agent_id"] != "reviewer"
