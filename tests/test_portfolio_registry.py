@@ -608,7 +608,7 @@ def test_owner_verdict_maps_to_only_its_allowed_work_item_state(
 def test_owner_adjudication_rejects_verdict_status_mismatch(tmp_path):
     registry, item = make_owner_review_registry(tmp_path, verdict="insufficient_evidence", artifact_verified=False)
 
-    with pytest.raises(PortfolioError, match="does not authorize"):
+    with pytest.raises(PortfolioError, match="does not match the immutable owner verdict"):
         _apply_owner_decision(registry, item, new_status="accepted")
 
     assert registry.get_work_item(item["work_item_id"])["status"] == "owner_review"
@@ -657,7 +657,7 @@ def test_owner_adjudication_transition_rejects_wrong_owner_or_stale_run(tmp_path
         stale_dir,
         run_status="blocked",
     )
-    with pytest.raises(PortfolioError, match="current owner, contract, or work item"):
+    with pytest.raises(PortfolioError, match="current owner, run, contract, or work item"):
         _apply_owner_decision(registry2, item2)
     assert registry2.get_work_item(item2["work_item_id"])["status"] == "owner_review"
 
@@ -669,7 +669,7 @@ def test_owner_adjudication_transition_requires_verified_artifact_for_accept_or_
         artifact_verified=False,
     )
 
-    with pytest.raises(PortfolioError, match="byte-verified task artifact"):
+    with pytest.raises(PortfolioError, match="byte-verified artifact with a valid SHA-256 digest"):
         _apply_owner_decision(registry, item)
 
     assert registry.get_work_item(item["work_item_id"])["status"] == "owner_review"
