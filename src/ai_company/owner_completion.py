@@ -391,16 +391,29 @@ class OwnerWorkItemCompletionLedger:
                 SELECT r.run_id, r.work_item_id, r.source_branch, r.source_sha,
                        r.task_contract_sha256, r.status,
                        w.path_allowlist_json, w.status AS work_status, w.product_id,
-                       p.repository_url
+                       p.repository_url,
+                       o.adjudication_id AS preflight_adjudication_id,
+                       o.artifact_ref AS adjudication_artifact_ref,
+                       o.artifact_sha256 AS adjudication_artifact_sha256
                 FROM agent_runs AS r
                 JOIN portfolio_work_items AS w ON w.work_item_id=r.work_item_id
                 JOIN portfolio_products AS p ON p.product_id=w.product_id
+                LEFT JOIN owner_run_adjudications AS o
+                    ON o.run_id=r.run_id AND o.adjudication_id=?
                 WHERE r.run_id=?
                 """,
-                (clean_run_id,),
+                (clean_adjudication_id, clean_run_id),
             ).fetchone()
         if preflight is None:
             raise OwnerCompletionNotFound("Source-bound run, work item or product was not found.")
+        if preflight["preflight_adjudication_id"] is None:
+            raise OwnerCompletionNotFound("Source-bound owner adjudication was not found for this run.")
+        if (
+            not isinstance(preflight["adjudication_artifact_ref"], str)
+            or not isinstance(preflight["adjudication_artifact_sha256"], str)
+            or not _SHA256_RE.fullmatch(preflight["adjudication_artifact_sha256"])
+        ):
+            raise OwnerCompletionError("Owner adjudication has no valid byte-verified task artifact.")
         if preflight["status"] != "awaiting_review":
             raise OwnerCompletionError("Agent run must remain awaiting_review before completion.")
         if preflight["work_status"] != "accepted":
