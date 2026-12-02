@@ -870,9 +870,13 @@ class PortfolioRegistry:
             if expected_status != new_status:
                 raise PortfolioError("Requested work-item state does not match the immutable owner verdict.")
             if new_status in {"accepted", "rejected"} and (
-                evidence["artifact_bytes_verified"] != 1 or not evidence["artifact_sha256"]
+                evidence["artifact_bytes_verified"] != 1
+                or not isinstance(evidence["artifact_sha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", evidence["artifact_sha256"])
             ):
-                raise PortfolioError("Accept/reject transitions require a byte-verified task artifact.")
+                raise PortfolioError(
+                    "Accept/reject transitions require a byte-verified artifact with a valid SHA-256 digest."
+                )
 
             row = conn.execute(
                 "SELECT * FROM portfolio_work_items WHERE work_item_id=?",
