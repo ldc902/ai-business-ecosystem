@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -121,15 +122,58 @@ def _decisions():
 
 def _create_ledger(tmp_path, *, runs=None, verifier=None):
     database = tmp_path / "owner-adjudication.sqlite3"
+    fake_runs = runs or FakeRuns()
     with sqlite3.connect(database) as conn:
         conn.execute("CREATE TABLE agent_runs (run_id TEXT PRIMARY KEY)")
-        conn.execute("CREATE TABLE agent_messages (message_id TEXT PRIMARY KEY)")
-        conn.execute("INSERT INTO agent_runs(run_id) VALUES (?)", (RUN_ID,))
-        conn.executemany(
-            "INSERT INTO agent_messages(message_id) VALUES (?)",
-            [(TASK_MESSAGE_ID,), (REVIEW_MESSAGE_ID,)],
+        conn.execute(
+            """
+            CREATE TABLE agent_messages (
+                message_id TEXT PRIMARY KEY,
+                message_type TEXT NOT NULL,
+                sender_agent_id TEXT NOT NULL,
+                recipient_agent_id TEXT NOT NULL,
+                correlation_id TEXT NOT NULL,
+                status TEXT NOT NULL,
+                payload_json TEXT NOT NULL
+            )
+            """
         )
-    fake_runs = runs or FakeRuns()
+        conn.execute(
+            """
+            CREATE TABLE agent_run_messages (
+                run_id TEXT NOT NULL,
+                message_id TEXT NOT NULL,
+                linked_by TEXT NOT NULL,
+                linked_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute("INSERT INTO agent_runs(run_id) VALUES (?)", (RUN_ID,))
+        for message in fake_runs.messages:
+            conn.execute(
+                """
+                INSERT INTO agent_messages (
+                    message_id, message_type, sender_agent_id, recipient_agent_id,
+                    correlation_id, status, payload_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    message["message_id"],
+                    message["message_type"],
+                    message["sender_agent_id"],
+                    message["recipient_agent_id"],
+                    message["correlation_id"],
+                    message["status"],
+                    json.dumps(message["payload"], ensure_ascii=False),
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO agent_run_messages (run_id, message_id, linked_by, linked_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (RUN_ID, message["message_id"], "test-owner", "2026-12-02T00:00:00+00:00"),
+            )
     fake_verifier = verifier or FakeArtifactVerifier()
     return (
         OwnerAdjudicationLedger(
