@@ -23,11 +23,11 @@ class AgentRuntimeClientError(RuntimeError):
 
 
 class AgentRuntimeClient:
-    """Process one authenticated local agent assignment using the mock adapter only.
+    """Process one authenticated assignment using a registered loopback adapter.
 
-    The caller supplies an async HTTP client, so this module does not create sessions,
-    read environment variables, or own credentials. The HTTP client's base URL must
-    resolve to localhost or a loopback IP. Real provider dispatch is deliberately blocked.
+    The caller supplies the API HTTP client and adapter registry. This client accepts
+    only the deterministic mock or a real Ollama HTTP adapter bound to loopback. It
+    never enables paid cloud dispatch, tools, file writes, shell access or code execution.
     """
 
     def __init__(
@@ -207,7 +207,7 @@ class AgentRuntimeClient:
         result = validate_adapter_result(request, await adapter.complete(request))
         if len(result.text) > _MAX_RESULT_SUMMARY_CHARS:
             raise AgentRuntimeClientError(
-                "Mock result exceeds the task_result message summary limit."
+                "Local model output exceeds the task_result message summary limit."
             )
 
         message = await self._post_json(
