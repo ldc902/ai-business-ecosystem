@@ -93,6 +93,14 @@ class ReservedProviderCredentialBroker:
             raise ProviderCredentialBrokerError(
                 "Only a currently reserved provider request may obtain a credential."
             )
+        try:
+            price_is_valid = policies.has_valid_pricing_binding(reservation_id)
+        except ProviderDispatchPolicyError:
+            price_is_valid = False
+        if not price_is_valid:
+            raise ProviderCredentialBrokerError(
+                "An owner-confirmed immutable pricing schedule must be bound before credential access."
+            )
         if bool(reservation.get("credential_issued")):
             raise ProviderCredentialBrokerError(
                 "This provider reservation has already issued its one-time credential."
