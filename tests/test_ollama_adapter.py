@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 
@@ -73,8 +74,7 @@ def make_request(
     )
 
 
-@pytest.mark.asyncio
-async def test_ollama_adapter_sends_one_non_streaming_tool_free_local_request():
+def test_ollama_adapter_sends_one_non_streaming_tool_free_local_request():
     http = FakeHttpClient(
         {
             "model": "qwen3:4b",
@@ -85,7 +85,7 @@ async def test_ollama_adapter_sends_one_non_streaming_tool_free_local_request():
         }
     )
     adapter = OllamaChatAdapter(http)
-    result = await adapter.complete(make_request())
+    result = asyncio.run(adapter.complete(make_request()))
 
     path, body = http.calls[0]
     assert path == "/api/chat"
@@ -111,29 +111,29 @@ async def test_ollama_adapter_sends_one_non_streaming_tool_free_local_request():
 
 
 @pytest.mark.asyncio
-async def test_adapter_rejects_non_loopback_endpoint():
+def test_adapter_rejects_non_loopback_endpoint():
     for url in ("https://example.com", "http://192.168.1.20:11434", "http://localhost.evil"):
         with pytest.raises(ValueError, match="loopback"):
             OllamaChatAdapter(FakeHttpClient({}, base_url=url))
 
 
 @pytest.mark.asyncio
-async def test_adapter_rejects_wrong_model_and_unfinished_responses():
+def test_adapter_rejects_wrong_model_and_unfinished_responses():
     wrong_model = FakeHttpClient(
         {"model": "different-model", "done": True, "message": {"role": "assistant", "content": "ok"}}
     )
     with pytest.raises(OllamaAdapterError, match="identity"):
-        await OllamaChatAdapter(wrong_model).complete(make_request())
+        asyncio.run(OllamaChatAdapter(wrong_model).complete(make_request()))
 
     unfinished = FakeHttpClient(
         {"model": "qwen3:4b", "done": False, "message": {"role": "assistant", "content": "partial"}}
     )
     with pytest.raises(OllamaAdapterError, match="completed"):
-        await OllamaChatAdapter(unfinished).complete(make_request())
+        asyncio.run(OllamaChatAdapter(unfinished).complete(make_request()))
 
 
 @pytest.mark.asyncio
-async def test_adapter_rejects_tool_calls_oversized_output_and_invalid_usage():
+def test_adapter_rejects_tool_calls_oversized_output_and_invalid_usage():
     tool_call = FakeHttpClient(
         {
             "model": "qwen3:4b",
@@ -146,7 +146,7 @@ async def test_adapter_rejects_tool_calls_oversized_output_and_invalid_usage():
         }
     )
     with pytest.raises(OllamaAdapterError, match="tool calls"):
-        await OllamaChatAdapter(tool_call).complete(make_request())
+        asyncio.run(OllamaChatAdapter(tool_call).complete(make_request()))
 
     large_output = FakeHttpClient(
         {
@@ -156,7 +156,7 @@ async def test_adapter_rejects_tool_calls_oversized_output_and_invalid_usage():
         }
     )
     with pytest.raises(OllamaAdapterError, match="size limit"):
-        await OllamaChatAdapter(large_output).complete(make_request())
+        asyncio.run(OllamaChatAdapter(large_output).complete(make_request()))
 
     bad_usage = FakeHttpClient(
         {
@@ -167,13 +167,13 @@ async def test_adapter_rejects_tool_calls_oversized_output_and_invalid_usage():
         }
     )
     with pytest.raises(OllamaAdapterError, match="usage metadata"):
-        await OllamaChatAdapter(bad_usage).complete(make_request())
+        asyncio.run(OllamaChatAdapter(bad_usage).complete(make_request()))
 
 
 @pytest.mark.asyncio
-async def test_adapter_rejects_non_local_provider_or_adapter_identity():
+def test_adapter_rejects_non_local_provider_or_adapter_identity():
     with pytest.raises(OllamaAdapterError, match="exact local Ollama"):
-        await OllamaChatAdapter(
+        asyncio.run(OllamaChatAdapter(
             FakeHttpClient(
                 {
                     "model": "qwen3:4b",
@@ -181,4 +181,4 @@ async def test_adapter_rejects_non_local_provider_or_adapter_identity():
                     "message": {"role": "assistant", "content": "ok"},
                 }
             )
-        ).complete(make_request(provider="openai"))
+        ).complete(make_request(provider="openai")))
