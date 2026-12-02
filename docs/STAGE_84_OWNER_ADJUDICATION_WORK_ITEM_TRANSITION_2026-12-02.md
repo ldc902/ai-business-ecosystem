@@ -1,6 +1,6 @@
 # Stage 84 — Owner-adjudication work-item transition
 
-**Status:** implementation committed; CI validation pending  
+**Status:** implementation and completion-boundary hardening validated by GitHub Actions; owner runtime still requires local operator verification  
 **API:** `POST/GET /v1/owner/agent-runs/{run_id}/apply-adjudication` and `/adjudication-transitions`  
 **Authentication:** separate owner-admin bearer key and configured `OWNER_APPROVER_ID`  
 **Persistence:** append-only SQLite transition receipts and append-only portfolio events  
@@ -90,6 +90,17 @@ GitHub Actions [run #46931247293](https://github.com/ldc902/ai-business-ecosyste
 - The remaining warning is the existing Starlette/httpx `TestClient` deprecation notice.
 
 The complete matrix was rerun on each subsequent documentation commit in this Stage 84 branch: `1d6f1aecda915906615f1b0b780e1e23534dded7` (run #46931186099), `bee172b15b8e3a812bdf08ba119fca194fdb4cab` (run #46931237433), and `d0049f8ec0b373647e673fdcb356526335f41a43` (run #46931242800). Each run also passed **1,090 tests on Python 3.11 and 3.12**.
+
+## Completion-boundary hardening
+
+The follow-up code commit `51e48b8feacf85eeba0c053fb71e3451941ab444` adds a domain-layer guard to `PortfolioRegistry.transition_work_item()`. It rejects `done` for direct registry callers as well as through the owner API, including attempts to move an `accepted` work item to `done` without the separate owner-attested completion gate. A regression test confirms that the work item and event history remain unchanged.
+
+GitHub Actions [run #46933544420](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46933544420) passed on that exact code commit:
+
+- Python 3.11: **1,091 passed, 1 warning** (33.33 seconds).
+- Python 3.12: **1,091 passed, 1 warning** (36.01 seconds).
+- Dependency installation and `python -m compileall -q src tests` passed on both versions.
+- The remaining warning is the existing Starlette/httpx `TestClient` deprecation notice.
 
 ## Safety boundaries
 
