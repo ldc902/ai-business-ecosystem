@@ -96,3 +96,13 @@ def test_reader_rejects_missing_workspace_and_invalid_size_settings(tmp_path):
         ReadOnlyArtifactEvidenceReader(str(tmp_path / "missing"))
     with pytest.raises(ValueError, match="max_artifact_bytes"):
         ReadOnlyArtifactEvidenceReader(str(tmp_path), max_artifact_bytes=0)
+
+
+def test_reader_rejects_utf8_text_with_embedded_binary_control_characters(tmp_path):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / "nul.txt").write_bytes(b"valid-prefix\x00invalid-binary-control")
+
+    reader = ReadOnlyArtifactEvidenceReader(str(root))
+    with pytest.raises(ArtifactEvidenceError, match="control characters"):
+        reader.read_text("nul.txt", path_allowlist=["nul.txt"])
