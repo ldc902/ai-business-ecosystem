@@ -20,7 +20,7 @@ class ModelResult:
 
 
 class LLMGateway:
-    """Small OpenAI-compatible gateway for OpenAI, DeepSeek, and Groq APIs."""
+    """Demo-only legacy gateway; live vendor requests require a separate governed adapter."""
 
     def __init__(
         self,
@@ -41,50 +41,18 @@ class LLMGateway:
         user_prompt: str,
         max_output_tokens: int,
     ) -> ModelResult:
-        config = self.providers[provider_name]
-        # Demo mode is an absolute no-network/no-billing switch, even if valid keys exist.
-        if self.demo_mode:
-            return ModelResult(
-                text=self._demo_answer(role, user_prompt),
-                provider=provider_name,
-                model="demo-mode",
-                demo=True,
-            )
-        if not config.configured:
+        # The legacy gateway is deliberately demo-only. A future live adapter must use
+        # ReservedProviderCredentialBroker and the exact one-shot approval/VND reservation.
+        if not self.demo_mode:
             raise RuntimeError(
-                f"Provider '{provider_name}' is missing its API key or model ID. "
-                "Set them in your local .env file."
+                "Live provider calls are disabled on the legacy gateway. "
+                "A source-bound reserved provider executor must be integrated first."
             )
-
-        # Import lazily so demo mode can be exercised without installing provider SDKs.
-        from openai import AsyncOpenAI
-
-        client = self._clients.get(provider_name)
-        if client is None:
-            client = AsyncOpenAI(
-                api_key=config.api_key,
-                base_url=config.base_url,
-                timeout=self.timeout_seconds,
-                max_retries=0,
-            )
-            self._clients[provider_name] = client
-
-        response = await client.chat.completions.create(
-            model=config.model,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            max_tokens=max_output_tokens,
-        )
-        message = response.choices[0].message.content or ""
-        usage: Any = response.usage
         return ModelResult(
-            text=message,
+            text=self._demo_answer(role, user_prompt),
             provider=provider_name,
-            model=config.model,
-            prompt_tokens=getattr(usage, "prompt_tokens", 0) or 0,
-            completion_tokens=getattr(usage, "completion_tokens", 0) or 0,
+            model="demo-mode",
+            demo=True,
         )
 
     @staticmethod
