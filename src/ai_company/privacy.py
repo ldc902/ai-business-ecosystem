@@ -72,6 +72,28 @@ _UUID_IDENTIFIER = re.compile(
 )
 
 
+# SHA-256 values are opaque identifiers only when explicitly labelled as digests.
+# Mask the digest characters before PII screening so digit substrings in hashes cannot
+# be mistaken for phone/card/account numbers. Unlabelled 64-character values are still
+# screened normally, including credential assignments.
+_SHA256_ASSIGNMENT = re.compile(
+    r"""(?ix)
+    (?<![A-Za-z0-9_])
+    (?:contract_sha256|task_contract_sha256|artifact_sha256|excerpt_sha256|quote_sha256|sha256)
+    \\s*["']?\\s*[:=]\\s*["']?
+    ([0-9a-f]{64})
+    (?![0-9a-f])
+    """
+)
+
+
+def _mask_labelled_sha256_values(value: str) -> str:
+    return _SHA256_ASSIGNMENT.sub(
+        lambda match: match.group(0)[:-64] + "opaque_sha256_digest",
+        value,
+    )
+
+
 @dataclass(frozen=True)
 class ProviderDataInspection:
     allowed: bool
@@ -117,14 +139,15 @@ def inspect_provider_texts(texts: Iterable[str]) -> ProviderDataInspection:
             raise TypeError("Every inspected text value must be a string.")
         if len(text) > 20_000:
             raise ValueError("Inspected text exceeds the 20,000-character policy limit.")
+        screened_text = _mask_labelled_sha256_values(text)
         for name, pattern in _PATTERNS:
             if name == "payment_card_number":
                 uuid_spans = tuple(
-                    match.span() for match in _UUID_IDENTIFIER.finditer(text)
+                    match.span() for match in _UUID_IDENTIFIER.finditer(screened_text)
                 )
                 counts[name] += sum(
                     1
-                    for match in pattern.finditer(text)
+                    for match in pattern.finditer(screened_text)
                     if not any(
                         match.start() < uuid_end and uuid_start < match.end()
                         for uuid_start, uuid_end in uuid_spans
@@ -132,7 +155,7 @@ def inspect_provider_texts(texts: Iterable[str]) -> ProviderDataInspection:
                     and _passes_luhn(match.group(0))
                 )
             else:
-                counts[name] += sum(1 for _match in pattern.finditer(text))
+                counts[name] += sum(1 for _match in pattern.finditer(screened_text))
     found = {name: count for name, count in counts.items() if count}
     return ProviderDataInspection(allowed=not found, finding_counts=found)
 
