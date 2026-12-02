@@ -261,13 +261,6 @@ class ProviderModelPricingLedger:
                     "ALTER TABLE provider_model_price_schedules "
                     "ADD COLUMN fx_source_url TEXT NOT NULL DEFAULT ''"
                 )
-            conn.execute(
-                """
-                UPDATE provider_model_price_schedules
-                SET owner_confirmed=0
-                WHERE fx_source_url=''
-                """
-            )
                 CREATE TRIGGER IF NOT EXISTS provider_model_price_schedules_no_update
                 BEFORE UPDATE ON provider_model_price_schedules
                 BEGIN
@@ -311,7 +304,7 @@ class ProviderModelPricingLedger:
         if row is None:
             return None
         record = dict(row)
-        record["owner_confirmed"] = bool(record["owner_confirmed"])
+        record["owner_confirmed"] = bool(record["owner_confirmed"]) and bool(record.get("fx_source_url"))
         return record
 
     def create_schedule(
@@ -503,8 +496,8 @@ class ProviderModelPricingLedger:
         cache_write_12h_tokens: int = 0,
     ) -> ProviderCostQuote:
         schedule = self.get_schedule(pricing_schedule_id)
-        if schedule is None:
-            raise ProviderPricingError("No owner-confirmed price schedule exists for this model.")
+        if schedule is None or not schedule["owner_confirmed"]:
+            raise ProviderPricingError("No owner-confirmed price and FX schedule exists for this model.")
         return _compute_quote(
             pricing_schedule_id=pricing_schedule_id,
             provider_name=schedule["provider_name"],
@@ -528,8 +521,8 @@ class ProviderModelPricingLedger:
     ) -> ProviderCostQuote:
         """Quote worst-case input pricing (every input token at the highest input/cache-write rate)."""
         schedule = self.get_schedule(pricing_schedule_id)
-        if schedule is None:
-            raise ProviderPricingError("No owner-confirmed price schedule exists for this model.")
+        if schedule is None or not schedule["owner_confirmed"]:
+            raise ProviderPricingError("No owner-confirmed price and FX schedule exists for this model.")
         rates = self._rates(schedule)
         input_rates = [
             Decimal(rates["input_usd_per_million"]),
@@ -576,8 +569,8 @@ class ProviderModelPricingLedger:
         if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
             raise ProviderPricingError("actor must be a validated audit identifier.")
         schedule = self.get_schedule(pricing_schedule_id)
-        if schedule is None:
-            raise ProviderPricingError("No owner-confirmed price schedule exists for this model.")
+        if schedule is None or not schedule["owner_confirmed"]:
+            raise ProviderPricingError("No owner-confirmed price and FX schedule exists for this model.")
         reservation = dispatch_ledger.get_reservation(reservation_id)
         if reservation is None:
             raise ProviderPricingError("Provider dispatch reservation was not found.")
