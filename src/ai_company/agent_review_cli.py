@@ -82,7 +82,7 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
     for item in summary.outcomes:
         print(
             f"Run {item['run_id']}: blocked "
-            f"(artifact_bytes_verified={item['artifact_bytes_verified']}, "
+            f"(artifact_bytes_verified={item.get('artifact_bytes_verified', False)}, "
             f"findings={item['findings_count']}, review_message_id={item['review_message_id']})"
         )
     if summary.reviews_recorded == 0:
