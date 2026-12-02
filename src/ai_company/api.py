@@ -74,6 +74,12 @@ from .agent_owner_review_ledger import (
     AgentOwnerReviewNotFound,
     AgentRunOwnerReviewLedger,
 )
+from .owner_review_transition import (
+    OwnerReviewTransitionConflict,
+    OwnerReviewTransitionError,
+    OwnerReviewTransitionNotFound,
+    OwnerReviewWorkItemTransitionLedger,
+)
 from .provider_dispatch import (
     PROVIDER_IDS,
     ProviderDispatchPolicyError,
@@ -122,6 +128,9 @@ agent_run_ledger = AgentRunLedger(
 agent_run_owner_review_ledger = AgentRunOwnerReviewLedger(
     settings.database_path,
     runs=agent_run_ledger,
+)
+owner_review_work_item_transition_ledger = OwnerReviewWorkItemTransitionLedger(
+    settings.database_path,
 )
 provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
 provider_dispatch_coordinator = ProviderDispatchCoordinator(
@@ -833,6 +842,24 @@ class OwnerAgentRunReviewRequest(BaseModel):
     )
     rationale: Annotated[
         str, StringConstraints(min_length=20, max_length=1500, strip_whitespace=True)
+    ]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class OwnerAgentRunReviewApplyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    owner_review_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    reason: Annotated[
+        str, StringConstraints(min_length=20, max_length=500, strip_whitespace=True)
     ]
     idempotency_key: str = Field(
         min_length=1,
@@ -2802,6 +2829,96 @@ async def list_owner_agent_run_reviews(
         raise HTTPException(status_code=422, detail="Owner review query failed validation.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Owner review storage is unavailable.") from None
+
+
+def _owner_review_transition_record(transition: Any) -> dict[str, Any]:
+    return {
+        "transition_id": transition.transition_id,
+        "run_id": transition.run_id,
+        "work_item_id": transition.work_item_id,
+        "owner_review_id": transition.owner_review_id,
+        "task_contract_sha256": transition.task_contract_sha256,
+        "owner_verdict": transition.owner_verdict,
+        "from_status": transition.from_status,
+        "to_status": transition.to_status,
+        "actor": transition.actor,
+        "reason": transition.reason,
+        "idempotency_key": transition.idempotency_key,
+        "created_at": transition.created_at,
+    }
+
+
+@app.post(
+    "/v1/owner/agent-runs/{run_id}/apply-review",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def apply_owner_agent_run_review(
+    run_id: str,
+    request: OwnerAgentRunReviewApplyRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Apply the exact latest owner decision to the linked work-item status only."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    if not settings.owner_approver_id:
+        raise HTTPException(status_code=503, detail="Configured owner reviewer identity is unavailable.")
+    try:
+        transition, created, work_item_status = owner_review_work_item_transition_ledger.apply(
+            run_id,
+            owner_review_id=request.owner_review_id,
+            actor=settings.owner_approver_id,
+            reason=request.reason,
+            idempotency_key=request.idempotency_key,
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            "transition": _owner_review_transition_record(transition),
+            "created": created,
+            "work_item_status": work_item_status,
+            "agent_run_status": "awaiting_review",
+            "agent_run_status_changed": False,
+            "release_enabled": False,
+            "publication_enabled": False,
+            "financial_actions_enabled": False,
+        }
+    except OwnerReviewTransitionConflict:
+        raise HTTPException(status_code=409, detail="Owner-review transition idempotency or decision state conflicts.") from None
+    except OwnerReviewTransitionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound run or owner-review record was not found.") from None
+    except OwnerReviewTransitionError:
+        raise HTTPException(status_code=422, detail="Owner-review lifecycle transition failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-review transition storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}/review-transitions",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_run_review_transitions(
+    run_id: str,
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    """Read append-only work-item transition receipts linked to one source-bound run."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        records = owner_review_work_item_transition_ledger.list_for_run(run_id, limit=limit)
+        return {
+            "count": len(records),
+            "transitions": [_owner_review_transition_record(item) for item in records],
+            "release_enabled": False,
+            "publication_enabled": False,
+        }
+    except OwnerReviewTransitionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except OwnerReviewTransitionError:
+        raise HTTPException(status_code=422, detail="Owner-review transition query failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-review transition storage is unavailable.") from None
 
 
 @app.post(
