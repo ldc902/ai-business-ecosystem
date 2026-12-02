@@ -156,6 +156,7 @@ class LocalAgentArtifactWriter:
             raise AgentArtifactWriterError("An artifact already exists; overwriting is forbidden.") from None
         except OSError:
             raise AgentArtifactWriterError("The artifact file could not be created safely.") from None
+        created = True
         try:
             with os.fdopen(descriptor, "wb") as stream:
                 descriptor = -1
@@ -163,6 +164,11 @@ class LocalAgentArtifactWriter:
                 stream.flush()
                 os.fsync(stream.fileno())
         except OSError:
+            if created and path.exists() and not path.is_symlink():
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
             raise AgentArtifactWriterError("The artifact file could not be written completely.") from None
         finally:
             if descriptor >= 0:
@@ -254,12 +260,14 @@ class LocalAgentArtifactWriter:
         self._ensure_plain_directory(run_dir, create=True)
         result_path = run_dir / _RESULT_NAME
         manifest_path = run_dir / _MANIFEST_NAME
+        result_created = False
         try:
             self._create_exclusive_file(result_path, artifact_bytes)
+            result_created = True
             self._create_exclusive_file(manifest_path, manifest_bytes)
         except AgentArtifactWriterError:
-            # Clean up only the just-created incomplete result; never remove a pre-existing file.
-            if result_path.exists() and not result_path.is_symlink() and not manifest_path.exists():
+            # Clean up only the result file created by this invocation.
+            if result_created and result_path.exists() and not result_path.is_symlink() and not manifest_path.exists():
                 try:
                     result_path.unlink()
                     run_dir.rmdir()
