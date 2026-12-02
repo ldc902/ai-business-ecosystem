@@ -15,6 +15,7 @@ from ai_company.agent_registry import AgentRegistry
 from ai_company.agent_run_ledger import AgentRunLedger
 from ai_company.agent_owner_review_ledger import AgentRunOwnerReviewLedger
 from ai_company.owner_review_transition import OwnerReviewWorkItemTransitionLedger
+from ai_company.owner_completion import OwnerAttestedWorkItemCompletionLedger
 from ai_company.agent_runtime import AgentModelAdapterRegistry, MockAgentModelAdapter
 from ai_company.agent_runtime_client import AgentRuntimeClient, AgentRuntimeClientError
 from ai_company.owner_goal_ledger import OwnerGoalLedger
@@ -76,7 +77,12 @@ def setup_runtime(monkeypatch, tmp_path):
             "Do not contact a model provider.",
             "Bind the result to the exact registered source commit.",
         ],
-        path_allowlist=["docs/README.md"],
+        path_allowlist=[
+            "docs/README.md",
+            "docs/build-evidence.json",
+            "docs/test-evidence.json",
+            "dist/product-output.txt",
+        ],
         dependencies=[],
         priority=75,
         idempotency_key="local-mock-runtime-work",
@@ -126,6 +132,7 @@ def setup_runtime(monkeypatch, tmp_path):
     )
     owner_reviews = AgentRunOwnerReviewLedger(database, runs=runs)
     review_transitions = OwnerReviewWorkItemTransitionLedger(database)
+    completions = OwnerAttestedWorkItemCompletionLedger(database)
     for name, value in (
         ("portfolio_registry", portfolio),
         ("owner_goal_ledger", goals),
@@ -135,6 +142,7 @@ def setup_runtime(monkeypatch, tmp_path):
         ("agent_run_ledger", runs),
         ("agent_run_owner_review_ledger", owner_reviews),
         ("owner_review_work_item_transition_ledger", review_transitions),
+        ("owner_attested_work_item_completion_ledger", completions),
     ):
         monkeypatch.setattr(api, name, value)
     monkeypatch.setattr(
@@ -169,6 +177,7 @@ def setup_runtime(monkeypatch, tmp_path):
         "runs": runs,
         "owner_reviews": owner_reviews,
         "review_transitions": review_transitions,
+        "completions": completions,
         "product": product,
         "work": work,
         "goal": goal,
@@ -1306,3 +1315,286 @@ def test_owner_cannot_accept_simulated_mock_task_result(monkeypatch, tmp_path):
         for item in work_items.json()["work_items"]
     )
     assert final_detail.json()["run"]["status"] == "awaiting_review"
+
+
+def test_owner_attested_completion_requires_exact_source_bound_build_and_test_evidence(
+    monkeypatch, tmp_path
+):
+    import json
+
+    from ai_company.agent_review_client import AgentReviewClient
+    from ai_company.artifact_evidence import ReadOnlyArtifactEvidenceReader
+
+    context = setup_runtime(monkeypatch, tmp_path)
+    workspace = tmp_path / "completion-evidence-workspace"
+    readme_path = workspace / "docs" / "README.md"
+    build_path = workspace / "docs" / "build-evidence.json"
+    test_path = workspace / "docs" / "test-evidence.json"
+    output_path = workspace / "dist" / "product-output.txt"
+    for path in (readme_path, build_path, test_path, output_path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+    artifact_content = (
+        "# Implementation evidence\n"
+        "Do not contact a model provider.\n"
+        "Bind the result to the exact registered source commit.\n"
+    )
+    output_content = f"Built text deliverable for source commit {SOURCE_SHA}.\n"
+    readme_path.write_text(artifact_content, encoding="utf-8")
+    output_path.write_text(output_content, encoding="utf-8")
+    output_sha = hashlib.sha256(output_content.encode("utf-8")).hexdigest()
+
+    build_document = {
+        "schema": "ai-business-ecosystem.build-evidence.v1",
+        "source_sha": SOURCE_SHA,
+        "status": "passed",
+        "command": "python -m build",
+        "output_ref": "dist/product-output.txt",
+        "output_sha256": output_sha,
+    }
+    test_document = {
+        "schema": "ai-business-ecosystem.test-evidence.v1",
+        "source_sha": SOURCE_SHA,
+        "status": "passed",
+        "command": "python -m pytest -q",
+        "passed_tests": 42,
+        "failed_tests": 0,
+        "skipped_tests": 0,
+    }
+    build_content = json.dumps(build_document, sort_keys=True, separators=(",", ":"))
+    test_content = json.dumps(test_document, sort_keys=True, separators=(",", ":"))
+    build_path.write_text(build_content, encoding="utf-8")
+    test_path.write_text(test_content, encoding="utf-8")
+    build_sha = hashlib.sha256(build_content.encode("utf-8")).hexdigest()
+    test_sha = hashlib.sha256(test_content.encode("utf-8")).hexdigest()
+
+    monkeypatch.setattr(
+        api,
+        "artifact_evidence_reader",
+        ReadOnlyArtifactEvidenceReader(str(workspace)),
+    )
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            for status, reason in (
+                ("planning", "Move the work item into the implementation plan."),
+                ("proposal_ready", "Record the proposed work before owner review."),
+                ("owner_review", "Place the source-bound output into owner review."),
+            ):
+                context["portfolio"].transition_work_item(
+                    context["work"]["work_item_id"],
+                    new_status=status,
+                    actor=ACTOR,
+                    reason=reason,
+                )
+
+            started = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/start",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            task_result = await http_client.post(
+                "/v1/agent/messages",
+                headers={"Authorization": f"Bearer {context['token']}"},
+                json={
+                    "recipient_agent_id": "reviewer",
+                    "message_type": "task_result",
+                    "correlation_id": created["correlation_id"],
+                    "payload": {
+                        "summary": "Completed the local implementation task.",
+                        "artifact_refs": ["docs/README.md"],
+                    },
+                    "idempotency_key": f"completion-task-result-{created['run_id']}",
+                },
+            )
+            requested = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/request-review",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            reviewer = AgentReviewClient(
+                http_client,
+                bearer_token=context["reviewer_token"],
+            )
+            reviewed = await reviewer.process_once()
+            detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+            review_message = next(
+                item for item in detail.json()["messages"]
+                if item["message_type"] == "review_result"
+            )
+            readme_sha = hashlib.sha256(artifact_content.encode("utf-8")).hexdigest()
+            excerpts = (
+                "not contact a model provider",
+                "Bind the result to the exact registered source",
+            )
+            criterion_decisions = [
+                {
+                    "criterion_index": index,
+                    "assessment": "supports",
+                    "evidence_refs": [{
+                        "artifact_ref": "docs/README.md",
+                        "artifact_sha256": readme_sha,
+                        "excerpt_sha256": hashlib.sha256(excerpt.encode("utf-8")).hexdigest(),
+                    }],
+                    "rationale": "The exact source excerpt supports this criterion.",
+                }
+                for index, excerpt in enumerate(excerpts, start=1)
+            ]
+            owner_review = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/reviews",
+                headers=owner_headers(),
+                json={
+                    "task_contract_sha256": created["task_contract_sha256"],
+                    "review_message_id": review_message["message_id"],
+                    "verdict": "supports_all_criteria",
+                    "criterion_decisions": criterion_decisions,
+                    "rationale": "I inspected the source-bound findings and accept every criterion.",
+                    "idempotency_key": f"completion-owner-review-{created['run_id']}",
+                },
+            )
+            applied = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/apply-review",
+                headers=owner_headers(),
+                json={
+                    "owner_review_id": owner_review.json()["review"]["review_id"],
+                    "reason": "Apply the exact accepted review to the linked work item.",
+                    "idempotency_key": f"completion-apply-review-{created['run_id']}",
+                },
+            )
+
+            # A test report that names a different commit is rejected, even if its own
+            # byte digest is correct.
+            mismatched_document = {**test_document, "source_sha": "c" * 40}
+            mismatched_content = json.dumps(
+                mismatched_document, sort_keys=True, separators=(",", ":")
+            )
+            test_path.write_text(mismatched_content, encoding="utf-8")
+            mismatched = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/complete-work-item",
+                headers=owner_headers(),
+                json={
+                    "owner_review_id": owner_review.json()["review"]["review_id"],
+                    "build_evidence_ref": "docs/build-evidence.json",
+                    "build_evidence_sha256": build_sha,
+                    "test_evidence_ref": "docs/test-evidence.json",
+                    "test_evidence_sha256": hashlib.sha256(mismatched_content.encode("utf-8")).hexdigest(),
+                    "reason": "Reject the report because it names another source revision.",
+                    "idempotency_key": f"completion-mismatched-source-{created['run_id']}",
+                },
+            )
+            test_path.write_text(test_content, encoding="utf-8")
+
+            generic_done = await http_client.post(
+                f"/v1/owner/portfolio/work-items/{context['work']['work_item_id']}/transition",
+                headers=owner_headers(),
+                json={
+                    "new_status": "done",
+                    "reason": "Attempt to skip the source-bound completion gate.",
+                },
+            )
+            valid_payload = {
+                "owner_review_id": owner_review.json()["review"]["review_id"],
+                "build_evidence_ref": "docs/build-evidence.json",
+                "build_evidence_sha256": build_sha,
+                "test_evidence_ref": "docs/test-evidence.json",
+                "test_evidence_sha256": test_sha,
+                "reason": "I inspected the build and test reports for the exact pinned source.",
+                "idempotency_key": f"completion-valid-{created['run_id']}",
+            }
+            completed = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/complete-work-item",
+                headers=owner_headers(),
+                json=valid_payload,
+            )
+            replayed = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/complete-work-item",
+                headers=owner_headers(),
+                json=valid_payload,
+            )
+            conflict = await http_client.post(
+                f"/v1/owner/agent-runs/{created['run_id']}/complete-work-item",
+                headers=owner_headers(),
+                json={
+                    **valid_payload,
+                    "reason": "Use the same key with a changed owner attestation rationale.",
+                },
+            )
+            receipts = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}/completion-receipts",
+                headers=owner_headers(),
+            )
+            final_detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+        return (
+            created, started, task_result, requested, reviewed, owner_review, applied,
+            mismatched, generic_done, completed, replayed, conflict, receipts, final_detail,
+        )
+
+    (
+        created, started, task_result, requested, reviewed, owner_review, applied,
+        mismatched, generic_done, completed, replayed, conflict, receipts, final_detail,
+    ) = asyncio.run(scenario())
+
+    assert started.status_code == 200
+    assert task_result.status_code == 201
+    assert requested.status_code == 200
+    assert reviewed["verdict"] == "blocked"
+    assert owner_review.status_code == 201, owner_review.text
+    assert applied.status_code == 201, applied.text
+    assert applied.json()["work_item_status"] == "accepted"
+    assert mismatched.status_code == 422
+    assert generic_done.status_code == 409
+    assert completed.status_code == 201, completed.text
+    assert completed.json()["created"] is True
+    assert completed.json()["work_item_status"] == "done"
+    assert completed.json()["completion_semantics"] == "owner_attested"
+    assert completed.json()["automated_ci_attestation_verified"] is False
+    assert completed.json()["artifact_signature_verified"] is False
+    assert completed.json()["release_enabled"] is False
+    assert completed.json()["publication_enabled"] is False
+    assert completed.json()["financial_actions_enabled"] is False
+    receipt = completed.json()["completion"]
+    assert receipt["source_sha"] == SOURCE_SHA
+    assert receipt["build_output_ref"] == "dist/product-output.txt"
+    assert receipt["build_output_sha256"] == output_sha
+    assert receipt["passed_tests"] == 42
+    assert receipt["failed_tests"] == 0
+    assert replayed.status_code == 200
+    assert replayed.json()["created"] is False
+    assert replayed.json()["completion"]["completion_id"] == receipt["completion_id"]
+    assert conflict.status_code == 409
+    assert receipts.status_code == 200
+    assert receipts.json()["count"] == 1
+    assert receipts.json()["completions"][0]["completion_id"] == receipt["completion_id"]
+    assert receipts.json()["automated_ci_attestation_verified"] is False
+    assert final_detail.json()["run"]["status"] == "awaiting_review"
+
+    connection = sqlite3.connect(context["runs"].database_path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "UPDATE portfolio_work_items SET status='accepted' WHERE work_item_id=?",
+                (context["work"]["work_item_id"],),
+            )
+        connection.rollback()
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "UPDATE owner_attested_work_item_completions SET reason=? WHERE completion_id=?",
+                ("Attempt to rewrite the completion record.", receipt["completion_id"]),
+            )
+        connection.rollback()
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "DELETE FROM owner_attested_work_item_completions WHERE completion_id=?",
+                (receipt["completion_id"],),
+            )
+        connection.rollback()
+    finally:
+        connection.close()
