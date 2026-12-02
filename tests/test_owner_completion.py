@@ -7,6 +7,7 @@ import sqlite3
 import pytest
 
 from ai_company.artifact_evidence import ReadOnlyArtifactEvidenceReader
+from ai_company.github_actions_provenance import GitHubActionsUnavailable, GitHubActionsVerificationError
 from ai_company.owner_completion import (
     OwnerAttestedWorkItemCompletionLedger,
     OwnerCompletionConflict,
@@ -25,6 +26,38 @@ BUILD_REF = "docs/build-evidence.json"
 TEST_REF = "docs/test-evidence.json"
 OUTPUT_REF = "dist/product-output.txt"
 ALLOWLIST = [BUILD_REF, TEST_REF, OUTPUT_REF]
+
+
+class FakeGitHubVerifier:
+    def __init__(self, *, error=None):
+        self.error = error
+        self.calls = []
+
+    def verify(self, *, repository_url, workflow_run_id, expected_branch, expected_sha):
+        self.calls.append((repository_url, workflow_run_id, expected_branch, expected_sha))
+        if self.error is not None:
+            raise self.error
+        from types import SimpleNamespace
+        return SimpleNamespace(
+            repository_full_name="example/product",
+            workflow_run_id=workflow_run_id,
+            workflow_run_url=f"https://github.com/example/product/actions/runs/{workflow_run_id}",
+            workflow_id=123,
+            workflow_name="CI",
+            workflow_path=".github/workflows/ci.yml",
+            event="push",
+            head_branch=expected_branch,
+            head_sha=expected_sha,
+            status="completed",
+            conclusion="success",
+            run_attempt=1,
+            run_created_at="2026-12-03T00:00:00Z",
+            run_updated_at="2026-12-03T00:01:00Z",
+            job_names=("test (3.11)", "test (3.12)"),
+            jobs_sha256="e" * 64,
+            verification_sha256="f" * 64,
+            verified_at="2026-12-03T00:02:00+00:00",
+        )
 
 
 def _write_reports(workspace, *, source_sha=SOURCE_SHA, passed=42, failed=0, skipped=0,
@@ -86,8 +119,13 @@ def _context(tmp_path, *, artifact_bytes_verified=1, artifact_sha=ARTIFACT_SHA,
                 task_contract_sha256 TEXT NOT NULL,
                 status TEXT NOT NULL
             );
+            CREATE TABLE portfolio_products (
+                product_id TEXT PRIMARY KEY,
+                repository_url TEXT NOT NULL
+            );
             CREATE TABLE portfolio_work_items (
                 work_item_id TEXT PRIMARY KEY,
+                product_id TEXT NOT NULL,
                 status TEXT NOT NULL,
                 path_allowlist_json TEXT NOT NULL,
                 updated_at TEXT NOT NULL
@@ -133,8 +171,12 @@ def _context(tmp_path, *, artifact_bytes_verified=1, artifact_sha=ARTIFACT_SHA,
             (RUN_ID, WORK_ITEM_ID, "feature/completion-test", SOURCE_SHA, CONTRACT_SHA, run_status),
         )
         conn.execute(
-            "INSERT INTO portfolio_work_items VALUES (?, ?, ?, ?)",
-            (WORK_ITEM_ID, work_status, json.dumps(ALLOWLIST), "2026-12-02T00:00:00+00:00"),
+            "INSERT INTO portfolio_products VALUES (?, ?)",
+            ("completion_test", "https://github.com/example/product"),
+        )
+        conn.execute(
+            "INSERT INTO portfolio_work_items VALUES (?, ?, ?, ?, ?)",
+            (WORK_ITEM_ID, "completion_test", work_status, json.dumps(ALLOWLIST), "2026-12-02T00:00:00+00:00"),
         )
         conn.execute(
             "INSERT INTO owner_run_adjudications VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -150,11 +192,13 @@ def _context(tmp_path, *, artifact_bytes_verified=1, artifact_sha=ARTIFACT_SHA,
         )
     reader = ReadOnlyArtifactEvidenceReader(str(workspace))
     ledger = OwnerAttestedWorkItemCompletionLedger(str(database))
+    verifier = FakeGitHubVerifier()
     return {
         "database": database,
         "workspace": workspace,
         "reader": reader,
         "ledger": ledger,
+        "verifier": verifier,
         "reports": reports,
     }
 
@@ -163,6 +207,7 @@ def _complete(context, **overrides):
     values = {
         "run_id": RUN_ID,
         "adjudication_id": ADJUDICATION_ID,
+        "workflow_run_id": 46935000001,
         "build_evidence_ref": BUILD_REF,
         "build_evidence_sha256": context["reports"]["build_sha"],
         "test_evidence_ref": TEST_REF,
@@ -171,6 +216,7 @@ def _complete(context, **overrides):
         "reason": "I inspected the exact source-bound build and test evidence.",
         "idempotency_key": "stage85-completion-receipt-v1",
         "artifact_reader": context["reader"],
+        "github_verifier": context["verifier"],
     }
     values.update(overrides)
     return context["ledger"].complete(**values)
@@ -209,6 +255,15 @@ def test_owner_attested_completion_atomically_marks_work_done(tmp_path):
     assert record.passed_tests == 42
     assert record.failed_tests == 0
     assert record.skipped_tests == 0
+    assert record.workflow_run_id == 46935000001
+    assert record.repository_full_name == "example/product"
+    assert record.workflow_job_names == ("test (3.11)", "test (3.12)")
+    assert record.completion_semantics == "owner_attested_github_actions_metadata_verified"
+    assert record.automated_ci_attestation_verified is False
+    assert record.artifact_signature_verified is False
+    assert context["verifier"].calls[0] == (
+        "https://github.com/example/product", 46935000001, "feature/completion-test", SOURCE_SHA
+    )
     work, run, receipts, events = _state(context["database"])
     assert work == "done"
     assert run == "awaiting_review"
@@ -216,7 +271,9 @@ def test_owner_attested_completion_atomically_marks_work_done(tmp_path):
     assert len(events) == 1
     assert events[0][0] == "owner_attested_completion"
     details = json.loads(events[0][1])
-    assert details["completion_semantics"] == "owner_attested"
+    assert details["completion_semantics"] == "owner_attested_github_actions_metadata_verified"
+    assert details["github_actions_metadata_verified"] is True
+    assert details["automated_ci_attestation_verified"] is False
     assert details["external_actions_enabled"] is False
 
 
@@ -381,6 +438,24 @@ def test_completion_rejects_unallowlisted_artifact_reference(tmp_path):
     with pytest.raises(OwnerCompletionError, match="task allowlist"):
         _complete(context, build_evidence_ref="../outside.json")
     assert _state(context["database"])[0] == "accepted"
+
+
+def test_completion_rejects_github_actions_run_for_wrong_source(tmp_path):
+    context = _context(tmp_path)
+    context["verifier"] = FakeGitHubVerifier(error=GitHubActionsVerificationError("mismatched source"))
+    with pytest.raises(OwnerCompletionError, match="GitHub Actions run"):
+        _complete(context)
+    assert _state(context["database"])[0] == "accepted"
+    assert _state(context["database"])[2] == []
+
+
+def test_completion_fails_closed_when_github_actions_api_is_unavailable(tmp_path):
+    context = _context(tmp_path)
+    context["verifier"] = FakeGitHubVerifier(error=GitHubActionsUnavailable("rate limited"))
+    with pytest.raises(GitHubActionsUnavailable):
+        _complete(context)
+    assert _state(context["database"])[0] == "accepted"
+    assert _state(context["database"])[2] == []
 
 
 def test_completion_receipt_is_append_only_and_failure_rolls_back_all_writes(tmp_path):
