@@ -35,7 +35,7 @@ Allow the independent reviewer to inspect a small number of task-declared artifa
 For an explicitly local review workspace, configure \`AGENT_ARTIFACT_ROOT\` to the repository worktree directory itself, not to a broad parent directory such as a user home or drive root. Example:
 
 \`\`\`text
-AGENT_ARTIFACT_ROOT=D:\\Projects\\ai-business-ecosystem
+AGENT_ARTIFACT_ROOT=D:/Projects/ai-business-ecosystem
 \`\`\`
 
 The root must exist when the API starts. Restart the API after changing the setting. Keep API and agent credentials out of the workspace's artifacts and ensure that only intended task-scoped files are included in path allowlists.
