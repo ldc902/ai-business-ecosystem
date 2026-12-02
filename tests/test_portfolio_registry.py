@@ -651,8 +651,10 @@ def test_owner_adjudication_transition_rejects_wrong_owner_or_stale_run(tmp_path
         _apply_owner_decision(registry, item)
     assert registry.get_work_item(item["work_item_id"])["status"] == "owner_review"
 
+    stale_dir = tmp_path / "stale"
+    stale_dir.mkdir()
     registry2, item2 = make_owner_review_registry(
-        tmp_path / "stale",
+        stale_dir,
         run_status="blocked",
     )
     with pytest.raises(PortfolioError, match="current owner, contract, or work item"):
