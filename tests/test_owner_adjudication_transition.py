@@ -167,7 +167,7 @@ def test_owner_adjudication_maps_to_constrained_work_item_state(tmp_path, verdic
 
 
 def test_owner_adjudication_transition_is_idempotent_and_conflicts_on_changed_request(tmp_path):
-    ledger, database = _create_ledger()
+    ledger, database = _create_ledger(tmp_path)
 
     first, created, _, _ = _apply(ledger)
     replay, replay_created, work_status, run_status = _apply(ledger)
