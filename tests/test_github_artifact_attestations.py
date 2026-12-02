@@ -60,6 +60,9 @@ def test_verifies_signed_bundle_for_exact_artifact_repository_workflow_and_sourc
         assert kwargs["shell"] is False
         assert kwargs["stdin"] == subprocess.DEVNULL
         assert kwargs["env"].get("GH_TOKEN") is None
+        assert kwargs["env"].get("GITHUB_TOKEN") is None
+        assert kwargs["env"]["GH_CONFIG_DIR"] == kwargs["env"]["HOME"]
+        assert Path(kwargs["env"]["GH_CONFIG_DIR"]).is_dir()
         return subprocess.CompletedProcess(
             command,
             0,
