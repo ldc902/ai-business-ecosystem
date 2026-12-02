@@ -133,10 +133,14 @@ class AgentRuntimeClient:
         if run is None:
             return None
 
-        # Do not transition an unsupported real-provider task to running.
-        if run.get("adapter_version_snapshot") != MockAgentModelAdapter.adapter_version:
+        # Check both adapter version and provider identity before the durable start
+        # transition. A real-provider run must never be stranded in "running" by this mock client.
+        if (
+            run.get("provider_snapshot") != "ollama_local"
+            or run.get("adapter_version_snapshot") != MockAgentModelAdapter.adapter_version
+        ):
             raise AgentRuntimeClientError(
-                "Live provider dispatch is disabled in this local mock runtime."
+                "Only the local ollama_local/mock-v1 adapter is enabled in this mock runtime."
             )
         if run.get("agent_id") != self.agent_id:
             raise AgentRuntimeClientError("Inbox returned a run for a different agent.")
