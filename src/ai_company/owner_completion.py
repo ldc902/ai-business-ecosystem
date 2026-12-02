@@ -408,7 +408,7 @@ class OwnerAttestedWorkItemCompletionLedger:
                 (clean_run_id,),
             ).fetchone()
             if latest_adjudication is None or latest_adjudication["adjudication_id"] != clean_adjudication_id:
-                raise OwnerCompletionConflict("Only the latest owner review can support completion.")
+                raise OwnerCompletionConflict("Only the latest owner adjudication can support completion.")
             if adjudication["verdict"] != "supports_all_criteria" or adjudication["owner_id"] != actor:
                 raise OwnerCompletionError("Completion requires the configured owner's accepted all-criteria adjudication.")
             if (

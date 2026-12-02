@@ -67,6 +67,19 @@ The actor is always derived from server-configured `OWNER_APPROVER_ID`; it is no
 
 Owner-only GET returns the append-only receipt history. Both endpoints set no-store cache headers.
 
+## Validation
+
+Exact source and test commit: `d19452031d21ff239f7c4be6710d192e3e7c2153`.
+
+GitHub Actions [run #46934808047](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46934808047) passed the complete workflow on that exact commit:
+
+- Python 3.11: **1,135 passed, 1 warning** (27.72 seconds).
+- Python 3.12: **1,135 passed, 1 warning** (36.50 seconds).
+- Dependency installation and `python -m compileall -q src tests` passed on both versions.
+- The remaining pytest warning is the existing Starlette/httpx `TestClient` deprecation notice.
+
+This stage remains owner-attested. A green repository CI run validates this code in GitHub's CI environment; it does not cause the application's completion API to infer or claim that external build/test evidence has been executed or cryptographically attested.
+
 ## Trust boundary
 
 This stage does **not** run `python -m build`, pytest or any other command. It does not authenticate GitHub Actions, verify workflow-run metadata, OIDC, Sigstore or SLSA, or cryptographically attest a binary. SHA-256 proves that the bytes inspected are the bytes recorded; it does not prove the declared commands ran or that the reports are truthful.
