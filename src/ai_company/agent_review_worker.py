@@ -69,6 +69,23 @@ class LocalAgentReviewWorker:
                 continue
             semantic_status = outcome.get("semantic_assessment_status", "not_run") if isinstance(outcome, dict) else None
             semantic_count = outcome.get("semantic_criteria_assessed", 0) if isinstance(outcome, dict) else None
+            validation_status = outcome.get("validation_evidence_status", "not_supplied") if isinstance(outcome, dict) else None
+            validation_count_fields = (
+                "validation_evidence_test_count",
+                "validation_evidence_passed_count",
+                "validation_evidence_failure_count",
+                "validation_evidence_error_count",
+                "validation_evidence_skipped_count",
+            )
+            validation_counts_valid = isinstance(outcome, dict) and all(
+                value is None
+                or (
+                    isinstance(value, int)
+                    and not isinstance(value, bool)
+                    and value >= 0
+                )
+                for value in (outcome.get(key) for key in validation_count_fields)
+            )
             if (
                 not isinstance(outcome, dict)
                 or not isinstance(outcome.get("run_id"), str)
@@ -89,6 +106,15 @@ class LocalAgentReviewWorker:
                 or not 0 <= semantic_count <= 10
                 or (semantic_status == "completed" and semantic_count < 1)
                 or (semantic_status != "completed" and semantic_count != 0)
+                or validation_status not in {
+                    "not_supplied",
+                    "verification_failed",
+                    "source_mismatch",
+                    "matched_passed",
+                    "matched_failed",
+                    "matched_incomplete",
+                }
+                or not validation_counts_valid
             ):
                 raise AgentReviewWorkerError(
                     "Reviewer outcome did not satisfy the blocked, bounded semantic-review contract."
@@ -104,6 +130,17 @@ class LocalAgentReviewWorker:
                     "semantic_assessment_status": outcome.get("semantic_assessment_status", "not_run"),
                     "semantic_criteria_assessed": outcome.get("semantic_criteria_assessed", 0),
                     "semantic_model_name": outcome.get("semantic_model_name"),
+                    "validation_evidence_status": validation_status,
+                    **{
+                        key: outcome.get(key)
+                        for key in validation_count_fields
+                    },
+                    "validation_evidence_source_branch": outcome.get(
+                        "validation_evidence_source_branch"
+                    ),
+                    "validation_evidence_source_sha": outcome.get(
+                        "validation_evidence_source_sha"
+                    ),
                 }
             )
             idle_polls = 0
