@@ -56,6 +56,9 @@ class OpenAIResponsesResult:
     output_text: str = field(repr=False, compare=False)
     input_tokens: int
     output_tokens: int
+    cached_input_tokens: int = 0
+    cache_write_30m_tokens: int = 0
+    cache_write_12h_tokens: int = 0
     budget_status: str = "reserved"
     cost_settled: bool = False
 
@@ -64,7 +67,10 @@ class OpenAIResponsesResult:
             "OpenAIResponsesResult("
             f"response_id={self.response_id!r}, model={self.model!r}, "
             f"output_text=<redacted>, input_tokens={self.input_tokens}, "
-            f"output_tokens={self.output_tokens}, budget_status={self.budget_status!r}, "
+            f"output_tokens={self.output_tokens}, cached_input_tokens={self.cached_input_tokens}, "
+            f"cache_write_30m_tokens={self.cache_write_30m_tokens}, "
+            f"cache_write_12h_tokens={self.cache_write_12h_tokens}, "
+            f"budget_status={self.budget_status!r}, "
             f"cost_settled={self.cost_settled!r})"
         )
 
@@ -231,6 +237,35 @@ class OpenAIResponsesAdapter:
             raise ProviderAdapterError("OpenAI returned empty or oversized output text.")
         input_tokens = _bounded_tokens(_read_field(usage, "input_tokens"), "input")
         output_tokens = _bounded_tokens(_read_field(usage, "output_tokens"), "output")
+        input_details = _read_field(usage, "input_tokens_details")
+        if input_details is None:
+            raise ProviderAdapterError("OpenAI omitted input token cache details; exact cost cannot be reconciled.")
+        cached_input_tokens = _bounded_tokens(
+            _read_field(input_details, "cached_tokens"), "cached input"
+        )
+        cache_write_tokens = _bounded_tokens(
+            _read_field(input_details, "cache_write_tokens"), "cache-write input"
+        )
+        write_details = _read_field(input_details, "cache_write_tokens_details")
+        if cache_write_tokens:
+            write_30m_tokens = _bounded_tokens(
+                _read_field(write_details, "ttl_30m_tokens"), "30-minute cache-write"
+            )
+            write_12h_tokens = _bounded_tokens(
+                _read_field(write_details, "ttl_12h_tokens"), "12-hour cache-write"
+            )
+            if write_30m_tokens + write_12h_tokens != cache_write_tokens:
+                raise ProviderAdapterError(
+                    "OpenAI cache-write token details do not reconcile; cost cannot be settled."
+                )
+        else:
+            write_30m_tokens = 0
+            write_12h_tokens = 0
+        if cached_input_tokens + write_30m_tokens + write_12h_tokens > input_tokens:
+            raise ProviderAdapterError("OpenAI detailed input token usage exceeds total input usage.")
+        total_tokens = _read_field(usage, "total_tokens")
+        if total_tokens is not None and total_tokens != input_tokens + output_tokens:
+            raise ProviderAdapterError("OpenAI total token usage does not reconcile.")
         if input_tokens > lease.requested_input_tokens:
             raise ProviderAdapterError("OpenAI input usage exceeded the approved token ceiling.")
         if output_tokens > lease.requested_output_tokens:
@@ -242,6 +277,9 @@ class OpenAIResponsesAdapter:
             output_text=output_text,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
+            cached_input_tokens=cached_input_tokens,
+            cache_write_30m_tokens=write_30m_tokens,
+            cache_write_12h_tokens=write_12h_tokens,
         )
 
 
@@ -254,6 +292,9 @@ class ProviderExecutionReceipt:
     output_text: str = field(repr=False, compare=False)
     input_tokens: int = 0
     output_tokens: int = 0
+    cached_input_tokens: int = 0
+    cache_write_30m_tokens: int = 0
+    cache_write_12h_tokens: int = 0
     budget_status: str = "reserved"
     metering_pending: bool = True
 
@@ -264,6 +305,9 @@ class ProviderExecutionReceipt:
             f"model_name={self.model_name!r}, response_id={self.response_id!r}, "
             "output_text=<redacted>, "
             f"input_tokens={self.input_tokens}, output_tokens={self.output_tokens}, "
+            f"cached_input_tokens={self.cached_input_tokens}, "
+            f"cache_write_30m_tokens={self.cache_write_30m_tokens}, "
+            f"cache_write_12h_tokens={self.cache_write_12h_tokens}, "
             f"budget_status={self.budget_status!r}, metering_pending={self.metering_pending!r})"
         )
 
@@ -336,6 +380,9 @@ class ProviderDispatchExecutionService:
                 response_id=result.response_id,
                 input_tokens=result.input_tokens,
                 output_tokens=result.output_tokens,
+                cached_input_tokens=result.cached_input_tokens,
+                cache_write_30m_tokens=result.cache_write_30m_tokens,
+                cache_write_12h_tokens=result.cache_write_12h_tokens,
                 actor=authenticated_agent_id,
             )
         except Exception:
@@ -359,4 +406,7 @@ class ProviderDispatchExecutionService:
             output_text=result.output_text,
             input_tokens=result.input_tokens,
             output_tokens=result.output_tokens,
+            cached_input_tokens=result.cached_input_tokens,
+            cache_write_30m_tokens=result.cache_write_30m_tokens,
+            cache_write_12h_tokens=result.cache_write_12h_tokens,
         )
