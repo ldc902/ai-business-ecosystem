@@ -1025,14 +1025,29 @@ class ProviderDispatchPolicyLedger:
         self,
         reservation_id: str,
         *,
+        approval_executor: ApprovalExecutor,
         actor: str,
         reason_code: str,
     ) -> dict[str, Any]:
-        """Keep the VND reservation held after a timeout or ambiguous provider response."""
+        """Keep a matching linked VND reservation held after an ambiguous provider response."""
+        if not isinstance(approval_executor, ApprovalExecutor):
+            raise TypeError("approval_executor must be an ApprovalExecutor.")
         if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
             raise ProviderDispatchPolicyError("actor must be a validated audit identifier.")
         if not isinstance(reason_code, str) or not re.fullmatch(r"^[a-z][a-z0-9_]{0,63}$", reason_code):
             raise ProviderDispatchPolicyError("reason_code must be a safe machine identifier.")
+        reservation = self.get_reservation(reservation_id)
+        if reservation is None:
+            raise ProviderDispatchPolicyError("Provider dispatch reservation was not found.")
+        budget = approval_executor.get_reservation_by_key(reservation["approval_budget_key"])
+        if (
+            not self._budget_matches_reservation(budget, reservation)
+            or budget.reservation_id != reservation["budget_reservation_id"]
+            or budget.status != "reserved"
+        ):
+            raise ProviderDispatchPolicyError(
+                "The linked VND budget reservation does not match or is not held."
+            )
         now = _now()
         with closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
