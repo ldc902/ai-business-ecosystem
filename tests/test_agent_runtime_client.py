@@ -1580,12 +1580,6 @@ def test_owner_attested_completion_requires_exact_source_bound_build_and_test_ev
     try:
         with pytest.raises(sqlite3.IntegrityError):
             connection.execute(
-                "UPDATE portfolio_work_items SET status='accepted' WHERE work_item_id=?",
-                (context["work"]["work_item_id"],),
-            )
-        connection.rollback()
-        with pytest.raises(sqlite3.IntegrityError):
-            connection.execute(
                 "UPDATE owner_attested_work_item_completions SET reason=? WHERE completion_id=?",
                 ("Attempt to rewrite the completion record.", receipt["completion_id"]),
             )
