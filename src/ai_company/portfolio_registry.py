@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -16,6 +17,14 @@ _SHA = re.compile(r"^[0-9a-f]{7,64}$")
 _IDEMPOTENCY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _ACTOR = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _WORK_ITEM_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+_ADJUDICATION_TRANSITION_TARGETS = frozenset({"accepted", "rejected", "blocked"})
+_ADJUDICATION_STATUS_BY_VERDICT = {
+    "supports_all_criteria": "accepted",
+    "changes_requested": "rejected",
+    "rejected": "rejected",
+    "insufficient_evidence": "blocked",
+    "requires_domain_expert": "blocked",
+}
 
 _PRODUCT_STATES = frozenset({
     "discovery", "development", "validation", "pilot_ready", "live", "paused", "retired"
@@ -289,6 +298,35 @@ class PortfolioRegistry:
                 ON portfolio_work_items
                 BEGIN
                     SELECT RAISE(ABORT, 'portfolio work-item identity is immutable');
+                END;
+
+                CREATE TABLE IF NOT EXISTS portfolio_owner_adjudication_transitions (
+                    transition_id TEXT PRIMARY KEY,
+                    work_item_id TEXT NOT NULL REFERENCES portfolio_work_items(work_item_id)
+                        ON DELETE RESTRICT,
+                    adjudication_id TEXT NOT NULL UNIQUE REFERENCES owner_run_adjudications(adjudication_id)
+                        ON DELETE RESTRICT,
+                    owner_id TEXT NOT NULL,
+                    new_status TEXT NOT NULL CHECK (new_status IN ('accepted', 'rejected', 'blocked')),
+                    reason TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL UNIQUE,
+                    request_hash TEXT NOT NULL CHECK (length(request_hash)=64),
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS portfolio_adjudication_transitions_work_item_idx
+                    ON portfolio_owner_adjudication_transitions(work_item_id, created_at DESC);
+
+                CREATE TRIGGER IF NOT EXISTS portfolio_owner_adjudication_transitions_no_update
+                BEFORE UPDATE ON portfolio_owner_adjudication_transitions
+                BEGIN
+                    SELECT RAISE(ABORT, 'owner adjudication transitions are append-only');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS portfolio_owner_adjudication_transitions_no_delete
+                BEFORE DELETE ON portfolio_owner_adjudication_transitions
+                BEGIN
+                    SELECT RAISE(ABORT, 'owner adjudication transitions are append-only');
                 END;
                 """
             )
@@ -706,6 +744,14 @@ class PortfolioRegistry:
             if current == new_status:
                 conn.commit()
                 return _work_item_from_row(row)
+            if current == "owner_review" and new_status in _ADJUDICATION_TRANSITION_TARGETS:
+                raise PortfolioError(
+                    "owner_review transitions require a matching source-bound owner adjudication."
+                )
+            if current == "accepted" and new_status == "done":
+                raise PortfolioError(
+                    "accepted work items require a separate completion-evidence gate before done."
+                )
             if new_status not in _TRANSITIONS[current]:
                 raise PortfolioError(f"transition {current} -> {new_status} is not allowed.")
             updated = _now()
@@ -725,6 +771,174 @@ class PortfolioRegistry:
         finally:
             conn.close()
         return self.get_work_item(work_item_id)  # type: ignore[return-value]
+
+
+    def transition_work_item_from_adjudication(
+        self,
+        work_item_id: str,
+        *,
+        adjudication_id: str,
+        new_status: str,
+        owner_id: str,
+        reason: str,
+        idempotency_key: str,
+    ) -> tuple[dict[str, Any], bool, str]:
+        """Atomically apply one owner adjudication to an owner_review work item.
+
+        Only the owner verdict mapped to the requested portfolio state is accepted.
+        This transition does not change the agent run, publish code, or mark work done.
+        """
+        if not isinstance(work_item_id, str) or not _WORK_ITEM_ID.fullmatch(work_item_id):
+            raise PortfolioError("work_item_id must be a canonical UUID.")
+        if not isinstance(adjudication_id, str) or not _WORK_ITEM_ID.fullmatch(adjudication_id):
+            raise PortfolioError("adjudication_id must be a canonical UUID.")
+        if new_status not in _ADJUDICATION_TRANSITION_TARGETS:
+            raise PortfolioError("new_status must be accepted, rejected, or blocked.")
+        clean_owner = _actor(owner_id)
+        clean_reason = _text(reason, "reason", 500, minimum=5)
+        if not isinstance(idempotency_key, str) or not _IDEMPOTENCY.fullmatch(idempotency_key):
+            raise PortfolioError("idempotency_key is invalid.")
+        request_data = {
+            "work_item_id": work_item_id,
+            "adjudication_id": adjudication_id,
+            "owner_id": clean_owner,
+            "new_status": new_status,
+            "reason": clean_reason,
+        }
+        request_json = json.dumps(
+            request_data, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+        try:
+            request_bytes = request_json.encode("utf-8", "strict")
+        except UnicodeEncodeError:
+            raise PortfolioError("Owner transition request must be valid UTF-8.") from None
+        if len(request_bytes) > _MAX_JSON_BYTES:
+            raise PortfolioError("Owner transition request exceeds the storage limit.")
+        request_hash = hashlib.sha256(request_bytes).hexdigest()
+
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            replay = conn.execute(
+                "SELECT * FROM portfolio_owner_adjudication_transitions WHERE idempotency_key=?",
+                (idempotency_key,),
+            ).fetchone()
+            if replay is not None:
+                if (
+                    replay["work_item_id"] != work_item_id
+                    or replay["adjudication_id"] != adjudication_id
+                    or replay["request_hash"] != request_hash
+                ):
+                    raise PortfolioConflict("Owner transition idempotency key conflicts with immutable history.")
+                row = conn.execute(
+                    "SELECT * FROM portfolio_work_items WHERE work_item_id=?",
+                    (work_item_id,),
+                ).fetchone()
+                if row is None:
+                    raise PortfolioNotFound("work_item_id was not found.")
+                conn.commit()
+                return _work_item_from_row(row), False, replay["transition_id"]
+
+            prior = conn.execute(
+                "SELECT transition_id FROM portfolio_owner_adjudication_transitions WHERE adjudication_id=?",
+                (adjudication_id,),
+            ).fetchone()
+            if prior is not None:
+                raise PortfolioConflict("This owner adjudication has already been applied to a work item.")
+
+            evidence = conn.execute(
+                """
+                SELECT o.adjudication_id, o.run_id, o.task_contract_sha256, o.owner_id,
+                       o.verdict, o.artifact_bytes_verified, o.artifact_sha256,
+                       r.work_item_id, r.status AS run_status, r.task_contract_sha256 AS run_contract_sha256
+                FROM owner_run_adjudications AS o
+                JOIN agent_runs AS r ON r.run_id = o.run_id
+                WHERE o.adjudication_id=?
+                """,
+                (adjudication_id,),
+            ).fetchone()
+            if evidence is None:
+                raise PortfolioNotFound("Source-bound owner adjudication was not found.")
+            if (
+                evidence["owner_id"] != clean_owner
+                or evidence["work_item_id"] != work_item_id
+                or evidence["task_contract_sha256"] != evidence["run_contract_sha256"]
+                or evidence["run_status"] != "awaiting_review"
+            ):
+                raise PortfolioError("Owner adjudication does not match the current owner, run, contract, or work item.")
+            expected_status = _ADJUDICATION_STATUS_BY_VERDICT.get(evidence["verdict"])
+            if expected_status != new_status:
+                raise PortfolioError("Requested work-item state does not match the immutable owner verdict.")
+            if new_status in {"accepted", "rejected"} and (
+                evidence["artifact_bytes_verified"] != 1 or not evidence["artifact_sha256"]
+            ):
+                raise PortfolioError("Accept/reject transitions require a byte-verified task artifact.")
+
+            row = conn.execute(
+                "SELECT * FROM portfolio_work_items WHERE work_item_id=?",
+                (work_item_id,),
+            ).fetchone()
+            if row is None:
+                raise PortfolioNotFound("work_item_id was not found.")
+            current = row["status"]
+            if current != "owner_review":
+                raise PortfolioError("Only an owner_review work item can consume an adjudication.")
+            if new_status not in _TRANSITIONS[current]:
+                raise PortfolioError(f"transition {current} -> {new_status} is not allowed.")
+
+            transition_id = str(uuid.uuid4())
+            created_at = _now()
+            conn.execute(
+                """
+                INSERT INTO portfolio_owner_adjudication_transitions (
+                    transition_id, work_item_id, adjudication_id, owner_id,
+                    new_status, reason, idempotency_key, request_hash, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    transition_id, work_item_id, adjudication_id, clean_owner,
+                    new_status, clean_reason, idempotency_key, request_hash, created_at,
+                ),
+            )
+            conn.execute(
+                "UPDATE portfolio_work_items SET status=?, updated_at=? WHERE work_item_id=?",
+                (new_status, created_at, work_item_id),
+            )
+            self._record_event(
+                conn,
+                entity_type="work_item",
+                entity_id=work_item_id,
+                event_type="owner_adjudication_applied",
+                actor=clean_owner,
+                details={
+                    "from": current,
+                    "to": new_status,
+                    "adjudication_id": adjudication_id,
+                    "run_id": evidence["run_id"],
+                    "task_contract_sha256": evidence["task_contract_sha256"],
+                    "artifact_sha256": evidence["artifact_sha256"],
+                    "verdict": evidence["verdict"],
+                    "reason": clean_reason,
+                    "transition_id": transition_id,
+                },
+            )
+            updated = conn.execute(
+                "SELECT * FROM portfolio_work_items WHERE work_item_id=?",
+                (work_item_id,),
+            ).fetchone()
+            conn.commit()
+            assert updated is not None
+            return _work_item_from_row(updated), True, transition_id
+        except sqlite3.IntegrityError as exc:
+            if conn.in_transaction:
+                conn.rollback()
+            raise PortfolioConflict("Owner adjudication transition conflicts with immutable history.") from exc
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def list_events(
         self,
