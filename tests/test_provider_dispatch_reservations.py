@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -246,6 +246,39 @@ def test_dispatch_reservation_requires_one_shot_approval_and_vnd_budgets(tmp_pat
     assert budget.amount_minor == 300
     assert ledger.get_approval(grant.approval_id).use_count == 1
     assert result["status"] != "provider_dispatched"
+
+
+def test_ambiguous_budget_reserve_response_stays_pending_and_can_reconcile(
+    tmp_path, monkeypatch
+):
+    policy, _ledger, admin, executor = setup_ledgers(tmp_path)
+    payload = create_approval_payload()
+    grant = grant_exact(admin, payload)
+    original_reserve = executor.reserve
+
+    def reserve_then_lose_response(**request):
+        original_reserve(**request)
+        raise RuntimeError("simulated lost response after durable budget commit")
+
+    monkeypatch.setattr(executor, "reserve", reserve_then_lose_response)
+
+    with pytest.raises(ProviderDispatchPolicyError, match="remains pending for reconciliation"):
+        reserve(policy, executor, grant, payload)
+
+    pending = policy.get_reservation_by_key("provider-run-one")
+    assert pending is not None
+    assert pending["status"] == "pending_approval"
+    budget = executor.get_reservation_by_key(pending["approval_budget_key"])
+    assert budget is not None
+    assert budget.status == "reserved"
+
+    reconciled = policy.reconcile_pending_dispatch(
+        "provider-run-one",
+        approval_executor=executor,
+        actor=ACTOR,
+    )
+    assert reconciled["status"] == "reserved"
+    assert reconciled["budget_reservation_id"] == budget.reservation_id
 
 
 def test_dispatch_rejects_missing_disabled_or_mismatched_provider_policy(tmp_path):
