@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import sys
+import warnings
 
 from .credential_store import (
     PROVIDER_CREDENTIAL_IDS,
@@ -25,6 +26,18 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _get_hidden_secret(prompt: str) -> str:
+    """Refuse getpass's echoed-input fallback when the terminal cannot hide input."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            return getpass.getpass(prompt)
+    except getpass.GetPassWarning:
+        raise CredentialStoreError(
+            "The terminal cannot safely hide credential input; use a secure interactive terminal."
+        ) from None
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -37,8 +50,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "set":
-            first = getpass.getpass(f"Enter {args.provider} API key (input hidden): ")
-            second = getpass.getpass("Confirm API key (input hidden): ")
+            first = _get_hidden_secret(f"Enter {args.provider} API key (input hidden): ")
+            second = _get_hidden_secret("Confirm API key (input hidden): ")
             if first != second:
                 print("Credential confirmation did not match.", file=sys.stderr)
                 return 2
