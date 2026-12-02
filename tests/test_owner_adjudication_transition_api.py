@@ -18,7 +18,15 @@ ADJUDICATION_ID = "3f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
 CONTRACT_SHA = "a" * 64
 
 
-def _context(monkeypatch, tmp_path, *, verdict="supports_all_criteria", owner_id=OWNER_ID):
+def _context(
+    monkeypatch,
+    tmp_path,
+    *,
+    verdict="supports_all_criteria",
+    owner_id=OWNER_ID,
+    artifact_bytes_verified=1,
+    artifact_sha256="c" * 64,
+):
     database = tmp_path / "owner-adjudication-transition-api.sqlite3"
     portfolio = PortfolioRegistry(str(database))
     portfolio.register_product(
@@ -69,6 +77,8 @@ def _context(monkeypatch, tmp_path, *, verdict="supports_all_criteria", owner_id
                 task_contract_sha256 TEXT NOT NULL,
                 owner_id TEXT NOT NULL,
                 verdict TEXT NOT NULL,
+                artifact_bytes_verified INTEGER NOT NULL,
+                artifact_sha256 TEXT,
                 created_at TEXT NOT NULL
             )
             """
@@ -78,13 +88,15 @@ def _context(monkeypatch, tmp_path, *, verdict="supports_all_criteria", owner_id
             (RUN_ID, work_item["work_item_id"], CONTRACT_SHA, "awaiting_review"),
         )
         conn.execute(
-            "INSERT INTO owner_run_adjudications VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO owner_run_adjudications VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 ADJUDICATION_ID,
                 RUN_ID,
                 CONTRACT_SHA,
                 owner_id,
                 verdict,
+                artifact_bytes_verified,
+                artifact_sha256,
                 "2026-12-02T00:00:00.000001+00:00",
             ),
         )
@@ -206,6 +218,25 @@ def test_owner_cannot_bypass_adjudication_or_completion_gates(monkeypatch, tmp_p
     assert direct_acceptance.status_code == 409
     assert direct_completion.status_code == 409
     assert portfolio.get_work_item(work_item_id)["status"] == "owner_review"
+
+
+def test_owner_acceptance_api_requires_byte_verified_artifact_digest(monkeypatch, tmp_path):
+    portfolio, transitions, work_item_id = _context(
+        monkeypatch,
+        tmp_path,
+        artifact_bytes_verified=0,
+        artifact_sha256=None,
+    )
+    with TestClient(api.app) as client:
+        response = client.post(
+            f"/v1/owner/agent-runs/{RUN_ID}/apply-adjudication",
+            json=_payload(),
+            headers=_headers(),
+        )
+
+    assert response.status_code == 422
+    assert portfolio.get_work_item(work_item_id)["status"] == "owner_review"
+    assert transitions.list_for_run(RUN_ID) == []
 
 
 def test_owner_transition_api_rejects_idempotency_conflict(monkeypatch, tmp_path):

@@ -35,7 +35,8 @@ The transition ledger uses one `BEGIN IMMEDIATE` SQLite transaction to:
 4. Require that adjudication to be the latest append-only adjudication row for the run.
 5. Resolve the work item only through the immutable `agent_runs.work_item_id` link and require its current state to be `owner_review`.
 6. Update only the work-item status, append a `portfolio_events` audit event, and append one immutable transition receipt.
-7. Commit all three writes together, or roll them all back.
+7. Before mapping `supports_all_criteria`, `changes_requested` or `rejected` to `accepted/rejected`, require `artifact_bytes_verified=1` and a valid full 64-character lowercase SHA-256 digest in the immutable adjudication row. An insufficient-evidence or expert-referral verdict may map to `blocked` without a verified artifact.
+8. Commit all three writes together, or roll them all back.
 
 The transition receipt is unique per adjudication and has an independent idempotency key. Identical retries return the original receipt; reusing a key with different request content is a conflict. SQLite update/delete triggers protect transition receipts and existing portfolio events remain append-only.
 
@@ -72,6 +73,7 @@ New tests cover:
 - All five owner-verdict mappings.
 - Exact latest-adjudication enforcement.
 - Owner-ID, task-contract digest, run-state and work-item-state mismatches.
+- Missing/unverified artifacts and malformed/missing SHA-256 digests cannot support `accepted` or `rejected`; an unverified artifact may still produce `blocked`.
 - Idempotent replay and idempotency conflicts.
 - Privacy screening for stored transition reasons and idempotency identifiers.
 - Atomic rollback when portfolio-event insertion fails.

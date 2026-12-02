@@ -317,7 +317,8 @@ class OwnerAdjudicationTransitionLedger:
 
             adjudication = conn.execute(
                 """
-                SELECT adjudication_id, run_id, task_contract_sha256, owner_id, verdict
+                SELECT adjudication_id, run_id, task_contract_sha256, owner_id, verdict,
+                       artifact_bytes_verified, artifact_sha256
                 FROM owner_run_adjudications
                 WHERE adjudication_id=? AND run_id=?
                 """,
@@ -355,6 +356,14 @@ class OwnerAdjudicationTransitionLedger:
             if target_status is None:
                 raise OwnerAdjudicationTransitionError(
                     "Owner adjudication verdict has no permitted work-item mapping."
+                )
+            if target_status in {"accepted", "rejected"} and (
+                adjudication["artifact_bytes_verified"] != 1
+                or not isinstance(adjudication["artifact_sha256"], str)
+                or not _SHA256_RE.fullmatch(adjudication["artifact_sha256"])
+            ):
+                raise OwnerAdjudicationTransitionError(
+                    "Accept/reject transitions require a byte-verified artifact with a valid SHA-256 digest."
                 )
 
             work = conn.execute(

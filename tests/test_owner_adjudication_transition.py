@@ -21,9 +21,18 @@ OWNER_ID = "configured-owner-operator"
 CONTRACT_SHA = "a" * 64
 
 
-def _create_ledger(tmp_path, *, verdict="supports_all_criteria", status="awaiting_review",
-                   work_status="owner_review", owner_id=OWNER_ID, contract_sha=CONTRACT_SHA,
-                   second_adjudication=False):
+def _create_ledger(
+    tmp_path,
+    *,
+    verdict="supports_all_criteria",
+    status="awaiting_review",
+    work_status="owner_review",
+    owner_id=OWNER_ID,
+    contract_sha=CONTRACT_SHA,
+    artifact_bytes_verified=1,
+    artifact_sha256="c" * 64,
+    second_adjudication=False,
+):
     database = tmp_path / "owner-adjudication-transition.sqlite3"
     with sqlite3.connect(database) as conn:
         conn.execute(
@@ -53,6 +62,8 @@ def _create_ledger(tmp_path, *, verdict="supports_all_criteria", status="awaitin
                 task_contract_sha256 TEXT NOT NULL,
                 owner_id TEXT NOT NULL,
                 verdict TEXT NOT NULL,
+                artifact_bytes_verified INTEGER NOT NULL,
+                artifact_sha256 TEXT,
                 created_at TEXT NOT NULL
             )
             """
@@ -79,25 +90,29 @@ def _create_ledger(tmp_path, *, verdict="supports_all_criteria", status="awaitin
             (RUN_ID, WORK_ITEM_ID, CONTRACT_SHA, status),
         )
         conn.execute(
-            "INSERT INTO owner_run_adjudications VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO owner_run_adjudications VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 ADJUDICATION_ID,
                 RUN_ID,
                 contract_sha,
                 owner_id,
                 verdict,
+                artifact_bytes_verified,
+                artifact_sha256,
                 "2026-12-02T00:00:00.000001+00:00",
             ),
         )
         if second_adjudication:
             conn.execute(
-                "INSERT INTO owner_run_adjudications VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO owner_run_adjudications VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     SECOND_ADJUDICATION_ID,
                     RUN_ID,
                     CONTRACT_SHA,
                     OWNER_ID,
                     "supports_all_criteria",
+                    1,
+                    "c" * 64,
                     "2026-12-02T00:00:00.000002+00:00",
                 ),
             )
@@ -186,6 +201,55 @@ def test_owner_adjudication_transition_is_idempotent_and_conflicts_on_changed_re
             reason="A different owner reason must not reuse the previous key.",
         )
     assert len(_state(database)[2]) == 1
+
+
+@pytest.mark.parametrize(
+    ("verdict", "artifact_bytes_verified", "artifact_sha256"),
+    [
+        ("supports_all_criteria", 0, "c" * 64),
+        ("changes_requested", 0, "c" * 64),
+        ("rejected", 1, "not-a-sha256"),
+        ("supports_all_criteria", 1, None),
+    ],
+)
+def test_accept_or_reject_requires_byte_verified_artifact_and_full_digest(
+    tmp_path, verdict, artifact_bytes_verified, artifact_sha256
+):
+    ledger, database = _create_ledger(
+        tmp_path,
+        verdict=verdict,
+        artifact_bytes_verified=artifact_bytes_verified,
+        artifact_sha256=artifact_sha256,
+    )
+
+    with pytest.raises(
+        OwnerAdjudicationTransitionError,
+        match="byte-verified artifact with a valid SHA-256 digest",
+    ):
+        _apply(ledger)
+
+    work, run, events, receipts = _state(database)
+    assert work == "owner_review"
+    assert run == "awaiting_review"
+    assert events == []
+    assert receipts == []
+
+
+def test_blocked_adjudication_does_not_require_verified_artifact(tmp_path):
+    ledger, database = _create_ledger(
+        tmp_path,
+        verdict="requires_domain_expert",
+        artifact_bytes_verified=0,
+        artifact_sha256=None,
+    )
+
+    transition, created, work_status, run_status = _apply(ledger)
+
+    assert created is True
+    assert transition.to_status == "blocked"
+    assert work_status == "blocked"
+    assert run_status == "awaiting_review"
+    assert _state(database)[2][0][0] == "owner_adjudication_applied"
 
 
 def test_only_latest_adjudication_can_transition_the_work_item(tmp_path):
