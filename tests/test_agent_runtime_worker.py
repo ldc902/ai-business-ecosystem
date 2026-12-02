@@ -99,7 +99,7 @@ def test_new_task_resets_the_consecutive_idle_counter():
     "bad_outcome",
     [
         outcome(status="running"),
-        outcome(simulated=False),
+        outcome(simulated="false"),
         outcome(provider_dispatch_enabled=True),
         outcome(execution_enabled=True),
         outcome(run_id=""),
