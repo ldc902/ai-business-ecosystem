@@ -19,6 +19,8 @@ def is_broker_issued_lease(value: Any) -> bool:
     return isinstance(value, ProviderCredentialLease) and value._seal is _BROKER_LEASE_SEAL
 
 
+
+
 class ProviderCredentialBrokerError(PermissionError):
     """A local provider credential was not eligible to be issued for this reserved run."""
 
@@ -45,6 +47,22 @@ class ProviderCredentialLease:
             f"provider_name={self.provider_name!r}, "
             f"model_name={self.model_name!r}, "
             f"agent_id={self.agent_id!r}, api_key=<redacted>, model_input=<redacted>)"
+        )
+    """Short-lived in-memory credential material for one already-reserved provider intent."""
+
+    reservation_id: str
+    provider_name: str
+    model_name: str
+    agent_id: str
+    api_key: str = field(repr=False, compare=False)
+
+    def __repr__(self) -> str:
+        return (
+            "ProviderCredentialLease("
+            f"reservation_id={self.reservation_id!r}, "
+            f"provider_name={self.provider_name!r}, "
+            f"model_name={self.model_name!r}, "
+            f"agent_id={self.agent_id!r}, api_key=<redacted>)"
         )
 
 

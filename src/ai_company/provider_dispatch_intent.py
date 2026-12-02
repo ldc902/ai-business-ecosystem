@@ -167,6 +167,10 @@ class ProviderDispatchCoordinator:
                 "The source-bound task contract failed model-request validation."
             ) from exc
 
+        if request.provider_name == "openai" and output_tokens < 16:
+            raise ProviderDispatchIntentError(
+                "OpenAI Responses requires a minimum max_output_tokens value of 16."
+            )
         contract = request.task_contract
         safe_texts = [
             contract["objective"],

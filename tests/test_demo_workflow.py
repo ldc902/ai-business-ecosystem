@@ -124,7 +124,6 @@ def test_concurrent_review_limit_is_bounded(monkeypatch):
         raise AssertionError("Concurrent model usage must have a hard maximum")
 
 
-
 def test_legacy_gateway_refuses_live_calls_even_with_configured_provider_credentials(
     monkeypatch,
 ):

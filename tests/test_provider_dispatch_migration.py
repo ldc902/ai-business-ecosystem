@@ -25,6 +25,8 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
                 requested_input_tokens INTEGER NOT NULL,
                 requested_output_tokens INTEGER NOT NULL,
                 estimated_cost_vnd_minor INTEGER NOT NULL,
+                policy_version INTEGER NOT NULL,
+                request_sha256 TEXT NOT NULL,
                 actual_input_tokens INTEGER,
                 actual_output_tokens INTEGER,
                 actual_cost_vnd_minor INTEGER,
@@ -40,9 +42,10 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
                 reservation_id, idempotency_key, approval_budget_key, approval_id,
                 budget_reservation_id, provider_name, model_name, agent_id, run_id,
                 data_classification, requested_input_tokens, requested_output_tokens,
-                estimated_cost_vnd_minor, actual_input_tokens, actual_output_tokens,
-                actual_cost_vnd_minor, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                estimated_cost_vnd_minor, policy_version, request_sha256,
+                actual_input_tokens, actual_output_tokens, actual_cost_vnd_minor,
+                status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 reservation_id,
@@ -58,6 +61,8 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
                 1000,
                 500,
                 300,
+                2,
+                "a" * 64,
                 None,
                 None,
                 None,
@@ -75,6 +80,8 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
     assert migrated["approval_id"] == "legacy-stage61-approval"
     assert migrated["budget_reservation_id"] == "legacy-budget-reservation"
     assert migrated["provider_name"] == "openai"
+    assert migrated["policy_version"] == 2
+    assert migrated["request_sha256"] == "a" * 64
     # Legacy rows have no source-binding proof and are never upgraded into eligible dispatches.
     assert migrated["correlation_id"] == ""
     assert migrated["agent_registry_version"] == 0
@@ -82,7 +89,6 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
     assert migrated["source_sha"] == ""
     assert migrated["task_contract_sha256"] == ""
     assert migrated["model_input_sha256"] == ""
-    assert migrated["policy_version"] == 0
     assert migrated["credential_issued"] is False
     assert migrated["credential_issued_at"] is None
     assert migrated["provider_attempt_started"] is False
@@ -104,9 +110,10 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
             "source_sha",
             "task_contract_sha256",
             "model_input_sha256",
+            "policy_version",
+            "request_sha256",
             "credential_issued",
             "credential_issued_at",
-            "policy_version",
             "provider_attempt_started",
             "provider_attempt_started_at",
             "provider_response_id",
@@ -122,64 +129,95 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
             assert "immutable" in str(exc)
         else:
             raise AssertionError("Migrated source identity fields must be immutable.")
+
         try:
             conn.execute(
-                """
-                UPDATE provider_dispatch_reservations
-                SET provider_attempt_started=1, provider_attempt_started_at=?
-                WHERE reservation_id=?
-                """,
-                ("2026-12-02T10:00:00+00:00", reservation_id),
-            )
-            conn.execute(
-                """
-                UPDATE provider_dispatch_reservations
-                SET provider_attempt_started=0, provider_attempt_started_at=NULL
-                WHERE reservation_id=?
-                """,
-                (reservation_id,),
+                "UPDATE provider_dispatch_reservations SET credential_issued_at=? WHERE reservation_id=?",
+                ("2026-12-02T11:59:00+00:00", reservation_id),
             )
         except sqlite3.IntegrityError as exc:
-            assert "attempt marker is permanent" in str(exc)
+            assert "permanent" in str(exc)
         else:
-            raise AssertionError("A committed provider attempt marker must never be reset.")
+            raise AssertionError("A credential issue timestamp cannot exist before its marker.")
+
+        conn.execute(
+            "UPDATE provider_dispatch_reservations SET credential_issued=1, credential_issued_at=? WHERE reservation_id=?",
+            ("2026-12-02T12:00:00+00:00", reservation_id),
+        )
+        conn.commit()
         try:
             conn.execute(
-                """
-                UPDATE provider_dispatch_reservations
-                SET provider_response_id='resp_migration123', provider_usage_input_tokens=10,
-                    provider_usage_output_tokens=5
-                WHERE reservation_id=?
-                """,
-                (reservation_id,),
-            )
-            conn.execute(
-                "UPDATE provider_dispatch_reservations SET provider_response_id=NULL WHERE reservation_id=?",
-                (reservation_id,),
-            )
-        except sqlite3.IntegrityError as exc:
-            assert "response receipt is immutable" in str(exc)
-        else:
-            raise AssertionError("A stored provider usage receipt must never be replaced.")
-        try:
-            conn.execute(
-                "UPDATE provider_dispatch_reservations SET policy_version=1 WHERE reservation_id=?",
-                (reservation_id,),
-            )
-        except sqlite3.IntegrityError as exc:
-            assert "policy version is immutable" in str(exc)
-        else:
-            raise AssertionError("Migrated policy version must be immutable.")
-        try:
-            conn.execute(
-                "UPDATE provider_dispatch_reservations SET credential_issued=1, credential_issued_at=? WHERE reservation_id=?",
-                ("2026-12-02T10:00:00+00:00", reservation_id),
-            )
-            conn.execute(
-                "UPDATE provider_dispatch_reservations SET credential_issued=0, credential_issued_at=NULL WHERE reservation_id=?",
+                "UPDATE provider_dispatch_reservations SET credential_issued=0 WHERE reservation_id=?",
                 (reservation_id,),
             )
         except sqlite3.IntegrityError as exc:
             assert "permanent" in str(exc)
         else:
-            raise AssertionError("A committed credential issue marker must never be reset.")
+            raise AssertionError("A committed credential issue marker must be permanent.")
+        conn.rollback()
+
+
+        # Attempt marker cannot be timestamped prematurely, skipped, or reset.
+        for attempt_value, attempt_time in [
+            (0, "2026-12-02T11:00:00+00:00"),
+            (1, None),
+        ]:
+            try:
+                conn.execute(
+                    "UPDATE provider_dispatch_reservations "
+                    "SET provider_attempt_started=?, provider_attempt_started_at=? "
+                    "WHERE reservation_id=?",
+                    (attempt_value, attempt_time, reservation_id),
+                )
+            except sqlite3.IntegrityError as exc:
+                assert "permanent" in str(exc)
+            else:
+                raise AssertionError("Provider attempt marker must require a timestamp and be monotonic.")
+
+        conn.execute(
+            "UPDATE provider_dispatch_reservations "
+            "SET provider_attempt_started=1, provider_attempt_started_at=? WHERE reservation_id=?",
+            ("2026-12-02T12:01:00+00:00", reservation_id),
+        )
+        conn.commit()
+        try:
+            conn.execute(
+                "UPDATE provider_dispatch_reservations "
+                "SET provider_attempt_started=0, provider_attempt_started_at=NULL WHERE reservation_id=?",
+                (reservation_id,),
+            )
+        except sqlite3.IntegrityError as exc:
+            assert "attempt marker is permanent" in str(exc)
+        else:
+            raise AssertionError("A committed provider-attempt marker must never be reset.")
+        conn.rollback()
+
+        # No partial receipt is allowed; a complete receipt is immutable.
+        try:
+            conn.execute(
+                "UPDATE provider_dispatch_reservations "
+                "SET provider_usage_input_tokens=10 WHERE reservation_id=?",
+                (reservation_id,),
+            )
+        except sqlite3.IntegrityError as exc:
+            assert "response receipt is immutable" in str(exc)
+        else:
+            raise AssertionError("Usage counts cannot be written without a provider response ID.")
+
+        conn.execute(
+            "UPDATE provider_dispatch_reservations "
+            "SET provider_response_id=?, provider_usage_input_tokens=?, provider_usage_output_tokens=? "
+            "WHERE reservation_id=?",
+            ("resp_migration123", 10, 5, reservation_id),
+        )
+        conn.commit()
+        try:
+            conn.execute(
+                "UPDATE provider_dispatch_reservations SET provider_response_id=? WHERE reservation_id=?",
+                ("resp_replaced456", reservation_id),
+            )
+        except sqlite3.IntegrityError as exc:
+            assert "response receipt is immutable" in str(exc)
+        else:
+            raise AssertionError("A stored provider response receipt must never be replaced.")
+        conn.rollback()
