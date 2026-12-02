@@ -79,6 +79,14 @@ Then run the independent reviewer with the reviewer credential:
 ai-ecosystem-agent-reviewer --max-reviews 1
 ```
 
+To let the independent reviewer inspect an operator-generated validation evidence bundle as supplementary context, explicitly provide its run UUID:
+
+```powershell
+ai-ecosystem-agent-reviewer --max-reviews 1 --validation-run-id <validation-run-uuid>
+```
+
+The reviewer verifies only the fixed `.agent-validation/<uuid>/` directory. It requires the verified source branch and full commit SHA to match the reviewed agent run exactly. A mismatched or invalid bundle is reported but not used as test evidence. Omitting `--validation-run-id` preserves the original review path and does not inspect a validation bundle. Even a matching `passed` report is unsigned local-consistency evidence only; the reviewer verdict remains `blocked`.
+
 For an optional per-criterion semantic evidence pass, first ensure a **different** Ollama model tag is installed (the assessor refuses to reuse the implementer's exact model tag):
 
 ```powershell
@@ -105,7 +113,7 @@ ai-ecosystem-validation-verify --run-id <run-uuid>
 
 The read-only verifier checks the manifest's canonical JSON encoding and fixed schema, the run-directory paths, SHA-256 and byte counts for the source diff/log/JUnit files, the exact first-parent Git diff from the pinned commit, the fixed pytest argument sequence, JUnit test counts, process flags and consistency of the recorded `passed`/`failed`/`incomplete` status. It does not execute tests or modify the bundle.
 
-A successful result is labelled `locally_consistent`. This means the local files match one another and the referenced Git commit; it does **not** prove who created them or prove that the pytest process actually ran. The manifest is unsigned and the evidence directory is local mutable storage. Do not treat this command as owner approval, external attestation, or proof that acceptance criteria are met. The reviewer remains blocked and does not consume this report yet. See `docs/STAGE_81_INDEPENDENT_VALIDATION_EVIDENCE_VERIFIER_2026-12-02.md`.
+A successful result is labelled `locally_consistent`. This means the local files match one another and the referenced Git commit; it does **not** prove who created them or prove that the pytest process actually ran. The manifest is unsigned and the evidence directory is local mutable storage. Do not treat this command as owner approval, external attestation, or proof that acceptance criteria are met. The reviewer can consume it only through the explicit operator-supplied `--validation-run-id` option described above, and only when its pinned branch and SHA match the reviewed run. It remains supplementary evidence; the reviewer stays blocked. See `docs/STAGE_81_INDEPENDENT_VALIDATION_EVIDENCE_VERIFIER_2026-12-02.md` and `docs/STAGE_82_OPERATOR_SUPPLIED_VALIDATION_EVIDENCE_REVIEW_2026-12-02.md`.
 
 ## Expected result and limitations
 
