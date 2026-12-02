@@ -1,7 +1,7 @@
 # Stage 85 — Owner-attested source-bound completion gate
 
-**Status:** implementation committed; CI pending  
-**API:** `POST/GET /v1/owner/agent-runs/{run_id}/complete-work-item` and `/completion-receipts`  
+**Status:** implementation and tests committed; CI validation pending  
+**API:** `POST /v1/owner/agent-runs/{run_id}/complete-work-item` and `GET /v1/owner/agent-runs/{run_id}/completion-receipts`  
 **Authentication:** separate owner-admin bearer key and server-configured `OWNER_APPROVER_ID`  
 **Persistence:** append-only SQLite completion receipt, portfolio event and status transition in one transaction  
 **Agent-run status:** unchanged (`awaiting_review`)  
@@ -9,17 +9,15 @@
 
 ## Objective
 
-Stage 84 permits one exact latest Stage 83 owner adjudication to move its linked portfolio work item from `owner_review` to `accepted`, `rejected` or `blocked`. Stage 85 adds the separate `accepted → done` gate.
+Stage 84 lets the exact latest Stage 83 owner adjudication move its linked portfolio work item from `owner_review` to `accepted`, `rejected` or `blocked`. Stage 85 introduces the separate `accepted → done` gate, which consumes the same adjudication and exact Stage 84 transition receipt.
 
-The gate is bound to the same immutable run, owner adjudication, Stage 84 accepted transition receipt, task-contract digest, full source commit SHA and exact build/test evidence bytes. It never treats `accepted` as `done` automatically.
+## Evidence and local workspace
 
-## Required local configuration and files
+Configure `AGENT_ARTIFACT_ROOT` in the API process environment to an existing local workspace directory. If it is empty, completion fails closed with HTTP 503. The application never creates, populates or executes evidence files.
 
-Set `AGENT_ARTIFACT_ROOT` in the API process environment to an existing local workspace directory. Empty means the completion endpoints fail closed with HTTP 503. The application does not create or populate evidence files.
+The build report, test report and build output must each be exact entries in the linked work item's immutable `path_allowlist`. The read-only reader rejects traversal, absolute paths, symlinks, non-regular files, oversized files, invalid UTF-8 and control characters. The default maximum is 16 KiB per file.
 
-Both report files and the build-output text file must be exact entries in the linked work item's immutable `path_allowlist`. The read-only evidence reader rejects traversal, absolute paths, symlinks, non-regular files, oversized files, invalid UTF-8 and control characters. The configured default maximum is 16 KiB per file.
-
-Build evidence JSON must contain exactly:
+Build JSON must contain exactly these fields:
 
 ```json
 {
@@ -28,16 +26,16 @@ Build evidence JSON must contain exactly:
   "status": "passed",
   "command": "python -m build",
   "output_ref": "dist/product-output.txt",
-  "output_sha256": "<SHA-256 of exact UTF-8 bytes in output_ref>"
+  "output_sha256": "<SHA-256 of exact UTF-8 output bytes>"
 }
 ```
 
-Test evidence JSON must contain exactly:
+Test JSON must contain exactly these fields:
 
 ```json
 {
   "schema": "ai-business-ecosystem.test-evidence.v1",
-  "source_sha": "<same exact 40-character source commit SHA>",
+  "source_sha": "<same exact source commit SHA>",
   "status": "passed",
   "command": "python -m pytest -q",
   "passed_tests": 1,
@@ -46,47 +44,33 @@ Test evidence JSON must contain exactly:
 }
 ```
 
-The build output reference must be distinct from both JSON reports and included in the same task allowlist. Duplicate JSON keys and non-standard JSON constants are rejected. Test counters must be strict integers (booleans are rejected), at least one test must pass, failures must be zero, and skipped tests must be non-negative.
+The build-output file must be distinct from both report files and included in the same allowlist. Duplicate JSON keys and non-standard constants are rejected. Test counters must be strict integers (booleans are rejected), with at least one pass, zero failures and non-negative skipped count.
 
 ## Eligibility and transaction
 
-Inside one SQLite `BEGIN IMMEDIATE` transaction the completion ledger requires:
+Within one SQLite `BEGIN IMMEDIATE` transaction, the ledger requires:
 
-1. The agent run remains `awaiting_review` with a full source SHA.
-2. The linked portfolio item is `accepted`.
-3. The exact owner adjudication belongs to the configured owner, is the latest adjudication for this run, has verdict `supports_all_criteria`, matches the immutable task-contract SHA-256, and includes `artifact_bytes_verified=1` plus a valid full SHA-256 digest.
-4. The latest Stage 84 transition for this run consumes that exact adjudication, targets the same linked work item, records `supports_all_criteria → accepted`, and was authored by the configured owner.
-5. The supplied build/test evidence bytes match their requested SHA-256 values, both schemas identify the exact run source SHA, and each report says `passed`.
-6. The build-output bytes match the digest in the build manifest.
+1. The agent run remains `awaiting_review` and contains a full source SHA.
+2. The linked work item is `accepted`.
+3. The exact owner adjudication belongs to configured `OWNER_APPROVER_ID`, is the latest adjudication for the run, has verdict `supports_all_criteria`, matches the task-contract digest, and carries `artifact_bytes_verified=1` plus a valid full SHA-256 digest.
+4. The latest Stage 84 transition applies that exact adjudication to that exact work item as `accepted`, with the same owner and task-contract digest.
+5. Build/test evidence files match the supplied SHA-256 values, their schemas match exactly, both identify the run's immutable source SHA and both report `passed`.
+6. The exact build-output bytes match the hash in the build manifest.
 
-The ledger inserts an immutable completion receipt, updates the work-item state to `done`, and appends a portfolio audit event in one transaction. Failure rolls everything back. Unique constraints prevent replay under a different key from creating another completion. An exact idempotent retry returns the original receipt; a changed request conflicts. A SQLite trigger prevents direct SQL updates to `done` without a receipt.
+The ledger inserts the immutable completion receipt, updates the work item to `done` and appends the portfolio audit event atomically. Failure rolls back all writes. Unique constraints prevent a run, adjudication, work item or idempotency key from creating a second completion. Exact retries return the original receipt; a changed request conflicts. A SQLite trigger prevents direct SQL updates to `done` without a receipt.
 
 ## API
 
-Owner-only POST:
+Owner-only POST body: `adjudication_id`, `build_evidence_ref`, `build_evidence_sha256`, `test_evidence_ref`, `test_evidence_sha256`, `reason`, `idempotency_key`.
 
-```text
-POST /v1/owner/agent-runs/{run_id}/complete-work-item
-```
+The actor is always derived from server-configured `OWNER_APPROVER_ID`; it is not accepted from the request. The first successful completion returns HTTP 201. An exact idempotent replay returns HTTP 200.
 
-The body supplies `adjudication_id`, build/test evidence references and expected SHA-256 values, an owner reason and an idempotency key. The actor is derived from `OWNER_APPROVER_ID`, never from the body. A first completion returns HTTP 201; an exact replay returns HTTP 200.
+Owner-only GET returns the append-only receipt history. Both endpoints set no-store cache headers.
 
-Owner-only history:
+## Trust boundary
 
-```text
-GET /v1/owner/agent-runs/{run_id}/completion-receipts
-```
+This stage does **not** run `python -m build`, pytest or any other command. It does not authenticate GitHub Actions, verify workflow-run metadata, OIDC, Sigstore or SLSA, or cryptographically attest a binary. SHA-256 proves that the bytes inspected are the bytes recorded; it does not prove the declared commands ran or that the reports are truthful.
 
-Both endpoints set no-store cache headers.
+Responses explicitly record `completion_semantics=owner_attested`, `automated_ci_attestation_verified=false` and `artifact_signature_verified=false`. The authenticated human owner remains responsible for inspecting the evidence before completing a work item.
 
-## Important trust boundary
-
-This gate does **not** run `python -m build`, pytest or any other command. It does not authenticate GitHub Actions, verify workflow-run metadata, verify OIDC/Sigstore/SLSA, or cryptographically attest a binary. SHA-256 proves that the bytes inspected are the bytes recorded; it does not prove the declared commands ran or that the reports are truthful.
-
-The receipt explicitly records `completion_semantics=owner_attested`, `automated_ci_attestation_verified=false` and `artifact_signature_verified=false`. The authenticated human owner remains responsible for inspecting the evidence before submitting the completion request.
-
-The agent run remains `awaiting_review`. Completing the work item does not enable release, merge, deployment, publication, external communication, purchases, subscriptions, payments, payouts or other financial actions. No model provider call or token spending is added.
-
-## Validation
-
-Pending exact-head GitHub Actions validation on Python 3.11 and 3.12. The stage remains a draft until both full suites pass.
+The agent run remains `awaiting_review`. Completion does not enable release, merge, deployment, publication, external communication, purchases, subscriptions, payments, payouts or other financial actions. No model provider call or token spending is added.
