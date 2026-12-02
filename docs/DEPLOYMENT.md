@@ -34,29 +34,24 @@ When enabled, the worker starts with the API, shuts down through the API lifespa
 
 The default SQLite path is `./data/ai_company.sqlite3`, which resolves under `/app/data` in the included Dockerfile. A container filesystem is not a durable database. The Railway IaC proposal attaches a 512 MB volume at `/app/data` and points `DATABASE_PATH` to `/app/data/ai_company.sqlite3`. Monitor volume usage and database growth; revisit capacity before it fills. Configure daily backups in Railway after provisioning and verify restoration. Do not scale this SQLite service to multiple replicas. For multi-user or horizontally scaled use, migrate all SQLite-backed stores to managed PostgreSQL and a distributed queue before adding replicas.
 
-## Live-mode activation gate
+## Governed live-provider runtime status
 
-Setting `DEMO_MODE=false` now fails API and standalone-worker startup unless all of these checks pass:
+**Live provider inference is currently disabled.** Keep `DEMO_MODE=true` in development and production. Setting `DEMO_MODE=false` fails API and standalone-worker startup with `governed_provider_dispatch_runtime_not_integrated`. The legacy `LLMGateway` also refuses direct non-demo calls, even when model IDs or environment credentials are present.
 
-- `APP_API_KEY` contains at least 32 non-control characters. Live mode requires this even in development, so a live endpoint cannot accidentally become unauthenticated.
-- The four required role routes (`research`, `strategy`, `critic`, `executive`) each have an API key and model ID.
-- At least two distinct provider routes are configured. This confirms route diversity only; it does not independently verify model lineage.
-- `LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED=true` is set after the operator configures and checks spending limits/alerts directly in each provider account.
-- `LIVE_DATA_SHARING_REVIEW_CONFIRMED=true` is set after the operator reviews provider data handling, retention terms, applicable agreements and the intended data scope.
+The default `.env.example` contains model IDs and role routing only; provider API keys are no longer loaded from `.env`. The local credential CLI stores API keys only in an approved operating-system keyring:
 
-The last two values are explicit operator attestations. The application cannot query or independently verify provider-account budgets, legal agreements, data retention settings, or the human quality of that review. Runtime status reports them as `operator_attested_not_independently_verified`; never treat them as proof of compliance.
+- Windows Credential Locker
+- macOS Keychain
+- Freedesktop Secret Service
+- KDE KWallet
 
-Both flags default to `false`. Keep them false and leave `DEMO_MODE=true` unless the checks have actually been completed. After configuration, use authenticated `GET /v1/runtime/status` to inspect `live_mode_readiness` and confirm that all required provider routes are present. Credential presence is not a connectivity test; test connectivity only in a separate, tightly capped validation step. Provider calls can incur charges.
+Install dependencies with `python -m pip install -e ".[dev]"`, then use `ai-ecosystem-provider-credential set openai` (or another supported provider) to enter a key with hidden terminal input. The command asks for confirmation and prints only a success/failure status. `ai-ecosystem-provider-credential status` shows whether each provider credential is configured without revealing any value. `ai-ecosystem-provider-credential delete openai` requires typed confirmation.
 
-## Activate paid model providers
+The application rejects null, plaintext, unapproved third-party and unapproved file-based keyring backends. If an approved OS keyring backend is unavailable or locked, credential operations fail closed; there is no environment-variable or plaintext-file fallback. Linux desktop/headless deployments may need a logged-in Secret Service or KWallet session. The local OS keyring is not automatically shared with Railway or another cloud host.
 
-Only after the demo deployment and API key have been verified:
+The one-time credential broker revalidates the running agent, source-bound task, current registry snapshot, privacy classification, exact one-shot owner approval and active VND budget before retrieving a credential. It marks the reservation's one-time credential handoff before returning the key in local process memory. It does not create an SDK client or send a network request. If the process stops after the handoff marker, the same reservation cannot retrieve the key again and must be reconciled by an owner.
 
-1. Create provider credentials in each provider's official console.
-2. Set each provider key and exact model ID as secret/service variables.
-3. Check provider-side billing limits and alerts. Application token limits are not account-level spending limits.
-4. Complete the [Live-mode activation gate](#live-mode-activation-gate), set both operator attestation flags to `true`, and confirm that authenticated `GET /v1/runtime/status` reports `live_mode_readiness.ready=true`.
-5. Only then set `DEMO_MODE=false` and redeploy. Run one small controlled request within provider-side spend caps and verify provider/model/token metadata in the task result and audit log.
+The source-bound approval and VND reservation stages, local keyring storage and credential broker are in place. A narrow OpenAI Responses adapter and one-attempt execution service now exist, but the adapter's network switch defaults off and the service is not wired into the FastAPI application or supervised worker. A versioned owner-confirmed price ledger is implemented. It records exact USD-per-million rates for ordinary input, cached input, 30-minute cache writes, 12-hour cache writes and output, plus an owner-confirmed USD/VND rate source. It quotes worst-case token cost rounded upward to whole VND, binds an immutable snapshot before credential handoff or a provider attempt, then computes actual cost from the immutable provider receipt. No schedules are seeded. The API and supervised worker are not wired to the provider execution service; keep `DEMO_MODE=true`. Keep `DEMO_MODE=true`. Do not set `DEMO_MODE=false`, perform a live connectivity test or enter provider keys until the runtime, price schedule and live-mode gate have been completed and explicitly reviewed.
 
 ## Release gates
 

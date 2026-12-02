@@ -71,19 +71,22 @@ def get_settings() -> Settings:
         "openai": ProviderConfig(
             name="openai",
             base_url="https://api.openai.com/v1",
-            api_key=os.getenv("OPENAI_API_KEY", ""),
+            # Provider API keys are retrieved only from the OS keyring by the governed runtime.
+            api_key="",
             model=os.getenv("OPENAI_MODEL", ""),
         ),
         "deepseek": ProviderConfig(
             name="deepseek",
             base_url="https://api.deepseek.com",
-            api_key=os.getenv("DEEPSEEK_API_KEY", ""),
+            # Provider API keys are retrieved only from the OS keyring by the governed runtime.
+            api_key="",
             model=os.getenv("DEEPSEEK_MODEL", ""),
         ),
         "groq": ProviderConfig(
             name="groq",
             base_url="https://api.groq.com/openai/v1",
-            api_key=os.getenv("GROQ_API_KEY", ""),
+            # Provider API keys are retrieved only from the OS keyring by the governed runtime.
+            api_key="",
             model=os.getenv("GROQ_MODEL", ""),
         ),
     }
@@ -198,7 +201,9 @@ def validate_live_mode_readiness(settings: Settings) -> dict[str, object]:
             },
         }
 
-    failures: list[str] = []
+    failures: list[str] = [
+        "governed_provider_dispatch_runtime_not_integrated",
+    ]
     app_key = settings.app_api_key.strip()
     if len(app_key) < 32 or any(ord(char) < 32 or ord(char) == 127 for char in app_key):
         failures.append("strong_app_api_key_required")

@@ -37,6 +37,14 @@ def create_approval_payload(*, policy_version: int = 2, cost: int = 300):
         "model_name": MODEL,
         "agent_id": AGENT,
         "run_id": RUN_ID,
+        "correlation_id": "2d1195a1-a5bc-4e70-a6a9-17c5c8b77211",
+        "agent_registry_version": 1,
+        "agent_role": AGENT,
+        "adapter_version": "openai-adapter-v1",
+        "source_branch": "feature/provider-approval-test",
+        "source_sha": "b" * 40,
+        "task_contract_sha256": "c" * 64,
+        "model_input_sha256": "d" * 64,
         "data_classification": "public_business_information",
         "provider_sharing_consent": True,
         "requested_input_tokens": 1000,
@@ -124,6 +132,14 @@ def reserve(
         model_name=MODEL,
         agent_id=AGENT,
         run_id=RUN_ID,
+        correlation_id=payload["correlation_id"],
+        agent_registry_version=payload["agent_registry_version"],
+        agent_role=payload["agent_role"],
+        adapter_version=payload["adapter_version"],
+        source_branch=payload["source_branch"],
+        source_sha=payload["source_sha"],
+        task_contract_sha256=payload["task_contract_sha256"],
+        model_input_sha256=payload["model_input_sha256"],
         data_classification="public_business_information",
         requested_input_tokens=payload["requested_input_tokens"],
         requested_output_tokens=payload["requested_output_tokens"],
@@ -485,12 +501,17 @@ def test_reconciliation_links_a_budget_reserved_before_local_commit(tmp_path):
             INSERT INTO provider_dispatch_reservations(
                 reservation_id, idempotency_key, approval_budget_key, approval_id,
                 budget_reservation_id, provider_name, model_name, agent_id, run_id,
+                correlation_id, agent_registry_version, agent_role, adapter_version,
+                source_branch, source_sha, task_contract_sha256, model_input_sha256,
                 data_classification, requested_input_tokens, requested_output_tokens,
                 estimated_cost_vnd_minor, policy_version, request_sha256,
                 actual_input_tokens, actual_output_tokens, actual_cost_vnd_minor,
                 status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL,
-                      'pending_approval', ?, ?)
+            ) VALUES (
+                ?, ?, ?, ?, NULL,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                NULL, NULL, NULL, 'pending_approval', ?, ?
+            )
             """,
             (
                 reservation_id,
@@ -501,6 +522,14 @@ def test_reconciliation_links_a_budget_reserved_before_local_commit(tmp_path):
                 MODEL,
                 AGENT,
                 RUN_ID,
+                payload["correlation_id"],
+                payload["agent_registry_version"],
+                payload["agent_role"],
+                payload["adapter_version"],
+                payload["source_branch"],
+                payload["source_sha"],
+                payload["task_contract_sha256"],
+                payload["model_input_sha256"],
                 "public_business_information",
                 1000,
                 500,
@@ -551,12 +580,17 @@ def test_reconciliation_rejects_a_budget_record_with_a_different_approved_identi
             INSERT INTO provider_dispatch_reservations(
                 reservation_id, idempotency_key, approval_budget_key, approval_id,
                 budget_reservation_id, provider_name, model_name, agent_id, run_id,
+                correlation_id, agent_registry_version, agent_role, adapter_version,
+                source_branch, source_sha, task_contract_sha256, model_input_sha256,
                 data_classification, requested_input_tokens, requested_output_tokens,
                 estimated_cost_vnd_minor, policy_version, request_sha256,
                 actual_input_tokens, actual_output_tokens, actual_cost_vnd_minor,
                 status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL,
-                      'pending_approval', ?, ?)
+            ) VALUES (
+                ?, ?, ?, ?, NULL,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                NULL, NULL, NULL, 'pending_approval', ?, ?
+            )
             """,
             (
                 "a1e8f3bb-cf20-4b43-9762-c1877e7cc28a",
@@ -567,6 +601,14 @@ def test_reconciliation_rejects_a_budget_record_with_a_different_approved_identi
                 MODEL,
                 AGENT,
                 RUN_ID,
+                approved_payload["correlation_id"],
+                approved_payload["agent_registry_version"],
+                approved_payload["agent_role"],
+                approved_payload["adapter_version"],
+                approved_payload["source_branch"],
+                approved_payload["source_sha"],
+                approved_payload["task_contract_sha256"],
+                approved_payload["model_input_sha256"],
                 "public_business_information",
                 1000,
                 500,
@@ -603,12 +645,17 @@ def test_reconcile_pending_without_budget_does_not_guess_or_enable_dispatch(tmp_
             INSERT INTO provider_dispatch_reservations(
                 reservation_id, idempotency_key, approval_budget_key, approval_id,
                 budget_reservation_id, provider_name, model_name, agent_id, run_id,
+                correlation_id, agent_registry_version, agent_role, adapter_version,
+                source_branch, source_sha, task_contract_sha256, model_input_sha256,
                 data_classification, requested_input_tokens, requested_output_tokens,
                 estimated_cost_vnd_minor, policy_version, request_sha256,
                 actual_input_tokens, actual_output_tokens, actual_cost_vnd_minor,
                 status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL,
-                      'pending_approval', ?, ?)
+            ) VALUES (
+                ?, ?, ?, ?, NULL,
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                NULL, NULL, NULL, 'pending_approval', ?, ?
+            )
             """,
             (
                 reservation_id,
@@ -619,6 +666,14 @@ def test_reconcile_pending_without_budget_does_not_guess_or_enable_dispatch(tmp_
                 MODEL,
                 AGENT,
                 RUN_ID,
+                payload["correlation_id"],
+                payload["agent_registry_version"],
+                payload["agent_role"],
+                payload["adapter_version"],
+                payload["source_branch"],
+                payload["source_sha"],
+                payload["task_contract_sha256"],
+                payload["model_input_sha256"],
                 "public_business_information",
                 1000,
                 500,

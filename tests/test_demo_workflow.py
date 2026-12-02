@@ -122,3 +122,39 @@ def test_concurrent_review_limit_is_bounded(monkeypatch):
         assert "must not exceed 4" in str(exc)
     else:
         raise AssertionError("Concurrent model usage must have a hard maximum")
+
+
+def test_legacy_gateway_refuses_live_calls_even_with_configured_provider_credentials(
+    monkeypatch,
+):
+    import sys
+    from types import SimpleNamespace
+
+    from ai_company.config import ProviderConfig
+
+    def unexpected_client(*_args, **_kwargs):
+        raise AssertionError("The legacy gateway must not instantiate an SDK client.")
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(AsyncOpenAI=unexpected_client))
+    provider = ProviderConfig(
+        name="openai",
+        base_url="https://api.openai.com/v1",
+        api_key="configured-test-key-" + "x" * 32,
+        model="configured-live-model",
+    )
+    gateway = LLMGateway({"openai": provider}, demo_mode=False)
+
+    try:
+        asyncio.run(
+            gateway.complete(
+                provider_name="openai",
+                role="research",
+                system_prompt="System",
+                user_prompt="No provider request should be sent.",
+                max_output_tokens=100,
+            )
+        )
+    except RuntimeError as exc:
+        assert "source-bound reserved provider executor" in str(exc)
+    else:
+        raise AssertionError("The legacy gateway must fail closed for live provider calls.")
