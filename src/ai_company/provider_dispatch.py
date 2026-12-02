@@ -257,6 +257,17 @@ class ProviderDispatchPolicyLedger:
                 BEGIN
                     SELECT RAISE(ABORT, 'provider dispatch source identity is immutable');
                 END;
+
+                CREATE TRIGGER IF NOT EXISTS provider_dispatch_credential_marker_monotonic
+                BEFORE UPDATE OF credential_issued, credential_issued_at
+                ON provider_dispatch_reservations
+                WHEN OLD.credential_issued = 1 AND (
+                    NEW.credential_issued != 1
+                    OR NEW.credential_issued_at != OLD.credential_issued_at
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'provider credential issue marker is permanent');
+                END;
                 """
             )
 
