@@ -589,3 +589,69 @@ def test_only_dedicated_reviewer_identity_can_read_review_packets(monkeypatch, t
 
     response = asyncio.run(scenario())
     assert response.status_code == 403
+
+
+def test_runtime_persists_source_bound_result_and_attaches_content_addressed_reference(
+    monkeypatch, tmp_path
+):
+    import hashlib
+    import json
+
+    from ai_company.agent_artifact_writer import LocalAgentArtifactWriter
+
+    context = setup_runtime(monkeypatch, tmp_path)
+    registry = AgentModelAdapterRegistry()
+    result_text = "SIMULATED: result persisted to the isolated artifact directory."
+    registry.register(MockAgentModelAdapter(result_text, provider_name="ollama_local"))
+    repository = tmp_path / "checkout"
+    repository.mkdir()
+    writer = LocalAgentArtifactWriter(repository)
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            runtime = AgentRuntimeClient(
+                http_client,
+                bearer_token=context["token"],
+                agent_id="implementer",
+                adapter_registry=registry,
+                artifact_writer=writer,
+            )
+            outcome = await runtime.process_once()
+            owner_detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+        return created, outcome, owner_detail
+
+    created, outcome, owner_detail = asyncio.run(scenario())
+    run_id = created["run_id"]
+    assert outcome["run_id"] == run_id
+    assert outcome["status"] == "awaiting_review"
+    assert outcome["execution_enabled"] is False
+    assert owner_detail.status_code == 200
+
+    task_results = [
+        message for message in owner_detail.json()["messages"]
+        if message["message_type"] == "task_result"
+    ]
+    assert len(task_results) == 1
+    refs = task_results[0]["payload"]["artifact_refs"]
+    artifact_bytes = result_text.encode("utf-8")
+    digest = hashlib.sha256(artifact_bytes).hexdigest()
+    assert refs == [f"local-artifact:{run_id}:{digest}"]
+
+    artifact_path = repository / ".agent-artifacts" / run_id / "result.md"
+    manifest_path = repository / ".agent-artifacts" / run_id / "manifest.json"
+    assert artifact_path.read_bytes() == artifact_bytes
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = json.loads(manifest_bytes)
+    assert manifest["run_id"] == run_id
+    assert manifest["source_sha"] == SOURCE_SHA
+    assert manifest["source_branch"] == SOURCE_BRANCH
+    assert manifest["task_contract_sha256"] == context["runs"].get_run(run_id)["task_contract_sha256"]
+    assert manifest["artifacts"][0]["sha256"] == digest
+    assert hashlib.sha256(artifact_bytes).hexdigest() == refs[0].rsplit(":", 1)[1]
