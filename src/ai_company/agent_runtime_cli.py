@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import getpass
+import ipaddress
 import sys
-import warnings
+from urllib.parse import urlsplit
 
 from .agent_catalog import AGENT_IDS
 from .agent_runtime import AgentModelAdapterRegistry, MockAgentModelAdapter
@@ -19,6 +19,36 @@ _SIMULATED_RESULT = (
     "SIMULATED: local mock agent received and validated the source-bound task contract. "
     "No real model inference, implementation work, or code execution was performed."
 )
+
+
+def _validate_loopback_url(value: str) -> None:
+    if not isinstance(value, str) or not value or len(value) > 512:
+        raise ValueError("--base-url must be a valid loopback HTTP(S) URL.")
+    try:
+        parsed = urlsplit(value)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        # Accessing .port validates malformed and out-of-range port declarations.
+        _ = parsed.port
+    except ValueError:
+        raise ValueError("--base-url must be a valid loopback HTTP(S) URL.") from None
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not host
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path not in {"", "/"}
+    ):
+        raise ValueError("--base-url must be a valid loopback HTTP(S) URL.")
+    is_loopback = host == "localhost"
+    if not is_loopback:
+        try:
+            is_loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            is_loopback = False
+    if not is_loopback:
+        raise ValueError("The local mock runtime accepts loopback API URLs only.")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -125,7 +155,8 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        # Validate bounds before prompting for a token or creating an HTTP client.
+        # Validate URL and bounds before prompting for a token or creating an HTTP client.
+        _validate_loopback_url(args.base_url)
         if not 1 <= args.max_tasks <= 100:
             raise ValueError("--max-tasks must be between 1 and 100.")
         if not 1 <= args.max_idle_polls <= 60:
