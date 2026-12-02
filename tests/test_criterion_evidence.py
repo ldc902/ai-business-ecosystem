@@ -147,14 +147,18 @@ def test_artifact_and_finding_limits_are_enforced():
         assess_criterion_evidence(["Verify artifact provenance."], too_many)
 
     long_reference = "docs/" + ("x" * 220) + ".txt"
-    evidence = artifact(long_reference, "source text")
+    evidence = artifact(long_reference, "Verify artifact provenance.")
     result = assess_criterion_evidence(
         ["Verify artifact provenance."],
         [evidence],
     )
-    # A long path may still be indexed safely, but its rendered finding stays within
-    # the existing review_result schema's 1000-character field limit.
-    assert len(format_criterion_findings(result, task_contract_sha256=CONTRACT_SHA)[0]) <= 1000
+    # A long exact path and all provenance digests still fit the existing message schema.
+    finding = format_criterion_findings(
+        result, task_contract_sha256=CONTRACT_SHA
+    )[0]
+    assert f"artifact={long_reference}" in finding
+    assert f"contract_sha256={CONTRACT_SHA}" in finding
+    assert len(finding) <= 1000
 
 
 def test_source_quote_does_not_cross_lines_or_include_control_characters():
@@ -165,3 +169,28 @@ def test_source_quote_does_not_cross_lines_or_include_control_characters():
     )[0]
 
     assert result["candidate_quote"] is None
+
+
+
+def test_invalid_contract_digest_is_rejected_when_formatting_findings():
+    result = assess_criterion_evidence(
+        ["Verify artifact provenance."],
+        [artifact("docs/evidence.md", "Verify artifact provenance.")],
+    )
+    with pytest.raises(CriterionEvidenceError):
+        format_criterion_findings(result, task_contract_sha256="not-a-digest")
+
+
+def test_combined_artifact_byte_limit_is_enforced():
+    artifacts = [
+        artifact(f"docs/file-{index}.txt", "x" * 16_000)
+        for index in range(5)
+    ]
+    with pytest.raises(CriterionEvidenceError, match="Combined artifact evidence"):
+        assess_criterion_evidence(["Verify artifact provenance."], artifacts)
+
+
+def test_per_artifact_byte_limit_is_enforced():
+    evidence = artifact("docs/large.txt", "x" * 16_385)
+    with pytest.raises(CriterionEvidenceError):
+        assess_criterion_evidence(["Verify artifact provenance."], [evidence])
