@@ -23,7 +23,7 @@ def verification_payload(artifact_sha256: str) -> list[dict]:
         "attestation": {"bundle": {"mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json"}},
         "verificationResult": {
             "signature": {"certificate": {"sourceRepositoryIdentifier": "123456"}},
-            "verifiedTimestamps": [{"kind": "rekor", "verified": True}],
+            "verifiedTimestamps": [{"type": "Tlog", "uri": "https://rekor.sigstore.dev", "timestamp": "2026-12-03T00:00:00Z"}],
             "statement": {
                 "_type": "https://in-toto.io/Statement/v1",
                 "predicateType": "https://slsa.dev/provenance/v1",
@@ -260,11 +260,11 @@ def test_rejects_attestation_without_verified_rekor_timestamp(tmp_path):
     def fake_runner(command, **kwargs):
         payload = verification_payload(hashlib.sha256(artifact_bytes).hexdigest())
         payload[0]["verificationResult"]["verifiedTimestamps"] = [
-            {"kind": "rekor", "verified": False}
+            {"type": "TSA", "uri": "https://tsa.example.test", "timestamp": "2026-12-03T00:00:00Z"}
         ]
         return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
 
-    with pytest.raises(GitHubArtifactAttestationError, match="verified Rekor"):
+    with pytest.raises(GitHubArtifactAttestationError, match="verified public Rekor"):
         verify_github_artifact_attestation(
             artifact_path=artifact,
             bundle_path=bundle,
@@ -284,6 +284,34 @@ def test_rejects_non_in_toto_attestation_statement_type(tmp_path):
         return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
 
     with pytest.raises(GitHubArtifactAttestationError, match="in-toto/SLSA"):
+        verify_github_artifact_attestation(
+            artifact_path=artifact,
+            bundle_path=bundle,
+            repository_url=REPOSITORY_URL,
+            source_branch="main",
+            source_sha=SOURCE_SHA,
+            runner=fake_runner,
+        )
+
+
+@pytest.mark.parametrize(
+    "timestamp",
+    [
+        {"type": "TSA", "uri": "https://rekor.sigstore.dev", "timestamp": "2026-12-03T00:00:00Z"},
+        {"type": "Tlog", "uri": "http://rekor.sigstore.dev", "timestamp": "2026-12-03T00:00:00Z"},
+        {"type": "Tlog", "uri": "https://rekor.sigstore.dev.evil.test", "timestamp": "2026-12-03T00:00:00Z"},
+        {"type": "Tlog", "uri": "https://rekor.sigstore.dev?redirect=evil", "timestamp": "2026-12-03T00:00:00Z"},
+    ],
+)
+def test_rejects_non_public_or_non_rekor_timestamp(tmp_path, timestamp):
+    artifact, bundle, artifact_bytes, _ = make_files(tmp_path)
+
+    def fake_runner(command, **kwargs):
+        payload = verification_payload(hashlib.sha256(artifact_bytes).hexdigest())
+        payload[0]["verificationResult"]["verifiedTimestamps"] = [timestamp]
+        return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
+
+    with pytest.raises(GitHubArtifactAttestationError, match="verified public Rekor"):
         verify_github_artifact_attestation(
             artifact_path=artifact,
             bundle_path=bundle,

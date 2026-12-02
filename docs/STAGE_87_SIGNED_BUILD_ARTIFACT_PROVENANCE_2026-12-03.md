@@ -46,7 +46,7 @@ The wheel, Sigstore bundle and JSON verification output are uploaded as a 30-day
 
 The `ai-ecosystem-verify-attestation` CLI uses the existing GitHub repository URL validator and GitHub CLI verification command. It copies the wheel and bundle into a private temporary directory, rejects symlinks and non-regular files, enforces size limits, hashes the exact copied bytes, and checks that the signed in-toto subject SHA-256 equals the copied wheel digest. It invokes GitHub CLI without a shell, with stdin disabled, a bounded timeout and minimal environment. GitHub CLI receives a private empty configuration directory; existing `GH_TOKEN`, `GITHUB_TOKEN` and user CLI credentials are never forwarded.
 
-The verifier requires an in-toto Statement v1, the pinned SLSA provenance v1 predicate, a signing certificate and a verified Rekor transparency-log timestamp. GitHub CLI remains responsible for certificate, signature, bundle and transparency-log trust verification.
+The verifier requires an in-toto Statement v1, the pinned SLSA provenance v1 predicate, a signing certificate and a GitHub CLI-verified timestamp entry whose type is `Tlog` and whose HTTPS URI is exactly the public Rekor host `rekor.sigstore.dev`. GitHub CLI exposes verified timestamp entries as `type`, `uri` and `timestamp`; entries appear in `verifiedTimestamps` only after cryptographic verification. The local verifier further restricts this public repository's policy to the public Rekor service. GitHub CLI remains responsible for certificate, signature, bundle and transparency-log trust verification.
 
 ## Trust boundary
 
@@ -69,5 +69,7 @@ The CI workflow inherited from Stage86 already runs on `feat/**` pushes and all 
 - https://github.com/actions/setup-python/releases/tag/v7.1.0
 - https://github.com/actions/upload-artifact/releases/tag/v7.0.2
 - https://github.com/actions/runner/releases/tag/v2.327.1
+- https://github.com/sigstore/sigstore-go/blob/main/pkg/verify/signed_entity.go
+- https://cli.github.com/manual/gh_attestation_verify
 - https://github.com/sigstore/gh-attestation
 - https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations

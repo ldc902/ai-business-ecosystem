@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from .github_actions_provenance import GitHubActionsVerificationError, repository_full_name
 
@@ -24,6 +25,7 @@ _SOURCE_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _MAX_ARTIFACT_BYTES = 250 * 1024 * 1024
 _MAX_BUNDLE_BYTES = 20 * 1024 * 1024
 _MAX_VERIFICATION_OUTPUT_BYTES = 4 * 1024 * 1024
+_REKOR_HOST = "rekor.sigstore.dev"
 
 
 class GitHubArtifactAttestationError(ValueError):
@@ -183,13 +185,31 @@ def _validate_verification_output(
         statement = verification.get("statement")
         if not isinstance(certificate, dict) or not certificate:
             raise GitHubArtifactAttestationError("The verified attestation has no signing certificate.")
+        def is_verified_public_rekor_timestamp(timestamp: Any) -> bool:
+            if not isinstance(timestamp, dict) or timestamp.get("type") != "Tlog":
+                return False
+            uri = timestamp.get("uri")
+            if not isinstance(uri, str):
+                return False
+            try:
+                parsed_uri = urlsplit(uri)
+                return (
+                    parsed_uri.scheme == "https"
+                    and parsed_uri.hostname == _REKOR_HOST
+                    and parsed_uri.port is None
+                    and parsed_uri.username is None
+                    and parsed_uri.password is None
+                    and parsed_uri.path in ("", "/")
+                    and not parsed_uri.query
+                    and not parsed_uri.fragment
+                )
+            except ValueError:
+                return False
+
         if not isinstance(timestamps, list) or not any(
-            isinstance(timestamp, dict)
-            and timestamp.get("kind") == "rekor"
-            and timestamp.get("verified") is True
-            for timestamp in timestamps
+            is_verified_public_rekor_timestamp(timestamp) for timestamp in timestamps
         ):
-            raise GitHubArtifactAttestationError("The attestation has no verified Rekor transparency-log proof.")
+            raise GitHubArtifactAttestationError("The attestation has no verified public Rekor transparency-log proof.")
         if (
             not isinstance(statement, dict)
             or statement.get("_type") != "https://in-toto.io/Statement/v1"
