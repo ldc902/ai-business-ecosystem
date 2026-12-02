@@ -111,47 +111,60 @@ def _significant_tokens(value: str) -> list[tuple[str, int, int]]:
     ]
 
 
+def _token_sequence_index(
+    value: str,
+) -> dict[tuple[int, tuple[str, ...]], tuple[int, int]]:
+    """Index earliest bounded same-line excerpts once for every artifact."""
+    tokens = _significant_tokens(value)
+    index: dict[tuple[int, tuple[str, ...]], tuple[int, int]] = {}
+    for phrase_size in range(3, 6):
+        for token_start in range(len(tokens) - phrase_size + 1):
+            selected = tokens[token_start : token_start + phrase_size]
+            quote_start = selected[0][1]
+            quote_end = selected[-1][2]
+            excerpt = value[quote_start:quote_end]
+            if (
+                len(excerpt) > _MAX_QUOTE_CHARS
+                or any(ord(char) < 32 or ord(char) == 127 for char in excerpt)
+            ):
+                continue
+            key = (phrase_size, tuple(token[0] for token in selected))
+            index.setdefault(key, (quote_start, quote_end))
+    return index
+
+
 def _candidate_quote(
     criterion_tokens: list[str],
     artifact: dict[str, Any],
     artifact_index: int,
+    token_index: dict[tuple[int, tuple[str, ...]], tuple[int, int]],
 ) -> tuple[int, int, int, dict[str, str]] | None:
-    evidence_tokens = _significant_tokens(artifact["text"])
     if len(criterion_tokens) < 3:
         return None
 
     best: tuple[int, int, int, dict[str, str]] | None = None
     for phrase_size in range(min(5, len(criterion_tokens)), 2, -1):
         for criterion_start in range(len(criterion_tokens) - phrase_size + 1):
-            phrase = criterion_tokens[criterion_start : criterion_start + phrase_size]
-            for evidence_start in range(len(evidence_tokens) - phrase_size + 1):
-                selected = evidence_tokens[evidence_start : evidence_start + phrase_size]
-                if [token[0] for token in selected] != phrase:
-                    continue
-                quote_start = selected[0][1]
-                quote_end = selected[-1][2]
-                excerpt = artifact["text"][quote_start:quote_end]
-                if (
-                    len(excerpt) > _MAX_QUOTE_CHARS
-                    or any(ord(char) < 32 or ord(char) == 127 for char in excerpt)
-                ):
-                    continue
-                quote_digest = hashlib.sha256(excerpt.encode("utf-8")).hexdigest()
-                candidate = {
-                    "artifact_ref": artifact["artifact_ref"],
-                    "artifact_sha256": artifact["sha256"],
-                    "excerpt": excerpt,
-                    "excerpt_sha256": quote_digest,
-                }
-                if (
-                    best is None
-                    or phrase_size > best[0]
-                    or (phrase_size == best[0] and quote_start < best[2])
-                ):
-                    # Longer anchors win; ties within this artifact prefer the earlier source offset.
-                    best = (phrase_size, artifact_index, quote_start, candidate)
+            phrase = tuple(criterion_tokens[criterion_start : criterion_start + phrase_size])
+            match = token_index.get((phrase_size, phrase))
+            if match is None:
+                continue
+            quote_start, quote_end = match
+            excerpt = artifact["text"][quote_start:quote_end]
+            candidate = {
+                "artifact_ref": artifact["artifact_ref"],
+                "artifact_sha256": artifact["sha256"],
+                "excerpt": excerpt,
+                "excerpt_sha256": hashlib.sha256(excerpt.encode("utf-8")).hexdigest(),
+            }
+            if (
+                best is None
+                or phrase_size > best[0]
+                or (phrase_size == best[0] and quote_start < best[2])
+            ):
+                best = (phrase_size, artifact_index, quote_start, candidate)
         if best is not None:
-            # Do not replace a longer phrase with a shorter match from another location.
+            # Longer anchors win; ties within this artifact prefer the earlier source offset.
             break
     return best
 
@@ -167,6 +180,10 @@ def assess_criterion_evidence(
     """
     criteria = _validated_criteria(acceptance_criteria)
     verified_artifacts = _validated_artifacts(artifacts)
+    indexed_artifacts = [
+        (artifact, _token_sequence_index(artifact["text"]))
+        for artifact in verified_artifacts
+    ]
     results: list[dict[str, Any]] = []
 
     for index, criterion in enumerate(criteria, start=1):
@@ -175,9 +192,9 @@ def assess_criterion_evidence(
         ]
         candidates = [
             candidate
-            for artifact_index, artifact in enumerate(verified_artifacts)
+            for artifact_index, (artifact, token_index) in enumerate(indexed_artifacts)
             if (candidate := _candidate_quote(
-                criterion_tokens, artifact, artifact_index
+                criterion_tokens, artifact, artifact_index, token_index
             )) is not None
         ]
         selected = None
