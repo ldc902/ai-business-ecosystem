@@ -66,7 +66,7 @@ The repository CI workflow is restricted to pull requests targeting `main`. Exac
 - The warning is the existing Starlette/httpx TestClient deprecation notice.
 - Earlier runs exposed two corrected Stage 72 test setup issues. One intermediate Python 3.12 run also hit an unrelated randomized UUID false positive in an existing privacy-screening test (`vietnamese_phone_number`); the subsequent full matrix at the exact head above passed on both versions.
 
-A report-only follow-up will receive its own CI run before the PR base is restored to Stage 71.
+The final report-only head `6c15272793f019246a54e6f69961373a954fa869` also passed GitHub Actions [run 46873325478](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46873325478): Python 3.11 and 3.12 each reported **970 passed, 1 non-failing warning**. This run includes the validation report update and changes no application source or tests.
 
 ## Next stage
 
