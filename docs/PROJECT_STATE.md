@@ -89,7 +89,7 @@ Re-verify the README, live runtime, and deployment dashboard before making curre
 
 ## 6. One next action
 
-**Current continuity change:** draft [PR #159](https://github.com/ldc902/ai-business-ecosystem/pull/159), branch `docs/continuity-checkpoint-2026-12-03`. It adds the four continuity files listed in `CONTINUE_HERE.md`. The PR was opened against `main` at base SHA `ff72d17e4d1fea21efcdb1752440f58210447b2f`; its initial head was `b0520948d717abebc3ed039773ac74ab4daf4085`. No workflow runs were returned for that initial head while the PR was draft. Recheck current PR head and checks before relying on this status.
+**Current continuity change:** draft [PR #159](https://github.com/ldc902/ai-business-ecosystem/pull/159), branch `docs/continuity-checkpoint-2026-12-03`. It adds five continuity files: root `AGENTS.md`, `CONTINUE_HERE.md`, `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md`, and `docs/SESSION_HANDOFF_TEMPLATE.md`. The PR was opened against `main` at base SHA `ff72d17e4d1fea21efcdb1752440f58210447b2f`; its initial head was `b0520948d717abebc3ed039773ac74ab4daf4085`. No workflow runs were returned for that initial head while the PR was draft. Recheck current PR head and checks before relying on this status.
 
 **Next action:** review PR #159 and verify the checkpoint against the current repository state. Then verify the current `main` SHA and PR state for #153, #156, #157, #158, and the #138–#152 dependency chain. Keep all merge/deployment approval gates intact. Once the continuity files are integrated through the normal owner approval process, resume the first incomplete Stage 86/87 dependency from exact live evidence — not Stage 64 and not an assumed PR-number mapping.
 
