@@ -237,6 +237,10 @@ class OwnerAdjudicationLedger:
             or any(ord(char) < 33 or ord(char) == 127 for char in value)
         ):
             raise OwnerAdjudicationError("owner_id must be a configured owner audit identity.")
+        try:
+            value.encode("utf-8", "strict")
+        except UnicodeEncodeError:
+            raise OwnerAdjudicationError("owner_id must be valid UTF-8 text.") from None
         return value
 
     @staticmethod
