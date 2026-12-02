@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import httpx
 import sys
-
-from .agent_review_client import AgentReviewClient, AgentReviewClientError
-from .agent_artifact_verifier import LocalAgentArtifactVerifier
 from pathlib import Path
+
+import httpx
+
+from .agent_artifact_verifier import LocalAgentArtifactVerifier
+from .agent_review_client import AgentReviewClient, AgentReviewClientError
 from .agent_review_worker import LocalAgentReviewWorker
 from .agent_runtime_cli import _validate_loopback_url
 from .credential_cli import _get_hidden_secret
