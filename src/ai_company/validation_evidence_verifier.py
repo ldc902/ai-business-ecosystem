@@ -257,6 +257,7 @@ class LocalValidationEvidenceVerifier:
         windows_name = PureWindowsPath(executable).name
         if (
             not (Path(executable).is_absolute() or PureWindowsPath(executable).is_absolute())
+            or not isinstance(python_executable, str)
             or python_executable not in {native_name, windows_name}
             or command[1:7] != ["-m", "pytest", "-q", "-p", "no:cacheprovider", "--junitxml"]
             or command[7] != str(run_junit_path)
