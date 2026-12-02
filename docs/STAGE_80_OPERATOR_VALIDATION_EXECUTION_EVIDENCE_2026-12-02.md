@@ -50,7 +50,7 @@ The runner verifies the branch, HEAD SHA and clean working tree again after pyte
 - `failed`: pytest completed but failed, or the checkout changed during test execution.
 - `incomplete`: the process timed out, exceeded output limits, or did not produce a valid bounded JUnit report.
 
-A nonzero test exit can never be converted into a pass by a model's summary. A local report is an execution record, not a digital signature, trusted build attestation or independent third-party statement. The runner does not yet pass this evidence into the independent reviewer; that requires a later verifier and owner-gated integration.
+A nonzero test exit can never be converted into a pass by a model's summary. A local report is an execution record, not a digital signature, trusted build attestation or independent third-party statement. Stage 81 adds a separate read-only local consistency verifier for this bundle. Neither the runner nor verifier passes evidence into the independent reviewer; owner-gated integration remains later work.
 
 ## Security boundaries and limitations
 
