@@ -76,6 +76,7 @@ from .provider_dispatch_intent import (
     ProviderDispatchCoordinator,
     ProviderDispatchIntentError,
 )
+from .provider_pricing import ProviderModelPricingLedger, ProviderPricingError
 from .storage import Store
 from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
 from .worker_service import WorkerService
@@ -116,6 +117,7 @@ provider_dispatch_coordinator = ProviderDispatchCoordinator(
     runs=agent_run_ledger,
     policies=provider_dispatch_policy_ledger,
 )
+provider_model_pricing_ledger = ProviderModelPricingLedger(settings.database_path)
 
 
 @asynccontextmanager
@@ -420,6 +422,43 @@ class OwnerProviderDispatchIntentPreviewRequest(BaseModel):
     requested_input_tokens: int = Field(ge=1, le=1_000_000, strict=True)
     requested_output_tokens: int = Field(ge=1, le=16_384, strict=True)
     estimated_cost_vnd_minor: int = Field(gt=0, le=1_000_000_000_000_000, strict=True)
+
+
+class OwnerProviderPriceScheduleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider_name: Literal["openai", "anthropic", "google_gemini", "deepseek", "groq", "meta"]
+    model_name: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    input_usd_per_million: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    cached_input_usd_per_million: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    cache_write_30m_usd_per_million: Annotated[str | None, StringConstraints(min_length=1, max_length=40)] = None
+    cache_write_12h_usd_per_million: Annotated[str | None, StringConstraints(min_length=1, max_length=40)] = None
+    output_usd_per_million: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    usd_vnd_rate: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    source_url: Annotated[str, StringConstraints(min_length=12, max_length=2048)]
+    fx_source_url: Annotated[str, StringConstraints(min_length=12, max_length=2048)]
+    owner_confirmed: bool = Field(strict=True)
+    reason: Annotated[str, StringConstraints(min_length=8, max_length=500, strip_whitespace=True)]
+
+
+class OwnerProviderPriceQuoteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    pricing_schedule_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    input_tokens: int = Field(ge=0, le=1_000_000, strict=True)
+    output_tokens: int = Field(ge=0, le=16_384, strict=True)
+
+
+class OwnerProviderPriceBindRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    pricing_schedule_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
 
 
 class OwnerProviderDispatchPolicyRequest(BaseModel):
@@ -1473,6 +1512,134 @@ async def preview_owner_provider_dispatch_intent(
         ) from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Provider dispatch intent storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/provider-pricing/schedules",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_provider_price_schedules(
+    response: Response,
+    provider_name: str | None = None,
+    model_name: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        schedules = provider_model_pricing_ledger.list_schedules(
+            provider_name=provider_name,
+            model_name=model_name,
+            limit=limit,
+        )
+        return {"count": len(schedules), "schedules": schedules}
+    except ProviderPricingError:
+        raise HTTPException(status_code=422, detail="Provider price schedule filters were rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider pricing storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/provider-pricing/schedules",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_provider_price_schedule(
+    request: OwnerProviderPriceScheduleRequest,
+    response: Response,
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        require_provider_safe_texts([request.reason])
+        schedule = provider_model_pricing_ledger.create_schedule(
+            provider_name=request.provider_name,
+            model_name=request.model_name,
+            input_usd_per_million=request.input_usd_per_million,
+            cached_input_usd_per_million=request.cached_input_usd_per_million,
+            cache_write_30m_usd_per_million=request.cache_write_30m_usd_per_million,
+            cache_write_12h_usd_per_million=request.cache_write_12h_usd_per_million,
+            output_usd_per_million=request.output_usd_per_million,
+            usd_vnd_rate=request.usd_vnd_rate,
+            source_url=request.source_url,
+            fx_source_url=request.fx_source_url,
+            owner_confirmed=request.owner_confirmed,
+            actor=settings.owner_approver_id,
+            reason=request.reason,
+        )
+        return schedule
+    except ProviderDataPolicyError:
+        raise HTTPException(status_code=403, detail="Price schedule reason was blocked by the data policy.") from None
+    except ProviderPricingError:
+        raise HTTPException(status_code=422, detail="Provider price schedule was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider pricing storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/provider-pricing/quote",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def quote_owner_provider_price_schedule(
+    request: OwnerProviderPriceQuoteRequest,
+    response: Response,
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        quote = provider_model_pricing_ledger.quote_reservation_ceiling(
+            request.pricing_schedule_id,
+            input_tokens=request.input_tokens,
+            output_tokens=request.output_tokens,
+        )
+        return {
+            "quote": {
+                "pricing_schedule_id": quote.pricing_schedule_id,
+                "provider_name": quote.provider_name,
+                "model_name": quote.model_name,
+                "price_version": quote.price_version,
+                "input_tokens": quote.input_tokens,
+                "output_tokens": quote.output_tokens,
+                "usd_cost": quote.usd_cost,
+                "usd_vnd_rate": quote.usd_vnd_rate,
+                "estimated_cost_vnd_minor": quote.estimated_cost_vnd_minor,
+                "rounding_policy": quote.rounding_policy,
+            },
+            "note": "Worst-case input pricing, rounded upward to whole VND; this is a quote, not a spend.",
+        }
+    except ProviderPricingError:
+        raise HTTPException(status_code=422, detail="Provider price quote was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider pricing storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/provider-pricing/reservations/{reservation_id}/bind",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def bind_owner_provider_price_schedule(
+    reservation_id: str,
+    request: OwnerProviderPriceBindRequest,
+    response: Response,
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        binding = provider_model_pricing_ledger.bind_schedule_to_reservation(
+            reservation_id,
+            pricing_schedule_id=request.pricing_schedule_id,
+            dispatch_ledger=provider_dispatch_policy_ledger,
+            actor=settings.owner_approver_id,
+        )
+        return {
+            **binding,
+            "credential_handoff_enabled": False,
+            "provider_dispatch_enabled": False,
+            "note": "The immutable price snapshot is bound; this does not fetch credentials or call a provider.",
+        }
+    except ProviderPricingError:
+        raise HTTPException(status_code=422, detail="Provider price schedule could not be bound to this reservation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider pricing storage is unavailable.") from None
 
 
 @app.get(
