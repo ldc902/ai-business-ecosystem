@@ -1,0 +1,270 @@
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+from .agent_credentials import AgentCredentialLedger
+from .agent_message_ledger import AgentMessageLedger
+from .agent_registry import AgentRegistry
+from .agent_run_ledger import AgentRunLedger
+from .config import get_settings
+from .owner_goal_ledger import OwnerGoalLedger
+from .portfolio_registry import PortfolioRegistry
+
+
+_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+_ACTOR = "local-bootstrap"
+_DEFAULT_CRITERIA = [
+    "Bind the result to the exact source branch and full commit SHA.",
+    "Address every acceptance criterion and identify missing evidence.",
+    "Do not claim files were changed, tests were run, or external actions occurred.",
+]
+
+
+def _git_value(*args: str) -> str:
+    try:
+        result = subprocess.run(
+            ["git", *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+            shell=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout.strip()
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="ai-ecosystem-local-bootstrap",
+        description=(
+            "Create one source-bound local Ollama task and issue one-time implementer "
+            "and reviewer credentials. Tokens are printed once and are never saved by this command."
+        ),
+    )
+    parser.add_argument("--source-sha", help="Full 40-character commit SHA (defaults to the current Git HEAD).")
+    parser.add_argument("--branch", help="Source branch (defaults to the current Git branch).")
+    parser.add_argument(
+        "--repository-url",
+        default="https://github.com/ldc902/ai-business-ecosystem",
+        help="Registered public HTTPS repository URL.",
+    )
+    parser.add_argument("--model", required=True, help="Exact Ollama model tag already installed locally.")
+    parser.add_argument(
+        "--objective",
+        default=(
+            "Assess the operational readiness of this source revision and produce a concise, "
+            "evidence-aware plan for the smallest safe next implementation step."
+        ),
+    )
+    parser.add_argument(
+        "--criterion",
+        action="append",
+        dest="criteria",
+        help="Acceptance criterion; repeat this option to add more criteria.",
+    )
+    parser.add_argument(
+        "--path",
+        action="append",
+        dest="paths",
+        help="Declared relative repository path scope; repeat to add paths (default: README.md).",
+    )
+    return parser
+
+
+def _ensure_agent(
+    registry: AgentRegistry,
+    credentials: AgentCredentialLedger,
+    *,
+    agent_id: str,
+    display_name: str,
+    role: str,
+    model: str,
+    adapter_version: str,
+    capabilities: list[str],
+    scopes: list[str],
+) -> None:
+    current = registry.get_agent(agent_id)
+    if current is None:
+        raise RuntimeError(f"Built-in agent identity '{agent_id}' is unavailable.")
+    if current["status"] == "retired":
+        raise RuntimeError(f"Built-in agent identity '{agent_id}' is retired.")
+    expected = {
+        "display_name": display_name,
+        "role": role,
+        "provider": "ollama_local",
+        "model": model,
+        "adapter_version": adapter_version,
+        "modalities": ["text"],
+        "capabilities": capabilities,
+        "declared_scopes": scopes,
+    }
+    matches = all(current.get(key) == value for key, value in expected.items())
+    if current["status"] == "enabled" and matches:
+        return
+    if current["status"] == "enabled" or not matches:
+        credentials.revoke_active_for_agent(
+            agent_id,
+            actor=_ACTOR,
+            reason="Rotate prior credentials before changing local runtime profile.",
+        )
+    if current["status"] == "enabled":
+        registry.transition_agent(
+            agent_id,
+            new_status="paused",
+            actor=_ACTOR,
+            reason="Pause before reconfiguring local runtime profile.",
+        )
+    registry.configure_agent(
+        agent_id,
+        **expected,
+        actor=_ACTOR,
+        reason="Configure loopback-only local ecosystem runtime profile.",
+    )
+    if registry.get_agent(agent_id)["status"] != "enabled":
+        registry.transition_agent(
+            agent_id,
+            new_status="enabled",
+            actor=_ACTOR,
+            reason="Enable local-only runtime profile after configuration.",
+        )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    source_sha = (args.source_sha or _git_value("rev-parse", "HEAD")).lower()
+    branch = args.branch or _git_value("branch", "--show-current") or "main"
+    if not _SHA_RE.fullmatch(source_sha):
+        print(
+            "A full lowercase 40-character source SHA is required. Run this command from the repository checkout or pass --source-sha.",
+            file=sys.stderr,
+        )
+        return 2
+    if not isinstance(branch, str) or not branch or len(branch) > 128:
+        print("A valid source branch is required.", file=sys.stderr)
+        return 2
+    criteria = args.criteria or list(_DEFAULT_CRITERIA)
+    paths = args.paths or ["README.md"]
+
+    settings = get_settings()
+    database_path = settings.database_path
+    try:
+        agents = AgentRegistry(database_path)
+        credentials = AgentCredentialLedger(database_path)
+        messages = AgentMessageLedger(database_path)
+        portfolio = PortfolioRegistry(database_path)
+        goals = OwnerGoalLedger(database_path)
+        runs = AgentRunLedger(
+            database_path,
+            portfolio=portfolio,
+            goals=goals,
+            agents=agents,
+            messages=messages,
+        )
+
+        _ensure_agent(
+            agents,
+            credentials,
+            agent_id="implementer",
+            display_name="Local Ollama Implementer",
+            role="implementer",
+            model=args.model,
+            adapter_version="ollama-http-v1",
+            capabilities=["bounded_task_work", "local_model_inference"],
+            scopes=["task:read", "task:result:write"],
+        )
+        # The reviewer uses a deterministic independent evidence gate, not an LLM.
+        _ensure_agent(
+            agents,
+            credentials,
+            agent_id="reviewer",
+            display_name="Independent Evidence Reviewer",
+            role="reviewer",
+            model=args.model,
+            adapter_version="reviewer-block-v1",
+            capabilities=["independent_evidence_review"],
+            scopes=["review:read", "review:result:write"],
+        )
+
+        product_id = f"local_ecosystem_{source_sha[:12]}"
+        portfolio.register_product(
+            product_id=product_id,
+            name="Local AI Ecosystem",
+            description="Local-first multi-agent runtime using loopback Ollama inference and source-bound task evidence.",
+            repository_url=args.repository_url,
+            branch=branch,
+            lifecycle_status="development",
+            platforms=["windows", "macos", "linux"],
+            release_blockers=[],
+            head_sha=source_sha,
+            actor=_ACTOR,
+        )
+        work = portfolio.create_work_item(
+            product_id=product_id,
+            objective=args.objective,
+            acceptance_criteria=criteria,
+            path_allowlist=paths,
+            dependencies=[],
+            priority=80,
+            idempotency_key=f"local-task-{uuid.uuid4().hex}",
+            actor=_ACTOR,
+        )
+        portfolio.transition_work_item(
+            work["work_item_id"],
+            new_status="queued",
+            actor=_ACTOR,
+            reason="Queue one bounded local inference task.",
+        )
+        run, _ = runs.create_run(
+            work_item_id=work["work_item_id"],
+            agent_id="implementer",
+            source_branch=branch,
+            source_sha=source_sha,
+            idempotency_key=f"local-run-{uuid.uuid4().hex}",
+            actor=_ACTOR,
+        )
+        credentials.revoke_active_for_agent(
+            "implementer",
+            actor=_ACTOR,
+            reason="Rotate local implementer credential during bootstrap.",
+        )
+        credentials.revoke_active_for_agent(
+            "reviewer",
+            actor=_ACTOR,
+            reason="Rotate local reviewer credential during bootstrap.",
+        )
+        implementer = credentials.issue_credential(agent_id="implementer", actor=_ACTOR, require_enabled_agent=True)
+        reviewer = credentials.issue_credential(agent_id="reviewer", actor=_ACTOR, require_enabled_agent=True)
+    except Exception as exc:
+        print(
+            f"Local bootstrap failed safely ({type(exc).__name__}). No credential values were printed.",
+            file=sys.stderr,
+        )
+        return 1
+
+    print("Local AI ecosystem bootstrap completed.")
+    print(f"Database: {Path(database_path).resolve()}")
+    print(f"Product: {product_id}")
+    print(f"Work item: {work['work_item_id']}")
+    print(f"Agent run: {run['run_id']}")
+    print(f"Source: {branch}@{source_sha}")
+    print(f"Ollama model: {args.model}")
+    print()
+    print("ONE-TIME CREDENTIALS — copy these directly into the matching local CLI prompts.")
+    print(f"IMPLEMENTER_CREDENTIAL={implementer['credential']}")
+    print(f"REVIEWER_CREDENTIAL={reviewer['credential']}")
+    print()
+    print("This command does not save token plaintext. Store both values in a secure password manager.")
+    print("Inference is local-only. Cloud dispatch, code execution, GitHub writes and publication remain disabled.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

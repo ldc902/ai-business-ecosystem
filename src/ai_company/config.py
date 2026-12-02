@@ -39,6 +39,7 @@ class Settings:
     providers: dict[str, ProviderConfig]
     role_provider: dict[str, str]
     secondary_research_provider: str
+    agent_artifact_root: str = ""
     live_provider_billing_limits_confirmed: bool = False
     live_data_sharing_review_confirmed: bool = False
 
@@ -162,6 +163,7 @@ def get_settings() -> Settings:
         providers=providers,
         role_provider=role_provider,
         secondary_research_provider=secondary_research_provider,
+        agent_artifact_root=os.getenv("AGENT_ARTIFACT_ROOT", "").strip(),
         live_provider_billing_limits_confirmed=live_provider_billing_limits_confirmed,
         live_data_sharing_review_confirmed=live_data_sharing_review_confirmed,
     )
