@@ -1,6 +1,6 @@
 # Stage 80 — Operator-pinned validation execution evidence
 
-**Status:** implementation added; awaiting CI validation and owner review  
+**Status:** CI passed on Python 3.11/3.12 (1,013 tests per version); awaiting owner review  
 **Command:** `ai-ecosystem-validation-evidence`  
 **Scope:** one explicit local `pytest` run against an exact clean Git branch and commit  
 **Agent access:** none  
