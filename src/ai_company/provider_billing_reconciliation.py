@@ -229,7 +229,7 @@ class ProviderBillingReconciliationLedger:
             raise ProviderBillingReconciliationError("Explicit owner review is required.")
         if not isinstance(actor, str) or not _ALIAS.fullmatch(actor):
             raise ProviderBillingReconciliationError("actor must be a validated audit identifier.")
-        if reason_code not in _REASON_CODES:
+        if not isinstance(reason_code, str) or reason_code not in _REASON_CODES:
             raise ProviderBillingReconciliationError("reason_code is not an allowed review reason.")
 
         status, variance = _status(export_total, invoice_total)
