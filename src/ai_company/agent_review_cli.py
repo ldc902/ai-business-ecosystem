@@ -9,6 +9,7 @@ import httpx
 
 from .agent_artifact_verifier import LocalAgentArtifactVerifier
 from .agent_review_client import AgentReviewClient, AgentReviewClientError
+from .semantic_acceptance_assessor import LocalOllamaSemanticAssessor
 from .agent_review_worker import LocalAgentReviewWorker
 from .agent_runtime_cli import _validate_loopback_url
 from .credential_cli import _get_hidden_secret
@@ -28,6 +29,15 @@ def _parser() -> argparse.ArgumentParser:
         default="http://127.0.0.1:8000",
         help="Loopback API URL only (default: http://127.0.0.1:8000).",
     )
+    parser.add_argument(
+        "--semantic-model",
+        help="Optional distinct Ollama model tag for advisory per-criterion semantic review.",
+    )
+    parser.add_argument(
+        "--ollama-url",
+        default="http://127.0.0.1:11434",
+        help="Loopback Ollama URL used only with --semantic-model.",
+    )
     parser.add_argument("--max-reviews", type=int, default=1)
     parser.add_argument("--max-idle-polls", type=int, default=3)
     parser.add_argument("--poll-interval-seconds", type=float, default=2.0)
@@ -42,18 +52,37 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
             follow_redirects=False,
             trust_env=False,
         ) as http_client:
-            review_client = AgentReviewClient(
-                http_client,
-                bearer_token=bearer_token,
-                artifact_verifier=LocalAgentArtifactVerifier(Path.cwd()),
-            )
-            worker = LocalAgentReviewWorker(
-                review_client,
-                max_reviews=args.max_reviews,
-                max_idle_polls=args.max_idle_polls,
-                poll_interval_seconds=args.poll_interval_seconds,
-            )
-            summary = await worker.run()
+            async def run_worker(semantic_assessor=None):
+                review_client = AgentReviewClient(
+                    http_client,
+                    bearer_token=bearer_token,
+                    artifact_verifier=LocalAgentArtifactVerifier(Path.cwd()),
+                    semantic_assessor=semantic_assessor,
+                )
+                worker = LocalAgentReviewWorker(
+                    review_client,
+                    max_reviews=args.max_reviews,
+                    max_idle_polls=args.max_idle_polls,
+                    poll_interval_seconds=args.poll_interval_seconds,
+                )
+                return await worker.run()
+
+            semantic_model = getattr(args, "semantic_model", None)
+            if semantic_model:
+                ollama_url = getattr(args, "ollama_url", "http://127.0.0.1:11434")
+                async with httpx.AsyncClient(
+                    base_url=ollama_url,
+                    timeout=httpx.Timeout(45.0, connect=5.0),
+                    follow_redirects=False,
+                    trust_env=False,
+                ) as ollama_http_client:
+                    assessor = LocalOllamaSemanticAssessor(
+                        ollama_http_client,
+                        model_name=semantic_model,
+                    )
+                    summary = await run_worker(assessor)
+            else:
+                summary = await run_worker()
     except httpx.HTTPStatusError as exc:
         print(
             f"Local API rejected the reviewer request (HTTP {exc.response.status_code}); "
@@ -76,13 +105,15 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
 
     print("Independent evidence-gate reviewer finished.")
     print(f"Reviews recorded: {summary.reviews_recorded}")
-    print("Verdict: blocked (artifact integrity is checked; semantic acceptance is not approved)")
+    print("Verdict: blocked (semantic assessment is advisory; owner acceptance is not approved)")
     print(f"Approval enabled: {summary.approval_enabled}")
     print(f"Code execution enabled: {summary.execution_enabled}")
     for item in summary.outcomes:
         print(
             f"Run {item['run_id']}: blocked "
             f"(artifact_bytes_verified={item.get('artifact_bytes_verified', False)}, "
+            f"semantic_assessment={item.get('semantic_assessment_status', 'not_run')}, "
+            f"criteria_assessed={item.get('semantic_criteria_assessed', 0)}, "
             f"findings={item['findings_count']}, review_message_id={item['review_message_id']})"
         )
     if summary.reviews_recorded == 0:
@@ -95,6 +126,11 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         _validate_loopback_url(args.base_url)
+        semantic_model = getattr(args, "semantic_model", None)
+        if semantic_model is not None:
+            if not isinstance(semantic_model, str) or not semantic_model.strip() or len(semantic_model) > 128:
+                raise ValueError("--semantic-model must be a non-empty local Ollama model tag.")
+            _validate_loopback_url(getattr(args, "ollama_url", "http://127.0.0.1:11434"))
         if not 1 <= args.max_reviews <= 100:
             raise ValueError("--max-reviews must be between 1 and 100.")
         if not 1 <= args.max_idle_polls <= 60:
