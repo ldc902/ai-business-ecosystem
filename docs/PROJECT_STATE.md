@@ -89,14 +89,11 @@ Re-verify the README, live runtime, and deployment dashboard before making curre
 
 ## 6. One next action
 
-**Next action: establish and verify continuity infrastructure before resuming feature work.**
+**Current continuity change:** draft [PR #159](https://github.com/ldc902/ai-business-ecosystem/pull/159), branch `docs/continuity-checkpoint-2026-12-03`. It adds the four continuity files listed in `CONTINUE_HERE.md`. The PR was opened against `main` at base SHA `ff72d17e4d1fea21efcdb1752440f58210447b2f`; its initial head was `b0520948d717abebc3ed039773ac74ab4daf4085`. No workflow runs were returned for that initial head while the PR was draft. Recheck current PR head and checks before relying on this status.
 
-1. Review this checkpoint and the new continuity files in the PR that introduces them.
-2. Verify the current `main` SHA and PR state for #153, #156, #157, #158, and the #138–#152 dependency chain.
-3. Preserve the unanswered deployment/merge approval as blocked.
-4. Once this continuity PR is reviewed/merged under the normal owner deployment gate, resume the first incomplete Stage 86/87 dependency from the exact current repository state — not Stage 64 and not an assumed PR-number mapping.
+**Next action:** review PR #159 and verify the checkpoint against the current repository state. Then verify the current `main` SHA and PR state for #153, #156, #157, #158, and the #138–#152 dependency chain. Keep all merge/deployment approval gates intact. Once the continuity files are integrated through the normal owner approval process, resume the first incomplete Stage 86/87 dependency from exact live evidence — not Stage 64 and not an assumed PR-number mapping.
 
-This is a handoff task. It does not grant permission to merge any feature PR or deploy production.
+This checkpoint PR is documentation-only. It does not grant permission to merge any feature PR or deploy production. Treat its merge as deployment-sensitive until Cloudflare's behavior for documentation-only commits is verified or the owner approves the consequence.
 
 ## 7. Do not repeat these actions
 
