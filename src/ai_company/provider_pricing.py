@@ -313,8 +313,8 @@ class ProviderModelPricingLedger:
         cache_write_30m_usd_per_million: str | None = None,
         cache_write_12h_usd_per_million: str | None = None,
     ) -> dict[str, Any]:
-        if provider_name not in PROVIDER_IDS:
-            raise ProviderPricingError("provider_name is not in the supported provider catalog.")
+        if provider_name not in _PRICE_SOURCE_HOSTS:
+            raise ProviderPricingError("This provider has no verified external pricing source catalog.")
         if not isinstance(model_name, str) or not _MODEL.fullmatch(model_name):
             raise ProviderPricingError("model_name is not a valid provider model identifier.")
         if not isinstance(owner_confirmed, bool) or not owner_confirmed:
@@ -625,15 +625,19 @@ class ProviderModelPricingLedger:
                     quote.estimated_cost_vnd_minor, actor, now,
                 ),
             )
-            conn.execute(
+            changed = conn.execute(
                 """
                 UPDATE provider_dispatch_reservations
                 SET pricing_schedule_id=?, updated_at=?
-                WHERE reservation_id=? AND pricing_schedule_id IS NULL
+                WHERE reservation_id=? AND status='reserved' AND pricing_schedule_id IS NULL
                   AND credential_issued=0 AND provider_attempt_started=0
                 """,
                 (pricing_schedule_id, now, reservation_id),
-            )
+            ).rowcount
+            if changed != 1:
+                raise ProviderPricingError(
+                    "The provider reservation changed before its price snapshot could be bound."
+                )
             conn.commit()
         return {
             "reservation_id": reservation_id,
