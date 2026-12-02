@@ -107,6 +107,11 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
             "credential_issued",
             "credential_issued_at",
             "policy_version",
+            "provider_attempt_started",
+            "provider_attempt_started_at",
+            "provider_response_id",
+            "provider_usage_input_tokens",
+            "provider_usage_output_tokens",
         }.issubset(columns)
         try:
             conn.execute(
@@ -117,6 +122,45 @@ def test_stage61_database_migrates_in_place_and_preserves_legacy_reservations(tm
             assert "immutable" in str(exc)
         else:
             raise AssertionError("Migrated source identity fields must be immutable.")
+        try:
+            conn.execute(
+                """
+                UPDATE provider_dispatch_reservations
+                SET provider_attempt_started=1, provider_attempt_started_at=?
+                WHERE reservation_id=?
+                """,
+                ("2026-12-02T10:00:00+00:00", reservation_id),
+            )
+            conn.execute(
+                """
+                UPDATE provider_dispatch_reservations
+                SET provider_attempt_started=0, provider_attempt_started_at=NULL
+                WHERE reservation_id=?
+                """,
+                (reservation_id,),
+            )
+        except sqlite3.IntegrityError as exc:
+            assert "attempt marker is permanent" in str(exc)
+        else:
+            raise AssertionError("A committed provider attempt marker must never be reset.")
+        try:
+            conn.execute(
+                """
+                UPDATE provider_dispatch_reservations
+                SET provider_response_id='resp_migration123', provider_usage_input_tokens=10,
+                    provider_usage_output_tokens=5
+                WHERE reservation_id=?
+                """,
+                (reservation_id,),
+            )
+            conn.execute(
+                "UPDATE provider_dispatch_reservations SET provider_response_id=NULL WHERE reservation_id=?",
+                (reservation_id,),
+            )
+        except sqlite3.IntegrityError as exc:
+            assert "response receipt is immutable" in str(exc)
+        else:
+            raise AssertionError("A stored provider usage receipt must never be replaced.")
         try:
             conn.execute(
                 "UPDATE provider_dispatch_reservations SET policy_version=1 WHERE reservation_id=?",
