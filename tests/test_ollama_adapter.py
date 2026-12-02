@@ -110,14 +110,12 @@ def test_ollama_adapter_sends_one_non_streaming_tool_free_local_request():
     assert result.simulated is False
 
 
-@pytest.mark.asyncio
 def test_adapter_rejects_non_loopback_endpoint():
     for url in ("https://example.com", "http://192.168.1.20:11434", "http://localhost.evil"):
         with pytest.raises(ValueError, match="loopback"):
             OllamaChatAdapter(FakeHttpClient({}, base_url=url))
 
 
-@pytest.mark.asyncio
 def test_adapter_rejects_wrong_model_and_unfinished_responses():
     wrong_model = FakeHttpClient(
         {"model": "different-model", "done": True, "message": {"role": "assistant", "content": "ok"}}
@@ -132,7 +130,6 @@ def test_adapter_rejects_wrong_model_and_unfinished_responses():
         asyncio.run(OllamaChatAdapter(unfinished).complete(make_request()))
 
 
-@pytest.mark.asyncio
 def test_adapter_rejects_tool_calls_oversized_output_and_invalid_usage():
     tool_call = FakeHttpClient(
         {
@@ -170,7 +167,6 @@ def test_adapter_rejects_tool_calls_oversized_output_and_invalid_usage():
         asyncio.run(OllamaChatAdapter(bad_usage).complete(make_request()))
 
 
-@pytest.mark.asyncio
 def test_adapter_rejects_non_local_provider_or_adapter_identity():
     with pytest.raises(OllamaAdapterError, match="exact local Ollama"):
         asyncio.run(OllamaChatAdapter(
