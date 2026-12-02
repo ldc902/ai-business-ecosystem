@@ -35,6 +35,9 @@ The source/test commit passed 882 tests on Python 3.11 and 3.12 and CodeQL. The 
 | #100 | Superseded by selective, tested CSV Quality recovery #156 | Preserved |
 | #105 | Windows Task Scheduler wrapper excluded from the current buyer kit; no exact-head Windows validation in its original PR | Preserved |
 | #107 | Dated $39 CSV Schema Guard offer copy superseded by the later Stage 12B commercial priority | Preserved |
+| #129 | Reviewer modules byte-for-byte duplicated in later #137 runtime branch | Preserved |
+| #132 | Older Stage 71 owner-review ledger superseded by Stage 83 #146 adjudication ledger | Preserved |
+| #133 | Older Stage 72 work-item transition superseded by Stage 84 #147 adjudication transition | Preserved |
 
 Closing these PRs does not delete their branches, commits or recoverable files.
 
@@ -53,7 +56,7 @@ Closing these PRs does not delete their branches, commits or recoverable files.
 
 This is a template-based, local creative preparation tool. It does not call an LLM or media provider and does not generate AI footage, voice or music. Buyer assets are not uploaded. It is not a public launch or evidence of a sale.
 
-The six-platform tests found that Windows' default CP1252 encoding affected both the existing Vietnamese settlement CLI and the test harness reading its UTF-8 output. The CLI now initializes UTF-8 stdout/stderr, and both JSON and Markdown subprocess tests explicitly decode UTF-8. Current PR head `5f40c4a185d429d62a7e2e50583152884ba122ea` has a fresh CI run in progress. The immediately preceding head passed Ubuntu Python 3.11/3.12 (including MP4 render/upload) and macOS Python 3.12, but failed Windows Python 3.11/3.12 because the Markdown subprocess reader still used CP1252. Do not mark #153 validated until the corrected exact-head six-platform matrix completes. CodeQL has passed for the preceding head and is rerunning for the new one.
+The six-platform tests found that Windows' default CP1252 encoding affected both the existing Vietnamese settlement CLI and the test harness reading its UTF-8 output. The CLI now initializes UTF-8 stdout/stderr, and both JSON and Markdown subprocess tests explicitly decode UTF-8. Current head `5f40c4a185d429d62a7e2e50583152884ba122ea` passed all six combinations (Ubuntu, Windows and macOS × Python 3.11/3.12), and the Ubuntu/Python 3.12 synthetic MP4 render and artifact upload passed. CodeQL for Python, JavaScript/TypeScript and Actions passed. PR #153 is marked ready for review; its original #98 branch remains closed and preserved.
 
 ### PR #154 — CSV Schema Guard customer delivery kit
 
@@ -76,7 +79,15 @@ The customer kit explicitly limits Windows to manual CLI use; Windows Task Sched
 - standalone CSV Quality build and smoke workflow;
 - CodeQL for Python, JavaScript/TypeScript and Actions.
 
-It caps retained profile/duplicate-key state, stores fixed-size SHA-256 row fingerprints, includes overflow fields when counting formula-like content, and stages/publishes outputs transactionally without overwriting destinations. Application and standalone modules remain byte-for-byte identical. The original #100 PR is closed; its branch is preserved. #156 remains a draft integration candidate pending the repository's merge/deployment boundary decision.
+It caps retained profile/duplicate-key state, stores fixed-size SHA-256 row fingerprints, includes overflow fields when counting formula-like content, and stages/publishes outputs transactionally without overwriting destinations. Application and standalone modules remain byte-for-byte identical. The original #100 PR is closed; its branch is preserved. PR #156 is marked ready for review.
+
+### PR #158 — Short-form pilot unit-economics calculator
+
+[PR #158](https://github.com/ldc902/ai-business-ecosystem/pull/158) recovers the small standard-library-only pricing calculator from the preserved Stage 18–42 branch. It calculates:
+- minimum quote (P_{min} = (H R + C + F)/(1-f)), rounded upward to the configured currency minor unit;
+- optional effective hourly earnings (E = (P(1-f)-C-F)/H).
+
+The first recovered run caught a test-fixture omission (required direct/fixed cost inputs were not supplied to one test). The test now supplies explicit zero costs. Exact current head `f20ddb818d455f593fc29efa7f74d014bff3d7ee` passed Python 3.11/3.12 CI and CodeQL; Cloudflare Pages produced a branch preview. PR #158 is marked ready for review. The tool is an internal calculation aid, not a market-price recommendation, tax calculator or profitability guarantee.
 
 ## Remaining reusable assets
 
@@ -93,9 +104,10 @@ The old fictional-only `render_concept_demo.py` is superseded by the newer gener
 
 ## Stacks that must not be merged wholesale
 
-- **PR #137 and #128:** #137 advances the local Ollama runtime and independent evidence reviewer, but its provider-dispatch, OpenAI adapter, pricing and billing files are older/different copies of modules now integrated from #127. Recover only the local Ollama/bootstrap/reviewer pieces after comparing against current `main`; do not merge duplicate provider implementations.
+- **PR #137 and #128:** #137 advances the local Ollama runtime and independent evidence reviewer, but its provider-dispatch, OpenAI adapter, pricing and billing files are older/different copies of modules now integrated from #127. PR #129's three reviewer files are byte-for-byte identical to the reviewer modules carried by #137 and that older PR is closed. Recover only the local Ollama/bootstrap/reviewer pieces after comparing against current `main`; do not merge duplicate provider implementations.
 - **PRs #138–#152:** these are a long staged workspace/evidence/adjudication/completion/provenance chain. Their dependencies must be kept in order and checked on exact current heads. Stage 85/86 documentation records green historical source/test commits, but Stage 87 PR #152 had no exact-head Actions execution when audited. Do not jump to #152 or merge a later stage ahead of its required predecessors.
 - **PR #105:** Windows Task Scheduler support is out of scope for the current customer kit; Windows is manual CLI only. The old wrapper branch remains preserved and unvalidated.
+- **PR #130/#131:** the old allowlisted artifact reader and criterion-evidence index overlap conceptually with the later workspace-reader, artifact-writer/verifier and semantic-acceptance chain. Some exact code (the artifact reader) is reused by Stage 85 #149; do not merge the old branch wholesale. Retain the old branch pending function-by-function reconciliation.
 - **PR #107:** its US$39 CSV Schema Guard offer, competitor snapshot and Vietnam payout/unit-economics research are dated historical research. The current priority is the Stage 12B short-form creative experiment; do not restore the old price as a current recommendation. The materials remain recoverable from the preserved branch.
 - **Bank & Ledger, Finance Ops, CSV Quality and CSV Schema Guard:** keep these as distinct products. Stage 10K order-to-cash remains research-only. Do not combine customer schemas, financial exports or product logic until buyer evidence proves a specific shared workflow and privacy plan.
 
@@ -116,9 +128,10 @@ No real buyer, funded order, sale, payout, customer file validation or recurring
 
 ## Next integration order
 
-1. Complete #153's new exact-head six-platform CI and CodeQL. Its current run still has Windows checks outstanding; do not merge until green.
-2. #154 is already merged and its Windows distribution/installer checks passed.
-3. #156 has passed current-head Python 3.11/3.12 CI, package smoke workflow and CodeQL; decide whether its merge would trigger any public deployment before integration.
-4. Reconcile #137 against the provider stack now on `main`, recovering only unique Ollama and reviewer functionality; do not merge duplicate provider modules.
-5. Review #138–#152 as one dependency chain; complete exact-head tests and trust-evidence gates in order.
-6. Update the canonical roadmap with each verified merge and operational prerequisite. Do not create another parallel “current stage” branch.
+1. PR #153 has passed exact-head six-platform CI, the synthetic render/artifact check and CodeQL.
+2. PR #156 has passed exact-head Python 3.11/3.12 CI, package smoke and CodeQL.
+3. PR #158 has passed exact-head Python 3.11/3.12 CI and CodeQL.
+4. PR #157 has passed Python CI and CodeQL and records the current consolidation state.
+5. Before merging any of #153, #156, #157 or #158, confirm the Cloudflare GitHub App's merge-triggered deployment behavior with the owner. Their PR check suites include Cloudflare Pages branch previews; preview success is not proof of production deployment, and merge approval is a separate public-deployment decision.
+6. Reconcile #137 and #138–#152 in dependency order; recover only unique Ollama/runtime/evidence functionality and keep the current provider modules from #127 canonical.
+7. Update the canonical roadmap with each verified merge and operational prerequisite. Do not create another parallel “current stage” branch.
