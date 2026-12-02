@@ -280,32 +280,6 @@ def test_runtime_resumes_after_result_message_was_saved_but_review_request_faile
             transport=transport, base_url="http://127.0.0.1"
         ) as http_client:
             created = await create_run(http_client, context)
-            context["portfolio"].transition_work_item(
-                context["work"]["work_item_id"],
-                new_status="planning",
-                actor=ACTOR,
-                reason="Move the test work item into its review workflow.",
-            )
-            context["portfolio"].transition_work_item(
-                context["work"]["work_item_id"],
-                new_status="proposal_ready",
-                actor=ACTOR,
-                reason="Record the bounded proposal before validation review.",
-            )
-            context["portfolio"].transition_work_item(
-                context["work"]["work_item_id"],
-                new_status="owner_review",
-                actor=ACTOR,
-                reason="Place the linked work item in owner review.",
-            )
-            bypass_attempt = await http_client.post(
-                f"/v1/owner/portfolio/work-items/{context['work']['work_item_id']}/transition",
-                headers=owner_headers(),
-                json={
-                    "new_status": "accepted",
-                    "reason": "Attempt to bypass the exact owner review record.",
-                },
-            )
             started = await http_client.post(
                 f"/v1/agent/runs/{created['run_id']}/start",
                 headers={"Authorization": f"Bearer {context['token']}"},
@@ -450,24 +424,6 @@ def test_request_review_rejects_a_task_result_not_addressed_to_the_reviewer(
             transport=transport, base_url="http://127.0.0.1"
         ) as http_client:
             created = await create_run(http_client, context)
-            context["portfolio"].transition_work_item(
-                context["work"]["work_item_id"],
-                new_status="planning",
-                actor=ACTOR,
-                reason="Move the simulated task through the proposal workflow.",
-            )
-            context["portfolio"].transition_work_item(
-                context["work"]["work_item_id"],
-                new_status="proposal_ready",
-                actor=ACTOR,
-                reason="Record the simulated task proposal before review.",
-            )
-            context["portfolio"].transition_work_item(
-                context["work"]["work_item_id"],
-                new_status="owner_review",
-                actor=ACTOR,
-                reason="Place the simulated task in owner review.",
-            )
             started = await http_client.post(
                 f"/v1/agent/runs/{created['run_id']}/start",
                 headers={"Authorization": f"Bearer {context['token']}"},
@@ -920,6 +876,32 @@ def test_owner_adjudication_is_append_only_evidence_bound_and_does_not_complete_
             transport=transport, base_url="http://127.0.0.1"
         ) as http_client:
             created = await create_run(http_client, context)
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="planning",
+                actor=ACTOR,
+                reason="Move the reviewed implementation into the owner-review workflow.",
+            )
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="proposal_ready",
+                actor=ACTOR,
+                reason="Record the implementation proposal before owner review.",
+            )
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="owner_review",
+                actor=ACTOR,
+                reason="Place the source-bound implementation in owner review.",
+            )
+            bypass_attempt = await http_client.post(
+                f"/v1/owner/portfolio/work-items/{context['work']['work_item_id']}/transition",
+                headers=owner_headers(),
+                json={
+                    "new_status": "accepted",
+                    "reason": "Attempt to bypass the exact owner review record.",
+                },
+            )
             started = await http_client.post(
                 f"/v1/agent/runs/{created['run_id']}/start",
                 headers={"Authorization": f"Bearer {context['token']}"},
@@ -1170,6 +1152,24 @@ def test_owner_cannot_accept_simulated_mock_task_result(monkeypatch, tmp_path):
             transport=transport, base_url="http://127.0.0.1"
         ) as http_client:
             created = await create_run(http_client, context)
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="planning",
+                actor=ACTOR,
+                reason="Move the simulated task through the proposal workflow.",
+            )
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="proposal_ready",
+                actor=ACTOR,
+                reason="Record the simulated task proposal before review.",
+            )
+            context["portfolio"].transition_work_item(
+                context["work"]["work_item_id"],
+                new_status="owner_review",
+                actor=ACTOR,
+                reason="Place the simulated task in owner review.",
+            )
             started = await http_client.post(
                 f"/v1/agent/runs/{created['run_id']}/start",
                 headers={"Authorization": f"Bearer {context['token']}"},
