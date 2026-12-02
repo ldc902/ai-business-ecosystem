@@ -79,7 +79,16 @@ A verified local artifact means its bytes, manifest, source/run linkage and task
 
 ## Validation
 
-Exact source/test commit and GitHub Actions CI results will be recorded after the two-version workflow completes. Unit tests cover source/message linkage, exact quote verification, simulated results, unverified artifacts, verdict consistency, idempotency, append-only storage and API owner-authentication behavior.
+Exact source/test commit validated: `9a5193e57e7257eeb01c3fe06ac75ce39945eda3`.
+
+GitHub Actions [run #46928764440](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46928764440) passed the full CI workflow:
+
+- Python 3.11: **1,070 passed, 1 warning** (33.84 seconds).
+- Python 3.12: **1,070 passed, 1 warning** (33.59 seconds).
+- Dependency installation and `python -m compileall -q src tests` passed on both versions.
+- The remaining warning is the existing Starlette/httpx `TestClient` deprecation notice.
+
+An earlier intermediate revision failed because its SQLite test fixtures lacked the run status/contract digest columns and its fake verifier used a different exception class. Those issues were corrected before the validated commit above. The final run also covers persisted-owner-identifier, idempotency-key, task-criterion and evidence-excerpt privacy screening.
 
 ## Next boundary
 
@@ -87,4 +96,4 @@ A subsequent stage may add an owner-controlled work-item transition that consume
 
 ## CI workflow integration
 
-The parent Stage 82 branch now runs the repository CI workflow for stacked pull requests as well as pull requests targeting `main`. Stage 83 remains pending validation until both Python 3.11 and Python 3.12 jobs pass on the latest source/test revision.
+The parent Stage 82 branch now includes the repository CI workflow for stacked pull requests as well as pull requests targeting `main`. The Stage 83 feature branch also runs CI on `feat/**` and `fix/**` pushes; run #46928764440 validates this exact branch revision.
