@@ -58,7 +58,14 @@ Even after a file passes byte-level verification, the reviewer does not approve 
 
 ## Validation
 
-Full Python 3.11/3.12 GitHub Actions validation is pending for the PR head. No test pass count is claimed until both matrix jobs complete successfully.
+GitHub Actions [run 46864767442](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46864767442) completed successfully for source/test commit `e042ecc8a379d117c39851151877ad74a90f9f11`:
+
+- Python 3.11: **946 passed, 1 non-failing warning**.
+- Python 3.12: **946 passed, 1 non-failing warning**.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full `pytest -q` suite.
+- The warning is the existing Starlette/httpx TestClient deprecation notice; it does not fail validation.
+- An earlier attempt incorrectly rejected ordinary newline characters; the corrected reader explicitly permits tab, line feed and carriage return while rejecting NUL and other control characters.
+- The report-only follow-up does not change source or tests.
 
 ## Next stage
 
