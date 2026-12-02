@@ -387,3 +387,76 @@ def test_atomic_credential_claim_rejects_a_different_audit_actor(tmp_path):
         context["policies"].claim_credential_for_dispatch(reservation_id, actor="critic")
     row = context["policies"].get_reservation(reservation_id)
     assert row["credential_issued"] is False
+
+
+def test_provider_attempt_is_single_use_and_requires_credential_handoff(tmp_path):
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    from ai_company.provider_dispatch import ProviderDispatchPolicyError
+
+    with pytest.raises(ProviderDispatchPolicyError, match="credential handoff"):
+        context["policies"].begin_provider_attempt(reservation_id, actor=AGENT)
+
+    store = make_store()
+    make_broker(context, store).acquire(
+        reservation_id,
+        authenticated_agent_id=AGENT,
+        actor=AGENT,
+    )
+    attempted = context["policies"].begin_provider_attempt(reservation_id, actor=AGENT)
+    assert attempted["provider_attempt_started"] is True
+    assert attempted["provider_attempt_started_at"]
+    assert attempted["provider_response_id"] is None
+
+    with pytest.raises(ProviderDispatchPolicyError, match="single provider attempt"):
+        context["policies"].begin_provider_attempt(reservation_id, actor=AGENT)
+
+
+def test_provider_response_receipt_is_bounded_idempotent_and_immutable(tmp_path):
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    make_broker(context, make_store()).acquire(
+        reservation_id,
+        authenticated_agent_id=AGENT,
+        actor=AGENT,
+    )
+    context["policies"].begin_provider_attempt(reservation_id, actor=AGENT)
+
+    recorded = context["policies"].record_provider_response(
+        reservation_id,
+        response_id="resp_testusage123",
+        input_tokens=800,
+        output_tokens=300,
+        actor=AGENT,
+    )
+    replay = context["policies"].record_provider_response(
+        reservation_id,
+        response_id="resp_testusage123",
+        input_tokens=800,
+        output_tokens=300,
+        actor=AGENT,
+    )
+    assert recorded["provider_response_id"] == "resp_testusage123"
+    assert recorded["provider_usage_input_tokens"] == 800
+    assert recorded["provider_usage_output_tokens"] == 300
+    assert replay["reservation_id"] == recorded["reservation_id"]
+    assert recorded["status"] == "reserved"
+
+    from ai_company.provider_dispatch import ProviderDispatchPolicyError
+
+    with pytest.raises(ProviderDispatchPolicyError, match="cannot be replaced"):
+        context["policies"].record_provider_response(
+            reservation_id,
+            response_id="resp_different123",
+            input_tokens=800,
+            output_tokens=300,
+            actor=AGENT,
+        )
+    with pytest.raises(ProviderDispatchPolicyError, match="token ceilings"):
+        context["policies"].record_provider_response(
+            reservation_id,
+            response_id="resp_overuse123",
+            input_tokens=20_001,
+            output_tokens=300,
+            actor=AGENT,
+        )
