@@ -22,7 +22,6 @@ _UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 )
 _IDEMPOTENCY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
-_REVIEWER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _OWNER_VERDICTS = frozenset(
     {
         "supports_all_criteria",
@@ -386,7 +385,13 @@ class AgentRunOwnerReviewLedger:
         clean_review_message_id = _canonical_uuid(review_message_id, "review_message_id")
         if not isinstance(task_contract_sha256, str) or not _SHA256_RE.fullmatch(task_contract_sha256):
             raise AgentOwnerReviewError("task_contract_sha256 must be a lowercase SHA-256 digest.")
-        if not isinstance(reviewer_id, str) or not _REVIEWER_RE.fullmatch(reviewer_id):
+        if (
+            not isinstance(reviewer_id, str)
+            or not reviewer_id.strip()
+            or reviewer_id != reviewer_id.strip()
+            or len(reviewer_id) > 128
+            or any(ord(char) < 33 or ord(char) == 127 for char in reviewer_id)
+        ):
             raise AgentOwnerReviewError("reviewer_id must be a configured audit identity.")
         if not isinstance(idempotency_key, str) or not _IDEMPOTENCY_RE.fullmatch(idempotency_key):
             raise AgentOwnerReviewError("idempotency_key is invalid.")
@@ -408,8 +413,10 @@ class AgentRunOwnerReviewLedger:
             and message.get("correlation_id") == run.get("correlation_id")
             and message.get("status") in {"recorded", "acknowledged"}
         ]
-        if not task_results:
-            raise AgentOwnerReviewError("A linked task result from the assigned agent is required.")
+        if len(task_results) != 1:
+            raise AgentOwnerReviewError(
+                "Exactly one linked task result from the assigned agent is required."
+            )
         review_message = next(
             (
                 message for message in messages
