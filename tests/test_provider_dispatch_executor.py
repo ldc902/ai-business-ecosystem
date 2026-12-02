@@ -493,3 +493,35 @@ def test_provider_dispatch_execution_service_stays_disabled_without_adapter_enab
     assert row["credential_issued"] is False
     assert row["provider_attempt_started"] is False
     assert store._keyring.reads == 0
+
+
+
+def test_settlement_requires_exact_provider_response_receipt_usage(tmp_path):
+    from ai_company.provider_dispatch import ProviderDispatchPolicyError
+
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    make_broker(context, make_store()).acquire(
+        reservation_id,
+        authenticated_agent_id=AGENT,
+        actor=AGENT,
+    )
+    context["policies"].begin_provider_attempt(reservation_id, actor=AGENT)
+    context["policies"].record_provider_response(
+        reservation_id,
+        response_id="resp_settlementreceipt123",
+        input_tokens=800,
+        output_tokens=300,
+        actor=AGENT,
+    )
+
+    with pytest.raises(ProviderDispatchPolicyError, match="immutable provider response receipt"):
+        context["policies"].settle_dispatch(
+            reservation_id,
+            approval_executor=context["executor"],
+            actual_input_tokens=801,
+            actual_output_tokens=300,
+            actual_cost_vnd_minor=250,
+            actor=ACTOR,
+        )
+    assert context["policies"].get_reservation(reservation_id)["status"] == "reserved"
