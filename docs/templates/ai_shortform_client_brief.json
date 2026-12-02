@@ -1,0 +1,40 @@
+{
+  "format": "ai-creative-brief/v1",
+  "project_id": "replace-with-a-safe-internal-id",
+  "brand_name": "Buyer-approved brand",
+  "product_name": "Buyer-approved product name",
+  "product_facts": [
+    "Replace with one precise, buyer-verified product fact"
+  ],
+  "facts_approved": false,
+  "audience": "Describe the intended audience without personal data",
+  "platform": "Instagram Reels / TikTok / YouTube Shorts",
+  "goal": "Introduce the product clearly",
+  "offer": "Buyer-approved offer or No offer",
+  "cta": "Exact buyer-proposed call to action",
+  "cta_approved": false,
+  "duration_seconds": 15,
+  "aspect_ratio": "9:16",
+  "language": "en",
+  "brand_tone": [
+    "clear",
+    "concise",
+    "human"
+  ],
+  "assets": [
+    {
+      "asset_id": "product-image-01",
+      "file_name": "product-image-01.jpg",
+      "description": "Buyer-supplied static product image",
+      "asset_type": "image",
+      "source": "buyer-supplied",
+      "owner_or_licensor": "buyer declaration; not independently verified",
+      "license_or_provider_plan": "buyer declaration; verify permitted commercial use",
+      "commercial_use_confirmed": false,
+      "permission_evidence_reference": "",
+      "likeness_or_voice_present": false,
+      "likeness_permission_confirmed": false,
+      "required_attribution_or_disclosure": "not assessed"
+    }
+  ]
+}
