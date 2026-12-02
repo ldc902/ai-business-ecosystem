@@ -1,6 +1,6 @@
 # Stage 82 — Operator-supplied validation evidence in independent review
 
-**Status:** implementation committed; CI pending  
+**Status:** CI passed on Python 3.11/3.12; implementation and test commit `d34e488915de6947c4e8401529bf8217f00be3d8` verified  
 **Operator command:** `ai-ecosystem-agent-reviewer --validation-run-id <uuid>`  
 **Verifier:** `LocalValidationEvidenceVerifier`  
 **Input scope:** one explicitly selected UUID under the fixed local `.agent-validation/<uuid>/` directory  
@@ -76,7 +76,16 @@ The test suite covers:
 
 ## Validation
 
-CI results will be recorded here after the workflow has completed for the exact final commit. No local Windows/macOS runtime or real Ollama session is claimed by this change.
+[GitHub Actions run 46920428055](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46920428055) passed on the exact implementation/test commit `d34e488915de6947c4e8401529bf8217f00be3d8`:
+
+- Python 3.11: **1,035 passed, 1 warning** in 32.84 seconds.
+- Python 3.12: **1,035 passed, 1 warning** in 41.78 seconds.
+- Dependency installation and `python -m compileall -q src tests` passed on both versions.
+- The pytest warning is the existing Starlette/httpx TestClient deprecation notice.
+
+An earlier CI attempt found one faulty test assertion that inspected the nested review payload instead of the outer API request containing the idempotency key. The test helper was corrected, and the exact implementation/test commit above passed both Python matrices. Subsequent changes to this document only record the results; no source or test code changed after that validated commit.
+
+No local Windows/macOS runtime or real Ollama session is claimed by this change.
 
 ## Next boundary
 
