@@ -82,7 +82,7 @@ def test_lexical_anchor_is_never_formatted_as_semantic_support_or_approval():
     finding = format_criterion_findings([result])[0]
 
     assert "candidate lexical anchor only (not proof)" in finding
-    assert "Semantic review has not been performed" in finding
+    assert "semantic review has not been performed" in finding
     assert "approved" not in finding.lower()
     assert "UNRESOLVED" in finding
 
