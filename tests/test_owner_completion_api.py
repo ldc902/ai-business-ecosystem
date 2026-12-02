@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from ai_company import api
 from ai_company.artifact_evidence import ReadOnlyArtifactEvidenceReader
 from ai_company.owner_completion import OwnerAttestedWorkItemCompletionLedger
+from ai_company.github_actions_provenance import GitHubActionsUnavailable
 
 OWNER_KEY = "stage85-owner-control-plane-key-" + "x" * 24
 OWNER_ID = "configured-owner-operator"
@@ -19,6 +20,38 @@ ADJUDICATION_ID = "3f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
 TRANSITION_ID = "2f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
 SOURCE_SHA = "b" * 40
 CONTRACT_SHA = "a" * 64
+
+
+class FakeGitHubVerifier:
+    def __init__(self, error=None):
+        self.error = error
+        self.calls = []
+
+    def verify(self, *, repository_url, workflow_run_id, expected_branch, expected_sha):
+        self.calls.append((repository_url, workflow_run_id, expected_branch, expected_sha))
+        if self.error is not None:
+            raise self.error
+        from types import SimpleNamespace
+        return SimpleNamespace(
+            repository_full_name="example/product",
+            workflow_run_id=workflow_run_id,
+            workflow_run_url=f"https://github.com/example/product/actions/runs/{workflow_run_id}",
+            workflow_id=123,
+            workflow_name="CI",
+            workflow_path=".github/workflows/ci.yml",
+            event="push",
+            head_branch=expected_branch,
+            head_sha=expected_sha,
+            status="completed",
+            conclusion="success",
+            run_attempt=1,
+            run_created_at="2026-12-03T00:00:00Z",
+            run_updated_at="2026-12-03T00:01:00Z",
+            job_names=("test (3.11)", "test (3.12)"),
+            jobs_sha256="e" * 64,
+            verification_sha256="f" * 64,
+            verified_at="2026-12-03T00:02:00+00:00",
+        )
 
 
 def _setup(monkeypatch, tmp_path):
@@ -68,8 +101,13 @@ def _setup(monkeypatch, tmp_path):
                 task_contract_sha256 TEXT NOT NULL,
                 status TEXT NOT NULL
             );
+            CREATE TABLE portfolio_products (
+                product_id TEXT PRIMARY KEY,
+                repository_url TEXT NOT NULL
+            );
             CREATE TABLE portfolio_work_items (
                 work_item_id TEXT PRIMARY KEY,
+                product_id TEXT NOT NULL,
                 status TEXT NOT NULL,
                 path_allowlist_json TEXT NOT NULL,
                 updated_at TEXT NOT NULL
@@ -115,8 +153,12 @@ def _setup(monkeypatch, tmp_path):
             (RUN_ID, WORK_ITEM_ID, "feat/completion", SOURCE_SHA, CONTRACT_SHA, "awaiting_review"),
         )
         conn.execute(
-            "INSERT INTO portfolio_work_items VALUES (?, ?, ?, ?)",
-            (WORK_ITEM_ID, "accepted", json.dumps(allowlist), "2026-12-02T00:00:00+00:00"),
+            "INSERT INTO portfolio_products VALUES (?, ?)",
+            ("completion_test", "https://github.com/example/product"),
+        )
+        conn.execute(
+            "INSERT INTO portfolio_work_items VALUES (?, ?, ?, ?, ?)",
+            (WORK_ITEM_ID, "completion_test", "accepted", json.dumps(allowlist), "2026-12-02T00:00:00+00:00"),
         )
         conn.execute(
             "INSERT INTO owner_run_adjudications VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -142,12 +184,15 @@ def _setup(monkeypatch, tmp_path):
     monkeypatch.setattr(api, "artifact_evidence_reader", ReadOnlyArtifactEvidenceReader(str(workspace)))
     ledger = OwnerAttestedWorkItemCompletionLedger(str(database))
     monkeypatch.setattr(api, "owner_attested_work_item_completion_ledger", ledger)
+    verifier = FakeGitHubVerifier()
+    monkeypatch.setattr(api, "github_actions_run_verifier", verifier)
     return database, ledger, build_ref, test_ref, hashlib.sha256(build_bytes).hexdigest(), hashlib.sha256(test_bytes).hexdigest()
 
 
 def _payload(build_ref, test_ref, build_sha, test_sha, **overrides):
     value = {
         "adjudication_id": ADJUDICATION_ID,
+        "github_actions_run_id": 46935000002,
         "build_evidence_ref": build_ref,
         "build_evidence_sha256": build_sha,
         "test_evidence_ref": test_ref,
@@ -167,6 +212,22 @@ def test_completion_api_requires_separate_owner_control_plane(monkeypatch, tmp_p
             json=_payload(build_ref, test_ref, build_sha, test_sha),
         )
     assert response.status_code == 401
+    assert ledger.list_for_run(RUN_ID) == []
+
+
+def test_completion_api_returns_503_when_github_metadata_is_unavailable(monkeypatch, tmp_path):
+    database, ledger, build_ref, test_ref, build_sha, test_sha = _setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(api, "github_actions_run_verifier", FakeGitHubVerifier(
+        error=GitHubActionsUnavailable("rate limited")
+    ))
+    headers = {"Authorization": f"Bearer {OWNER_KEY}"}
+    with TestClient(api.app) as client:
+        response = client.post(
+            f"/v1/owner/agent-runs/{RUN_ID}/complete-work-item",
+            headers=headers,
+            json=_payload(build_ref, test_ref, build_sha, test_sha),
+        )
+    assert response.status_code == 503
     assert ledger.list_for_run(RUN_ID) == []
 
 
@@ -191,7 +252,8 @@ def test_owner_can_attest_completion_and_replay_exact_receipt(monkeypatch, tmp_p
 
     assert created.status_code == 201, created.text
     assert created.headers["cache-control"] == "no-store, max-age=0"
-    assert created.json()["completion_semantics"] == "owner_attested"
+    assert created.json()["completion_semantics"] == "owner_attested_github_actions_metadata_verified"
+    assert created.json()["github_actions_metadata_verified"] is True
     assert created.json()["automated_ci_attestation_verified"] is False
     assert created.json()["artifact_signature_verified"] is False
     assert created.json()["release_enabled"] is False
