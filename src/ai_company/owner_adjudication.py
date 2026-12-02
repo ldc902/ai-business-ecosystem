@@ -601,6 +601,7 @@ class OwnerAdjudicationLedger:
                 raise OwnerAdjudicationError("Linked reviewer payload is malformed in storage.") from None
             if (
                 not isinstance(current_review_payload, dict)
+                or current_review_payload != review_message.get("payload")
                 or current_review_payload.get("verdict") != "blocked"
             ):
                 raise OwnerAdjudicationNotFound("The selected blocked reviewer message is no longer eligible.")
