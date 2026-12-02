@@ -269,7 +269,14 @@ class ProviderDispatchPolicyLedger:
                     )
             conn.executescript(
                 """
-                CREATE TRIGGER IF NOT EXISTS provider_dispatch_source_identity_immutable
+                DROP TRIGGER IF EXISTS provider_dispatch_source_identity_immutable;
+                DROP TRIGGER IF EXISTS provider_dispatch_policy_version_immutable;
+                DROP TRIGGER IF EXISTS provider_dispatch_credential_marker_monotonic;
+                DROP TRIGGER IF EXISTS provider_dispatch_pricing_schedule_immutable;
+                DROP TRIGGER IF EXISTS provider_dispatch_attempt_marker_monotonic;
+                DROP TRIGGER IF EXISTS provider_dispatch_response_receipt_immutable;
+
+                CREATE TRIGGER provider_dispatch_source_identity_immutable
                 BEFORE UPDATE OF
                     correlation_id, agent_registry_version, agent_role, adapter_version,
                     source_branch, source_sha, task_contract_sha256, model_input_sha256
@@ -278,14 +285,14 @@ class ProviderDispatchPolicyLedger:
                     SELECT RAISE(ABORT, 'provider dispatch source identity is immutable');
                 END;
 
-                CREATE TRIGGER IF NOT EXISTS provider_dispatch_policy_version_immutable
+                CREATE TRIGGER provider_dispatch_policy_version_immutable
                 BEFORE UPDATE OF policy_version ON provider_dispatch_reservations
                 WHEN OLD.policy_version != NEW.policy_version
                 BEGIN
                     SELECT RAISE(ABORT, 'provider dispatch policy version is immutable');
                 END;
 
-                CREATE TRIGGER IF NOT EXISTS provider_dispatch_credential_marker_monotonic
+                CREATE TRIGGER provider_dispatch_credential_marker_monotonic
                 BEFORE UPDATE OF credential_issued, credential_issued_at
                 ON provider_dispatch_reservations
                 WHEN OLD.credential_issued = 1 AND (
@@ -296,14 +303,14 @@ class ProviderDispatchPolicyLedger:
                     SELECT RAISE(ABORT, 'provider credential issue marker is permanent');
                 END;
 
-                CREATE TRIGGER IF NOT EXISTS provider_dispatch_pricing_schedule_immutable
+                CREATE TRIGGER provider_dispatch_pricing_schedule_immutable
                 BEFORE UPDATE OF pricing_schedule_id ON provider_dispatch_reservations
                 WHEN OLD.pricing_schedule_id IS NOT NULL
                      AND NEW.pricing_schedule_id IS NOT OLD.pricing_schedule_id
                 BEGIN
                     SELECT RAISE(ABORT, 'provider dispatch pricing schedule binding is immutable');
                 END;
-                CREATE TRIGGER IF NOT EXISTS provider_dispatch_attempt_marker_monotonic
+                CREATE TRIGGER provider_dispatch_attempt_marker_monotonic
                 BEFORE UPDATE OF provider_attempt_started, provider_attempt_started_at
                 ON provider_dispatch_reservations
                 WHEN OLD.provider_attempt_started = 1 AND (
@@ -314,7 +321,7 @@ class ProviderDispatchPolicyLedger:
                     SELECT RAISE(ABORT, 'provider attempt marker is permanent');
                 END;
 
-                CREATE TRIGGER IF NOT EXISTS provider_dispatch_response_receipt_immutable
+                CREATE TRIGGER provider_dispatch_response_receipt_immutable
                 BEFORE UPDATE OF
                     provider_response_id, provider_usage_input_tokens, provider_usage_output_tokens,
                     provider_usage_cached_input_tokens, provider_usage_cache_write_30m_tokens,
