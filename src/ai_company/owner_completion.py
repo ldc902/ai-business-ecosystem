@@ -53,6 +53,7 @@ class OwnerAttestedWorkItemCompletion:
     build_evidence_sha256: str
     build_command: str
     build_output_ref: str
+    build_output_sha256: str
     test_evidence_ref: str
     test_evidence_sha256: str
     test_command: str
@@ -142,6 +143,7 @@ def _completion_from_row(row: sqlite3.Row) -> OwnerAttestedWorkItemCompletion:
         build_evidence_sha256=row["build_evidence_sha256"],
         build_command=row["build_command"],
         build_output_ref=row["build_output_ref"],
+        build_output_sha256=row["build_output_sha256"],
         test_evidence_ref=row["test_evidence_ref"],
         test_evidence_sha256=row["test_evidence_sha256"],
         test_command=row["test_command"],
@@ -203,6 +205,7 @@ class OwnerAttestedWorkItemCompletionLedger:
                     build_evidence_sha256 TEXT NOT NULL CHECK (length(build_evidence_sha256) = 64),
                     build_command TEXT NOT NULL,
                     build_output_ref TEXT NOT NULL,
+                    build_output_sha256 TEXT NOT NULL CHECK (length(build_output_sha256) = 64),
                     test_evidence_ref TEXT NOT NULL,
                     test_evidence_sha256 TEXT NOT NULL CHECK (length(test_evidence_sha256) = 64),
                     test_command TEXT NOT NULL,
@@ -424,7 +427,9 @@ class OwnerAttestedWorkItemCompletionLedger:
                 path_allowlist=allowlist,
                 schema=_BUILD_SCHEMA,
                 source_sha=run["source_sha"],
-                expected_fields={"schema", "source_sha", "status", "command", "output_ref"},
+                expected_fields={
+                    "schema", "source_sha", "status", "command", "output_ref", "output_sha256",
+                },
             )
             test_doc, test_sha = _evidence_document(
                 artifact_reader,
@@ -440,8 +445,17 @@ class OwnerAttestedWorkItemCompletionLedger:
             )
             build_command = _safe_text(build_doc["command"], "build command", 1, 500)
             output_ref = _safe_text(build_doc["output_ref"], "build output reference", 1, 240)
-            if output_ref not in allowlist:
-                raise OwnerCompletionError("Build output reference must be inside the exact task allowlist.")
+            output_sha256 = build_doc["output_sha256"]
+            if not isinstance(output_sha256, str) or not _SHA256_RE.fullmatch(output_sha256):
+                raise OwnerCompletionError("Build output SHA-256 value is invalid.")
+            if output_ref not in allowlist or output_ref in {clean_build_ref, clean_test_ref}:
+                raise OwnerCompletionError("Build output must be a distinct file inside the exact task allowlist.")
+            try:
+                output_evidence = artifact_reader.read_text(output_ref, path_allowlist=allowlist)
+            except ArtifactEvidenceError:
+                raise OwnerCompletionError("Build output is not readable within the task allowlist.") from None
+            if output_evidence.sha256 != output_sha256:
+                raise OwnerCompletionError("Build output bytes do not match the build manifest SHA-256.")
             test_command = _safe_text(test_doc["command"], "test command", 1, 500)
             counts = (test_doc["passed_tests"], test_doc["failed_tests"], test_doc["skipped_tests"])
             if any(isinstance(value, bool) or not isinstance(value, int) for value in counts):
@@ -462,6 +476,8 @@ class OwnerAttestedWorkItemCompletionLedger:
                 "task_contract_sha256": run["task_contract_sha256"],
                 "build_evidence_ref": clean_build_ref,
                 "build_evidence_sha256": build_sha,
+                "build_output_ref": output_ref,
+                "build_output_sha256": output_sha256,
                 "test_evidence_ref": clean_test_ref,
                 "test_evidence_sha256": test_sha,
                 "passed_tests": passed_tests,
@@ -485,17 +501,17 @@ class OwnerAttestedWorkItemCompletionLedger:
                     completion_id, run_id, work_item_id, owner_review_id,
                     owner_review_transition_id, source_branch, source_sha,
                     task_contract_sha256, build_evidence_ref, build_evidence_sha256,
-                    build_command, build_output_ref, test_evidence_ref,
+                    build_command, build_output_ref, build_output_sha256, test_evidence_ref,
                     test_evidence_sha256, test_command, passed_tests,
                     failed_tests, skipped_tests, actor, reason,
                     idempotency_key, request_hash, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     completion_id, clean_run_id, run["work_item_id"], clean_review_id,
                     transition["transition_id"], run["source_branch"], run["source_sha"],
                     run["task_contract_sha256"], clean_build_ref, build_sha,
-                    build_command, output_ref, clean_test_ref, test_sha, test_command,
+                    build_command, output_ref, output_sha256, clean_test_ref, test_sha, test_command,
                     passed_tests, failed_tests, skipped_tests, actor, clean_reason,
                     idempotency_key, request_hash, created_at,
                 ),
