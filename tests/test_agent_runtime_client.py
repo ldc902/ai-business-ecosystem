@@ -16,6 +16,7 @@ from ai_company.agent_run_ledger import AgentRunLedger
 from ai_company.agent_owner_review_ledger import AgentRunOwnerReviewLedger
 from ai_company.owner_review_transition import OwnerReviewWorkItemTransitionLedger
 from ai_company.owner_completion import OwnerAttestedWorkItemCompletionLedger
+from ai_company.github_actions_provenance import VerifiedGitHubActionsRun, repository_full_name
 from ai_company.agent_runtime import AgentModelAdapterRegistry, MockAgentModelAdapter
 from ai_company.agent_runtime_client import AgentRuntimeClient, AgentRuntimeClientError
 from ai_company.owner_goal_ledger import OwnerGoalLedger
@@ -49,6 +50,36 @@ def _enable_agent(registry: AgentRegistry, agent_id: str) -> None:
         actor=ACTOR,
         reason="Enable the local mock runtime test identity.",
     )
+
+
+
+
+
+class _FixtureGitHubActionsVerifier:
+    def verify(self, *, repository_url, workflow_run_id, expected_branch, expected_sha):
+        return VerifiedGitHubActionsRun(
+            repository_full_name=repository_full_name(repository_url),
+            workflow_run_id=workflow_run_id,
+            workflow_run_url=(
+                f"https://github.com/{repository_full_name(repository_url)}"
+                f"/actions/runs/{workflow_run_id}"
+            ),
+            workflow_id=432768155,
+            workflow_name="CI",
+            workflow_path=".github/workflows/ci.yml",
+            event="pull_request",
+            head_branch=expected_branch,
+            head_sha=expected_sha,
+            status="completed",
+            conclusion="success",
+            run_attempt=1,
+            run_created_at="2026-12-02T10:00:00Z",
+            run_updated_at="2026-12-02T10:05:00Z",
+            job_names=("test (3.11)", "test (3.12)"),
+            jobs_sha256="d" * 64,
+            verification_sha256="e" * 64,
+            verified_at="2026-12-02T10:06:00Z",
+        )
 
 
 def setup_runtime(monkeypatch, tmp_path):
@@ -143,6 +174,7 @@ def setup_runtime(monkeypatch, tmp_path):
         ("agent_run_owner_review_ledger", owner_reviews),
         ("owner_review_work_item_transition_ledger", review_transitions),
         ("owner_attested_work_item_completion_ledger", completions),
+        ("github_actions_run_verifier", _FixtureGitHubActionsVerifier()),
     ):
         monkeypatch.setattr(api, name, value)
     monkeypatch.setattr(
@@ -1478,6 +1510,7 @@ def test_owner_attested_completion_requires_exact_source_bound_build_and_test_ev
                 f"/v1/owner/agent-runs/{created['run_id']}/complete-work-item",
                 headers=owner_headers(),
                 json={
+                    "workflow_run_id": 123456789,
                     "owner_review_id": owner_review.json()["review"]["review_id"],
                     "build_evidence_ref": "docs/build-evidence.json",
                     "build_evidence_sha256": build_sha,
@@ -1508,6 +1541,7 @@ def test_owner_attested_completion_requires_exact_source_bound_build_and_test_ev
             finally:
                 connection.close()
             valid_payload = {
+                "workflow_run_id": 123456789,
                 "owner_review_id": owner_review.json()["review"]["review_id"],
                 "build_evidence_ref": "docs/build-evidence.json",
                 "build_evidence_sha256": build_sha,
@@ -1565,13 +1599,18 @@ def test_owner_attested_completion_requires_exact_source_bound_build_and_test_ev
     assert completed.json()["created"] is True
     assert completed.json()["work_item_status"] == "done"
     assert completed.json()["completion_semantics"] == "owner_attested"
-    assert completed.json()["automated_ci_attestation_verified"] is False
-    assert completed.json()["artifact_signature_verified"] is False
+    assert completed.json()["github_actions_run_verified"] is True
+    assert completed.json()["cryptographic_build_artifact_attestation_verified"] is False
     assert completed.json()["release_enabled"] is False
     assert completed.json()["publication_enabled"] is False
     assert completed.json()["financial_actions_enabled"] is False
     receipt = completed.json()["completion"]
     assert receipt["source_sha"] == SOURCE_SHA
+    assert receipt["workflow_run_id"] == 123456789
+    assert receipt["workflow_head_sha"] == SOURCE_SHA
+    assert receipt["workflow_path"] == ".github/workflows/ci.yml"
+    assert receipt["workflow_job_names"] == ["test (3.11)", "test (3.12)"]
+    assert receipt["workflow_verification_sha256"] == "e" * 64
     assert receipt["build_output_ref"] == "dist/product-output.txt"
     assert receipt["build_output_sha256"] == output_sha
     assert receipt["passed_tests"] == 42
@@ -1583,7 +1622,7 @@ def test_owner_attested_completion_requires_exact_source_bound_build_and_test_ev
     assert receipts.status_code == 200
     assert receipts.json()["count"] == 1
     assert receipts.json()["completions"][0]["completion_id"] == receipt["completion_id"]
-    assert receipts.json()["automated_ci_attestation_verified"] is False
+    assert receipts.json()["github_actions_run_verified"] is True
     assert final_detail.json()["run"]["status"] == "awaiting_review"
 
     connection = sqlite3.connect(context["runs"].database_path)
