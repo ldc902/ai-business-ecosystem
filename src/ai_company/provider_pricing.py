@@ -250,6 +250,24 @@ class ProviderModelPricingLedger:
                     created_at TEXT NOT NULL
                 );
 
+            # Early Stage 65 builds briefly created schedules without an FX source field.
+            # Add it in place and mark those legacy rows unconfirmed; they can never be bound.
+            price_columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(provider_model_price_schedules)")
+            }
+            if "fx_source_url" not in price_columns:
+                conn.execute(
+                    "ALTER TABLE provider_model_price_schedules "
+                    "ADD COLUMN fx_source_url TEXT NOT NULL DEFAULT ''"
+                )
+            conn.execute(
+                """
+                UPDATE provider_model_price_schedules
+                SET owner_confirmed=0
+                WHERE fx_source_url=''
+                """
+            )
                 CREATE TRIGGER IF NOT EXISTS provider_model_price_schedules_no_update
                 BEFORE UPDATE ON provider_model_price_schedules
                 BEGIN
