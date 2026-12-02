@@ -13,10 +13,11 @@ The repository now has the pieces for one bounded local agent cycle:
 1. A persistent agent registry, portfolio/work-item registry, source-bound run ledger, agent credentials and authenticated message transport.
 2. A bootstrap command that registers one local Ollama implementer, a separate deterministic evidence reviewer, one product/work item/run, and two one-time credentials.
 3. A real Ollama chat adapter restricted to `localhost` or an IP loopback address. It sends one non-streaming request with tools disabled and returns text plus usage counts.
-4. A bounded agent runner that consumes one assigned task, records a source-linked task-result message and hands the result to the independent reviewer.
-5. An independent reviewer that checks run/message/contract linkage. It deliberately records `blocked` when it cannot inspect source-bound artifact bytes.
+4. A source-bound workspace reader that loads only regular UTF-8 Git blobs from the exact pinned branch and commit, under the task path allowlist. It ignores uncommitted working-tree edits and rejects symlinks, submodules, binary files and oversized inputs.
+5. A bounded agent runner that consumes one assigned task, records a source-linked task-result message and hands the result to the independent reviewer.
+6. An independent reviewer that checks run/message/contract linkage. It deliberately records `blocked` when it cannot inspect source-bound artifact bytes.
 
-This is an operating local inference loop, not an autonomous software engineer. It does not read the repository files, create artifacts, edit code, run tests, open PRs, contact buyers, publish products or earn revenue. The reviewer does not approve completion. A blocked review is an honest result, not a successful completion claim.
+This is an operating local inference loop with read-only access to explicitly allowlisted files at the exact source commit. It does not create artifacts, edit code, run tests, open PRs, contact buyers, publish products or earn revenue. The reviewer does not approve completion. A blocked review is an honest result, not a successful completion claim.
 
 ## Prerequisites
 
@@ -54,7 +55,7 @@ ollama serve
 In Terminal 2, from the repository root, create the first local task:
 
 ```powershell
-ai-ecosystem-local-bootstrap --model <model-tag>
+ai-ecosystem-local-bootstrap --model <model-tag> --path README.md --path src/ai_company/api.py
 ```
 
 The bootstrap command reads the current Git branch and full commit SHA automatically. To select a different checkout explicitly, pass `--branch` and `--source-sha`. It prints an implementer credential and a reviewer credential once. They are not saved by the command or written to SQLite. Store them in a password manager; do not paste them into chat or commit them to Git.
@@ -86,6 +87,7 @@ Use the platform's Python 3.11/3.12 virtual-environment activation command, then
 ## Expected result and limitations
 
 - The implementer performs one real local Ollama inference only when its run is pinned to `ollama_local/ollama-http-v1`. A `mock-v1` run remains explicitly simulated.
+- For real Ollama runs, only files declared with repeated `--path` options are included as source context. The reader verifies the checkout branch and HEAD SHA, reads Git objects at that commit (not modified working-tree files), and includes path, byte size and SHA-256 metadata.
 - The result is stored as an authenticated `task_result` message linked to the exact source-bound run.
 - The independent reviewer validates the run identity, task-contract SHA-256, sender/recipient identities and correlation. Since this minimum slice does not yet inspect artifact bytes, its verdict is `blocked`.
 - The run remains `awaiting_review`; the reviewer does not mark work complete or alter portfolio state.
