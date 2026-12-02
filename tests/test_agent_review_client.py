@@ -289,3 +289,185 @@ def test_reviewer_records_per_criterion_semantic_findings_but_keeps_verdict_bloc
     assert any("Criterion 1 [claim_only]" in finding for finding in findings)
     assert any("Advisory only" in finding for finding in findings)
     assert api_review["payload"]["verdict"] == "blocked"
+
+
+def _run_review_with_validation_evidence(tmp_path, monkeypatch, validation_result):
+    import asyncio
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from ai_company.validation_evidence_verifier import (
+        LocalValidationEvidenceVerifier,
+        ValidationEvidenceVerification,
+        ValidationEvidenceVerificationError,
+    )
+
+    packet = review_packet()
+    run = packet["run"]
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    verifier = LocalValidationEvidenceVerifier(repository)
+    supplied_run_id = "1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501"
+
+    def verify(run_id):
+        assert run_id == supplied_run_id
+        if isinstance(validation_result, Exception):
+            raise validation_result
+        return validation_result
+
+    monkeypatch.setattr(verifier, "verify", verify)
+
+    class Response:
+        def __init__(self, data):
+            self.data = data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.data
+
+    class FakeHttpClient:
+        base_url = type("BaseUrl", (), {"host": "127.0.0.1", "scheme": "http"})()
+
+        def __init__(self):
+            self.calls = []
+
+        async def get(self, path, *, headers):
+            raise AssertionError(f"Unexpected GET endpoint: {path}")
+
+        async def post(self, path, *, headers, json):
+            self.calls.append((path, json))
+            if path == "/v1/agent/reviews/inbox":
+                return Response({"agent_id": "reviewer", "reviews": [packet]})
+            if path == "/v1/agent/messages":
+                return Response({
+                    "message_type": "review_result",
+                    "linked_run_id": run["run_id"],
+                    "sender_agent_id": "reviewer",
+                    "recipient_agent_id": "implementer",
+                    "message_id": "validation-review-message",
+                })
+            if path.endswith("/acknowledge"):
+                return Response({"status": "acknowledged"})
+            raise AssertionError(f"Unexpected endpoint: {path}")
+
+    http = FakeHttpClient()
+    reviewer = AgentReviewClient(
+        http,
+        bearer_token="aic_reviewer_test_token",
+        validation_evidence_verifier=verifier,
+        validation_run_id=supplied_run_id,
+    )
+    outcome = asyncio.run(reviewer.process_once())
+    review_payload = next(
+        payload for endpoint, payload in http.calls if endpoint == "/v1/agent/messages"
+    )
+    return outcome, review_payload["payload"]
+
+
+def test_reviewer_adds_matching_operator_validation_evidence_as_supplementary_only(
+    tmp_path, monkeypatch
+):
+    from ai_company.validation_evidence_verifier import ValidationEvidenceVerification
+
+    result = ValidationEvidenceVerification(
+        run_id="1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501",
+        evidence_status="passed",
+        verification_status="locally_consistent",
+        source_branch="feature/review-client-test",
+        source_sha="a" * 40,
+        test_count=12,
+        passed_count=12,
+        failure_count=0,
+        error_count=0,
+        skipped_count=0,
+        verified_files=("manifest.json", "source-diff.patch", "stdout.log", "junit.xml"),
+    )
+
+    outcome, payload = _run_review_with_validation_evidence(tmp_path, monkeypatch, result)
+
+    assert outcome["verdict"] == "blocked"
+    assert outcome["validation_evidence_status"] == "matched_passed"
+    assert outcome["validation_evidence_test_count"] == 12
+    assert outcome["validation_evidence_passed_count"] == 12
+    assert payload["verdict"] == "blocked"
+    assert any("matched the reviewed run's exact source" in item for item in payload["findings"])
+    assert any("12 tests, 12 passed" in item for item in payload["findings"])
+    assert any("cannot prove who created it or that pytest actually executed" in item for item in payload["findings"])
+
+
+def test_reviewer_rejects_validation_evidence_when_branch_or_commit_does_not_match(
+    tmp_path, monkeypatch
+):
+    from ai_company.validation_evidence_verifier import ValidationEvidenceVerification
+
+    result = ValidationEvidenceVerification(
+        run_id="1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501",
+        evidence_status="passed",
+        verification_status="locally_consistent",
+        source_branch="different-branch",
+        source_sha="b" * 40,
+        test_count=12,
+        passed_count=12,
+        failure_count=0,
+        error_count=0,
+        skipped_count=0,
+        verified_files=("manifest.json", "source-diff.patch", "stdout.log", "junit.xml"),
+    )
+
+    outcome, payload = _run_review_with_validation_evidence(tmp_path, monkeypatch, result)
+
+    assert outcome["verdict"] == "blocked"
+    assert outcome["validation_evidence_status"] == "source_mismatch"
+    assert outcome["validation_evidence_test_count"] is None
+    assert any("did not match the reviewed run's exact source" in item for item in payload["findings"])
+    assert not any("12 tests, 12 passed" in item for item in payload["findings"])
+    assert payload["verdict"] == "blocked"
+
+
+def test_reviewer_records_invalid_operator_validation_bundle_without_failing_open(
+    tmp_path, monkeypatch
+):
+    from ai_company.validation_evidence_verifier import ValidationEvidenceVerificationError
+
+    outcome, payload = _run_review_with_validation_evidence(
+        tmp_path,
+        monkeypatch,
+        ValidationEvidenceVerificationError("tampered evidence"),
+    )
+
+    assert outcome["verdict"] == "blocked"
+    assert outcome["validation_evidence_status"] == "verification_failed"
+    assert any("could not be verified" in item for item in payload["findings"])
+    assert payload["verdict"] == "blocked"
+
+
+def test_reviewer_rejects_noncanonical_or_unpaired_validation_run_configuration(tmp_path):
+    from pathlib import Path
+
+    from ai_company.validation_evidence_verifier import LocalValidationEvidenceVerifier
+
+    verifier = LocalValidationEvidenceVerifier(Path(tmp_path))
+    class FakeHttpClient:
+        base_url = type("BaseUrl", (), {"host": "127.0.0.1", "scheme": "http"})()
+
+        async def get(self, *_args, **_kwargs):
+            raise AssertionError("No network request should be made.")
+
+        async def post(self, *_args, **_kwargs):
+            raise AssertionError("No network request should be made.")
+
+    with pytest.raises(ValueError, match="canonical UUID"):
+        AgentReviewClient(
+            FakeHttpClient(),
+            bearer_token="aic_reviewer_test_token",
+            validation_evidence_verifier=verifier,
+            validation_run_id="../outside",
+        )
+    with pytest.raises(ValueError, match="must be supplied together"):
+        AgentReviewClient(
+            FakeHttpClient(),
+            bearer_token="aic_reviewer_test_token",
+            validation_run_id="1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501",
+        )
