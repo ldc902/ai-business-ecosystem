@@ -66,3 +66,20 @@ def test_cli_status_prints_metadata_without_secrets(monkeypatch, capsys):
     assert "Credential backend:" in output
     assert "configured" in output
     assert "api_key" not in output.lower()
+
+
+
+def test_cli_refuses_getpass_echo_fallback(monkeypatch, capsys):
+    store = FakeStore()
+
+    def echoed_input(_prompt):
+        raise getpass.GetPassWarning("input will be echoed")
+
+    monkeypatch.setattr(credential_cli, "KeyringSecretStore", lambda: store)
+    monkeypatch.setattr(credential_cli.getpass, "getpass", echoed_input)
+
+    assert credential_cli.main(["set", "openai"]) == 1
+    assert store.secrets == {}
+    error = capsys.readouterr().err
+    assert "cannot safely hide credential input" in error
+    assert "input will be echoed" not in error
