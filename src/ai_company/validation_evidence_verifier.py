@@ -327,7 +327,7 @@ class LocalValidationEvidenceVerifier:
             raise ValidationEvidenceVerificationError("The recorded command differs from the fixed pytest policy.")
 
     def verify(self, run_id: str) -> ValidationEvidenceVerification:
-        """Verify one fixed run directory without changing any source or evidence file."""
+        """Verify a fixed run directory read-only; consistency is not authenticated execution or approval."""
         try:
             if not isinstance(run_id, str) or str(uuid.UUID(run_id)) != run_id:
                 raise ValueError
