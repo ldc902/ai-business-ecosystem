@@ -183,6 +183,8 @@ class ProviderDispatchPolicyLedger:
                     status TEXT NOT NULL CHECK (
                         status IN ('pending_approval', 'reserved', 'settled', 'released', 'uncertain', 'rejected')
                     ),
+                    credential_issued INTEGER NOT NULL DEFAULT 0 CHECK (credential_issued IN (0, 1)),
+                    credential_issued_at TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -236,6 +238,8 @@ class ProviderDispatchPolicyLedger:
                 "source_sha": "TEXT NOT NULL DEFAULT ''",
                 "task_contract_sha256": "TEXT NOT NULL DEFAULT ''",
                 "model_input_sha256": "TEXT NOT NULL DEFAULT ''",
+                "credential_issued": "INTEGER NOT NULL DEFAULT 0",
+                "credential_issued_at": "TEXT",
             }
             for column, definition in migrations.items():
                 if column not in existing_columns:
@@ -991,6 +995,73 @@ class ProviderDispatchPolicyLedger:
             record for row in rows
             if (record := self._reservation_from_row(row)) is not None
         ]
+
+    def claim_credential_for_dispatch(
+        self,
+        reservation_id: str,
+        *,
+        actor: str,
+    ) -> dict[str, Any]:
+        """Atomically allow one local credential handoff for a reserved request.
+
+        This records that the secret was handed to the authorized local runtime. It does
+        not send a provider request. The one-time marker prevents the same paid reservation
+        from being used to fetch the credential repeatedly after a restart or retry.
+        """
+        if not isinstance(reservation_id, str) or not _RUN_ID.fullmatch(reservation_id):
+            raise ProviderDispatchPolicyError("reservation_id must be a canonical lowercase UUID.")
+        if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
+            raise ProviderDispatchPolicyError("actor must be a validated audit identifier.")
+        now = _now()
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT * FROM provider_dispatch_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            if row is None:
+                raise ProviderDispatchPolicyError("Provider dispatch reservation was not found.")
+            if row["status"] != "reserved":
+                raise ProviderDispatchPolicyError("Only a reserved provider request may receive a credential.")
+            if bool(row["credential_issued"]):
+                raise ProviderDispatchPolicyError(
+                    "This reservation has already issued its one-time credential; do not retry it."
+                )
+            changed = conn.execute(
+                """
+                UPDATE provider_dispatch_reservations
+                SET credential_issued=1, credential_issued_at=?
+                WHERE reservation_id=? AND status='reserved' AND credential_issued=0
+                """,
+                (now, reservation_id),
+            ).rowcount
+            if changed != 1:
+                raise ProviderDispatchPolicyError(
+                    "The one-time credential handoff was concurrently claimed or is no longer eligible."
+                )
+            self._append_event(
+                conn,
+                provider_name=row["provider_name"],
+                event_type="dispatch_credential_issued",
+                actor=actor,
+                details={
+                    "reservation_id": reservation_id,
+                    "provider_name": row["provider_name"],
+                    "model_name": row["model_name"],
+                    "agent_id": row["agent_id"],
+                    "run_id": row["run_id"],
+                    "provider_call_sent": False,
+                },
+                created_at=now,
+            )
+            updated = conn.execute(
+                "SELECT * FROM provider_dispatch_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+            conn.commit()
+        result = self._reservation_from_row(updated)
+        assert result is not None
+        return result
 
     def get_reservation(self, reservation_id: str) -> dict[str, Any] | None:
         if not isinstance(reservation_id, str) or not reservation_id:
