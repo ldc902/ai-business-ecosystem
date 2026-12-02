@@ -37,6 +37,7 @@ ai-ecosystem-agent-runtime = "ai_company.agent_runtime_cli:main"
 ai-ecosystem-local-bootstrap = "ai_company.local_bootstrap_cli:main"
 ai-ecosystem-agent-reviewer = "ai_company.agent_review_cli:main"
 ai-ecosystem-validation-evidence = "ai_company.validation_evidence_cli:main"
+ai-ecosystem-validation-verify = "ai_company.validation_evidence_verify_cli:main"
 bank-ledger-reconcile = "ai_company.bank_ledger_reconcile:main"
 
 [tool.setuptools.packages.find]
