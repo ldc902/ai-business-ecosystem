@@ -42,7 +42,7 @@ No workflow runs authenticated Git operations after checkout. Disabling credenti
 
 The pre-change Stage86 CI run passed 1,153 tests on Python 3.11 and 1,153 tests on Python 3.12. It predates these changes and does not validate the updated action pins.
 
-The draft PR targeting `main` is intended to trigger the actual repository CI and package smoke tests. Until GitHub reports successful runs for the updated PR head, the updated workflows must be treated as unvalidated.
+The CI workflow includes a manual `workflow_dispatch` trigger so maintainers can validate an exact feature branch without converting a draft PR to ready-for-review. This is useful where the PR was created through an external GitHub integration and an `opened` / `synchronize` webhook run was not observed. The draft PR targets `main`; after this trigger is added, the exact PR branch must be selected manually in GitHub Actions. Until GitHub reports successful runs for the updated PR head, the updated workflows must be treated as unvalidated.
 
 ## Upstream release references
 
