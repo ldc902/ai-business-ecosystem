@@ -198,7 +198,6 @@ class AgentReviewClient:
                     "The canonical manifest matches the immutable run identity, provider/model snapshot, source branch/SHA and task-contract digest.",
                     "The result bytes match both the content-addressed task-result reference and the authenticated task-result summary.",
                     "Byte integrity and provenance consistency do not prove semantic correctness or completion of the acceptance criteria.",
-                    "A separate semantic review of the result against every acceptance criterion is still required.",
                 ]
 
         semantic_assessment_status = "not_run"
