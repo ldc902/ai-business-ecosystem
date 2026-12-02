@@ -13,7 +13,7 @@ Make the previously test-only local agent runtime callable by an operator agains
   - \`poll_interval_seconds\`: 0.1–30 (default CLI value: 2 seconds).
 - It exits after the task limit or the consecutive idle-poll limit. It is not an unbounded background process.
 - Added the \`ai-ecosystem-agent-runtime\` command in \`src/ai_company/agent_runtime_cli.py\`.
-- The CLI requests the agent bearer token through hidden terminal input and keeps it in process memory only; it does not persist it, print it, or accept it as a command-line argument.
+- The CLI requests the agent bearer token through hidden terminal input on each invocation and keeps it in process memory only; it does not persist it, print it, or accept it as a command-line argument.
 - The CLI rejects non-loopback API URLs before prompting for the token, disables HTTP redirects and proxy environment inheritance, and uses bounded HTTP timeouts.
 - The runtime is pinned to \`ollama_local/mock-v1\` and a deterministic simulated result. The agent client now verifies both provider identity and adapter version before the durable run-start transition. A real-provider run cannot be stranded in \`running\` by this mock client.
 - Adds \`httpx\` as a runtime dependency because the executable CLI communicates with the local API.
