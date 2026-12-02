@@ -195,3 +195,65 @@ def test_price_schedule_event_is_append_only_and_keeps_source_and_fx_snapshot(tm
                 "UPDATE provider_model_price_events SET actor='tampered' WHERE event_id=?",
                 (events[0]["event_id"],),
             )
+
+
+
+def test_early_stage65_schedule_without_fx_source_is_migrated_but_never_trusted(tmp_path):
+    database = str(tmp_path / "early-stage65-no-fx.sqlite3")
+    schedule_id = "0e982a7a-9caa-4e9d-82a3-0b42337f7e60"
+    with sqlite3.connect(database) as conn:
+        conn.execute(
+            """
+            CREATE TABLE provider_model_price_schedules (
+                pricing_schedule_id TEXT PRIMARY KEY,
+                provider_name TEXT NOT NULL,
+                model_name TEXT NOT NULL,
+                price_version INTEGER NOT NULL,
+                input_usd_per_million TEXT NOT NULL,
+                cached_input_usd_per_million TEXT NOT NULL,
+                cache_write_30m_usd_per_million TEXT,
+                cache_write_12h_usd_per_million TEXT,
+                output_usd_per_million TEXT NOT NULL,
+                usd_vnd_rate TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                owner_confirmed INTEGER NOT NULL,
+                actor TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO provider_model_price_schedules(
+                pricing_schedule_id, provider_name, model_name, price_version,
+                input_usd_per_million, cached_input_usd_per_million,
+                cache_write_30m_usd_per_million, cache_write_12h_usd_per_million,
+                output_usd_per_million, usd_vnd_rate, source_url, owner_confirmed,
+                actor, reason, created_at
+            ) VALUES (?, 'openai', 'gpt-test-1', 1, '1', '1', '1', '1', '1',
+                      '200000', 'https://developers.openai.com/api/docs/pricing',
+                      1, 'legacy-owner', 'Earlier price without FX provenance', '2026-12-02T10:00:00+00:00')
+            """,
+            (schedule_id,),
+        )
+
+    ledger = ProviderModelPricingLedger(database)
+    schedule = ledger.get_schedule(schedule_id)
+    assert schedule is not None
+    assert schedule["fx_source_url"] == ""
+    assert schedule["owner_confirmed"] is False
+    with pytest.raises(ProviderPricingError, match="owner-confirmed price and FX"):
+        ledger.quote(schedule_id, input_tokens=1000, output_tokens=500)
+
+    with sqlite3.connect(database) as conn:
+        columns = {
+            row[1] for row in conn.execute("PRAGMA table_info(provider_model_price_schedules)")
+        }
+        assert "fx_source_url" in columns
+        row = conn.execute(
+            "SELECT owner_confirmed FROM provider_model_price_schedules WHERE pricing_schedule_id=?",
+            (schedule_id,),
+        ).fetchone()
+        # Existing append-only data is preserved; missing provenance is represented at read time.
+        assert row[0] == 1
