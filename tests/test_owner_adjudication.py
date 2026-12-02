@@ -383,3 +383,22 @@ def test_owner_adjudication_requires_canonical_run_uuid(tmp_path):
             rationale="The selected run identifier is invalid.",
             idempotency_key="invalid-uuid-test",
         )
+
+
+@pytest.mark.parametrize(
+    "field_value",
+    ["invalid-\ud800-rationale", "invalid-\udfff-quote"],
+)
+def test_owner_adjudication_rejects_unpaired_surrogates_without_leaking_encoding_errors(
+    tmp_path, field_value
+):
+    ledger, _, _ = _create_ledger(tmp_path)
+    decisions = _decisions()
+    rationale = "The owner inspected the exact source-bound artifact and each cited excerpt."
+    if "quote" in field_value:
+        decisions[0]["evidence_quotes"] = [field_value]
+    else:
+        rationale = field_value
+
+    with pytest.raises(OwnerAdjudicationError):
+        _record(ledger, criterion_decisions=decisions, rationale=rationale)
