@@ -8,6 +8,7 @@ from ai_company.owner_adjudication_transition import (
     OwnerAdjudicationTransitionConflict,
     OwnerAdjudicationTransitionError,
     OwnerAdjudicationTransitionLedger,
+    OwnerAdjudicationTransitionNotFound,
 )
 
 
@@ -225,10 +226,10 @@ def test_transition_rejects_invalid_owner_run_or_work_item_state(tmp_path, kwarg
 def test_transition_rejects_unknown_run_or_adjudication(tmp_path):
     ledger, database = _create_ledger(tmp_path)
 
-    with pytest.raises(Exception):
+    with pytest.raises(OwnerAdjudicationTransitionNotFound):
         _apply(ledger, run_id=OTHER_RUN_ID)
 
-    with pytest.raises(Exception):
+    with pytest.raises(OwnerAdjudicationTransitionNotFound):
         _apply(ledger, adjudication_id=SECOND_ADJUDICATION_ID)
 
     assert _state(database)[0] == "owner_review"
