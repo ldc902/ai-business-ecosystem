@@ -169,7 +169,11 @@ class GitHubActionsRunVerifier:
         return payload
 
     @staticmethod
-    def _validate_jobs(payload: dict[str, Any]) -> tuple[tuple[str, ...], str]:
+    def _validate_jobs(
+        payload: dict[str, Any],
+        *,
+        expected_run_id: int,
+    ) -> tuple[tuple[str, ...], str]:
         total_count = payload.get("total_count")
         jobs = payload.get("jobs")
         if (
@@ -191,6 +195,8 @@ class GitHubActionsRunVerifier:
                 raise GitHubActionsVerificationError("GitHub returned a malformed workflow job.")
             name = _required_text(job.get("name"), "job name")
             job_id = _positive_integer(job.get("id"), "job id")
+            if _positive_integer(job.get("run_id"), "job run_id") != expected_run_id:
+                raise GitHubActionsVerificationError("A CI job belongs to a different workflow run.")
             if name not in _EXPECTED_JOBS or name in found_names or job_id in found_ids:
                 raise GitHubActionsVerificationError("CI job names or identities are not the required matrix.")
             found_names.add(name)
@@ -286,6 +292,8 @@ class GitHubActionsRunVerifier:
 
         actual_repository = run.get("repository")
         head_repository = run.get("head_repository")
+        if run.get("id") != run_id:
+            raise GitHubActionsVerificationError("GitHub returned a different workflow run ID.")
         if (
             not isinstance(actual_repository, dict)
             or not isinstance(head_repository, dict)
@@ -311,7 +319,10 @@ class GitHubActionsRunVerifier:
         )
         created_at = _required_text(run.get("created_at"), "workflow run created_at")
         updated_at = _required_text(run.get("updated_at"), "workflow run updated_at")
-        job_names, jobs_sha256 = self._validate_jobs(jobs_payload)
+        job_names, jobs_sha256 = self._validate_jobs(
+            jobs_payload,
+            expected_run_id=run_id,
+        )
 
         selected = {
             "repository_full_name": repository,
