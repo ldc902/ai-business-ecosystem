@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from typing import Any, Sequence
 
+from .agent_artifact_verifier import AgentArtifactVerificationError
 from .config import ensure_database_directory
 from .privacy import ProviderDataPolicyError, require_provider_safe_texts
 
@@ -242,17 +243,11 @@ class OwnerAdjudicationLedger:
     ) -> Any | None:
         try:
             return verifier.verify(run=run, message=task_result)
-        except Exception as exc:
+        except (AgentArtifactVerificationError, OSError):
             # Verification errors are evidence gaps, not a reason to prevent a blocked,
             # insufficient-evidence owner record. Supporting/contradicting decisions
             # are rejected later when artifact_verified is false.
-            if type(exc).__name__ in {
-                "AgentArtifactVerificationError",
-                "OSError",
-                "ValueError",
-            }:
-                return None
-            raise
+            return None
 
     @staticmethod
     def _validate_decisions(
