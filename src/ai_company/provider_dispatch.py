@@ -173,6 +173,7 @@ class ProviderDispatchPolicyLedger:
                     source_sha TEXT NOT NULL CHECK (length(source_sha) = 40),
                     task_contract_sha256 TEXT NOT NULL CHECK (length(task_contract_sha256) = 64),
                     model_input_sha256 TEXT NOT NULL CHECK (length(model_input_sha256) = 64),
+                    policy_version INTEGER NOT NULL DEFAULT 0 CHECK (policy_version >= 0),
                     data_classification TEXT NOT NULL,
                     requested_input_tokens INTEGER NOT NULL CHECK (requested_input_tokens >= 0),
                     requested_output_tokens INTEGER NOT NULL CHECK (requested_output_tokens >= 1),
@@ -197,8 +198,8 @@ class ProviderDispatchPolicyLedger:
                     reservation_id, idempotency_key, approval_budget_key, approval_id,
                     provider_name, model_name, agent_id, run_id, correlation_id,
                     agent_registry_version, agent_role, adapter_version, source_branch,
-                    source_sha, task_contract_sha256, model_input_sha256, data_classification,
-                    requested_input_tokens, requested_output_tokens,
+                    source_sha, task_contract_sha256, model_input_sha256, policy_version,
+                    data_classification, requested_input_tokens, requested_output_tokens,
                     estimated_cost_vnd_minor, created_at
                 ON provider_dispatch_reservations
                 BEGIN
@@ -238,6 +239,7 @@ class ProviderDispatchPolicyLedger:
                 "source_sha": "TEXT NOT NULL DEFAULT ''",
                 "task_contract_sha256": "TEXT NOT NULL DEFAULT ''",
                 "model_input_sha256": "TEXT NOT NULL DEFAULT ''",
+                "policy_version": "INTEGER NOT NULL DEFAULT 0",
                 "credential_issued": "INTEGER NOT NULL DEFAULT 0",
                 "credential_issued_at": "TEXT",
             }
@@ -753,6 +755,7 @@ class ProviderDispatchPolicyLedger:
                     source_sha,
                     task_contract_sha256,
                     model_input_sha256,
+                    eligibility["policy_version"],
                     data_classification,
                     requested_input_tokens,
                     requested_output_tokens,
@@ -1016,17 +1019,21 @@ class ProviderDispatchPolicyLedger:
         *,
         actor: str,
     ) -> dict[str, Any]:
-        """Atomically allow one local credential handoff for a reserved request.
+        """Atomically revalidate run/profile/policy/approval/budget and issue one credential.
 
-        This records that the secret was handed to the authorized local runtime. It does
-        not send a provider request. The one-time marker prevents the same paid reservation
-        from being used to fetch the credential repeatedly after a restart or retry.
+        All authoritative state is checked inside the same SQLite write transaction that
+        commits the one-time marker. This closes the gap between the broker's preliminary
+        checks and the final secret handoff if the owner pauses an agent, revokes approval,
+        changes policy or releases the budget while the broker is preparing the key.
+        No provider request is sent by this method.
         """
         if not isinstance(reservation_id, str) or not _RUN_ID.fullmatch(reservation_id):
             raise ProviderDispatchPolicyError("reservation_id must be a canonical lowercase UUID.")
         if not isinstance(actor, str) or not _ACTOR.fullmatch(actor):
             raise ProviderDispatchPolicyError("actor must be a validated audit identifier.")
-        now = _now()
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat(timespec="microseconds")
+
         with closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
@@ -1041,6 +1048,163 @@ class ProviderDispatchPolicyLedger:
                 raise ProviderDispatchPolicyError(
                     "This reservation has already issued its one-time credential; do not retry it."
                 )
+            if actor != row["agent_id"]:
+                raise ProviderDispatchPolicyError(
+                    "Only the assigned agent identity may claim this one-time credential."
+                )
+            if int(row["policy_version"]) < 1:
+                raise ProviderDispatchPolicyError(
+                    "Legacy provider reservations have no source-bound provider policy version."
+                )
+
+            run = conn.execute(
+                "SELECT * FROM agent_runs WHERE run_id=?",
+                (row["run_id"],),
+            ).fetchone()
+            if (
+                run is None
+                or run["status"] != "running"
+                or run["agent_id"] != row["agent_id"]
+                or run["correlation_id"] != row["correlation_id"]
+                or run["agent_registry_version"] != row["agent_registry_version"]
+                or run["agent_role_snapshot"] != row["agent_role"]
+                or run["provider_snapshot"] != row["provider_name"]
+                or run["model_snapshot"] != row["model_name"]
+                or run["adapter_version_snapshot"] != row["adapter_version"]
+                or run["source_branch"] != row["source_branch"]
+                or run["source_sha"] != row["source_sha"]
+                or run["task_contract_sha256"] != row["task_contract_sha256"]
+            ):
+                raise ProviderDispatchPolicyError(
+                    "The source-bound agent run is no longer active or no longer matches this reservation."
+                )
+
+            agent = conn.execute(
+                "SELECT * FROM agent_registry WHERE agent_id=?",
+                (row["agent_id"],),
+            ).fetchone()
+            if (
+                agent is None
+                or agent["status"] != "enabled"
+                or agent["version"] != row["agent_registry_version"]
+                or agent["role"] != row["agent_role"]
+                or agent["provider"] != row["provider_name"]
+                or agent["model"] != row["model_name"]
+                or agent["adapter_version"] != row["adapter_version"]
+            ):
+                raise ProviderDispatchPolicyError(
+                    "The assigned agent profile changed or was disabled before credential issuance."
+                )
+
+            policy = conn.execute(
+                "SELECT * FROM provider_dispatch_policies WHERE provider_name=?",
+                (row["provider_name"],),
+            ).fetchone()
+            if (
+                policy is None
+                or not bool(policy["enabled"])
+                or policy["version"] != row["policy_version"]
+            ):
+                raise ProviderDispatchPolicyError(
+                    "The current provider policy is disabled or has changed since owner approval."
+                )
+            try:
+                allowed_models = json.loads(policy["allowed_models_json"])
+                allowed_agents = json.loads(policy["allowed_agent_ids_json"])
+                allowed_data_classes = json.loads(policy["allowed_data_classes_json"])
+            except (TypeError, ValueError):
+                raise ProviderDispatchPolicyError(
+                    "The current provider policy allowlist is not valid."
+                ) from None
+            if (
+                row["model_name"] not in allowed_models
+                or row["agent_id"] not in allowed_agents
+                or row["data_classification"] not in allowed_data_classes
+                or row["requested_input_tokens"] > policy["max_input_tokens_per_call"]
+                or row["requested_output_tokens"] > policy["max_output_tokens_per_call"]
+                or not bool(policy["billing_limits_confirmed"])
+                or not bool(policy["data_sharing_review_confirmed"])
+            ):
+                raise ProviderDispatchPolicyError(
+                    "The reservation no longer satisfies the current provider policy allowlists or limits."
+                )
+
+            expected_payload = {
+                "provider_name": row["provider_name"],
+                "model_name": row["model_name"],
+                "agent_id": row["agent_id"],
+                "run_id": row["run_id"],
+                "correlation_id": row["correlation_id"],
+                "agent_registry_version": row["agent_registry_version"],
+                "agent_role": row["agent_role"],
+                "adapter_version": row["adapter_version"],
+                "source_branch": row["source_branch"],
+                "source_sha": row["source_sha"],
+                "task_contract_sha256": row["task_contract_sha256"],
+                "model_input_sha256": row["model_input_sha256"],
+                "data_classification": row["data_classification"],
+                "provider_sharing_consent": True,
+                "requested_input_tokens": row["requested_input_tokens"],
+                "requested_output_tokens": row["requested_output_tokens"],
+                "estimated_cost_vnd_minor": row["estimated_cost_vnd_minor"],
+                "policy_version": row["policy_version"],
+            }
+            expected_fingerprint = request_fingerprint(expected_payload)
+            target = f"{row['provider_name']}:{row['model_name']}"
+
+            grant = conn.execute(
+                "SELECT * FROM approval_grants WHERE approval_id=?",
+                (row["approval_id"],),
+            ).fetchone()
+            try:
+                expires_at = (
+                    datetime.fromisoformat(grant["expires_at"])
+                    if grant is not None
+                    else None
+                )
+            except (TypeError, ValueError):
+                expires_at = None
+            if (
+                grant is None
+                or grant["status"] != "active"
+                or grant["action"] != "call_ai_provider"
+                or grant["action_class"] != "financial"
+                or grant["target"] != target
+                or grant["request_hash"] != expected_fingerprint
+                or grant["max_uses"] != 1
+                or grant["use_count"] != 1
+                or grant["max_amount_minor"] is None
+                or grant["max_amount_minor"] < row["estimated_cost_vnd_minor"]
+                or grant["currency"] != "VND"
+                or expires_at is None
+                or expires_at.tzinfo is None
+                or expires_at.astimezone(timezone.utc) <= now_dt
+            ):
+                raise ProviderDispatchPolicyError(
+                    "The exact one-shot financial owner approval is no longer active or no longer matches."
+                )
+
+            budget = conn.execute(
+                "SELECT * FROM budget_reservations WHERE reservation_id=?",
+                (row["budget_reservation_id"],),
+            ).fetchone()
+            if (
+                budget is None
+                or budget["idempotency_key"] != row["approval_budget_key"]
+                or budget["approval_id"] != row["approval_id"]
+                or budget["status"] != "reserved"
+                or budget["action"] != "call_ai_provider"
+                or budget["action_class"] != "financial"
+                or budget["target"] != target
+                or budget["request_hash"] != expected_fingerprint
+                or budget["scope"] != f"provider_{row['provider_name']}"
+                or budget["amount_minor"] != row["estimated_cost_vnd_minor"]
+                or budget["currency"] != "VND"
+            ):
+                raise ProviderDispatchPolicyError(
+                    "The exact VND budget reservation is no longer active or no longer matches."
+                )
+
             changed = conn.execute(
                 """
                 UPDATE provider_dispatch_reservations
