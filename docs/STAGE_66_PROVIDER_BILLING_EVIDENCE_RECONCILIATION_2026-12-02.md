@@ -38,7 +38,7 @@ A newly obtained Visa card does not prove it is linked to an API organization an
 
 OpenAI states that ChatGPT and API billing are separate. Its current prepaid API setup instructions say the initial credit purchase has a $5 minimum, automatic reload is on by default during setup, and the optional monthly reload limit constrains automatic purchases rather than total API usage. The same guidance warns that API usage may continue briefly after prepaid credits are exhausted and a negative balance can result.
 
-Before adding a payment method or purchasing API credits, the owner should review the API organization's billing overview and explicitly choose whether automatic reload is disabled. Do not enter card numbers, CVV, OTPs, bank credentials or billing identity data in ChatGPT, repository files, environment examples, issue comments or logs. This stage does not open a billing page, add a card, buy credits, change auto-reload settings or initiate a provider request.
+Before adding a payment method or purchasing API credits, the owner should review the API organization's billing overview and explicitly choose whether automatic reload is disabled. Do not enter card numbers, CVV, OTPs, bank credentials or billing identity data in ChatGPT, repository files, environment examples, issue comments or logs. This stage does not open a billing page, add a card, buy credits, change auto-reload settings or initiate a provider request. The `owner_reviewed=True` value is a caller-supplied attestation, not proof of identity or independent verification; this library must only be exposed behind the existing owner-authenticated control plane when integrated. A SHA-256 digest identifies the reviewed file bytes but does not by itself prove who issued the document.
 
 Official reference:
 - https://help.openai.com/en/articles/8264644-setting-up-prepaid-api-billing
@@ -58,7 +58,7 @@ Official reference:
 
 Focused unit tests cover exact matches, cent-rounding classification, material discrepancies, idempotency, conflicting evidence, project scoping, timezone normalization, strict Decimal inputs, period validation, unsupported local providers, SHA-256 evidence, owner review, append-only history and list filtering.
 
-Full Python 3.11/3.12 CI validation is required before this stage can be considered complete. No test pass is claimed in this report until GitHub Actions validates the resulting PR head.
+GitHub Actions run [46856718952](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46856718952) completed successfully for source/test commit `408c55600705080917526c01fdce8a2b5884fd41`:\n\n- Python 3.11: **878 passed, 1 non-failing warning**.\n- Python 3.12: **878 passed, 1 non-failing warning**.\n- Both jobs completed dependency installation, source compilation and the full `pytest -q` suite.\n- The warning is the existing Starlette/httpx TestClient deprecation notice; it does not fail validation.\n- The report-only follow-up commit does not change source or tests.
 
 ## Next stage
 
