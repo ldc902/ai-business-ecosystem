@@ -664,6 +664,7 @@ def test_owner_adjudication_transition_rejects_wrong_owner_or_stale_run(tmp_path
 
 def test_owner_adjudication_transition_requires_verified_artifact_for_accept_or_reject(tmp_path):
     registry, item = make_owner_review_registry(
+        tmp_path,
         verdict="supports_all_criteria",
         artifact_verified=False,
     )
