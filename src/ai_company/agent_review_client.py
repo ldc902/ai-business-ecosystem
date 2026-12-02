@@ -4,7 +4,10 @@ import hashlib
 import ipaddress
 import json
 import re
+from pathlib import Path
 from typing import Any
+
+from .agent_artifact_verifier import AgentArtifactVerificationError, LocalAgentArtifactVerifier
 
 
 _TOKEN_RE = re.compile(r"^aic_[A-Za-z0-9_-]{1,160}$")
@@ -21,11 +24,19 @@ class AgentReviewClient:
 
     This client is intentionally not an LLM. It reads only review packets addressed to the
     dedicated reviewer identity, verifies source/contract/message linkage, and records a
-    blocked review because the current runtime does not retrieve or verify artifact bytes.
-    It cannot approve a run, execute tools, access files or change run lifecycle status.
+    blocked review when artifact provenance or semantic acceptance remains unverified. When
+    explicitly configured with a local artifact verifier, it reads only the fixed run-scoped
+    output files and checks byte hashes and source/message linkage. It cannot approve a run,
+    execute tools or change run lifecycle status.
     """
 
-    def __init__(self, http_client: Any, *, bearer_token: str) -> None:
+    def __init__(
+        self,
+        http_client: Any,
+        *,
+        bearer_token: str,
+        artifact_verifier: LocalAgentArtifactVerifier | None = None,
+    ) -> None:
         if http_client is None or not all(
             callable(getattr(http_client, method, None)) for method in ("get", "post")
         ):
@@ -49,8 +60,12 @@ class AgentReviewClient:
         ):
             raise ValueError("bearer_token must be a valid reviewer agent credential.")
 
+        if artifact_verifier is not None and not isinstance(artifact_verifier, LocalAgentArtifactVerifier):
+            raise TypeError("artifact_verifier must be a LocalAgentArtifactVerifier or None.")
+
         self.http_client = http_client
         self._headers = {"Authorization": f"Bearer {bearer_token}"}
+        self.artifact_verifier = artifact_verifier
 
     async def _post_json(
         self,
@@ -151,21 +166,42 @@ class AgentReviewClient:
         if not packets:
             return None
 
-        run_id, correlation_id, assigned_agent_id, contract, message = self._validate_packet(packets[0])
+        packet = packets[0]
+        run_id, correlation_id, assigned_agent_id, contract, message = self._validate_packet(packet)
+        run = packet["run"]
         summary = message["payload"]["summary"]
         artifact_refs = message["payload"]["artifact_refs"]
 
-        findings = [
-            "This reviewer does not retrieve or inspect artifact bytes; reference identifiers alone are not verification.",
-            "Acceptance criteria cannot be confirmed from a task summary without inspectable, source-bound evidence.",
-        ]
+        artifact_bytes_verified = False
+        if self.artifact_verifier is None:
+            findings = [
+                "No local artifact verifier is configured; reference identifiers alone are not verification.",
+                "Acceptance criteria cannot be confirmed without inspectable, source-bound evidence.",
+            ]
+            if not artifact_refs:
+                findings.append("The task result contains no artifact references.")
+        else:
+            try:
+                verified = self.artifact_verifier.verify(run=run, message=message)
+            except AgentArtifactVerificationError as exc:
+                findings = [f"Artifact integrity verification failed: {exc}"]
+                if not artifact_refs:
+                    findings.append("The task result contains no artifact references.")
+            else:
+                artifact_bytes_verified = True
+                findings = [
+                    f"Artifact bytes verified: {verified.relative_path} ({verified.size_bytes} bytes, SHA-256 {verified.sha256}).",
+                    "The canonical manifest matches the immutable run identity, provider/model snapshot, source branch/SHA and task-contract digest.",
+                    "The result bytes match both the content-addressed task-result reference and the authenticated task-result summary.",
+                    "Byte integrity and provenance consistency do not prove semantic correctness or completion of the acceptance criteria.",
+                    "A separate semantic review of the result against every acceptance criterion is still required.",
+                ]
+
         if summary.lstrip().upper().startswith("SIMULATED:"):
             findings.insert(
                 0,
-                "The submitted result is explicitly marked SIMULATED and is not evidence of task execution.",
+                "The submitted result is explicitly marked SIMULATED and is not evidence of real model execution or completed implementation.",
             )
-        if not artifact_refs:
-            findings.append("The task result contains no artifact references.")
 
         review = await self._post_json(
             "/v1/agent/messages",
@@ -201,6 +237,7 @@ class AgentReviewClient:
             "verdict": "blocked",
             "findings_count": len(findings),
             "artifact_reference_count": len(artifact_refs),
+            "artifact_bytes_verified": artifact_bytes_verified,
             "acceptance_criteria_count": len(contract.get("acceptance_criteria", [])),
             "run_status_changed": False,
             "approval_enabled": False,
