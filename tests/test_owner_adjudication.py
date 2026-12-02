@@ -399,3 +399,10 @@ def test_owner_adjudication_rejects_unpaired_surrogates_without_leaking_encoding
 
     with pytest.raises(OwnerAdjudicationError):
         _record(ledger, criterion_decisions=decisions, rationale=rationale)
+
+
+def test_owner_adjudication_rejects_unpaired_surrogate_owner_identity(tmp_path):
+    ledger, _, _ = _create_ledger(tmp_path)
+
+    with pytest.raises(OwnerAdjudicationError, match="valid UTF-8"):
+        _record(ledger, owner_id="owner-\ud800")
