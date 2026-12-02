@@ -386,6 +386,10 @@ def test_reviewer_adds_matching_operator_validation_evidence_as_supplementary_on
     assert outcome["validation_evidence_test_count"] == 12
     assert outcome["validation_evidence_passed_count"] == 12
     assert payload["verdict"] == "blocked"
+    assert payload["idempotency_key"] == (
+        "evidence-review-5f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82-"
+        "v2-validation-1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501"
+    )
     assert any("matched the reviewed run's exact source" in item for item in payload["findings"])
     assert any("12 tests, 12 passed" in item for item in payload["findings"])
     assert any("cannot prove who created it or that pytest actually executed" in item for item in payload["findings"])
