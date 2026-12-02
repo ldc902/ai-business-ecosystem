@@ -79,16 +79,16 @@ A verified local artifact means its bytes, manifest, source/run linkage and task
 
 ## Validation
 
-Exact source/test commit validated: `9a5193e57e7257eeb01c3fe06ac75ce39945eda3`.
+Exact current branch commit validated: `02210e05640348cccdbe544586012b101c6d6b33`.
 
-GitHub Actions [run #46928764440](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46928764440) passed the full CI workflow:
+GitHub Actions [run #46929244888](https://github.com/ldc902/ai-business-ecosystem/actions/runs/46929244888), triggered by a push to this feature branch, passed the full CI workflow:
 
-- Python 3.11: **1,070 passed, 1 warning** (33.84 seconds).
-- Python 3.12: **1,070 passed, 1 warning** (33.59 seconds).
+- Python 3.11: **1,070 passed, 1 warning** (29.50 seconds).
+- Python 3.12: **1,070 passed, 1 warning** (38.85 seconds).
 - Dependency installation and `python -m compileall -q src tests` passed on both versions.
 - The remaining warning is the existing Starlette/httpx `TestClient` deprecation notice.
 
-An earlier intermediate revision failed because its SQLite test fixtures lacked the run status/contract digest columns and its fake verifier used a different exception class. Those issues were corrected before the validated commit above. The final run also covers persisted-owner-identifier, idempotency-key, task-criterion and evidence-excerpt privacy screening.
+Earlier intermediate CI runs exposed incomplete SQLite test fixtures and a mismatched fake-verifier exception type. Those were corrected before the final run. The final run includes regression coverage for persisted owner IDs, idempotency keys, task criteria and evidence-excerpt privacy screening.
 
 ## Next boundary
 
@@ -96,4 +96,4 @@ A subsequent stage may add an owner-controlled work-item transition that consume
 
 ## CI workflow integration
 
-The parent Stage 82 branch now includes the repository CI workflow for stacked pull requests as well as pull requests targeting `main`. The Stage 83 feature branch also runs CI on `feat/**` and `fix/**` pushes; run #46928764440 validates this exact branch revision.
+The Stage 83 branch's CI workflow runs on pushes to `main`, `feat/**` and `fix/**`, and accepts pull requests without restricting the base branch. The feature-branch push trigger is verified by run #46929244888. The parent Stage 82 branch retains its original workflow to avoid a conflict between the stacked PRs.
