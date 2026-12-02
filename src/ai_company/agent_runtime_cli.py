@@ -154,7 +154,7 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
     print(f"Tasks handed to review: {summary.tasks_processed}")
     print(f"Simulated only: {summary.simulated_only}")
     print("Local Ollama inference enabled for ollama-http-v1 tasks.")
-    print(f"Cloud provider dispatch enabled: {summary.provider_dispatch_enabled}")
+    print(f"Provider dispatch enabled: {summary.provider_dispatch_enabled}")
     print(f"Code execution enabled: {summary.execution_enabled}")
     for item in summary.outcomes:
         print(
