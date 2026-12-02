@@ -525,3 +525,83 @@ def test_settlement_requires_exact_provider_response_receipt_usage(tmp_path):
             actor=ACTOR,
         )
     assert context["policies"].get_reservation(reservation_id)["status"] == "reserved"
+
+
+
+def test_full_openai_execution_service_uses_one_permit_and_records_usage_without_settlement(
+    tmp_path,
+):
+    from types import SimpleNamespace
+
+    from ai_company.openai_responses_adapter import (
+        OpenAIResponsesAdapter,
+        ProviderDispatchExecutionService,
+    )
+
+    context = setup_context(tmp_path)
+    store = make_store()
+    broker = make_broker(context, store)
+    factory_calls = []
+
+    class FakeResponses:
+        async def create(self, **kwargs):
+            factory_calls.append({"request": kwargs})
+            return SimpleNamespace(
+                id="resp_fullpath123",
+                status="completed",
+                output_text="A fully validated mock provider response.",
+                usage=SimpleNamespace(input_tokens=800, output_tokens=120),
+            )
+
+    class FakeClient:
+        responses = FakeResponses()
+
+        async def close(self):
+            factory_calls.append({"closed": True})
+
+    def client_factory(*, api_key, timeout, max_retries):
+        factory_calls.append(
+            {"api_key": api_key, "timeout": timeout, "max_retries": max_retries}
+        )
+        return FakeClient()
+
+    service = ProviderDispatchExecutionService(
+        policies=context["policies"],
+        broker=broker,
+        openai_adapter=OpenAIResponsesAdapter(
+            network_enabled=True,
+            client_factory=client_factory,
+        ),
+    )
+    import asyncio
+    receipt = asyncio.run(
+        service.execute_openai(
+            context["reservation"]["reservation_id"],
+            authenticated_agent_id=AGENT,
+        )
+    )
+
+    assert receipt.response_id == "resp_fullpath123"
+    assert receipt.output_text == "A fully validated mock provider response."
+    assert receipt.input_tokens == 800
+    assert receipt.output_tokens == 120
+    assert receipt.budget_status == "reserved"
+    assert receipt.metering_pending is True
+    assert len([call for call in factory_calls if "request" in call]) == 1
+    request = next(call["request"] for call in factory_calls if "request" in call)
+    assert request["store"] is False
+    assert request["stream"] is False
+    assert request["max_output_tokens"] == 500
+    assert next(call for call in factory_calls if "max_retries" in call)["max_retries"] == 0
+
+    reservation = context["policies"].get_reservation(
+        context["reservation"]["reservation_id"]
+    )
+    assert reservation["credential_issued"] is True
+    assert reservation["provider_attempt_started"] is True
+    assert reservation["provider_response_id"] == "resp_fullpath123"
+    assert reservation["provider_usage_input_tokens"] == 800
+    assert reservation["provider_usage_output_tokens"] == 120
+    assert reservation["status"] == "reserved"
+    assert reservation["actual_cost_vnd_minor"] is None
+    assert store._keyring.reads >= 1
