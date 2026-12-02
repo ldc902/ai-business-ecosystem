@@ -4,7 +4,8 @@
 **Data store:** local SQLite at `DATABASE_PATH` (default `./data/ai_company.sqlite3`)  
 **Model transport:** Ollama over loopback only  
 **Cloud provider dispatch:** disabled  
-**Code execution, filesystem writes, GitHub writes and publication:** disabled
+**Tracked-source writes, code execution, cloud dispatch, GitHub writes and publication:** disabled  
+**Local result output:** fixed-path, immutable files under the git-ignored `.agent-artifacts/` directory
 
 ## What is operational in this minimum slice
 
@@ -14,10 +15,10 @@ The repository now has the pieces for one bounded local agent cycle:
 2. A bootstrap command that registers one local Ollama implementer, a separate deterministic evidence reviewer, one product/work item/run, and two one-time credentials.
 3. A real Ollama chat adapter restricted to `localhost` or an IP loopback address. It sends one non-streaming request with tools disabled and returns text plus usage counts.
 4. A source-bound workspace reader that loads only regular UTF-8 Git blobs from the exact pinned branch and commit, under the task path allowlist. It ignores uncommitted working-tree edits and rejects symlinks, submodules, binary files and oversized inputs.
-5. A bounded agent runner that consumes one assigned task, records a source-linked task-result message and hands the result to the independent reviewer.
-6. An independent reviewer that checks run/message/contract linkage. It deliberately records `blocked` when it cannot inspect source-bound artifact bytes.
+5. A bounded agent runner that consumes one assigned task, writes one immutable result Markdown file and deterministic provenance manifest under `.agent-artifacts/<run-id>/`, records a content-addressed task-result reference and hands the result to the independent reviewer.
+6. An independent reviewer that checks run/message/contract linkage. It deliberately records `blocked` because it does not yet retrieve and inspect the local artifact bytes.
 
-This is an operating local inference loop with read-only access to explicitly allowlisted files at the exact source commit. It does not create artifacts, edit code, run tests, open PRs, contact buyers, publish products or earn revenue. The reviewer does not approve completion. A blocked review is an honest result, not a successful completion claim.
+This is an operator-started local inference loop with read-only access to explicitly allowlisted files at the exact source commit. Its only write capability is the separate `.agent-artifacts/` output area: one fixed `result.md` and one `manifest.json` per run. It does not write into tracked source paths, apply model-generated code, execute code, run tests automatically, open PRs, contact buyers, publish products or earn revenue. The reviewer does not approve completion. A blocked review is an honest result, not a successful completion claim.
 
 ## Prerequisites
 
@@ -88,11 +89,13 @@ Use the platform's Python 3.11/3.12 virtual-environment activation command, then
 
 - The implementer performs one real local Ollama inference only when its run is pinned to `ollama_local/ollama-http-v1`. A `mock-v1` run remains explicitly simulated.
 - For real Ollama runs, only files declared with repeated `--path` options are included as source context. The reader verifies the checkout branch and HEAD SHA, reads Git objects at that commit (not modified working-tree files), and includes path, byte size and SHA-256 metadata.
-- The result is stored as an authenticated `task_result` message linked to the exact source-bound run.
-- The independent reviewer validates the run identity, task-contract SHA-256, sender/recipient identities and correlation. Since this minimum slice does not yet inspect artifact bytes, its verdict is `blocked`.
+- The model response is stored under `.agent-artifacts/<run-id>/result.md`; `manifest.json` records the run/agent/provider/model identity, exact source branch and commit, task-contract SHA-256, artifact path, byte count and artifact SHA-256. The manifest uses canonical JSON and excludes a timestamp so identical inputs produce identical manifest bytes.
+- The authenticated `task_result` message carries a bounded `local-artifact:<run-id>:<sha256>` reference linked to the exact source-bound run.
+- The writer allows only the fixed run-scoped result and manifest names, rejects symlink destinations and oversized/non-text output, creates files exclusively, and only reuses an existing pair when both bytes exactly match. It cannot overwrite or select arbitrary paths.
+- The independent reviewer validates the run identity, task-contract SHA-256, sender/recipient identities and correlation. It does not yet retrieve or hash the artifact files, so its verdict remains `blocked`.
 - The run remains `awaiting_review`; the reviewer does not mark work complete or alter portfolio state.
 - A local Ollama request does not enable the paid-provider dispatcher. It cannot call cloud models through this adapter.
-- Generated text is not automatically applied to files. No generated code is executed.
+- Generated text is not automatically applied to source files. Only the isolated result Markdown and provenance manifest are persisted; generated code is never executed.
 
 ## Security and recovery
 
@@ -100,8 +103,9 @@ Use the platform's Python 3.11/3.12 virtual-environment activation command, then
 - Do not expose ports 8000 or 11434 to the public internet. The runner rejects non-loopback endpoints and does not follow redirects or inherit proxy environment settings.
 - Agent tokens are one-time plaintext values returned by bootstrap. The database stores digests only. Rotate/revoke a token through the owner credential API if it is lost or exposed.
 - Back up `data/ai_company.sqlite3` before experimenting with persistent state. Do not commit the database.
+- `.agent-artifacts/` is local run output and is git-ignored. Inspect it locally; do not treat a manifest or hash as proof that the contents are correct. Do not place credentials, personal data or secrets in model output.
 - If a model request fails after an agent run has entered `running`, inspect the run before retrying. The runner does not automatically create a duplicate run or retry the model call.
 
 ## Next required engineering step
 
-To move from a local inference loop to a productive autonomous development workflow, the next increment must add a read-only workspace evidence reader and a deterministic artifact writer scoped to each work item's allowlist, then verify produced artifacts and test reports before any owner completion transition. A separate, owner-authorized GitHub integration is still required before generated changes can become pull requests. Public deployment, paid provider dispatch, external communications, sales, purchases and payout actions remain separate capabilities.
+To move from a local inference loop to a productive development workflow, the next increment must let the independent reviewer retrieve the run-scoped manifest and result bytes, verify the content hashes and source/contract binding, and evaluate evidence against acceptance criteria. It must remain a read-only reviewer; a separate owner-authorized integration is required before generated source changes can become pull requests. Public deployment, paid provider dispatch, external communications, sales, purchases and payout actions remain separate capabilities.
