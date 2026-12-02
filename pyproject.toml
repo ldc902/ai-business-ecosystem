@@ -39,6 +39,7 @@ ai-ecosystem-agent-reviewer = "ai_company.agent_review_cli:main"
 ai-ecosystem-validation-evidence = "ai_company.validation_evidence_cli:main"
 ai-ecosystem-validation-verify = "ai_company.validation_evidence_verify_cli:main"
 bank-ledger-reconcile = "ai_company.bank_ledger_reconcile:main"
+ai-ecosystem-verify-attestation = "ai_company.github_artifact_attestations:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
