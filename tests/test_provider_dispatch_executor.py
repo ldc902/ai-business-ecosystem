@@ -1,0 +1,301 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from ai_company.approvals import ApprovalAdmin, ApprovalExecutor, ApprovalLedger
+from ai_company.governance import ActionClass
+from ai_company.provider_dispatch import ProviderDispatchPolicyLedger
+from ai_company.provider_dispatch_executor import (
+    ProviderCredentialBrokerError,
+    ReservedProviderCredentialBroker,
+)
+from ai_company.provider_dispatch_intent import (
+    ProviderDispatchCoordinator,
+    ProviderDispatchIntentError,
+)
+from ai_company.credential_store import CredentialStoreError
+from ai_company.agent_credentials import AgentCredentialLedger
+from ai_company.agent_message_ledger import AgentMessageLedger
+from ai_company.agent_registry import AgentRegistry
+from ai_company.agent_run_ledger import AgentRunLedger
+from ai_company.owner_goal_ledger import OwnerGoalLedger
+from ai_company.portfolio_registry import PortfolioRegistry
+from ai_company.approvals import request_fingerprint
+
+
+ACTOR = "provider-credential-broker-owner"
+PROVIDER = "openai"
+MODEL = "gpt-test-1"
+AGENT = "research"
+BRANCH = "feature/credential-broker-test"
+SOURCE_SHA = "d" * 40
+RUN_ID = "a7ab6b19-7e40-4bca-8537-2c7b7745d9f8"
+SECRET = "never-log-this-provider-key-0123456789"
+
+
+class FakeCredentialStore:
+    def __init__(self, secret=SECRET):
+        self.secret = secret
+        self.reads = 0
+
+    def get_secret(self, provider):
+        self.reads += 1
+        if provider != PROVIDER or self.secret is None:
+            raise CredentialStoreError("No credential is configured for this provider.")
+        return self.secret
+
+
+def setup_context(tmp_path):
+    database = str(tmp_path / "provider-credential-broker.sqlite3")
+    portfolio = PortfolioRegistry(database)
+    goals = OwnerGoalLedger(database)
+    agents = AgentRegistry(database)
+    messages = AgentMessageLedger(database)
+    credentials = AgentCredentialLedger(database)
+    approvals = ApprovalLedger(database)
+    admin = ApprovalAdmin(approvals)
+    executor = ApprovalExecutor(approvals)
+    policies = ProviderDispatchPolicyLedger(database)
+
+    product = portfolio.register_product(
+        product_id="provider_credential_broker_product",
+        name="Provider credential broker test",
+        description="A local-only test fixture for reserved provider credentials.",
+        repository_url="https://github.com/example/provider-credential-broker",
+        branch=BRANCH,
+        lifecycle_status="development",
+        platforms=["linux"],
+        head_sha=SOURCE_SHA,
+        actor=ACTOR,
+    )
+    work = portfolio.create_work_item(
+        product_id=product["product_id"],
+        objective="Summarize public product documentation using an approved provider.",
+        acceptance_criteria=[
+            "Use the exact registered source commit.",
+            "Do not include sensitive or personal information.",
+        ],
+        path_allowlist=["docs/README.md"],
+        dependencies=[],
+        priority=70,
+        idempotency_key="credential-broker-work",
+        actor=ACTOR,
+    )
+    portfolio.transition_work_item(
+        work["work_item_id"], new_status="queued", actor=ACTOR, reason="Queue credential broker fixture."
+    )
+    agents.configure_agent(
+        AGENT,
+        display_name="Research Specialist",
+        role="research",
+        provider=PROVIDER,
+        model=MODEL,
+        adapter_version="openai-adapter-v1",
+        modalities=["text"],
+        capabilities=["bounded_task_work"],
+        declared_scopes=["task:read"],
+        actor=ACTOR,
+        reason="Configure credential broker test agent.",
+    )
+    agents.transition_agent(
+        AGENT, new_status="enabled", actor=ACTOR, reason="Enable credential broker test agent."
+    )
+    runs = AgentRunLedger(
+        database, portfolio=portfolio, goals=goals, agents=agents, messages=messages
+    )
+    run, _ = runs.create_run(
+        work_item_id=work["work_item_id"],
+        agent_id=AGENT,
+        source_branch=BRANCH,
+        source_sha=SOURCE_SHA,
+        idempotency_key="credential-broker-run",
+        actor=ACTOR,
+    )
+    run = runs.start_assigned_run(run["run_id"], agent_id=AGENT)
+    policies.configure_policy(
+        PROVIDER,
+        enabled=True,
+        allowed_models=[MODEL],
+        allowed_agent_ids=[AGENT],
+        allowed_data_classes=["public_business_information"],
+        max_input_tokens_per_call=10_000,
+        max_output_tokens_per_call=2_000,
+        billing_limits_confirmed=True,
+        data_sharing_review_confirmed=True,
+        actor=ACTOR,
+        reason="Owner reviews provider data-sharing and billing scope.",
+    )
+    admin.set_budget_limit(
+        scope="provider_openai", period="daily", currency="VND",
+        limit_minor=5000, configured_by=ACTOR,
+    )
+    admin.set_budget_limit(
+        scope="provider_openai", period="monthly", currency="VND",
+        limit_minor=20_000, configured_by=ACTOR,
+    )
+    coordinator = ProviderDispatchCoordinator(runs=runs, policies=policies)
+    intent = coordinator.prepare(
+        run_id=run["run_id"],
+        authenticated_agent_id=AGENT,
+        data_classification="public_business_information",
+        provider_sharing_consent=True,
+        requested_input_tokens=1000,
+        requested_output_tokens=500,
+        estimated_cost_vnd_minor=300,
+    )
+    grant = admin.grant(
+        action="call_ai_provider",
+        action_class=ActionClass.FINANCIAL,
+        target=intent.approval_target,
+        request_hash=intent.approval_request_hash,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        approved_by=ACTOR,
+        approval_reference="owner-reserved-provider-credential-test",
+        max_uses=1,
+        max_amount_minor=300,
+        currency="VND",
+    )
+    reservation = coordinator.reserve(
+        approval_executor=executor,
+        approval_id=grant.approval_id,
+        run_id=run["run_id"],
+        authenticated_agent_id=AGENT,
+        data_classification="public_business_information",
+        provider_sharing_consent=True,
+        requested_input_tokens=1000,
+        requested_output_tokens=500,
+        estimated_cost_vnd_minor=300,
+        idempotency_key="credential-broker-reservation",
+        actor=ACTOR,
+    )
+    return {
+        "database": database,
+        "agents": agents,
+        "runs": runs,
+        "approvals": approvals,
+        "admin": admin,
+        "executor": executor,
+        "policies": policies,
+        "coordinator": coordinator,
+        "grant": grant,
+        "intent": intent,
+        "run": run,
+        "reservation": reservation,
+    }
+
+
+def make_broker(context, store):
+    return ReservedProviderCredentialBroker(
+        coordinator=context["coordinator"],
+        approval_executor=context["executor"],
+        credential_store=store,
+    )
+
+
+def test_broker_issues_secret_only_for_exact_active_reservation_and_redacts_repr(tmp_path):
+    context = setup_context(tmp_path)
+    store = FakeCredentialStore()
+    lease = make_broker(context, store).acquire(
+        context["reservation"]["reservation_id"],
+        authenticated_agent_id=AGENT,
+        actor=ACTOR,
+    )
+    assert lease.api_key == SECRET
+    assert lease.provider_name == PROVIDER
+    assert lease.model_name == MODEL
+    assert "api_key=<redacted>" in repr(lease)
+    assert SECRET not in repr(lease)
+    row = context["policies"].get_reservation(lease.reservation_id)
+    assert row["status"] == "reserved"
+    assert row["credential_issued"] is True
+    assert row["credential_issued_at"]
+    events = context["policies"].list_events(PROVIDER)
+    marker = next(event for event in events if event["event_type"] == "dispatch_credential_issued")
+    assert marker["details"]["provider_call_sent"] is False
+    assert SECRET not in repr(row)
+    assert SECRET not in repr(events)
+    assert store.reads == 1
+
+
+def test_broker_cannot_issue_same_reservation_credential_twice(tmp_path):
+    context = setup_context(tmp_path)
+    store = FakeCredentialStore()
+    broker = make_broker(context, store)
+    reservation_id = context["reservation"]["reservation_id"]
+
+    broker.acquire(reservation_id, authenticated_agent_id=AGENT, actor=ACTOR)
+    with pytest.raises(ProviderCredentialBrokerError, match="one-time credential"):
+        broker.acquire(reservation_id, authenticated_agent_id=AGENT, actor=ACTOR)
+    assert store.reads == 1
+
+
+def test_broker_rejects_foreign_agent_before_reading_secret(tmp_path):
+    context = setup_context(tmp_path)
+    store = FakeCredentialStore()
+    with pytest.raises(ProviderCredentialBrokerError, match="does not own"):
+        make_broker(context, store).acquire(
+            context["reservation"]["reservation_id"],
+            authenticated_agent_id="critic",
+            actor=ACTOR,
+        )
+    assert store.reads == 0
+
+
+def test_broker_rechecks_current_agent_registry_snapshot_before_secret_access(tmp_path):
+    context = setup_context(tmp_path)
+    store = FakeCredentialStore()
+    context["agents"].transition_agent(
+        AGENT, new_status="paused", actor=ACTOR, reason="Pause assigned agent before credential handoff."
+    )
+    with pytest.raises(ProviderCredentialBrokerError, match="no longer eligible"):
+        make_broker(context, store).acquire(
+            context["reservation"]["reservation_id"],
+            authenticated_agent_id=AGENT,
+            actor=ACTOR,
+        )
+    assert store.reads == 0
+
+
+def test_broker_rejects_revoked_owner_approval_before_secret_access(tmp_path):
+    context = setup_context(tmp_path)
+    store = FakeCredentialStore()
+    context["admin"].revoke(context["grant"].approval_id, revoked_by=ACTOR)
+    with pytest.raises(ProviderCredentialBrokerError, match="one-shot owner approval"):
+        make_broker(context, store).acquire(
+            context["reservation"]["reservation_id"],
+            authenticated_agent_id=AGENT,
+            actor=ACTOR,
+        )
+    assert store.reads == 0
+
+
+def test_broker_rejects_missing_os_credential_without_marking_it_issued(tmp_path):
+    context = setup_context(tmp_path)
+    store = FakeCredentialStore(secret=None)
+    with pytest.raises(ProviderCredentialBrokerError, match="operating-system keyring"):
+        make_broker(context, store).acquire(
+            context["reservation"]["reservation_id"],
+            authenticated_agent_id=AGENT,
+            actor=ACTOR,
+        )
+    row = context["policies"].get_reservation(context["reservation"]["reservation_id"])
+    assert row["credential_issued"] is False
+
+
+def test_broker_rejects_settled_or_released_vnd_reservation_before_secret_access(tmp_path):
+    context = setup_context(tmp_path)
+    store = FakeCredentialStore()
+    context["executor"].release(
+        context["reservation"]["budget_reservation_id"],
+        reason_code="owner_cancelled",
+        actor=ACTOR,
+    )
+    with pytest.raises(ProviderCredentialBrokerError, match="VND budget reservation"):
+        make_broker(context, store).acquire(
+            context["reservation"]["reservation_id"],
+            authenticated_agent_id=AGENT,
+            actor=ACTOR,
+        )
+    assert store.reads == 0
