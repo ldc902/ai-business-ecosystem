@@ -55,6 +55,12 @@ from .portfolio_registry import (
     PortfolioNotFound,
     PortfolioRegistry,
 )
+from .owner_goal_ledger import (
+    OwnerGoalConflict,
+    OwnerGoalError,
+    OwnerGoalLedger,
+    OwnerGoalNotFound,
+)
 from .storage import Store
 from .work_queue import IdempotencyConflict, QueueCapacityExceeded, WorkQueue
 from .worker_service import WorkerService
@@ -82,6 +88,7 @@ agent_registry = AgentRegistry(settings.database_path)
 agent_credential_ledger = AgentCredentialLedger(settings.database_path)
 agent_message_ledger = AgentMessageLedger(settings.database_path)
 portfolio_registry = PortfolioRegistry(settings.database_path)
+owner_goal_ledger = OwnerGoalLedger(settings.database_path)
 
 
 @asynccontextmanager
@@ -368,6 +375,53 @@ class OwnerBudgetLimitRequest(BaseModel):
     currency: Literal["VND"] = "VND"
     limit_minor: int = Field(ge=0, strict=True)
 
+
+
+class OwnerGoalCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    objective: Annotated[
+        str, StringConstraints(min_length=10, max_length=5000, strip_whitespace=True)
+    ]
+    constraints: list[
+        Annotated[str, StringConstraints(min_length=1, max_length=500, strip_whitespace=True)]
+    ] = Field(default_factory=list, max_length=20)
+    priority: int = Field(default=50, ge=1, le=100, strict=True)
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class OwnerGoalPlanTask(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task_id: str = Field(min_length=2, max_length=64, pattern=r"^[a-z][a-z0-9_-]{1,63}$")
+    title: Annotated[str, StringConstraints(min_length=3, max_length=120, strip_whitespace=True)]
+    objective: Annotated[str, StringConstraints(min_length=10, max_length=1000, strip_whitespace=True)]
+    assigned_role: Literal["architect", "implementer", "test_engineer", "reviewer"]
+    depends_on: list[str] = Field(default_factory=list, max_length=20)
+    acceptance_criteria: list[
+        Annotated[str, StringConstraints(min_length=3, max_length=300, strip_whitespace=True)]
+    ] = Field(min_length=1, max_length=10)
+
+
+class OwnerGoalPlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rationale: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+    tasks: list[OwnerGoalPlanTask] = Field(min_length=1, max_length=20)
+
+
+class OwnerGoalTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_status: Literal[
+        "planning", "planned", "queued", "in_progress", "owner_review",
+        "accepted", "rejected", "blocked", "done", "cancelled", "received",
+    ]
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
 class PortfolioProductCreateRequest(BaseModel):
@@ -1743,6 +1797,180 @@ async def transition_owner_agent_message(
         raise HTTPException(status_code=503, detail="Agent message storage is unavailable.") from None
 
 
+
+
+
+
+
+@app.post(
+    "/v1/owner/goals",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def create_owner_goal(
+    request: OwnerGoalCreateRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Persist a bounded owner goal without invoking a provider or executing work."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        require_provider_safe_texts([request.objective, *request.constraints])
+        goal, created = owner_goal_ledger.create_goal(
+            objective=request.objective,
+            constraints=request.constraints,
+            priority=request.priority,
+            idempotency_key=request.idempotency_key,
+            actor="owner-admin-api",
+        )
+        if not created:
+            response.status_code = 200
+        return goal
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Goal content was blocked before local persistence.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except OwnerGoalConflict:
+        raise HTTPException(status_code=409, detail="Idempotency key conflicts with an existing owner goal.") from None
+    except OwnerGoalError:
+        raise HTTPException(status_code=422, detail="Owner goal failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/goals",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_goals(
+    response: Response,
+    status: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        goals = owner_goal_ledger.list_goals(status=status, limit=limit)
+        return {"count": len(goals), "goals": goals}
+    except OwnerGoalError:
+        raise HTTPException(status_code=422, detail="Owner-goal filters failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/goals/{goal_id}",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def get_owner_goal(goal_id: str, response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        goal = owner_goal_ledger.get_goal(goal_id)
+    except OwnerGoalError:
+        raise HTTPException(status_code=404, detail="Owner goal was not found.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
+    if goal is None:
+        raise HTTPException(status_code=404, detail="Owner goal was not found.")
+    return goal
+
+
+@app.get(
+    "/v1/owner/goals/{goal_id}/events",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_goal_events(
+    goal_id: str,
+    response: Response,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        goal = owner_goal_ledger.get_goal(goal_id)
+        if goal is None:
+            raise HTTPException(status_code=404, detail="Owner goal was not found.")
+        events = owner_goal_ledger.list_events(goal_id, limit=limit)
+        return {"count": len(events), "events": events}
+    except HTTPException:
+        raise
+    except OwnerGoalError:
+        raise HTTPException(status_code=422, detail="Owner-goal audit query was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal audit is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/goals/{goal_id}/plan",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def record_owner_goal_plan(
+    goal_id: str,
+    request: OwnerGoalPlanRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Record an owner-authored dependency plan; it is not dispatch or execution."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        texts = [request.rationale]
+        for task in request.tasks:
+            texts.extend([task.title, task.objective, *task.acceptance_criteria])
+        require_provider_safe_texts(texts)
+        return owner_goal_ledger.record_plan(
+            goal_id,
+            tasks=[task.model_dump() for task in request.tasks],
+            actor="owner-admin-api",
+            rationale=request.rationale,
+        )
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Plan content was blocked before local persistence.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except OwnerGoalNotFound:
+        raise HTTPException(status_code=404, detail="Owner goal was not found.") from None
+    except OwnerGoalError:
+        raise HTTPException(status_code=422, detail="Owner goal plan was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/goals/{goal_id}/transition",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def transition_owner_goal(
+    goal_id: str,
+    request: OwnerGoalTransitionRequest,
+    response: Response,
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        require_provider_safe_texts([request.reason])
+        return owner_goal_ledger.transition_goal(
+            goal_id,
+            new_status=request.new_status,
+            actor="owner-admin-api",
+            reason=request.reason,
+        )
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Goal transition reason was blocked.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except OwnerGoalNotFound:
+        raise HTTPException(status_code=404, detail="Owner goal was not found.") from None
+    except OwnerGoalError:
+        raise HTTPException(status_code=422, detail="Owner-goal transition was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
 
 
 
