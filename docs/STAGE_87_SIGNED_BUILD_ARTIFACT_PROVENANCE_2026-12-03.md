@@ -50,7 +50,7 @@ The verifier requires an in-toto Statement v1, the pinned SLSA provenance v1 pre
 
 ## Trust boundary
 
-This stage proves provenance for the signed **root wheel** built from a specific `main` commit by the named GitHub Actions workflow. It is not an independent source-code audit or a reproducible-build proof.
+This stage proves provenance for the signed **root wheel** built from a specific `main` commit by the named GitHub Actions workflow. It is not an independent source-code audit or a reproducible-build proof. The signing workflow is not yet a separately governed reusable trusted builder; its definition remains inside this repository's own main-branch trust boundary.
 
 It does **not** attest the separate owner/agent text output accepted by the Stage 85/86 completion gate. Stage 86 completion receipts continue to mean GitHub Actions metadata verified plus exact local file hashes; they are not upgraded to cryptographic artifact attestations by this stage. A future integration must attest the actual completion-artifact subject or explicitly package completion evidence with the wheel before making that claim.
 

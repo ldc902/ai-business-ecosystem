@@ -158,6 +158,34 @@ def _positive_timeout(value: Any) -> float:
     return float(value)
 
 
+def _is_verified_public_rekor_timestamp(timestamp: Any) -> bool:
+    """Accept only GitHub CLI-verified Tlog timestamps from the public Rekor service."""
+    if (
+        not isinstance(timestamp, dict)
+        or timestamp.get("type") != "Tlog"
+        or not isinstance(timestamp.get("timestamp"), str)
+        or not timestamp["timestamp"]
+    ):
+        return False
+    uri = timestamp.get("uri")
+    if not isinstance(uri, str):
+        return False
+    try:
+        parsed_uri = urlsplit(uri)
+        return (
+            parsed_uri.scheme == "https"
+            and parsed_uri.hostname == _REKOR_HOST
+            and parsed_uri.port is None
+            and parsed_uri.username is None
+            and parsed_uri.password is None
+            and parsed_uri.path in ("", "/")
+            and not parsed_uri.query
+            and not parsed_uri.fragment
+        )
+    except ValueError:
+        return False
+
+
 def _validate_verification_output(
     value: str,
     *,
@@ -185,31 +213,12 @@ def _validate_verification_output(
         statement = verification.get("statement")
         if not isinstance(certificate, dict) or not certificate:
             raise GitHubArtifactAttestationError("The verified attestation has no signing certificate.")
-        def is_verified_public_rekor_timestamp(timestamp: Any) -> bool:
-            if not isinstance(timestamp, dict) or timestamp.get("type") != "Tlog":
-                return False
-            uri = timestamp.get("uri")
-            if not isinstance(uri, str):
-                return False
-            try:
-                parsed_uri = urlsplit(uri)
-                return (
-                    parsed_uri.scheme == "https"
-                    and parsed_uri.hostname == _REKOR_HOST
-                    and parsed_uri.port is None
-                    and parsed_uri.username is None
-                    and parsed_uri.password is None
-                    and parsed_uri.path in ("", "/")
-                    and not parsed_uri.query
-                    and not parsed_uri.fragment
-                )
-            except ValueError:
-                return False
-
         if not isinstance(timestamps, list) or not any(
-            is_verified_public_rekor_timestamp(timestamp) for timestamp in timestamps
+            _is_verified_public_rekor_timestamp(timestamp) for timestamp in timestamps
         ):
-            raise GitHubArtifactAttestationError("The attestation has no verified public Rekor transparency-log proof.")
+            raise GitHubArtifactAttestationError(
+                "The attestation has no verified public Rekor transparency-log proof."
+            )
         if (
             not isinstance(statement, dict)
             or statement.get("_type") != "https://in-toto.io/Statement/v1"
