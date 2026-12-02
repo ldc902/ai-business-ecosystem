@@ -34,6 +34,7 @@ finance-ops-audit = "ai_company.finance_ops_audit:main"
 ai-ecosystem-db-backup = "ai_company.database_backup:main"
 ai-ecosystem-provider-credential = "ai_company.credential_cli:main"
 ai-ecosystem-agent-runtime = "ai_company.agent_runtime_cli:main"
+ai-ecosystem-local-bootstrap = "ai_company.local_bootstrap_cli:main"
 ai-ecosystem-agent-reviewer = "ai_company.agent_review_cli:main"
 bank-ledger-reconcile = "ai_company.bank_ledger_reconcile:main"
 
