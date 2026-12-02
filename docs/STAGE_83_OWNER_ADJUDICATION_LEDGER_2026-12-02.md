@@ -53,7 +53,7 @@ Before recording, the ledger verifies:
 7. An unverified artifact cannot support or contradict a criterion. Such a review can only record insufficient evidence or refer the criterion to a domain expert.
 8. A `SIMULATED:` task result cannot support or contradict execution criteria and can only be recorded as insufficient evidence or an expert referral.
 9. Verdict-to-criterion consistency is checked. For example, `supports_all_criteria` requires every criterion to be supported, and `changes_requested` requires at least one contradicting criterion.
-10. Overall and criterion rationales, plus every persisted evidence excerpt, pass the local privacy policy before storage; canonical JSON bounds and control-character checks also apply. This scanner detects common patterns only and is not a complete PII classifier.
+10. Every persisted free-text field and caller-supplied audit identifier (owner ID, idempotency key, task criterion, rationale, and evidence excerpt) passes the local privacy policy before storage; canonical JSON bounds and control-character checks also apply. This scanner detects common patterns only and is not a complete PII classifier.
 
 The ledger does not treat semantic-model classifications as owner decisions. The owner must supply the explicit criterion-level adjudication.
 
