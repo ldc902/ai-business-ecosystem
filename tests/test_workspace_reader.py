@@ -194,7 +194,7 @@ def test_git_output_limit_is_enforced_while_streaming(tmp_path, monkeypatch):
 
 def test_reader_rejects_invalid_utf8_files(tmp_path):
     root, _ = make_repo(tmp_path)
-    (root / "src" / "invalid.txt").write_bytes(b"\\xff\\xfe")
+    (root / "src" / "invalid.txt").write_bytes(b"\xff\xfe")
     git(root, "add", "src/invalid.txt")
     git(root, "commit", "-m", "add invalid UTF-8 source")
     sha = git(root, "rev-parse", "HEAD")
