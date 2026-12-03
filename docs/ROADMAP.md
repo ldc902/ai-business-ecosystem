@@ -27,7 +27,7 @@ Acceptance criteria:
 
 ## Stage 09B — Persistent single-instance runtime
 
-**Status: merged via PR #74 in commit `caadf420bb0af2ad9804b5d6b9fef172a4e87e19`.** PR checks and post-merge run `46103390712` passed on Python 3.11 (496 tests), Python 3.12 (496 tests), and Cloudflare Pages. The actual Railway project still has zero services, volumes, and deployments. This phase prepares (but does not apply) Infrastructure as Code for one Singapore API replica with a 512 MB persistent volume, SQLite under `/app/data`, and the embedded worker enabled in demo mode. The public `/ready` endpoint returns 503 if the enabled worker is unhealthy. No cloud resource has been provisioned and no domain has been created.
+**Status: merged via PR #74 in commit `caadf420bb0af2ad9804b5d6b9fef172a4e87e19`.** PR checks and post-merge run `46103390712` passed on Python 3.11 (496 tests), Python 3.12 (496 tests), and Cloudflare Pages. The actual Railway project still has zero services, volumes, and deployments. This phase prepares (but does not apply) Infrastructure as Code for one Singapore API replica with a 500 MB persistent volume, SQLite under `/app/data`, and the embedded worker enabled in demo mode. The public `/ready` endpoint returns 503 if the enabled worker is unhealthy. No cloud resource has been provisioned and no domain has been created.
 
 Acceptance criteria:
 - API liveness and worker-aware readiness have distinct semantics.

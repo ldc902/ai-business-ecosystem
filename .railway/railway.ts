@@ -5,7 +5,7 @@ import { defineRailway, github, project, service, volume } from "railway/iac";
 export default defineRailway(() => {
   const state = volume("ai-business-ecosystem-state", {
     region: "asia-southeast1-eqsg3a",
-    sizeMB: 512,
+    sizeMB: 500,
   });
 
   const api = service("ai-business-ecosystem-api", {

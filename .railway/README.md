@@ -5,7 +5,7 @@
 ## Intended topology
 
 - One service and one replica in Singapore.
-- A 512 MB volume mounted at `/app/data`.
+- A 500 MB volume mounted at `/app/data`.
 - `DATABASE_PATH=/app/data/ai_company.sqlite3`.
 - The API supervises one embedded worker; no second service shares SQLite.
 - Demo mode is hard-enabled; provider keys and `APP_API_KEY` are not stored in source.

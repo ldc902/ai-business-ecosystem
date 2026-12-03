@@ -1,7 +1,7 @@
 # Stage 91 — persistent Railway volume handoff and non-root application runtime
 
 **Date:** 3 December 2026  
-**Status:** implementation branch; exact-head CI and container smoke validation required  
+**Status:** merged through PR #172 as main commit `0d7a135714986f81205ae746cc3cf231627db1b0`; exact-head CI, CodeQL and container smoke validation passed  
 **Scope:** Docker runtime, Railway source configuration, fixed SQLite volume ownership, container integration checks
 
 ## Problem
@@ -37,7 +37,7 @@ The workflow is a CI simulation on an ephemeral Docker volume. It does not provi
 
 ## Deployment topology and safety boundary
 
-- Keep one Railway API service, one Singapore replica and one 512 MB volume mounted at `/app/data` while SQLite is authoritative.
+- Keep one Railway API service, one Singapore replica and one 500 MB volume mounted at `/app/data` while SQLite is authoritative.
 - Do not add a second API/worker service or scale to multiple replicas until every SQLite-backed state store and queue has been migrated to shared transactional storage and distributed queue semantics are tested.
 - Keep `DEMO_MODE=true`, `LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED=false`, `LIVE_DATA_SHARING_REVIEW_CONFIRMED=false`, and paid provider dispatch disabled.
 - Inject `APP_API_KEY` only into Railway's secret manager before a deployment. Never commit it to source or the IaC file.
@@ -66,3 +66,12 @@ A passing CI container test does not prove:
 - Provider adapters, external spend caps, buyer-facing operations or revenue are live.
 
 Those remain separate acceptance gates and must not be inferred from CI or a branch preview.
+
+## Merge and exact-head validation — 3 December 2026
+
+This stage was merged in PR #172 as `0d7a135714986f81205ae746cc3cf231627db1b0`.
+
+- Six-platform CI [47108580750](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47108580750): 6/6 passed; every platform reported 1,372 passed, 1 skipped, 2 warnings.
+- CodeQL [47108569547](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47108569547): 3/3 analyses passed.
+- Production container build and persistence smoke test [47108580733](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47108580733): passed, including actual non-root PID 1 identity, SQLite write and reuse across container replacement.
+- The Railway API's current plan rejected the previous 512 MB volume size; the follow-up PR #173 aligns the planned volume and documentation to 500 MB. The matching 500 MB volume and Singapore service replica are staged only and have not been provisioned.

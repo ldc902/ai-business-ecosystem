@@ -8,6 +8,7 @@ def test_railway_runtime_uses_one_api_replica_in_singapore():
 
     assert 'replicas: { "asia-southeast1-eqsg3a": 1 }' in config
     assert 'region: "asia-southeast1-eqsg3a"' in config
+    assert "sizeMB: 500" in config
     assert "replicas: 2" not in config
 
 
