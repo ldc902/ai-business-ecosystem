@@ -200,13 +200,14 @@ async def create_run(client, context, **overrides):
     return response.json()
 
 
-def make_client(http_client, token, registry):
+def make_client(http_client, token, registry, *, target_run_id=None):
     return AgentRuntimeClient(
         http_client,
         bearer_token=token,
         agent_id="implementer",
         adapter_registry=registry,
         review_agent_id="reviewer",
+        target_run_id=target_run_id,
     )
 
 
@@ -344,6 +345,32 @@ def test_runtime_resumes_after_result_message_was_saved_but_review_request_faile
     assert outcome["simulated"] is True
     # A previously linked result is discovered; the mock adapter is not called again.
     assert context["runs"].get_run(outcome["run_id"])["status"] == "awaiting_review"
+
+
+def test_runtime_ignores_other_runs_when_exact_run_id_is_requested(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    transport = httpx.ASGITransport(app=api.app)
+    other_run_id = "00000000-0000-4000-8000-000000000001"
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            runtime = make_client(
+                http_client,
+                context["token"],
+                AgentModelAdapterRegistry(),
+                target_run_id=other_run_id,
+            )
+            outcome = await runtime.process_once()
+        return created, outcome
+
+    created, outcome = asyncio.run(scenario())
+    assert outcome is None
+    assert context["runs"].get_run(created["run_id"])["status"] == "planned"
 
 
 def test_runtime_rejects_non_loopback_http_client():
