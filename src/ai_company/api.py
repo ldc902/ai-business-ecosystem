@@ -104,6 +104,12 @@ from .owner_goal_ledger import (
     OwnerGoalLedger,
     OwnerGoalNotFound,
 )
+from .agent_run_worker import NoProviderAgentRunHandler
+from .goal_run_planner import (
+    GoalRunAssignmentConflict,
+    GoalRunPlanner,
+    GoalRunPlannerError,
+)
 from .agent_run_ledger import (
     AgentRunConflict,
     AgentRunError,
@@ -180,6 +186,21 @@ provider_dispatch_coordinator = ProviderDispatchCoordinator(
     policies=provider_dispatch_policy_ledger,
 )
 provider_model_pricing_ledger = ProviderModelPricingLedger(settings.database_path)
+no_provider_agent_run_handler = NoProviderAgentRunHandler(
+    work_queue,
+    agent_run_ledger,
+    agent_message_ledger,
+    agent_registry,
+)
+goal_run_planner = GoalRunPlanner(
+    settings.database_path,
+    goals=owner_goal_ledger,
+    portfolio=portfolio_registry,
+    agents=agent_registry,
+    runs=agent_run_ledger,
+    messages=agent_message_ledger,
+    no_provider_handler=no_provider_agent_run_handler,
+)
 
 
 @asynccontextmanager
@@ -719,6 +740,12 @@ class OwnerGoalPlanRequest(BaseModel):
 
     rationale: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
     tasks: list[OwnerGoalPlanTask] = Field(min_length=1, max_length=20)
+
+
+class OwnerGoalTaskAssignRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
 
 
 class OwnerGoalTransitionRequest(BaseModel):
@@ -3701,6 +3728,55 @@ async def record_owner_goal_plan(
         raise HTTPException(status_code=422, detail="Owner goal plan was rejected.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Owner-goal storage is unavailable.") from None
+
+
+
+@app.post(
+    "/v1/owner/goals/{goal_id}/tasks/{plan_task_id}/assign",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def assign_owner_goal_plan_task(
+    goal_id: str,
+    plan_task_id: str,
+    request: OwnerGoalTaskAssignRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Assign one persisted plan task to an enabled agent and enqueue a no-provider handoff."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        require_provider_safe_texts([request.reason])
+        result = goal_run_planner.assign_task(
+            goal_id,
+            plan_task_id,
+            actor="owner-admin-api",
+            reason=request.reason,
+        )
+        if not result["created"]:
+            response.status_code = 200
+        return {
+            **result,
+            "provider_calls": 0,
+            "provider_dispatch_enabled": False,
+            "code_execution": False,
+            "execution_enabled": False,
+        }
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Task-assignment reason was blocked before persistence.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except GoalRunAssignmentConflict:
+        raise HTTPException(status_code=409, detail="Goal-task assignment conflicts with immutable assignment history.") from None
+    except GoalRunPlannerError:
+        raise HTTPException(status_code=422, detail="Goal task is not eligible for assignment.") from None
+    except (AgentRunConflict, AgentRunError, AgentMessageError, AgentRegistryError, PortfolioError, OwnerGoalError):
+        raise HTTPException(status_code=422, detail="Goal task failed source, capability, or dependency validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Goal-task assignment storage is unavailable.") from None
 
 
 @app.post(
