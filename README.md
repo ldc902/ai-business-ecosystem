@@ -62,7 +62,7 @@ python -m pip install -e ".[dev]"
 uvicorn ai_company.api:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000/docs` or `http://127.0.0.1:8000/console`. Protected API routes require the configured bearer key; production fails closed when `APP_API_KEY` is missing. The owner control plane uses a separate owner-admin key and configured approver identity.
+Open `http://127.0.0.1:8000/docs` or `http://127.0.0.1:8000/console`. Protected API routes require the configured bearer key; production startup refuses to proceed without a strong `APP_API_KEY`, even when demo mode is enabled. The owner control plane uses a separate owner-admin key and configured approver identity.
 
 ## Local agent runtime
 

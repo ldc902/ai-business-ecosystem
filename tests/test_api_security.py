@@ -1,8 +1,10 @@
 from dataclasses import replace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from ai_company import api
+from ai_company.config import ProductionAuthenticationError
 
 
 def _ready_live_settings():
@@ -32,36 +34,55 @@ def _ready_live_settings():
 
 
 def test_protected_route_rejects_missing_api_key(monkeypatch):
-    monkeypatch.setattr(api, "settings", replace(api.settings, app_env="production", app_api_key="test-secret"))
+    api_key = "test-api-key-" + "s" * 40
+    monkeypatch.setattr(api, "settings", replace(api.settings, app_env="production", app_api_key=api_key))
     with TestClient(api.app) as client:
         response = client.get("/v1/agents")
     assert response.status_code == 401
 
 
 def test_protected_route_accepts_valid_bearer_key(monkeypatch):
-    monkeypatch.setattr(api, "settings", replace(api.settings, app_env="production", app_api_key="test-secret"))
+    api_key = "test-api-key-" + "s" * 40
+    monkeypatch.setattr(api, "settings", replace(api.settings, app_env="production", app_api_key=api_key))
     with TestClient(api.app) as client:
-        response = client.get("/v1/agents", headers={"Authorization": "Bearer test-secret"})
+        response = client.get("/v1/agents", headers={"Authorization": f"Bearer {api_key}"})
     assert response.status_code == 200
     assert len(response.json()) == 5
 
 
-def test_protected_route_fails_closed_in_production_without_key(monkeypatch):
-    monkeypatch.setattr(api, "settings", replace(api.settings, app_env="production", app_api_key=""))
-    with TestClient(api.app) as client:
-        response = client.get("/v1/agents")
-    assert response.status_code == 503
+def test_production_demo_mode_fails_startup_without_strong_api_key(monkeypatch):
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(api.settings, app_env="production", app_api_key="", demo_mode=True),
+    )
+    with pytest.raises(ProductionAuthenticationError, match="APP_API_KEY"):
+        with TestClient(api.app):
+            pass
+
+
+def test_production_demo_mode_rejects_short_api_key_at_startup(monkeypatch):
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(api.settings, app_env="production", app_api_key="short", demo_mode=True),
+    )
+    with pytest.raises(ProductionAuthenticationError, match="APP_API_KEY"):
+        with TestClient(api.app):
+            pass
 
 
 def test_health_check_remains_public(monkeypatch):
-    monkeypatch.setattr(api, "settings", replace(api.settings, app_env="production", app_api_key="test-secret"))
+    api_key = "test-api-key-" + "s" * 40
+    monkeypatch.setattr(api, "settings", replace(api.settings, app_env="production", app_api_key=api_key))
     with TestClient(api.app) as client:
         response = client.get("/health")
     assert response.status_code == 200
 
 
 def test_protected_route_rejects_wrong_bearer_key(monkeypatch):
-    monkeypatch.setattr(api, "settings", replace(api.settings, app_env="production", app_api_key="test-secret"))
+    api_key = "test-api-key-" + "s" * 40
+    monkeypatch.setattr(api, "settings", replace(api.settings, app_env="production", app_api_key=api_key))
     with TestClient(api.app) as client:
         response = client.get("/v1/agents", headers={"Authorization": "Bearer wrong-secret"})
     assert response.status_code == 401
@@ -289,7 +310,11 @@ def test_owner_admin_blocks_remote_plain_http_even_with_correct_key(monkeypatch,
     monkeypatch.setattr(
         api,
         "settings",
-        replace(api.settings, app_env="production"),
+        replace(
+            api.settings,
+            app_env="production",
+            app_api_key="remote-http-test-api-key-" + "r" * 40,
+        ),
     )
     # Override the test client's synthetic peer address with a non-loopback IP.
     with TestClient(api.app, base_url="http://192.0.2.10") as client:
@@ -548,17 +573,18 @@ def test_research_claim_list_is_protected_and_returns_quotes_not_full_source_doc
         ],
     )
     monkeypatch.setattr(api, "claim_ledger", ledger)
+    claims_read_key = "claims-read-api-key-" + "c" * 40
     monkeypatch.setattr(
         api,
         "settings",
-        replace(api.settings, app_env="production", app_api_key="claims-read-secret"),
+        replace(api.settings, app_env="production", app_api_key=claims_read_key),
     )
 
     with TestClient(api.app) as client:
         unauthorized = client.get("/v1/research/claims")
         response = client.get(
             "/v1/research/claims",
-            headers={"Authorization": "Bearer claims-read-secret"},
+            headers={"Authorization": f"Bearer {claims_read_key}"},
         )
 
     assert unauthorized.status_code == 401
@@ -672,7 +698,7 @@ def test_provider_data_policy_endpoint_requires_api_authentication_in_production
         replace(
             api.settings,
             app_env="production",
-            app_api_key="status-route-secret",
+            app_api_key="status-route-api-key-" + "t" * 40,
         ),
     )
     with TestClient(api.app) as client:

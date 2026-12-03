@@ -177,6 +177,31 @@ def ensure_database_directory(database_path: str) -> None:
 
 
 
+class ProductionAuthenticationError(RuntimeError):
+    """Production API startup was refused because its bearer key is unsafe or missing."""
+
+
+def validate_production_authentication(settings: Settings) -> None:
+    """Require a strong API bearer key for every production startup, including demo mode.
+
+    Demo mode disables provider inference and billing; it does not disable HTTP
+    authentication. This check is intentionally separate from live-provider readiness.
+    """
+    if settings.app_env.strip().lower() != "production":
+        return
+
+    key = settings.app_api_key
+    if (
+        not isinstance(key, str)
+        or len(key) < 32
+        or key != key.strip()
+        or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in key)
+    ):
+        raise ProductionAuthenticationError(
+            "Production startup requires APP_API_KEY with at least 32 non-whitespace characters."
+        )
+
+
 class LiveModeConfigurationError(RuntimeError):
     """Live mode was requested without its minimum operational guardrails."""
 

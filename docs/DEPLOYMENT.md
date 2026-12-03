@@ -15,9 +15,9 @@ This repository is public. Anyone with repository read access can download workf
 - Create a Railway project and connect a service to the public repository `ldc902/ai-business-ecosystem` only after reviewing deployment permissions and the build context.
 - Deploy from the repository root. The root `Dockerfile` provides the container build and start command.
 - `.railway/railway.ts` describes one API service, one 512 MB persistent volume at `/app/data`, one Singapore replica, and the embedded worker enabled in demo mode. This is unapplied source configuration; the Railway project currently has no deployed services or volumes. This project deliberately avoids the legacy `railway.json` / `railway.toml` config-as-code mechanism.
-- Set `APP_ENV=production` and keep `DEMO_MODE=true`. The IaC does not include provider keys, an application API key, owner-admin credentials, or a public domain.
+- Set `APP_ENV=production` and keep `DEMO_MODE=true`. Production startup requires a strong `APP_API_KEY` (at least 32 non-whitespace characters) even in demo mode; configure it as a Railway secret before the first deployment. The IaC does not include provider keys, an application API key, owner-admin credentials, or a public domain.
 - `LLM_TIMEOUT_SECONDS` is bounded to 5–120 seconds; `MAX_OUTPUT_TOKENS_PER_AGENT` is capped at 4096; `MAX_CONCURRENT_REVIEWS` is capped at four (default: one). Automatic SDK retries are disabled to avoid unplanned duplicate requests. Invalid `DEMO_MODE` values fail startup rather than silently enabling live calls.
-- Generate a strong unique bearer key locally and set `APP_API_KEY` as a Railway secret variable after provisioning. Protected API routes fail closed in production when this is missing. `/health` is a public liveness endpoint and `/ready` is the public readiness endpoint.
+- Generate a strong unique bearer key locally and set `APP_API_KEY` as a Railway secret variable before deploying. The FastAPI lifespan refuses to start in production when the key is missing, shorter than 32 characters, or contains whitespace/control characters; this remains true with `DEMO_MODE=true`. `/health` and `/ready` are public only after the service has passed startup authentication.
 - Do not create or distribute a public domain until the API key, HTTPS, readiness, runtime status, and backup policy have been checked. Review `railway config plan` before provisioning and do not apply without explicit owner approval because cloud resources may incur charges.
 
 ## Embedded queue worker
@@ -63,7 +63,7 @@ The source-bound approval and VND reservation stages, local keyring storage and 
 - `/health` returns HTTP 200.
 - Protected API routes reject a missing or wrong bearer key.
 - Protected API routes accept the configured key.
-- Production starts fail-closed if `APP_API_KEY` is absent.
+- Production starts fail-closed if `APP_API_KEY` is absent, shorter than 32 characters, or contains whitespace/control characters. This check is independent of `DEMO_MODE`.
 - Persistent task storage is verified before relying on task history.
 - No public write/publish/payment/banking actions are connected.
 

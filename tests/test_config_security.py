@@ -1,6 +1,12 @@
 import pytest
 
-from ai_company.config import get_settings
+from dataclasses import replace
+
+from ai_company.config import (
+    ProductionAuthenticationError,
+    get_settings,
+    validate_production_authentication,
+)
 
 
 def _clear_owner_settings(monkeypatch):
@@ -80,3 +86,56 @@ def test_embedded_worker_flag_rejects_invalid_values(monkeypatch):
     monkeypatch.setenv("EMBEDDED_WORKER_ENABLED", "sometimes")
     with pytest.raises(ValueError, match="EMBEDDED_WORKER_ENABLED"):
         get_settings()
+
+
+
+def test_production_requires_strong_api_key_even_when_demo_mode_is_enabled():
+    settings = replace(
+        get_settings(),
+        app_env="production",
+        app_api_key="",
+        demo_mode=True,
+    )
+    with pytest.raises(ProductionAuthenticationError, match="APP_API_KEY"):
+        validate_production_authentication(settings)
+
+
+def test_production_accepts_strong_api_key_in_demo_mode():
+    settings = replace(
+        get_settings(),
+        app_env="production",
+        app_api_key="production-api-key-" + "k" * 40,
+        demo_mode=True,
+    )
+    validate_production_authentication(settings)
+
+
+def test_nonproduction_demo_mode_does_not_require_api_key():
+    settings = replace(
+        get_settings(),
+        app_env="development",
+        app_api_key="",
+        demo_mode=True,
+    )
+    validate_production_authentication(settings)
+
+
+@pytest.mark.parametrize(
+    "api_key",
+    [
+        "short",
+        "k" * 31,
+        "k" * 16 + " " + "k" * 16,
+        " " + "k" * 32,
+        "k" * 32 + "\n",
+    ],
+)
+def test_production_rejects_short_or_whitespace_api_keys(api_key):
+    settings = replace(
+        get_settings(),
+        app_env="production",
+        app_api_key=api_key,
+        demo_mode=True,
+    )
+    with pytest.raises(ProductionAuthenticationError, match="APP_API_KEY"):
+        validate_production_authentication(settings)
