@@ -1283,3 +1283,24 @@ The generated result itself is unreliable: it repeats a stale instruction to run
 At the latest verification, PR #186 is still open/unmerged at `5de0f6d4970d8c18bdf309a15e996acf24539424`. It now forwards `--semantic-model` and `--validation-run-id`; five of six exact-head matrix jobs passed and macOS Python 3.11 was still queued; CodeQL and the three analyzers passed. PR #186 still requires separate owner approval before merge because merge triggers Cloudflare Pages publication.
 
 Next work: finish exact-head checks; confirm a distinct local Ollama reviewer model and generate/inspect local validation evidence for the exact checked-out branch/SHA. Any later Stage 94 attempt must use a new task/goal contract and separate explicit owner authorization, never replay run `b687c8f7-...`. Semantic assessment is advisory, and local evidence is not signed CI attestation. Preserve all local records and artifacts. Continue to keep paid-provider dispatch and generated-code execution disabled; do not deploy, publish products, contact buyers, purchase, or move funds.
+
+
+## Stage 94 task-input scope finding and current PR status — 4 December 2026
+
+The owner-provided read-only diagnostic for run `b687c8f7-f610-4c44-9a4a-b877297f81d7` was further reconciled against the pinned source reader. The local command declared only `CONTINUE_HERE.md` as its `--path`. `GitWorkspaceReader` reads only its explicit tracked-Git-object allowlist; it does not inspect arbitrary repository files. The reader allows at most 12 files, 8,192 bytes per file and 24,576 bytes total. The model therefore received the handoff text but not the implementation source. Its result repeats the stale next-step instruction and is not a genuine source-code readiness analysis. The run and reviewer messages remain immutable historical evidence; do not replay them.
+
+For a future, separately authorized bounded source analysis on PR #186, two suitable tracked inputs at head `5de0f6d4970d8c18bdf309a15e996acf24539424` are:
+- `src/ai_company/workspace_reader.py`: 7,104 bytes.
+- `tests/test_workspace_reader.py`: 3,928 bytes.
+Both fit the reader's per-file and aggregate limits. A future task must name its actual code/test inputs and require file-specific findings; `CONTINUE_HERE.md` alone is not source scope.
+
+The local validation-evidence runner intentionally refuses to start when Git reports untracked/modified files. Preserve the owner's local SQLite database, WAL/SHM sidecars, artifact directories, build metadata and all other local state. Never use `git clean`, reset, or deletion as a workaround. Repository ignore rules will be tightened only for known local runtime storage and generated metadata; inspect any remaining untracked path before excluding it.
+
+### Live checks after prior checkpoint
+
+- Main remains `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+- PR #184 checkpoint branch reached commit `b2fea2610dcd522437c95a9b3f5794035d5a2288`; its exact-head six-platform CI, CodeQL, all three analyzers, and Pages Preview passed.
+- PR #186 remains open/unmerged at `5de0f6d4970d8c18bdf309a15e996acf24539424`. After retrying only the cancelled macOS Python 3.11 job, five matrix jobs and all analyzers passed; the retried macOS Python 3.11 job was queued at the latest read. Pages Preview passed.
+- Both PRs remain unmerged because merging either triggers a Cloudflare Pages publication outside the separately authorized scope. A Preview success is not AI API/worker production deployment.
+
+**Next action:** finish the retried PR #186 macOS Python 3.11 job, complete the narrow input/ignore-rule corrections on the existing PR #186 branch, and update this checkpoint with the new exact head and checks. Do not execute another local run without a new task/goal contract and explicit owner authorization. No product onboarding, paid-provider use, generated-code execution, buyer contact, purchasing, payouts or production deployment is authorized.
