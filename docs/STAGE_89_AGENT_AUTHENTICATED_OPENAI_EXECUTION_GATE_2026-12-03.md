@@ -81,3 +81,23 @@ Latest Stage 89 branch head: `9bf1e95511c020ca4e6642cee599d278dd2dcbf4`.
 - The three additional tests cover provider-outcome uncertainty, receipt-persistence failure, and VND-settlement failure.
 - No CodeQL run or Cloudflare Pages result was confirmed for this exact commit; neither is claimed here.
 - Tests use fake provider execution and in-memory/fake OS keyring implementations. No real keyring was accessed, no OpenAI request was sent, and no API credits were spent.
+
+
+## Stage 88 ancestry synchronization and exact-head validation
+
+After Stage 88 PR #161 merged to `main` at `7fbbb7074c940b7a8bac75709238cb0fa92ecca6`, the Stage 89 branch was synchronized by normal two-parent merge commit `05bc4705c8aec0b400df0a72515deef0a0b93afe`.
+
+- First parent: previous Stage 89 branch head `23ce2df1a0828f9d3d27fea35434747a0221c473`.
+- Second parent: merged Stage 88/main commit `7fbbb7074c940b7a8bac75709238cb0fa92ecca6`.
+- The only textual conflict was `docs/PROJECT_STATE.md`; the newer Stage 89 checkpoint was retained and later refreshed. The updated Stage 88 runbook was integrated. The source/test tree preserved the Stage 89 implementation plus merged Stage 88 history.
+- The resulting PR #162 comparison is 8 commits ahead, 0 behind, with merge base `7fbbb...`; GitHub reports the PR mergeable.
+
+Exact synchronized-head CI passed on commit `05bc4705c8aec0b400df0a72515deef0a0b93afe`:
+
+- Push run [#1848](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47049035273): Python 3.11 **1,173 passed**, Python 3.12 **1,173 passed**.
+- Pull-request run [#1849](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47049043094): Python 3.11 **1,173 passed**, Python 3.12 **1,173 passed**.
+- All four jobs completed dependency installation, `python -m compileall -q src tests`, and full `pytest -q`. Each job reported one non-failing Starlette/httpx TestClient deprecation warning.
+- Cloudflare Pages passed for a branch preview on this exact head; this is not a production deployment.
+- No CodeQL run was returned for this exact Stage 89 head; separate CodeQL validation is not claimed.
+- The feature remains default-off. No real OS keyring was accessed, no OpenAI request was sent, and no API credits were spent.
+- PR #162 remains open and draft. Separate owner approval is required before merge or any live provider use.
