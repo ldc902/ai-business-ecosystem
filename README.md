@@ -88,3 +88,14 @@ The initial opportunity research, direct-competitor comparison, and privacy/lega
 
 
 **Stage 10L — Buyer recruitment and consent pack:** a Vietnamese invitation, screening, scheduling and consent script plus a privacy-minimized recruitment log are prepared for manual, permission-based use. Updated Stage 10K research now explicitly evaluates MISA eShop's documented Shopee/TikTok/Lazada integrations and BOMAX's managed payout-reconciliation service. No messages have been sent and no participants have been recruited. See `docs/STAGE_10L_BUYER_RECRUITMENT_AND_CONSENT_PACK_VI.md` and `docs/templates/stage_10l_recruitment_log.csv`.
+
+
+## Minimum local governed AI runtime
+
+The repository includes a bounded, operator-started local multi-agent workflow using Ollama, source-pinned work assignments, allowlisted read-only repository context, fixed-path result artifacts, and an independent evidence-review process. The local workflow is not an unattended production service and does not enable cloud-provider spending or automatic source-code execution.
+
+Start with [the minimum local operating guide](docs/MINIMUM_LOCAL_AI_ECOSYSTEM_OPERATING_GUIDE_2026-12-02.md). It documents Windows, macOS and Linux setup, secure one-time local agent credentials, the API/implementer/reviewer commands, and the limitations of each evidence gate. Keep `DEMO_MODE=true` and `EMBEDDED_WORKER_ENABLED=false` for the initial operator-run path.
+
+The guide is backed by the Stage 67–68 and Stage 80–87 implementation notes. These add independently verifiable local artifacts, operator-supplied validation evidence, owner adjudication, source-bound completion records, GitHub Actions metadata checks, and a separate signed-build-attestation workflow. None of these implies permission to merge, deploy, publish, contact buyers, or spend paid-provider credits.
+
+**Operational status:** these components are being integrated and must still be tested end-to-end on the operator's machine. A green GitHub CI run is not proof of a live Ollama run or a deployed production service. Production deployment and live provider dispatch remain separately gated.

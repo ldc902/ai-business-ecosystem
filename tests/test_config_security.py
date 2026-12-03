@@ -39,13 +39,13 @@ def test_credentials_are_not_in_settings_repr(monkeypatch):
     settings = get_settings()
     rendered = repr(settings)
 
-    assert settings.providers["openai"].api_key == ""
-    assert settings.providers["deepseek"].api_key == ""
-    assert settings.providers["groq"].api_key == ""
     assert owner_key not in rendered
     assert app_key not in rendered
     assert provider_key not in rendered
     assert provider_key not in repr(settings.providers["openai"])
+    assert settings.providers["openai"].api_key == ""
+    assert settings.providers["deepseek"].api_key == ""
+    assert settings.providers["groq"].api_key == ""
     assert settings.owner_approver_id in rendered
 
 

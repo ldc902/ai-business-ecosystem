@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from .agent_catalog import AGENT_IDS
+from .agent_artifact_writer import AgentArtifactWriterError, LocalAgentArtifactWriter
 from .agent_runtime import (
     AgentModelAdapterRegistry,
     AgentModelContractError,
@@ -23,11 +24,13 @@ class AgentRuntimeClientError(RuntimeError):
 
 
 class AgentRuntimeClient:
-    """Process one authenticated local agent assignment using the mock adapter only.
+    """Process one authenticated assignment using a registered loopback adapter.
 
-    The caller supplies an async HTTP client, so this module does not create sessions,
-    read environment variables, or own credentials. The HTTP client's base URL must
-    resolve to localhost or a loopback IP. Real provider dispatch is deliberately blocked.
+    The caller supplies the API HTTP client and adapter registry. This client accepts
+    only the deterministic mock or a real Ollama HTTP adapter bound to loopback. It
+    never enables paid cloud dispatch, tools, shell access or code execution. When an
+    explicit artifact writer is supplied, it stores only immutable run-scoped result files
+    beneath .agent-artifacts; source files are never modified.
     """
 
     def __init__(
@@ -39,6 +42,7 @@ class AgentRuntimeClient:
         adapter_registry: AgentModelAdapterRegistry,
         review_agent_id: str = "reviewer",
         max_output_tokens: int = 2048,
+        artifact_writer: LocalAgentArtifactWriter | None = None,
     ) -> None:
         if http_client is None or not all(
             callable(getattr(http_client, method, None)) for method in ("get", "post")
@@ -82,7 +86,11 @@ class AgentRuntimeClient:
         self.agent_id = agent_id
         self.review_agent_id = review_agent_id
         self.adapter_registry = adapter_registry
+        if artifact_writer is not None and not isinstance(artifact_writer, LocalAgentArtifactWriter):
+            raise TypeError("artifact_writer must be a LocalAgentArtifactWriter or None.")
+
         self.max_output_tokens = max_output_tokens
+        self.artifact_writer = artifact_writer
 
     async def _get_json(self, path: str) -> dict[str, Any]:
         response = await self.http_client.get(path, headers=self._headers)
@@ -133,13 +141,25 @@ class AgentRuntimeClient:
         if run is None:
             return None
 
-        # Do not transition an unsupported real-provider task to running.
-        if run.get("adapter_version_snapshot") != MockAgentModelAdapter.adapter_version:
+        # Resolve the exact adapter before the durable start transition so unsupported
+        # profiles cannot be stranded in "running".
+        provider_name = run.get("provider_snapshot")
+        adapter_version = run.get("adapter_version_snapshot")
+        if provider_name != "ollama_local" or adapter_version not in {
+            "mock-v1",
+            "ollama-http-v1",
+        }:
             raise AgentRuntimeClientError(
-                "Live provider dispatch is disabled in this local mock runtime."
+                "Only the local ollama_local/mock-v1 or ollama-http-v1 adapter is enabled in this runtime."
             )
         if run.get("agent_id") != self.agent_id:
             raise AgentRuntimeClientError("Inbox returned a run for a different agent.")
+        try:
+            self.adapter_registry.resolve(provider_name, adapter_version)
+        except AgentModelContractError:
+            raise AgentRuntimeClientError(
+                "The exact provider and adapter version is not registered in this local runtime."
+            ) from None
 
         run_id = run.get("run_id")
         if not isinstance(run_id, str) or not run_id:
@@ -175,7 +195,8 @@ class AgentRuntimeClient:
                 "run_id": run_id,
                 "status": review.get("status"),
                 "message_id": existing_result.get("message_id"),
-                "simulated": True,
+                # Derive execution mode from immutable run metadata, never model-generated text.
+                "simulated": current.get("adapter_version_snapshot") == "mock-v1",
                 "resumed": True,
                 "provider_dispatch_enabled": False,
                 "execution_enabled": False,
@@ -190,18 +211,21 @@ class AgentRuntimeClient:
             request.provider_name,
             request.adapter_version,
         )
-        # The current stage intentionally supports only the bundled deterministic mock.
-        if not isinstance(adapter, MockAgentModelAdapter):
-            raise AgentRuntimeClientError(
-                "Only the bundled MockAgentModelAdapter is enabled in this stage."
-            )
         result = validate_adapter_result(request, await adapter.complete(request))
-        if not result.simulated:
-            raise AgentRuntimeClientError("The local runtime accepts only explicitly simulated results.")
         if len(result.text) > _MAX_RESULT_SUMMARY_CHARS:
             raise AgentRuntimeClientError(
-                "Mock result exceeds the task_result message summary limit."
+                "Local model output exceeds the task_result message summary limit."
             )
+
+        artifact_refs: list[str] = []
+        if self.artifact_writer is not None:
+            try:
+                artifact = self.artifact_writer.write(request, result.text)
+            except AgentArtifactWriterError:
+                raise AgentRuntimeClientError(
+                    "Local artifact persistence failed safely; no task-result message was submitted."
+                ) from None
+            artifact_refs.append(artifact.reference)
 
         message = await self._post_json(
             "/v1/agent/messages",
@@ -211,7 +235,7 @@ class AgentRuntimeClient:
                 "correlation_id": request.correlation_id,
                 "payload": {
                     "summary": result.text,
-                    "artifact_refs": [],
+                    "artifact_refs": artifact_refs,
                 },
                 "idempotency_key": f"run-result-{request.run_id}",
             },

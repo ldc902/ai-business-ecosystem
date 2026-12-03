@@ -297,6 +297,7 @@ def test_runtime_resumes_after_result_message_was_saved_but_review_request_faile
     assert message.status_code == 201
     assert outcome["status"] == "awaiting_review"
     assert outcome["resumed"] is True
+    assert outcome["simulated"] is True
     # A previously linked result is discovered; the mock adapter is not called again.
     assert context["runs"].get_run(outcome["run_id"])["status"] == "awaiting_review"
 
@@ -364,7 +365,7 @@ def test_runtime_does_not_start_a_run_for_a_real_provider(monkeypatch, tmp_path)
                 agent_id="implementer",
                 adapter_registry=AgentModelAdapterRegistry(),
             )
-            with pytest.raises(AgentRuntimeClientError, match="Live provider dispatch is disabled"):
+            with pytest.raises(AgentRuntimeClientError, match="Only the local ollama_local/mock-v1 or ollama-http-v1 adapter"):
                 await runtime.process_once()
         return created
 
@@ -440,3 +441,217 @@ def test_request_review_rejects_a_task_result_not_addressed_to_the_reviewer(
     assert other_result.status_code == 201
     assert not_a_result.status_code == 409
     assert context["runs"].get_run(created["run_id"])["status"] == "running"
+
+
+def test_runtime_rejects_real_provider_even_if_mock_adapter_version_is_pinned(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    context["registry"].transition_agent(
+        "implementer",
+        new_status="paused",
+        actor=ACTOR,
+        reason="Pause before pinning a real-provider identity with the mock version.",
+    )
+    context["registry"].configure_agent(
+        "implementer",
+        display_name="Implementer Runtime Specialist",
+        role="implementer",
+        provider="openai",
+        model="not-called-model",
+        adapter_version="mock-v1",
+        modalities=["text"],
+        capabilities=["bounded_task_work"],
+        declared_scopes=["task:read", "message:send", "message:receive"],
+        actor=ACTOR,
+        reason="Verify mock runtime cannot start any real-provider run.",
+    )
+    context["registry"].transition_agent(
+        "implementer",
+        new_status="enabled",
+        actor=ACTOR,
+        reason="Enable the real-provider metadata for fail-closed test.",
+    )
+    token = context["credentials"].issue_credential(
+        agent_id="implementer",
+        actor=ACTOR,
+        require_enabled_agent=True,
+    )["credential"]
+    registry = AgentModelAdapterRegistry()
+    registry.register(
+        MockAgentModelAdapter(
+            "SIMULATED: must not be used for real provider.",
+            provider_name="ollama_local",
+        )
+    )
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            runtime = AgentRuntimeClient(
+                http_client,
+                bearer_token=token,
+                agent_id="implementer",
+                adapter_registry=registry,
+            )
+            with pytest.raises(
+                AgentRuntimeClientError,
+                match="Only the local ollama_local/mock-v1 or ollama-http-v1 adapter",
+            ):
+                await runtime.process_once()
+        return created
+
+    created = asyncio.run(scenario())
+    assert context["runs"].get_run(created["run_id"])["status"] == "planned"
+
+
+def test_independent_reviewer_blocks_simulated_task_result_and_preserves_run_state(
+    monkeypatch, tmp_path
+):
+    from ai_company.agent_review_client import AgentReviewClient
+
+    context = setup_runtime(monkeypatch, tmp_path)
+    registry = AgentModelAdapterRegistry()
+    registry.register(
+        MockAgentModelAdapter(
+            "SIMULATED: local task contract completed.",
+            provider_name="ollama_local",
+        )
+    )
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            implementer = make_client(http_client, context["token"], registry)
+            produced = await implementer.process_once()
+            reviewer = AgentReviewClient(
+                http_client,
+                bearer_token=context["reviewer_token"],
+            )
+            reviewed = await reviewer.process_once()
+            idle = await reviewer.process_once()
+            owner_detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+            inbox_after = await http_client.post(
+                "/v1/agent/inbox/receive",
+                headers={"Authorization": f"Bearer {context['reviewer_token']}"},
+                json={"limit": 10},
+            )
+        return created, produced, reviewed, idle, owner_detail, inbox_after
+
+    created, produced, reviewed, idle, owner_detail, inbox_after = asyncio.run(scenario())
+
+    assert produced["status"] == "awaiting_review"
+    assert reviewed["run_id"] == created["run_id"]
+    assert reviewed["verdict"] == "blocked"
+    assert reviewed["findings_count"] >= 3
+    assert reviewed["approval_enabled"] is False
+    assert reviewed["run_status_changed"] is False
+    assert idle is None
+    assert owner_detail.status_code == 200
+    assert owner_detail.json()["run"]["status"] == "awaiting_review"
+    linked = owner_detail.json()["messages"]
+    review_messages = [
+        item for item in linked
+        if item["message_type"] == "review_result"
+        and item["sender_agent_id"] == "reviewer"
+        and item["recipient_agent_id"] == "implementer"
+    ]
+    assert len(review_messages) == 1
+    assert review_messages[0]["payload"]["verdict"] == "blocked"
+    assert any("SIMULATED" in finding for finding in review_messages[0]["payload"]["findings"])
+    assert inbox_after.status_code == 200
+    assert inbox_after.json()["count"] == 0
+
+
+def test_only_dedicated_reviewer_identity_can_read_review_packets(monkeypatch, tmp_path):
+    context = setup_runtime(monkeypatch, tmp_path)
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            response = await http_client.post(
+                "/v1/agent/reviews/inbox",
+                json={"limit": 5},
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+        return response
+
+    response = asyncio.run(scenario())
+    assert response.status_code == 403
+
+
+def test_runtime_persists_source_bound_result_and_attaches_content_addressed_reference(
+    monkeypatch, tmp_path
+):
+    import hashlib
+    import json
+
+    from ai_company.agent_artifact_writer import LocalAgentArtifactWriter
+
+    context = setup_runtime(monkeypatch, tmp_path)
+    registry = AgentModelAdapterRegistry()
+    result_text = "SIMULATED: result persisted to the isolated artifact directory."
+    registry.register(MockAgentModelAdapter(result_text, provider_name="ollama_local"))
+    repository = tmp_path / "checkout"
+    repository.mkdir()
+    writer = LocalAgentArtifactWriter(repository)
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            runtime = AgentRuntimeClient(
+                http_client,
+                bearer_token=context["token"],
+                agent_id="implementer",
+                adapter_registry=registry,
+                artifact_writer=writer,
+            )
+            outcome = await runtime.process_once()
+            owner_detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+        return created, outcome, owner_detail
+
+    created, outcome, owner_detail = asyncio.run(scenario())
+    run_id = created["run_id"]
+    assert outcome["run_id"] == run_id
+    assert outcome["status"] == "awaiting_review"
+    assert outcome["execution_enabled"] is False
+    assert owner_detail.status_code == 200
+
+    task_results = [
+        message for message in owner_detail.json()["messages"]
+        if message["message_type"] == "task_result"
+    ]
+    assert len(task_results) == 1
+    refs = task_results[0]["payload"]["artifact_refs"]
+    artifact_bytes = result_text.encode("utf-8")
+    digest = hashlib.sha256(artifact_bytes).hexdigest()
+    assert refs == [f"local-artifact:{run_id}:{digest}"]
+
+    artifact_path = repository / ".agent-artifacts" / run_id / "result.md"
+    manifest_path = repository / ".agent-artifacts" / run_id / "manifest.json"
+    assert artifact_path.read_bytes() == artifact_bytes
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = json.loads(manifest_bytes)
+    assert manifest["run_id"] == run_id
+    assert manifest["source_sha"] == SOURCE_SHA
+    assert manifest["source_branch"] == SOURCE_BRANCH
+    assert manifest["task_contract_sha256"] == context["runs"].get_run(run_id)["task_contract_sha256"]
+    assert manifest["artifacts"][0]["sha256"] == digest
+    assert hashlib.sha256(artifact_bytes).hexdigest() == refs[0].rsplit(":", 1)[1]
