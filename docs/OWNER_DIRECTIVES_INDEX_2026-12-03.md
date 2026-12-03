@@ -11,7 +11,7 @@ Use these files for current operation:
 - `docs/PROJECT_STATE.md` — latest verified stage, completed merges, current gates and next work.
 - `CONTINUE_HERE.md` — concise continuity handoff for resuming work.
 
-Most importantly, the latest owner direction is to finish and consolidate products already in progress before resuming further AI-ecosystem construction. Do not reactivate a superseded one-week revenue target or treat old prompt language as permission for external actions.
+The 3 December 2026 owner direction now resumes AI-ecosystem construction toward operation; see the latest addenda in `docs/PROJECT_STATE.md`. The earlier product-first pause is superseded. Do not reactivate a superseded one-week revenue target or treat old prompt language as permission for external actions.
 
 ## Archived owner-supplied text
 
