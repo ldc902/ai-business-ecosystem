@@ -90,6 +90,7 @@ def test_ollama_adapter_sends_one_non_streaming_tool_free_local_request():
     path, body = http.calls[0]
     assert path == "/api/chat"
     assert body["model"] == "qwen3:4b"
+    assert body["think"] is False
     assert body["stream"] is False
     assert body["tools"] == []
     assert body["options"] == {"num_predict": 256}
@@ -129,6 +130,24 @@ def test_adapter_rejects_wrong_model_and_unfinished_responses():
     )
     with pytest.raises(OllamaAdapterError, match="completed"):
         asyncio.run(OllamaChatAdapter(unfinished).complete(make_request()))
+
+
+def test_adapter_does_not_use_separate_thinking_trace_as_final_content():
+    http = FakeHttpClient(
+        {
+            "model": "qwen3:4b",
+            "done": True,
+            "message": {
+                "role": "assistant",
+                "thinking": "private reasoning trace",
+                "content": "",
+            },
+            "prompt_eval_count": 32,
+            "eval_count": 256,
+        }
+    )
+    with pytest.raises(OllamaAdapterError, match="empty assistant response"):
+        asyncio.run(OllamaChatAdapter(http).complete(make_request()))
 
 
 def test_adapter_rejects_tool_calls_oversized_output_and_invalid_usage():
