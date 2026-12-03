@@ -1535,3 +1535,26 @@ Both PRs remain open and unmerged because merging either triggers public Cloudfl
 The GitHub source review is not a local Stage 94 execution, semantic acceptance, or owner approval. A future owner-local run requires a new goal/task contract, exact clean checkout branch/SHA, explicit five-file allowlist, separate explicit owner authorization, and an exact-source validation bundle if required. The local CLI allows repeated `--path` flags; do not repeat the old `CONTINUE_HERE.md`-only mistake. Preserve all SQLite, audit and artifact state; never replay `b687c8f7...`.
 
 **Next action:** finish exact-head CI [47219985617](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47219985617) on PR #186 head `59310b8...`, then refresh PR #184's newly triggered docs checks. Keep both PRs open/unmerged because separate approval for their public Cloudflare Pages publication side effect is not recorded. Paid-provider dispatch and generated-code execution remain disabled; Railway stays staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
+
+## 43. Latest deadline-enforcement revision fully validated — 4 December 2026
+
+### PR #186 exact-head validation complete
+
+- PR #186 remains open, unmerged and mergeable at `59310b812e6e4d1ed62d3df01c53244332870a6d`.
+- Exact-head PR CI [47219985617](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47219985617) completed successfully: **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
+- Every matrix job log reports **1,433 passed, 1 skipped** (two warnings).
+- CodeQL passed with no new alerts in changed code; Python, JavaScript/TypeScript and Actions analyzers all passed; Cloudflare Pages Preview passed.
+- The shared 30-second monotonic deadline is checked before and after every bounded Git subprocess. Late-returning results are rejected. Each subprocess has a five-second cap. Three regression tests cover deadline expiry before Git, between commands, and after a command returns beyond the deadline.
+- The five review/task input files remain measured at 24,030 bytes aggregate: `workspace_reader.py` 7,779; `bounded_git.py` 3,641; `test_workspace_reader.py` 7,887; `test_bounded_git.py` 2,197; `test_workspace_reader_deadline.py` 2,526. Every file is below 8,192 bytes and aggregate below 24,576.
+
+### PR #184 documentation checkpoint
+
+- PR #184 remains open/draft/unmerged and documentation-only. The compact handoff is now updated as commit `b943282928e1e14a396835d6b1d5b7761e880c4c`, 7,457 bytes.
+- The prior docs head `1b124caa3c6671f9f216288ec6520809410db103` had a current validation run [47220460424](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47220460424) in progress: both Ubuntu jobs passed, both Windows jobs were running, macOS jobs queued, CodeQL and all three analyzers passed, and Pages Preview passed. The newer handoff commit triggers another docs-branch validation cycle; re-fetch exact-head checks before claiming it passed.
+- The historical project-state log remains append-only. Earlier blocked local run records and all prior audit history remain unchanged.
+
+### Next action and operating boundary
+
+After the new PR #184 handoff commit passes its exact-head checks, the next technical task remains a read-only five-file source review using repeated `--path` values. The local CLI permits up to ten explicit paths; do not repeat the historical handoff-only input. This review has not been run locally. A future owner-machine run requires a new goal/task contract, exact clean checkout SHA, explicit five-file scope and separate explicit owner authorization.
+
+Preserve local SQLite, messages, audit events and artifacts; never replay run `b687c8f7-f610-4c44-9a4a-b877297f81d7`. Paid-provider dispatch and generated-code execution remain disabled; Railway stays staged/unapplied. Both PRs remain open and unmerged because public Cloudflare Pages publication on merge lacks separate action-specific approval. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
