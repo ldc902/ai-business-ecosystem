@@ -289,14 +289,14 @@ This checkpoint records the owner's latest direction to resume building the AI e
 ### Completed in this session
 
 - Short-form image-led renderer fix on `fix/shortform-image-led-copy-contrast-2026-12-03`, exact head `626836601a3721b2e65863e2d6592f7cf86fc78b`, passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 CI jobs in run [47065205768](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47065205768). The docs branch records the final result. Renderer branch remains isolated and unmerged.
-- Added one missing integration regression test to `tests/test_agent_runtime_client.py` on branch `fix/local-ollama-runtime-integration-2026-12-03`, exact head `9ab80fd982e962016d0ef82b22c770d95576ee33`, based directly on the verified `main` SHA above.
+- Added one missing integration regression test to `tests/test_agent_runtime_client.py` on branch `fix/local-ollama-runtime-integration-2026-12-03`, latest exact head `be6ebbce7b63d256e831cd1b0734cf7167dfbdca`, based directly on the verified `main` SHA above.
 - The test pins `ollama_local/ollama-http-v1`, passes the exact source branch/SHA/path allowlist to the workspace reader, exercises the real adapter via a fake loopback HTTP response, verifies the immutable artifact and task-result reference, and confirms the handoff stays `awaiting_review` with provider dispatch and code execution disabled.
-- Exact-head push CI run [47067246000](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47067246000) was queued when this checkpoint was written. The test does not contact a real Ollama server, access a keyring, invoke a cloud provider or incur cost. Do not describe it as a live local-runtime run until it completes (and even then it remains a fake-transport integration test).
+- Exact-head push CI run [47067442260](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47067442260) was queued when this checkpoint was written. Earlier run [47067246000](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47067246000) belongs to superseded test head `9ab80fd982e962016d0ef82b22c770d95576ee33` and does not validate the latest head. The test does not contact a real Ollama server, access a keyring, invoke a cloud provider or incur cost. Do not describe it as a live local-runtime run until it completes (and even then it remains a fake-transport integration test).
 - No PR was opened; no merge, deployment, Railway resource creation, owner credential retrieval, paid call, customer contact or financial action occurred.
 
 ### One next action
 
-Check exact-head push CI run [47067246000](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47067246000) for commit `9ab80fd982e962016d0ef82b22c770d95576ee33`. If any job fails, inspect that exact job's logs and fix only the reported defect; if all six pass, record the exact results and then define the next single operational-readiness gap without deploying or provisioning infrastructure.
+Check exact-head push CI run [47067442260](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47067442260) for commit `be6ebbce7b63d256e831cd1b0734cf7167dfbdca`. If any job fails, inspect that exact job's logs and fix only the reported defect; if all six pass, record the exact results and then define the next single operational-readiness gap without deploying or provisioning infrastructure.
 
 ### Do not repeat / gates
 
