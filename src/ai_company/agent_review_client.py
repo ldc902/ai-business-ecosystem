@@ -8,6 +8,11 @@ import uuid
 from typing import Any
 
 from .agent_artifact_verifier import AgentArtifactVerificationError, LocalAgentArtifactVerifier
+from .criterion_evidence import (
+    CriterionEvidenceError,
+    assess_criterion_evidence,
+    format_criterion_findings,
+)
 from .semantic_acceptance_assessor import LocalOllamaSemanticAssessor, SemanticAcceptanceError
 from .validation_evidence_verifier import (
     LocalValidationEvidenceVerifier,
@@ -228,6 +233,53 @@ class AgentReviewClient:
                     "Byte integrity and provenance consistency do not prove semantic correctness or completion of the acceptance criteria.",
                 ]
 
+
+        lexical_evidence_status = "not_run"
+        lexical_criteria_indexed = 0
+        lexical_candidate_quote_count = 0
+        lexical_unresolved_criterion_count = 0
+        if artifact_bytes_verified:
+            lexical_artifacts = [
+                {
+                    "artifact_ref": verified.relative_path,
+                    "sha256": verified.sha256,
+                    "byte_length": verified.size_bytes,
+                    "text": verified.content,
+                }
+            ]
+            try:
+                lexical_assessments = assess_criterion_evidence(
+                    contract.get("acceptance_criteria", []),
+                    lexical_artifacts,
+                )
+                lexical_findings = format_criterion_findings(
+                    lexical_assessments,
+                    task_contract_sha256=run["task_contract_sha256"],
+                    simulated_result=summary.lstrip().upper().startswith("SIMULATED:"),
+                )
+            except CriterionEvidenceError:
+                lexical_evidence_status = "failed"
+                findings.append(
+                    "Deterministic lexical evidence indexing failed safely; "
+                    "no acceptance criterion is considered satisfied."
+                )
+            else:
+                lexical_evidence_status = "completed"
+                lexical_criteria_indexed = len(lexical_assessments)
+                lexical_candidate_quote_count = sum(
+                    assessment["candidate_quote"] is not None
+                    for assessment in lexical_assessments
+                )
+                lexical_unresolved_criterion_count = sum(
+                    assessment["assessment"] == "unresolved"
+                    for assessment in lexical_assessments
+                )
+                findings.extend(lexical_findings)
+        elif self.artifact_verifier is None:
+            lexical_evidence_status = "not_configured"
+        else:
+            lexical_evidence_status = "skipped_unverified_artifact"
+
         semantic_assessment_status = "not_run"
         semantic_criteria_assessed = 0
         semantic_model_name: str | None = None
@@ -349,9 +401,9 @@ class AgentReviewClient:
                     "findings": findings,
                 },
                 "idempotency_key": (
-                    f"evidence-review-{run_id}-v2-validation-{self.validation_run_id}"
+                    f"evidence-review-{run_id}-v3-lexical-validation-{self.validation_run_id}"
                     if self.validation_run_id is not None
-                    else f"evidence-review-{run_id}-v1"
+                    else f"evidence-review-{run_id}-v2-lexical"
                 ),
             },
         )
@@ -377,6 +429,10 @@ class AgentReviewClient:
             "findings_count": len(findings),
             "artifact_reference_count": len(artifact_refs),
             "artifact_bytes_verified": artifact_bytes_verified,
+            "lexical_evidence_status": lexical_evidence_status,
+            "lexical_criteria_indexed": lexical_criteria_indexed,
+            "lexical_candidate_quote_count": lexical_candidate_quote_count,
+            "lexical_unresolved_criterion_count": lexical_unresolved_criterion_count,
             "semantic_assessment_status": semantic_assessment_status,
             "semantic_criteria_assessed": semantic_criteria_assessed,
             "semantic_model_name": semantic_model_name,
