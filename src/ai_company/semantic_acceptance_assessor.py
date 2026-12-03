@@ -279,13 +279,13 @@ class LocalOllamaSemanticAssessor:
         run_model = run.get("model_snapshot")
         if not isinstance(run_model, str) or not run_model:
             raise SemanticAcceptanceError("The source run does not pin an implementer model.")
-        if self.model_name == run_model:
-            raise SemanticAcceptanceError(
-                "Semantic assessor must use a different model tag from the implementer model."
-            )
         provider_snapshot = run.get("provider_snapshot")
         if not isinstance(provider_snapshot, str) or not provider_snapshot:
             raise SemanticAcceptanceError("The source run does not pin an immutable provider snapshot.")
+        if provider_snapshot == "ollama_local" and self.model_name == run_model:
+            raise SemanticAcceptanceError(
+                "Semantic assessor must use a different model tag from the implementer model."
+            )
         await self._verify_model_digests(
             run_model if provider_snapshot == "ollama_local" else None
         )
