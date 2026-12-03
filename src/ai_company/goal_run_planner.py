@@ -481,26 +481,52 @@ class GoalRunPlanner:
             )
         return sorted(candidates, key=lambda item: (active_counts.get(item["agent_id"], 0), item["agent_id"]))[0]
 
-    def _find_work_item(self, plan_task: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-        matches: list[tuple[dict[str, Any], dict[str, Any]]] = []
-        for status in ("queued", "planning"):
-            for work in self.portfolio.list_work_items(status=status, limit=500):
-                if (
-                    work["objective"] == plan_task["objective"]
-                    and work["acceptance_criteria"] == plan_task["acceptance_criteria"]
-                ):
-                    product = self.portfolio.get_product(work["product_id"])
-                    if product is not None:
-                        matches.append((work, product))
-        if not matches:
-            raise GoalRunPlannerError(
-                "No queued/planning portfolio work item exactly matches the plan task objective and acceptance criteria."
-            )
-        if len(matches) != 1:
-            raise GoalRunPlannerError(
-                "Multiple portfolio work items match this plan task; automatic assignment is ambiguous."
-            )
-        work, product = matches[0]
+    def _find_work_item(
+        self,
+        plan_task: dict[str, Any],
+        *,
+        work_item_id: str | None = None,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        if work_item_id is not None:
+            # Callers that create a work item already know its durable identity. Prefer
+            # that exact binding over rediscovery by non-unique objective text.
+            work = self.portfolio.get_work_item(work_item_id)
+            if work is None:
+                raise GoalRunPlannerError(
+                    "The explicitly selected portfolio work item does not exist."
+                )
+            if (
+                work["objective"] != plan_task["objective"]
+                or work["acceptance_criteria"] != plan_task["acceptance_criteria"]
+            ):
+                raise GoalRunPlannerError(
+                    "The explicitly selected portfolio work item does not match the persisted plan task."
+                )
+            product = self.portfolio.get_product(work["product_id"])
+            if product is None:
+                raise GoalRunPlannerError(
+                    "The explicitly selected work item's portfolio product does not exist."
+                )
+        else:
+            matches: list[tuple[dict[str, Any], dict[str, Any]]] = []
+            for status in ("queued", "planning"):
+                for work in self.portfolio.list_work_items(status=status, limit=500):
+                    if (
+                        work["objective"] == plan_task["objective"]
+                        and work["acceptance_criteria"] == plan_task["acceptance_criteria"]
+                    ):
+                        product = self.portfolio.get_product(work["product_id"])
+                        if product is not None:
+                            matches.append((work, product))
+            if not matches:
+                raise GoalRunPlannerError(
+                    "No queued/planning portfolio work item exactly matches the plan task objective and acceptance criteria."
+                )
+            if len(matches) != 1:
+                raise GoalRunPlannerError(
+                    "Multiple portfolio work items match this plan task; automatic assignment is ambiguous."
+                )
+            work, product = matches[0]
         if work["status"] not in {"queued", "planning"}:
             raise GoalRunPlannerError("Matched portfolio work item is not assignable.")
         if product["lifecycle_status"] not in {"development", "validation"}:
@@ -520,6 +546,7 @@ class GoalRunPlanner:
         *,
         actor: str,
         reason: str,
+        work_item_id: str | None = None,
     ) -> dict[str, Any]:
         clean_goal = _goal_id(goal_id)
         clean_task_id = _task_id(plan_task_id)
@@ -561,7 +588,10 @@ class GoalRunPlanner:
                     f"Dependency task {dependency_id} has not passed independent owner adjudication."
                 )
 
-        work, product = self._find_work_item(plan_task)
+        work, product = self._find_work_item(
+            plan_task,
+            work_item_id=work_item_id,
+        )
         planner = self._select_planner_agent()
         assignment_key = f"goal-task:{clean_goal}:{clean_task_id}"
         reservation = self.assignments.get_reservation(assignment_key)
