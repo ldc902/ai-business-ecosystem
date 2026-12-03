@@ -27,7 +27,7 @@ Base: current main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`
 - Adds optional independent semantic-model and exact-source validation-evidence inputs.
 - Checks the validation evidence and exact branch/SHA before database creation, model preflight, bootstrap, or inference.
 - Adds bounded Git subprocess output/timeout handling and a shared 30-second source-read deadline; isolates inherited Git configuration for both source reads and supervisor checkout discovery.
-- At the latest exact-head read, Ubuntu and macOS tests passed (4/6); both Windows jobs were still running. CodeQL and Python, JavaScript/TypeScript and Actions analyses passed. Cloudflare Pages Preview was still running. Re-fetch exact-head checks before making any readiness claim.
+- Exact-head PR CI [47226850885](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47226850885) has now completed successfully: **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed. CodeQL and Python, JavaScript/TypeScript and Actions analyses passed. Cloudflare Pages Preview [144683246826](https://github.com/ldc902/ai-business-ecosystem/runs/144683246826) remained in progress at the latest read; it is a publication preview, not production AI worker evidence.
 
 ### PR #184 — this documentation checkpoint
 
