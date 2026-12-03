@@ -59,3 +59,14 @@ Connect the persisted owner goal planner and Stage 93 durable no-provider queue 
 ## Next dependency
 
 Run the one-command local smoke test on the owner's machine using a real installed Ollama model against main `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`. Capture the exact source SHA, run ID, durable queue receipt, artifact digest, reviewer verdict and exit code. The synthetic CI fake-Ollama test is not an operational proof. Only after the local cycle passes should the first unfinished product be registered with its exact repository branch/SHA, dependencies, acceptance criteria and narrow path allowlist.
+
+
+## Owner-machine smoke-test incident and retry-safety correction — 3 December 2026
+
+The operator verified the clean source checkout, Python 3.12 package installation and local qwen3:1.7b model availability. The initial default-README.md attempt exceeded the workspace reader's per-file limit (8,192 bytes). A read-only check confirmed that this Stage 94 document is 6,820 bytes and passes the reader preflight.
+
+The retry using this smaller document stopped during the bootstrap subprocess with exit code 1, before the one-task worker/runtime/reviewer sequence. The local database inspection found repeated planned goals with identical task plans; only the earlier cancelled goal had an assignment. No successful model response, task-result artifact or reviewer verdict was produced. The queue receipt from the earlier attempt records only handoff validation, not task completion.
+
+Source inspection identified a retry hazard: bootstrap creates a portfolio work item and then the planner searches globally by objective and acceptance criteria. When more than one queued/planning item has identical text, the planner correctly rejects the ambiguity. The bootstrap already has the exact newly created work-item ID, so the corrective branch passes that ID to the planner and validates its objective/criteria instead of rediscovering by text. Callers without an ID retain the existing ambiguity rejection. The local launcher now reports only a fixed allowlisted bootstrap exception type and does not echo arbitrary child stderr or credential values.
+
+Exact-head regression/CI/security checks are pending for this correction. A successful real Ollama inference on the owner's machine remains unverified; do not onboard product repositories yet.
