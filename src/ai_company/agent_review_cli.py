@@ -13,7 +13,7 @@ from .agent_review_client import AgentReviewClient, AgentReviewClientError
 from .semantic_acceptance_assessor import LocalOllamaSemanticAssessor
 from .agent_review_worker import LocalAgentReviewWorker
 from .agent_runtime_cli import _validate_loopback_url
-from .credential_cli import _get_hidden_secret
+from .credential_cli import _get_hidden_secret, _get_piped_secret
 from .credential_store import CredentialStoreError
 from .validation_evidence_verifier import LocalValidationEvidenceVerifier
 
@@ -48,6 +48,7 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--max-reviews", type=int, default=1)
+    parser.add_argument("--credential-stdin", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--max-idle-polls", type=int, default=3)
     parser.add_argument("--poll-interval-seconds", type=float, default=2.0)
     return parser
@@ -171,8 +172,12 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(
                     "--max-reviews must be 1 when --validation-run-id is supplied."
                 )
-        token = _get_hidden_secret(
-            "Enter the one-time reviewer agent credential (input hidden): "
+        token = (
+            _get_piped_secret()
+            if args.credential_stdin
+            else _get_hidden_secret(
+                "Enter the one-time reviewer agent credential (input hidden): "
+            )
         )
         return asyncio.run(_run(args, token))
     except ValueError as exc:
