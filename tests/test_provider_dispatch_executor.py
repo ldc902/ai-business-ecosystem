@@ -1395,3 +1395,130 @@ def test_deepseek_reservation_cannot_execute_without_registered_adapter_or_keyri
     assert row["provider_attempt_started"] is False
     assert store._keyring.reads == 0
 
+def test_full_groq_execution_uses_shared_reservation_receipt_and_vnd_settlement(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    from ai_company.openai_compatible_chat_adapter import OpenAICompatibleChatCompletionsAdapter
+    from ai_company.openai_responses_adapter import (
+        OpenAIResponsesAdapter,
+        ProviderDispatchExecutionService,
+    )
+
+    context = setup_context(
+        tmp_path,
+        provider="groq",
+        model="llama-3.1-8b-instant",
+        adapter_version="groq-chat-v1",
+    )
+    store = make_store(provider="groq")
+    request_calls = []
+    factory_calls = []
+
+    class FakeCompletions:
+        async def create(self, **kwargs):
+            request_calls.append(kwargs)
+            return SimpleNamespace(
+                id="chatcmpl-groq-response-12345678",
+                model="llama-3.1-8b-instant",
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="stop",
+                        message=SimpleNamespace(
+                            role="assistant",
+                            content="A fully validated Groq test response.",
+                            tool_calls=None,
+                            function_call=None,
+                            refusal=None,
+                        ),
+                    )
+                ],
+                usage=SimpleNamespace(
+                    prompt_tokens=800,
+                    completion_tokens=120,
+                    total_tokens=920,
+                    prompt_tokens_details=SimpleNamespace(cached_tokens=100),
+                    usage_breakdown=None,
+                ),
+            )
+
+    class FakeClient:
+        chat = SimpleNamespace(completions=FakeCompletions())
+
+        async def close(self):
+            factory_calls.append({"closed": True})
+
+    def client_factory(*, api_key, base_url, timeout, max_retries):
+        factory_calls.append(
+            {
+                "api_key": api_key,
+                "base_url": base_url,
+                "timeout": timeout,
+                "max_retries": max_retries,
+            }
+        )
+        return FakeClient()
+
+    service = ProviderDispatchExecutionService(
+        policies=context["policies"],
+        broker=make_broker(context, store),
+        openai_adapter=OpenAIResponsesAdapter(network_enabled=False),
+        pricing_ledger=context["pricing"],
+        approval_executor=context["executor"],
+        additional_adapters={
+            "groq": OpenAICompatibleChatCompletionsAdapter(
+                provider_name="groq",
+                network_enabled=True,
+                client_factory=client_factory,
+            )
+        },
+    )
+
+    receipt = asyncio.run(
+        service.execute_provider(
+            context["reservation"]["reservation_id"],
+            authenticated_agent_id=AGENT,
+        )
+    )
+
+    assert receipt.provider_name == "groq"
+    assert receipt.model_name == "llama-3.1-8b-instant"
+    assert receipt.response_id == "chatcmpl-groq-response-12345678"
+    assert receipt.output_text == "A fully validated Groq test response."
+    assert receipt.input_tokens == 800
+    assert receipt.output_tokens == 120
+    assert receipt.cached_input_tokens == 100
+    assert receipt.cache_write_30m_tokens == 0
+    assert receipt.cache_write_12h_tokens == 0
+    assert receipt.budget_status == "settled"
+    assert receipt.metering_pending is False
+    assert receipt.actual_cost_vnd_minor == 184
+    assert len(request_calls) == 1
+    assert request_calls[0]["model"] == "llama-3.1-8b-instant"
+    assert request_calls[0]["max_completion_tokens"] == 500
+    assert "max_tokens" not in request_calls[0]
+    assert request_calls[0]["n"] == 1
+    assert request_calls[0]["stream"] is False
+    assert "tools" not in request_calls[0]
+    assert factory_calls[0] == {
+        "api_key": SECRET,
+        "base_url": "https://api.groq.com/openai/v1",
+        "timeout": 45.0,
+        "max_retries": 0,
+    }
+    assert factory_calls[-1] == {"closed": True}
+
+    reservation = context["policies"].get_reservation(
+        context["reservation"]["reservation_id"]
+    )
+    assert reservation["provider_name"] == "groq"
+    assert reservation["credential_issued"] is True
+    assert reservation["provider_attempt_started"] is True
+    assert reservation["provider_response_id"] == "chatcmpl-groq-response-12345678"
+    assert reservation["provider_usage_input_tokens"] == 800
+    assert reservation["provider_usage_output_tokens"] == 120
+    assert reservation["provider_usage_cached_input_tokens"] == 100
+    assert reservation["status"] == "settled"
+    assert reservation["actual_cost_vnd_minor"] == 184
+    assert store._keyring.reads == 1
+
