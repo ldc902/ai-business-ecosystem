@@ -1043,7 +1043,7 @@ Re-fetch exact-head post-merge main CI run [47162071430](https://github.com/ldc9
 
 ### Local run-input validation
 
-- The current compact `CONTINUE_HERE.md` on the PR #183 branch is **4,001 bytes**, below the known 8,192-byte local workspace-reader limit.
+- The current compact `CONTINUE_HERE.md` on the PR #183 branch is **4,181 bytes**, below the known 8,192-byte local workspace-reader limit.
 - Do not pass `README.md` (9,443 bytes) or `docs/STAGE_94_GOAL_DRIVEN_LOCAL_SUPERVISOR_2026-12-03.md` (10,025 bytes) to the runner.
 - The prior local attempt stopped before real Ollama inference. No successful task artifact or independent reviewer verdict is evidenced. Preserve the local SQLite database and all audit records.
 
