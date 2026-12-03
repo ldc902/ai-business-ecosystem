@@ -35,8 +35,8 @@ Build the governed local-first ecosystem incrementally from verified source. Ext
 - Documentation-only, four changed paths, open/draft/unmerged. Always fetch its live PR head before continuing; compact handoff and project-state updates each trigger new validation.
 - Prior docs head `5328cf4...` passed 6/6 CI, CodeQL, all three analyzers and Pages Preview.
 - Prior checkpoint head `816e276...` had dynamic validation success, CodeQL and all three analyzers passed; its matrix was superseded by subsequent doc updates.
-- Docs head `73a65e...` was under a fresh workflow at the last read: two Ubuntu jobs had passed, other Windows/macOS jobs were running or queued, and Pages Preview was building. The compact handoff update now triggers another docs workflow. Re-fetch the current live PR head and checks before claiming docs validation.
-- The docs branch targets `main`, based from `153addf21f599d62181faac79fb4ee633bffac46`; it is 62 commits ahead and 3 behind current main. Recheck before any merge.
+- The preceding docs head `eeec583...` had dynamic validation [47225571211](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47225571211) succeed; CodeQL and all three analyzers passed. PR matrix [47225583194](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47225583194) was in progress at the latest read: Ubuntu Python 3.11 passed; Ubuntu Python 3.12, both Windows jobs, and macOS Python 3.11 were running; macOS Python 3.12 was queued. Pages Preview was building. This handoff refresh triggers another docs validation cycle. Always re-fetch the live PR head and checks before claiming docs validation.
+- The docs branch targets `main`, with base snapshot/merge base `153addf21f599d62181faac79fb4ee633bffac46`; relative to current main it is 66 commits ahead and 3 behind. Recheck before any merge.
 - Do not merge: public Pages publication approval is not recorded.
 
 Pages Preview is not an AI API/worker production deployment.
