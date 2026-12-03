@@ -87,7 +87,11 @@ Important input correction: this detail document now measures 10,025 bytes, abov
 
 The post-merge main CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) completed successfully on merge commit `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`: all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed. Main CodeQL [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) passed 3/3 analyzers; wheel build and attestation checks also passed.
 
-The owner-machine one-task local run is now the next acceptance gate, after the small documentation handoff PR merges. Use `CONTINUE_HERE.md` (4,181 bytes on the checkpoint branch) as the input file. This stage detail document remains above the 8,192-byte reader limit and must not be used as the local-run input. Do not run more than one attempt without first inspecting the result.
+The cited main CI and security runs above apply to main commit `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`; they are not checks for the later pinned local source `aa50fe072d027cc6ed6336a19ac3c172d40ff037`. The owner-machine run has since been executed once; see the result and limitations below. Do not repeat or replay it.
+
+The local run's declared input scope was only `CONTINUE_HERE.md`. The source-bound `GitWorkspaceReader` reads only explicitly allowlisted tracked Git files; it does not scan the repository. Limits are 12 files, 8,192 bytes per file, and 24,576 bytes total. Consequently the model received handoff instructions but no implementation source, then repeated a stale next-step instruction. Its output is not an operational-readiness or source-code analysis.
+
+A future separately authorized task must name actual source and test files as repeated `--path` arguments and require file-specific findings. At PR #186 head `5de0f6d4970d8c18bdf309a15e996acf24539424`, `src/ai_company/workspace_reader.py` (7,104 bytes) and `tests/test_workspace_reader.py` (3,928 bytes) form one bounded example scope within the reader limits. This would assess only the workspace reader, not whole-project readiness.
 
 ## Owner-machine Qwen3 run and reviewer configuration — 4 December 2026
 
