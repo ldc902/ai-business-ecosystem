@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import threading
 
 import pytest
 
@@ -149,3 +150,45 @@ def test_reader_treats_git_pathspec_magic_as_literal_user_path(tmp_path):
             source_sha=sha,
             path_allowlist=[":(glob)**/*.py"],
         )
+
+def test_git_output_limit_is_enforced_while_streaming(tmp_path, monkeypatch):
+    class FakeStdout:
+        def __init__(self):
+            self.requested_sizes = []
+
+        def read(self, size):
+            self.requested_sizes.append(size)
+            return b"x" * size
+
+        def close(self):
+            return None
+
+    class FakeProcess:
+        def __init__(self):
+            self.stdout = FakeStdout()
+            self.returncode = None
+            self.killed = False
+            self.finished = threading.Event()
+
+        def kill(self):
+            self.killed = True
+            self.returncode = -9
+            self.finished.set()
+
+        def wait(self, timeout=None):
+            if not self.finished.wait(timeout):
+                raise subprocess.TimeoutExpired("git", timeout)
+            return self.returncode
+
+    process = FakeProcess()
+    monkeypatch.setattr(
+        "ai_company.workspace_reader.subprocess.Popen",
+        lambda *args, **kwargs: process,
+    )
+
+    with pytest.raises(WorkspaceReaderError, match="configured byte limit"):
+        GitWorkspaceReader._run_git(tmp_path, "status", max_output=8)
+
+    assert process.killed is True
+    assert process.stdout.requested_sizes == [9]
+
