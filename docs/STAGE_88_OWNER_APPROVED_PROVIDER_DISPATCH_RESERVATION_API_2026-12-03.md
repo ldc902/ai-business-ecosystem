@@ -89,3 +89,16 @@ The Stage 88 API remains reservation-only. This integration and its tests did no
 After PR #160 merged, the Stage 88 branch was synchronized with the new `main` by merge commit `64a318185a5dcd439e62a84cbb615de91ca4ca06`. Its first parent is the prior Stage 88 head `28d6a42b44618b0a3744886e31648045dbba6b8a`; its second parent is main merge SHA `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`. The merge tree preserves the reviewed Stage 88 API/privacy implementation and reconciles the project checkpoint. PR #161 is now 7 commits ahead of main and 0 behind; it remains draft.
 
 Fresh CI run [#1833](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47046178936) is running on the synchronized merge head. The corresponding CodeQL analysis and Cloudflare branch-preview checks have also started; do not reuse the earlier #1804 result as evidence for this merge commit. No owner reservation or paid provider execution was performed during synchronization.
+
+
+## Latest synchronized-head validation
+
+The ancestry-synchronized code/checkpoint head `c619641cb25648b566fadc3bdc7d0e48a24295d3` passed GitHub Actions CI run [#47046298484](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47046298484):
+
+- Python 3.11: **1,163 passed, 1 warning** (existing Starlette/httpx TestClient deprecation).
+- Python 3.12: **1,163 passed, 1 warning** (same non-failing deprecation warning).
+- Dependency installation, source compilation, and the full test suite completed successfully on both versions.
+
+CodeQL run [#47046292565](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47046292565) completed successfully for Python, GitHub Actions, and JavaScript/TypeScript analyses. Cloudflare Pages reported **Deployed successfully** for the PR branch preview at `https://3f80f3d3.seller-screening-research.pages.dev`; this is preview evidence only, not a main-branch production deployment.
+
+The PR remains draft and unmerged. No owner approval grant was created, no real VND budget was reserved, no provider key was retrieved, no paid model request was made, and no buyer/publication/financial action occurred. A subsequent checkpoint-only commit will create a new head and require its own exact-head re-verification before any merge decision.
