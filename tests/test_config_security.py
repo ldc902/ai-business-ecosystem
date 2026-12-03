@@ -27,6 +27,21 @@ def test_owner_admin_key_requires_server_configured_approver_identity(monkeypatc
         get_settings()
 
 
+def test_openai_agent_dispatch_is_disabled_by_default_and_uses_strict_boolean_env(monkeypatch):
+    monkeypatch.delenv("OPENAI_AGENT_DISPATCH_ENABLED", raising=False)
+    assert get_settings().openai_agent_dispatch_enabled is False
+
+    monkeypatch.setenv("OPENAI_AGENT_DISPATCH_ENABLED", "false")
+    assert get_settings().openai_agent_dispatch_enabled is False
+
+    monkeypatch.setenv("OPENAI_AGENT_DISPATCH_ENABLED", "true")
+    assert get_settings().openai_agent_dispatch_enabled is True
+
+    monkeypatch.setenv("OPENAI_AGENT_DISPATCH_ENABLED", "maybe")
+    with pytest.raises(ValueError, match="OPENAI_AGENT_DISPATCH_ENABLED"):
+        get_settings()
+
+
 def test_credentials_are_not_in_settings_repr(monkeypatch):
     owner_key = "owner-control-secret-" + "o" * 48
     app_key = "app-control-secret-" + "a" * 48

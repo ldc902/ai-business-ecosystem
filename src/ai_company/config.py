@@ -42,6 +42,7 @@ class Settings:
     agent_artifact_root: str = ""
     live_provider_billing_limits_confirmed: bool = False
     live_data_sharing_review_confirmed: bool = False
+    openai_agent_dispatch_enabled: bool = False
 
 
 def _int_env(name: str, default: int) -> int:
@@ -118,6 +119,7 @@ def get_settings() -> Settings:
     live_data_sharing_review_confirmed = _bool_env(
         "LIVE_DATA_SHARING_REVIEW_CONFIRMED", False
     )
+    openai_agent_dispatch_enabled = _bool_env("OPENAI_AGENT_DISPATCH_ENABLED", False)
 
     max_agent_calls = _int_env("MAX_AGENT_CALLS_PER_REVIEW", 5)
     if not 4 <= max_agent_calls <= 5:
@@ -166,6 +168,7 @@ def get_settings() -> Settings:
         agent_artifact_root=os.getenv("AGENT_ARTIFACT_ROOT", "").strip(),
         live_provider_billing_limits_confirmed=live_provider_billing_limits_confirmed,
         live_data_sharing_review_confirmed=live_data_sharing_review_confirmed,
+        openai_agent_dispatch_enabled=openai_agent_dispatch_enabled,
     )
 
 
