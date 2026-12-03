@@ -3,8 +3,8 @@
 **Checkpoint date:** 2026-12-03  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Visibility:** Public. Treat all source, branches, PRs, workflow logs, and checkpoint material as public.  
-**Last verified main:** `acc84b4461e084668c9429b047acc85cf9b9c6d0` (PR #175 merge commit; re-verified 2026-12-03)  
-**Current working objective:** Finish integrating the governed provider reservation/credential/pricing path into the durable council and worker runtime, then prove a real bounded runtime task before any live paid mode. PRs #173–#175 are merged; do not recreate their work or infer that their merge activated Railway or provider billing.
+**Last verified main:** `8899f79365ed77514c5b211d142942b150f83a6a` (PR #177 merge commit; re-verified 2026-12-03)  
+**Current working objective:** Integrate the governed provider reservation/credential/pricing path into the durable council and worker runtime, then prove a bounded runtime task before any live paid mode. PRs #173–#177 are merged; PR #176 is the documentation checkpoint. Do not recreate earlier work or infer that a code merge activated Railway or provider billing.
 
 This checkpoint supersedes stale status statements in earlier sections of this file. The latest authoritative addendum is at the end. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to spend or enable a provider.
 
@@ -22,7 +22,7 @@ Build a coherent, testable, governed multi-agent AI ecosystem, not a collection 
 
 ## 2. Current integration baseline
 
-**Verified main:** `acc84b4461e084668c9429b047acc85cf9b9c6d0` (3 December 2026).
+**Verified main:** `8899f79365ed77514c5b211d142942b150f83a6a` (3 December 2026).
 
 - Stage 11A is merged through PR #92. Stages 88, 89 and 90 are merged; PR #127 remains the canonical provider-dispatch, pricing and billing foundation.
 - PR #167 merged as `929fb9ffd7dc8883da5c200394d28475d48a59af`. It integrated the bounded one-command local runner, environment/dotenv isolation, package/API version consistency, Docker build-context allowlist, CI concurrency/timeout controls, public-artifact disclosures, and refreshed architecture/continuity docs.
@@ -768,3 +768,22 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 - Council/worker live integration: incomplete; global live mode remains locked.
 - Railway: staged only; no deployed service/volume/domain.
 - No live provider request, credential retrieval, customer outreach, contract, payment, payout or revenue is evidenced.
+
+
+## 25. PR #177 merged — Groq Chat Completions compatibility — 3 December 2026
+
+- PR [#177](https://github.com/ldc902/ai-business-ecosystem/pull/177), `fix: use Groq max_completion_tokens`, merged as `8899f79365ed77514c5b211d142942b150f83a6a`.
+- The provider dispatch coordinator now generates `max_completion_tokens` for Groq and retains `max_tokens` for DeepSeek. The adapter validator checks the exact provider-specific field before any SDK request, preserving the broker-lease fingerprint binding.
+- Official contracts: [Groq API reference](https://console.groq.com/docs/api-reference) and [DeepSeek Chat Completions API](https://api-docs.deepseek.com/api/create-chat-completion/).
+- Exact PR-head CI [47118923911](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47118923911) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; each reported **1,390 passed, 1 skipped, 2 warnings**.
+- PR-head CodeQL [47118917060](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47118917060) passed all three analyzers; Cloudflare Pages preview passed.
+- Post-merge main CI [47120350072](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120350072) was queued and post-merge CodeQL [47120347647](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120347647) was in progress when this addendum was prepared. Recheck both against the exact current main SHA.
+
+### Operational truth after PR #177
+
+- Main is `8899f79365ed77514c5b211d142942b150f83a6a`.
+- Open PR #176 is the docs-only checkpoint; its branch must be validated against this current main after being advanced.
+- All provider switches remain default-off and `DEMO_MODE=true` remains a hard no-network barrier.
+- The API-host OS-keyring limitation remains: Railway cannot access the owner's desktop keyring; no cloud secret manager is implemented.
+- Council/WorkerService integration remains incomplete; global live mode remains blocked.
+- Railway staged patch remains unapplied; no service, volume, domain, paid provider call, real credential retrieval, sale, payout or revenue is evidenced.

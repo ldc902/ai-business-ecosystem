@@ -2,7 +2,8 @@
 
 **Date:** 3 December 2026  
 **Repository:** `ldc902/ai-business-ecosystem`  
-**Merge:** PR [#175](https://github.com/ldc902/ai-business-ecosystem/pull/175), commit `acc84b4461e084668c9429b047acc85cf9b9c6d0`.
+**Provider integration merge:** PR [#175](https://github.com/ldc902/ai-business-ecosystem/pull/175), commit `acc84b4461e084668c9429b047acc85cf9b9c6d0`.  
+**Groq protocol fix:** PR [#177](https://github.com/ldc902/ai-business-ecosystem/pull/177), main commit `8899f79365ed77514c5b211d142942b150f83a6a`.
 
 ## Objective
 
@@ -45,3 +46,11 @@ Extend the existing source-bound, owner-approved, VND-reserved provider executio
 4. Verify provider-side hard spending limits in the actual accounts, including scope, reset cadence, lag/overage and auto-top-up status; reconcile a low-cost, explicitly approved pilot against provider usage/invoices before any recurring paid workflow.
 5. Keep `DEMO_MODE=true` and all provider flags false until direct API and queued worker paths share the fully tested controls.
 6. Continue Railway readiness separately: supported resource caps, owner-approved workspace compute limit/alert, staged plan review, explicit recurring-cost approval, production auth/readiness, persistent SQLite and tested backup/restore.
+
+
+## Follow-up — PR #177 Groq request-field correction
+
+- Groq requires the current `max_completion_tokens` field; DeepSeek continues to use `max_tokens`. PR #177 changes only the request builder, adapter validator and offline tests.
+- Official references: [Groq API reference](https://console.groq.com/docs/api-reference) and [DeepSeek Chat Completions API](https://api-docs.deepseek.com/api/create-chat-completion/).
+- PR #177 exact-head CI [47118923911](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47118923911): 6/6 passed, 1,390 passed / 1 skipped / 2 warnings per job. CodeQL [47118917060](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47118917060) 3/3 passed; Cloudflare preview passed.
+- Current main after PR #177: `8899f79365ed77514c5b211d142942b150f83a6a`. Post-merge main CI [47120350072](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120350072) was queued; post-merge CodeQL [47120347647](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120347647) was in progress at checkpoint preparation.
