@@ -1,82 +1,56 @@
 # Continue the AI Business Ecosystem project
 
-**Checkpoint date:** 4 December 2026  
+**Checkpoint:** 4 December 2026  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Verified main:** `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af` (PR #185 merge).
 
-## Current objective
+## Objective
 
-Verify the corrected reviewer inbox on a new bounded local Ollama run, then pass the independent artifact-review gate before product onboarding. The original blocked run remains historical evidence and must not be replayed or altered.
+Advance the Stage 94 local supervisor through a properly evidenced reviewer cycle. Preserve all historical local records and artifacts. Never replay completed runs or silently reuse a failed task contract.
 
-## Completed repository work
+## Completed main-branch work
 
-- PR #182 merged the exact-work-item bootstrap correction at `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
-- PR #183 merged the compact handoff/size correction at `153addf21f599d62181faac79fb4ee633bffac46`.
-- PR #183 exact-head validation passed CI 6/6, CodeQL and all three analyzers, and its Cloudflare Pages Preview check.
-- The merged `CONTINUE_HERE.md` measured 4,181 UTF-8 bytes, below the 8,192-byte workspace reader limit.
-- Fresh main CI run [47168567292](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47168567292) passed Ubuntu 3.11/3.12 and Windows 3.11/3.12. Two macOS jobs remained queued without runners. The merged main tree is byte-for-byte the same Git tree as the PR head that passed 6/6; main CodeQL analyzers and the Pages Preview passed.
+- PR #182: exact-work-item bootstrap correction; merged at `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
+- PR #183: compact handoff reader correction; merged at `153addf21f599d62181faac79fb4ee633bffac46`.
+- PR #185: reviewer inbox now serializes persisted provider/model snapshots; merged at `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+- Post-#185 main CI [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901) passed 6/6; security [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725) passed all three analyzers; wheel/provenance [47181699305](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47181699305) succeeded.
 
-## First owner-machine local inference — verified output
+## PR #186 — current code candidate, not merged
 
-The owner fast-forwarded the existing checkout to main and ran one bounded local cycle against exact source `main@153addf21f599d62181faac79fb4ee633bffac46`.
+- PR: https://github.com/ldc902/ai-business-ecosystem/pull/186
+- Current head: `5de0f6d4970d8c18bdf309a15e996acf24539424`.
+- Adds Ollama `think: false` for Qwen3, fail-closed empty final content handling, and supervisor forwarding/preflight for optional `--semantic-model` and `--validation-run-id`.
+- Latest exact-head CI run [47197344875](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47197344875): five matrix jobs passed; macOS Python 3.11 remained queued at last check. CodeQL and all three analyzers passed; Pages Preview passed.
+- Earlier PR head `aa50fe072d027cc6ed6336a19ac3c172d40ff037` also passed its own six-platform matrix and analyzers, but it was not merged into main. PR #186 remains open/unmerged. Merge triggers Cloudflare Pages publication; separate owner approval for that side effect is not recorded. Do not merge it without that approval.
+- A successful Pages Preview is not an AI API/worker production deployment.
 
-- Run ID: **`7b94efb8-d5dc-4641-98c9-f8e830f0ea26`**
-- Ollama model: `qwen3:1.7b`
-- Agent: `implementer`
-- Local runtime mode: `ollama-http-v1`; `Simulated only: False`
-- Durable queue handoff: `succeeded (agent_run_no_provider)`
-- One task was handed to review; run status: `awaiting_review`
-- Provider dispatch: disabled; generated-code execution: disabled
-- Temporary API: loopback-only and automatically shut down
-- Reviewer recorded one review, but returned `blocked`; owner completion approval was not granted.
-- Reviewer summary: `artifact_bytes_verified=False`, `semantic_assessment=not_run`, `criteria_assessed=0`, `validation_evidence=not_supplied`, `validation_tests=None`, `findings=1`.
-- Task-result message ID: `e85cfe03-1e6b-40ae-821d-ed25bb403927`
-- Review-result message ID: `9f4dfc06-5664-484a-bb94-c156528ef7b3`
+## Stage 94 local run — exact result, do not replay
 
-This proves real local model inference and the queue-to-review handoff. It does **not** yet prove a verified durable artifact, semantic acceptance, owner acceptance, completed work, product readiness, deployment, sales, or revenue.
+The owner ran one bounded local Ollama analysis pinned to source SHA `aa50fe072d027cc6ed6336a19ac3c172d40ff037`, branch `local-validation/pr186-qwen3-20261204`, model `qwen3:1.7b`.
 
-## Historical reviewer finding
+- Run: `b687c8f7-f610-4c44-9a4a-b877297f81d7` (run state `awaiting_review`).
+- Task-result message: `9a246a67-7d9a-4e60-89d9-484bc4fca540` (`acknowledged`).
+- Reviewer message: `eaf4f96a-233c-4c24-b3d5-966d5839fa3c` — correction: use exact ID `eaf4f96a-233c-4f24-b3d5-966d5839fa3c`; status `recorded`.
+- Reviewer verdict: **blocked**; 11 findings; zero acceptance criteria semantically assessed; semantic model not configured; validation evidence not supplied; owner acceptance not granted. CLI exit code was 0, which only means the bounded command completed.
+- Provider/model snapshots persisted as `ollama_local` / `qwen3:1.7b`; the reviewer inbox received them.
+- Result artifact: 1,836 bytes, SHA-256 `6790c804c7878c4442866375b3c4b8656269b5eb7323f4a1dac3a93fb33d4287`.
+- Manifest: 555 bytes, SHA-256 `4e7ed4b33de58061e7e5fb72e950dbbea98f5511d161d25666e6c0774548c196`. Canonical manifest identity/provenance and result references matched. Byte integrity is not semantic correctness.
+- Preserve the run, work item, goal, messages, SQLite records, audit events, and artifacts unchanged. Do not rerun or replay this task.
 
-Run `7b94efb8-d5dc-4641-98c9-f8e830f0ea26` used source SHA `153addf21f599d62181faac79fb4ee633bffac46`. Its artifact bytes and manifest were verified; the blocked review was caused by the old API inbox omitting immutable provider/model snapshots. PR #185 fixed the serializer and is merged. Preserve the old run, task/review messages, database and artifacts; do not replay or rewrite them.
+## Artifact reliability issue
+
+The generated `result.md` did not perform the requested assessment; it repeated stale instructions to run the command again. It also incorrectly asserted that source `aa50fe0...` had been merged into main. Its cited CI/security runs [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) and [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) actually ran on main SHA `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`, not on `aa50fe0...`. Do not treat those statements as validated evidence.
+
+The run exposed a supervisor wiring gap: the one-command CLI did not pass optional semantic-review or validation-evidence IDs to the reviewer. PR #186 head `5de0f6...` adds that wiring. Semantic assessment remains advisory; local validation evidence is not signed CI attestation and cannot itself approve work.
+
+## Next safe work
+
+1. Recheck PR #186 exact-head checks; wait for all six matrix jobs and analyzers to finish.
+2. On the owner machine, verify a distinct installed Ollama reviewer model (for example, inspect `ollama list`); the semantic model must differ from the implementer model.
+3. Generate and inspect local validation evidence for the exact checked-out branch/SHA using `ai-ecosystem-validation-evidence --expected-branch <branch> --expected-sha <full-SHA>`. Record its UUID; do not misrepresent it as signed CI evidence.
+4. Do not run another Stage 94 task under the completed contract or reuse run `b687c8f7-...`. Any next run needs a new task/goal contract, exact source pin, and separately explicit owner authorization. Only then pass both `--semantic-model` and `--validation-run-id` through the updated supervisor.
+5. Keep PR #186 unmerged until the separate Pages-publication approval is given.
 
 ## Safety boundaries
 
-Preserve the current local SQLite database and all audit records. Keep `DEMO_MODE=true`, paid provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. Do not expose the loopback API, retrieve or paste credentials, spend money, publish products, contact buyers, perform KYC, move funds, or deploy to production.
-
-## Resume procedure
-
-1. Re-fetch live main and open PRs.
-2. Read this file, `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md` and `AGENTS.md`.
-3. Continue from the read-only artifact/review diagnostic, not by repeating the local run.
-4. Update the checkpoint after meaningful progress.
-
-**A successful Ollama response is a verified inference milestone, not proof that the agent's proposed work is correct or complete.**
-
-
-## Exact-main validation complete — 4 December 2026
-
-- Main: `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af` (PR #185 reviewer-inbox fix).
-- CI [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901): **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 passed. Each macOS job: **1,409 passed, 1 skipped, 2 warnings**.
-- Security [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725): all three analyzers passed.
-- Wheel/provenance [47181699305](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47181699305): wheel built; signed SLSA provenance generated, verified and uploaded.
-- Pages preview succeeded: https://eda03a64.seller-screening-research.pages.dev. Not an AI API/worker or production-alias deployment.
-- PR #184 remains open. PR #185's publication approval does not cover another merge-triggered Pages publication.
-
-## Stage 94 recovery and Qwen3 fix — 4 December 2026
-
-### Owner-authorized cleanup completed and audited
-
-The one-task local attempt `28a10049-e392-4af1-99de-16efe806910f` failed before creating a task-result artifact or reviewer handoff. The owner authorized exactly three official ledger transitions. The local read-only verification confirms:
-- Run `28a10049-e392-4af1-99de-16efe806910f`: `running -> failed`, audit `1a73073c-e502-4620-90c3-e1d8046af66e`.
-- Work item `893fa1c2-ac31-4b0b-8d5e-6913a8fd6ec7`: `queued -> cancelled`, audit `e1e8a812-6cdb-44bc-832e-3d4637e12ea6`.
-- Goal `ecec7001-7d42-4ace-9da7-1371d5289a19`: `queued -> cancelled`, audit `1fb51cb9-ab3d-4265-97aa-9ea85cb3967a`.
-
-The immutable run identity, original assignment, implementer reservation, and both linked messages remain intact. All three audit events are present; no task-result message or artifact directory exists. The reservation is intentionally not deleted: its linked work item is terminal, allowing the planner to reclaim the slot during the next reservation. Do not repeat these transitions or edit SQLite.
-
-### Qwen3 inference correction
-
-The failure was consistent with Ollama Qwen3 placing output in its separate thinking field and returning empty final content. The owner separately verified that `think: false` on Ollama 0.40.19 / `qwen3:1.7b` returns 3 final-content characters and no thinking content. PR [#186](https://github.com/ldc902/ai-business-ecosystem/pull/186), head `aa50fe072d027cc6ed6336a19ac3c172d40ff037`, adds this request setting, rejects empty final content, and prints only fixed sanitized adapter errors. Exact-head CI passed 6/6; CodeQL and all three analyzers passed; the Pages branch preview succeeded. PR #186 remains open and unmerged because merge triggers public Pages publication; the separate merge/publication approval has not been given.
-
-### Next acceptance step
-
-Run one controlled, read-only local Stage 94 cycle using the PR #186 source revision (after checking out/fetching that exact head), not main's older Ollama adapter. Require a new run ID, exact source SHA, persisted provider/model snapshots in the reviewer inbox, valid result/manifest integrity, and an independent reviewer verdict. Stop on any failure; do not retry or alter historical runs. Preserve the local database, artifacts, and untracked directories. Keep `DEMO_MODE=true`, paid-provider dispatch and generated-code execution disabled, and Railway staged/unapplied. No product onboarding, publishing, buyer contact, purchase, payout, or production AI deployment is authorized by this checkpoint.
+Keep `DEMO_MODE=true`, paid-provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. No secret reads or disclosure, purchases, buyer contact, KYC, public product listings, payouts, financial commitments, or production deployment. Preserve local SQLite history and untracked local data; use supported lifecycle APIs only when explicitly authorized.
