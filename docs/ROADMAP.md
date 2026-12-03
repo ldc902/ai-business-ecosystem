@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Current integration and operation checkpoint — 3 December 2026
 
-Stages 11A and 88–90 are merged. PRs #153, #154, #156, #158 and #160–#166 are integrated into `main`; the current main SHA and the exact current open-PR queue are recorded in `docs/PROJECT_STATE.md`. The governed local Ollama/agent runtime, source-bound artifacts, reviewer, owner adjudication/completion and provider controls exist in code, but neither a Railway service nor a verified always-on worker is deployed. No owner-machine Ollama run, paid provider call, customer sale or payout is claimed. The provider council remains demo-only and OpenAI agent dispatch is default-off.
+Stages 11A and 88–90 are merged. PRs #153, #154, #156, #158 and #160–#167 are integrated into `main`; PR #168 is the single active draft correction for production API startup authentication. The current main SHA and exact live queue are recorded in `docs/PROJECT_STATE.md`. The governed local Ollama/agent runtime, source-bound artifacts, reviewer, owner adjudication/completion and provider controls exist in code, but no Railway service or verified always-on worker is deployed. No owner-machine Ollama run, paid provider call, customer sale or payout is claimed. The provider council remains demo-only and OpenAI agent dispatch is default-off.
 
 This repository is public. GitHub Actions workflow artifacts are downloadable by anyone with repository read access; they are temporary build outputs, not private storage. Never upload customer data or private execution evidence.
 
@@ -442,7 +442,7 @@ Adds the --html-report option as an optional companion to the existing row-numbe
 
 The report is derived from the same deterministic validation result. It contains no source cell values, full source rows, duplicate-key values, or configured allowed-value values. Untrusted filenames, header names, rule codes, and messages are HTML-escaped. The file has static inline CSS and a restrictive Content Security Policy; it includes no JavaScript, external resources, network requests, or browser persistence. The HTML file is written exclusively and is subject to the same path-collision checks as every other output. It requires --rules-file; existing JSON formats and exit codes are unchanged.
 
-Tests cover escaping of malicious header/file-name content, absence of source cell values, truncation disclosure, invalid report shape, CLI requirements, and output collisions. The package workflow builds and installs the wheel, runs synthetic JSON and HTML smoke tests, confirms application/standalone module byte parity, and uploads a private versioned artifact after a main-branch build.
+Tests cover escaping of malicious header/file-name content, absence of source cell values, truncation disclosure, invalid report shape, CLI requirements, and output collisions. The package workflow builds and installs the wheel, runs synthetic JSON and HTML smoke tests, confirms application/standalone module byte parity, and uploads a versioned GitHub Actions artifact after a main-branch build. Because this repository is public, anyone with read access can download it; it is not private storage.
 
 This is a presentation improvement, not a new validation algorithm or evidence of buyer demand. It does not expose observed cell values or produce rejected-row files; competitor differentiation and the US$15 service-price hypothesis remain unvalidated.
 

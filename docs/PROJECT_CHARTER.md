@@ -29,25 +29,24 @@ The approximately 10 million VND mentioned by the owner is a possible ceiling, n
 
 ## CURRENT VERIFIED BASELINE — 3 DECEMBER 2026
 
-- Live `main` was verified at `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`.
-- Stage 11A is merged via PR #92. Stages 88–90 are merged; the canonical provider-dispatch, pricing and billing stack remains PR #127 and is not to be duplicated.
-- Recovery integrations #153 (creative-pack fulfillment), #154 (CSV Schema Guard customer kit), #156 (CSV Quality hardening), #158 (short-form unit economics), #160 (selective local runtime integration), and #161–#166 (provider handoff, workflow provenance tests, action compatibility, archive and consolidation work) are merged. Re-check live history before relying on any individual historical check.
-- The local Ollama agent runtime, source-bound run ledger, artifact writer/verifier, reviewer, owner adjudication and owner completion/provenance gates exist in the integrated source. That is code integration, not proof of an actual Ollama run or an unattended hosted runtime.
-- A bounded one-command operator-started local cycle is available as a reviewed code change. It is not an always-on worker and must not be described as an operational deployment unless the current project checkpoint records that evidence.
-- The repository is public. Main branch protection is disabled (`protected: false`), and the repository rulesets list is empty. Treat source, logs, branches, PRs and workflow artifacts as public.
-- Railway's `AI Business Ecosystem` project currently has zero services. No hosted API, persistent volume or always-on worker is deployed.
-- Demo mode remains on; embedded worker defaults off; OpenAI agent dispatch and live billing/data-sharing attestations remain off. No provider credentials have been retrieved, no paid model request has been sent, and no sale or payout is evidenced.
-- The former 15-PR stacked draft queue (#130, #131 and #137–#147, #149–#150) has been audited and closed with individual supersession/deferment comments; branch refs and commit history are preserved. PR #167 is now the single active draft review. Do not merge old stacked branches wholesale.
-- The current live main is newer than the old checkpoint at the beginning of this charter. The canonical checkpoint is `docs/PROJECT_STATE.md`.
+- Live `main` is `929fb9ffd7dc8883da5c200394d28475d48a59af`, the merge commit for PR #167.
+- Stage 11A is merged via PR #92. Stages 88–90 are merged; PR #127 remains the canonical provider-dispatch, pricing and billing foundation and must not be duplicated.
+- PR #167 merged the bounded one-command local runner, environment/dotenv isolation, version consistency, Docker build-context allowlist, CI concurrency/timeout controls and public-repository disclosure corrections. Its exact PR CI, CodeQL, product packaging checks, post-merge main CI/CodeQL, and signed wheel attestation all passed; see `docs/PROJECT_STATE.md` for exact run IDs.
+- The local Ollama agent runtime, source-bound run ledger, artifact writer/verifier, reviewer, owner adjudication/completion and GitHub Actions provenance checks exist in code. The one-command runner is a bounded operator-started cycle, not an always-on service; no actual Ollama run on the owner's computer is recorded.
+- PR #168 is the only active draft PR. It corrects production API startup so a minimum-length `APP_API_KEY` is mandatory even when `DEMO_MODE=true`, scopes that requirement to the FastAPI process (not standalone worker-only readiness), and sets the Docker default environment to production. The latest exact-head CI/CodeQL status is in `docs/PROJECT_STATE.md`. The Cloudflare GitHub App automatically deploys on PR merges, and PR #167's main commit produced a successful Pages deployment check; PR #168 must not be merged until that publication side effect receives separate owner approval or is decoupled by an authorized administrator.
+- The repository is public. Main branch protection is disabled (`protected: false`) and no rulesets are configured. Source, logs, branches, PRs and workflow artifacts must be treated as public.
+- Railway production has zero services, volumes, buckets and deployments. No hosted API or persistent worker is deployed.
+- Demo mode remains on; embedded worker defaults off; OpenAI agent dispatch and live billing/data-sharing attestations remain off. No provider credentials were retrieved, no paid model request was sent, and no sale or payout is evidenced.
+- The former 15-PR stacked draft queue (#130, #131 and #137–#147, #149–#150) is closed with individual supersession/deferment comments; branches and history are preserved. Do not reopen/merge those stacks wholesale.
+- The canonical current handoff is `docs/PROJECT_STATE.md`; re-read it and live GitHub before acting.
 
 ## NEXT WORK
 
-1. Complete the repository-wide correction pass: version consistency, public-repository wording, workflow-artifact privacy statements, dependency/runtime documentation, Docker build-context boundaries, CI concurrency, and one authoritative checkpoint.
-2. Complete exact-head validation for the local-runner recovery branch and review its complete diff against current `main`; keep only changes that are unique, secure and necessary.
-3. Follow the live PR and check status recorded in `docs/PROJECT_STATE.md`. Keep reviewable work in one focused PR, mark it ready only after exact-head checks/review, and use the owner's standing merge authorization for eligible in-scope repository changes. Keep any separately unapproved production deployment or billable hosting action gated.
-4. Perform the actual local Ollama end-to-end test on the operator's machine using one installed model and record the exact commit, run ID, artifact digest and blocked reviewer outcome. Do not claim it ran until an operator result is recorded.
-5. Only after local operation is demonstrated, prepare a separate hosting-readiness review covering authentication, secrets, persistence, single-replica SQLite constraints, backups, TLS, monitoring, restore testing and Cloudflare/Railway deployment effects. Public hosting and paid provider dispatch remain separate action-specific approval gates.
-6. Integrate additional providers only through one canonical provider-neutral adapter path. The current live governed execution path is not a complete OpenAI/Anthropic/Gemini/DeepSeek/Groq multi-provider implementation; do not imply that all five can currently execute live tasks.
+1. Finish PR #168's latest exact-head six-platform CI and security checks, review the final diff and merge only when all required checks are green.
+2. After any separately approved merge, verify the exact main SHA, post-merge CI/CodeQL, and signed build evidence. The Cloudflare Pages merge-trigger deployment is a public publication action and requires its own action-specific owner approval; do not assume the code-merge authorization covers it.
+3. Demonstrate the bounded local cycle on the operator's computer using an installed Ollama model. Record the exact source SHA, run ID, artifact digest and blocked reviewer outcome. Do not claim local operation without that evidence.
+4. Only after local operation is demonstrated, prepare hosting readiness: secure secret injection, persistent storage, single-replica SQLite constraints, backup/restore, TLS, monitoring, volume ownership and deployment behavior. No billable infrastructure or public release without its own explicit action approval.
+5. Keep #103 and #109 as live-provider safety blockers in dependency order. The legacy council remains demo-only; OpenAI agent dispatch remains disabled. Keep provider integration work on one canonical provider-neutral path.
 
 ## PER-RUN REPORT
 

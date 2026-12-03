@@ -44,6 +44,20 @@ def test_demo_mode_does_not_require_live_provider_configuration():
     assert readiness["mode"] == "demo"
     assert readiness["ready"] is True
     assert readiness["checks"]["required_provider_routes"] == "not_contacted"
+    assert readiness["checks"]["api_authentication"] == "not_required_in_demo_mode"
+
+
+def test_production_demo_worker_readiness_does_not_require_http_api_key():
+    # Standalone workers use provider readiness but do not expose FastAPI routes.
+    settings = replace(
+        get_settings(),
+        app_env="production",
+        app_api_key="",
+        demo_mode=True,
+    )
+    readiness = validate_live_mode_readiness(settings)
+    assert readiness["mode"] == "demo"
+    assert readiness["ready"] is True
 
 
 def test_live_mode_requires_strong_api_key_and_provider_operator_attestations():
@@ -108,7 +122,7 @@ def test_live_mode_requires_data_sharing_review_confirmation():
     assert "data_sharing_and_retention_review_confirmation_required" in captured.value.checks
 
 
-def test_live_mode_rejects_short_or_control_character_api_keys():
+def test_live_mode_rejects_short_or_nonprintable_api_keys():
     settings = _valid_live_settings()
     with pytest.raises(LiveModeConfigurationError) as short:
         validate_live_mode_readiness(replace(settings, app_api_key="short"))
@@ -117,6 +131,13 @@ def test_live_mode_rejects_short_or_control_character_api_keys():
     with pytest.raises(LiveModeConfigurationError) as control:
         validate_live_mode_readiness(replace(settings, app_api_key=("a" * 31) + "\n"))
     assert "strong_app_api_key_required" in control.value.checks
+
+    for invalid_char in ("\u0080", "\u200b", "\u202e"):
+        with pytest.raises(LiveModeConfigurationError) as nonprintable:
+            validate_live_mode_readiness(
+                replace(settings, app_api_key=("a" * 16) + invalid_char + ("a" * 16))
+            )
+        assert "strong_app_api_key_required" in nonprintable.value.checks
 
 
 @pytest.mark.parametrize(

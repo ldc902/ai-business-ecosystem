@@ -66,7 +66,7 @@ The six-platform tests found that Windows' default CP1252 encoding affected both
 - deterministic recursive ZIP and SHA-256 manifest builder;
 - buyer intake, privacy, acceptance and handoff documentation;
 - Windows and POSIX installer/runner, wheel digest verification and packaged smoke tests;
-- a private Ubuntu-build/Windows-validation distribution workflow with immutable Node 24 action pins.
+- a dedicated Ubuntu-build/Windows-validation distribution workflow with immutable Node 24 action pins. Its workflow artifacts are temporary outputs and are publicly downloadable by repository readers; the workflow itself is not a private access boundary.
 
 The original #108 source/test head previously passed 599 tests on both Python versions and its Windows packaging workflow verified the wheel digest, executed the PowerShell installer, and passed packaged smoke tests. Those historical runs do not validate the new integration head. PR #154 must pass its own current-head suite and distribution workflow before merging.
 
@@ -168,11 +168,11 @@ The earlier sections above are a historical recovery audit. This section superse
 All provider-dispatch gates remain default-off. This checkpoint records code integration and tests, not live autonomous operation, actual buyer work, revenue, or payouts.
 
 
-## Current repository-wide re-audit — 3 December 2026, after main 04cca9e
+## Historical repository-wide re-audit — 3 December 2026, main 04cca9e
 
-This section supersedes the earlier baseline and next-action statements where they differ.
+This section records the evidence available before PR #167 was merged. It is historical; the latest post-merge state is in the addendum below and `docs/PROJECT_STATE.md`.
 
-**Verified main:** `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`.
+**Historical verified main:** `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`.
 
 ### Current integration facts
 
@@ -218,7 +218,36 @@ This section supersedes the earlier baseline and next-action statements where th
 
 After the function-by-function comparison, the former 15 open stacked drafts (#130, #131 and #137–#147, #149–#150) were closed with individual reason comments. Branches and commit history were retained; no force-push or branch deletion was performed. The code represented by #130 and #137–#150 is already present in current main through selective integration and subsequent stages. #131's lexical candidate-anchor index remains a preserved, deferred optional experiment because it is not required by the current reviewer/owner-approval path.
 
-The current corrections and bounded local-runner work are now grouped in draft PR #167:
-https://github.com/ldc902/ai-business-ecosystem/pull/167
+At the time of this historical snapshot, the current corrections and bounded local-runner work were grouped in draft PR #167. PR #167 subsequently merged as `929fb9ffd7dc8883da5c200394d28475d48a59af` at 2026-12-03T09:58:34Z. It passed exact-head six-platform CI, CodeQL, four affected product packaging checks, post-merge main CI/CodeQL, and signed build attestation. The earlier draft/open statements in this section are superseded by the current addendum below.
 
-PR #167 is the only active open pull request in the repository at this checkpoint. It targets current main directly. Exact-head CI, CodeQL, and related packaging checks must finish before it can be considered ready. A Cloudflare Pages success on the PR is a branch preview; it does not prove production deployment or establish what a merge will trigger. Keep production deployment gated.
+
+## Current post-merge and production-authentication audit — 3 December 2026
+
+This section supersedes the PR states and baseline in the historical sections above.
+
+**Live main:** `929fb9ffd7dc8883da5c200394d28475d48a59af`. PR #167 is merged; no other PR was open until the focused production-authentication correction PR #168 was opened.
+
+### Verified merge and checks
+
+- PR #167 merge commit: `929fb9ffd7dc8883da5c200394d28475d48a59af`; merged by the repository owner at 2026-12-03T09:58:34Z.
+- PR-head CI [47080122115](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122115) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs (1,333 passed and 1 skipped per job).
+- CodeQL [47080110919](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080110919) passed Actions, Python and JavaScript/TypeScript.
+- Product build/smoke workflows passed: Finance Ops [47080122092](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122092), Bank Ledger [47080122324](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122324), CSV Quality [47080121966](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080121966), CSV Schema Guard [47080122056](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122056).
+- Post-merge main CI [47081390208](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47081390208), CodeQL [47081388549](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47081388549), and signed build attestation [47082231129](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47082231129) succeeded.
+- The old 15-PR stacked draft queue is closed with individual comments; branches and commit history are preserved.
+
+### New production authentication defect and correction
+
+The audit found a mismatch between deployment documentation and code: FastAPI's `lifespan` called `validate_live_mode_readiness()`, which returns early when `DEMO_MODE=true`. The production bearer-key check existed only at protected-route request time, so a production demo container could still start, expose public liveness/readiness endpoints and fail protected endpoints with 503 instead of refusing startup.
+
+PR #168 (`fix/production-api-startup-auth-2026-12-03`) introduces a separate production authentication readiness check before the API lifecycle proceeds, independent of provider demo mode. It rejects missing, short, whitespace-containing or control-character application keys; development remains key-optional. The Dockerfile defaults `APP_ENV=production` so containerized deployment does not silently inherit the development default. Regression tests cover config validation and FastAPI lifespan behavior. This is authentication hardening, not live-provider activation and not deployment.
+
+### Current operational reality and remaining blockers
+
+- Railway production has zero services, volumes, buckets and deployments; no staged changes or hosted API exist.
+- No operator-machine Ollama execution is recorded; local runtime is code-complete for a bounded one-task cycle but not operationally demonstrated.
+- Provider dispatch remains default-off, legacy council stays demo-only, and no paid call or credential retrieval occurred.
+- Issue #103 remains the critical live-provider spend-enforcement blocker; #109 tracks crash-safe durable usage receipts. Issues #104/#106 and #2 remain deferred workstreams.
+- Main branch protection remains disabled and no rulesets exist; the current GitHub connection exposes no mutation action to change these settings.
+
+A PR CI preview is not itself the production deployment. However, the Cloudflare Workers and Pages GitHub App metadata states that it automatically deploys code when a PR is merged. PR #167's merge commit `929fb9ffd7dc8883da5c200394d28475d48a59af` has Cloudflare Pages check run [144166056226](https://github.com/ldc902/ai-business-ecosystem/commit/929fb9ffd7dc8883da5c200394d28475d48a59af/checks), reporting `Deployed successfully` for `seller-screening-research` with a commit-specific `pages.dev` URL. The canonical production domain/branch setting remains unverified. This means PR #168's merge is also a public Pages deployment event unless an authorized administrator decouples it. Keep PR #168 unmerged until separate owner approval for that publishing side effect. No Railway resource was provisioned and no Railway deployment occurred.

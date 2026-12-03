@@ -85,3 +85,8 @@ Các cổng tiếp tục vẫn là:
 - 2 cam kết paid pilot cụ thể trước khi phát triển hosted product.
 
 Không có paid Cloudflare service, domain, DNS change, paid AI provider, ads hoặc hạ tầng bổ sung được tạo ở giai đoạn deploy này.
+
+
+## Current repository visibility notice — 3 December 2026
+
+The private-repository statement above records the configuration at the time of that stage and is historical. The repository is now public: source, branches, pull requests, workflow logs and workflow artifacts may be accessible to anyone with read access. Do not rely on the old visibility label as a current security control.

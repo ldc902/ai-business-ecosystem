@@ -140,13 +140,14 @@ def test_embedded_worker_starts_and_stops_with_api_lifespan(monkeypatch):
 
 
 def test_runtime_status_requires_api_authentication_in_production(monkeypatch):
+    runtime_status_key = "runtime-status-api-key-" + "r" * 40
     monkeypatch.setattr(
         api,
         "settings",
         replace(
             api.settings,
             app_env="production",
-            app_api_key="runtime-status-secret",
+            app_api_key=runtime_status_key,
             embedded_worker_enabled=False,
         ),
     )
@@ -154,12 +155,12 @@ def test_runtime_status_requires_api_authentication_in_production(monkeypatch):
         unauthorized = client.get("/v1/runtime/status")
         authorized = client.get(
             "/v1/runtime/status",
-            headers={"Authorization": "Bearer runtime-status-secret"},
+            headers={"Authorization": f"Bearer {runtime_status_key}"},
         )
 
     assert unauthorized.status_code == 401
     assert authorized.status_code == 200
-    assert "runtime-status-secret" not in authorized.text
+    assert runtime_status_key not in authorized.text
 
 
 class FailedWorkerService(FakeWorkerService):
