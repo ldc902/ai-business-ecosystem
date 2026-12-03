@@ -1677,3 +1677,28 @@ Preserve historical run `b687c8f7-f610-4c44-9a4a-b877297f81d7` and all SQLite, a
 ### Publication and operating boundary
 
 Both PRs remain open and unmerged because merge triggers public Cloudflare Pages publication and separate action-specific approval is not recorded. Pages Preview is not a production AI API/worker deployment. Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
+
+## 48. Final handoff refresh and current validation gates — 4 December 2026
+
+### PR #186 — current code result
+
+- PR #186 remains open, unmerged and mergeable at `600a39411b9902e1dd97f90cef00037dee6f6c68`, based on current main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+- Exact-head CI [47223281027](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47223281027) completed successfully: 6/6 Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed. Each job reported 1,435 passed, 1 skipped, 2 warnings.
+- CodeQL passed with no new alerts; Python, JavaScript/TypeScript and Actions analyzers passed. Cloudflare Pages Preview was still building at the last check; no production AI worker/API is implied.
+- The code now applies one isolated Git environment to both bounded Git object reads and initial supervisor checkout discovery. It strips inherited `GIT_*` variables, disables replacement refs and lazy fetch, optional locks and system/global Git configuration. The relevant tests passed in the six-platform matrix.
+- The focused four-file model-review bundle is 18,999 bytes: `workspace_reader.py` 7,935; `bounded_git.py` 4,280; `test_bounded_git.py` 4,096; `test_workspace_reader_deadline.py` 2,688. Each is below 8,192 bytes and aggregate below 24,576 bytes. Larger workspace-reader and supervisor files were inspected separately, not included in the local model bundle.
+
+### PR #184 — current docs branch
+
+- PR #184 remains open, draft, unmerged and documentation-only, targeting `main`. Its base snapshot/merge base is `153addf21f599d62181faac79fb4ee633bffac46`; compared with current main it is 62 commits ahead and 3 behind.
+- The latest compact handoff update was committed as `996b8abbc724985e60fe1cc643f486693feaca6f`, **6,347 bytes**, below the 8,192-byte reader limit. It corrects the historical Stage 94 review UUID, refreshes PR #186 to its fully green exact head, and instructs the next session to fetch the live PR #184 head instead of relying on a static stale SHA.
+- The immediately preceding docs head `f71c265...` had dynamic validation success, CodeQL success and all three analyzers passed; its matrix had one Ubuntu job passed, while other five jobs were running/queued and Pages was building. The new handoff commit `996b8...` triggers a new docs validation cycle. At the first read, analyzer checks were queued and Pages Preview was building; there was not yet a workflow run ID available. Re-fetch the live checks before claiming this latest docs head passed.
+- An earlier docs-head neutral CodeQL configuration warning was resolved on `816e276...` and later heads: current reported CodeQL result for `f71c265...` was success with no new alerts.
+
+### Local review and safety boundary
+
+The next task is still a **prepared, read-only four-file review**, not a local execution. It must explicitly include only these model inputs: `workspace_reader.py`, `bounded_git.py`, `test_bounded_git.py`, and `test_workspace_reader_deadline.py`. Do not claim the larger `tests/test_workspace_reader.py`, `local_stack_cli.py`, or `tests/test_local_stack_cli.py` were part of the model context; those were inspected separately through GitHub.
+
+No new owner-local Stage 94 task has been run or authorized. Any future attempt requires a new goal/task contract, clean exact-SHA checkout, explicit four-file allowlist and separate explicit owner authorization. Preserve local SQLite, audit events, messages and artifacts. Never replay historical run `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
+
+Both PRs remain open/unmerged because merge triggers public Cloudflare Pages publication and separate action-specific approval is not recorded. Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
