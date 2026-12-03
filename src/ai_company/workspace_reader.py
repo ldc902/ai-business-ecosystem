@@ -94,12 +94,15 @@ class GitWorkspaceReader:
             remaining = deadline - monotonic()
             if remaining <= 0:
                 raise WorkspaceReaderError("The Git workspace read exceeded its total time limit.")
-            return self._run_git(
+            output = self._run_git(
                 self.repository_path,
                 *args,
                 max_output=max_output,
                 timeout=min(_MAX_GIT_COMMAND_SECONDS, remaining),
             )
+            if monotonic() >= deadline:
+                raise WorkspaceReaderError("The Git workspace read exceeded its total time limit.")
+            return output
 
         head = run_git("rev-parse", "--verify", "HEAD").decode("ascii", "strict").strip()
         branch = run_git("branch", "--show-current").decode("utf-8", "strict").strip()
