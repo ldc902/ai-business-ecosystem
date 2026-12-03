@@ -1251,3 +1251,22 @@ The owner supplied a read-only SQLite diagnostic after the second post-fix attem
 Use the official append-audited lifecycle methods, not direct SQL. Owner may choose to cancel (a) old diagnostic work item `c9f65595-bb2a-4ec4-8692-0613b01897ee` and its goal `faffa3fb-5975-4797-abde-81ff1ca4f3e8`, and (b) partial-bootstrap work item `d19a1288-9a2d-4f56-991c-51dae2cb6e3b` and goal `2a503bb0-f912-4d09-a6c8-285fe0e3173e`. These transitions append audit events; they do not delete or rewrite the historical run, assignment, blocked reviewer message, task-result message, or artifacts. Marking the old linked work item `cancelled` makes its assignment capacity terminal; on the next assignment the planner's reservation ledger can release the old slot and reserve it to the new goal. Do not delete the slot manually or cancel the historical run/review.
 
 No such cancellation has been performed. Wait for explicit owner authorization, then use a small preflight-guarded Python script that calls `PortfolioRegistry.transition_work_item` and `OwnerGoalLedger.transition_goal`. After the owner-approved transitions, run the local bootstrap only once. Preserve the DB, original run, audit messages, fixed artifacts and untracked directories.
+
+## 41. Qwen3 local-run cleanup completed; PR #186 is the validated next code revision — 4 December 2026
+
+The owner supplied a read-only verification report for run `28a10049-e392-4af1-99de-16efe806910f`. The three explicitly authorized transitions have completed through the supported ledger APIs:
+- Run `running -> failed`; owner audit event `1a73073c-e502-4620-90c3-e1d8046af66e`.
+- Work item `893fa1c2-ac31-4b0b-8d5e-6913a8fd6ec7`, `queued -> cancelled`; owner audit event `e1e8a812-6cdb-44bc-832e-3d4637e12ea6`.
+- Goal `ecec7001-7d42-4ace-9da7-1371d5289a19`, `queued -> cancelled`; owner audit event `1fb51cb9-ab3d-4265-97aa-9ea85cb3967a`.
+
+All read-only checks passed: immutable run identity preserved; exact final statuses present; all three owner status-change events present; original assignment, implementer reservation and two linked messages preserved; no task-result message or artifact directory created. The reservation remains stored by design. Since its linked work item is now terminal, `GoalTaskAssignmentLedger.reserve_agent` can reclaim it automatically on the next assignment. Do not delete the slot or repeat lifecycle transitions. The earlier script abort was a final-verification assertion mismatch after all three transition methods had returned successfully; it did not roll back the committed transitions.
+
+### Qwen3 root cause and fix
+
+The local diagnostic found Ollama 0.40.19 / `qwen3:1.7b` returned HTTP 200 and `done=true` but empty `message.content`, while using the output budget in its separate thinking field. A direct owner probe using `think: false` returned a 3-character final answer, no thinking content, and 3 output tokens.
+
+PR [#186](https://github.com/ldc902/ai-business-ecosystem/pull/186), exact head `aa50fe072d027cc6ed6336a19ac3c172d40ff037`, implements `think: false`, preserves fail-closed behavior when final content is empty, and exposes only fixed sanitized adapter errors in the local CLI. Exact PR-head CI run [47191999174](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47191999174) passed 6/6 Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; CodeQL plus Python, Actions, and JavaScript/TypeScript analyzers passed; commit-specific Pages preview passed. PR #186 is open, non-draft and mergeable, but unmerged. Its merge triggers public Cloudflare Pages publication; no action-specific approval for that publication has been given. Do not merge it on the basis of the PR #185 approval.
+
+### Current next step
+
+Test the exact PR #186 source revision locally with one new bounded, read-only Stage 94 cycle. Pin the source SHA to `aa50fe072d027cc6ed6336a19ac3c172d40ff037`; require a new run ID, provider/model snapshots in the reviewer inbox, artifact and manifest integrity, and an independent review result. Stop without retry on failure. Do not modify old run records, messages, artifacts, or SQLite manually. Keep `DEMO_MODE=true`, paid-provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. No production worker/API, product onboarding, external publication, buyer contact, purchase, payout, or revenue is verified.
