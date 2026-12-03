@@ -155,7 +155,46 @@ def _validate_paths(paths: list[str] | None) -> list[str]:
     return clean
 
 
-def _check_model_installed(model: str, ollama_url: str) -> None:
+def _check_model_installed(model: str, ollama_url: str) -> str:
+    if (
+        not isinstance(model, str)
+        or not model
+        or len(model) > 128
+        or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in model)
+    ):
+        raise ValueError("--model must be one exact, non-empty Ollama model tag.")
+    try:
+        with httpx.Client(
+            base_url=ollama_url,
+            timeout=httpx.Timeout(5.0, connect=2.0),
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            response = client.get("/api/tags")
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.HTTPError, ValueError):
+        raise LocalStackError(
+            "The loopback Ollama service did not return a valid model list. Start Ollama and retry."
+        ) from None
+    models = payload.get("models") if isinstance(payload, dict) else None
+    if not isinstance(models, list):
+        raise LocalStackError("The loopback Ollama model list has an invalid response shape.")
+    for item in models:
+        if not isinstance(item, dict):
+            continue
+        names = {value for value in (item.get("name"), item.get("model")) if isinstance(value, str)}
+        if model not in names:
+            continue
+        digest = item.get("digest")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise LocalStackError(
+                f"Required Ollama model '{model}' has no valid content digest; independence cannot be verified."
+            )
+        return digest
+    raise LocalStackError(
+        f"Required Ollama model '{model}' is not installed. Check ollama list before retrying."
+    )
     if (
         not isinstance(model, str)
         or not model
@@ -191,6 +230,7 @@ def _check_model_installed(model: str, ollama_url: str) -> None:
         raise LocalStackError(
             f"Required Ollama model '{model}' is not installed. Check ollama list before retrying."
         )
+
 
 
 def _select_loopback_port(requested: int) -> int:
@@ -594,12 +634,16 @@ def main(argv: list[str] | None = None) -> int:
             database_path = (root / database_path).resolve()
         else:
             database_path = database_path.resolve()
-        ensure_database_directory(str(database_path))
-
-        # Check every selected local model before creating a database run or issuing credentials.
-        _check_model_installed(args.model, args.ollama_url)
+        # Verify local model identities before creating the database directory or a run.
+        implementer_digest = _check_model_installed(args.model, args.ollama_url)
         if args.semantic_model:
-            _check_model_installed(args.semantic_model, args.ollama_url)
+            semantic_digest = _check_model_installed(args.semantic_model, args.ollama_url)
+            if semantic_digest == implementer_digest:
+                raise LocalStackError(
+                    "--semantic-model resolves to the same Ollama model digest as --model; "
+                    "choose a genuinely different local model."
+                )
+        ensure_database_directory(str(database_path))
         port = _select_loopback_port(args.api_port)
         env = _child_environment(database_path, port)
 
