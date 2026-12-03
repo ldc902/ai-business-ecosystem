@@ -1052,3 +1052,53 @@ Re-fetch exact-head post-merge main CI run [47162071430](https://github.com/ldc9
 After PR #183's exact-head checks pass and it merges, have the owner fast-forward the existing clean checkout to live `origin/main`. Verify the resulting full HEAD SHA and clean tracked worktree, then run `ai-ecosystem-local-run` **once** with model `qwen3:1.7b` and `--path "CONTINUE_HERE.md"`. If the tracked worktree is not clean, stop before pulling; preserve ignored database files. On any runtime failure, stop after this single attempt and inspect its complete credential-redacted output; do not blindly retry.
 
 Keep `DEMO_MODE=true`, paid provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. A queue receipt is not inference or reviewer proof. Require the exact run ID, model result, task-result artifact/digest, independent reviewer verdict and process exit code before moving on to product onboarding.
+
+
+## 34. First real local Ollama inference completed; artifact verification blocked — 4 December 2026
+
+### Owner-machine execution evidence
+
+The owner supplied the terminal output for one bounded local run against exact `main@153addf21f599d62181faac79fb4ee633bffac46`:
+
+- Run ID: `7b94efb8-d5dc-4641-98c9-f8e830f0ea26`.
+- Model: `qwen3:1.7b`; provider snapshot/runtime path: local `ollama-http-v1`.
+- The runtime reported `Simulated only: False`, `Tasks handed to review: 1`, and run status `awaiting_review`.
+- The durable queue handoff returned `succeeded (agent_run_no_provider)`; this is the queue handoff status, not task completion.
+- Provider dispatch and generated-code execution remained disabled. The temporary API was loopback-only and automatically shut down.
+- The independent reviewer recorded one review and returned `blocked`; owner completion approval was not granted.
+- Task-result message: `e85cfe03-1e6b-40ae-821d-ed25bb403927`.
+- Review-result message: `9f4dfc06-5664-484a-bb94-c156528ef7b3`.
+
+This is the first verified real local Ollama inference milestone. It proves the model request completed and the source-bound task result reached the reviewer. It does not prove artifact integrity, semantic correctness, acceptance criteria completion, owner approval, product readiness, deployment, sales or revenue.
+
+### Reviewer output and exact diagnosis needed
+
+The reviewer summary was:
+
+- `artifact_bytes_verified=False`
+- `semantic_assessment=not_run`
+- `criteria_assessed=0`
+- `validation_evidence=not_supplied`
+- `validation_tests=None`
+- `findings=1`
+
+The reviewer is a deterministic evidence gate, not an LLM authority. Its verdict stays blocked by design; `semantic_assessment=not_run` is expected when no optional distinct `--semantic-model` is configured. `validation_evidence=not_supplied` means the separate operator validation bundle was not supplied. Neither explains the artifact verification failure.
+
+Source inspection of `agent_review_client.py` confirms that, with the configured local artifact verifier and exactly one non-empty artifact reference, `findings=1` means the verifier produced one concrete integrity/provenance error. The CLI reports only the count, not the finding text. The exact string is stored in the `review_result` message payload. The task-result and review-result messages have already been recorded; do not blindly rerun or redeliver this run.
+
+### Preserve the local state
+
+Before the successful fast-forward, the owner observed untracked `data/` and `src/ai_business_ecosystem.egg-info/`. The fast-forward to `153addf21f599d62181faac79fb4ee633bffac46` succeeded and the one-task local run completed. Do not delete these directories, reset/clean the checkout, or alter the SQLite database and append-only audit records.
+
+The expected artifact location is `.agent-artifacts/7b94efb8-d5dc-4641-98c9-f8e830f0ea26/`, containing the fixed `result.md` and `manifest.json` files. The next action is read-only inspection of those files plus the exact `task_result` / `review_result` SQLite rows using a read-only database connection. Capture:
+- exact reviewer finding text;
+- presence/type/size/SHA-256 for each artifact file;
+- task-result artifact reference and summary byte count/hash;
+- manifest run/source/agent/provider/model/contract identity and artifact entry;
+- whether the artifact bytes match the task summary, manifest and content-addressed reference.
+
+Do not print the complete model result unless required for debugging. Do not edit or recreate artifacts or messages. Once the precise verifier error is known, implement only a minimal evidence-backed correction. A new local run is not the next step unless the original artifact cannot be recovered or verified and the root cause has been corrected.
+
+### Safety and next dependency
+
+Keep `DEMO_MODE=true`, paid-provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. The user's unfinished product repositories remain un-onboarded. Require a verified run-scoped result/manifest and independent evidence assessment before owner adjudication or product onboarding. The prior sections describing the local inference as unverified are superseded by this recorded owner-machine run; the artifact/review gate remains unresolved.
