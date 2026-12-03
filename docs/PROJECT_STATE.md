@@ -377,3 +377,61 @@ This addendum supersedes Addendum 16's stated PR head and validation state where
 - No merge/deployment decision changes: PR #168 remains the sole open PR and stays unmerged at the Cloudflare Pages publication gate. Main ruleset remains unsaved pending direct owner password confirmation.
 - Next action: finish exact-head validation after this checkpoint update, update PR #168 with the true current run links, then mark ready for review only when all required checks on the latest head are successful.
 
+
+
+
+## 18. Latest verified PR #168 head and GitHub Actions security audit — 3 December 2026
+
+This is the latest authoritative checkpoint for PR state, exact-head validation and Actions settings. Re-read live GitHub before any merge/deploy operation.
+
+### Live PR and main
+
+- `main` remains `929fb9ffd7dc8883da5c200394d28475d48a59af`, merged from PR #167.
+- PR #168 is the only open PR, titled `fix: enforce production API authentication at startup`, targeting `main`. It is now **ready for review (not draft)** and is mergeable.
+- Latest code-bearing head before this checkpoint update: `c739847dc9eb1212e61e63e935516710c00f8ce6`.
+- PR #168 changes 20 files. The final diff was reviewed; there are no submitted review comments or review threads. It contains the production FastAPI startup authentication gate, shared printable API-key validator, regression tests for C1 and invisible Unicode formatting characters, Docker production default, and corrections to misleading public workflow-artifact wording.
+
+### Exact-head validation — commit c739847
+
+All validation below refers to the same PR head `c739847dc9eb1212e61e63e935516710c00f8ce6`:
+
+- Six-platform CI [47092170572](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47092170572): **6/6 jobs passed** (Ubuntu, macOS, Windows × Python 3.11 and 3.12). Every job reported **1,347 passed, 1 skipped, 2 warnings**.
+- CodeQL [47092164586](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47092164586): **3/3** analyses passed (Actions, Python, JavaScript/TypeScript).
+- CSV Schema Guard distribution [47092170534](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47092170534): build and Windows validation passed.
+- CSV Quality Starter distribution [47092170302](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47092170302): wheel build/install, smoke test and module parity passed.
+- Cloudflare Pages branch preview check passed; it is preview evidence only, not production-health proof.
+
+### GitHub Actions settings audit
+
+Live Settings > Actions was inspected under repository owner account `ldc902`. No settings were changed.
+
+- Actions access policy: selected actions — allow owner-created actions and selected non-owner actions.
+- GitHub-created actions allowed; Marketplace-verified creators not globally allowed; additional allowlist field empty.
+- **Require actions to be pinned to a full-length commit SHA: enabled.**
+- All eight workflow files were inspected; all `uses:` references use 40-character commit SHAs.
+- Default `GITHUB_TOKEN` permissions: read-only contents/packages.
+- Allow GitHub Actions to create and approve pull requests: disabled.
+- Fork PR approval: first-time contributors require approval.
+- Artifact/log retention: 30 days.
+
+### Main branch protection remains unsaved
+
+- The owner-account Settings > Branches page still showed no branch rulesets.
+- The prepared ruleset named `Protect main - PR, CI and CodeQL` targets only `main`, requires PRs and nine status checks (six CI matrix jobs plus three CodeQL analyses), blocks force pushes and deletion, has no bypass actors, and does not restrict feature branches.
+- GitHub presented a fresh owner-password confirmation when Create was pressed. The ruleset was not saved. No password was provided to the assistant. **Main remains unprotected** until the owner confirms directly in GitHub and the saved ruleset is independently verified.
+- Actions SHA enforcement is already active; do not repeat or toggle it.
+
+### Why PR #168 remains unmerged
+
+- The PR is now ready and exact-head checks are green. Do not keep it in draft or rerun completed work merely because the chat changed.
+- A merge of #168 to `main` triggers the connected Cloudflare Workers and Pages GitHub App. PR #167's main commit has already demonstrated a successful deployment to the `seller-screening-research` Pages project. Thus this merge is also a public Pages publication/deployment action.
+- Routine repository-merge approval does not authorize this external public deployment. Keep #168 unmerged until the owner explicitly approves that merge-triggered Pages deployment or an authorized administrator decouples Pages deployment from merge/push events. Do not silently merge or change Cloudflare deployment settings.
+- No Railway resources have been provisioned and no AI Business Ecosystem API/worker is hosted. No paid provider calls, account actions, customer outreach, sale or payout are evidenced.
+
+### Next action
+
+1. If no newer PR head supersedes `c739847`, keep PR #168 ready and validated; review the final body and checks.
+2. Obtain the separate owner decision on the Cloudflare Pages publication consequence before merging. Do not ask again for routine code-only PR approval.
+3. Owner completes GitHub's direct password confirmation to save the prepared main ruleset; then re-read Settings and the rulesets API.
+4. Continue to the owner-machine one-task Ollama end-to-end proof. Do not claim the ecosystem is operational until a real local run, artifact digest and reviewer outcome are recorded.
+
