@@ -182,7 +182,7 @@ def test_git_output_limit_is_enforced_while_streaming(tmp_path, monkeypatch):
 
     process = FakeProcess()
     monkeypatch.setattr(
-        "ai_company.workspace_reader.subprocess.Popen",
+        "ai_company.bounded_git.subprocess.Popen",
         lambda *args, **kwargs: process,
     )
 

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import re
-import subprocess
-import threading
 from pathlib import Path
 from typing import Any
+
+from .bounded_git import BoundedGitCommandError, GitOutputLimitError, run_bounded_git
 
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -36,87 +36,11 @@ class GitWorkspaceReader:
     @staticmethod
     def _run_git(root: Path, *args: str, max_output: int = _MAX_TOTAL_BYTES + 4096) -> bytes:
         try:
-            process = subprocess.Popen(
-                ["git", "-C", str(root), *args],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                shell=False,
-                bufsize=0,
-            )
-        except (OSError, subprocess.SubprocessError):
+            return run_bounded_git(root, args, max_output=max_output)
+        except GitOutputLimitError:
+            raise WorkspaceReaderError("Git workspace output exceeded the configured byte limit.") from None
+        except BoundedGitCommandError:
             raise WorkspaceReaderError("The pinned Git source could not be read safely.") from None
-
-        if process.stdout is None:
-            process.kill()
-            process.wait()
-            raise WorkspaceReaderError("The pinned Git source could not be read safely.")
-
-        chunks: list[bytes] = []
-        output_size = 0
-        output_exceeded = threading.Event()
-        output_read_failed = threading.Event()
-
-        def _drain_stdout() -> None:
-            nonlocal output_size
-            try:
-                while True:
-                    remaining = max_output + 1 - output_size
-                    if remaining <= 0:
-                        output_exceeded.set()
-                        try:
-                            process.kill()
-                        except OSError:
-                            pass
-                        return
-                    chunk = process.stdout.read(min(65_536, remaining))
-                    if not chunk:
-                        return
-                    chunks.append(chunk)
-                    output_size += len(chunk)
-                    if output_size > max_output:
-                        output_exceeded.set()
-                        try:
-                            process.kill()
-                        except OSError:
-                            pass
-                        return
-            except (OSError, ValueError):
-                output_read_failed.set()
-
-        reader = threading.Thread(target=_drain_stdout, daemon=True)
-        reader.start()
-        timed_out = False
-        try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            try:
-                process.kill()
-            except OSError:
-                pass
-            process.wait()
-
-        reader.join(timeout=5)
-        if reader.is_alive():
-            try:
-                process.kill()
-            except OSError:
-                pass
-            process.wait()
-            try:
-                process.stdout.close()
-            except (OSError, ValueError):
-                pass
-            reader.join(timeout=1)
-
-        if timed_out or reader.is_alive() or output_read_failed.is_set():
-            raise WorkspaceReaderError("The pinned Git source could not be read safely.") from None
-        if output_exceeded.is_set():
-            raise WorkspaceReaderError("Git workspace output exceeded the configured byte limit.")
-        if process.returncode != 0:
-            raise WorkspaceReaderError("The pinned Git source could not be read safely.") from None
-        return b"".join(chunks)
 
     @staticmethod
     def _validate_path(value: Any) -> str:
