@@ -1747,16 +1747,34 @@ async def reserve_owner_provider_dispatch(
         raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
 
 
+def _provider_dispatch_switch(provider_name: str) -> bool:
+    return {
+        "openai": settings.openai_agent_dispatch_enabled,
+        "deepseek": settings.deepseek_agent_dispatch_enabled,
+        "groq": settings.groq_agent_dispatch_enabled,
+    }.get(provider_name, False)
+
+
 def _build_openai_provider_execution_service() -> ProviderDispatchExecutionService:
-    """Construct a one-attempt OpenAI executor only after all API gates pass."""
+    """Construct the shared one-attempt executor with only explicitly enabled adapters."""
     credential_store = KeyringSecretStore()
     broker = ReservedProviderCredentialBroker(
         coordinator=provider_dispatch_coordinator,
         approval_executor=approval_executor,
         credential_store=credential_store,
     )
+    additional_adapters: dict[str, Any] = {}
+    for provider_name in ("deepseek", "groq"):
+        if _provider_dispatch_switch(provider_name):
+            additional_adapters[provider_name] = OpenAICompatibleChatCompletionsAdapter(
+                provider_name=provider_name,
+                network_enabled=not settings.demo_mode,
+                timeout_seconds=settings.llm_timeout_seconds,
+            )
     adapter = OpenAIResponsesAdapter(
-        network_enabled=True,
+        network_enabled=(
+            not settings.demo_mode and _provider_dispatch_switch("openai")
+        ),
         timeout_seconds=settings.llm_timeout_seconds,
     )
     return ProviderDispatchExecutionService(
@@ -1765,16 +1783,17 @@ def _build_openai_provider_execution_service() -> ProviderDispatchExecutionServi
         openai_adapter=adapter,
         pricing_ledger=provider_model_pricing_ledger,
         approval_executor=approval_executor,
+        additional_adapters=additional_adapters,
     )
 
 
 @app.get("/v1/agent/provider-dispatch/reservations")
-async def get_own_openai_provider_reservation(
+async def get_own_provider_dispatch_reservation(
     response: Response,
     run_id: str = Query(min_length=36, max_length=36),
     identity: dict[str, Any] = Depends(require_agent_identity),
 ) -> dict[str, Any]:
-    """Expose only the authenticated agent's single OpenAI reservation for its own running task."""
+    """Expose only the authenticated agent's reservation for its exact running source-bound task."""
     response.headers["Cache-Control"] = "no-store, max-age=0"
     response.headers["Pragma"] = "no-cache"
     agent_id = identity.get("agent_id")
@@ -1792,9 +1811,23 @@ async def get_own_openai_provider_reservation(
     if run.get("status") != "running":
         raise HTTPException(status_code=409, detail="The source-bound agent run is not running.")
 
+    provider_name = run.get("provider_snapshot")
+    expected_adapters = {
+        "openai": "openai-adapter-v1",
+        "deepseek": "deepseek-chat-v1",
+        "groq": "groq-chat-v1",
+    }
+    if (
+        provider_name not in expected_adapters
+        or run.get("adapter_version_snapshot") != expected_adapters.get(provider_name)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="This source-bound run has no supported governed provider adapter.",
+        )
     try:
         reservations = provider_dispatch_policy_ledger.list_reservations(
-            provider_name="openai",
+            provider_name=provider_name,
             run_id=run_id,
             limit=5,
         )
@@ -1804,14 +1837,18 @@ async def get_own_openai_provider_reservation(
         raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
 
     if not reservations:
-        raise HTTPException(status_code=404, detail="No OpenAI reservation exists for this run.")
+        raise HTTPException(status_code=404, detail="No provider reservation exists for this run.")
     if len(reservations) != 1:
         raise HTTPException(
             status_code=409,
-            detail="Multiple OpenAI reservations exist for this run; owner reconciliation is required.",
+            detail="Multiple provider reservations exist for this run; owner reconciliation is required.",
         )
     reservation = reservations[0]
-    if reservation.get("agent_id") != agent_id or reservation.get("run_id") != run_id:
+    if (
+        reservation.get("agent_id") != agent_id
+        or reservation.get("run_id") != run_id
+        or reservation.get("provider_name") != provider_name
+    ):
         raise HTTPException(status_code=404, detail="Assigned provider reservation was not found.")
     if reservation.get("status") != "reserved":
         raise HTTPException(status_code=409, detail="The provider reservation is not active.")
@@ -1833,7 +1870,8 @@ async def get_own_openai_provider_reservation(
         )
 
     provider_call_allowed = bool(
-        settings.openai_agent_dispatch_enabled
+        not settings.demo_mode
+        and _provider_dispatch_switch(provider_name)
         and settings.live_provider_billing_limits_confirmed
         and settings.live_data_sharing_review_confirmed
     )
@@ -1859,21 +1897,21 @@ async def get_own_openai_provider_reservation(
 
 
 @app.post("/v1/agent/provider-dispatch/reservations/{reservation_id}/execute")
-async def execute_reserved_openai_provider_call(
+async def execute_reserved_provider_call(
     reservation_id: str,
     response: Response,
     identity: dict[str, Any] = Depends(require_agent_identity),
 ) -> dict[str, Any]:
-    """Execute exactly one owner-approved OpenAI reservation for its assigned local agent."""
+    """Execute exactly one owner-approved reservation through its reviewed provider adapter."""
     response.headers["Cache-Control"] = "no-store, max-age=0"
     response.headers["Pragma"] = "no-cache"
 
-    # Multiple independent switches must agree before the API constructs an OS keyring
-    # or a provider SDK client. Demo mode can never make a network request through this route.
-    if not settings.openai_agent_dispatch_enabled:
+    # Demo mode is an absolute network barrier, even if stale configuration accidentally
+    # enables a provider-specific switch and both live attestations.
+    if settings.demo_mode:
         raise HTTPException(
             status_code=503,
-            detail="Agent-driven OpenAI execution is disabled by local operator configuration.",
+            detail="Provider network execution is forbidden while DEMO_MODE=true.",
         )
     if (
         not settings.live_provider_billing_limits_confirmed
@@ -1899,8 +1937,15 @@ async def execute_reserved_openai_provider_call(
         raise HTTPException(status_code=404, detail="Provider reservation was not found.")
     if reservation.get("agent_id") != authenticated_agent_id:
         raise HTTPException(status_code=403, detail="This provider reservation belongs to another agent.")
-    if reservation.get("provider_name") != "openai":
-        raise HTTPException(status_code=422, detail="This execution bridge supports OpenAI reservations only.")
+
+    provider_name = reservation.get("provider_name")
+    if provider_name not in {"openai", "deepseek", "groq"}:
+        raise HTTPException(status_code=422, detail="This provider has no governed execution adapter.")
+    if not _provider_dispatch_switch(provider_name):
+        raise HTTPException(
+            status_code=503,
+            detail=f"Agent-driven {provider_name} execution is disabled by local operator configuration.",
+        )
     if reservation.get("status") != "reserved":
         raise HTTPException(
             status_code=409,
@@ -1930,14 +1975,20 @@ async def execute_reserved_openai_provider_call(
 
     try:
         execution_service = _build_openai_provider_execution_service()
-        receipt = await execution_service.execute_openai(
-            reservation_id,
-            authenticated_agent_id=authenticated_agent_id,
-        )
+        if provider_name == "openai":
+            receipt = await execution_service.execute_openai(
+                reservation_id,
+                authenticated_agent_id=authenticated_agent_id,
+            )
+        else:
+            receipt = await execution_service.execute_provider(
+                reservation_id,
+                authenticated_agent_id=authenticated_agent_id,
+            )
     except CredentialStoreError:
         raise HTTPException(
             status_code=503,
-            detail="The approved local operating-system keyring is unavailable or has no usable OpenAI credential.",
+            detail=f"The approved local operating-system keyring is unavailable or has no usable {provider_name} credential.",
         ) from None
     except ProviderCredentialBrokerError:
         raise HTTPException(
@@ -1945,11 +1996,11 @@ async def execute_reserved_openai_provider_call(
             detail="The source-bound approval, agent assignment, policy, budget or one-time credential gate rejected execution.",
         ) from None
     except ProviderAdapterError:
-        # An adapter failure may have reached the provider. Its reservation is kept held/uncertain;
+        # The provider may have received a request. Keep the reservation held/uncertain;
         # callers must inspect the immutable reservation and must never retry automatically.
         raise HTTPException(
             status_code=503,
-            detail="The OpenAI attempt failed or has an uncertain outcome. Do not retry this reservation.",
+            detail=f"The {provider_name} attempt failed or has an uncertain outcome. Do not retry this reservation.",
         ) from None
     except ProviderDispatchPolicyError:
         raise HTTPException(
