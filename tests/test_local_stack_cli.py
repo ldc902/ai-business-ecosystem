@@ -141,6 +141,8 @@ def _patch_runner(monkeypatch, tmp_path, child_returncodes=(0, 0)):
         index = len(observed["calls"]) - 1
         module = "ai_company.agent_runtime_cli" if index == 0 else "ai_company.agent_review_cli"
         assert module in command_text
+        assert "--run-id" in command
+        assert command[command.index("--run-id") + 1] == RUN_ID
         output = expected_worker if index == 0 else expected_reviewer
         return subprocess.CompletedProcess(
             command,
