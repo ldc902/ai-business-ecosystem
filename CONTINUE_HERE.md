@@ -26,7 +26,7 @@ Build the governed local-first ecosystem in small, source-verified increments. N
 - Merge triggers public Cloudflare Pages publication. No separate approval for that publication is recorded.
 
 **PR #184** — [documentation checkpoint](https://github.com/ldc902/ai-business-ecosystem/pull/184)
-- Latest head: `72363be7d7dee9d0295eb0cb0e366304ea1702cb` before this handoff update; open, draft, not merged.
+- Open/draft/unmerged. Use the live PR page for its exact head; latest checkpoint edits and the prior-head check record are in `docs/PROJECT_STATE.md`.
 - Exact-head six-platform CI [47202558260](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47202558260), CodeQL, all three analyzers [47202547054](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47202547054), and Pages Preview passed.
 - It is a docs-only branch, 32 commits ahead and 3 behind current main (merge base `153addf...`). Recheck mergeability/conflicts before any future merge.
 - Merge also triggers public Pages publication; approval is not recorded. Keep both PRs open/unmerged.
