@@ -569,6 +569,7 @@ def main(argv: list[str] | None = None) -> int:
             [
                 "--base-url", api_url,
                 "--agent-id", "implementer",
+                "--run-id", run_id,
                 "--ollama-url", args.ollama_url,
                 "--max-output-tokens", "512",
                 "--max-tasks", "1",
@@ -600,6 +601,7 @@ def main(argv: list[str] | None = None) -> int:
             "ai_company.agent_review_cli",
             [
                 "--base-url", api_url,
+                "--run-id", run_id,
                 "--max-reviews", "1",
                 "--max-idle-polls", "1",
                 "--poll-interval-seconds", "0.1",
