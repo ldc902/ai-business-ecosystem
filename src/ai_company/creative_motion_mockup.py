@@ -393,6 +393,8 @@ def _draw_frame(
     if overlay_color:
         draw.rectangle((0, 0, width, height), fill=overlay_color)
 
+    scale = width / 540
+
     # Image-led stills can be bright, so place scene 2/3 copy on a bounded dark
     # translucent panel instead of relying on white text over an unknown image tone.
     if image_assets and scene in (1, 2):
@@ -405,8 +407,6 @@ def _draw_frame(
             outline=(255, 255, 255, 90),
             width=max(1, round(2 * scale)),
         )
-
-    scale = width / 540
 
     def font(size: int) -> Any:
         return ImageFont.load_default(size=max(12, round(size * scale)))
