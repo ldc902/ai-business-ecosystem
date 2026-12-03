@@ -393,6 +393,19 @@ def _draw_frame(
     if overlay_color:
         draw.rectangle((0, 0, width, height), fill=overlay_color)
 
+    # Image-led stills can be bright, so place scene 2/3 copy on a bounded dark
+    # translucent panel instead of relying on white text over an unknown image tone.
+    if image_assets and scene in (1, 2):
+        panel_top = round(height * 0.18)
+        panel_bottom = round(height * 0.40)
+        draw.rounded_rectangle(
+            (width * 0.06, panel_top, width * 0.94, panel_bottom),
+            radius=30 * scale,
+            fill=(18, 30, 24, 190),
+            outline=(255, 255, 255, 90),
+            width=max(1, round(2 * scale)),
+        )
+
     scale = width / 540
 
     def font(size: int) -> Any:
