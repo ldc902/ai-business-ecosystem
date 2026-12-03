@@ -2893,6 +2893,8 @@ async def receive_independent_review_inbox(
     identity: dict[str, Any] = Depends(require_agent_identity),
 ) -> dict[str, Any]:
     """Return source-bound task results only to the dedicated independent reviewer."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
     if identity.get("agent_id") != "reviewer":
         raise HTTPException(status_code=403, detail="Only the dedicated reviewer identity may inspect review packets.")
 
@@ -2962,8 +2964,6 @@ async def receive_independent_review_inbox(
                 }
             )
 
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        response.headers["Pragma"] = "no-cache"
         return {
             "agent_id": "reviewer",
             "count": len(reviews),
