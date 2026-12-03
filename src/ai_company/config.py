@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -195,7 +196,7 @@ def validate_production_authentication(settings: Settings) -> None:
         not isinstance(key, str)
         or len(key) < 32
         or key != key.strip()
-        or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in key)
+        or any(char.isspace() or unicodedata.category(char) == "Cc" for char in key)
     ):
         raise ProductionAuthenticationError(
             "Production startup requires APP_API_KEY with at least 32 non-whitespace characters."
