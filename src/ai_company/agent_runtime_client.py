@@ -182,12 +182,19 @@ class AgentRuntimeClient:
         if not isinstance(run_id, str) or not run_id:
             raise AgentRuntimeClientError("Inbox returned a run without a run ID.")
 
-        started = await self._post_json(f"/v1/agent/runs/{run_id}/start")
-        if started.get("agent_id") != self.agent_id:
-            raise AgentRuntimeClientError("Run start returned a different agent identity.")
-        if started.get("status") != "running":
-            raise AgentRuntimeClientError("Assigned run did not enter the running state.")
+        run_status = run.get("status")
+        if run_status == "planned":
+            started = await self._post_json(f"/v1/agent/runs/{run_id}/start")
+            if started.get("agent_id") != self.agent_id:
+                raise AgentRuntimeClientError("Run start returned a different agent identity.")
+            if started.get("status") != "running":
+                raise AgentRuntimeClientError("Assigned run did not enter the running state.")
+        elif run_status != "running":
+            raise AgentRuntimeClientError("Assigned run is not in a resumable planned/running state.")
 
+        # Stage 93's durable queue handler may already have moved this exact run to
+        # running after validating and acknowledging its source-bound task_context.
+        # Do not attempt an invalid running -> running transition on that handoff.
         detail = await self._get_json(f"/v1/agent/runs/{run_id}")
         current = detail.get("run")
         linked_messages = detail.get("messages")
