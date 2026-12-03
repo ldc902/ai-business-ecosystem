@@ -813,6 +813,7 @@ def test_openai_worker_uses_only_its_reserved_run_and_hands_full_output_to_revie
     payload = result_messages[0]["payload"]
     assert len(payload["summary"]) <= 2_000
     assert "Full result is stored" in payload["summary"]
+    assert "\\n" not in payload["summary"] and "\\r" not in payload["summary"]
     assert payload["artifact_refs"] == [
         f"local-artifact:{run_id}:"
         + __import__("hashlib").sha256(output_text.encode("utf-8")).hexdigest()
