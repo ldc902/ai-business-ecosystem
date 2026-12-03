@@ -234,3 +234,50 @@ The branch was not merged because it had no PR, exact-head CI was incomplete on 
 ### One next action
 
 Finish the batched correction changes on this branch, run exact-head CI, then open one draft PR targeting `main` with a precise deployment-impact note. Do not merge or deploy until exact validation and the deployment approval boundary are satisfied.
+
+
+
+
+## 12. Full-project audit and corrections — 3 December 2026
+
+This is the latest authoritative checkpoint. It supersedes earlier branch, CI, current-main and next-action snapshots in previous addenda where they differ.
+
+### Verified repository baseline
+
+- `main` remains `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`.
+- The active correction branch at the start of this checkpoint is `feat/bounded-local-ecosystem-runner-2026-12-03`, head `2aa7d67a8c5e485091360de352100c17c65e6a9f`, 34 commits ahead and 0 behind `main`.
+- The repository is public; `main.protected=false`; no repository rulesets were returned.
+- Railway project `AI Business Ecosystem` has zero services. No hosted API or persistent worker is deployed.
+- The old open draft PR chain #130–#150 still contains 15 PRs stacked on one another. Most source functionality in #130 and #137–#150 is already integrated into current `main` through the selective recovery and merged Stages 88–90. These should be closed as superseded only after exact file/history comparison and with branches preserved. #131's lexical evidence index is not in `main`; it is a deferred optional retrieval experiment, not a required runtime dependency.
+
+### Corrections on the active branch
+
+- Package metadata, Python package `__version__` and FastAPI OpenAPI `app.version` now consistently report 0.3.4; a new regression test checks all three against `pyproject.toml`.
+- CI now uses a per-branch/PR concurrency group with `cancel-in-progress: true` and a 20-minute job timeout, preventing obsolete full matrices from queuing indefinitely.
+- `.dockerignore` now default-denies the build context and allowlists only `pyproject.toml`, `README.md` and `src/`, matching the current Dockerfile COPY inputs.
+- The tracked `.env.example` template comment is corrected; the actual untracked `.env` is the secret-bearing file.
+- README, deployment, charter, roadmap, historical distribution and runtime docs now disclose the public repository and public workflow-artifact access. Build workflow labels and the schema-guard packaging test no longer call workflow artifacts private.
+- Provider documentation now distinguishes configured role routing from implemented live execution. The legacy council is demo-only; the agent-authenticated OpenAI path is default-off; DeepSeek/Groq routing config is not proof of live execution; Anthropic/Gemini adapters are not implemented.
+- Stage 11A is correctly recorded as merged via PR #92; the worker is still not deployed.
+- Project Charter, Autonomy Operating Charter, Roadmap, Consolidation Audit, Owner Directives Index and this checkpoint now state the latest operational priority and current deployment limitations.
+
+### Current exact-head validation
+
+- The most recent workflow triggered by the previous branch head was run `47077431405` for commit `2aa7d67a8c5e485091360de352100c17c65e6a9f`. At checkpoint authoring it was pending; no result is claimed until GitHub reports its completed job matrix.
+- The previous head `3f30cf075fd2cfac8774c435357882a2553b5bdd` had five successful jobs and one cancelled macOS 3.12 job. Earlier complete CI at `f1158ba2bfca79a9932b11c7e35fd981b7d7abd3` passed 6/6 but predates later dependency and audit corrections. Neither is a substitute for exact-head validation of the final branch.
+- A real Ollama execution on the owner's computer remains unverified. The local launcher code is an operator-started one-task cycle, not an always-on service.
+
+### Why the branch was not merged
+
+The earlier recovery work was left as a branch without a pull request. That was a process failure: it should have been submitted for review instead of being left orphaned. It also lacked a complete exact-head matrix on its latest commit, with one macOS job cancelled. In addition, the repository's deployment policy requires explicit approval for a merge that may trigger a public production deployment; the Cloudflare merge-trigger consequence has not been established by the current evidence. The correct path is one focused PR with current checks and a clear deployment-impact note—not a direct merge, and not a pile of speculative PRs.
+
+### Current operational status
+
+- Not a verified hosted service: Railway has no service or persistent volume.
+- Not a verified local end-to-end cycle: no operator Ollama run was observed.
+- No live paid provider call, customer contact, public listing, sale, payout or revenue has been evidenced.
+- Keep demo mode on, embedded worker default-off in local configuration, OpenAI dispatch off, and live billing/data-sharing attestations false.
+
+### One next action
+
+Complete the exact-head six-platform CI for this correction branch. If all six jobs pass (or a runner-only cancellation is retried successfully), create exactly one draft PR to `main` with the full diff, test evidence and deployment-impact note. Close only the old PRs proven to be superseded, preserving their branches and history. Do not merge/deploy until validation and the deployment-approval boundary are satisfied.
