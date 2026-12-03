@@ -83,7 +83,7 @@ def test_reader_rejects_symlink_entries(tmp_path):
         )
 
 
-def test_reader_rejects_binary_and_oversized_files(tmp_path):
+def test_reader_rejects_binary_files(tmp_path):
     root, _ = make_repo(tmp_path)
     (root / "src" / "binary.dat").write_bytes(b"\x00binary")
     git(root, "add", "src/binary.dat")
@@ -92,6 +92,52 @@ def test_reader_rejects_binary_and_oversized_files(tmp_path):
     with pytest.raises(WorkspaceReaderError, match="Binary files"):
         GitWorkspaceReader(root).read(
             source_branch="main", source_sha=sha, path_allowlist=["src/binary.dat"]
+        )
+
+
+def test_reader_rejects_oversized_files(tmp_path):
+    root, _ = make_repo(tmp_path)
+    (root / "src" / "oversized.txt").write_text("x" * 8_193, encoding="utf-8")
+    git(root, "add", "src/oversized.txt")
+    git(root, "commit", "-m", "add oversized source file")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="per-file byte limit"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=["src/oversized.txt"]
+        )
+
+
+def test_reader_rejects_workspace_total_byte_limit(tmp_path):
+    root, _ = make_repo(tmp_path)
+    paths = []
+    for index in range(4):
+        relative = f"src/part-{index}.txt"
+        (root / relative).write_text("x" * 8_192, encoding="utf-8")
+        paths.append(relative)
+    git(root, "add", "src")
+    git(root, "commit", "-m", "add source files exceeding aggregate limit")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="total byte limit"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=paths
+        )
+
+
+def test_reader_rejects_workspace_file_count_limit(tmp_path):
+    root, _ = make_repo(tmp_path)
+    directory = root / "src" / "many"
+    directory.mkdir()
+    for index in range(13):
+        (directory / f"part-{index}.txt").write_text("x\\n", encoding="utf-8")
+    git(root, "add", "src/many")
+    git(root, "commit", "-m", "add more files than workspace allows")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="file-count limit"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=["src/many"]
         )
 
 
