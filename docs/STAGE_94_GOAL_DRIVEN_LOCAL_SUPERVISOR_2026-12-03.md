@@ -121,3 +121,12 @@ The regression test verifies that the reviewer inbox serializes the immutable `p
 **Merge stop condition:** the repository charter says Cloudflare Pages automatically deploys on PR merges and requires separate owner approval for that public publication action, unless an authorized administrator decouples the automatic deployment. Do not merge PR #185 or the docs checkpoint PR #184 until that condition is resolved. Their Pages checks are branch previews, not AI API/worker production deployments.
 
 After approval/decoupling and merge, use a new controlled owner-machine Ollama/reviewer run to verify the corrected end-to-end artifact path. Preserve the original blocked run and audit messages. Do not onboard the unfinished product repositories before the new run's artifact and review evidence is verified.
+
+
+## PR #185 merge and corrected reviewer path — 4 December 2026
+
+PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) merged at main commit `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. Its two-file source change passes exact PR-head six-platform CI, CodeQL and all three analyzers. The Windows Python 3.11 retry passed with 1,409 tests passed, 1 skipped and 2 warnings. The reviewer-inbox serializer now passes the immutable provider/model snapshots required by `LocalAgentArtifactVerifier`.
+
+The Pages check on the merge commit reports deployment success and returns the preview URL `https://eda03a64.seller-screening-research.pages.dev`. This is not proof that the AI API, durable worker or production alias is running.
+
+Post-merge CI run [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901) and security run [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725) remain in progress at this checkpoint. Once they are green, perform one new local Ollama/reviewer run on the corrected main SHA. Preserve the historical blocked run and the local SQLite/artifact state. PR #184 remains an open docs checkpoint; its merge would trigger its own Pages publication side effect and is not covered by the specific approval for PR #185.
