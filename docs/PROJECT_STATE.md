@@ -859,23 +859,24 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 - Verified `main`: `b8c87f38c85e1ba850b6c495f6445bb745baa0da`; PR #176 is merged. Do not repeat the Stage 92/93 integrations or the PR #176 checkpoint refresh.
 - The only open PR at this checkpoint is [#180 — connect goal-plan queue to the supervised local runtime](https://github.com/ldc902/ai-business-ecosystem/pull/180).
 - Branch: `feat/stage-94-goal-driven-local-supervisor-2026-12-03`.
-- Exact head: `b388cc4d450cc65c46a3e23deddc2311a15e9d1b`.
-- PR is draft/open, mergeable, 23 commits / 17 changed files, and 23 commits ahead / 0 behind the verified main baseline. Exact current diff was reviewed; no older stacked PR is being merged.
+- Exact head at this checkpoint: `c047daeb4f437bc67c1f093af62d948deed2599a`.
+- PR is draft/open, mergeable, 34 commits / 18 changed files, and 34 commits ahead / 0 behind the verified main baseline. The exact net diff contains only the 18 listed Stage 94 source, test and documentation files; no older stacked PR is being merged.
 
 ### Delivered on PR #180
 
 - `local_bootstrap_cli` now creates the source-pinned portfolio product/work item, a persisted owner goal and one-task plan, enables a least-privilege executive planner identity, and assigns through the existing `GoalRunPlanner`. The planner emits the existing `agent_run_no_provider` queue item.
-- `QueueWorker` and `WorkerService` can select only explicitly registered task types. The local supervisor runs a single `WorkerService --once --task-type agent_run_no_provider` pass, leaving all other scheduled/autonomy/research task types unclaimed.
+- `QueueWorker` and `WorkerService` can select only explicitly registered task types. The local supervisor runs a single `WorkerService --once --skip-scheduler-tick --task-type agent_run_no_provider` pass, so it neither materializes other due scheduled occurrences nor claims unrelated autonomy/research tasks. Ordinary WorkerService runs retain scheduler ticking by default.
 - The Stage 93 handler validates the linked task context and immutable source/task contract, transitions the run from planned to running, acknowledges the message and records a status receipt.
 - `AgentRuntimeClient` handles both planned runs (start itself) and already-running runs (resume after the Stage 93 queue transition); it no longer attempts an invalid running-to-running transition.
-- Agent and reviewer inbox APIs/clients/CLIs accept exact run-ID targeting. The local supervisor passes the bootstrapped run ID to both subprocesses, so older pending assignments in a persistent database are not accidentally implemented or reviewed.
-- Local one-time tokens remain stdin-only and are redacted; the temporary API binds to loopback and is stopped in `finally`. The task-specific queue process does not run the other service handlers.
+- Agent and reviewer inbox APIs/clients/CLIs accept exact run-ID targeting. The local supervisor passes the bootstrapped run ID to both subprocesses, so older pending assignments in a persistent database are not accidentally implemented or reviewed. Direct FastAPI integration tests cover both exact-run filters.
+- The independent review inbox sets `Cache-Control: no-store` and `Pragma: no-cache` even on early empty responses; an API integration test covers this.
+- Local one-time tokens remain stdin-only and are redacted; the temporary API binds to loopback and is stopped in `finally`. The task-specific queue process does not materialize unrelated schedules or run other service handlers.
 
 ### Exact-head checks
 
-- PR #180 head CI [47144515421](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47144515421): **pending** at checkpoint update.
-- PR #180 CodeQL [47144506199](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47144506199): three analyzers queued/in progress at checkpoint update; no success claim yet.
-- PR #180 Cloudflare Pages preview: **passed**.
+- Exact head `c047daeb4f437bc67c1f093af62d948deed2599a` PR CI [47145644451](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47145644451): six platform/Python jobs were queued or in progress at checkpoint update; no pass claim yet. Earlier exact-head CI attempts were cancelled when newer commits superseded them.
+- Exact-head CodeQL [47145618033](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47145618033): Python, Actions and JavaScript/TypeScript analyzers were in progress at checkpoint update; no pass claim yet.
+- Exact-head Cloudflare Pages preview: **in progress** at checkpoint update.
 - Post-merge main baseline validation for `b8c87f38c85e1ba850b6c495f6445bb745baa0da`: CI [47142815850](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47142815850) 6/6 passed; CodeQL [47142811727](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47142811727) 3/3 passed; wheel build/attestation [47143784091](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47143784091) passed; Cloudflare Pages check passed.
 - No local test command was run in this ChatGPT environment. CI exact-head results are the required evidence; the full deterministic fake-Ollama local-stack integration test is included in PR #180 and pending this CI run.
 
@@ -890,7 +891,7 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 
 ### Next action — exactly one
 
-Recheck exact-head CI run [47144515421](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47144515421) and CodeQL [47144506199](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47144506199) for PR #180. Fix only failures on the current head, then mark ready and merge after all required checks pass. Do not enable providers or apply Railway resources.
+Recheck exact-head CI run [47145644451](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47145644451), CodeQL [47145618033](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47145618033), and Pages preview for PR #180 head `c047daeb4f437bc67c1f093af62d948deed2599a`. Fix only failures on that exact head, then mark ready and merge after all required checks pass. Do not enable providers or apply Railway resources.
 
 ### Owner decisions and standing gates
 
