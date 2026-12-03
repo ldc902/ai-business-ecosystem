@@ -79,7 +79,7 @@ Never describe an old green workflow as a green current head. Never equate a bra
 
 ## 6. Safety and owner-approval gates
 
-- Do not merge a PR when merging may trigger Cloudflare/Railway or another production deployment unless the owner has explicitly approved that specific deployment consequence.
+- Follow the owner's standing authorization recorded in `docs/PROJECT_STATE.md` for eligible in-scope repository PR merges once dependency order, review, exact-head CI/security checks and mergeability are satisfied; do not ask again for routine merges. If a particular merge is known to trigger a public production deployment outside the scope already approved by the owner, pause at that specific deployment gate. A PR branch-preview check is not production approval.
 - Do not create accounts, complete KYC, publish listings, contact buyers, make purchases, spend paid-provider tokens, move money, or configure production secrets without the owner approvals required by the project charter.
 - Never put API keys, access tokens, passwords, customer files, private buyer information, or sensitive runtime data in this public repository.
 - Do not weaken security, branch protection, workflow permissions, approval gates, or privacy boundaries to make a task proceed.

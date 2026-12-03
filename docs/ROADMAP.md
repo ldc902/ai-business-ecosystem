@@ -113,7 +113,7 @@ Acceptance criteria:
 
 ## Stage 10B — Finance Operations Exception Auditor v0.2.0 release
 
-**Status:** release candidate on branch `stage-10b-finance-ops-v0-2-0-release`; pending CI and merge. Advances the standalone package from `0.1.0` to `0.2.0`, adds an explicit installed-wheel version assertion, and aligns the workflow artifact name with the package metadata. The release contains the privacy-minimized three-sheet XLSX review workbook and declares `openpyxl` as a runtime dependency. The workflow builds/installs the standalone wheel and tests synthetic JSON and XLSX outputs; it uploads the workflow artifact on `main` only, with 14-day retention.
+**Current integrated state:** standalone package version `0.2.0` and its build/smoke workflow are present in `main`. The historical release process adds an installed-wheel version assertion, aligns the artifact name with package metadata, and tests synthetic JSON/XLSX outputs. Main-branch runs upload a 14-day GitHub Actions workflow artifact; because this repository is public, anyone with read access can download it. Treat it as a temporary public-accessible build output, not confidential storage or a public storefront.
 
 Acceptance criteria:
 - Built wheel metadata reports exactly `0.2.0`.

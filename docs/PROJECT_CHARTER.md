@@ -37,14 +37,14 @@ The approximately 10 million VND mentioned by the owner is a possible ceiling, n
 - The repository is public. Main branch protection is disabled (`protected: false`), and the repository rulesets list is empty. Treat source, logs, branches, PRs and workflow artifacts as public.
 - Railway's `AI Business Ecosystem` project currently has zero services. No hosted API, persistent volume or always-on worker is deployed.
 - Demo mode remains on; embedded worker defaults off; OpenAI agent dispatch and live billing/data-sharing attestations remain off. No provider credentials have been retrieved, no paid model request has been sent, and no sale or payout is evidenced.
-- Open PRs #130–#150 are an old stacked draft chain. Most functionality overlaps later integrations into `main`; compare exact files and history before merging or closing. Do not merge those branches wholesale.
+- The former 15-PR stacked draft queue (#130, #131 and #137–#147, #149–#150) has been audited and closed with individual supersession/deferment comments; branch refs and commit history are preserved. PR #167 is now the single active draft review. Do not merge old stacked branches wholesale.
 - The current live main is newer than the old checkpoint at the beginning of this charter. The canonical checkpoint is `docs/PROJECT_STATE.md`.
 
 ## NEXT WORK
 
 1. Complete the repository-wide correction pass: version consistency, public-repository wording, workflow-artifact privacy statements, dependency/runtime documentation, Docker build-context boundaries, CI concurrency, and one authoritative checkpoint.
 2. Complete exact-head validation for the local-runner recovery branch and review its complete diff against current `main`; keep only changes that are unique, secure and necessary.
-3. Create one focused PR from the recovery branch, with exact validation evidence and an explicit deployment-impact statement. Do not merge a change that can trigger a public production deployment until that specific consequence has owner approval.
+3. Complete exact-head checks and review on the existing draft PR #167. The PR is already the single focused review surface; update its body with current evidence and mark it ready only after checks finish. Follow the owner's standing merge approval for eligible in-scope repository changes, while keeping any separately unapproved production deployment or billable hosting action gated.
 4. Perform the actual local Ollama end-to-end test on the operator's machine using one installed model and record the exact commit, run ID, artifact digest and blocked reviewer outcome. Do not claim it ran until an operator result is recorded.
 5. Only after local operation is demonstrated, prepare a separate hosting-readiness review covering authentication, secrets, persistence, single-replica SQLite constraints, backups, TLS, monitoring, restore testing and Cloudflare/Railway deployment effects. Public hosting and paid provider dispatch remain separate action-specific approval gates.
 6. Integrate additional providers only through one canonical provider-neutral adapter path. The current live governed execution path is not a complete OpenAI/Anthropic/Gemini/DeepSeek/Groq multi-provider implementation; do not imply that all five can currently execute live tasks.
