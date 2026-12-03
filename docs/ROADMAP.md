@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Current integration and operation checkpoint — 3 December 2026
 
-Stages 11A and 88–90 are merged. PRs #153, #154, #156, #158 and #160–#167 are integrated into `main`; PR #168 is the single active draft correction for production API startup authentication. The current main SHA and exact live queue are recorded in `docs/PROJECT_STATE.md`. The governed local Ollama/agent runtime, source-bound artifacts, reviewer, owner adjudication/completion and provider controls exist in code, but no Railway service or verified always-on worker is deployed. No owner-machine Ollama run, paid provider call, customer sale or payout is claimed. The provider council remains demo-only and OpenAI agent dispatch is default-off.
+Stages 11A and 88–90 are merged. PRs #153–#179 are integrated into `main`; PR #175 adds governed OpenAI/DeepSeek/Groq dispatch, PR #177 corrects Groq's `max_completion_tokens` field, PR #178 adds full mocked Groq broker-to-VND-settlement coverage, and PR #179 connects owner goal-plan assignments to the existing durable queue through a source-bound no-provider worker. The planner now uses owner-adjudicated portfolio acceptance for dependency gating; it does not invent an agent-controlled succeeded state. The queue handler validates context and records receipts only; it does not yet run the separate local model client/reviewer automatically. All provider switches remain default-off, `DEMO_MODE=true` blocks network execution, and live-mode readiness remains locked because the council's existing live provider flow is not integrated. Railway has only a staged service/volume patch; no Railway service or verified always-on production worker is deployed. No owner-machine Ollama task, paid provider call, customer sale or payout is claimed. PR #176 is the docs checkpoint being advanced onto the current main. The current main SHA and exact validation status are recorded in `docs/PROJECT_STATE.md`.
 
 This repository is public. GitHub Actions workflow artifacts are downloadable by anyone with repository read access; they are temporary build outputs, not private storage. Never upload customer data or private execution evidence.
 
@@ -530,3 +530,41 @@ Prioritize a productized AI-assisted 10–20 second 9:16 social video ad over a 
 Market evidence reviewed 28 November 2026: Upwork reports growing AI video/AI ad demand; Fiverr reports completed-order pricing/delivery data for AI video projects. The market also shows intense competition and low-priced jobs. Read docs/STAGE_12B_GENERATIVE_AI_FIRST_REVENUE_REVIEW.md and ADR-049 for citations, constraints, price hypotheses and seven-day execution gates.
 
 Stage 12A CSV Schema Guard stays as a completed fallback product; pause incremental feature work until the AI video offer is tested. The long-term product candidate is an internal AI Creative Pack Workbench (brief -> hooks/scripts/storyboard/prompts/captions/export/QC), to be built only after one funded pilot or repeated independent buyer evidence. Generic generative app development remains a later, scoped service opportunity.
+
+
+## Stage 12C — Governed DeepSeek/Groq extension for source-bound agent runs
+
+**Status: merged via PR #175 at `acc84b4461e084668c9429b047acc85cf9b9c6d0`.** Exact-head validation passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs (1,390 passed, 1 skipped, 2 warnings per job) and all three CodeQL analyzers. Post-merge CodeQL passed; the post-merge main CI matrix was still pending at the checkpoint.
+
+The existing one-shot source-bound OpenAI execution service has been extended to DeepSeek and Groq without a parallel spend ledger. The extension adds default-off switches, a fixed-endpoint OpenAI-compatible Chat Completions adapter, exact request-body fingerprint validation, usage normalization, and shared credential-broker, one-attempt, receipt, immutable pricing and VND settlement handling. The local agent client and FastAPI reservation/execution routes accept only the reviewed provider/version pairs. `DEMO_MODE=true` blocks every provider network call.
+
+**Not a live council release:** the supervised `WorkerService`, `CouncilReviewTaskHandler` and `BusinessOrchestrator` still rely on the demo-only legacy `LLMGateway`. The global live-mode startup guard therefore remains fail-closed. Provider flags are off; no real credentials, rate cards, provider-side hard caps or invoice reconciliation have been activated. No paid provider use is authorized.
+
+**Next gate:** integrate durable council/worker roles with source-bound AgentRunLedger assignments and the existing approval/reservation/credential/pricing/receipt path; verify provider-side account hard caps, exact current price cards and actual invoices. Keep demo mode on until both API and worker routes share the same tested spend control.
+
+
+## Stage 12D — Groq Chat Completions API parameter compatibility
+
+**Status: merged via PR #177 at `8899f79365ed77514c5b211d142942b150f83a6a`.** The owner-approved request fingerprint and adapter validator now use Groq's documented `max_completion_tokens` field. DeepSeek continues to use its documented `max_tokens` field. Exact-head validation passed all six OS/Python combinations (1,390 passed, 1 skipped, 2 warnings each), all three CodeQL analyzers and the Cloudflare preview.
+
+This is a provider protocol compatibility fix only. Groq remains default-off; no live key, price schedule, provider-side hard cap or paid call is enabled. The business council and supervised WorkerService remain unintegrated with the source-bound provider execution path.
+
+
+## Stage 12E — Full Groq reservation and VND-settlement integration evidence
+
+**Status: merged via PR #178 at `f44e210f3947e858594952c3ad79949478effb08`.** A deterministic fake-client integration test now exercises the complete existing shared spend path: source-bound policy/approval, VND reservation, one-time fake keyring handoff, one Groq Chat Completions request using `max_completion_tokens`, normalized receipt, immutable price snapshot and VND settlement. The test asserts one request/one keyring read and no retries, tools or streaming. Exact-head CI passed all six platforms (1,391 passed, 1 skipped, 2 warnings per job); CodeQL passed 3/3.
+
+This closes the code-level Groq full-path test gap, not the production billing acceptance gate. No real key or provider API was used; no current provider price schedule, actual hard cap or invoice reconciliation was verified. Next: live-council/WorkerService integration, cloud credential locality design, owner-approved rate cards and provider-account limits.
+
+
+## Stage 12F — Goal-plan assignment to durable no-provider worker handoff
+
+**Status: merged via PR [#179](https://github.com/ldc902/ai-business-ecosystem/pull/179) into main commit `e0bebf86957e926e727a320844175acc0c81e9b4`.** Exact PR-head CI [47130101941](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47130101941) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; CodeQL [47130087018](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47130087018) passed all three analyses.
+
+The persisted goal planner now has an owner-authenticated task-assignment route that selects enabled capability-compatible agents, requires an exact queued portfolio work item and pinned source SHA, creates the source-bound run and linked task-context message, and enqueues an idempotent task on the existing durable queue. `WorkerService` registers a no-provider handler that checks the message batch, run linkage, agent snapshot and immutable task contract, then records a status receipt. It performs no model inference, credential retrieval, code execution or repository mutation.
+
+A prerequisite is eligible for downstream work only after its portfolio item is accepted/done via the independent owner-adjudication/completion path. The agent run remains `awaiting_review`; no agent can declare its own success.
+
+**Still incomplete:** the durable queue handler is not yet supervised together with the local `AgentRuntimeClient` and independent `AgentReviewClient`; those are still separate bounded loopback CLIs. Issue #103 remains open for council/provider spend-control integration. All live providers remain disabled, and Railway remains staged-only.
+
+**Next gate:** build and test one secure local supervisor that connects goal assignment, durable queue, bounded implementer runtime, independent evidence reviewer and owner adjudication using the existing ledgers. Then onboard the unfinished product repositories as first real workloads. Do not enable paid providers, cloud deployment, generated-code execution or public repository writes as part of this stage.
