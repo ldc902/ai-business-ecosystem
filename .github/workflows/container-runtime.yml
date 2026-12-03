@@ -46,6 +46,10 @@ jobs:
       - name: Install Ruff
         run: python -m pip install "ruff>=0.6,<1.0"
 
+      - name: Show Ruff's proposed import fixes (diagnostic)
+        run: |
+          ruff check --fix --diff src/ai_company/container_entrypoint.py tests/test_container_entrypoint.py tests/test_railway_runtime_topology.py || true
+
       - name: Lint container runtime and topology
         run: >-
           ruff check
