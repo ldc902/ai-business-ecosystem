@@ -77,3 +77,20 @@ Stage 89 (PR [#162](https://github.com/ldc902/ai-business-ecosystem/pull/162)) h
 Stage 90 PR [#163](https://github.com/ldc902/ai-business-ecosystem/pull/163) has been retargeted from the old Stage 89 feature branch to `main` at the merge commit above. Its source head remains `944c88ed87e845b049fe468f512f06f2a4c20bb9`. GitHub reports it mergeable, but the previously recorded 1,174-test result was produced before the Stage 89 merge and is not sufficient evidence for the new target base. A fresh pull-request CI run against the current `main` merge base is required before merge. No CodeQL result is claimed for the Stage 90 head. The PR remains unmerged pending this validation.
 
 No live provider credential, OS keyring, paid API request, actual VND budget reservation, or API-credit spend was used for these checks.
+
+
+## Final integration and merge checkpoint — 3 December 2026
+
+Stage 89 (PR [#162](https://github.com/ldc902/ai-business-ecosystem/pull/162)) and Stage 90 (PR [#163](https://github.com/ldc902/ai-business-ecosystem/pull/163)) are both merged into `main`.
+
+- Stage 89 merge commit: `1a3eebfa08cbec8ee072ceb298086efb70345b30`.
+- Stage 90 implementation/documentation head: `a74983aef33cb8db5557debc253c30a83f4a5f19`.
+- Stage 90 PR merge commit: `d5b98d5624a7f9a422ac6a87f46ab27958771380`.
+- Refreshed PR merge commit `b9e94d563a8cb6bd886f76ed1cf4454e372c5507` passed PR CI run [#1859](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47051103938): Python 3.11 **1,177 passed** and Python 3.12 **1,177 passed**.
+- CodeQL run [47051097165](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47051097165) passed Actions, Python, and JavaScript/TypeScript analyses. Cloudflare branch-preview check passed.
+- Exact post-merge main CI run [47051362359](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47051362359) passed **1,177 tests per Python version**. CodeQL run [47051360300](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47051360300) passed all three analyses. Wheel build/attestation and Cloudflare main check also succeeded.
+- This does not prove that a local OS keyring, owner reservation, paid OpenAI request, or unattended worker has been configured or used. Feature flag and live billing/data-sharing attestations remain disabled.
+
+The latest integration baseline later advanced to `6913af21e4dba88f5088c11609cf390de5a3ac29` when PRs #158 and #156 were merged. At that head, full CI passed 1,206 tests on each Python version, all CodeQL analyses passed, CSV Quality distribution smoke passed, Cloudflare reported success, and the current-main signed wheel/attestation was successfully built and verified by run [47052081164](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47052081164).
+
+Cloudflare success is a check result only; a canonical public production hostname has not been established. No live provider request or API-credit spend occurred.

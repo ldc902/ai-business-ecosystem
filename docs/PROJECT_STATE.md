@@ -3,10 +3,10 @@
 **Checkpoint date:** 2026-12-03  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Visibility:** Public. Treat all source, branches, PRs, workflow logs, and checkpoint material as public.  
-**Last verified main:** `7fbbb7074c940b7a8bac75709238cb0fa92ecca6`  
-**Current working stage:** Stage 89 implementation and validation; integration remains gated by predecessor Stage 88 and owner approval.
+**Last verified main:** `6913af21e4dba88f5088c11609cf390de5a3ac29`  
+**Current working stage:** Stages 88–90 are integrated; continue consolidation of the remaining validated product and runtime PR backlog.
 
-This checkpoint supersedes stale status statements in earlier sections of this file. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to merge, deploy, spend, or enable a provider.
+This checkpoint supersedes stale status statements in earlier sections of this file. The latest authoritative addendum is at the end. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to spend or enable a provider.
 
 ## 1. Mission and non-negotiable operating constraints
 
@@ -15,14 +15,14 @@ Build a coherent, testable, governed multi-agent AI ecosystem, not a collection 
 - No claims of consciousness, human status, or unattended/background work unless a real worker is directly verified as running.
 - Never put API keys or other secrets in chat, source, PRs, issues, logs, or checkpoints.
 - Paid provider use requires explicit owner authorization, the configured approval/budget controls, a confirmed price snapshot, and secure local credential storage.
-- Do not merge a PR or deploy production without explicit owner approval naming the PR and acknowledging deployment consequences.
+- The owner has granted standing approval to merge the currently open repository backlog when dependency order, current mergeability, exact-head CI and security checks are satisfied. Do not ask again for each PR in that backlog. This does not authorize paid provider execution, real keyring/credential access, actual budget reservations, buyer contact, listing/publishing actions, purchases, payouts, or manual production changes outside the approved PR merges.
 - Keep generated code non-executable by default; do not write generated content into tracked source files or publish/contact buyers/move money without the required owner gate.
 - Preserve strict PR dependency order. A later stage is not eligible to merge before its predecessor.
 - Work in small resumable increments and record exact commits, checks, costs, and blockers. Never restart from an earlier stage just because conversation context changed.
 
 ## 2. Main branch and completed integration
 
-`main` is currently `7fbbb7074c940b7a8bac75709238cb0fa92ecca6`.
+`main` is currently `6913af21e4dba88f5088c11609cf390de5a3ac29`.
 
 - PR #160 was merged with explicit owner approval on 2026-12-03. It selectively integrated governed local runtime/evidence work from Stages 67–68 and 80–87. Merge commit: `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`; GitHub signature verification was valid.
 - Post-merge CI and CodeQL passed on that merge commit. Cloudflare Pages reported “Deployed successfully” against the main merge commit, but the surfaced URL was labelled a preview URL; do not infer the canonical production hostname or assert a verified production rollout.
@@ -136,3 +136,29 @@ The staged sequence remains:
 - Distinguish implementation success, CI success, branch-preview deployment, production deployment, owner approval, and actual business operation.
 - Never claim validation for a commit other than the exact tested SHA.
 - Record new commits and their exact checks here when meaningful progress occurs.
+
+
+## 9. Latest authoritative addendum — 3 December 2026
+
+This addendum supersedes the earlier Stage 89/90 status statements in Sections 3, 4 and 7.
+
+**Current main:** `6913af21e4dba88f5088c11609cf390de5a3ac29`.
+
+### Completed since the previous checkpoint
+
+- **Stage 89 / PR #162** merged as `1a3eebfa08cbec8ee072ceb298086efb70345b30`. Exact-head CI passed 1,173 tests on Python 3.11 and 1,173 on Python 3.12; all three CodeQL analyses passed. The OpenAI execution gate remains default-off.
+- **Stage 90 / PR #163** merged as `d5b98d5624a7f9a422ac6a87f46ab27958771380`. Fresh PR merge-commit CI passed 1,177 tests on Python 3.11 and 1,177 on Python 3.12; all three CodeQL analyses passed. Post-merge main CI passed 1,177 tests per version; CodeQL, wheel build, wheel attestation, and Cloudflare deployment checks succeeded.
+- **PR #158** recovered and merged the standard-library short-form unit-economics calculator as `c1dc663b9e5b015cadc830382784d3bc7b750f87`. Exact PR-head CI passed 921 tests per Python version; CodeQL passed all three analyses.
+- **PR #156** recovered and merged bounded-memory CSV Quality and staged output publication as `6913af21e4dba88f5088c11609cf390de5a3ac29`. Exact PR-head CI passed 904 tests per Python version; the dedicated distribution build-and-smoke workflow and all three CodeQL analyses passed.
+- Post-merge at `6913af...`: full CI passed **1,206 tests on Python 3.11 and 1,206 on Python 3.12**; CodeQL passed Actions, Python, and JavaScript/TypeScript; the standalone CSV Quality smoke workflow passed; Cloudflare reported "Deployed successfully." The exact-main signed-build run `47052081164` built wheel `ai_business_ecosystem-0.3.4-py3-none-any.whl`, generated SLSA provenance, verified the attestation, and uploaded the signed artifact bundle.
+- PR #161 / Stage 88 remains merged at `7fbbb7074c940b7a8bac75709238cb0fa92ecca6`. PR #127 remains the canonical provider-dispatch, adapter, pricing, and billing stack.
+
+### Current gates and remaining work
+
+- Keep `OPENAI_AGENT_DISPATCH_ENABLED=false` and both live billing/data-sharing attestations false. No real OS keyring was accessed, provider request was sent, VND reservation created, or API credit spent for these integrations.
+- Stage 90 worker code has only been tested with fake provider execution; it has not been validated as an actual local/always-on worker. Do not claim autonomous production operation.
+- Successful Cloudflare checks do not establish a known production hostname or public production environment.
+- Main branch protection remains disabled (`protected: false`); the connected GitHub administration surface has not exposed permission to change it.
+- PR #157 is the documentation/audit refresh and must complete its refreshed exact-head checks. PR #153 is the next creative-pack recovery candidate, but its old feature head is not yet mergeable against current main; reconcile without force-push and rerun its six-platform matrix. The #137–#152 and #130–#131 branches remain staged/overlapping; continue dependency-first function-level consolidation.
+- Preserve the distinction between code, CI, signed artifacts, branch-preview/deployment checks, production availability, and real customer/revenue operations.
+
