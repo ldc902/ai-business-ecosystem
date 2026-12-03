@@ -208,6 +208,32 @@ def test_local_stack_runs_one_agent_and_one_reviewer_then_stops_api(monkeypatch,
     assert not process.killed
 
 
+def test_local_stack_rejects_different_tags_with_same_model_digest_before_side_effects(
+    monkeypatch, tmp_path, capsys
+):
+    process, observed = _patch_runner(monkeypatch, tmp_path)
+
+    def aliased_model_digest(model, url):
+        observed["model_checks"].append((model, url))
+        return "c" * 64
+
+    monkeypatch.setattr(local_stack_cli, "_check_model_installed", aliased_model_digest)
+    result = local_stack_cli.main(
+        ["--model", "qwen3:4b", "--semantic-model", "qwen3:latest"]
+    )
+    output = capsys.readouterr().err
+
+    assert result == 1
+    assert "same Ollama model digest" in output
+    assert observed["model_checks"] == [
+        ("qwen3:4b", "http://127.0.0.1:11434"),
+        ("qwen3:latest", "http://127.0.0.1:11434"),
+    ]
+    assert observed["database"] is None
+    assert observed["calls"] == []
+    assert process.terminated is False
+
+
 def test_local_stack_passes_optional_semantic_model_and_validation_evidence_to_reviewer(
     monkeypatch, tmp_path, capsys
 ):
