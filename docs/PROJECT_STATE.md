@@ -210,3 +210,36 @@ Create and validate a reproducible **four-image, local-only, image-led sample re
 - Do not publish a listing, submit a proposal, contact buyers, accept an order, upload client/source media, subscribe, purchase credits, or spend money.
 - Do not enable OpenAI dispatch, live attestations, retrieve credentials, create a real budget reservation, or make a provider call.
 - Do not merge this documentation branch or trigger a production deployment without the required approval.
+
+## 11. Product QA continuation — 3 December 2026, 08:25 UTC
+
+This addendum records the four-image image-led QA sample and its contrast correction. It supersedes only the next-action and in-progress product-QA portions of Addendum 10; all main-branch facts above remain valid until re-verified.
+
+### Image-led render and visual QA
+
+- Created four synthetic local PNG illustrations for the fictional Sunbeam product; no customer or buyer assets were used.
+- Used the signed main wheel `ai_business_ecosystem-0.3.4-py3-none-any.whl` built from main `04cca9e1a167a18d81080d21df6ec5b347a7f7a2` and applied the proposed renderer change from code branch `fix/shortform-image-led-copy-contrast-2026-12-03`.
+- Final local render: H.264 MP4, 1080×1920, 9:16, 24 fps, 15.000 seconds, 360 frames, 203,667 bytes; SHA-256 `82b85963df5fd60c0dd7c55302f8f4c738b68d0f9d77481fe94c8d45dba38284`.
+- Cover PNG SHA-256: `72c00b0db960e22f5b7044750bbe330fb9b0ae6aad1623a46356a23363a32cb7`.
+- Renderer metadata: four local source images, no audio, no AI-generated footage, no external provider calls, zero external cost, human review required. ffprobe confirmed a single H.264 video stream with the stated dimensions, frame rate and duration; no audio stream.
+- Visual inspection found that the two light-background image-led scenes needed stronger text contrast. The patch now adds a bounded translucent dark panel behind their white copy. The final four-scene contact sheet was visually inspected, and local pixel assertions for both affected scenes passed.
+- These illustrations are synthetic visual fixtures, not product photographs. Their rights manifest leaves commercial use unconfirmed. The output is a test of the renderer path, not a client-ready ad.
+
+### Proposed code change and exact CI state
+
+- Code branch: `fix/shortform-image-led-copy-contrast-2026-12-03`.
+- Exact head: `626836601a3721b2e65863e2d6592f7cf86fc78b`, three commits ahead and zero behind main. Changed files only: `src/ai_company/creative_motion_mockup.py` and `tests/test_creative_motion_mockup.py`.
+- Change: add dark copy panels for image-led scenes 2 and 3, plus regression coverage using bright synthetic stills.
+- Final exact-head push CI run [47065205768](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47065205768): Ubuntu/Python 3.11 and 3.12 passed; macOS/Python 3.11 and 3.12 passed; Windows/Python 3.11 passed. Windows/Python 3.12 was still in progress at the time of this checkpoint.
+- Earlier intermediate push runs [47065135665](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47065135665) and [47065141894](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47065141894) failed on Ubuntu because the first patch referenced the scale variable before initialization. That defect was corrected in the current head. Do not cite either earlier run as successful validation.
+- No PR was opened for the code branch. It has not been merged, and no branch-preview or production deployment was triggered by this work. No CodeQL result is claimed for the code branch.
+
+### Durable handoff
+
+- Product sample documentation and this checkpoint are updated on `docs/shortform-sample-evidence-checkpoint-2026-12-03`; latest checkpoint commit before the final CI result is recorded below after verification.
+- The local QA bundle is a temporary session artifact and is not committed to the repository. The GitHub Actions procedural mockup artifact remains distinct and expires 17 December 2026.
+- Main remains `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`. No files in `main` have changed.
+
+### One next action
+
+Re-check final push CI run [47065205768](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47065205768) on exact head `626836601a3721b2e65863e2d6592f7cf86fc78b`. If Windows/Python 3.12 passes, record the completed six-platform matrix and leave the code branch isolated for review; do not open a PR if it would trigger an unapproved public preview deployment, and do not merge or deploy. If it fails, inspect that exact job log and fix only the reported regression.
