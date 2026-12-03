@@ -362,3 +362,18 @@ There are two separate facts; do not conflate them.
 3. Have the owner complete the GitHub password confirmation for the prepared `main` ruleset, then verify it is active via both Settings and the rulesets API.
 4. Next product/runtime proof is the owner-machine one-task Ollama cycle. Keep live provider spending and Railway deployment disabled until their separate gates pass.
 
+
+
+
+## 17. Shared API-key policy hardening — 3 December 2026
+
+This addendum supersedes Addendum 16's stated PR head and validation state where they differ.
+
+- Follow-up source review found that the production-startup key validator had been tightened, but the separate non-demo live-provider readiness validator still used its older ASCII-only control check.
+- A shared `_is_strong_api_key` helper now enforces the same rule in both locations: at least 32 characters, no leading/trailing or embedded whitespace, and printable characters only. This also rejects invisible Unicode format controls such as zero-width space and bidirectional overrides, in addition to C1 controls.
+- Regression tests now cover C1 values (`U+0080`, `U+009F`) and invisible format values (`U+200B`, `U+202E`) for production startup and live-mode readiness.
+- Source/test branch head before this documentation addendum: `b2717ee1ebedb3fba10d1353d7d1697cdedf475c`. This is a new source change after the six-platform green baseline at `3713ee5`; **do not reuse that earlier result as exact-head validation**.
+- Fresh runs launched for the then-current source head: CI [47092062526](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47092062526), CodeQL [47092054206](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47092054206), CSV Schema Guard [47092062713](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47092062713), and CSV Quality [47092062561](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47092062561). Their completion and any later runs must be checked against the live PR head.
+- No merge/deployment decision changes: PR #168 remains the sole open PR and stays unmerged at the Cloudflare Pages publication gate. Main ruleset remains unsaved pending direct owner password confirmation.
+- Next action: finish exact-head validation after this checkpoint update, update PR #168 with the true current run links, then mark ready for review only when all required checks on the latest head are successful.
+
