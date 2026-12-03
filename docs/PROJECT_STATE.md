@@ -271,3 +271,38 @@ The owner has now instructed: **resume building the AI ecosystem with the goal o
 Next, re-verify the live `main` SHA and enumerate the currently open ecosystem PRs. Build a dependency-ordered map against files and capabilities already integrated in `main`; identify the earliest genuinely missing operational capability that moves the minimum system toward a safe end-to-end run. Recover only compatible, absent components at function/file level—never merge divergent historical stacks wholesale. Do not regress to a previously completed stage or repeat merged PRs.
 
 Keep the existing guardrails: no live provider dispatch, credential retrieval, billing/data sharing, spend, account/KYC, public listing, buyer contact, production deploy, or money movement. No PR, merge, or deploy without the required approval; the generic instruction to continue work is not merge/deploy approval.
+
+## 13. Ecosystem resumption and local-runtime integration checkpoint — 3 December 2026
+
+This checkpoint records the owner's latest direction to resume building the AI ecosystem toward operation. It supersedes the earlier product-first pause. It does not authorize merging, deployment, provisioning billable infrastructure, credential retrieval, paid provider use, public publication or other external side effects.
+
+### Live baseline and runtime audit
+
+- Live `main` was re-verified at `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`; repository remains public and main branch protection remains disabled.
+- The current implementation already includes the agent-run ledger, provider-neutral model contract, bounded local runtime worker, loopback-only `OllamaChatAdapter`, source-bound Git workspace reader, immutable local artifact writer/verifier, independent reviewer, owner adjudication, operator validation evidence, owner-attested completion and gated OpenAI dispatch. Do not rebuild these features from the stale PR stack.
+- The current operator guide is `docs/MINIMUM_LOCAL_AI_ECOSYSTEM_OPERATING_GUIDE_2026-12-02.md`. It describes a manually started local Ollama cycle and its limitations. CI tests and a local mock response are not evidence that an actual Ollama model has been run on the owner's machine.
+- Read-only Railway inventory confirmed project `AI Business Ecosystem`, environment `production`, and **zero services, zero volumes, zero buckets and zero deployments** at the time checked on 3 December 2026. The repository's `.railway/railway.ts` remains unapplied IaC. There is no verified Railway worker/API deployment or live hosted service.
+- Railway provisioning/deployment can incur charges and create public infrastructure. No resources were created, no variables/domains changed, no deployment was triggered, and no infrastructure plan was applied.
+- PR #137 (head `32f67947d788622c8b81bdef86a2dcb08d590edd`) was compared against `main`: divergent, 186 commits ahead and 117 behind. Its branch contains older versions of runtime client/worker/CLI/Ollama files; core ledger/runtime/credential/bootstrap files already match current main. Its recorded Cloudflare preview and deployment-on-merge warning make wholesale merge unsafe. Do not merge or retarget it; recover no code from it unless a later, file-specific diff establishes a genuinely missing capability.
+- The 15 currently open PRs are an overlapping historical stack (#130–#150 plus #131); their titles/stage numbers are not evidence that their contents are missing from main. Continue file/function-level comparison only.
+
+### Completed in this session
+
+- Short-form image-led renderer fix on `fix/shortform-image-led-copy-contrast-2026-12-03`, exact head `626836601a3721b2e65863e2d6592f7cf86fc78b`, passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 CI jobs in run [47065205768](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47065205768). The docs branch records the final result. Renderer branch remains isolated and unmerged.
+- Added one missing integration regression test to `tests/test_agent_runtime_client.py` on branch `fix/local-ollama-runtime-integration-2026-12-03`, exact head `9ab80fd982e962016d0ef82b22c770d95576ee33`, based directly on the verified `main` SHA above.
+- The test pins `ollama_local/ollama-http-v1`, passes the exact source branch/SHA/path allowlist to the workspace reader, exercises the real adapter via a fake loopback HTTP response, verifies the immutable artifact and task-result reference, and confirms the handoff stays `awaiting_review` with provider dispatch and code execution disabled.
+- Exact-head push CI run [47067246000](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47067246000) was queued when this checkpoint was written. The test does not contact a real Ollama server, access a keyring, invoke a cloud provider or incur cost. Do not describe it as a live local-runtime run until it completes (and even then it remains a fake-transport integration test).
+- No PR was opened; no merge, deployment, Railway resource creation, owner credential retrieval, paid call, customer contact or financial action occurred.
+
+### One next action
+
+Check exact-head push CI run [47067246000](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47067246000) for commit `9ab80fd982e962016d0ef82b22c770d95576ee33`. If any job fails, inspect that exact job's logs and fix only the reported defect; if all six pass, record the exact results and then define the next single operational-readiness gap without deploying or provisioning infrastructure.
+
+### Do not repeat / gates
+
+- Do not rebuild the existing Ollama adapter, source reader, artifact writer, reviewer, owner adjudication or OpenAI dispatch.
+- Do not merge PR #137 or any stale stacked PR wholesale.
+- Keep `DEMO_MODE=true`, `EMBEDDED_WORKER_ENABLED=false` outside a specifically approved single-instance deployment, `OPENAI_AGENT_DISPATCH_ENABLED=false`, and live billing/data-sharing attestations false.
+- No actual owner machine is available for executing `ollama list`, `ollama serve`, the API, or agent/reviewer CLIs. A real operator-run local cycle remains unverified.
+- Railway production has no services/volume/deployments. Provisioning the single-service 512 MB volume topology needs explicit action-specific approval because it may create charges and a public deployment.
+- No continuous worker, live OpenAI call, cloud revenue workflow, paying customer, sale, cleared funds or payout is verified.
