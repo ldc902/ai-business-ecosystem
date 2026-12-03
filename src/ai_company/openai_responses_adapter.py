@@ -30,7 +30,6 @@ from .provider_adapter_contract import (
 
 _RESPONSE_ID = re.compile(r"^resp_[A-Za-z0-9_-]{3,200}$")
 _MAX_OUTPUT_CHARS = 200_000
-_PERMIT_SEAL = object()
 
 
 class ProviderAdapterError(RuntimeError):
@@ -281,30 +280,41 @@ class ProviderExecutionReceipt:
 
 
 class ProviderDispatchExecutionService:
-    """One-attempt execution coordinator; no retry path is exposed."""
+    """One-attempt provider coordinator using exact, default-deny adapter registrations."""
 
     def __init__(
         self,
         *,
         policies: ProviderDispatchPolicyLedger,
         broker: ReservedProviderCredentialBroker,
-        openai_adapter: OpenAIResponsesAdapter,
         pricing_ledger: ProviderModelPricingLedger,
         approval_executor: Any,
+        openai_adapter: OpenAIResponsesAdapter | None = None,
+        adapter_registry: ProviderAdapterRegistry | None = None,
     ) -> None:
         if not isinstance(policies, ProviderDispatchPolicyLedger):
             raise TypeError("policies must be a ProviderDispatchPolicyLedger.")
         if not isinstance(broker, ReservedProviderCredentialBroker):
             raise TypeError("broker must be a ReservedProviderCredentialBroker.")
-        if not isinstance(openai_adapter, OpenAIResponsesAdapter):
-            raise TypeError("openai_adapter must be an OpenAIResponsesAdapter.")
         if not isinstance(pricing_ledger, ProviderModelPricingLedger):
             raise TypeError("pricing_ledger must be a ProviderModelPricingLedger.")
         if not isinstance(approval_executor, ApprovalExecutor):
             raise TypeError("approval_executor must be an ApprovalExecutor.")
+        if adapter_registry is None:
+            if not isinstance(openai_adapter, OpenAIResponsesAdapter):
+                raise TypeError(
+                    "openai_adapter must be an OpenAIResponsesAdapter when no registry is supplied."
+                )
+            adapter_registry = ProviderAdapterRegistry((openai_adapter,))
+        elif not isinstance(adapter_registry, ProviderAdapterRegistry):
+            raise TypeError("adapter_registry must be a ProviderAdapterRegistry.")
+        elif openai_adapter is not None:
+            raise TypeError("Pass either openai_adapter or adapter_registry, not both.")
+
         self.policies = policies
         self.broker = broker
         self.openai_adapter = openai_adapter
+        self.adapter_registry = adapter_registry
         self.pricing_ledger = pricing_ledger
         self.approval_executor = approval_executor
 
@@ -314,10 +324,57 @@ class ProviderDispatchExecutionService:
         *,
         authenticated_agent_id: str,
     ) -> ProviderExecutionReceipt:
-        if not self.openai_adapter.network_enabled:
+        """Compatibility entry point for the currently exposed OpenAI-only agent route."""
+        return await self.execute_provider(
+            reservation_id,
+            authenticated_agent_id=authenticated_agent_id,
+            expected_provider_name="openai",
+        )
+
+    async def execute_provider(
+        self,
+        reservation_id: str,
+        *,
+        authenticated_agent_id: str,
+        expected_provider_name: str | None = None,
+    ) -> ProviderExecutionReceipt:
+        """Execute exactly one registered provider/version using the shared approval/receipt ledger.
+
+        The API currently registers only OpenAI Responses. Other providers fail closed until
+        their exact adapter version is implemented, registered, covered by transport/usage
+        tests, and exposed through a separately gated route.
+        """
+        try:
+            reservation = self.policies.get_reservation(reservation_id)
+        except ProviderDispatchPolicyError:
             raise ProviderAdapterError(
-                "The OpenAI adapter is disabled. No credential was fetched and no request was sent."
+                "The provider reservation could not be read safely; no credential was fetched."
+            ) from None
+        if reservation is None:
+            raise ProviderAdapterError(
+                "The provider reservation was not found; no credential was fetched."
             )
+
+        provider_name = reservation.get("provider_name")
+        model_name = reservation.get("model_name")
+        adapter_version = reservation.get("adapter_version")
+        if expected_provider_name is not None and provider_name != expected_provider_name:
+            raise ProviderAdapterError(
+                "The provider reservation does not match this execution entry point; no credential was fetched."
+            )
+        try:
+            adapter = self.adapter_registry.resolve(provider_name, adapter_version)
+        except ProviderAdapterContractError:
+            raise ProviderAdapterError(
+                "No adapter is registered for this exact provider/version pair. "
+                "No credential was fetched and no request was sent."
+            ) from None
+        if not adapter.network_enabled:
+            raise ProviderAdapterError(
+                "The selected provider adapter is disabled. "
+                "No credential was fetched and no request was sent."
+            )
+
         try:
             if not self.policies.has_valid_pricing_binding(reservation_id):
                 raise ProviderAdapterError(
@@ -327,6 +384,7 @@ class ProviderDispatchExecutionService:
             raise ProviderAdapterError(
                 "The reservation's pricing binding could not be validated; no credential was fetched."
             ) from None
+
         lease = self.broker.acquire(
             reservation_id,
             authenticated_agent_id=authenticated_agent_id,
@@ -342,9 +400,15 @@ class ProviderDispatchExecutionService:
             raise ProviderAdapterError(
                 "The provider attempt could not be safely claimed. No request was sent."
             ) from None
+
         permit = ProviderAttemptPermit(lease=lease, _seal=_PERMIT_SEAL)
         try:
-            result = await self.openai_adapter.execute(permit)
+            raw_result = await adapter.execute(permit)
+            result = validate_provider_adapter_result(
+                raw_result,
+                expected_provider=provider_name,
+                expected_model=model_name,
+            )
         except Exception as exc:
             try:
                 self.policies.mark_dispatch_uncertain(
@@ -357,9 +421,16 @@ class ProviderDispatchExecutionService:
                 pass
             if isinstance(exc, ProviderAdapterError):
                 raise
+            if isinstance(exc, ProviderAdapterContractError):
+                raise ProviderAdapterError(
+                    "The provider response did not satisfy the normalized usage contract. "
+                    "The VND reservation remains held; do not retry."
+                ) from None
             raise ProviderAdapterError(
-                "The provider attempt ended with an unknown outcome. The VND reservation remains held; do not retry."
+                "The provider attempt ended with an unknown outcome. "
+                "The VND reservation remains held; do not retry."
             ) from None
+
         try:
             self.policies.record_provider_response(
                 reservation_id,
@@ -382,9 +453,10 @@ class ProviderDispatchExecutionService:
             except Exception:
                 pass
             raise ProviderAdapterError(
-                "OpenAI returned a response but the usage receipt could not be persisted. "
+                "The provider returned a response but the usage receipt could not be persisted. "
                 "The budget remains held and the attempt must be reconciled."
             ) from None
+
         try:
             settled = self.pricing_ledger.settle_provider_response(
                 reservation_id,
@@ -409,7 +481,7 @@ class ProviderDispatchExecutionService:
 
         return ProviderExecutionReceipt(
             reservation_id=reservation_id,
-            provider_name="openai",
+            provider_name=result.provider_name,
             model_name=result.model,
             response_id=result.response_id,
             output_text=result.output_text,
