@@ -19,12 +19,13 @@ Prove one real, provider-free owner-machine local Ollama inference and independe
 ## Current post-merge checks
 
 - Main commit: `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
-- Main push CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430): at the last checkpoint, 3/6 jobs passed, 2 were running and 1 was queued. Re-fetch exact-head status before asking for the local test.
-- Main CodeQL run [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112): 3/3 analyzers passed.
+- Main push CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) passed all 6/6 Ubuntu/macOS/Windows × Python 3.11/3.12 jobs on merge commit `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
+- Main CodeQL run [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) passed all 3/3 analyzers.
+- Main wheel build and attestation checks passed; Cloudflare Pages returned a commit-specific Preview URL. This is not an AI API/worker deployment.
 
 ## One next action
 
-After the post-merge main CI is 6/6 green, ask the owner to update the existing clean checkout and run the local command once:
+Post-merge main CI is now 6/6 green. After this documentation checkpoint PR is merged, ask the owner to update the existing clean checkout and run the local command once:
 
 ```powershell
 git status --short --branch
