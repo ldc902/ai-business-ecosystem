@@ -1,28 +1,30 @@
 # Continue the AI Business Ecosystem project
 
-**Start here whenever a chat is interrupted, restarted, or loses context. Do not rely on chat history as the project record.**
+**Start here whenever a chat is interrupted, restarted, or loses context. The repository—not chat memory—is the durable project record.**
 
 1. Read [the current project checkpoint](docs/PROJECT_STATE.md).
-2. Read [the continuity protocol](docs/CONTINUITY_PROTOCOL.md).
-3. Re-verify live GitHub facts (default branch SHA, open PRs, exact PR head SHAs, checks, and deployment implications). The checkpoint is a handoff, not a substitute for verification.
-4. Continue only the single **Next action** recorded in the checkpoint, unless new evidence or an owner decision changes it.
-5. Before ending or switching tasks, update `docs/PROJECT_STATE.md` and leave the next exact action, blockers, approvals, and evidence.
+2. Read [the continuity protocol](docs/CONTINUITY_PROTOCOL.md) and [repository agent instructions](AGENTS.md).
+3. Re-verify the live default-branch SHA, active PR heads, exact checks, deployment state and open-PR queue.
+4. Continue the single current **Next action** in the checkpoint. Do not regress to completed stages or recreate an integrated component.
+5. Keep each reviewable code change in one focused PR. Do not leave a coherent feature branch orphaned. Use a draft PR while exact-head CI/review is pending.
+6. Before ending, update the checkpoint with the exact current SHA, PR number, checks, next action, blockers and anything that must not be repeated.
 
 ## Resume prompt
 
 Copy this into a new chat:
 
-> Resume the ldc902/ai-business-ecosystem project from CONTINUE_HERE.md. Read docs/PROJECT_STATE.md and docs/CONTINUITY_PROTOCOL.md first. Re-verify the repository and exact PR/check states before acting. Do not repeat completed work, skip dependencies, move backwards in stages, merge PRs, or trigger deployment without the required owner approval. Continue the recorded next action and update the checkpoint before stopping.
+> Resume the ldc902/ai-business-ecosystem project from CONTINUE_HERE.md. Read docs/PROJECT_STATE.md, docs/CONTINUITY_PROTOCOL.md and AGENTS.md first. Re-verify live GitHub refs, PRs, checks and deployment implications. Do not repeat completed work, skip dependencies, regress stages or create parallel implementations. Follow the owner's standing authorization to merge eligible in-scope PRs after dependency order, review and exact-head CI/security checks pass; do not ask again for routine merge authorization. Do not enable paid provider execution, retrieve credentials, spend money, publish, contact buyers, perform KYC, move funds or make an unapproved manual production deployment. Keep one focused PR per reviewable change and update the checkpoint before stopping.
 
-## AI agent instructions
+## Current checkpoint
 
-Repository-wide instructions for coding agents are in [AGENTS.md](AGENTS.md). They require reading the checkpoint before changing code and updating it after meaningful work.
+The most recent verified main SHA, active PR/branch/head, exact check run, and single next action are recorded in `docs/PROJECT_STATE.md`. Treat the checkpoint as a handoff, not a substitute for live verification.
 
 ## Source of truth
 
-- `docs/PROJECT_STATE.md` — compact, current handoff state; update this after meaningful work.
-- `docs/CONTINUITY_PROTOCOL.md` — rules that prevent lost context, duplicate work, stage regression, and unsafe transitions.
-- `docs/SESSION_HANDOFF_TEMPLATE.md` — required structure for each checkpoint update.
-- Existing stage documents, PRs, commits, tests, and audit records — evidence for claims. When records disagree, prefer verified repository evidence and record the discrepancy.
+- `docs/PROJECT_STATE.md` — current integration baseline, merged work, active PR, exact checks, operational limitations, one next action, and historical work that must not be repeated.
+- `docs/CONTINUITY_PROTOCOL.md` — rules to prevent lost context, duplicate work, stage regression and unsafe transitions.
+- `AGENTS.md` — repository-wide engineering, merge and security constraints.
+- `docs/SESSION_HANDOFF_TEMPLATE.md` — structure for an expanded checkpoint when needed.
+- Stage documents, PRs, commits and workflow runs — evidence for specific historical/current claims.
 
-**Do not treat a chat transcript, model memory, old PR description, or old CI run as proof of current repository state.**
+**Never treat a chat transcript, model memory, old PR description, or old CI run as proof of current repository state.**
