@@ -342,6 +342,7 @@ def test_local_stack_api_process_binds_only_loopback_and_has_no_access_log(monke
     assert captured["kwargs"]["stdout"] == subprocess.DEVNULL
     assert captured["kwargs"]["stderr"] == subprocess.DEVNULL
 
+
 def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contract(
     monkeypatch, tmp_path, capsys
 ):
@@ -356,6 +357,7 @@ def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contr
     import re
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
     model_tag = "local-e2e-test:latest"
     requests_seen = {"tags": 0, "chat": []}
     source_text = (
