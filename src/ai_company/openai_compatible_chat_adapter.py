@@ -102,15 +102,20 @@ class OpenAICompatibleChatCompletionsAdapter:
         if envelope["provider_name"] != self.provider_name:
             raise ProviderAdapterError("The approved envelope provider does not match this adapter.")
         body = envelope["request_body"]
-        if not isinstance(body, dict) or set(body) != {
-            "model", "messages", "max_tokens", "n", "stream"
-        }:
+        output_limit_field = (
+            "max_completion_tokens" if self.provider_name == "groq" else "max_tokens"
+        )
+        expected_body_fields = {
+            "model", "messages", output_limit_field, "n", "stream"
+        }
+        if not isinstance(body, dict) or set(body) != expected_body_fields:
             raise ProviderAdapterError("The approved Chat Completions request body has an unsupported shape.")
+        output_limit = body[output_limit_field]
         if (
             body["model"] != lease.model_name
-            or isinstance(body["max_tokens"], bool)
-            or not isinstance(body["max_tokens"], int)
-            or body["max_tokens"] != lease.requested_output_tokens
+            or isinstance(output_limit, bool)
+            or not isinstance(output_limit, int)
+            or output_limit != lease.requested_output_tokens
             or isinstance(body["n"], bool)
             or body["n"] != 1
             or body["stream"] is not False
