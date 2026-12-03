@@ -458,19 +458,19 @@ def test_provider_response_receipt_is_bounded_idempotent_and_immutable(tmp_path)
 
     recorded = context["policies"].record_provider_response(
         reservation_id,
-        response_id="resp_testusage123",
+        response_id="chatcmpl_testusage123",
         input_tokens=800,
         output_tokens=300,
         actor=AGENT,
     )
     replay = context["policies"].record_provider_response(
         reservation_id,
-        response_id="resp_testusage123",
+        response_id="chatcmpl_testusage123",
         input_tokens=800,
         output_tokens=300,
         actor=AGENT,
     )
-    assert recorded["provider_response_id"] == "resp_testusage123"
+    assert recorded["provider_response_id"] == "chatcmpl_testusage123"
     assert recorded["provider_usage_input_tokens"] == 800
     assert recorded["provider_usage_output_tokens"] == 300
     assert replay["reservation_id"] == recorded["reservation_id"]
@@ -495,6 +495,58 @@ def test_provider_response_receipt_is_bounded_idempotent_and_immutable(tmp_path)
             actor=AGENT,
         )
 
+
+
+def test_provider_adapter_registry_rejects_unregistered_reservation_before_keyring_access(
+    tmp_path,
+):
+    import asyncio
+
+    from ai_company.openai_responses_adapter import (
+        ProviderAdapterError,
+        ProviderDispatchExecutionService,
+    )
+    from ai_company.provider_adapter_contract import ProviderAdapterRegistry
+
+    context = setup_context(tmp_path)
+    store = make_store()
+    broker = make_broker(context, store)
+    calls = []
+
+    class UnregisteredGroqAdapter:
+        provider_name = "groq"
+        adapter_version = "openai-compatible-chat-v1"
+        network_enabled = True
+
+        async def execute(self, _permit):
+            calls.append("execute")
+            raise AssertionError("An unregistered provider must never be called.")
+
+    registry = ProviderAdapterRegistry([UnregisteredGroqAdapter()])
+    service = ProviderDispatchExecutionService(
+        policies=context["policies"],
+        broker=broker,
+        adapter_registry=registry,
+        pricing_ledger=context["pricing"],
+        approval_executor=context["executor"],
+    )
+    reservation_id = context["reservation"]["reservation_id"]
+
+    with pytest.raises(ProviderAdapterError, match="No credential was fetched"):
+        asyncio.run(
+            service.execute_provider(
+                reservation_id,
+                authenticated_agent_id=AGENT,
+            )
+        )
+
+    reservation = context["policies"].get_reservation(reservation_id)
+    assert reservation["provider_name"] == "openai"
+    assert reservation["adapter_version"] == "openai-adapter-v1"
+    assert reservation["credential_issued"] is False
+    assert reservation["provider_attempt_started"] is False
+    assert store._keyring.reads == 0
+    assert calls == []
 
 
 def test_provider_dispatch_execution_service_stays_disabled_without_adapter_enablement(
