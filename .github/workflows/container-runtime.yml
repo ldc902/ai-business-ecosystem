@@ -100,15 +100,16 @@ jobs:
 
           with open(sys.argv[1], encoding="utf-8") as handle:
               status = json.load(handle)
-          assert status["worker"]["state"] == "disabled"
-          assert status["provider_dispatch"]["enabled"] is False
+          assert status["embedded_worker"]["state"] == "disabled"
+          assert status["capabilities"]["financial_actions_enabled"] is False
+          assert status["capabilities"]["external_writes_enabled"] is False
           PY
 
-          container_uid="$(docker exec "${container_name}" python -c 'import os; print(os.geteuid())')"
-          container_gid="$(docker exec "${container_name}" python -c 'import os; print(os.getegid())')"
+          container_uid="$(docker exec "${container_name}" python -c 'from pathlib import Path; print(next(line for line in Path("/proc/1/status").read_text().splitlines() if line.startswith("Uid:")).split()[2])')"
+          container_gid="$(docker exec "${container_name}" python -c 'from pathlib import Path; print(next(line for line in Path("/proc/1/status").read_text().splitlines() if line.startswith("Gid:")).split()[2])')"
           test "${container_uid}" = "10001"
           test "${container_gid}" = "10001"
-          docker exec --user 10001:10001 "${container_name}" python - <<'PY'
+          docker exec --interactive --user 10001:10001 "${container_name}" python - <<'PY'
           import os
           import sqlite3
 
@@ -128,7 +129,7 @@ jobs:
           # A replacement container must reopen the same persistent SQLite volume.
           start_container
           wait_for_readiness
-          docker exec --user 10001:10001 "${container_name}" python - <<'PY'
+          docker exec --interactive --user 10001:10001 "${container_name}" python - <<'PY'
           import os
           import sqlite3
 
