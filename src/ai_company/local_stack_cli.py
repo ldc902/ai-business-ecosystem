@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import os
 import re
 import socket
@@ -430,6 +431,74 @@ def _run_bootstrap(
     return result.stdout
 
 
+def _run_durable_goal_worker(
+    *,
+    root: Path,
+    env: dict[str, str],
+    database_path: Path,
+    timeout_seconds: int,
+) -> dict[str, Any]:
+    """Process only the Stage 93 handoff through the existing supervised queue worker."""
+    command = [
+        sys.executable,
+        "-m",
+        "ai_company.worker_service",
+        "--database",
+        str(database_path),
+        "--once",
+        "--task-type",
+        "agent_run_no_provider",
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            cwd=root,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=min(timeout_seconds, 60),
+            check=False,
+            shell=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise LocalStackError("The durable goal-task worker could not start or finish safely.") from None
+    if result.returncode != 0:
+        raise LocalStackError(
+            f"The durable goal-task worker exited with code {result.returncode}; no task payload was printed."
+        )
+
+    summaries: list[dict[str, Any]] = []
+    for line in (result.stdout or "").splitlines():
+        try:
+            candidate = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(candidate, dict) and candidate.get("event") == "worker_service_once_finished":
+            summaries.append(candidate)
+    if len(summaries) != 1:
+        raise LocalStackError("The durable goal-task worker did not return exactly one operational receipt.")
+    summary = summaries[0]
+    results = summary.get("results")
+    if (
+        not isinstance(results, list)
+        or len(results) != 1
+        or not isinstance(results[0], dict)
+        or results[0].get("status") != "succeeded"
+        or results[0].get("error_code") is not None
+        or "agent_run_no_provider" not in summary.get("registered_task_types", [])
+    ):
+        raise LocalStackError(
+            "The durable goal-task queue item did not complete its source-bound no-provider handoff."
+        )
+    return {
+        "status": "succeeded",
+        "task_type": "agent_run_no_provider",
+        "worker_state": summary.get("state"),
+    }
+
+
 def _parser_args_valid(args: argparse.Namespace) -> list[str]:
     _validate_loopback_url(args.ollama_url)
     if not 5 <= args.api_ready_timeout_seconds <= 60:
@@ -487,6 +556,13 @@ def main(argv: list[str] | None = None) -> int:
         api_process = _start_api(root, env, port)
         api_url = f"http://127.0.0.1:{port}"
         _wait_for_api_ready(api_process, api_url, args.api_ready_timeout_seconds)
+
+        queue_receipt = _run_durable_goal_worker(
+            root=root,
+            env=env,
+            database_path=database_path,
+            timeout_seconds=args.task_timeout_seconds,
+        )
 
         worker = _run_credentialed_cli(
             "ai_company.agent_runtime_cli",
@@ -553,6 +629,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Source: {branch}@{source_sha}")
         print(f"Run: {run_id}")
         print(f"Ollama model: {args.model}")
+        print(f"Durable goal queue: {queue_receipt['status']} ({queue_receipt['task_type']})")
         print(worker_output.rstrip())
         print(reviewer_output.rstrip())
         print("Provider dispatch: disabled")
