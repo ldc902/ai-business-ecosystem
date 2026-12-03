@@ -1428,3 +1428,35 @@ Run `b687c8f7-f610-4c44-9a4a-b877297f81d7` remains blocked: zero criteria assess
 ### Next action
 
 Finish exact-head Windows Python 3.12 CI for PR #186. If it passes, record the fully green state in the handoff, then prepare—not execute—the new five-file, read-only local task contract. The owner must separately authorize any new local run. Keep paid-provider dispatch and generated-code execution disabled; keep Railway staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
+
+## 39. PR #186 shared-deadline matrix fully green — 4 December 2026
+
+### Exact code-head validation
+
+- Main remains `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; PR #185 remains integrated.
+- PR #186 remains open, unmerged and mergeable at `12f677d28f5c791b3f0090bc7536984a19a1aaad`.
+- Exact-head PR CI [47217926063](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217926063) completed successfully: all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
+- Every matrix log reports **1,431 passed, 1 skipped**. The Windows Python 3.12 job—the last outstanding job in the prior checkpoint—also passed.
+- CodeQL passed with no new alerts in code changed by the PR. Python, JavaScript/TypeScript, and Actions analyzers all passed. Cloudflare Pages Preview succeeded for this exact head.
+- The code adds a 30-second monotonic deadline shared across the entire `GitWorkspaceReader.read` operation and keeps a five-second maximum wait for each Git subprocess. `run_bounded_git` streams output with a strict cap, terminates on overflow/timeout, and closes stdout after normal completion. Regression tests cover normal pipe closure, command timeout/termination, and overall deadline expiration.
+- Current five source/test inputs at the exact head: `workspace_reader.py` 7,611 bytes; `bounded_git.py` 3,641 bytes; `test_workspace_reader.py` 7,887 bytes; `test_bounded_git.py` 2,197 bytes; `test_workspace_reader_deadline.py` 799 bytes. Aggregate 22,135 bytes; each file is below 8,192 bytes and aggregate below 24,576 bytes.
+- The five-file GitHub source review is still only a source inspection. No local Stage 94 task, semantic acceptance, or owner approval has been performed.
+
+### Documentation checkpoint and publication gate
+
+- PR #184 remains open, draft, unmerged and documentation-only (four existing document paths). Before the latest checkpoint commit, docs head `98bd1ec88519281db15859b19f58f021ca50c27c` passed exact-head CI [47217307008](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217307008) 6/6, CodeQL, all three analyzers, and Pages Preview.
+- The compact handoff update was committed as `ee7692e34cdf75551cf87dfa86768dac073a7b43`, measured 6,859 bytes, below the 8,192-byte limit. This commit triggers a fresh PR #184 validation cycle; exact-head CI/security results must be re-fetched before claiming it green.
+- The project-state log now has this append-only Addendum 39; earlier history remains unchanged.
+- Both PRs remain unmerged because merging either triggers public Cloudflare Pages publication. No separate action-specific publication approval exists; PR #185's approval is not reused. A Preview success is not an AI API/worker production deployment.
+
+### Next local review task — preparation only
+
+The local CLI at current PR #186 code head accepts repeated `--path` values, up to ten, and repeated `--criterion` values, up to ten. The next candidate is a read-only review of all five measured files, with findings tied to named functions/tests and verified facts separated from assumptions. Do not pass only `CONTINUE_HERE.md`; that was the source-scope defect in historical run `b687c8f7...`.
+
+Any owner-machine attempt still requires a new goal/task contract, exact clean checkout branch/SHA, explicit five-file input allowlist, separate explicit owner authorization, and an exact-source local validation bundle if required. Inspect `git status --short --untracked-files=all` before an authorized local action; do not clean/reset/delete owner data. Semantic review is optional and advisory; if used for a local Ollama implementer, confirm a distinct installed reviewer model by content digest. No new local run has been started or authorized.
+
+### Historical local outcome and operating boundary
+
+The owner-machine run `b687c8f7-f610-4c44-9a4a-b877297f81d7` remains blocked and immutable: zero criteria assessed, validation evidence absent, 11 findings, no owner acceptance. Its task named only `CONTINUE_HERE.md`, not implementation source, and its response included an incorrect merge claim. Preserve its local SQLite rows, run/work-item/goal history, messages, audit events and artifacts. Never replay or re-review it.
+
+Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production AI worker/API, product launch, buyer contact, purchase, payout or revenue is verified. Keep PR #184 and #186 open/unmerged pending separate Pages publication approval.
