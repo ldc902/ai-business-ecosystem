@@ -485,7 +485,7 @@ class OwnerProviderDispatchReserveRequest(BaseModel):
     estimated_cost_vnd_minor: int = Field(gt=0, le=1_000_000_000_000_000, strict=True)
     approval_id: str = Field(
         min_length=36, max_length=36,
-        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$",
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
     )
     idempotency_key: str = Field(
         min_length=1, max_length=128,
