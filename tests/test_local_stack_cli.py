@@ -240,6 +240,7 @@ def test_local_stack_child_environment_is_minimal_and_forces_demo_mode(tmp_path,
     assert env["HOME"] == "/safe/runtime/home"
     assert env["PYTHONUTF8"] == "1"
     assert env["PYTHONIOENCODING"] == "utf-8"
+    assert env["PYTHON_DOTENV_DISABLED"] == "1"
     for secret_name in (
         "OPENAI_API_KEY",
         "GITHUB_TOKEN",
