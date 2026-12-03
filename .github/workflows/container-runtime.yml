@@ -117,8 +117,10 @@ jobs:
 
           container_uid="$(docker exec "${container_name}" python -c 'from pathlib import Path; print(next(line for line in Path("/proc/1/status").read_text().splitlines() if line.startswith("Uid:")).split()[2])')"
           container_gid="$(docker exec "${container_name}" python -c 'from pathlib import Path; print(next(line for line in Path("/proc/1/status").read_text().splitlines() if line.startswith("Gid:")).split()[2])')"
+          container_groups="$(docker exec "${container_name}" python -c 'from pathlib import Path; print(next(line for line in Path("/proc/1/status").read_text().splitlines() if line.startswith("Groups:")).split()[1:])')"
           test "${container_uid}" = "10001"
           test "${container_gid}" = "10001"
+          test "${container_groups}" = "[]"
           docker exec --interactive --user 10001:10001 "${container_name}" python - <<'PY'
           import os
           import sqlite3
@@ -126,8 +128,16 @@ jobs:
           database = "/app/data/ai_company.sqlite3"
           assert os.geteuid() == 10001
           assert os.getegid() == 10001
-          connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+          connection = sqlite3.connect(database)
           try:
+              connection.execute(
+                  "CREATE TABLE IF NOT EXISTS container_runtime_persistence_probe (value TEXT PRIMARY KEY)"
+              )
+              connection.execute(
+                  "INSERT OR IGNORE INTO container_runtime_persistence_probe(value) VALUES (?)",
+                  ("written-by-uid-10001",),
+              )
+              connection.commit()
               assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
           finally:
               connection.close()
@@ -148,6 +158,11 @@ jobs:
           connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
           try:
               assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+              row = connection.execute(
+                  "SELECT value FROM container_runtime_persistence_probe WHERE value=?",
+                  ("written-by-uid-10001",),
+              ).fetchone()
+              assert row == ("written-by-uid-10001",)
           finally:
               connection.close()
           PY
