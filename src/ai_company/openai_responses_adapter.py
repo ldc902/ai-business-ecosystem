@@ -393,6 +393,7 @@ class ProviderDispatchExecutionService:
             try:
                 self.policies.mark_dispatch_uncertain(
                     reservation_id,
+                    approval_executor=self.approval_executor,
                     actor=authenticated_agent_id,
                     reason_code="provider_outcome_uncertain",
                 )
@@ -418,6 +419,7 @@ class ProviderDispatchExecutionService:
             try:
                 self.policies.mark_dispatch_uncertain(
                     reservation_id,
+                    approval_executor=self.approval_executor,
                     actor=authenticated_agent_id,
                     reason_code="provider_receipt_persistence_failed",
                 )
@@ -438,6 +440,7 @@ class ProviderDispatchExecutionService:
             try:
                 self.policies.mark_dispatch_uncertain(
                     reservation_id,
+                    approval_executor=self.approval_executor,
                     actor=authenticated_agent_id,
                     reason_code="provider_cost_settlement_failed",
                 )

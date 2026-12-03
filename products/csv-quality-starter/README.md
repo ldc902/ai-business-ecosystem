@@ -17,6 +17,7 @@ The report contains column names and aggregate counts, not source cell values. F
 - Python 3.11 or later.
 - UTF-8 or UTF-8-with-BOM CSV input.
 - Maximum input size: 25 MiB; maximum data rows: 250,000; maximum columns: 500.
+- Aggregate profile tracking is capped at 500,000 distinct (column, value) entries; configurable duplicate-key validation is capped at 100,000 unique key entries across all groups. Exceeding a cap stops the operation with an error instead of retaining unbounded tracking state.
 
 ## Install from this product folder
 
@@ -50,7 +51,7 @@ csv-quality path/to/input.csv \\
   --json-report report.json
 ```
 
-Cleaning switches are opt-in. Existing output/report files are never overwritten. `--escape-formulas` prefixes formula-like text with an apostrophe in the output copy; inspect those values before using the file in a downstream system. The tool never decides how ambiguous records should be corrected.
+Cleaning switches are opt-in. Existing output/report files are never overwritten. When the CLI is asked to create multiple outputs, it stages every requested artifact first and publishes the files only after all artifacts are ready. Publication uses exclusive hard links on the destination filesystem; that filesystem must support hard links. If publication fails, the command returns exit code 2 and removes files it created during that invocation on a best-effort basis. `--escape-formulas` prefixes formula-like text with an apostrophe in the output copy; inspect those values before using the file in a downstream system. The tool never decides how ambiguous records should be corrected.
 
 ## Configurable validation (0.2.0)
 
