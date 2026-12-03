@@ -66,6 +66,7 @@ def context():
     )()
     run = {
         "run_id": "00000000-0000-4000-8000-000000000123",
+        "provider_snapshot": "ollama_local",
         "model_snapshot": "qwen3:4b",
         "source_branch": "feature/demo",
         "source_sha": "a" * 40,
@@ -205,6 +206,32 @@ def test_semantic_assessor_requires_distinct_implementer_model_and_never_calls_s
 
     with pytest.raises(SemanticAcceptanceError, match="different model"):
         asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+    assert http.calls == []
+
+
+def test_semantic_assessor_supports_distinct_local_reviewer_for_remote_provider_run():
+    run, contract, artifact = context()
+    run.update(provider_snapshot="openai", model_snapshot="gpt-4o-mini")
+    http = FakeHttpClient(fake_response())
+    assessor = LocalOllamaSemanticAssessor(http, model_name="llama3.1:8b")
+
+    result = asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+
+    assert len(result.assessments) == 3
+    assert http.get_calls == ["/api/tags"]
+    assert http.calls[0][0] == "/api/chat"
+
+
+def test_semantic_assessor_rejects_missing_provider_snapshot_before_model_access():
+    run, contract, artifact = context()
+    run.pop("provider_snapshot")
+    http = FakeHttpClient(fake_response())
+    assessor = LocalOllamaSemanticAssessor(http, model_name="llama3.1:8b")
+
+    with pytest.raises(SemanticAcceptanceError, match="immutable provider snapshot"):
+        asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+
+    assert http.get_calls == []
     assert http.calls == []
 
 
