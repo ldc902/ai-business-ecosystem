@@ -446,6 +446,7 @@ def _run_durable_goal_worker(
         "--database",
         str(database_path),
         "--once",
+        "--skip-scheduler-tick",
         "--task-type",
         "agent_run_no_provider",
     ]
