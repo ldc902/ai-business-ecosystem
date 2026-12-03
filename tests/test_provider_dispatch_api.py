@@ -393,32 +393,72 @@ def test_openai_execution_is_default_off_and_does_not_construct_keyring_or_servi
     assert "disabled" in response.json()["detail"].lower()
 
 
-def test_openai_execution_stays_disabled_in_demo_mode_even_when_flag_is_set(
+def test_openai_execution_is_a_narrow_exception_while_legacy_app_stays_in_demo_mode(
     monkeypatch, tmp_path
 ):
+    from types import SimpleNamespace
+
     setup_api(monkeypatch, tmp_path)
     monkeypatch.setattr(
         api,
         "settings",
-        replace(api.settings, openai_agent_dispatch_enabled=True, demo_mode=True),
+        replace(
+            api.settings,
+            openai_agent_dispatch_enabled=True,
+            demo_mode=True,
+            live_provider_billing_limits_confirmed=True,
+            live_data_sharing_review_confirmed=True,
+        ),
     )
+    reservation_id = "00000000-0000-4000-8000-000000000001"
 
-    def forbidden_builder():
-        raise AssertionError("Demo mode must stop before keyring construction.")
+    class FakeLedger:
+        def get_reservation(self, value):
+            return {
+                "agent_id": "implementer",
+                "provider_name": "openai",
+                "status": "reserved",
+                "credential_issued": False,
+                "provider_attempt_started": False,
+            }
 
-    monkeypatch.setattr(api, "_build_openai_provider_execution_service", forbidden_builder)
+        def has_valid_pricing_binding(self, value):
+            return True
+
+    class FakeService:
+        async def execute_openai(self, value, *, authenticated_agent_id):
+            assert value == reservation_id
+            assert authenticated_agent_id == "implementer"
+            return SimpleNamespace(
+                reservation_id=value,
+                provider_name="openai",
+                model_name="gpt-test-1",
+                response_id="resp_demo_exception",
+                output_text="Only the explicitly approved OpenAI path was invoked.",
+                input_tokens=10,
+                output_tokens=20,
+                cached_input_tokens=0,
+                actual_cost_vnd_minor=15,
+                budget_status="settled",
+                metering_pending=False,
+            )
+
+    monkeypatch.setattr(api, "provider_dispatch_policy_ledger", FakeLedger())
+    monkeypatch.setattr(api, "_build_openai_provider_execution_service", FakeService)
     _override_agent_identity()
     try:
         with TestClient(api.app) as client:
             response = client.post(
-                "/v1/agent/provider-dispatch/reservations/00000000-0000-4000-8000-000000000001/execute",
+                f"/v1/agent/provider-dispatch/reservations/{reservation_id}/execute",
                 headers={"Authorization": "Bearer aic_test-agent-token"},
             )
     finally:
         _clear_agent_identity_override()
 
-    assert response.status_code == 409
-    assert "demo mode" in response.json()["detail"].lower()
+    assert response.status_code == 200
+    assert api.settings.demo_mode is True
+    assert response.json()["provider_request_sent"] is True
+    assert response.json()["execution_enabled"] is False
 
 
 def test_openai_execution_requires_both_global_live_attestations(monkeypatch, tmp_path):

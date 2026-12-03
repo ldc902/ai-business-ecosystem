@@ -18,8 +18,8 @@ The route does not accept a prompt, model name, agent ID, token limit, price or 
 
 Before any keyring or provider SDK object is constructed, the API requires all of the following:
 
-1. `OPENAI_AGENT_DISPATCH_ENABLED=true` in local API configuration. The default is `false`.
-2. `DEMO_MODE=false`. Demo mode always blocks this endpoint.
+1. `OPENAI_AGENT_DISPATCH_ENABLED=true` in local API configuration. The default is `false`. This is a dedicated capability switch; enabling it does not make the rest of the application live.
+2. The ordinary application may remain in `DEMO_MODE=true`. This endpoint is a separately enabled, narrow exception; other legacy orchestrator routes remain in demo mode. The feature flag is required in addition to every per-reservation control.
 3. Global owner attestations `LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED=true` and `LIVE_DATA_SHARING_REVIEW_CONFIRMED=true`.
 4. A valid enabled agent credential from the dedicated agent credential ledger. The existing dependency restricts these credentials to loopback peers.
 5. An existing reservation for provider `openai`, owned by the authenticated agent, with status `reserved` and no prior credential or provider-attempt marker.
@@ -57,3 +57,8 @@ The response reports `provider_request_sent=true`, `provider_dispatch_enabled=tr
 Tests must prove default-off behavior occurs before keyring/service construction; demo mode and missing global attestations block; only the assigned agent may execute; wrong provider, non-reserved, consumed and unpriced reservations are rejected; a fake successful receipt is returned without exposing a credential; and uncertain provider errors are sanitized with no automatic retry.
 
 A passing test suite validates code paths only. It does not attest owner billing choices, data retention settings, a working Windows Credential Manager, a live OpenAI account or production deployment.
+
+
+### Demo-mode isolation
+
+The existing application can remain in `DEMO_MODE=true`; the legacy business-orchestration gateway stays simulated. Only the agent-authenticated reservation endpoint checks the separate `OPENAI_AGENT_DISPATCH_ENABLED` flag and then runs through the exact owner approval, VND budget, price binding, keyring and one-shot execution gates. This exception does not remove or weaken the existing live-mode readiness guard for other application workflows.

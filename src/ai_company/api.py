@@ -1770,11 +1770,6 @@ async def execute_reserved_openai_provider_call(
             status_code=503,
             detail="Agent-driven OpenAI execution is disabled by local operator configuration.",
         )
-    if settings.demo_mode:
-        raise HTTPException(
-            status_code=409,
-            detail="Demo mode prevents paid OpenAI execution.",
-        )
     if (
         not settings.live_provider_billing_limits_confirmed
         or not settings.live_data_sharing_review_confirmed
