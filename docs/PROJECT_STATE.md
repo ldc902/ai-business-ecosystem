@@ -3,8 +3,8 @@
 **Checkpoint date:** 2026-12-03  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Visibility:** Public. Treat all source, branches, PRs, workflow logs, and checkpoint material as public.  
-**Last verified main:** `8899f79365ed77514c5b211d142942b150f83a6a` (PR #177 merge commit; re-verified 2026-12-03)  
-**Current working objective:** Integrate the governed provider reservation/credential/pricing path into the durable council and worker runtime, then prove a bounded runtime task before any live paid mode. PRs #173–#177 are merged; PR #176 is the documentation checkpoint. Do not recreate earlier work or infer that a code merge activated Railway or provider billing.
+**Last verified main:** `f44e210f3947e858594952c3ad79949478effb08` (PR #178 merge commit; re-verified 2026-12-03)  
+**Current working objective:** Integrate the governed provider reservation/credential/pricing path into the durable council and worker runtime, then prove a bounded runtime task before any live paid mode. PRs #173–#178 are merged; PR #176 is the documentation checkpoint. Do not recreate earlier work or infer that a code merge activated Railway or provider billing.
 
 This checkpoint supersedes stale status statements in earlier sections of this file. The latest authoritative addendum is at the end. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to spend or enable a provider.
 
@@ -22,7 +22,7 @@ Build a coherent, testable, governed multi-agent AI ecosystem, not a collection 
 
 ## 2. Current integration baseline
 
-**Verified main:** `8899f79365ed77514c5b211d142942b150f83a6a` (3 December 2026).
+**Verified main:** `f44e210f3947e858594952c3ad79949478effb08` (3 December 2026).
 
 - Stage 11A is merged through PR #92. Stages 88, 89 and 90 are merged; PR #127 remains the canonical provider-dispatch, pricing and billing foundation.
 - PR #167 merged as `929fb9ffd7dc8883da5c200394d28475d48a59af`. It integrated the bounded one-command local runner, environment/dotenv isolation, package/API version consistency, Docker build-context allowlist, CI concurrency/timeout controls, public-artifact disclosures, and refreshed architecture/continuity docs.
@@ -738,7 +738,7 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 - Extended `ProviderDispatchExecutionService` to dispatch OpenAI, DeepSeek or Groq through the same reservation, one-time keyring handoff, single-attempt marker, durable usage receipt, immutable price binding and VND settlement architecture. OpenAI's original execution method remains available.
 - Added the exact provider/version allowlist to the local `AgentRuntimeClient`, and provider reservation lookup/execution API routes for all three providers.
 - `DEMO_MODE=true` is now an absolute no-network barrier at the provider execution API, even if a provider switch and both live attestations are accidentally set. All provider switches remain disabled by default.
-- Regression tests cover the adapter contracts, demo-mode barrier, local DeepSeek worker handoff, and a full mocked DeepSeek broker -> one request -> usage receipt -> VND settlement path. The Groq adapter has offline contract tests; a separate full Groq reservation/settlement integration test and real external-provider invoice reconciliation remain outstanding.
+- Regression tests cover the adapter contracts, demo-mode barrier, local DeepSeek worker handoff, and a full mocked DeepSeek broker -> one request -> usage receipt -> VND settlement path. The Groq adapter now also has a full fake-client reservation-to-settlement integration test via PR #178; real external-provider invoice reconciliation and actual provider-account hard-cap verification remain outstanding.
 
 ### What this merge does not activate
 
@@ -754,7 +754,7 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 
 1. Recheck post-merge main CI run [47117424611](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47117424611) on `acc84b4461e084668c9429b047acc85cf9b9c6d0`; record all six final outcomes.
 2. Integrate the existing source-bound run/reservation/approval/credential/pricing/execution path into the durable council/worker flow. Reuse the existing ledgers; do not create another provider spend ledger or restore direct SDK/key access in `LLMGateway`.
-3. Add a full Groq reservation-to-settlement integration test, current exact model/rate-card allowlists, complete unknown-usage rejection, provider-side hard-cap evidence and provider dashboard/invoice reconciliation before a live pilot.
+3. Build owner-confirmed, effective-dated model/rate-card allowlists; verify all response usage fields and unknown/unpriced usage rejection, provider-side hard caps, dashboard usage and invoice reconciliation before a live pilot.
 4. Preserve the global live-mode lock until both synchronous API and supervised worker/council execution use the same governed path and have tested uncertainty/recovery behavior.
 5. Separately resolve Railway resource-limit support, obtain owner approval for the workspace hard limit/alerts and recurring cost, review the 25-change staged patch, then request explicit approval before applying it. No resource acceptance is authorized by this code merge.
 6. Before any cloud paid inference, design and review a cloud-host credential store that preserves the broker's one-time semantics; alternatively keep the API/executor on the owner machine with its approved OS keyring. The current local keyring is not remotely shareable with Railway.
@@ -787,3 +787,21 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 - The API-host OS-keyring limitation remains: Railway cannot access the owner's desktop keyring; no cloud secret manager is implemented.
 - Council/WorkerService integration remains incomplete; global live mode remains blocked.
 - Railway staged patch remains unapplied; no service, volume, domain, paid provider call, real credential retrieval, sale, payout or revenue is evidenced.
+
+
+## 26. PR #178 merged — full Groq reservation-to-settlement integration test — 3 December 2026
+
+- PR [#178](https://github.com/ldc902/ai-business-ecosystem/pull/178), `test: verify full Groq provider execution and VND settlement`, merged at 2026-12-03 14:02:00 UTC as `f44e210f3947e858594952c3ad79949478effb08`.
+- Adds an end-to-end deterministic fake-client test through the real source-bound control plane: Groq owner policy + one-use financial approval + VND reservation + one fake OS-keyring retrieval + one Chat Completions request + normalized usage receipt + immutable price snapshot + VND settlement. It verifies Groq uses `max_completion_tokens`, `max_retries=0`, no streaming or tools, one request and one keyring read.
+- Exact PR-head CI [47120839461](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120839461) passed all six OS/Python jobs (Ubuntu/macOS/Windows × Python 3.11/3.12). Each reported **1,391 passed, 1 skipped, 2 warnings**.
+- Exact-head CodeQL [47120831695](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120831695) passed 3/3 analyzers.
+- Post-merge main CI [47122092071](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47122092071) and post-merge CodeQL [47122089902](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47122089902) were still running when this checkpoint was refreshed. Recheck their conclusions against exact main `f44e210f3947e858594952c3ad79949478effb08`.
+
+### Operational truth after PR #178
+
+- Main: `f44e210f3947e858594952c3ad79949478effb08`; PRs #175, #177 and #178 merged.
+- Both DeepSeek and Groq now have deterministic full mocked broker → one request → receipt → VND settlement tests; this is not evidence of real provider invoice reconciliation.
+- All provider switches remain default-off; `DEMO_MODE=true` remains a hard no-network barrier. No real credential was retrieved or paid provider call made.
+- The council and supervised worker are not integrated with the source-bound path; global live-mode readiness remains blocked.
+- Railway remains staged-only; no deployment, domain, or recurring-cost approval is evidenced.
+- PR #176 is the current docs-only checkpoint and is being validated on this main SHA.

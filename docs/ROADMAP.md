@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Current integration and operation checkpoint — 3 December 2026
 
-Stages 11A and 88–90 are merged. PRs #153–#177 are integrated into `main`; PR #175 adds governed OpenAI/DeepSeek/Groq dispatch for source-bound agent runs and PR #177 uses Groq's `max_completion_tokens` while preserving DeepSeek's `max_tokens`. All provider switches remain default-off, `DEMO_MODE=true` blocks network execution, and live-mode readiness remains locked because the council and supervised WorkerService still use the demo-only legacy gateway. Railway has only a staged service/volume patch; no Railway service or verified always-on worker is deployed. No owner-machine Ollama run, paid provider call, customer sale or payout is claimed. PR #176 is the current docs-only checkpoint under validation. The current main SHA and exact validation status are recorded in `docs/PROJECT_STATE.md`.
+Stages 11A and 88–90 are merged. PRs #153–#178 are integrated into `main`; PR #175 adds governed OpenAI/DeepSeek/Groq dispatch, PR #177 corrects Groq's `max_completion_tokens` field, and PR #178 adds full mocked Groq broker-to-VND-settlement coverage. Both DeepSeek and Groq now have full deterministic reservation/receipt/settlement integration tests. All provider switches remain default-off, `DEMO_MODE=true` blocks network execution, and live-mode readiness remains locked because the council and supervised WorkerService still use the demo-only legacy gateway. Railway has only a staged service/volume patch; no Railway service or verified always-on worker is deployed. No owner-machine Ollama run, paid provider call, customer sale or payout is claimed. PR #176 is the current docs-only checkpoint under validation. The current main SHA and exact validation status are recorded in `docs/PROJECT_STATE.md`.
 
 This repository is public. GitHub Actions workflow artifacts are downloadable by anyone with repository read access; they are temporary build outputs, not private storage. Never upload customer data or private execution evidence.
 
@@ -540,7 +540,7 @@ The existing one-shot source-bound OpenAI execution service has been extended to
 
 **Not a live council release:** the supervised `WorkerService`, `CouncilReviewTaskHandler` and `BusinessOrchestrator` still rely on the demo-only legacy `LLMGateway`. The global live-mode startup guard therefore remains fail-closed. Provider flags are off; no real credentials, rate cards, provider-side hard caps or invoice reconciliation have been activated. No paid provider use is authorized.
 
-**Next gate:** integrate the durable council/worker roles with source-bound AgentRunLedger assignments and the existing approval/reservation/credential/pricing/receipt path; add full Groq settlement integration and verify provider account hard caps/invoices. Keep demo mode on until both API and worker routes share the same tested spend control.
+**Next gate:** integrate durable council/worker roles with source-bound AgentRunLedger assignments and the existing approval/reservation/credential/pricing/receipt path; verify provider-side account hard caps, exact current price cards and actual invoices. Keep demo mode on until both API and worker routes share the same tested spend control.
 
 
 ## Stage 12D — Groq Chat Completions API parameter compatibility
@@ -548,3 +548,10 @@ The existing one-shot source-bound OpenAI execution service has been extended to
 **Status: merged via PR #177 at `8899f79365ed77514c5b211d142942b150f83a6a`.** The owner-approved request fingerprint and adapter validator now use Groq's documented `max_completion_tokens` field. DeepSeek continues to use its documented `max_tokens` field. Exact-head validation passed all six OS/Python combinations (1,390 passed, 1 skipped, 2 warnings each), all three CodeQL analyzers and the Cloudflare preview.
 
 This is a provider protocol compatibility fix only. Groq remains default-off; no live key, price schedule, provider-side hard cap or paid call is enabled. The business council and supervised WorkerService remain unintegrated with the source-bound provider execution path.
+
+
+## Stage 12E — Full Groq reservation and VND-settlement integration evidence
+
+**Status: merged via PR #178 at `f44e210f3947e858594952c3ad79949478effb08`.** A deterministic fake-client integration test now exercises the complete existing shared spend path: source-bound policy/approval, VND reservation, one-time fake keyring handoff, one Groq Chat Completions request using `max_completion_tokens`, normalized receipt, immutable price snapshot and VND settlement. The test asserts one request/one keyring read and no retries, tools or streaming. Exact-head CI passed all six platforms (1,391 passed, 1 skipped, 2 warnings per job); CodeQL passed 3/3.
+
+This closes the code-level Groq full-path test gap, not the production billing acceptance gate. No real key or provider API was used; no current provider price schedule, actual hard cap or invoice reconciliation was verified. Next: live-council/WorkerService integration, cloud credential locality design, owner-approved rate cards and provider-account limits.

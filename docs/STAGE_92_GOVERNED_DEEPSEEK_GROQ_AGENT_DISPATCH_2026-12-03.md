@@ -3,7 +3,8 @@
 **Date:** 3 December 2026  
 **Repository:** `ldc902/ai-business-ecosystem`  
 **Provider integration merge:** PR [#175](https://github.com/ldc902/ai-business-ecosystem/pull/175), commit `acc84b4461e084668c9429b047acc85cf9b9c6d0`.  
-**Groq protocol fix:** PR [#177](https://github.com/ldc902/ai-business-ecosystem/pull/177), main commit `8899f79365ed77514c5b211d142942b150f83a6a`.
+**Groq protocol fix:** PR [#177](https://github.com/ldc902/ai-business-ecosystem/pull/177), main commit `8899f79365ed77514c5b211d142942b150f83a6a`.  
+**Full Groq settlement test:** PR [#178](https://github.com/ldc902/ai-business-ecosystem/pull/178), merge commit `f44e210f3947e858594952c3ad79949478effb08`.
 
 ## Objective
 
@@ -23,6 +24,8 @@ Extend the existing source-bound, owner-approved, VND-reserved provider executio
 
 - PR-head CI [47116428693](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47116428693): all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed; each reported **1,390 passed, 1 skipped, 2 warnings**.
 - PR-head CodeQL [47116420138](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47116420138): Python, Actions and JavaScript/TypeScript all passed.
+- PR #177 CI [47118923911](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47118923911): all six OS/Python jobs passed; 1,390 passed / 1 skipped / 2 warnings per job. CodeQL [47118917060](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47118917060): 3/3 passed.
+- PR #178 CI [47120839461](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120839461): all six OS/Python jobs passed; **1,391 passed / 1 skipped / 2 warnings per job**. CodeQL [47120831695](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120831695): 3/3 passed.
 - Cloudflare Pages PR preview passed.
 - Post-merge CodeQL [47117422557](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47117422557): 3/3 passed.
 - Post-merge main CI [47117424611](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47117424611): still in progress at checkpoint creation; it must be rechecked against exact main SHA `acc84b4461e084668c9429b047acc85cf9b9c6d0`.
@@ -33,7 +36,7 @@ Extend the existing source-bound, owner-approved, VND-reserved provider executio
 - Keys continue to be retrieved only through the existing approved OS keyring and one-time credential broker. This stage used fake keyring/provider clients in tests; no real key was read and no provider API call was made.
 - No provider pricing schedules were seeded or bound. No actual provider billing account, hard cap, balance/auto-recharge state or invoice has been inspected/reconciled.
 - The API's `KeyringSecretStore` runs in the API process, not in the local AgentRuntimeClient process. A cloud-hosted Railway API cannot access the owner's desktop OS keyring. No cloud secret manager is connected; do not work around this with plaintext or unreviewed environment-variable secrets.
-- The DeepSeek complete path has a deterministic fake-client reservation-to-settlement test. Groq has adapter-level offline tests; full Groq broker-to-settlement integration remains a follow-up.
+- Both DeepSeek and Groq now have deterministic fake-client reservation-to-settlement integration tests. PR #178's Groq test proves the existing one-shot reservation, fake keyring broker, single request, receipt and VND settlement path; no real key or provider API is used.
 - The council's `BusinessOrchestrator`, `CouncilReviewTaskHandler` and supervised `WorkerService` still use the demo-only legacy `LLMGateway`. The global `DEMO_MODE=false` readiness gate remains blocked by `governed_provider_dispatch_runtime_not_integrated`.
 - Railway patch `132629c2-08a3-4416-808e-ff9f57cb6e7d` is still staged (25 changes), including a staged API service and 500 MB volume. It has not been accepted or deployed. No recurring Railway cost has been authorized.
 - The GitHub repository has no rulesets configured; main remains unprotected.
@@ -54,3 +57,12 @@ Extend the existing source-bound, owner-approved, VND-reserved provider executio
 - Official references: [Groq API reference](https://console.groq.com/docs/api-reference) and [DeepSeek Chat Completions API](https://api-docs.deepseek.com/api/create-chat-completion/).
 - PR #177 exact-head CI [47118923911](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47118923911): 6/6 passed, 1,390 passed / 1 skipped / 2 warnings per job. CodeQL [47118917060](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47118917060) 3/3 passed; Cloudflare preview passed.
 - Current main after PR #177: `8899f79365ed77514c5b211d142942b150f83a6a`. Post-merge main CI [47120350072](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120350072) was queued; post-merge CodeQL [47120347647](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120347647) was in progress at checkpoint preparation.
+
+
+## PR #178 — Full Groq reservation/settlement integration test
+
+PR #178 merged as `f44e210f3947e858594952c3ad79949478effb08`. It adds a full fake-client execution test using the existing provider policy ledger, one-use owner approval, VND reservation, fake OS-keyring broker, fixed Groq Chat Completions adapter, immutable usage receipt and VND settlement. It specifically asserts the Groq `max_completion_tokens` field, no `max_tokens`, no tools/streaming/retries, exactly one provider request, one keyring read and settled VND budget.
+
+Exact-head CI [47120839461](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120839461) passed all six platform/Python combinations; each reported 1,391 passed, 1 skipped and 2 warnings. CodeQL [47120831695](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47120831695) passed 3/3. Post-merge main CI and CodeQL [47122092071](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47122092071) / [47122089902](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47122089902) were still running at this checkpoint refresh.
+
+**This does not enable Groq.** The fake test did not use a real key or contact Groq. The council/worker integration, cloud credential store, price-card owner approval, actual account hard caps and invoice reconciliation remain outstanding.
