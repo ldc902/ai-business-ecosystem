@@ -1170,3 +1170,30 @@ After PR #185 is merged under the publication approval gate, the next technical 
 Keep `DEMO_MODE=true`, paid-provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. No provider spend, external buyer contact, purchase, public product launch, payout, or revenue is evidenced. Preserve the existing local untracked directories `data/` and `src/ai_business_ecosystem.egg-info/`.
 
 **One next action:** obtain explicit authorization for the Cloudflare Pages production publication on merge, or authorized administrative decoupling; then re-verify exact PR heads/checks and proceed with PR #185.
+
+
+## 37. PR #185 merged; corrected reviewer code is in main — 4 December 2026
+
+### Merge and validated PR-head evidence
+
+- PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) merged at **`9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`**. Live main was re-fetched at this exact SHA after merge.
+- The merge contains only `src/ai_company/api.py` and `tests/test_agent_runtime_client.py`. The reviewer inbox now transmits `provider_snapshot` and `model_snapshot` from the immutable persisted run record; the regression test asserts both exactly match the persisted record.
+- PR-head CI [47173147274](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47173147274) passed all six OS/Python combinations on retry attempt 2. Windows Python 3.11 final log: **1,409 passed, 1 skipped, 2 warnings**.
+- PR-head CodeQL and all three analyzers passed. Cloudflare Pages branch check passed.
+
+### Post-merge checks and publication result
+
+- Post-merge CI [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901) is running on exact merge SHA `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. All six matrix jobs have been created; some are queued and some are running. Do not claim post-merge CI green until all six succeed.
+- Post-merge security analysis [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725) is still running; some analyzers have passed, others remain in progress.
+- The Cloudflare Pages check for the merge commit completed successfully with output **“Deployed successfully”** and preview URL `https://eda03a64.seller-screening-research.pages.dev`. This proves the Pages deployment job produced the commit-specific preview. It does not establish the production alias, a deployed AI FastAPI service, a persistent worker, or an operational ecosystem.
+- The user explicitly authorized the PR #185 merge knowing its configured Cloudflare Pages side effect. That approval is scoped to PR #185. The docs-only PR #184 remains open and must not be merged without separate confirmation for its own Pages publication side effect.
+
+### Corrected local acceptance gate
+
+After post-merge main CI 6/6 and all security checks pass, request one new controlled owner-machine run using the corrected main SHA. The original run `7b94efb8-d5dc-4641-98c9-f8e830f0ea26`, acknowledged task-result `e85cfe03-1e6b-40ae-821d-ed25bb403927`, and blocked review-result `9f4dfc06-5664-484a-bb94-c156528ef7b3` remain unchanged as historical audit evidence.
+
+The next run must create a new run ID, artifact and reviewer result. Verify that the reviewer receives both snapshots and that the artifact verifier passes. Semantic acceptance, evidence supplied by an operator, and owner completion acceptance are separate gates. Do not onboard unfinished product repositories until the new result is verified.
+
+Preserve the local SQLite database, fixed artifact store, untracked `data/` and `src/ai_business_ecosystem.egg-info/`. Keep `DEMO_MODE=true`, paid provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied.
+
+**One next action:** finish exact-SHA post-merge CI and security validation, then perform one new controlled local Ollama/reviewer cycle.
