@@ -10,7 +10,7 @@ Prepare a small, observable first cloud runtime that can keep the API, its durab
 
 The proposed Railway topology is deliberately a single service:
 
-- API service: `ai-business-ecosystem-api`, built from the private repository's `main` branch.
+- API service: `ai-business-ecosystem-api`, built from the public repository's `main` branch.
 - One replica in Railway's Singapore region (`asia-southeast1-eqsg3a`).
 - One 512 MB persistent volume mounted at `/app/data`.
 - SQLite path: `/app/data/ai_company.sqlite3`.
@@ -39,7 +39,7 @@ The service must remain at one replica while SQLite is authoritative. Before sep
 
 ## Activation checklist after review
 
-1. Authorize Railway to read the private GitHub repository.
+1. Authorize Railway to read the GitHub repository and review the public-source/production-deployment consequences.
 2. Run `railway config plan` against the intended project and production environment. Review every proposed resource and variable; expected intent is one API service plus one volume and no unrelated changes.
 3. Do not run `railway config apply` until the owner explicitly approves resource provisioning and any possible billing impact.
 4. After apply, set a strong, unique `APP_API_KEY` in Railway's secret manager. Keep all provider keys absent and `DEMO_MODE=true`.
