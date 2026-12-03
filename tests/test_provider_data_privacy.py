@@ -172,6 +172,22 @@ def test_uuid_identifiers_do_not_trigger_luhn_card_detection():
     assert inspection.finding_counts == {}
 
 
+def test_uuid_identifiers_do_not_trigger_vietnamese_phone_detection():
+    # Hex-only UUID groups can contain a decimal run that resembles a local phone number.
+    identifier = "00000000-0000-4000-8000-0912345678ab"
+    inspection = inspect_provider_texts([f"Source evidence ID: {identifier}"])
+
+    assert inspection.allowed is True
+    assert inspection.finding_counts == {}
+
+    # A real phone number adjacent to the same UUID must still be detected.
+    mixed = inspect_provider_texts(
+        [f"Source evidence ID: {identifier}; contact phone: 0912345678"]
+    )
+    assert mixed.allowed is False
+    assert mixed.finding_counts["vietnamese_phone_number"] == 1
+
+
 def test_combined_sensitive_categories_are_reported_without_matched_values():
     value = (
         "OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwx; "
