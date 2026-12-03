@@ -937,6 +937,12 @@ class AgentMessageSubmitRequest(BaseModel):
 class AgentInboxReceiveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     limit: int = Field(default=50, ge=1, le=100)
+    run_id: str | None = Field(
+        default=None,
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
 
 
 class AgentMessageTransitionRequest(BaseModel):
@@ -2899,10 +2905,27 @@ async def receive_independent_review_inbox(
         raise HTTPException(status_code=403, detail="The independent reviewer profile is not enabled.")
 
     try:
+        correlation_id = None
+        if request.run_id is not None:
+            try:
+                target_run = agent_run_ledger.get_run(request.run_id)
+            except AgentRunError:
+                raise HTTPException(status_code=422, detail="Review run filter was rejected.") from None
+            if target_run is None or target_run["status"] != "awaiting_review":
+                return {
+                    "agent_id": "reviewer",
+                    "count": 0,
+                    "reviews": [],
+                    "approval_enabled": False,
+                    "execution_enabled": False,
+                }
+            correlation_id = target_run["correlation_id"]
+
         messages = agent_message_ledger.receive_inbox(
             recipient_agent_id="reviewer",
             limit=request.limit,
             require_enabled_agent=True,
+            correlation_id=correlation_id,
             message_types=("task_result",),
         )
         reviews: list[dict[str, Any]] = []
@@ -3491,6 +3514,7 @@ async def get_assigned_agent_run_inbox(
     response: Response,
     status: Literal["planned", "running"] = "planned",
     limit: int = Query(default=25, ge=1, le=100),
+    run_id: str | None = Query(default=None, min_length=36, max_length=36),
     identity: dict[str, Any] = Depends(require_agent_identity),
 ) -> dict[str, Any]:
     """Return only this credential's planned assignments or recoverable running runs."""
@@ -3498,11 +3522,24 @@ async def get_assigned_agent_run_inbox(
     response.headers["Pragma"] = "no-cache"
     try:
         agent_id = identity["agent_id"]
-        runs = agent_run_ledger.list_runs(
-            status=status,
-            agent_id=agent_id,
-            limit=limit,
-        )
+        if run_id is not None:
+            try:
+                targeted = agent_run_ledger.get_run(run_id)
+            except AgentRunError:
+                raise HTTPException(status_code=422, detail="Assigned agent run filter was rejected.") from None
+            runs = (
+                [targeted]
+                if targeted is not None
+                and targeted["agent_id"] == agent_id
+                and targeted["status"] == status
+                else []
+            )
+        else:
+            runs = agent_run_ledger.list_runs(
+                status=status,
+                agent_id=agent_id,
+                limit=limit,
+            )
         return {
             "agent_id": agent_id,
             "count": len(runs),
