@@ -79,6 +79,7 @@ def _parser() -> argparse.ArgumentParser:
         default="http://127.0.0.1:11434",
         help="Loopback Ollama URL only (default: http://127.0.0.1:11434).",
     )
+    parser.add_argument("--run-id", help="Optional exact source-bound run UUID to process; other inbox runs are ignored.")
     parser.add_argument("--max-output-tokens", type=int, default=512)
     parser.add_argument("--credential-stdin", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--max-tasks", type=int, default=1)
@@ -130,6 +131,7 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
                 review_agent_id="reviewer",
                 max_output_tokens=args.max_output_tokens,
                 artifact_writer=LocalAgentArtifactWriter(Path.cwd()),
+                target_run_id=args.run_id,
             )
             worker = LocalMockAgentWorker(
                 runtime_client,
