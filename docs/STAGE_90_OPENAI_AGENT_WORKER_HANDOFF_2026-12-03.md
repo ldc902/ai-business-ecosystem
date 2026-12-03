@@ -3,7 +3,7 @@
 
 **Date:** 3 December 2026  
 **Dependency:** PR #162, default-off OpenAI execution gate  
-**Status:** draft implementation; exact-head CI pending
+**Status:** draft implementation; initial exact-head Python 3.11/3.12 CI passed
 
 ## End-to-end flow
 
@@ -37,3 +37,18 @@ Tests should verify authenticated agent-only reservation discovery, source/run b
 ## Exact-head validation
 
 Pending the Stage 90 CI run. No provider request or real keyring access is used by the tests; all execution responses are faked at the service boundary. The live feature flag remains off by default.
+
+
+## Initial exact-head validation
+
+Implementation/test head: `cf41a208bc7b42d863abb5de54a0f406c83fec60`.
+
+GitHub Actions PR CI run [#1818](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47042601506) passed:
+
+- Python 3.11: **1,174 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **1,174 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and full `pytest -q`.
+- Cloudflare Pages passed for the PR branch preview only; no production deployment is implied.
+- No CodeQL run was returned for this stacked PR head; separate CodeQL validation is not claimed.
+- Tests use a fake execution service. No real OS keyring was accessed, no provider network request was made, and no API credits were spent.
+- The feature flag remains disabled by default. Main remains unchanged.
