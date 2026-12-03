@@ -69,3 +69,7 @@ GitHub Actions CI run [#1800](https://github.com/ldc902/ai-business-ecosystem/ac
 - Cloudflare Pages reported success for the branch preview only; this is not production deployment.
 - No CodeQL run was returned for this stacked PR head. Do not represent this stage as separately CodeQL-validated until an applicable analysis is run.
 - No approval was created, no budget was reserved against a real provider account, no credential was fetched, and no external model request was sent.
+
+## Additional privacy-screening robustness fix
+
+A fresh full-suite rerun exposed a low-probability false positive: a digit-only run inside a canonical UUID could resemble a Vietnamese phone number. The scanner now excludes phone-number matches only when the entire match is contained inside a canonical UUID. Real phone numbers adjacent to the UUID remain detected. The regression test uses a deterministic UUID with a phone-like hex substring and also checks a real phone number beside it.
