@@ -51,6 +51,7 @@ def _patch_runner(monkeypatch, tmp_path, child_returncodes=(0, 0)):
         "database": None,
         "ready": None,
         "queue_worker": None,
+        "model_checks": [],
     }
 
     monkeypatch.setattr(
@@ -73,7 +74,11 @@ def _patch_runner(monkeypatch, tmp_path, child_returncodes=(0, 0)):
         "find_spec",
         lambda _name: object(),
     )
-    monkeypatch.setattr(local_stack_cli, "_check_model_installed", lambda *_args: None)
+    monkeypatch.setattr(
+        local_stack_cli,
+        "_check_model_installed",
+        lambda model, url: observed["model_checks"].append((model, url)),
+    )
     monkeypatch.setattr(local_stack_cli, "_select_loopback_port", lambda _requested: 54321)
     monkeypatch.setattr(local_stack_cli, "_run_bootstrap", lambda **_kwargs: _bootstrap_output())
     monkeypatch.setattr(
@@ -201,6 +206,58 @@ def test_local_stack_runs_one_agent_and_one_reviewer_then_stops_api(monkeypatch,
     assert REVIEWER_TOKEN not in output
     assert process.terminated
     assert not process.killed
+
+
+def test_local_stack_passes_optional_semantic_model_and_validation_evidence_to_reviewer(
+    monkeypatch, tmp_path, capsys
+):
+    process, observed = _patch_runner(monkeypatch, tmp_path)
+    validation_run_id = "12345678-1234-4234-8234-123456789abc"
+
+    result = local_stack_cli.main(
+        [
+            "--model", "qwen3:4b",
+            "--semantic-model", "llama3.1:8b",
+            "--validation-run-id", validation_run_id,
+        ]
+    )
+
+    output = capsys.readouterr().out
+    assert result == 0
+    assert observed["model_checks"] == [
+        ("qwen3:4b", "http://127.0.0.1:11434"),
+        ("llama3.1:8b", "http://127.0.0.1:11434"),
+    ]
+    reviewer_call = observed["calls"][1][0]
+    assert "--semantic-model llama3.1:8b" in reviewer_call
+    assert f"--validation-run-id {validation_run_id}" in reviewer_call
+    assert "Semantic review model: llama3.1:8b" in output
+    assert "Validation evidence: supplied" in output
+    assert process.terminated
+
+
+def test_local_stack_rejects_invalid_reviewer_options_before_side_effects(monkeypatch, capsys):
+    def unexpected(*_args, **_kwargs):
+        raise AssertionError("Invalid reviewer options must be rejected before any side effect.")
+
+    monkeypatch.setattr(local_stack_cli, "_repository_identity", unexpected)
+    monkeypatch.setattr(local_stack_cli, "_check_model_installed", unexpected)
+    monkeypatch.setattr(local_stack_cli, "_run_bootstrap", unexpected)
+    monkeypatch.setattr(local_stack_cli, "_start_api", unexpected)
+
+    same_model = local_stack_cli.main(
+        ["--model", "qwen3:4b", "--semantic-model", "qwen3:4b"]
+    )
+    same_model_error = capsys.readouterr().err
+    assert same_model == 1
+    assert "must differ" in same_model_error
+
+    invalid_validation = local_stack_cli.main(
+        ["--model", "qwen3:4b", "--validation-run-id", "../invalid"]
+    )
+    invalid_validation_error = capsys.readouterr().err
+    assert invalid_validation == 1
+    assert "canonical UUID" in invalid_validation_error
 
 
 def test_local_stack_stops_api_and_skips_reviewer_when_implementer_fails(
