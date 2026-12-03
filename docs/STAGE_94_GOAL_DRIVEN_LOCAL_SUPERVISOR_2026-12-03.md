@@ -3,7 +3,7 @@
 **Date:** 3 December 2026  
 **Repository:** `ldc902/ai-business-ecosystem`  
 **Baseline:** PR #176 checkpoint merge `b8c87f38c85e1ba850b6c495f6445bb745baa0da`  
-**Status:** Implementation branch; exact-head CI/security validation pending.
+**Status:** Merged via PR #180 at `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`. Exact PR-head CI passed 6/6 OS/Python jobs, CodeQL passed 3/3 analyzers, and the Cloudflare Pages preview passed. Post-merge main CI/CodeQL verification was still pending at checkpoint creation.
 
 ## Objective
 
@@ -58,4 +58,4 @@ Connect the persisted owner goal planner and Stage 93 durable no-provider queue 
 
 ## Next dependency
 
-Complete exact-head tests/security checks, resolve any failures, then merge this focused PR under the existing repository authorization. After merge, prepare the owner's one-command local smoke test and register the first unfinished product using its exact repository branch/SHA and a narrow path allowlist.
+Run the one-command local smoke test on the owner's machine using a real installed Ollama model against main `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`. Capture the exact source SHA, run ID, durable queue receipt, artifact digest, reviewer verdict and exit code. The synthetic CI fake-Ollama test is not an operational proof. Only after the local cycle passes should the first unfinished product be registered with its exact repository branch/SHA, dependencies, acceptance criteria and narrow path allowlist.
