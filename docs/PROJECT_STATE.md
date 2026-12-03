@@ -1132,3 +1132,41 @@ PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) adds both fi
 ### Historical state and next action
 
 Do not reset/reissue the already acknowledged task-result, overwrite the blocked review-result, or modify SQLite/artifacts. The historical blocked review must remain intact. No new local run or reviewer replay is warranted until PR #185 merges and a deliberate safe path is selected. The original real inference is confirmed; artifact content and hashes are consistent; the reviewer API omission is the demonstrated blocker. Product onboarding and owner acceptance remain gated.
+
+
+## 36. Reviewer-inbox fix fully validated; merge held at public Pages publication gate — 4 December 2026
+
+### Exact-head PR #185 validation
+
+- Main remains at `153addf21f599d62181faac79fb4ee633bffac46`.
+- PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185), branch `fix/reviewer-inbox-provider-model-snapshots-2026-12-04`, exact head `9cc738a1480bf040ff016e29db6e361780267269`, remains open and mergeable.
+- CI run [47173147274](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47173147274) completed successfully on retry attempt 2: **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
+- The previously failing Windows Python 3.11 job passed on retry. Its final test output: **1,409 passed, 1 skipped, 2 warnings in 227.93s**. The first failure was a 10-second timeout during a temporary test-fixture `git add .`; the retry passed without code changes.
+- Exact-head CodeQL and all three analyzers passed. Cloudflare Pages branch-preview check passed.
+- The source change is limited to the reviewer-inbox packet serialization and one regression test. It includes `provider_snapshot` and `model_snapshot` from the persisted immutable run row and asserts each value against that row. No registry reconstruction, DB migration, artifact edit, or local run was added.
+- PR #185 is validated and ready from the code/CI perspective. It has not been merged.
+
+### PR #184 checkpoint validation
+
+- PR [#184](https://github.com/ldc902/ai-business-ecosystem/pull/184), docs-only branch `docs/stage94-local-inference-review-diagnostic-2026-12-04`, exact head before this checkpoint update was `120515788a21a5edde4c15808067e31556ce6d07`.
+- Exact-head CI run [47173951832](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47173951832) passed all six platform/Python jobs. CodeQL, all three analyzers, and the Cloudflare Pages PR preview also passed on that exact head.
+- This update adds the current CI result, status, and remaining publication gate to the compact handoff and project checkpoint. Its new head requires fresh exact-head checks before any future merge.
+
+### Public publication merge gate
+
+- The repository charter states that the connected Cloudflare Pages GitHub App automatically deploys on PR merges. It explicitly classifies this as public publication requiring separate action-specific owner approval, or authorized administrative decoupling.
+- The owner's general instruction to continue building and standing permission for ordinary repository merges do not silently authorize this public publication.
+- Therefore PR #185 and PR #184 are intentionally left open and unmerged. No production deployment was initiated. A Pages branch-preview success is not evidence of a production deployment or an AI API/worker deployment.
+- To proceed with either merge, obtain explicit owner approval for the associated Cloudflare Pages publication, or have an authorized administrator decouple the automatic production deployment. Re-fetch exact PR heads and required checks immediately before any merge.
+
+### Preserve the original local run
+
+Keep run `7b94efb8-d5dc-4641-98c9-f8e830f0ea26`, acknowledged task-result `e85cfe03-1e6b-40ae-821d-ed25bb403927`, and blocked review-result `9f4dfc06-5664-484a-bb94-c156528ef7b3` unchanged as historical audit records. The owner's read-only evidence confirmed the result/manifest integrity; the defect was the API packet omission. Do not reset, replay, rewrite, or delete those records or the local SQLite/artifact state.
+
+After PR #185 is merged under the publication approval gate, the next technical acceptance step is one new controlled owner-machine local Ollama/reviewer cycle against the corrected main revision. Do not onboard unfinished product repositories until its artifact provenance and independent review evidence are verified.
+
+### Safety boundary
+
+Keep `DEMO_MODE=true`, paid-provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. No provider spend, external buyer contact, purchase, public product launch, payout, or revenue is evidenced. Preserve the existing local untracked directories `data/` and `src/ai_business_ecosystem.egg-info/`.
+
+**One next action:** obtain explicit authorization for the Cloudflare Pages production publication on merge, or authorized administrative decoupling; then re-verify exact PR heads/checks and proceed with PR #185.
