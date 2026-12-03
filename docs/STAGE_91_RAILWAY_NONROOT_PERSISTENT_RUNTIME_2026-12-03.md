@@ -37,7 +37,7 @@ The workflow is a CI simulation on an ephemeral Docker volume. It does not provi
 
 ## Deployment topology and safety boundary
 
-- Keep one Railway API service, one Singapore replica and one 512 MB volume mounted at `/app/data` while SQLite is authoritative.
+- Keep one Railway API service, one Singapore replica and one 500 MB volume mounted at `/app/data` while SQLite is authoritative.
 - Do not add a second API/worker service or scale to multiple replicas until every SQLite-backed state store and queue has been migrated to shared transactional storage and distributed queue semantics are tested.
 - Keep `DEMO_MODE=true`, `LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED=false`, `LIVE_DATA_SHARING_REVIEW_CONFIRMED=false`, and paid provider dispatch disabled.
 - Inject `APP_API_KEY` only into Railway's secret manager before a deployment. Never commit it to source or the IaC file.

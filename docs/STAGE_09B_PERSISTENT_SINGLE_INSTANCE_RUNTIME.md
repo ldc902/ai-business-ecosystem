@@ -12,7 +12,7 @@ The proposed Railway topology is deliberately a single service:
 
 - API service: `ai-business-ecosystem-api`, built from the public repository's `main` branch.
 - One replica in Railway's Singapore region (`asia-southeast1-eqsg3a`).
-- One 512 MB persistent volume mounted at `/app/data`.
+- One 500 MB persistent volume mounted at `/app/data`.
 - SQLite path: `/app/data/ai_company.sqlite3`.
 - The image uses a dedicated non-root application identity (UID/GID 10001). Railway's volume is mounted as root; `RAILWAY_RUN_UID=0` starts a narrow bootstrap that fixes ownership only for the fixed database directory and SQLite database/sidecars, clears supplementary groups, then drops to UID/GID 10001 before Uvicorn starts. No recursive volume-wide ownership change occurs.
 - The dedicated Container Runtime CI workflow builds and runs the production image with a synthetic secret and temporary mounted directory, verifies authentication/readiness, actual PID 1 uid/gid, SQLite integrity and data availability after container replacement. It does not provision Railway resources or prove Railway deployment.
@@ -35,7 +35,7 @@ Readiness does not prove that every scheduled public-source fetch succeeded, tha
 
 ## Persistent storage operations
 
-The IaC volume is initially 512 MB. This is a bootstrap capacity, not a storage guarantee or a long-term sizing claim. Monitor volume usage and SQLite file growth. Railway volume backups are not created by this IaC file; after provisioning, the operator should configure a daily backup schedule in the Railway dashboard and periodically verify a restore procedure before relying on task history.
+The IaC volume is initially 500 MB. This is a bootstrap capacity, not a storage guarantee or a long-term sizing claim. Monitor volume usage and SQLite file growth. Railway volume backups are not created by this IaC file; after provisioning, the operator should configure a daily backup schedule in the Railway dashboard and periodically verify a restore procedure before relying on task history.
 
 The service must remain at one replica while SQLite is authoritative. Before separate API/worker services or horizontal scaling are introduced, migrate every remaining SQLite store (including the work queue, evidence store, claim/review ledgers, and approvals) to a shared transactional database, implement and test distributed queue semantics, and run concurrency/recovery tests against that target.
 
