@@ -104,6 +104,36 @@ def test_procedural_disclaimer_badge_has_contrast_on_light_scenes() -> None:
     assert blue < 160
 
 
+@pytest.mark.parametrize("frame_index", [120, 216])
+def test_image_led_scene_copy_panel_contrasts_with_bright_source_stills(
+    frame_index: int,
+) -> None:
+    from PIL import Image
+    from ai_company.creative_motion_mockup import _draw_frame
+
+    brief = {
+        "brand_name": "Sunbeam",
+        "product_name": "Sunbeam Cold Brew",
+        "product_facts": ["250 ml bottle"],
+        "cta": "Find your coffee break.",
+    }
+    bright_still = Image.new("RGB", (540, 960), (225, 235, 220))
+    frame = _draw_frame(
+        brief,
+        frame_index,
+        360,
+        540,
+        960,
+        24,
+        [bright_still],
+    )
+    rendered = Image.frombytes("RGB", (540, 960), frame)
+    # A point inside the panel but outside the text must remain dark enough
+    # for the white scene heading and supporting copy to meet strong contrast.
+    red, green, blue = rendered.getpixel((70, 200))
+    assert max(red, green, blue) < 140
+
+
 def test_renderer_refuses_to_overwrite_existing_video(tmp_path: Path) -> None:
     brief = {
         "format": "ai-creative-brief/v1",
