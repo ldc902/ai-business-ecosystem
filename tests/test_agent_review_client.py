@@ -89,6 +89,50 @@ def test_review_packet_rejects_non_mapping_and_malformed_result_payload():
         AgentReviewClient._validate_packet(packet)
 
 
+def test_reviewer_inbox_can_be_scoped_to_one_exact_run():
+    import asyncio
+
+    target_run_id = "5f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "agent_id": "reviewer",
+                "count": 0,
+                "reviews": [],
+                "approval_enabled": False,
+                "execution_enabled": False,
+            }
+
+    class FakeHttpClient:
+        base_url = type("BaseUrl", (), {"host": "127.0.0.1", "scheme": "http"})()
+
+        def __init__(self):
+            self.calls = []
+
+        async def get(self, *_args, **_kwargs):
+            raise AssertionError("The review client must not make unrelated GET requests.")
+
+        async def post(self, path, *, headers, json):
+            self.calls.append((path, json))
+            return Response()
+
+    http_client = FakeHttpClient()
+    client = AgentReviewClient(
+        http_client,
+        bearer_token="aic_local-review-token",
+        target_run_id=target_run_id,
+    )
+
+    assert asyncio.run(client.process_once()) is None
+    assert http_client.calls == [
+        ("/v1/agent/reviews/inbox", {"limit": 100, "run_id": target_run_id})
+    ]
+
+
 def test_reviewer_verifies_artifact_bytes_but_keeps_semantic_verdict_blocked(tmp_path):
     import asyncio
     from pathlib import Path
