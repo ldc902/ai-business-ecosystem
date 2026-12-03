@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import uuid
 from typing import Any
 
 from .agent_catalog import AGENT_IDS
@@ -50,6 +51,7 @@ class AgentRuntimeClient:
         review_agent_id: str = "reviewer",
         max_output_tokens: int = 2048,
         artifact_writer: LocalAgentArtifactWriter | None = None,
+        target_run_id: str | None = None,
     ) -> None:
         if http_client is None or not all(
             callable(getattr(http_client, method, None)) for method in ("get", "post")
@@ -87,12 +89,22 @@ class AgentRuntimeClient:
             or not 1 <= max_output_tokens <= 16_384
         ):
             raise ValueError("max_output_tokens must be between 1 and 16384.")
+        if target_run_id is not None:
+            try:
+                if (
+                    not isinstance(target_run_id, str)
+                    or str(uuid.UUID(target_run_id)) != target_run_id
+                ):
+                    raise ValueError
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("target_run_id must be a canonical UUID.") from None
 
         self.http_client = http_client
         self._headers = {"Authorization": f"Bearer {bearer_token}"}
         self.agent_id = agent_id
         self.review_agent_id = review_agent_id
         self.adapter_registry = adapter_registry
+        self.target_run_id = target_run_id
         if artifact_writer is not None and not isinstance(artifact_writer, LocalAgentArtifactWriter):
             raise TypeError("artifact_writer must be a LocalAgentArtifactWriter or None.")
 
@@ -127,8 +139,9 @@ class AgentRuntimeClient:
         # Resume a previously started run before claiming new work. A task_result message
         # lets a restarted client finish the review handoff without generating twice.
         for status in ("running", "planned"):
+            target_query = f"&run_id={self.target_run_id}" if self.target_run_id else ""
             inbox = await self._get_json(
-                f"/v1/agent/runs/inbox?status={status}&limit=25"
+                f"/v1/agent/runs/inbox?status={status}&limit=25{target_query}"
             )
             if inbox.get("agent_id") != self.agent_id:
                 raise AgentRuntimeClientError("Authenticated agent identity does not match client configuration.")
