@@ -66,7 +66,7 @@ The six-platform tests found that Windows' default CP1252 encoding affected both
 - deterministic recursive ZIP and SHA-256 manifest builder;
 - buyer intake, privacy, acceptance and handoff documentation;
 - Windows and POSIX installer/runner, wheel digest verification and packaged smoke tests;
-- a private Ubuntu-build/Windows-validation distribution workflow with immutable Node 24 action pins.
+- a dedicated Ubuntu-build/Windows-validation distribution workflow with immutable Node 24 action pins. Its workflow artifacts are temporary outputs and are publicly downloadable by repository readers; the workflow itself is not a private access boundary.
 
 The original #108 source/test head previously passed 599 tests on both Python versions and its Windows packaging workflow verified the wheel digest, executed the PowerShell installer, and passed packaged smoke tests. Those historical runs do not validate the new integration head. PR #154 must pass its own current-head suite and distribution workflow before merging.
 
