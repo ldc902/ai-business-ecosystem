@@ -243,3 +243,31 @@ This addendum records the four-image image-led QA sample and its contrast correc
 ### One next action
 
 Re-check final push CI run [47065205768](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47065205768) on exact head `626836601a3721b2e65863e2d6592f7cf86fc78b`. If Windows/Python 3.12 passes, record the completed six-platform matrix and leave the code branch isolated for review; do not open a PR if it would trigger an unapproved public preview deployment, and do not merge or deploy. If it fails, inspect that exact job log and fix only the reported regression.
+
+## 12. Resumption checkpoint — 3 December 2026
+
+This addendum records the completed image-led renderer validation and the owner's latest instruction to resume building the AI ecosystem toward operation. It supersedes the pending-CI and "wait until product completion before resuming ecosystem construction" next-action wording in Addenda 10–11. It does not change the no-merge/no-deploy approval gate or authorize live external actions.
+
+### Exact-head validation completed
+
+- Code branch: `fix/shortform-image-led-copy-contrast-2026-12-03`.
+- Exact code head: `626836601a3721b2e65863e2d6592f7cf86fc78b`; comparison against current `main` `04cca9e1a167a18d81080d21df6ec5b347a7f7a2` is three commits ahead, zero behind.
+- CI run [47065205768](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47065205768) completed with **six of six jobs successful**: Ubuntu, macOS and Windows on Python 3.11 and 3.12.
+- Each of the six jobs successfully completed Python setup, dependency installation, source compilation and `pytest -q`. The configured fictional-render step succeeded in Ubuntu/Python 3.12 and was skipped in the other five jobs.
+- The only code files changed on this branch remain `src/ai_company/creative_motion_mockup.py` and `tests/test_creative_motion_mockup.py`: bounded contrast panels for image-led scenes 2 and 3 plus regression coverage for bright still images.
+- The separate local four-image QA render and its synthetic source images remain temporary test evidence, not customer work or a production deliverable. No provider calls, audio generation, client assets, external spend, or upload occurred.
+
+### Review and deployment boundary
+
+- Workflow inventory was rechecked from current `main`. The CI workflow runs for pull requests; the Cloudflare production-verification workflow is `workflow_dispatch` only; the static-site packaging workflow is limited to pushes to `main` and specified site paths.
+- No explicit PR-preview deployment workflow was found in the repository. This does not prove that an external Cloudflare Pages Git integration cannot create previews, so no PR was opened.
+- The code branch remains isolated and unmerged. No branch preview or production deployment was initiated. No CodeQL result is claimed for this code branch.
+- `main` remains `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`; repository remains public and main branch protection was last observed disabled. Do not infer those settings changed.
+
+### Latest owner direction and next action
+
+The owner has now instructed: **resume building the AI ecosystem with the goal of putting it into operation**. Treat this as a priority change from the earlier product-first pause. Preserve the short-form renderer branch as an isolated, fully CI-validated piece of work; do not redo its completed QA or merge it merely to unblock the ecosystem work.
+
+Next, re-verify the live `main` SHA and enumerate the currently open ecosystem PRs. Build a dependency-ordered map against files and capabilities already integrated in `main`; identify the earliest genuinely missing operational capability that moves the minimum system toward a safe end-to-end run. Recover only compatible, absent components at function/file level—never merge divergent historical stacks wholesale. Do not regress to a previously completed stage or repeat merged PRs.
+
+Keep the existing guardrails: no live provider dispatch, credential retrieval, billing/data sharing, spend, account/KYC, public listing, buyer contact, production deploy, or money movement. No PR, merge, or deploy without the required approval; the generic instruction to continue work is not merge/deploy approval.
