@@ -54,3 +54,18 @@ Only the owner-authenticated control plane can call this route. The actor record
 Focused API tests verify separate owner authentication, server-derived agent identity, no-cache headers, missing-run rejection, sanitized approval/budget errors, strict consent typing, rejection of unknown fields and the explicit no-execution response. Existing coordinator and dispatch-ledger suites continue to cover exact approval fingerprints, one-shot use, pricing/budget binding, idempotency, settlement and uncertain outcomes.
 
 A passing CI run validates this code in the repository test environment only. It does not validate real keyring availability, a live provider account, billing configuration, data-retention settings, or a real paid model call.
+
+
+## Exact-head validation
+
+Validated code/test head: `98a2d110bd7805950f5988d031cdea38740de063`.
+
+GitHub Actions CI run [#1800](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47038702544) passed on the exact PR head:
+
+- Python 3.11: **1,162 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **1,162 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full repository `pytest -q` suite.
+- The earlier push run #1797 exposed an over-restrictive approval UUID schema; the model now accepts the repository's established canonical UUID format and the two affected route tests pass.
+- Cloudflare Pages reported success for the branch preview only; this is not production deployment.
+- No CodeQL run was returned for this stacked PR head. Do not represent this stage as separately CodeQL-validated until an applicable analysis is run.
+- No approval was created, no budget was reserved against a real provider account, no credential was fetched, and no external model request was sent.
