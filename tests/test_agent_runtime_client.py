@@ -46,7 +46,16 @@ def _enable_agent(registry: AgentRegistry, agent_id: str) -> None:
     )
 
 
-def setup_runtime(monkeypatch, tmp_path):
+def setup_runtime(
+    monkeypatch,
+    tmp_path,
+    *,
+    work_objective="Produce a bounded result using the local mock agent runtime.",
+    work_acceptance_criteria=None,
+    goal_objective="Exercise the local mock agent runtime end-to-end.",
+    goal_constraints=None,
+    task_title="Run local mock adapter",
+):
     database = str(tmp_path / "local-mock-runtime.sqlite3")
     portfolio = PortfolioRegistry(database)
     goals = OwnerGoalLedger(database)
@@ -67,8 +76,8 @@ def setup_runtime(monkeypatch, tmp_path):
     )
     work = portfolio.create_work_item(
         product_id=product["product_id"],
-        objective="Produce a bounded result using the local mock agent runtime.",
-        acceptance_criteria=[
+        objective=work_objective,
+        acceptance_criteria=work_acceptance_criteria or [
             "Do not contact a model provider.",
             "Bind the result to the exact registered source commit.",
         ],
@@ -85,8 +94,8 @@ def setup_runtime(monkeypatch, tmp_path):
         reason="Queue the local mock agent runtime work item.",
     )
     goal, _ = goals.create_goal(
-        objective="Exercise the local mock agent runtime end-to-end.",
-        constraints=["No real model provider calls.", "No code execution."],
+        objective=goal_objective,
+        constraints=goal_constraints or ["No real model provider calls.", "No code execution."],
         priority=75,
         idempotency_key="local-mock-runtime-goal",
         actor=ACTOR,
@@ -101,7 +110,7 @@ def setup_runtime(monkeypatch, tmp_path):
         goal["goal_id"],
         tasks=[{
             "task_id": "mock_runtime_task",
-            "title": "Run local mock adapter",
+            "title": task_title,
             "objective": work["objective"],
             "assigned_role": "implementer",
             "depends_on": [],
@@ -667,7 +676,21 @@ def test_real_local_ollama_runtime_hands_source_bound_artifact_to_reviewer(
     from ai_company.ollama_adapter import OllamaChatAdapter
     from ai_company.workspace_reader import GitWorkspaceReader
 
-    context = setup_runtime(monkeypatch, tmp_path)
+    context = setup_runtime(
+        monkeypatch,
+        tmp_path,
+        work_objective="Produce one bounded result using local Ollama inference.",
+        work_acceptance_criteria=[
+            "Use only the source-bound loopback Ollama adapter.",
+            "Do not use cloud-provider dispatch or execute generated code.",
+        ],
+        goal_objective="Exercise the local Ollama runtime integration end-to-end.",
+        goal_constraints=[
+            "Use loopback Ollama inference only.",
+            "Do not dispatch to a cloud model or execute generated code.",
+        ],
+        task_title="Run local Ollama integration",
+    )
     registry = context["registry"]
     registry.transition_agent(
         "implementer",
@@ -762,6 +785,7 @@ def test_real_local_ollama_runtime_hands_source_bound_artifact_to_reviewer(
                 bearer_token=context["token"],
                 agent_id="implementer",
                 adapter_registry=adapter_registry,
+                max_output_tokens=512,
                 artifact_writer=writer,
             )
             outcome = await runtime.process_once()
