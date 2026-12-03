@@ -652,6 +652,109 @@ def test_full_openai_execution_service_uses_one_permit_and_records_usage_without
 
 
 
+
+@pytest.mark.parametrize(
+    ("failure_point", "reason_code"),
+    [
+        ("provider_request", "provider_outcome_uncertain"),
+        ("receipt_persistence", "provider_receipt_persistence_failed"),
+        ("cost_settlement", "provider_cost_settlement_failed"),
+    ],
+)
+def test_full_openai_execution_marks_all_failed_outcomes_uncertain_and_keeps_budget_held(
+    tmp_path, failure_point, reason_code
+):
+    import asyncio
+    from types import SimpleNamespace
+
+    from ai_company.openai_responses_adapter import (
+        OpenAIResponsesAdapter,
+        ProviderAdapterError,
+        ProviderDispatchExecutionService,
+    )
+
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    store = make_store()
+
+    class FakeResponses:
+        async def create(self, **kwargs):
+            if failure_point == "provider_request":
+                raise RuntimeError("simulated timeout with sensitive details")
+            return SimpleNamespace(
+                id="resp_uncertain123",
+                status="completed",
+                output_text="A fake response for reconciliation testing.",
+                usage=SimpleNamespace(
+                    input_tokens=800,
+                    output_tokens=120,
+                    total_tokens=920,
+                    input_tokens_details=SimpleNamespace(
+                        cached_tokens=0,
+                        cache_write_tokens=0,
+                        cache_write_tokens_details=SimpleNamespace(
+                            ttl_30m_tokens=0, ttl_12h_tokens=0
+                        ),
+                    ),
+                ),
+            )
+
+    class FakeClient:
+        responses = FakeResponses()
+
+        async def close(self):
+            return None
+
+    def client_factory(*, api_key, timeout, max_retries):
+        assert api_key == SECRET
+        assert max_retries == 0
+        return FakeClient()
+
+    if failure_point == "receipt_persistence":
+        def fail_receipt(*args, **kwargs):
+            raise RuntimeError("simulated receipt persistence failure")
+        context["policies"].record_provider_response = fail_receipt
+    elif failure_point == "cost_settlement":
+        def fail_settlement(*args, **kwargs):
+            raise RuntimeError("simulated VND settlement failure")
+        context["pricing"].settle_provider_response = fail_settlement
+
+    service = ProviderDispatchExecutionService(
+        policies=context["policies"],
+        broker=make_broker(context, store),
+        openai_adapter=OpenAIResponsesAdapter(
+            network_enabled=True,
+            client_factory=client_factory,
+        ),
+        pricing_ledger=context["pricing"],
+        approval_executor=context["executor"],
+    )
+
+    with pytest.raises(ProviderAdapterError):
+        asyncio.run(
+            service.execute_openai(
+                reservation_id,
+                authenticated_agent_id=AGENT,
+            )
+        )
+
+    reservation = context["policies"].get_reservation(reservation_id)
+    assert reservation["status"] == "uncertain"
+    assert reservation["credential_issued"] is True
+    assert reservation["provider_attempt_started"] is True
+
+    budget = context["executor"].get_reservation_by_key(
+        reservation["approval_budget_key"]
+    )
+    assert budget.status == "reserved"
+
+    uncertainty_events = [
+        event for event in context["policies"].list_events(PROVIDER)
+        if event["event_type"] == "dispatch_outcome_uncertain"
+    ]
+    assert uncertainty_events
+    assert uncertainty_events[-1]["details"]["reason_code"] == reason_code
+
 def test_broker_refuses_to_retrieve_key_until_owner_price_snapshot_is_bound(tmp_path):
     context = setup_context(tmp_path, bind_pricing=False)
     store = make_store()
