@@ -1372,3 +1372,29 @@ Run `b687c8f7-f610-4c44-9a4a-b877297f81d7`, pinned to `aa50fe072d027cc6ed6336a19
 ### One next action
 
 After PR #184's current exact-head workflow finishes, refresh its checks and preserve the final status in the checkpoint. Then the next technical acceptance task is a narrowly scoped, read-only source review of the three files above, using a new task contract and separate owner authorization for any owner-machine execution. Keep paid-provider dispatch and generated-code execution disabled; keep Railway staged/unapplied. No production worker/API, product launch, buyer contact, purchases, payouts or revenue are verified.
+
+## 37. Bounded Git stdout lifecycle follow-up — 4 December 2026
+
+### Live repository state
+
+- Main remains `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; PR #185 is integrated.
+- PR #186 remains open, unmerged and mergeable. Latest branch head: `f707c393a4c187f4f163c116a4ac6797e553c18c`.
+- The preceding PR #186 head `88c3d74ec128ac45e272bc03178344397d010562` passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs, CodeQL, the Python/JavaScript/TypeScript/Actions analyzers, and Cloudflare Pages Preview. Its Ubuntu logs each reported 1,428 passed and 1 skipped.
+- A narrow source review found that `run_bounded_git` closed stdout during stuck-reader cleanup, but did not explicitly close the pipe after a normal successful read. The follow-up at `f707c393...` closes stdout after the drain thread finishes normally and adds `tests/test_bounded_git.py` to assert the behavior. This is a resource-lifecycle improvement; no production behavior or task contract was changed.
+- Exact follow-up PR CI [47217020695](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217020695) is pending/running at the latest read. CodeQL passed; Python analysis and the six-platform matrix are running/queued; Actions and JavaScript/TypeScript analyses passed; Cloudflare Pages Preview passed. Do not use the prior head's green matrix as validation of the follow-up.
+- Current review/task files were re-fetched at the follow-up branch head: `workspace_reader.py` 6,892 bytes; `bounded_git.py` 3,339 bytes; `tests/test_workspace_reader.py` 7,887 bytes; `tests/test_bounded_git.py` 978 bytes. Aggregate 19,096 bytes; each file is below 8,192 bytes and aggregate below 24,576 bytes.
+- PR #184 remains open/draft/unmerged and documentation-only. Its exact-head CI [47215574530](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47215574530) passed all six platform/Python jobs; CodeQL, all three analyzers and Pages Preview passed. The latest handoff checkpoint update will trigger a new validation cycle.
+- Merging either PR triggers public Cloudflare Pages publication. Separate action-specific approval is not recorded; PR #185's approval is not reused. Keep #184 and #186 open/unmerged. A successful Pages Preview is not AI API/worker production deployment.
+
+### Source-review findings and remaining hardening
+
+- `GitWorkspaceReader.read` verifies the current branch and full source SHA before reading, uses literal Git pathspecs, reads immutable blobs by object SHA, rejects non-regular tree modes, rejects NUL-containing/binary data and invalid UTF-8, and enforces 12-file, 8,192-byte per-file and 24,576-byte aggregate bounds.
+- `run_bounded_git` drains stdout incrementally, retains at most the configured output cap plus one byte, terminates the child on overflow, and applies a five-second timeout per Git subprocess. The new change explicitly closes stdout after the normal drain path.
+- The timeout is per subprocess, not one total deadline for the complete multi-file read. An overall monotonic deadline across a whole `GitWorkspaceReader.read` call could be considered as a future hardening task; do not silently widen scope before a separate review identifies the desired total budget.
+- The source-bound review itself has not been run by the local ecosystem. Reading these files through GitHub for this review is not equivalent to a local Stage 94 task execution, semantic acceptance, or owner approval.
+
+### Historical local result and next action
+
+The owner-machine run `b687c8f7-f610-4c44-9a4a-b877297f81d7` remains blocked historical evidence: zero criteria assessed, no validation evidence, 11 findings and no owner acceptance. Its task input included only `CONTINUE_HERE.md`, not implementation source; its generated result also included an incorrect merge claim. Preserve its SQLite rows, work-item/goal history, messages, audit events and artifacts. Never replay or re-review it.
+
+**Next action:** finish exact-head validation for PR #186 at `f707c393...`, then complete a read-only source review of the four measured files. Any owner-machine task still requires a new goal/task contract, exact clean checkout SHA, explicit implementation-file inputs and separate explicit owner authorization. Keep paid-provider dispatch and generated-code execution disabled; keep Railway staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
