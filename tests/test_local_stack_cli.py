@@ -356,8 +356,6 @@ def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contr
     import re
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-    from pathlib import Path
-
     model_tag = "local-e2e-test:latest"
     requests_seen = {"tags": 0, "chat": []}
     source_text = (
