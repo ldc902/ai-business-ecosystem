@@ -952,11 +952,11 @@ Complete the one-task, provider-free Ollama smoke test on the owner's machine ag
 
 - local_bootstrap_cli creates a fresh portfolio work item for each invocation, then asks GoalRunPlanner to rediscover it by objective and acceptance-criteria text.
 - GoalRunPlanner._find_work_item deliberately rejects multiple queued/planning work items with identical task text. This is the likely cause of the repeated bootstrap failure pattern; the failed subprocess previously suppressed its underlying safe exception type, so the exact exception from that local attempt remains unverified.
-- A focused fix is in progress on fix/stage-94-exact-bootstrap-work-item-2026-12-03: allow the planner to validate and bind a caller-supplied exact work_item_id, have local bootstrap pass the ID it just created, and surface only a fixed allowlisted bootstrap exception type. The general ambiguity rejection remains intact for callers that do not provide an exact ID.
+- The correction is under draft PR #182 on branch fix/stage-94-exact-bootstrap-work-item-2026-12-03. At this checkpoint its head is 7dc048c4bfb0d3ca643ebe661576f7ebfd8ca2b7, based on main c1fbf18c90ef1edf1545a3b9e320945b98ae829b. It adds exact work_item_id binding from bootstrap, validates the selected work item against the saved plan task, preserves ambiguity rejection for callers without an ID, and exposes only an allowlisted bootstrap exception type. Exact-head CI and CodeQL are pending; do not use earlier or superseded workflow results as proof.
 - Regression tests cover duplicate matching task text and ensure the diagnostic does not echo credential-like content. These tests are not yet claimed as passed; exact-head CI/security validation is pending.
 
 ### Current operational truth and next action
 
 - The local runtime has **not** completed a real Ollama inference/reviewer cycle on the operator's machine. Product onboarding remains blocked.
 - Preserve the local SQLite audit history. Do not delete goals, work items, assignment records, credentials or queue receipts merely to make the retry pass.
-- **Next action:** complete exact-head tests and CodeQL for the focused bootstrap identity/diagnostic fix; only then have the operator update the checkout and retry the one-task local run. Keep provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied.
+- **Next action:** finish exact-head CI and CodeQL for PR #182; after all required checks pass and the repository fix is merged, have the operator update the checkout and retry the one-task local run. Keep provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied.
