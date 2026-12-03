@@ -13,6 +13,13 @@ APP_KEY = "ordinary-provider-policy-app-key"
 def setup_api(monkeypatch, tmp_path):
     ledger = ProviderDispatchPolicyLedger(str(tmp_path / "provider-policy-api.sqlite3"))
     monkeypatch.setattr(api, "provider_dispatch_policy_ledger", ledger)
+    # Endpoint tests exercise the dispatch handler independently from the global live
+    # readiness gate, which remains fail-closed in production until all runtime paths exist.
+    monkeypatch.setattr(
+        api,
+        "validate_live_mode_readiness",
+        lambda _settings: {"mode": "test", "ready": True},
+    )
     monkeypatch.setattr(
         api,
         "settings",
@@ -364,7 +371,7 @@ def _openai_execution_settings(**overrides):
         api.settings,
         app_env="development",
         openai_agent_dispatch_enabled=True,
-        demo_mode=True,
+        demo_mode=False,
         live_provider_billing_limits_confirmed=True,
         live_data_sharing_review_confirmed=True,
         **overrides,
@@ -375,6 +382,19 @@ def test_openai_execution_is_default_off_and_does_not_construct_keyring_or_servi
     monkeypatch, tmp_path
 ):
     setup_api(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            demo_mode=False,
+            openai_agent_dispatch_enabled=False,
+            deepseek_agent_dispatch_enabled=False,
+            groq_agent_dispatch_enabled=False,
+            live_provider_billing_limits_confirmed=True,
+            live_data_sharing_review_confirmed=True,
+        ),
+    )
 
     def forbidden_builder():
         raise AssertionError("The keyring and provider SDK must not be constructed while disabled.")
@@ -394,11 +414,9 @@ def test_openai_execution_is_default_off_and_does_not_construct_keyring_or_servi
     assert "disabled" in response.json()["detail"].lower()
 
 
-def test_openai_execution_is_a_narrow_exception_while_legacy_app_stays_in_demo_mode(
+def test_demo_mode_is_an_absolute_provider_network_barrier_even_when_switches_are_enabled(
     monkeypatch, tmp_path
 ):
-    from types import SimpleNamespace
-
     setup_api(monkeypatch, tmp_path)
     monkeypatch.setattr(
         api,
@@ -406,60 +424,30 @@ def test_openai_execution_is_a_narrow_exception_while_legacy_app_stays_in_demo_m
         replace(
             api.settings,
             openai_agent_dispatch_enabled=True,
+            deepseek_agent_dispatch_enabled=True,
+            groq_agent_dispatch_enabled=True,
             demo_mode=True,
             live_provider_billing_limits_confirmed=True,
             live_data_sharing_review_confirmed=True,
         ),
     )
-    reservation_id = "00000000-0000-4000-8000-000000000001"
 
-    class FakeLedger:
-        def get_reservation(self, value):
-            return {
-                "agent_id": "implementer",
-                "provider_name": "openai",
-                "status": "reserved",
-                "credential_issued": False,
-                "provider_attempt_started": False,
-            }
+    def forbidden_builder():
+        raise AssertionError("DEMO_MODE must stop before keyring or provider SDK construction.")
 
-        def has_valid_pricing_binding(self, value):
-            return True
-
-    class FakeService:
-        async def execute_openai(self, value, *, authenticated_agent_id):
-            assert value == reservation_id
-            assert authenticated_agent_id == "implementer"
-            return SimpleNamespace(
-                reservation_id=value,
-                provider_name="openai",
-                model_name="gpt-test-1",
-                response_id="resp_demo_exception",
-                output_text="Only the explicitly approved OpenAI path was invoked.",
-                input_tokens=10,
-                output_tokens=20,
-                cached_input_tokens=0,
-                actual_cost_vnd_minor=15,
-                budget_status="settled",
-                metering_pending=False,
-            )
-
-    monkeypatch.setattr(api, "provider_dispatch_policy_ledger", FakeLedger())
-    monkeypatch.setattr(api, "_build_openai_provider_execution_service", FakeService)
+    monkeypatch.setattr(api, "_build_openai_provider_execution_service", forbidden_builder)
     _override_agent_identity()
     try:
         with TestClient(api.app) as client:
             response = client.post(
-                f"/v1/agent/provider-dispatch/reservations/{reservation_id}/execute",
+                "/v1/agent/provider-dispatch/reservations/00000000-0000-4000-8000-000000000001/execute",
                 headers={"Authorization": "Bearer aic_test-agent-token"},
             )
     finally:
         _clear_agent_identity_override()
 
-    assert response.status_code == 200
-    assert api.settings.demo_mode is True
-    assert response.json()["provider_request_sent"] is True
-    assert response.json()["execution_enabled"] is False
+    assert response.status_code == 503
+    assert "DEMO_MODE=true" in response.json()["detail"]
 
 
 def test_openai_execution_requires_both_global_live_attestations(monkeypatch, tmp_path):
@@ -470,7 +458,7 @@ def test_openai_execution_requires_both_global_live_attestations(monkeypatch, tm
         replace(
             api.settings,
             openai_agent_dispatch_enabled=True,
-            demo_mode=True,
+            demo_mode=False,
             live_provider_billing_limits_confirmed=True,
             live_data_sharing_review_confirmed=False,
         ),
@@ -510,7 +498,7 @@ def test_openai_execution_checks_agent_ownership_provider_status_and_price_befor
         for reservation, expected_status, valid_price in [
             (None, 404, False),
             ({"agent_id": "research", "provider_name": "openai", "status": "reserved"}, 403, False),
-            ({"agent_id": "implementer", "provider_name": "groq", "status": "reserved"}, 422, False),
+            ({"agent_id": "implementer", "provider_name": "meta", "status": "reserved"}, 422, False),
             ({"agent_id": "implementer", "provider_name": "openai", "status": "settled"}, 409, False),
             (
                 {
