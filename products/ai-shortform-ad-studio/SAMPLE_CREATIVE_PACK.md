@@ -20,6 +20,22 @@ The repository's current `main` CI rendered this sample on 3 December 2026:
 
 The image-led buyer-still renderer is a separate path. It has automated tests using synthetic local image fixtures, but this CI artifact does **not** demonstrate a buyer-asset job, buyer approval, commercial asset rights, or final delivery quality.
 
+
+## Verified local image-led QA render (synthetic source stills)
+
+A separate local QA render exercised the buyer-still path with **four synthetic illustrations created locally**, not customer photographs:
+
+- Proposed renderer revision: branch `fix/shortform-image-led-copy-contrast-2026-12-03`, head `626836601a3721b2e65863e2d6592f7cf86fc78b`. This branch is not merged. It contains a dark, bounded text panel for the two image-led scenes whose white copy lacked contrast on light source images.
+- The local run used the `ai-business-ecosystem 0.3.4` wheel built from main `04cca9e1a167a18d81080d21df6ec5b347a7f7a2` and the changed renderer source from that branch. This was a local validation run, not a GitHub-hosted workflow artifact.
+- Output: H.264 MP4, 1080 × 1920 (9:16), 24 fps, 15.000 seconds, 360 frames, 203,667 bytes; SHA-256 `82b85963df5fd60c0dd7c55302f8f4c738b68d0f9d77481fe94c8d45dba38284`.
+- Cover PNG SHA-256: `72c00b0db960e22f5b7044750bbe330fb9b0ae6aad1623a46356a23363a32cb7`.
+- The renderer reported `source_images_used=4`, `audio=none`, `ai_generated_footage=false`, `external_provider_calls=false`, `external_cost=0`, and `human_review_required=true`. ffprobe confirmed one H.264 video stream, 1080 × 1920, 24 fps and 15 seconds; no audio stream was present.
+- Representative frames from all four scenes were inspected in the local QA contact sheet. The previous version had inadequate white-copy contrast over two light images; the revised panel makes the text readable without covering the whole image. Pixel assertions for both affected scenes passed locally.
+
+The source stills are intentionally illustrative placeholders, not product photography or buyer assets. Each rights-manifest record leaves commercial use unconfirmed. This is evidence that the local image-led renderer can assemble four local stills at the target output dimensions; it is **not** evidence of a real buyer job, asset rights, client approval, or a commercially finished ad.
+
+The exact-head push CI run [47065205768](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47065205768) is the separate automated code-validation gate. At the time this note was written, Ubuntu and macOS (both Python versions) and Windows/Python 3.11 had passed; Windows/Python 3.12 was still running. Recheck the run before treating the source change as fully CI-validated.
+
 ## Audience and angle
 
 - Audience: people who enjoy a chilled coffee break.
