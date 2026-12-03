@@ -4,7 +4,7 @@
 
 The repository has accumulated several overlapping generations of implementation. The safest path is to integrate validated stacks once, preserve old branches for traceability, and recover useful files into small PRs based on the current `main` rather than merging stale monolithic branches.
 
-**Current integrated baseline at this update:** `main` at `ff72d17e4d1fea21efcdb1752440f58210447b2f`.
+**Current integrated baseline at this update:** `main` at `6913af21e4dba88f5088c11609cf390de5a3ac29`.
 
 This audit records repository evidence visible on 3 December 2026. A PR state, CI result or deployment statement is a snapshot and must be rechecked before relying on it later.
 
@@ -79,7 +79,7 @@ The customer kit explicitly limits Windows to manual CLI use; Windows Task Sched
 - standalone CSV Quality build and smoke workflow;
 - CodeQL for Python, JavaScript/TypeScript and Actions.
 
-It caps retained profile/duplicate-key state, stores fixed-size SHA-256 row fingerprints, includes overflow fields when counting formula-like content, and stages/publishes outputs transactionally without overwriting destinations. Application and standalone modules remain byte-for-byte identical. The original #100 PR is closed; its branch is preserved. PR #156 is marked ready for review.
+It caps retained profile/duplicate-key state, stores fixed-size SHA-256 row fingerprints, includes overflow fields when counting formula-like content, and stages/publishes outputs transactionally without overwriting destinations. Application and standalone modules remain byte-for-byte identical. The original #100 PR is closed; its branch is preserved. PR #156 merged as `6913af21e4dba88f5088c11609cf390de5a3ac29`. Its exact-head tests passed 904 on Python 3.11 and 904 on Python 3.12; standalone build-and-smoke and all three CodeQL analyses passed.
 
 ### PR #158 — Short-form pilot unit-economics calculator
 
@@ -87,7 +87,7 @@ It caps retained profile/duplicate-key state, stores fixed-size SHA-256 row fing
 - minimum quote (P_{min} = (H R + C + F)/(1-f)), rounded upward to the configured currency minor unit;
 - optional effective hourly earnings (E = (P(1-f)-C-F)/H).
 
-The first recovered run caught a test-fixture omission (required direct/fixed cost inputs were not supplied to one test). The test now supplies explicit zero costs. Exact current head `f20ddb818d455f593fc29efa7f74d014bff3d7ee` passed Python 3.11/3.12 CI and CodeQL; Cloudflare Pages produced a branch preview. PR #158 is marked ready for review. The tool is an internal calculation aid, not a market-price recommendation, tax calculator or profitability guarantee.
+The first recovered run caught a test-fixture omission (required direct/fixed cost inputs were not supplied to one test). The test now supplies explicit zero costs. Exact head `f20ddb818d455f593fc29efa7f74d014bff3d7ee` passed 921 tests on Python 3.11 and 921 on Python 3.12, all three CodeQL analyses, and a Cloudflare branch preview. PR #158 merged as `c1dc663b9e5b015cadc830382784d3bc7b750f87`. The tool is an internal calculation aid, not a market-price recommendation, tax calculator or profitability guarantee.
 
 ## Remaining reusable assets
 
@@ -135,3 +135,34 @@ No real buyer, funded order, sale, payout, customer file validation or recurring
 5. Before merging any of #153, #156, #157 or #158, confirm the Cloudflare GitHub App's merge-triggered deployment behavior with the owner. Their PR check suites include Cloudflare Pages branch previews; preview success is not proof of production deployment, and merge approval is a separate public-deployment decision.
 6. Reconcile #137 and #138–#152 in dependency order; recover only unique Ollama/runtime/evidence functionality and keep the current provider modules from #127 canonical.
 7. Update the canonical roadmap with each verified merge and operational prerequisite. Do not create another parallel “current stage” branch.
+
+
+## Latest integration checkpoint — 3 December 2026
+
+The earlier sections above are a historical recovery audit. This section supersedes their PR states and integrated-baseline SHA where they differ.
+
+**Current `main`:** `6913af21e4dba88f5088c11609cf390de5a3ac29`.
+
+### Provider and local-agent execution stages
+
+- **Stage 88 / PR #161** merged as `7fbbb7074c940b7a8bac75709238cb0fa92ecca6`. Exact post-merge CI passed 1,163 tests on each of Python 3.11 and 3.12; CodeQL passed Actions, Python and JavaScript/TypeScript. Cloudflare reported a successful main deployment check, but no canonical production hostname was established.
+- **Stage 89 / PR #162** merged as `1a3eebfa08cbec8ee072ceb298086efb70345b30`. Exact feature-head CI passed 1,173 tests per Python version in push and PR contexts; CodeQL passed all three analyses. The OpenAI dispatch feature remains disabled by default.
+- **Stage 90 / PR #163** merged as `d5b98d5624a7f9a422ac6a87f46ab27958771380`. The refreshed PR merge commit passed 1,177 tests on each Python version; CodeQL passed all three analyses. Post-merge main CI also passed 1,177 tests per Python version. Cloudflare reported successful deployment checks; the public production endpoint remains unverified.
+- The Stage 89 and 90 implementation paths use the existing canonical provider dispatcher; they do not duplicate the Stage 62–66 provider/billing foundation. No real keyring, paid provider call, API-credit spend, or VND reservation was used.
+
+### Recovered product utilities
+
+- **PR #158 — unit economics calculator** merged as `c1dc663b9e5b015cadc830382784d3bc7b750f87`. Exact PR-head CI passed 921 tests per Python version and CodeQL passed all three analyses.
+- **PR #156 — CSV Quality bounded-memory and staged-output recovery** merged as `6913af21e4dba88f5088c11609cf390de5a3ac29`. Exact PR-head CI passed 904 tests per Python version; the dedicated CSV Quality build-and-smoke workflow and all three CodeQL analyses passed. Regression coverage includes aggregate memory ceilings, overflow-field formula detection, rollback after a simulated second-output publication failure, and a destination-file race.
+- Post-merge validation at current main SHA `6913af21e4dba88f5088c11609cf390de5a3ac29` passed **1,206 tests on Python 3.11 and 1,206 on Python 3.12**, all three CodeQL analyses, and the CSV Quality distribution smoke test. Cloudflare reported "Deployed successfully."
+- The wheel workflow rejected one delayed stale workflow-run event rather than signing a mismatched main revision. A subsequent run for the exact current main SHA (`47052081164`) built the wheel, generated SLSA build provenance, verified it with `gh attestation verify`, and uploaded the signed wheel plus attestation bundle.
+
+### Remaining integration order
+
+1. **PR #157** is this audit update. It must pass a fresh exact-head CI/CodeQL run against current main before merge.
+2. **PR #153** remains the next selective creative-pack recovery candidate, but its mergeability must be re-evaluated against current main. Its previous six-platform CI and CodeQL results apply only to the recorded historical PR head, not automatically to a new merge base.
+3. **PRs #137–#152** remain a staged dependency chain. Preserve order, reconcile current main ancestry, and recover unique runtime/evidence work only; do not replace the integrated provider dispatcher, price/billing ledger, or existing local artifact tools with parallel copies.
+4. **PRs #130–#131** remain historical evidence-reader/criterion-index branches that overlap later local-workspace and artifact-review implementations. Recover only unique value after function-by-function comparison; do not merge wholesale.
+5. Continue re-checking branch protection, workflow permissions and merge-triggered deployment behavior. The successful Pages status checks above do not establish a canonical public production endpoint.
+
+All provider-dispatch gates remain default-off. This checkpoint records code integration and tests, not live autonomous operation, actual buyer work, revenue, or payouts.
