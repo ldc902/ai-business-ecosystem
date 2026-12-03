@@ -1,15 +1,29 @@
 # Fictional creative pack — Sunbeam Cold Brew
 
-**Status:** portfolio concept only. This is a fictional brand and product. No MP4 has been rendered, no AI video provider has been called, and no buyer or client is associated with this example.
+**Status:** fictional concept pack with a CI-rendered procedural motion-graphics mockup. This is a fictional brand and product; no buyer/client is associated with it. The rendered MP4 is a low-resolution portfolio mockup, not a client-ready ad, product photography, or AI-generated footage.
 
 ## Objective
 
-Create a 15-second 9:16 social product ad for a fictional 250 ml bottled cold-brew coffee called Sunbeam Cold Brew. The only assumed product facts are fictional: bottled cold-brew coffee, 250 ml. No health, energy, origin, ingredient or performance claims are made.
+Create a 15-second 9:16 social product-ad concept for a fictional 250 ml bottled cold-brew coffee called Sunbeam Cold Brew. The only assumed product facts are fictional: bottled cold-brew coffee, 250 ml. No health, energy, origin, ingredient or performance claims are made.
+
+## Verified procedural render
+
+The repository's current `main` CI rendered this sample on 3 December 2026:
+
+- Source revision: `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`.
+- Workflow: [CI run 47059931158](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47059931158), successful on all six Ubuntu/macOS/Windows × Python 3.11/3.12 matrix jobs.
+- Retained Actions artifact: `sunbeam-cold-brew-motion-graphics-mockup`, artifact ID `15695528565`, scheduled to expire 17 December 2026. The artifact is downloadable from the run's **Artifacts** section; it is not a permanent release.
+- MP4: H.264, 540 × 960 (9:16), 24 fps, 15.000 seconds, 99,580 bytes; SHA-256 `b70912f416164fed5463526136d0889aff8c5ee2ef3e8634dfbbbc30f5837d90`.
+- Cover PNG: 540 × 960; 21,592 bytes; SHA-256 `2dc06a5f1e205cc860842b181b85645dd973ebe0578d68504db3b109952c8b91`.
+- The cover and a midpoint frame were visually inspected. Both carry the clear “FICTIONAL CONCEPT / MOTION-GRAPHICS MOCKUP” label. The imagery is generated from procedural vector shapes and typography.
+- The CI job installs the optional local video dependencies and invokes the repository's creative-pack and motion-mockup CLIs. No model provider, LLM, network media-generation service, API credential, or paid credit was used by this render.
+
+The image-led buyer-still renderer is a separate path. It has automated tests using synthetic local image fixtures, but this CI artifact does **not** demonstrate a buyer-asset job, buyer approval, commercial asset rights, or final delivery quality.
 
 ## Audience and angle
 
 - Audience: people who enjoy a chilled coffee break.
-- Angle: show the cold, ready-to-pour product in a clean, bright everyday setting.
+- Angle: show a cold, ready-to-pour product in a clean, bright everyday setting.
 - CTA: “Find your coffee break.”
 - Tone: calm, tactile, modern, friendly.
 - Visual direction: warm amber coffee, condensation, ice, sunlight, clean counter, no visible brand/logo text generated inside footage.
@@ -20,11 +34,11 @@ Create a 15-second 9:16 social product ad for a fictional 250 ml bottled cold-br
 
 **Hook B:** “A little pause. A pour of cold brew.”
 
-The final edit uses one selected hook. The other remains an alternate opening for testing.
+The procedural mockup is a visual layout demonstration and does not prove that either hook was tested with an audience.
 
 ## 15-second storyboard
 
-| Time | Visual / edit direction | On-screen copy | Voiceover |
+| Time | Visual / edit direction | On-screen copy | Voiceover concept (not included in render) |
 |---|---|---|---|
 | 0.0–2.5 s | Macro shot: ice drops into a clear glass; amber coffee pours in slow motion; close crop and crisp sound | Coffee break, meet your chill. | “Make a little room for a coffee break.” |
 | 2.5–6.0 s | Hero product shot of the fictional 250 ml bottle beside the glass; bright window light; label remains blank or uses a separately composited approved design | Sunbeam Cold Brew · 250 ml | “Meet Sunbeam Cold Brew.” |
@@ -33,7 +47,7 @@ The final edit uses one selected hook. The other remains an alternate opening fo
 
 ## Scene-generation prompt drafts
 
-These are prompt drafts, not evidence that a video model has generated the scenes.
+These are prompt drafts, not evidence that a video model has generated the scenes. They are not used by the procedural mockup renderer.
 
 **Scene 1 — ice and pour**
 
@@ -49,24 +63,24 @@ Close-up of dark amber cold-brew coffee swirling gently around clear ice in a tr
 
 ## Editing and caption notes
 
-- Export target: 1080 × 1920, 9:16, H.264 MP4, 30 fps if the selected tool supports it.
+- Current procedural sample export: 540 × 960, 9:16, H.264 MP4, 24 fps, 15 seconds.
+- The production target in the draft service remains up to 1080 × 1920 where source assets and export quality support it; the CI mockup is intentionally lower resolution.
 - Keep important copy inside platform-safe margins; avoid the bottom UI region.
 - Captions: one short thought per line, high contrast, no tiny text.
 - Keep the actual logo/label as a separately approved overlay rather than asking a video model to render exact brand lettering.
-- Keep music/sound effects silent until a commercially licensed track or buyer-supplied licensed audio is confirmed.
+- The current Workbench render is silent. Keep music/sound effects out until a commercially licensed track or buyer-supplied licensed audio is confirmed.
 - Do not add testimonial footage, a spokesperson or claims.
 
 ## Quality-control checklist
 
 - [ ] The buyer confirms product facts and CTA.
 - [ ] The buyer owns/licenses every supplied image, logo, product shot and audio file.
-- [ ] The generation account/tier permits the intended commercial use.
-- [ ] Every generated scene has been inspected for warped glass, impossible liquid, inconsistent bottle geometry, extra objects and watermarks.
-- [ ] Product bottle, label, liquid colour and lighting are consistent across cuts.
+- [ ] The generation account/tier permits the intended commercial use, where generation is separately authorized.
+- [ ] Every buyer-supplied source image is checked for correct format, crop, product fidelity, rights and permission.
 - [ ] On-screen text and captions are proofread.
 - [ ] No unsupported feature, health benefit, endorsement or performance claim appears.
 - [ ] Final MP4 opens, plays, has the agreed aspect ratio and is within the buyer's duration limit.
 - [ ] Rights record and source-asset note are complete.
 - [ ] Buyer approves the final before use.
 
-This fictional pack demonstrates creative planning only. It is not a finished AI video, client delivery, or evidence of campaign performance.
+This fictional pack and its procedural mockup demonstrate local creative planning and rendering capability only. They are not a finished AI video, client delivery, tested advertisement, or evidence of campaign performance.
