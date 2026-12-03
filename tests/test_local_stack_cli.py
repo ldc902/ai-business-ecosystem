@@ -591,3 +591,38 @@ def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contr
     assert manifest["run_id"] == run_id
     assert "Bounded Local AI Ecosystem" in result_bytes.decode("utf-8")
 
+
+
+def test_local_stack_surfaces_only_safe_bootstrap_error_type(monkeypatch, tmp_path):
+    secret = "aic_12345678-1234-4234-9234-123456789abc_" + "x" * 43
+    monkeypatch.setattr(
+        local_stack_cli.subprocess,
+        "run",
+        lambda *_args, **_kwargs: subprocess.CompletedProcess(
+            [],
+            1,
+            stdout="",
+            stderr=(
+                "Local bootstrap failed safely (GoalRunPlannerError). "
+                "No credential values were printed.\\n"
+                + secret
+            ),
+        ),
+    )
+
+    try:
+        local_stack_cli._run_bootstrap(
+            root=tmp_path,
+            env={},
+            branch="main",
+            source_sha=SOURCE_SHA,
+            model="qwen3:1.7b",
+            paths=["README.md"],
+            objective="Inspect this bounded local source task.",
+            criteria=["Use only the pinned source."],
+        )
+    except local_stack_cli.LocalStackError as exc:
+        assert "GoalRunPlannerError" in str(exc)
+        assert secret not in str(exc)
+    else:
+        raise AssertionError("A failed bootstrap must stop the local supervisor.")
