@@ -70,6 +70,7 @@ class QueueWorker:
         poll_interval: float = 2.0,
         task_timeout_seconds: float = 300.0,
         retry_delay_seconds: int = 30,
+        task_types: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
             raise ValueError("worker_id must contain 1-128 characters.")
@@ -102,6 +103,19 @@ class QueueWorker:
         self.poll_interval = float(poll_interval)
         self.task_timeout_seconds = float(task_timeout_seconds)
         self.retry_delay_seconds = retry_delay_seconds
+        registered_types = set(registry.task_types)
+        if task_types is None:
+            self.task_types = registry.task_types
+        else:
+            if isinstance(task_types, (str, bytes)):
+                raise ValueError("task_types must be a sequence of registered task types.")
+            selected = tuple(dict.fromkeys(task_types))
+            if not selected or any(
+                not isinstance(name, str) or name not in registered_types
+                for name in selected
+            ):
+                raise ValueError("task_types must select one or more registered task types.")
+            self.task_types = tuple(sorted(selected))
 
     async def _invoke_with_heartbeat(
         self,
@@ -146,7 +160,7 @@ class QueueWorker:
         item = self.queue.claim_next(
             self.worker_id,
             lease_seconds=self.lease_seconds,
-            task_types=self.registry.task_types,
+            task_types=self.task_types,
         )
         if item is None:
             return None
