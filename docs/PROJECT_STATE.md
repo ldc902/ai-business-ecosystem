@@ -1702,3 +1702,27 @@ The next task is still a **prepared, read-only four-file review**, not a local e
 No new owner-local Stage 94 task has been run or authorized. Any future attempt requires a new goal/task contract, clean exact-SHA checkout, explicit four-file allowlist and separate explicit owner authorization. Preserve local SQLite, audit events, messages and artifacts. Never replay historical run `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
 
 Both PRs remain open/unmerged because merge triggers public Cloudflare Pages publication and separate action-specific approval is not recorded. Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
+
+## 49. Compact handoff synchronized to latest PR validation — 4 December 2026
+
+### PR #186 fully validated code head
+
+- PR #186 remains open, unmerged and mergeable at `600a39411b9902e1dd97f90cef00037dee6f6c68`.
+- Exact-head CI [47223281027](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47223281027) passed 6/6 Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. Every job reported 1,435 passed, 1 skipped and 2 warnings.
+- CodeQL reported no new alerts; Python, JavaScript/TypeScript and Actions analyzers passed. Pages Preview remains in progress at the latest check, so it is the only outstanding PR #186 status.
+- The Git child environment helper applies to bounded Git reads and supervisor checkout discovery. It strips inherited `GIT_*` overrides, disables replacement refs and lazy fetch, optional locks, and system/global Git config. The six-platform CI includes regression tests for both call sites.
+
+### PR #184 docs checkpoint and latest compact handoff
+
+- PR #184 remains open/draft/unmerged, documentation-only and targets `main`. The base snapshot/merge base is `153addf21f599d62181faac79fb4ee633bffac46`; the branch is 66 commits ahead and 3 behind current main at the time of this check.
+- Prior docs head `eeec583...` had dynamic validation [47225571211](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47225571211) success; CodeQL and all three analyzers passed. Matrix [47225583194](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47225583194) was incomplete at the latest read: Ubuntu Python 3.11 passed; Ubuntu Python 3.12, both Windows jobs and macOS Python 3.11 were running; macOS Python 3.12 was queued. Pages Preview was building.
+- The compact handoff was updated in commit `e267e9cf5fbf3187d828e334442305e37c02ef4a`, **6,689 bytes**. It corrects docs workflow status, records the current exact code CI evidence, and reiterates the local four-file task scope. This docs commit triggers a new exact-head docs validation cycle; use the live PR head for status.
+- The compact handoff remains below the 8,192-byte reader limit. The project-state log is append-only.
+
+### Local-review boundary and publication gate
+
+The focused local model task remains a read-only four-file review totaling 18,999 bytes: `workspace_reader.py`, `bounded_git.py`, `test_bounded_git.py`, and `test_workspace_reader_deadline.py`. Larger workspace-reader and supervisor files were inspected separately through GitHub and must not be described as local model inputs.
+
+No new local Stage 94 task has been started or authorized. A future owner-local run needs a new goal/task contract, clean exact-SHA checkout, explicit four-file allowlist and separate explicit owner authorization. Preserve all local SQLite, audit, messages and artifact state; never replay historical run `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
+
+Both PRs remain unmerged because merge triggers public Cloudflare Pages publication and separate approval is not recorded. Pages Preview is not a production AI worker/API. Paid-provider dispatch and generated-code execution remain disabled; Railway is staged/unapplied. No product launch, buyer contact, purchase, payout or revenue is verified.
