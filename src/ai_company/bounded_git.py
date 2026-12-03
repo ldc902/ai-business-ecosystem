@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import threading
 from pathlib import Path
@@ -32,6 +33,23 @@ def run_bounded_git(
     if timeout <= 0:
         raise GitCommandTimeoutError
 
+    # Do not let inherited GIT_* variables redirect the repository, object
+    # database, namespace, or configuration used for this pinned read.
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.upper().startswith("GIT_")
+    }
+    environment.update(
+        {
+            "GIT_NO_REPLACE_OBJECTS": "1",
+            "GIT_NO_LAZY_FETCH": "1",
+            "GIT_OPTIONAL_LOCKS": "0",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+        }
+    )
+
     try:
         process = subprocess.Popen(
             ["git", "-C", str(root), *args],
@@ -40,6 +58,7 @@ def run_bounded_git(
             stderr=subprocess.DEVNULL,
             shell=False,
             bufsize=0,
+            env=environment,
         )
     except (OSError, subprocess.SubprocessError):
         raise BoundedGitCommandError from None
