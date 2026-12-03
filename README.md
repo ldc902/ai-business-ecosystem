@@ -5,9 +5,9 @@ A governed AI orchestration prototype with local agent execution, durable task/a
 ## Current status — 3 December 2026
 
 - Repository: public — source, Git history, issues, pull requests, workflow logs and workflow artifacts are readable by anyone with repository read access.
-- Integrated baseline: `main` at `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`.
+- Live main SHA, completed integrations, open PRs and exact check status: see the [current project checkpoint](docs/PROJECT_STATE.md).
 - Integrated stages: Stage 11A and Stages 88–90, plus selective local runtime/evidence integrations and the product recoveries listed below.
-- Current review: [draft PR #167](https://github.com/ldc902/ai-business-ecosystem/pull/167) adds the bounded one-command local runner and repository-wide corrections. It is not yet merged.
+- Current review/integration status is recorded in the [current project checkpoint](docs/PROJECT_STATE.md); this README deliberately avoids pinning a PR number or branch SHA.
 - Hosting: Railway's AI Business Ecosystem project has no deployed service or persistent volume. No always-on worker is verified.
 - Local inference: an Ollama adapter and operator-started workflow exist in code, but an actual end-to-end run on the operator's computer has not been recorded.
 - Paid provider execution, external publication, buyer contact and financial actions remain disabled or require their separate owner approval.
@@ -68,7 +68,7 @@ Open `http://127.0.0.1:8000/docs` or `http://127.0.0.1:8000/console`. Protected 
 
 The repository's [minimum local operating guide](docs/MINIMUM_LOCAL_AI_ECOSYSTEM_OPERATING_GUIDE_2026-12-02.md) describes Windows, macOS and Linux setup, Ollama installation, one-time local agent credentials, source-pinned tasks and independent review. Keep the API and Ollama endpoints bound to loopback. The independent reviewer verifies artifact bytes and records a blocked verdict; it does not grant completion or automatically execute generated code.
 
-Draft PR #167 adds `ai-ecosystem-local-run --model <exact-installed-ollama-model>`, which preflights the model, starts a temporary loopback API, runs one source-bound task, hands it to the reviewer and shuts the API down. It remains a one-task operator-started cycle, not a persistent worker. Use that command only from the reviewed PR branch until it is merged.
+The `ai-ecosystem-local-run --model <exact-installed-ollama-model>` command preflights the model, starts a temporary loopback API, runs one source-bound task, hands it to the reviewer and shuts the API down. It is a one-task operator-started cycle, not a persistent worker. Use it only from a reviewed checkout containing the command; see the current checkpoint for whether the change is merged.
 
 ## Tests and packaging
 
