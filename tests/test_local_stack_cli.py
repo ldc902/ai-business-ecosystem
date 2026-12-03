@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 from types import SimpleNamespace
 
@@ -44,7 +45,13 @@ def _bootstrap_output():
 
 def _patch_runner(monkeypatch, tmp_path, child_returncodes=(0, 0)):
     process = FakeProcess()
-    observed = {"calls": [], "environment": None, "database": None, "ready": None}
+    observed = {
+        "calls": [],
+        "environment": None,
+        "database": None,
+        "ready": None,
+        "queue_worker": None,
+    }
 
     monkeypatch.setattr(
         local_stack_cli,
@@ -101,10 +108,32 @@ def _patch_runner(monkeypatch, tmp_path, child_returncodes=(0, 0)):
 
     def fake_run(command, **kwargs):
         command_text = " ".join(command)
+        assert kwargs["shell"] is False
+        if "ai_company.worker_service" in command_text:
+            assert "--once" in command
+            assert "--task-type" in command
+            assert command[command.index("--task-type") + 1] == "agent_run_no_provider"
+            assert IMPLEMENTER_TOKEN not in command_text
+            assert REVIEWER_TOKEN not in command_text
+            assert IMPLEMENTER_TOKEN not in kwargs["env"].values()
+            assert REVIEWER_TOKEN not in kwargs["env"].values()
+            observed["queue_worker"] = (command_text, kwargs["env"])
+            receipt = {
+                "event": "worker_service_once_finished",
+                "results": [{"status": "succeeded", "error_code": None}],
+                "registered_task_types": ["agent_run_no_provider"],
+                "state": "stopped",
+            }
+            return subprocess.CompletedProcess(
+                command,
+                0,
+                stdout=json.dumps(receipt) + "\n",
+                stderr="",
+            )
+
         assert "--credential-stdin" in command
         assert IMPLEMENTER_TOKEN not in command_text
         assert REVIEWER_TOKEN not in command_text
-        assert kwargs["shell"] is False
         assert kwargs["input"] in {IMPLEMENTER_TOKEN + "\n", REVIEWER_TOKEN + "\n"}
         assert IMPLEMENTER_TOKEN not in kwargs["env"].values()
         assert REVIEWER_TOKEN not in kwargs["env"].values()
@@ -146,6 +175,9 @@ def test_local_stack_runs_one_agent_and_one_reviewer_then_stops_api(monkeypatch,
     output = capsys.readouterr().out
     assert result == 0
     assert len(observed["calls"]) == 2
+    assert observed["queue_worker"] is not None
+    assert "--task-type agent_run_no_provider" in observed["queue_worker"][0]
+    assert "Durable goal queue: succeeded (agent_run_no_provider)" in output
     assert observed["port"] == 54321
     assert observed["ready"] == (True, "http://127.0.0.1:54321", 30)
     assert observed["environment"]["HOST"] == "127.0.0.1"
