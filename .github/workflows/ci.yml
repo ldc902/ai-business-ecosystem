@@ -2,9 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - "feat/**"
+      - "fix/**"
+  # Run for stacked feature PRs as well as PRs targeting main.
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
