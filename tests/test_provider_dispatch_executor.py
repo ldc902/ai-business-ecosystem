@@ -54,8 +54,9 @@ ApprovedFakeKeyringBackend.__name__ = "WinVaultKeyring"
 
 
 class FakeKeyringAPI:
-    def __init__(self, secret=SECRET):
+    def __init__(self, secret=SECRET, provider=PROVIDER):
         self.secret = secret
+        self.provider = provider
         self.reads = 0
 
     def get_keyring(self):
@@ -63,24 +64,39 @@ class FakeKeyringAPI:
 
     def get_password(self, service, username):
         self.reads += 1
-        if service != KEYRING_SERVICE or username != PROVIDER:
+        if service != KEYRING_SERVICE or username != self.provider:
             return None
         return self.secret
 
     def set_password(self, service, username, password):
-        if service == KEYRING_SERVICE and username == PROVIDER:
+        if service == KEYRING_SERVICE and username == self.provider:
             self.secret = password
 
     def delete_password(self, service, username):
-        if service == KEYRING_SERVICE and username == PROVIDER:
+        if service == KEYRING_SERVICE and username == self.provider:
             self.secret = None
 
 
-def make_store(secret=SECRET):
-    return KeyringSecretStore(FakeKeyringAPI(secret))
+def make_store(secret=SECRET, *, provider=PROVIDER):
+    return KeyringSecretStore(FakeKeyringAPI(secret, provider=provider))
 
 
-def setup_context(tmp_path, *, bind_pricing=True):
+def setup_context(
+    tmp_path,
+    *,
+    bind_pricing=True,
+    provider=PROVIDER,
+    model=MODEL,
+    adapter_version=None,
+):
+    if adapter_version is None:
+        adapter_version = {
+            "openai": "openai-adapter-v1",
+            "deepseek": "deepseek-chat-v1",
+            "groq": "groq-chat-v1",
+        }.get(provider)
+    if adapter_version is None:
+        raise ValueError("setup_context requires an exact supported provider adapter version.")
     database = str(tmp_path / "provider-credential-broker.sqlite3")
     portfolio = PortfolioRegistry(database)
     goals = OwnerGoalLedger(database)
@@ -124,9 +140,9 @@ def setup_context(tmp_path, *, bind_pricing=True):
         AGENT,
         display_name="Research Specialist",
         role="research",
-        provider=PROVIDER,
-        model=MODEL,
-        adapter_version="openai-adapter-v1",
+        provider=provider,
+        model=model,
+        adapter_version=adapter_version,
         modalities=["text"],
         capabilities=["bounded_task_work"],
         declared_scopes=["task:read"],
@@ -149,7 +165,7 @@ def setup_context(tmp_path, *, bind_pricing=True):
     )
     run = runs.start_assigned_run(run["run_id"], agent_id=AGENT)
     policies.configure_policy(
-        PROVIDER,
+        provider,
         enabled=True,
         allowed_models=[MODEL],
         allowed_agent_ids=[AGENT],
@@ -162,11 +178,11 @@ def setup_context(tmp_path, *, bind_pricing=True):
         reason="Owner reviews provider data-sharing and billing scope.",
     )
     admin.set_budget_limit(
-        scope="provider_openai", period="daily", currency="VND",
+        scope=f"provider_{provider}", period="daily", currency="VND",
         limit_minor=5000, configured_by=ACTOR,
     )
     admin.set_budget_limit(
-        scope="provider_openai", period="monthly", currency="VND",
+        scope=f"provider_{provider}", period="monthly", currency="VND",
         limit_minor=20_000, configured_by=ACTOR,
     )
     coordinator = ProviderDispatchCoordinator(runs=runs, policies=policies)
@@ -205,15 +221,19 @@ def setup_context(tmp_path, *, bind_pricing=True):
         actor=ACTOR,
     )
     price = pricing.create_schedule(
-        provider_name=PROVIDER,
-        model_name=MODEL,
+        provider_name=provider,
+        model_name=model,
         input_usd_per_million="1",
         cached_input_usd_per_million="1",
         cache_write_30m_usd_per_million="1",
         cache_write_12h_usd_per_million="1",
         output_usd_per_million="1",
         usd_vnd_rate="200000",
-        source_url="https://developers.openai.com/api/docs/pricing",
+        source_url={
+            "openai": "https://developers.openai.com/api/docs/pricing",
+            "deepseek": "https://api-docs.deepseek.com/quick_start/pricing",
+            "groq": "https://console.groq.com/docs/pricing",
+        }[provider],
         fx_source_url="https://www.examplebank.com/market-data/usd-vnd",
         owner_confirmed=True,
         actor=ACTOR,
