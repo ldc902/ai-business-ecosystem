@@ -167,6 +167,15 @@ class ProviderDispatchCoordinator:
                 "The source-bound task contract failed model-request validation."
             ) from exc
 
+        expected_adapter_versions = {
+            "openai": "openai-adapter-v1",
+            "deepseek": "deepseek-chat-v1",
+            "groq": "groq-chat-v1",
+        }
+        if expected_adapter_versions.get(request.provider_name) != request.adapter_version:
+            raise ProviderDispatchIntentError(
+                "The assigned provider does not have the exact reviewed execution adapter version."
+            )
         if request.provider_name == "openai" and output_tokens < 16:
             raise ProviderDispatchIntentError(
                 "OpenAI Responses requires a minimum max_output_tokens value of 16."
@@ -199,8 +208,8 @@ class ProviderDispatchCoordinator:
                 "The exact provider, model, agent, data class or token budget is not policy eligible."
             ) from exc
 
-        # Hash the exact Responses API body; the adapter sends these same values.
-        # The task data is retained only in this in-memory prepared intent/credential lease.
+        # Hash the exact provider-specific request body. Each adapter sends the
+        # approved fields unchanged; no tools or streaming are exposed to any provider.
         input_payload = {
             "schema_version": 1,
             "run_id": request.run_id,
@@ -217,14 +226,30 @@ class ProviderDispatchCoordinator:
             "task_contract": contract,
         }
         model_input_text = self._canonical(input_payload)
-        model_input_envelope = {
-            "model": request.model_name,
-            "instructions": PROVIDER_MODEL_INSTRUCTIONS,
-            "input": model_input_text,
-            "max_output_tokens": request.max_output_tokens,
-            "store": False,
-            "stream": False,
-        }
+        if request.provider_name == "openai":
+            model_input_envelope = {
+                "model": request.model_name,
+                "instructions": PROVIDER_MODEL_INSTRUCTIONS,
+                "input": model_input_text,
+                "max_output_tokens": request.max_output_tokens,
+                "store": False,
+                "stream": False,
+            }
+        else:
+            request_body = {
+                "model": request.model_name,
+                "messages": [
+                    {"role": "system", "content": PROVIDER_MODEL_INSTRUCTIONS},
+                    {"role": "user", "content": model_input_text},
+                ],
+                "max_tokens": request.max_output_tokens,
+                "n": 1,
+                "stream": False,
+            }
+            model_input_envelope = {
+                "provider_name": request.provider_name,
+                "request_body": request_body,
+            }
         model_input_json = self._canonical(model_input_envelope)
         input_digest = hashlib.sha256(model_input_json.encode("utf-8")).hexdigest()
         approval_payload = {
