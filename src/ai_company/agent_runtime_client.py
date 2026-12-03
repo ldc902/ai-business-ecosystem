@@ -28,8 +28,9 @@ class AgentRuntimeClient:
     """Process one authenticated assignment using a registered loopback adapter.
 
     The caller supplies the API HTTP client and adapter registry. This client accepts
-    only the deterministic mock or a real Ollama HTTP adapter bound to loopback. It
-    never enables paid cloud dispatch, tools, shell access or code execution. When an
+    the deterministic mock, a real Ollama HTTP adapter, or the narrowly gated
+    owner-reserved OpenAI adapter bound to loopback. OpenAI dispatch requires a separate
+    local feature flag and one-shot reservation; no tools, shell access or code execution are enabled. When an
     explicit artifact writer is supplied, it stores only immutable run-scoped result files
     beneath .agent-artifacts; source files are never modified.
     """

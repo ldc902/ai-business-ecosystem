@@ -365,7 +365,7 @@ def test_runtime_does_not_start_a_run_for_a_real_provider(monkeypatch, tmp_path)
                 agent_id="implementer",
                 adapter_registry=AgentModelAdapterRegistry(),
             )
-            with pytest.raises(AgentRuntimeClientError, match="Only the local ollama_local/mock-v1 or ollama-http-v1 adapter"):
+            with pytest.raises(AgentRuntimeClientError, match="Only ollama_local/mock-v1, ollama_local/ollama-http-v1, or"):
                 await runtime.process_once()
         return created
 
@@ -499,7 +499,7 @@ def test_runtime_rejects_real_provider_even_if_mock_adapter_version_is_pinned(
             )
             with pytest.raises(
                 AgentRuntimeClientError,
-                match="Only the local ollama_local/mock-v1 or ollama-http-v1 adapter",
+                match="Only ollama_local/mock-v1, ollama_local/ollama-http-v1, or",
             ):
                 await runtime.process_once()
         return created
@@ -875,12 +875,15 @@ def test_openai_worker_does_not_post_execution_when_feature_gate_is_off(
         ) as http_client:
             created = await create_run(http_client, context)
             run_id = created["run_id"]
+            from ai_company.agent_artifact_writer import LocalAgentArtifactWriter
+            repository = tmp_path / "feature-off-checkout"
+            repository.mkdir()
             runtime = AgentRuntimeClient(
                 http_client,
                 bearer_token=token,
                 agent_id="implementer",
                 adapter_registry=AgentModelAdapterRegistry(),
-                artifact_writer=None,
+                artifact_writer=LocalAgentArtifactWriter(repository),
                 max_output_tokens=512,
             )
             with pytest.raises(

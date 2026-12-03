@@ -92,7 +92,7 @@ class LocalMockAgentWorker:
                 or outcome.get("execution_enabled") is not False
             ):
                 raise AgentRuntimeWorkerError(
-                    "Runtime outcome did not satisfy the mock-only review-handoff contract."
+                    "Runtime outcome did not satisfy the bounded review-handoff contract."
                 )
             message_id = outcome.get("message_id")
             if message_id is not None and not isinstance(message_id, str):
