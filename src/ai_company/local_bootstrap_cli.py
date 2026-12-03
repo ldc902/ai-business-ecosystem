@@ -285,6 +285,7 @@ def main(argv: list[str] | None = None) -> int:
             "local_bounded_task",
             actor=_ACTOR,
             reason="Create one source-bound local goal-plan assignment.",
+            work_item_id=work["work_item_id"],
         )
         run = assignment_result["run"]
         queue_item = assignment_result["queue_item"]
