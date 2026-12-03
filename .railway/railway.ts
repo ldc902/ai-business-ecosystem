@@ -20,6 +20,7 @@ export default defineRailway(() => {
       APP_ENV: "production",
       DEMO_MODE: "true",
       DATABASE_PATH: "/app/data/ai_company.sqlite3",
+      RAILWAY_RUN_UID: "0",
       LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED: "false",
       LIVE_DATA_SHARING_REVIEW_CONFIRMED: "false",
       EMBEDDED_WORKER_ENABLED: "true",

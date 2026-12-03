@@ -1,0 +1,176 @@
+name: Container Runtime
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".railway/railway.ts"
+      - "src/ai_company/container_entrypoint.py"
+      - "tests/test_container_entrypoint.py"
+      - "tests/test_railway_runtime_topology.py"
+      - ".github/workflows/container-runtime.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".railway/railway.ts"
+      - "src/ai_company/container_entrypoint.py"
+      - "tests/test_container_entrypoint.py"
+      - "tests/test_railway_runtime_topology.py"
+      - ".github/workflows/container-runtime.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-runtime-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-run:
+    name: Build and smoke-test production container
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Install Ruff
+        run: python -m pip install "ruff>=0.6,<1.0"
+
+      - name: Lint container runtime and topology
+        run: >-
+          ruff check
+          src/ai_company/container_entrypoint.py
+          tests/test_container_entrypoint.py
+          tests/test_railway_runtime_topology.py
+
+      - name: Build production image
+        run: docker build --pull --tag ai-business-ecosystem:ci .
+
+      - name: Smoke-test production authentication, health, and persistent SQLite
+        shell: bash
+        run: |
+          set -euo pipefail
+          container_name="ai-business-ecosystem-container-${GITHUB_RUN_ID}"
+          data_directory="${RUNNER_TEMP}/ai-business-ecosystem-container-data"
+          runtime_status="${RUNNER_TEMP}/ai-business-ecosystem-runtime-status.json"
+          mkdir -p "${data_directory}"
+          app_key="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          echo "::add-mask::${app_key}"
+
+          start_container() {
+            docker run --detach \
+              --name "${container_name}" \
+              --publish 127.0.0.1:18080:8000 \
+              --env APP_ENV=production \
+              --env PORT=8000 \
+              --env APP_API_KEY="${app_key}" \
+              --env DEMO_MODE=true \
+              --env EMBEDDED_WORKER_ENABLED=false \
+              --env OPENAI_AGENT_DISPATCH_ENABLED=false \
+              --env DATABASE_PATH=/app/data/ai_company.sqlite3 \
+              --volume "${data_directory}:/app/data" \
+              ai-business-ecosystem:ci
+          }
+
+          wait_for_readiness() {
+            local ready=false
+            for _attempt in $(seq 1 45); do
+              if curl --fail --silent --show-error http://127.0.0.1:18080/ready >/dev/null; then
+                ready=true
+                break
+              fi
+              sleep 1
+            done
+            test "${ready}" = true
+          }
+
+          start_container
+          wait_for_readiness
+          curl --fail --silent --show-error http://127.0.0.1:18080/health >/dev/null
+
+          unauthenticated_status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18080/v1/runtime/status)"
+          test "${unauthenticated_status}" = "401"
+          curl --fail --silent --show-error \
+            --header "Authorization: Bearer ${app_key}" \
+            http://127.0.0.1:18080/v1/runtime/status \
+            --output "${runtime_status}"
+          python - "${runtime_status}" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              status = json.load(handle)
+          assert status["embedded_worker"]["state"] == "disabled"
+          assert status["capabilities"]["financial_actions_enabled"] is False
+          assert status["capabilities"]["external_writes_enabled"] is False
+          PY
+
+          container_uid="$(docker exec "${container_name}" python -c 'from pathlib import Path; print(next(line for line in Path("/proc/1/status").read_text().splitlines() if line.startswith("Uid:")).split()[2])')"
+          container_gid="$(docker exec "${container_name}" python -c 'from pathlib import Path; print(next(line for line in Path("/proc/1/status").read_text().splitlines() if line.startswith("Gid:")).split()[2])')"
+          container_groups="$(docker exec "${container_name}" python -c 'from pathlib import Path; print(next(line for line in Path("/proc/1/status").read_text().splitlines() if line.startswith("Groups:")).split()[1:])')"
+          test "${container_uid}" = "10001"
+          test "${container_gid}" = "10001"
+          test "${container_groups}" = "[]"
+          docker exec --interactive --user 10001:10001 "${container_name}" python - <<'PY'
+          import os
+          import sqlite3
+
+          database = "/app/data/ai_company.sqlite3"
+          assert os.geteuid() == 10001
+          assert os.getegid() == 10001
+          connection = sqlite3.connect(database)
+          try:
+              connection.execute(
+                  "CREATE TABLE IF NOT EXISTS container_runtime_persistence_probe (value TEXT PRIMARY KEY)"
+              )
+              connection.execute(
+                  "INSERT OR IGNORE INTO container_runtime_persistence_probe(value) VALUES (?)",
+                  ("written-by-uid-10001",),
+              )
+              connection.commit()
+              assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+          finally:
+              connection.close()
+          PY
+
+          docker stop "${container_name}" >/dev/null
+          docker rm "${container_name}" >/dev/null
+
+          # A replacement container must reopen the same persistent SQLite volume.
+          start_container
+          wait_for_readiness
+          docker exec --interactive --user 10001:10001 "${container_name}" python - <<'PY'
+          import os
+          import sqlite3
+
+          database = "/app/data/ai_company.sqlite3"
+          assert os.geteuid() == 10001
+          connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+          try:
+              assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+              row = connection.execute(
+                  "SELECT value FROM container_runtime_persistence_probe WHERE value=?",
+                  ("written-by-uid-10001",),
+              ).fetchone()
+              assert row == ("written-by-uid-10001",)
+          finally:
+              connection.close()
+          PY
+
+      - name: Print container logs on failure
+        if: failure()
+        run: docker logs "ai-business-ecosystem-container-${GITHUB_RUN_ID}" 2>/dev/null || true
+
+      - name: Remove smoke-test container
+        if: always()
+        run: docker rm --force "ai-business-ecosystem-container-${GITHUB_RUN_ID}" 2>/dev/null || true
