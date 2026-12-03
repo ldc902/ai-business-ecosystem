@@ -353,6 +353,7 @@ def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contr
     """
     import hashlib
     import json
+    import re
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from pathlib import Path
@@ -419,7 +420,7 @@ def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contr
     repository = tmp_path / "source-checkout"
     repository.mkdir()
     subprocess.run(
-        ["git", "init", "--initial-branch", "main"],
+        ["git", "init", "-b", "main"],
         cwd=repository,
         check=True,
         capture_output=True,
@@ -548,7 +549,8 @@ def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contr
     assert manifest_path.is_file()
     result_bytes = result_path.read_bytes()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert hashlib.sha256(result_bytes).hexdigest() == manifest["artifact_sha256"]
+    assert hashlib.sha256(result_bytes).hexdigest() == manifest["artifacts"][0]["sha256"]
+    assert manifest["artifacts"][0]["path"] == "result.md"
     assert manifest["source_sha"] == source_sha
     assert manifest["source_branch"] == "main"
     assert manifest["run_id"] == run_id
