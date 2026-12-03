@@ -183,7 +183,11 @@ def _check_model_installed(model: str, ollama_url: str) -> str:
     for item in models:
         if not isinstance(item, dict):
             continue
-        names = {value for value in (item.get("name"), item.get("model")) if isinstance(value, str)}
+        names = {
+            value
+            for value in (item.get("name"), item.get("model"))
+            if isinstance(value, str)
+        }
         if model not in names:
             continue
         digest = item.get("digest")
@@ -195,42 +199,6 @@ def _check_model_installed(model: str, ollama_url: str) -> str:
     raise LocalStackError(
         f"Required Ollama model '{model}' is not installed. Check ollama list before retrying."
     )
-    if (
-        not isinstance(model, str)
-        or not model
-        or len(model) > 128
-        or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in model)
-    ):
-        raise ValueError("--model must be one exact, non-empty Ollama model tag.")
-    try:
-        with httpx.Client(
-            base_url=ollama_url,
-            timeout=httpx.Timeout(5.0, connect=2.0),
-            follow_redirects=False,
-            trust_env=False,
-        ) as client:
-            response = client.get("/api/tags")
-            response.raise_for_status()
-            payload = response.json()
-    except (httpx.HTTPError, ValueError):
-        raise LocalStackError(
-            "The loopback Ollama service did not return a valid model list. Start Ollama and retry."
-        ) from None
-    models = payload.get("models") if isinstance(payload, dict) else None
-    if not isinstance(models, list):
-        raise LocalStackError("The loopback Ollama model list has an invalid response shape.")
-    installed: set[str] = set()
-    for item in models:
-        if not isinstance(item, dict):
-            continue
-        name = item.get("name") or item.get("model")
-        if isinstance(name, str):
-            installed.add(name)
-    if model not in installed:
-        raise LocalStackError(
-            f"Required Ollama model '{model}' is not installed. Check ollama list before retrying."
-        )
-
 
 
 def _select_loopback_port(requested: int) -> int:
