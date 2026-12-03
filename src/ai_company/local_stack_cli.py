@@ -229,6 +229,7 @@ def _child_environment(database_path: Path, port: int) -> dict[str, str]:
             "PYTHONUNBUFFERED": "1",
             "PYTHONUTF8": "1",
             "PYTHONIOENCODING": "utf-8",
+            "PYTHON_DOTENV_DISABLED": "1",
         }
     )
     return env
