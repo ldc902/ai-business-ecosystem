@@ -34,7 +34,7 @@ A separate local QA render exercised the buyer-still path with **four synthetic 
 
 The source stills are intentionally illustrative placeholders, not product photography or buyer assets. Each rights-manifest record leaves commercial use unconfirmed. This is evidence that the local image-led renderer can assemble four local stills at the target output dimensions; it is **not** evidence of a real buyer job, asset rights, client approval, or a commercially finished ad.
 
-The exact-head push CI run [47065205768](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47065205768) is the separate automated code-validation gate. At the time this note was written, Ubuntu and macOS (both Python versions) and Windows/Python 3.11 had passed; Windows/Python 3.12 was still running. Recheck the run before treating the source change as fully CI-validated.
+The exact-head push CI run [47065205768](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47065205768) completed successfully on 3 December 2026 for exact head `626836601a3721b2e65863e2d6592f7cf86fc78b`. All six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs completed successfully, including dependency installation, source compilation and the full test suite. The optional mockup-render step ran successfully in the Ubuntu/Python 3.12 job and was skipped in the other five matrix jobs as configured. This is code CI evidence only; it does not merge the branch, publish a product, or establish customer acceptance.
 
 ## Audience and angle
 
