@@ -435,3 +435,46 @@ Live Settings > Actions was inspected under repository owner account `ldc902`. N
 3. Owner completes GitHub's direct password confirmation to save the prepared main ruleset; then re-read Settings and the rulesets API.
 4. Continue to the owner-machine one-task Ollama end-to-end proof. Do not claim the ecosystem is operational until a real local run, artifact digest and reviewer outcome are recorded.
 
+## 19. Live-state continuity and provider-recovery checkpoint — 3 December 2026
+
+This addendum supersedes earlier PR #168 head/check status and provider-recovery next-action snapshots wherever they differ. It records the live repository state immediately before this checkpoint-only commit. Re-read GitHub before any merge or deployment.
+
+### Live branch and PR state
+
+- `main` remains `929fb9ffd7dc8883da5c200394d28475d48a59af`.
+- PR #168 remains open, ready for review, mergeable, and based directly on main. Its previously validated head was `ca83ec92c6466dcc162a82d612a1b0dc7b085793`; that commit only updated this checkpoint and did not alter application code/tests.
+- Exact PR-event validation for PR #168 head `ca83ec9` completed: CI [47094930283](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47094930283) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs, each reporting 1,347 passed, 1 skipped, 2 warnings. CodeQL [47094920200](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47094920200) passed 3/3 analyses. CSV Quality [47094930337](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47094930337), CSV Schema Guard [47094930381](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47094930381), and the Cloudflare branch-preview check also succeeded.
+- A separate push-event CI run for `ca83ec9` was cancelled by push/PR concurrency; this is not a test failure. The required pull-request CI run passed 6/6.
+- PR #169 is now the second open PR: https://github.com/ldc902/ai-business-ecosystem/pull/169. It is ready for review, mergeable, and based directly on `main`, with one commit `ceaf190a1aa20004d0bd22388c8efaa497cbcfec`. Its diff is exactly one test file, `tests/test_provider_dispatch_executor.py`, +130 lines and no deletions.
+
+### PR #169: crash/replay regression coverage
+
+- Added `test_provider_usage_receipt_can_be_reconciled_after_process_restart`: persist an immutable fake response receipt, reconstruct the SQLite-backed dispatch/pricing/approval ledgers, and settle the existing reservation from its frozen pricing snapshot without another provider invocation.
+- Added `test_provider_settlement_recovers_after_budget_commit_acknowledgement_is_lost`: simulate the VND budget commit succeeding while its acknowledgement is lost before dispatch settlement, then reconstruct all ledgers and replay local settlement idempotently.
+- Exact-head CI [47096368508](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47096368508) passed **6/6** platform/Python jobs. Each reported **1,335 passed, 1 skipped, 2 warnings**.
+- CodeQL [47096362227](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47096362227) passed **3/3** analyses. Cloudflare Pages PR branch preview succeeded; it is not production deployment proof.
+- Tests use temporary SQLite and fake credential/provider fixtures only. No provider API call, key retrieval from the owner's OS keyring, API credit, paid usage or production configuration was involved.
+- PR #169 does not close issue #109. It adds the missing direct restart and settlement-acknowledgement-loss regression evidence, but controlled operator reconciliation, malformed/mismatched/unavailable receipt handling and broader provider acceptance still require implementation and review.
+
+### Provider-control architecture reconciliation
+
+- Issue #103's original description was stale. On current main, `src/ai_company/providers.py` implements a deliberately demo-only legacy `LLMGateway`. With `DEMO_MODE=false`, it rejects before SDK/client construction or network access. `BusinessOrchestrator` and `CouncilReviewTaskHandler` still use that simulated gateway; they are not live multi-provider dispatch paths.
+- The modern gated execution path is separate and already contains `ProviderDispatchCoordinator`, `ProviderDispatchPolicyLedger`, `ProviderModelPricingLedger`, `ReservedProviderCredentialBroker`, `ProviderDispatchExecutionService` and `OpenAIResponsesAdapter`. It binds source/task/agent identity, one-shot owner approval, a VND reservation, immutable model pricing, one-time credential handoff, one attempt and durable normalized response usage.
+- Only the OpenAI Responses adapter is currently integrated with that execution service. Pricing catalog entries for other providers are not evidence of completed provider-specific adapters. Do not restore direct secret/SDK access in the legacy gateway or create a second unrelated spend ledger.
+- Issue #103 was updated with this source audit and the dependency-first direction: implement a provider-neutral adapter/usage-normalization contract over the existing reservation/pricing/receipt control plane, then add each vendor adapter and verify external provider hard limits and invoice reconciliation. Live multi-provider operation remains blocked.
+
+### Merge/deployment and security gates remain unchanged
+
+- Merging PR #168 or PR #169 to `main` triggers the connected Cloudflare Workers and Pages integration. PR #167's main commit already demonstrated a successful Pages deployment for `seller-screening-research`. Neither PR may be merged until the owner explicitly approves this merge-triggered public publication or an authorized administrator decouples Pages deployment from main merges.
+- Main branch ruleset remains unsaved; it is not protected. The owner must perform GitHub's direct password confirmation and verify the saved ruleset. Never place the password in chat.
+- Railway production still has zero services, volumes, buckets and deployments. No hosted AI API or persistent worker is operational.
+- Keep demo mode enabled, embedded worker disabled by default, OpenAI agent dispatch disabled, live billing/data-sharing attestations false, and provider spending off. No production secrets were configured and no local Ollama execution on the owner's computer has been evidenced.
+- The one-command local Ollama cycle still needs an owner-machine run with source SHA, run ID, artifact digest and reviewer outcome. Customer-demand validation and product/revenue evidence remain absent.
+
+### Next actions
+
+1. Recheck the new PR #168 head produced by this documentation-only checkpoint commit and complete its exact-head CI/CodeQL validation. No application code changed in this checkpoint.
+2. Review PR #169 as a focused test-only change; do not merge it while the Cloudflare publication gate remains uncleared.
+3. Continue issue #109 with controlled reconciliation and fail-closed identity/malformed receipt cases; continue issue #103 by integrating adapters into the existing shared control plane, not through a parallel ledger.
+4. Keep runtime/paid-provider deployment disabled until owner-machine Ollama evidence, provider billing caps, durable storage/backup, production secret injection and security review are complete.
+
