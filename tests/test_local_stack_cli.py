@@ -214,9 +214,15 @@ def test_local_stack_rejects_unsafe_source_paths():
             raise AssertionError(f"Unsafe source path was accepted: {value}")
 
 
-def test_local_stack_child_environment_forces_demo_and_disables_live_capabilities(tmp_path, monkeypatch):
+def test_local_stack_child_environment_is_minimal_and_forces_demo_mode(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_API_KEY", "existing-app-key-must-not-be-inherited")
     monkeypatch.setenv("OWNER_ADMIN_API_KEY", "existing-owner-key-must-not-be-inherited")
+    monkeypatch.setenv("OPENAI_API_KEY", "unrelated-provider-secret")
+    monkeypatch.setenv("GITHUB_TOKEN", "unrelated-github-secret")
+    monkeypatch.setenv("RAILWAY_TOKEN", "unrelated-hosting-secret")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "unrelated-cloud-secret")
+    monkeypatch.setenv("PATH", "/safe/runtime/path")
+    monkeypatch.setenv("HOME", "/safe/runtime/home")
     env = local_stack_cli._child_environment(tmp_path / "db.sqlite3", 8765)
 
     assert env["APP_ENV"] == "development"
@@ -230,8 +236,23 @@ def test_local_stack_child_environment_forces_demo_and_disables_live_capabilitie
     assert env["OPENAI_AGENT_DISPATCH_ENABLED"] == "false"
     assert env["LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED"] == "false"
     assert env["LIVE_DATA_SHARING_REVIEW_CONFIRMED"] == "false"
+    assert env["PATH"] == "/safe/runtime/path"
+    assert env["HOME"] == "/safe/runtime/home"
+    assert env["PYTHONUTF8"] == "1"
+    assert env["PYTHONIOENCODING"] == "utf-8"
+    for secret_name in (
+        "OPENAI_API_KEY",
+        "GITHUB_TOKEN",
+        "RAILWAY_TOKEN",
+        "AWS_SECRET_ACCESS_KEY",
+    ):
+        assert secret_name not in env
     assert "existing-app-key-must-not-be-inherited" not in env.values()
     assert "existing-owner-key-must-not-be-inherited" not in env.values()
+    assert "unrelated-provider-secret" not in env.values()
+    assert "unrelated-github-secret" not in env.values()
+    assert "unrelated-hosting-secret" not in env.values()
+    assert "unrelated-cloud-secret" not in env.values()
 
 
 
