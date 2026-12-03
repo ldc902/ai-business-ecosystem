@@ -4,9 +4,9 @@ import hashlib
 import re
 import uuid
 
-from .agent_message_ledger import AgentMessageLedger, AgentMessageError
+from .agent_message_ledger import AgentMessageLedger
 from .agent_registry import AgentRegistry
-from .agent_run_ledger import AgentRunError, AgentRunLedger
+from .agent_run_ledger import AgentRunLedger
 from .work_queue import WorkItem, WorkQueue
 
 
@@ -210,14 +210,12 @@ class NoProviderAgentRunHandler:
                 )
                 if valid:
                     status = "in_progress"
-                    outcome = "context_validated"
                     summary = (
                         "Task context matches the immutable source-bound task contract. "
                         "This worker performed validation only; no model inference or code execution occurred."
                     )
                 else:
                     status = "blocked"
-                    outcome = "context_mismatch"
                     summary = (
                         "Task context differs from the immutable source-bound task contract. "
                         "The run is blocked; no model inference or code execution occurred."
@@ -225,7 +223,6 @@ class NoProviderAgentRunHandler:
                     blocked = True
             else:
                 status = "in_progress"
-                outcome = "coordination_note_acknowledged"
                 summary = (
                     "Coordination note was durably received and acknowledged without interpretation. "
                     "No model inference or code execution occurred."

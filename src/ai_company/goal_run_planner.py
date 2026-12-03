@@ -38,7 +38,7 @@ _PLANNER_REQUIREMENTS = (
     "task_planning",
     frozenset({"task:assign", "message:send"}),
 )
-_ASSIGNMENT_TERMINAL_RUN_STATES = frozenset({"succeeded", "rejected", "cancelled"})
+_ASSIGNMENT_TERMINAL_WORK_STATES = frozenset({"accepted", "rejected", "done", "cancelled"})
 
 
 class GoalRunPlannerError(ValueError):
@@ -223,11 +223,22 @@ class GoalTaskAssignmentLedger:
             if current is not None:
                 release_slot = False
                 if current["run_id"] is not None:
-                    run = conn.execute(
-                        "SELECT status FROM agent_runs WHERE run_id=?",
+                    previous = conn.execute(
+                        """
+                        SELECT run.status AS run_status, work.status AS work_status
+                        FROM agent_runs AS run
+                        JOIN portfolio_work_items AS work
+                          ON work.work_item_id = run.work_item_id
+                        WHERE run.run_id=?
+                        """,
                         (current["run_id"],),
                     ).fetchone()
-                    release_slot = run is not None and run["status"] in _ASSIGNMENT_TERMINAL_RUN_STATES
+                    # AgentRunLedger deliberately has no self-asserted "succeeded" state.
+                    # An owner-adjudicated terminal work status is the release authority.
+                    release_slot = previous is not None and (
+                        previous["run_status"] == "cancelled"
+                        or previous["work_status"] in _ASSIGNMENT_TERMINAL_WORK_STATES
+                    )
                 else:
                     reserved_at = _read_iso(current["reserved_at"])
                     release_slot = reserved_at is not None and now_dt - reserved_at > _SLOT_TTL
@@ -450,7 +461,12 @@ class GoalRunPlanner:
         active_counts: dict[str, int] = {}
         for status in ("planned", "running", "awaiting_review", "blocked", "failed"):
             for run in self.runs.list_runs(status=status, limit=500):
-                active_counts[run["agent_id"]] = active_counts.get(run["agent_id"], 0) + 1
+                work = self.portfolio.get_work_item(run["work_item_id"])
+                # A run remains awaiting_review in its own ledger even after the separate
+                # owner adjudication ledger accepts/rejects the portfolio work item.
+                # Reuse capacity only when that independent work-item record is terminal.
+                if work is None or work["status"] not in _ASSIGNMENT_TERMINAL_WORK_STATES:
+                    active_counts[run["agent_id"]] = active_counts.get(run["agent_id"], 0) + 1
 
         candidates = [
             item for item in self.agents.list_agents(status="enabled", limit=100)
@@ -533,8 +549,17 @@ class GoalRunPlanner:
             if dependency is None:
                 raise GoalRunPlannerError(f"Dependency task {dependency_id} has not been assigned.")
             dependency_run = self.runs.get_run(dependency["run_id"])
-            if dependency_run is None or dependency_run["status"] != "succeeded":
-                raise GoalRunPlannerError(f"Dependency task {dependency_id} has not passed independent review.")
+            dependency_work = self.portfolio.get_work_item(dependency["work_item_id"])
+            if (
+                dependency_run is None
+                or dependency_run["work_item_id"] != dependency["work_item_id"]
+                or dependency_run["status"] != "awaiting_review"
+                or dependency_work is None
+                or dependency_work["status"] not in {"accepted", "done"}
+            ):
+                raise GoalRunPlannerError(
+                    f"Dependency task {dependency_id} has not passed independent owner adjudication."
+                )
 
         work, product = self._find_work_item(plan_task)
         planner = self._select_planner_agent()

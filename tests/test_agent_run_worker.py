@@ -41,7 +41,7 @@ def _configure(registry: AgentRegistry, agent_id: str, role: str, capabilities: 
     )
 
 
-def _setup(tmp_path, *, create_plan: bool = False):
+def _setup(tmp_path, *, create_plan: bool = False, with_dependency: bool = False):
     database = str(tmp_path / "agent-run-worker.sqlite3")
     portfolio = PortfolioRegistry(database)
     goals = OwnerGoalLedger(database)
@@ -79,6 +79,28 @@ def _setup(tmp_path, *, create_plan: bool = False):
         actor=ACTOR,
         reason="Queue the exact product work item for the worker test.",
     )
+
+    dependent_work = None
+    if with_dependency:
+        dependent_work = portfolio.create_work_item(
+            product_id=product["product_id"],
+            objective="Build on the first task only after its owner-reviewed acceptance.",
+            acceptance_criteria=[
+                "The dependent task is pinned to the same registered source revision.",
+                "The planner verifies the prerequisite owner-adjudication state.",
+            ],
+            path_allowlist=["src/ai_company/dependent.py"],
+            dependencies=[work["work_item_id"]],
+            priority=70,
+            idempotency_key="agent-run-worker-dependent-work-v1",
+            actor=ACTOR,
+        )
+        dependent_work = portfolio.transition_work_item(
+            dependent_work["work_item_id"],
+            new_status="queued",
+            actor=ACTOR,
+            reason="Queue the dependent product work item for the dependency test.",
+        )
     goal, _ = goals.create_goal(
         objective="Exercise the goal-to-durable-agent-worker handoff.",
         constraints=["Keep the first execution stage provider-free."],
@@ -115,16 +137,30 @@ def _setup(tmp_path, *, create_plan: bool = False):
         )
         goals.record_plan(
             goal["goal_id"],
-            tasks=[{
-                "task_id": "bounded_change",
-                "title": "Validate the task handoff",
-                "objective": work["objective"],
-                "assigned_role": "implementer",
-                "depends_on": [],
-                "acceptance_criteria": work["acceptance_criteria"],
-            }],
+            tasks=[
+                {
+                    "task_id": "bounded_change",
+                    "title": "Validate the task handoff",
+                    "objective": work["objective"],
+                    "assigned_role": "implementer",
+                    "depends_on": [],
+                    "acceptance_criteria": work["acceptance_criteria"],
+                },
+                *(
+                    [{
+                        "task_id": "dependent_change",
+                        "title": "Execute the dependent work",
+                        "objective": dependent_work["objective"],
+                        "assigned_role": "implementer",
+                        "depends_on": ["bounded_change"],
+                        "acceptance_criteria": dependent_work["acceptance_criteria"],
+                    }]
+                    if dependent_work is not None
+                    else []
+                ),
+            ],
             actor=ACTOR,
-            rationale="Use the exact queued portfolio work contract.",
+            rationale="Use the exact queued portfolio work contracts.",
         )
         planner = GoalRunPlanner(
             database,
@@ -139,7 +175,7 @@ def _setup(tmp_path, *, create_plan: bool = False):
             "database": database, "portfolio": portfolio, "goals": goals,
             "registry": registry, "messages": messages, "queue": queue,
             "runs": runs, "handler": handler, "planner": planner,
-            "product": product, "work": work, "goal": goal,
+            "product": product, "work": work, "dependent_work": dependent_work, "goal": goal,
         }
 
     run, _ = runs.create_run(
@@ -301,3 +337,87 @@ def test_goal_planner_rejects_a_task_outside_the_persisted_plan(tmp_path):
             actor=ACTOR,
             reason="Attempt assignment for a task outside the saved plan.",
         )
+
+
+def test_goal_dependencies_require_owner_adjudicated_acceptance_and_release_agent_slot(tmp_path):
+    context = _setup(tmp_path, create_plan=True, with_dependency=True)
+    first = context["planner"].assign_task(
+        context["goal"]["goal_id"],
+        "bounded_change",
+        actor=ACTOR,
+        reason="Assign the prerequisite task before its dependent work.",
+    )
+    with pytest.raises(GoalRunPlannerError, match="independent owner adjudication"):
+        context["planner"].assign_task(
+            context["goal"]["goal_id"],
+            "dependent_change",
+            actor=ACTOR,
+            reason="Attempt dependent work before owner acceptance.",
+        )
+
+    # Simulate the committed result of the existing independent owner-adjudication
+    # transaction. This fixture does not create an adjudication or bypass production
+    # authentication; production state changes only through OwnerAdjudicationTransitionLedger.
+    context["runs"].start_assigned_run(
+        first["run"]["run_id"],
+        agent_id="implementer",
+    )
+    context["runs"].transition(
+        first["run"]["run_id"],
+        new_status="awaiting_review",
+        actor="implementer",
+        reason="The prerequisite reached independent review in this test fixture.",
+    )
+    context["portfolio"].transition_work_item(
+        context["work"]["work_item_id"],
+        new_status="planning",
+        actor=ACTOR,
+        reason="Move the prerequisite through the existing portfolio lifecycle.",
+    )
+    context["portfolio"].transition_work_item(
+        context["work"]["work_item_id"],
+        new_status="proposal_ready",
+        actor=ACTOR,
+        reason="Record the prerequisite proposal as ready for validation.",
+    )
+    context["portfolio"].transition_work_item(
+        context["work"]["work_item_id"],
+        new_status="owner_review",
+        actor=ACTOR,
+        reason="Place the prerequisite into the independent owner-review stage.",
+    )
+    connection = context["portfolio"]._connect()
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            "UPDATE portfolio_work_items SET status='accepted', updated_at=? WHERE work_item_id=?",
+            ("2026-12-03T00:00:00+00:00", context["work"]["work_item_id"]),
+        )
+        context["portfolio"]._record_event(
+            connection,
+            entity_type="work_item",
+            entity_id=context["work"]["work_item_id"],
+            event_type="owner_adjudication_applied",
+            actor=ACTOR,
+            details={
+                "from": "owner_review",
+                "to": "accepted",
+                "test_fixture": True,
+                "run_id": first["run"]["run_id"],
+            },
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    second = context["planner"].assign_task(
+        context["goal"]["goal_id"],
+        "dependent_change",
+        actor=ACTOR,
+        reason="Assign dependent work after the prerequisite was owner-accepted.",
+    )
+    assert second["created"] is True
+    assert second["assignment"]["assigned_agent_id"] == "implementer"
+    assert second["run"]["status"] == "planned"
+    assert first["run"]["status"] == "planned"
+    assert context["portfolio"].get_work_item(context["work"]["work_item_id"])["status"] == "accepted"

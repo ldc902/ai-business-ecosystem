@@ -10,7 +10,7 @@
 - Registered `agent_run_no_provider` in `WorkerService` and wired it to the existing `WorkQueue`, `AgentRunLedger`, `AgentMessageLedger`, and `AgentRegistry`.
 - Added owner-authenticated `POST /v1/owner/goals/{goal_id}/tasks/{plan_task_id}/assign`. It selects only an enabled capability-compatible specialist, requires an exact queued portfolio-work match and pinned product SHA, records a source-bound run and typed task-context message, then queues an idempotent no-provider batch.
 - The worker validates queue-batch integrity, linked-message membership, the assigned agent's immutable registry snapshot, and exact task-context agreement with the run contract. It records an idempotent `status_update`, links it to the run, and acknowledges the received message. A mismatch blocks the run.
-- Dependency tasks remain gated on a prerequisite run reaching `succeeded`; no agent may self-certify that state.
+- Dependency tasks require the prerequisite portfolio item to be `accepted` or `done` through the independent owner-adjudication/completion ledgers. The immutable agent-run record intentionally remains `awaiting_review`; there is no agent-controlled `succeeded` transition. Specialist capacity is released only after the linked work item reaches an owner-controlled terminal state (`accepted`, `rejected`, `done`, or `cancelled`), or the run is cancelled.
 
 ## Safety boundary
 
