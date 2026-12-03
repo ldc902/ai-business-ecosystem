@@ -104,7 +104,7 @@ from .owner_goal_ledger import (
     OwnerGoalLedger,
     OwnerGoalNotFound,
 )
-from .agent_run_worker import NoProviderAgentRunError, NoProviderAgentRunHandler
+from .agent_run_worker import NoProviderAgentRunHandler
 from .goal_run_planner import (
     GoalRunAssignmentConflict,
     GoalRunPlanner,
@@ -3773,12 +3773,6 @@ async def assign_owner_goal_plan_task(
         raise HTTPException(status_code=409, detail="Goal-task assignment conflicts with immutable assignment history.") from None
     except GoalRunPlannerError:
         raise HTTPException(status_code=422, detail="Goal task is not eligible for assignment.") from None
-    except NoProviderAgentRunError:
-        raise HTTPException(status_code=422, detail="Agent-run handoff could not be queued safely.") from None
-    except IdempotencyConflict:
-        raise HTTPException(status_code=409, detail="The queue idempotency key conflicts with an existing task.") from None
-    except QueueCapacityExceeded:
-        raise HTTPException(status_code=429, detail="The agent-run queue is at its configured capacity.") from None
     except (AgentRunConflict, AgentRunError, AgentMessageError, AgentRegistryError, PortfolioError, OwnerGoalError):
         raise HTTPException(status_code=422, detail="Goal task failed source, capability, or dependency validation.") from None
     except (OSError, sqlite3.Error):

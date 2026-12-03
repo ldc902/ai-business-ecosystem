@@ -144,7 +144,6 @@ def _setup(tmp_path, *, create_plan: bool = False):
 
     run, _ = runs.create_run(
         work_item_id=work["work_item_id"],
-        goal_id=goal["goal_id"],
         agent_id="implementer",
         source_branch=BRANCH,
         source_sha=SHA,
