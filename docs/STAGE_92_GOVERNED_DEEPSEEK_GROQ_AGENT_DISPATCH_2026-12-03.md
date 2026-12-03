@@ -31,6 +31,7 @@ Extend the existing source-bound, owner-approved, VND-reserved provider executio
 - All provider switches default off and all provider network dispatch is rejected in demo mode.
 - Keys continue to be retrieved only through the existing approved OS keyring and one-time credential broker. This stage used fake keyring/provider clients in tests; no real key was read and no provider API call was made.
 - No provider pricing schedules were seeded or bound. No actual provider billing account, hard cap, balance/auto-recharge state or invoice has been inspected/reconciled.
+- The API's `KeyringSecretStore` runs in the API process, not in the local AgentRuntimeClient process. A cloud-hosted Railway API cannot access the owner's desktop OS keyring. No cloud secret manager is connected; do not work around this with plaintext or unreviewed environment-variable secrets.
 - The DeepSeek complete path has a deterministic fake-client reservation-to-settlement test. Groq has adapter-level offline tests; full Groq broker-to-settlement integration remains a follow-up.
 - The council's `BusinessOrchestrator`, `CouncilReviewTaskHandler` and supervised `WorkerService` still use the demo-only legacy `LLMGateway`. The global `DEMO_MODE=false` readiness gate remains blocked by `governed_provider_dispatch_runtime_not_integrated`.
 - Railway patch `132629c2-08a3-4416-808e-ff9f57cb6e7d` is still staged (25 changes), including a staged API service and 500 MB volume. It has not been accepted or deployed. No recurring Railway cost has been authorized.

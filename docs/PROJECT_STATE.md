@@ -743,6 +743,7 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 ### What this merge does not activate
 
 - No paid provider call was made. No API key was retrieved from a real OS keyring. No price schedule was seeded or owner-bound. No provider-side hard billing cap was verified in an actual provider account.
+- Credential locality is a separate cloud blocker: the FastAPI execution service constructs `KeyringSecretStore` inside the API process. It reads the OS keyring of the machine/container hosting that API; it cannot read the owner's local Windows Credential Locker or macOS Keychain from Railway. No cloud secret-manager adapter is implemented. Do not add plaintext/environment fallbacks or upload provider keys to Railway as a shortcut; a reviewed cloud-secret-store design or a local API/executor deployment is required first.
 - DeepSeek/Groq model names and price schedules remain exact-owner-allowlist items; do not treat test fixture model IDs as a current production model recommendation.
 - `WorkerService` and `CouncilReviewTaskHandler` still construct and use the deliberately demo-only legacy `LLMGateway`. `BusinessOrchestrator`'s research/strategy/critic/executive flow is **not** yet wired to source-bound agent runs, one-shot reservations and the shared provider executor.
 - `validate_live_mode_readiness()` still fails closed for `DEMO_MODE=false` with `governed_provider_dispatch_runtime_not_integrated`. Keep `DEMO_MODE=true`.
@@ -756,7 +757,8 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 3. Add a full Groq reservation-to-settlement integration test, current exact model/rate-card allowlists, complete unknown-usage rejection, provider-side hard-cap evidence and provider dashboard/invoice reconciliation before a live pilot.
 4. Preserve the global live-mode lock until both synchronous API and supervised worker/council execution use the same governed path and have tested uncertainty/recovery behavior.
 5. Separately resolve Railway resource-limit support, obtain owner approval for the workspace hard limit/alerts and recurring cost, review the 25-change staged patch, then request explicit approval before applying it. No resource acceptance is authorized by this code merge.
-6. After an approved deployment, prove production auth, worker-aware readiness, persistent SQLite through restart, and backup/restore. Obtain a real owner-machine Ollama run with source SHA, run ID, artifact digest and reviewer outcome.
+6. Before any cloud paid inference, design and review a cloud-host credential store that preserves the broker's one-time semantics; alternatively keep the API/executor on the owner machine with its approved OS keyring. The current local keyring is not remotely shareable with Railway.
+7. After an approved deployment, prove production auth, worker-aware readiness, persistent SQLite through restart, and backup/restore. Obtain a real owner-machine Ollama run with source SHA, run ID, artifact digest and reviewer outcome.
 
 ### Operational truth at this checkpoint
 
