@@ -54,3 +54,14 @@ The run exposed a supervisor wiring gap: the one-command CLI did not pass option
 ## Safety boundaries
 
 Keep `DEMO_MODE=true`, paid-provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. No secret reads or disclosure, purchases, buyer contact, KYC, public product listings, payouts, financial commitments, or production deployment. Preserve local SQLite history and untracked local data; use supported lifecycle APIs only when explicitly authorized.
+
+
+## Stage 94 task-input correction — 4 December 2026
+
+Run `b687c8f7-f610-4c44-9a4a-b877297f81d7` used only `CONTINUE_HERE.md` as its declared `--path`. The pinned `GitWorkspaceReader` reads only explicitly allowlisted tracked Git files; it does not scan the repository. Its limits are 12 files, 8,192 bytes per file and 24,576 bytes total. The model therefore had the handoff text, not the implementation, and repeated the stale instruction embedded there. The result is not a source-code readiness analysis; do not replay the run.
+
+At PR #186 source `5de0f6d4970d8c18bdf309a15e996acf24539424`, a narrowly scoped candidate analysis could include `src/ai_company/workspace_reader.py` (7,104 bytes) and `tests/test_workspace_reader.py` (3,928 bytes), both within the per-file and combined limits. Use explicit task objectives and acceptance criteria that require findings tied to those source files; do not use the old handoff as the only path.
+
+The local validation-evidence runner also rejects any non-ignored untracked files before running pytest. Preserve owner-local runtime files. Before validation, inspect `git status --short --untracked-files=all`; do not clean/reset the checkout. The repository ignore rules should cover local runtime storage, SQLite sidecars and generated package metadata so those files are not accidentally published.
+
+A new run requires a new task/goal contract and explicit owner authorization. Keep paid-provider dispatch and generated-code execution disabled.
