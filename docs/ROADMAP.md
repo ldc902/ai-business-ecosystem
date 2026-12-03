@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Current integration and operation checkpoint — 3 December 2026
 
-Stages 11A and 88–90 are merged. PRs #153, #154, #156, #158 and #160–#167 are integrated into `main`; PR #168 is the single active draft correction for production API startup authentication. The current main SHA and exact live queue are recorded in `docs/PROJECT_STATE.md`. The governed local Ollama/agent runtime, source-bound artifacts, reviewer, owner adjudication/completion and provider controls exist in code, but no Railway service or verified always-on worker is deployed. No owner-machine Ollama run, paid provider call, customer sale or payout is claimed. The provider council remains demo-only and OpenAI agent dispatch is default-off.
+Stages 11A and 88–90 are merged. PRs #153–#175 are integrated into `main`; PR #175 adds governed OpenAI/DeepSeek/Groq dispatch for source-bound agent runs. All provider switches remain default-off, `DEMO_MODE=true` blocks network execution, and live-mode readiness remains locked because the council and supervised WorkerService still use the demo-only legacy gateway. Railway has only a staged service/volume patch; no Railway service or verified always-on worker is deployed. No owner-machine Ollama run, paid provider call, customer sale or payout is claimed. The current main SHA and exact validation status are recorded in `docs/PROJECT_STATE.md`.
 
 This repository is public. GitHub Actions workflow artifacts are downloadable by anyone with repository read access; they are temporary build outputs, not private storage. Never upload customer data or private execution evidence.
 
@@ -530,3 +530,14 @@ Prioritize a productized AI-assisted 10–20 second 9:16 social video ad over a 
 Market evidence reviewed 28 November 2026: Upwork reports growing AI video/AI ad demand; Fiverr reports completed-order pricing/delivery data for AI video projects. The market also shows intense competition and low-priced jobs. Read docs/STAGE_12B_GENERATIVE_AI_FIRST_REVENUE_REVIEW.md and ADR-049 for citations, constraints, price hypotheses and seven-day execution gates.
 
 Stage 12A CSV Schema Guard stays as a completed fallback product; pause incremental feature work until the AI video offer is tested. The long-term product candidate is an internal AI Creative Pack Workbench (brief -> hooks/scripts/storyboard/prompts/captions/export/QC), to be built only after one funded pilot or repeated independent buyer evidence. Generic generative app development remains a later, scoped service opportunity.
+
+
+## Stage 12C — Governed DeepSeek/Groq extension for source-bound agent runs
+
+**Status: merged via PR #175 at `acc84b4461e084668c9429b047acc85cf9b9c6d0`.** Exact-head validation passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs (1,390 passed, 1 skipped, 2 warnings per job) and all three CodeQL analyzers. Post-merge CodeQL passed; the post-merge main CI matrix was still pending at the checkpoint.
+
+The existing one-shot source-bound OpenAI execution service has been extended to DeepSeek and Groq without a parallel spend ledger. The extension adds default-off switches, a fixed-endpoint OpenAI-compatible Chat Completions adapter, exact request-body fingerprint validation, usage normalization, and shared credential-broker, one-attempt, receipt, immutable pricing and VND settlement handling. The local agent client and FastAPI reservation/execution routes accept only the reviewed provider/version pairs. `DEMO_MODE=true` blocks every provider network call.
+
+**Not a live council release:** the supervised `WorkerService`, `CouncilReviewTaskHandler` and `BusinessOrchestrator` still rely on the demo-only legacy `LLMGateway`. The global live-mode startup guard therefore remains fail-closed. Provider flags are off; no real credentials, rate cards, provider-side hard caps or invoice reconciliation have been activated. No paid provider use is authorized.
+
+**Next gate:** integrate the durable council/worker roles with source-bound AgentRunLedger assignments and the existing approval/reservation/credential/pricing/receipt path; add full Groq settlement integration and verify provider account hard caps/invoices. Keep demo mode on until both API and worker routes share the same tested spend control.

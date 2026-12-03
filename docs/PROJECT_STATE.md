@@ -3,8 +3,8 @@
 **Checkpoint date:** 2026-12-03  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Visibility:** Public. Treat all source, branches, PRs, workflow logs, and checkpoint material as public.  
-**Last verified main:** `929fb9ffd7dc8883da5c200394d28475d48a59af` (PR #167 merge commit; re-verified 2026-12-03)  
-**Current working objective:** Close verified production-readiness/security defects in focused PRs, then prove the one-task local Ollama cycle on the operator's machine. Stages 11A and 88–90 and PR #167 are integrated; do not recreate earlier stages.
+**Last verified main:** `acc84b4461e084668c9429b047acc85cf9b9c6d0` (PR #175 merge commit; re-verified 2026-12-03)  
+**Current working objective:** Finish integrating the governed provider reservation/credential/pricing path into the durable council and worker runtime, then prove a real bounded runtime task before any live paid mode. PRs #173–#175 are merged; do not recreate their work or infer that their merge activated Railway or provider billing.
 
 This checkpoint supersedes stale status statements in earlier sections of this file. The latest authoritative addendum is at the end. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to spend or enable a provider.
 
@@ -22,7 +22,7 @@ Build a coherent, testable, governed multi-agent AI ecosystem, not a collection 
 
 ## 2. Current integration baseline
 
-**Verified main:** `929fb9ffd7dc8883da5c200394d28475d48a59af` (3 December 2026).
+**Verified main:** `acc84b4461e084668c9429b047acc85cf9b9c6d0` (3 December 2026).
 
 - Stage 11A is merged through PR #92. Stages 88, 89 and 90 are merged; PR #127 remains the canonical provider-dispatch, pricing and billing foundation.
 - PR #167 merged as `929fb9ffd7dc8883da5c200394d28475d48a59af`. It integrated the bounded one-command local runner, environment/dotenv isolation, package/API version consistency, Docker build-context allowlist, CI concurrency/timeout controls, public-artifact disclosures, and refreshed architecture/continuity docs.
@@ -718,3 +718,51 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 - Railway: one API service and one 500 MB volume are **staged only**, not live.
 - No provider call, API-credit spend, customer contact, product sale, payout or revenue is evidenced.
 - A working Docker smoke test and successful Cloudflare Pages deployment do not prove that the AI API or worker is operational on Railway.
+
+
+## 24. PR #175 merged — governed DeepSeek/Groq agent dispatch extension — 3 December 2026
+
+### Integration result
+
+- PR #175, [feat: add governed DeepSeek and Groq agent dispatch](https://github.com/ldc902/ai-business-ecosystem/pull/175), merged at 2026-12-03 13:36:07 UTC as main commit `acc84b4461e084668c9429b047acc85cf9b9c6d0`.
+- Exact PR-head CI run [47116428693](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47116428693) passed all six jobs: Ubuntu/macOS/Windows × Python 3.11/3.12. Each job reported **1,390 passed, 1 skipped, 2 warnings**.
+- Exact-head CodeQL run [47116420138](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47116420138) passed all three analyzers: Python, Actions, and JavaScript/TypeScript.
+- The exact-head Cloudflare Pages preview passed. Post-merge push CodeQL [47117422557](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47117422557) passed 3/3 analyzers.
+- Post-merge six-platform main CI [47117424611](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47117424611) was still running when this checkpoint was written: Ubuntu 3.11/3.12 had passed, Windows 3.11/3.12 were running tests, and macOS 3.11/3.12 were queued. Recheck the exact main SHA and this run before relying on post-merge validation.
+
+### What PR #175 integrated
+
+- Added default-off `DEEPSEEK_AGENT_DISPATCH_ENABLED` and `GROQ_AGENT_DISPATCH_ENABLED`; the existing OpenAI switch also remains default-off.
+- Added `OpenAICompatibleChatCompletionsAdapter` with fixed DeepSeek and Groq API base URLs. It uses the OpenAI-compatible SDK without SDK retries, streaming, tool calls, or caller-supplied endpoints.
+- The adapter verifies the broker-issued one-time credential lease and SHA-256 of the exact owner-approved request body, accepts exactly one final text choice, validates model/response identity and token usage, and normalizes provider cache usage.
+- Extended `ProviderDispatchExecutionService` to dispatch OpenAI, DeepSeek or Groq through the same reservation, one-time keyring handoff, single-attempt marker, durable usage receipt, immutable price binding and VND settlement architecture. OpenAI's original execution method remains available.
+- Added the exact provider/version allowlist to the local `AgentRuntimeClient`, and provider reservation lookup/execution API routes for all three providers.
+- `DEMO_MODE=true` is now an absolute no-network barrier at the provider execution API, even if a provider switch and both live attestations are accidentally set. All provider switches remain disabled by default.
+- Regression tests cover the adapter contracts, demo-mode barrier, local DeepSeek worker handoff, and a full mocked DeepSeek broker -> one request -> usage receipt -> VND settlement path. The Groq adapter has offline contract tests; a separate full Groq reservation/settlement integration test and real external-provider invoice reconciliation remain outstanding.
+
+### What this merge does not activate
+
+- No paid provider call was made. No API key was retrieved from a real OS keyring. No price schedule was seeded or owner-bound. No provider-side hard billing cap was verified in an actual provider account.
+- DeepSeek/Groq model names and price schedules remain exact-owner-allowlist items; do not treat test fixture model IDs as a current production model recommendation.
+- `WorkerService` and `CouncilReviewTaskHandler` still construct and use the deliberately demo-only legacy `LLMGateway`. `BusinessOrchestrator`'s research/strategy/critic/executive flow is **not** yet wired to source-bound agent runs, one-shot reservations and the shared provider executor.
+- `validate_live_mode_readiness()` still fails closed for `DEMO_MODE=false` with `governed_provider_dispatch_runtime_not_integrated`. Keep `DEMO_MODE=true`.
+- Railway patch `132629c2-08a3-4416-808e-ff9f57cb6e7d` remains STAGED with 25 changes. The one API service and 500 MB SQLite volume are staged-create only; no deployment, volume, public domain or live worker exists.
+- No GitHub repository rulesets are configured; `main` remains unprotected. Do not expose owner passwords or personal access tokens in chat.
+
+### Next actions, in dependency order
+
+1. Recheck post-merge main CI run [47117424611](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47117424611) on `acc84b4461e084668c9429b047acc85cf9b9c6d0`; record all six final outcomes.
+2. Integrate the existing source-bound run/reservation/approval/credential/pricing/execution path into the durable council/worker flow. Reuse the existing ledgers; do not create another provider spend ledger or restore direct SDK/key access in `LLMGateway`.
+3. Add a full Groq reservation-to-settlement integration test, current exact model/rate-card allowlists, complete unknown-usage rejection, provider-side hard-cap evidence and provider dashboard/invoice reconciliation before a live pilot.
+4. Preserve the global live-mode lock until both synchronous API and supervised worker/council execution use the same governed path and have tested uncertainty/recovery behavior.
+5. Separately resolve Railway resource-limit support, obtain owner approval for the workspace hard limit/alerts and recurring cost, review the 25-change staged patch, then request explicit approval before applying it. No resource acceptance is authorized by this code merge.
+6. After an approved deployment, prove production auth, worker-aware readiness, persistent SQLite through restart, and backup/restore. Obtain a real owner-machine Ollama run with source SHA, run ID, artifact digest and reviewer outcome.
+
+### Operational truth at this checkpoint
+
+- Main: `acc84b4461e084668c9429b047acc85cf9b9c6d0`; PR #175 merged.
+- PR-head CI: 6/6 passed; CodeQL: 3/3 passed; post-merge main CI was not yet complete.
+- Provider dispatch code: OpenAI/DeepSeek/Groq agent-run path is implemented, but all live switches are off and demo mode blocks network execution.
+- Council/worker live integration: incomplete; global live mode remains locked.
+- Railway: staged only; no deployed service/volume/domain.
+- No live provider request, credential retrieval, customer outreach, contract, payment, payout or revenue is evidenced.
