@@ -122,7 +122,7 @@ def test_live_mode_requires_data_sharing_review_confirmation():
     assert "data_sharing_and_retention_review_confirmation_required" in captured.value.checks
 
 
-def test_live_mode_rejects_short_or_control_character_api_keys():
+def test_live_mode_rejects_short_or_nonprintable_api_keys():
     settings = _valid_live_settings()
     with pytest.raises(LiveModeConfigurationError) as short:
         validate_live_mode_readiness(replace(settings, app_api_key="short"))
@@ -131,6 +131,13 @@ def test_live_mode_rejects_short_or_control_character_api_keys():
     with pytest.raises(LiveModeConfigurationError) as control:
         validate_live_mode_readiness(replace(settings, app_api_key=("a" * 31) + "\n"))
     assert "strong_app_api_key_required" in control.value.checks
+
+    for invalid_char in ("\u0080", "\u200b", "\u202e"):
+        with pytest.raises(LiveModeConfigurationError) as nonprintable:
+            validate_live_mode_readiness(
+                replace(settings, app_api_key=("a" * 16) + invalid_char + ("a" * 16))
+            )
+        assert "strong_app_api_key_required" in nonprintable.value.checks
 
 
 @pytest.mark.parametrize(
