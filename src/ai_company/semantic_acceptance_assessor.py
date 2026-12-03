@@ -80,8 +80,12 @@ class LocalOllamaSemanticAssessor:
         model_name: str,
         max_output_tokens: int = 2048,
     ) -> None:
-        if http_client is None or not callable(getattr(http_client, "post", None)):
-            raise TypeError("http_client must provide an async post() method.")
+        if (
+            http_client is None
+            or not callable(getattr(http_client, "get", None))
+            or not callable(getattr(http_client, "post", None))
+        ):
+            raise TypeError("http_client must provide async get() and post() methods.")
         base_url = getattr(http_client, "base_url", None)
         value = str(base_url) if base_url is not None else ""
         try:
@@ -118,6 +122,49 @@ class LocalOllamaSemanticAssessor:
         self.http_client = http_client
         self.model_name = model_name
         self.max_output_tokens = max_output_tokens
+
+    async def _verify_distinct_model_digests(self, implementer_model: str) -> None:
+        try:
+            response = await self.http_client.get("/api/tags")
+            response.raise_for_status()
+            payload = response.json()
+        except Exception as exc:
+            raise SemanticAcceptanceError(
+                f"Local Ollama model identities could not be verified safely ({type(exc).__name__})."
+            ) from None
+
+        models = payload.get("models") if isinstance(payload, dict) else None
+        if not isinstance(models, list):
+            raise SemanticAcceptanceError("Ollama returned an invalid installed-model list.")
+
+        def resolve_digest(model_name: str) -> str:
+            matches = [
+                item
+                for item in models
+                if isinstance(item, dict)
+                and model_name in {
+                    value
+                    for value in (item.get("name"), item.get("model"))
+                    if isinstance(value, str)
+                }
+            ]
+            if len(matches) != 1:
+                raise SemanticAcceptanceError(
+                    f"The installed Ollama model '{model_name}' is missing or ambiguous."
+                )
+            digest = matches[0].get("digest")
+            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise SemanticAcceptanceError(
+                    f"The installed Ollama model '{model_name}' has no valid content digest."
+                )
+            return digest
+
+        implementer_digest = resolve_digest(implementer_model)
+        semantic_digest = resolve_digest(self.model_name)
+        if implementer_digest == semantic_digest:
+            raise SemanticAcceptanceError(
+                "Semantic assessor model resolves to the same Ollama content digest as the implementer."
+            )
 
     @staticmethod
     def _clean_text(value: Any, field: str, *, maximum: int) -> str:
@@ -235,6 +282,7 @@ class LocalOllamaSemanticAssessor:
             raise SemanticAcceptanceError(
                 "Semantic assessor must use a different model tag from the implementer model."
             )
+        await self._verify_distinct_model_digests(run_model)
 
         packet = {
             "run_id": run.get("run_id"),
