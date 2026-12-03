@@ -17,6 +17,10 @@ import httpx
 
 from .agent_runtime_cli import _validate_loopback_url
 from .config import ensure_database_directory, get_settings
+from .validation_evidence_verifier import (
+    LocalValidationEvidenceVerifier,
+    ValidationEvidenceVerificationError,
+)
 
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -565,6 +569,22 @@ def main(argv: list[str] | None = None) -> int:
             raise LocalStackError("The uvicorn server dependency is missing; reinstall the project.")
 
         root, branch, source_sha = _repository_identity(Path.cwd())
+        if args.validation_run_id:
+            try:
+                validation_evidence = LocalValidationEvidenceVerifier(root).verify(
+                    args.validation_run_id
+                )
+            except (ValidationEvidenceVerificationError, ValueError):
+                raise ValueError(
+                    "--validation-run-id must reference a locally consistent validation evidence bundle."
+                ) from None
+            if (
+                validation_evidence.source_branch != branch
+                or validation_evidence.source_sha != source_sha
+            ):
+                raise ValueError(
+                    "--validation-run-id must match the exact current checkout branch and commit SHA."
+                )
         settings = get_settings()
         configured_path = args.database_path or settings.database_path
         if not isinstance(configured_path, str) or not configured_path.strip():
