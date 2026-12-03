@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import asyncio
 from dataclasses import replace
 
@@ -904,7 +905,7 @@ def test_openai_worker_uses_only_its_reserved_run_and_hands_full_output_to_revie
         "settings",
         replace(
             api.settings,
-            demo_mode=True,
+            demo_mode=False,
             openai_agent_dispatch_enabled=True,
             live_provider_billing_limits_confirmed=True,
             live_data_sharing_review_confirmed=True,
@@ -1099,3 +1100,167 @@ def test_openai_worker_does_not_post_execution_when_feature_gate_is_off(
 
     processed_run = asyncio.run(scenario())
     assert context["runs"].get_run(processed_run)["status"] == "running"
+
+def _configure_deepseek_implementer(context):
+    registry = context["registry"]
+    registry.transition_agent(
+        "implementer",
+        new_status="paused",
+        actor=ACTOR,
+        reason="Pause before pinning the reserved DeepSeek runtime profile.",
+    )
+    registry.configure_agent(
+        "implementer",
+        display_name="Implementer DeepSeek Specialist",
+        role="implementer",
+        provider="deepseek",
+        model="deepseek-chat",
+        adapter_version="deepseek-chat-v1",
+        modalities=["text"],
+        capabilities=["bounded_task_work"],
+        declared_scopes=["task:read", "message:send", "message:receive"],
+        actor=ACTOR,
+        reason="Pin the reviewed reserved DeepSeek adapter version.",
+    )
+    registry.transition_agent(
+        "implementer",
+        new_status="enabled",
+        actor=ACTOR,
+        reason="Enable the exact reserved DeepSeek runtime profile.",
+    )
+    return context["token"]
+
+
+def test_deepseek_worker_uses_reserved_provider_path_and_hands_result_to_reviewer(
+    monkeypatch, tmp_path
+):
+    from types import SimpleNamespace
+
+    from ai_company.agent_artifact_writer import LocalAgentArtifactWriter
+
+    context = setup_runtime(monkeypatch, tmp_path)
+    token = _configure_deepseek_implementer(context)
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            demo_mode=False,
+            deepseek_agent_dispatch_enabled=True,
+            groq_agent_dispatch_enabled=False,
+            openai_agent_dispatch_enabled=False,
+            live_provider_billing_limits_confirmed=True,
+            live_data_sharing_review_confirmed=True,
+        ),
+    )
+    output_text = (
+        "# Approved DeepSeek result\\n\\n"
+        + "The result is bound to this exact source revision. " * 90
+    )
+    reservation_id = "00000000-0000-4000-8000-000000000093"
+    reservation = {
+        "reservation_id": reservation_id,
+        "run_id": None,
+        "agent_id": "implementer",
+        "provider_name": "deepseek",
+        "model_name": "deepseek-chat",
+        "requested_input_tokens": 2_000,
+        "requested_output_tokens": 500,
+        "status": "reserved",
+        "pricing_binding_confirmed": True,
+        "credential_issued": False,
+        "provider_attempt_started": False,
+    }
+
+    class FakeDispatchLedger:
+        def list_reservations(self, **kwargs):
+            assert kwargs == {
+                "provider_name": "deepseek",
+                "run_id": run_id,
+                "limit": 5,
+            }
+            return [reservation.copy()]
+
+        def get_reservation(self, value):
+            assert value == reservation_id
+            return reservation.copy()
+
+        def has_valid_pricing_binding(self, value):
+            assert value == reservation_id
+            return True
+
+    calls = []
+
+    class FakeExecutionService:
+        async def execute_provider(self, value, *, authenticated_agent_id):
+            calls.append((value, authenticated_agent_id))
+            assert value == reservation_id
+            assert authenticated_agent_id == "implementer"
+            return SimpleNamespace(
+                reservation_id=value,
+                provider_name="deepseek",
+                model_name="deepseek-chat",
+                response_id="deepseek-response-12345678",
+                output_text=output_text,
+                input_tokens=240,
+                output_tokens=390,
+                cached_input_tokens=40,
+                actual_cost_vnd_minor=85,
+                budget_status="settled",
+                metering_pending=False,
+            )
+
+    monkeypatch.setattr(api, "provider_dispatch_policy_ledger", FakeDispatchLedger())
+    monkeypatch.setattr(api, "_build_openai_provider_execution_service", FakeExecutionService)
+    writer_root = tmp_path / "deepseek-worker-checkout"
+    writer_root.mkdir()
+    writer = LocalAgentArtifactWriter(writer_root)
+    transport = httpx.ASGITransport(app=api.app)
+    run_id = None
+
+    async def scenario():
+        nonlocal run_id
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            run_id = created["run_id"]
+            reservation["run_id"] = run_id
+            runtime = AgentRuntimeClient(
+                http_client,
+                bearer_token=token,
+                agent_id="implementer",
+                adapter_registry=AgentModelAdapterRegistry(),
+                max_output_tokens=1024,
+                artifact_writer=writer,
+            )
+            outcome = await runtime.process_once()
+            detail = await http_client.get(
+                f"/v1/owner/agent-runs/{run_id}",
+                headers=owner_headers(),
+            )
+        return created, outcome, detail
+
+    created, outcome, detail = asyncio.run(scenario())
+    assert outcome["run_id"] == created["run_id"] == run_id
+    assert outcome["status"] == "awaiting_review"
+    assert outcome["simulated"] is False
+    assert outcome["provider_dispatch_enabled"] is True
+    assert outcome["execution_enabled"] is False
+    assert calls == [(reservation_id, "implementer")]
+    assert detail.status_code == 200
+
+    result_messages = [
+        item for item in detail.json()["messages"] if item["message_type"] == "task_result"
+    ]
+    assert len(result_messages) == 1
+    payload = result_messages[0]["payload"]
+    assert len(payload["summary"]) <= 2_000
+    assert "Full result is stored" in payload["summary"]
+    assert payload["artifact_refs"] == [
+        f"local-artifact:{run_id}:"
+        + hashlib.sha256(output_text.encode("utf-8")).hexdigest()
+    ]
+    artifact_path = writer_root / ".agent-artifacts" / run_id / "result.md"
+    assert artifact_path.read_text(encoding="utf-8") == output_text
+

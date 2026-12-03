@@ -18,6 +18,11 @@ from .agent_runtime import (
 
 _TOKEN_RE = re.compile(r"^aic_[A-Za-z0-9_-]{1,160}$")
 _MAX_RESULT_SUMMARY_CHARS = 2000
+_RESERVED_PROVIDER_ADAPTERS = {
+    "openai": "openai-adapter-v1",
+    "deepseek": "deepseek-chat-v1",
+    "groq": "groq-chat-v1",
+}
 
 
 class AgentRuntimeClientError(RuntimeError):
@@ -28,9 +33,9 @@ class AgentRuntimeClient:
     """Process one authenticated assignment using a registered loopback adapter.
 
     The caller supplies the API HTTP client and adapter registry. This client accepts
-    the deterministic mock, a real Ollama HTTP adapter, or the narrowly gated
-    owner-reserved OpenAI adapter bound to loopback. OpenAI dispatch requires a separate
-    local feature flag and one-shot reservation; no tools, shell access or code execution are enabled. When an
+    deterministic mock/Ollama adapters and the narrowly gated owner-reserved OpenAI,
+    DeepSeek or Groq adapters bound to loopback. Cloud dispatch requires a separate
+    default-off local feature flag and one-shot reservation; no tools, shell access or code execution are enabled. When an
     explicit artifact writer is supplied, it stores only immutable run-scoped result files
     beneath .agent-artifacts; source files are never modified.
     """
@@ -144,18 +149,19 @@ class AgentRuntimeClient:
             return None
 
         # Resolve the exact adapter/provider profile before the durable start transition.
-        # Cloud dispatch is accepted only for the one reviewed OpenAI adapter version.
+        # Paid cloud execution is accepted only for the provider/version pairs that map
+        # to a reviewed server-side adapter and a separate one-shot owner reservation.
         provider_name = run.get("provider_snapshot")
         adapter_version = run.get("adapter_version_snapshot")
         is_local = provider_name == "ollama_local" and adapter_version in {
             "mock-v1",
             "ollama-http-v1",
         }
-        is_reserved_openai = provider_name == "openai" and adapter_version == "openai-adapter-v1"
-        if not is_local and not is_reserved_openai:
+        is_reserved_provider = _RESERVED_PROVIDER_ADAPTERS.get(provider_name) == adapter_version
+        if not is_local and not is_reserved_provider:
             raise AgentRuntimeClientError(
                 "Only ollama_local/mock-v1, ollama_local/ollama-http-v1, or "
-                "openai/openai-adapter-v1 with an owner-approved reservation is supported."
+                "an exact owner-reserved OpenAI, DeepSeek or Groq adapter-version pair is supported."
             )
         if run.get("agent_id") != self.agent_id:
             raise AgentRuntimeClientError("Inbox returned a run for a different agent.")
@@ -169,7 +175,7 @@ class AgentRuntimeClient:
         elif self.artifact_writer is None:
             # Refuse before starting or spending: paid results must be durably stored locally.
             raise AgentRuntimeClientError(
-                "OpenAI dispatch requires the fixed local artifact writer before a paid request."
+                "Owner-reserved provider dispatch requires the fixed local artifact writer before a paid request."
             )
 
         run_id = run.get("run_id")
@@ -210,20 +216,20 @@ class AgentRuntimeClient:
                 "simulated": current.get("adapter_version_snapshot") == "mock-v1",
                 "resumed": True,
                 "provider_dispatch_enabled": (
-                    current.get("provider_snapshot") == "openai"
-                    and current.get("adapter_version_snapshot") == "openai-adapter-v1"
+                    _RESERVED_PROVIDER_ADAPTERS.get(current.get("provider_snapshot"))
+                    == current.get("adapter_version_snapshot")
                 ),
                 "execution_enabled": False,
             }
 
         provider_dispatch_used = False
-        if is_reserved_openai:
+        if is_reserved_provider:
             reservation_payload = await self._get_json(
                 f"/v1/agent/provider-dispatch/reservations?run_id={run_id}"
             )
             reservation = reservation_payload.get("reservation")
             if not isinstance(reservation, dict):
-                raise AgentRuntimeClientError("The OpenAI reservation lookup returned a malformed record.")
+                raise AgentRuntimeClientError("The provider reservation lookup returned a malformed record.")
             if (
                 reservation_payload.get("provider_call_allowed") is not True
                 or reservation_payload.get("provider_dispatch_enabled") is not True
@@ -231,12 +237,12 @@ class AgentRuntimeClient:
                 or reservation_payload.get("automatic_retry_enabled") is not False
             ):
                 raise AgentRuntimeClientError(
-                    "The owner-approved OpenAI reservation is present, but the local execution gate is disabled."
+                    "The owner-approved provider reservation is present, but the local execution gate is disabled."
                 )
             if (
                 reservation.get("run_id") != run_id
                 or reservation.get("agent_id") != self.agent_id
-                or reservation.get("provider_name") != "openai"
+                or reservation.get("provider_name") != provider_name
                 or reservation.get("model_name") != current.get("model_snapshot")
                 or reservation.get("status") != "reserved"
                 or reservation.get("pricing_binding_confirmed") is not True
@@ -244,30 +250,33 @@ class AgentRuntimeClient:
                 or reservation.get("provider_attempt_started") is not False
             ):
                 raise AgentRuntimeClientError(
-                    "The OpenAI reservation does not match this exact running task and agent."
+                    "The provider reservation does not match this exact running task and agent."
                 )
             output_ceiling = reservation.get("requested_output_tokens")
             if (
                 isinstance(output_ceiling, bool)
                 or not isinstance(output_ceiling, int)
-                or not 16 <= output_ceiling <= self.max_output_tokens
+                or not (16 if provider_name == "openai" else 1) <= output_ceiling <= self.max_output_tokens
             ):
                 raise AgentRuntimeClientError(
-                    "The owner-approved OpenAI output-token ceiling exceeds this local worker limit."
+                    "The owner-approved provider output-token ceiling exceeds this local worker limit."
                 )
             request = AgentModelRequest.from_started_run(
                 current,
                 authenticated_agent_id=self.agent_id,
                 max_output_tokens=output_ceiling,
             )
-            if request.provider_name != "openai" or request.adapter_version != "openai-adapter-v1":
-                raise AgentRuntimeClientError("The running task no longer matches the OpenAI adapter contract.")
+            if (
+                request.provider_name != provider_name
+                or request.adapter_version != _RESERVED_PROVIDER_ADAPTERS.get(provider_name)
+            ):
+                raise AgentRuntimeClientError("The running task no longer matches the exact provider adapter contract.")
             execution = await self._post_json(
                 f"/v1/agent/provider-dispatch/reservations/{reservation['reservation_id']}/execute"
             )
             if (
                 execution.get("reservation_id") != reservation["reservation_id"]
-                or execution.get("provider_name") != "openai"
+                or execution.get("provider_name") != provider_name
                 or execution.get("model_name") != request.model_name
                 or execution.get("provider_request_sent") is not True
                 or execution.get("provider_dispatch_enabled") is not True
@@ -275,7 +284,7 @@ class AgentRuntimeClient:
                 or execution.get("automatic_retry_enabled") is not False
             ):
                 raise AgentRuntimeClientError(
-                    "The OpenAI execution receipt did not match the exact approved reservation."
+                    "The provider execution receipt did not match the exact approved reservation."
                 )
             result_data = execution.get("output_text")
             input_tokens = execution.get("input_tokens")
@@ -287,10 +296,10 @@ class AgentRuntimeClient:
                 or isinstance(output_tokens, bool)
                 or not isinstance(output_tokens, int)
             ):
-                raise AgentRuntimeClientError("The OpenAI execution receipt is malformed.")
+                raise AgentRuntimeClientError("The provider execution receipt is malformed.")
             result = AgentModelResult(
                 text=result_data,
-                provider_name="openai",
+                provider_name=provider_name,
                 model_name=request.model_name,
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,

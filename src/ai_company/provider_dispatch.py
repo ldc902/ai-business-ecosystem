@@ -1871,7 +1871,7 @@ class ProviderDispatchPolicyLedger:
         """Persist only immutable provider receipt metadata; never persist raw output here."""
         if not isinstance(reservation_id, str) or not _RUN_ID.fullmatch(reservation_id):
             raise ProviderDispatchPolicyError("reservation_id must be a canonical lowercase UUID.")
-        if not isinstance(response_id, str) or not re.fullmatch(r"^resp_[A-Za-z0-9_-]{3,200}$", response_id):
+        if not isinstance(response_id, str) or not re.fullmatch(r"^[A-Za-z0-9][A-Za-z0-9_-]{7,199}$", response_id):
             raise ProviderDispatchPolicyError("The provider response ID is invalid.")
         input_count = _integer(input_tokens, "input_tokens", minimum=0, maximum=_MAX_INPUT_TOKENS)
         output_count = _integer(output_tokens, "output_tokens", minimum=0, maximum=_MAX_OUTPUT_TOKENS)

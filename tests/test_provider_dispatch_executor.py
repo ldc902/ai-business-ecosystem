@@ -54,8 +54,9 @@ ApprovedFakeKeyringBackend.__name__ = "WinVaultKeyring"
 
 
 class FakeKeyringAPI:
-    def __init__(self, secret=SECRET):
+    def __init__(self, secret=SECRET, provider=PROVIDER):
         self.secret = secret
+        self.provider = provider
         self.reads = 0
 
     def get_keyring(self):
@@ -63,24 +64,39 @@ class FakeKeyringAPI:
 
     def get_password(self, service, username):
         self.reads += 1
-        if service != KEYRING_SERVICE or username != PROVIDER:
+        if service != KEYRING_SERVICE or username != self.provider:
             return None
         return self.secret
 
     def set_password(self, service, username, password):
-        if service == KEYRING_SERVICE and username == PROVIDER:
+        if service == KEYRING_SERVICE and username == self.provider:
             self.secret = password
 
     def delete_password(self, service, username):
-        if service == KEYRING_SERVICE and username == PROVIDER:
+        if service == KEYRING_SERVICE and username == self.provider:
             self.secret = None
 
 
-def make_store(secret=SECRET):
-    return KeyringSecretStore(FakeKeyringAPI(secret))
+def make_store(secret=SECRET, *, provider=PROVIDER):
+    return KeyringSecretStore(FakeKeyringAPI(secret, provider=provider))
 
 
-def setup_context(tmp_path, *, bind_pricing=True):
+def setup_context(
+    tmp_path,
+    *,
+    bind_pricing=True,
+    provider=PROVIDER,
+    model=MODEL,
+    adapter_version=None,
+):
+    if adapter_version is None:
+        adapter_version = {
+            "openai": "openai-adapter-v1",
+            "deepseek": "deepseek-chat-v1",
+            "groq": "groq-chat-v1",
+        }.get(provider)
+    if adapter_version is None:
+        raise ValueError("setup_context requires an exact supported provider adapter version.")
     database = str(tmp_path / "provider-credential-broker.sqlite3")
     portfolio = PortfolioRegistry(database)
     goals = OwnerGoalLedger(database)
@@ -124,9 +140,9 @@ def setup_context(tmp_path, *, bind_pricing=True):
         AGENT,
         display_name="Research Specialist",
         role="research",
-        provider=PROVIDER,
-        model=MODEL,
-        adapter_version="openai-adapter-v1",
+        provider=provider,
+        model=model,
+        adapter_version=adapter_version,
         modalities=["text"],
         capabilities=["bounded_task_work"],
         declared_scopes=["task:read"],
@@ -149,9 +165,9 @@ def setup_context(tmp_path, *, bind_pricing=True):
     )
     run = runs.start_assigned_run(run["run_id"], agent_id=AGENT)
     policies.configure_policy(
-        PROVIDER,
+        provider,
         enabled=True,
-        allowed_models=[MODEL],
+        allowed_models=[model],
         allowed_agent_ids=[AGENT],
         allowed_data_classes=["public_business_information"],
         max_input_tokens_per_call=10_000,
@@ -162,11 +178,11 @@ def setup_context(tmp_path, *, bind_pricing=True):
         reason="Owner reviews provider data-sharing and billing scope.",
     )
     admin.set_budget_limit(
-        scope="provider_openai", period="daily", currency="VND",
+        scope=f"provider_{provider}", period="daily", currency="VND",
         limit_minor=5000, configured_by=ACTOR,
     )
     admin.set_budget_limit(
-        scope="provider_openai", period="monthly", currency="VND",
+        scope=f"provider_{provider}", period="monthly", currency="VND",
         limit_minor=20_000, configured_by=ACTOR,
     )
     coordinator = ProviderDispatchCoordinator(runs=runs, policies=policies)
@@ -205,15 +221,19 @@ def setup_context(tmp_path, *, bind_pricing=True):
         actor=ACTOR,
     )
     price = pricing.create_schedule(
-        provider_name=PROVIDER,
-        model_name=MODEL,
+        provider_name=provider,
+        model_name=model,
         input_usd_per_million="1",
         cached_input_usd_per_million="1",
         cache_write_30m_usd_per_million="1",
         cache_write_12h_usd_per_million="1",
         output_usd_per_million="1",
         usd_vnd_rate="200000",
-        source_url="https://developers.openai.com/api/docs/pricing",
+        source_url={
+            "openai": "https://developers.openai.com/api/docs/pricing",
+            "deepseek": "https://api-docs.deepseek.com/quick_start/pricing",
+            "groq": "https://console.groq.com/docs/pricing",
+        }[provider],
         fx_source_url="https://www.examplebank.com/market-data/usd-vnd",
         owner_confirmed=True,
         actor=ACTOR,
@@ -1205,4 +1225,173 @@ def test_provider_settlement_recovers_after_budget_commit_acknowledgement_is_los
     )
     assert replayed["status"] == "settled"
     assert replayed["actual_cost_vnd_minor"] == 184
+
+def test_full_deepseek_execution_uses_shared_reservation_receipt_and_vnd_settlement(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    from ai_company.openai_compatible_chat_adapter import OpenAICompatibleChatCompletionsAdapter
+    from ai_company.openai_responses_adapter import (
+        OpenAIResponsesAdapter,
+        ProviderDispatchExecutionService,
+    )
+
+    context = setup_context(
+        tmp_path,
+        provider="deepseek",
+        model="deepseek-chat",
+        adapter_version="deepseek-chat-v1",
+    )
+    store = make_store(provider="deepseek")
+    request_calls = []
+    factory_calls = []
+
+    class FakeCompletions:
+        async def create(self, **kwargs):
+            request_calls.append(kwargs)
+            return SimpleNamespace(
+                id="deepseek-response-12345678",
+                model="deepseek-chat",
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="stop",
+                        message=SimpleNamespace(
+                            role="assistant",
+                            content="A fully validated DeepSeek test response.",
+                            tool_calls=None,
+                            function_call=None,
+                            refusal=None,
+                        ),
+                    )
+                ],
+                usage=SimpleNamespace(
+                    prompt_tokens=800,
+                    completion_tokens=120,
+                    total_tokens=920,
+                    prompt_cache_hit_tokens=100,
+                    prompt_cache_miss_tokens=700,
+                    prompt_tokens_details=SimpleNamespace(cached_tokens=100),
+                    server_tool_use=SimpleNamespace(
+                        tool_search=0,
+                        tool_fetch=0,
+                        tool_image_search=0,
+                    ),
+                ),
+            )
+
+    class FakeClient:
+        chat = SimpleNamespace(completions=FakeCompletions())
+
+        async def close(self):
+            factory_calls.append({"closed": True})
+
+    def client_factory(*, api_key, base_url, timeout, max_retries):
+        factory_calls.append(
+            {
+                "api_key": api_key,
+                "base_url": base_url,
+                "timeout": timeout,
+                "max_retries": max_retries,
+            }
+        )
+        return FakeClient()
+
+    service = ProviderDispatchExecutionService(
+        policies=context["policies"],
+        broker=make_broker(context, store),
+        openai_adapter=OpenAIResponsesAdapter(network_enabled=False),
+        pricing_ledger=context["pricing"],
+        approval_executor=context["executor"],
+        additional_adapters={
+            "deepseek": OpenAICompatibleChatCompletionsAdapter(
+                provider_name="deepseek",
+                network_enabled=True,
+                client_factory=client_factory,
+            )
+        },
+    )
+
+    receipt = asyncio.run(
+        service.execute_provider(
+            context["reservation"]["reservation_id"],
+            authenticated_agent_id=AGENT,
+        )
+    )
+
+    assert receipt.provider_name == "deepseek"
+    assert receipt.model_name == "deepseek-chat"
+    assert receipt.response_id == "deepseek-response-12345678"
+    assert receipt.output_text == "A fully validated DeepSeek test response."
+    assert receipt.input_tokens == 800
+    assert receipt.output_tokens == 120
+    assert receipt.cached_input_tokens == 100
+    assert receipt.cache_write_30m_tokens == 0
+    assert receipt.cache_write_12h_tokens == 0
+    assert receipt.budget_status == "settled"
+    assert receipt.metering_pending is False
+    assert receipt.actual_cost_vnd_minor == 184
+    assert len(request_calls) == 1
+    assert request_calls[0]["model"] == "deepseek-chat"
+    assert request_calls[0]["max_tokens"] == 500
+    assert request_calls[0]["n"] == 1
+    assert request_calls[0]["stream"] is False
+    assert "tools" not in request_calls[0]
+    assert factory_calls[0] == {
+        "api_key": SECRET,
+        "base_url": "https://api.deepseek.com",
+        "timeout": 45.0,
+        "max_retries": 0,
+    }
+    assert factory_calls[-1] == {"closed": True}
+
+    reservation = context["policies"].get_reservation(
+        context["reservation"]["reservation_id"]
+    )
+    assert reservation["provider_name"] == "deepseek"
+    assert reservation["credential_issued"] is True
+    assert reservation["provider_attempt_started"] is True
+    assert reservation["provider_response_id"] == "deepseek-response-12345678"
+    assert reservation["provider_usage_input_tokens"] == 800
+    assert reservation["provider_usage_output_tokens"] == 120
+    assert reservation["provider_usage_cached_input_tokens"] == 100
+    assert reservation["status"] == "settled"
+    assert reservation["actual_cost_vnd_minor"] == 184
+    assert store._keyring.reads == 1
+
+
+def test_deepseek_reservation_cannot_execute_without_registered_adapter_or_keyring_read(tmp_path):
+    import asyncio
+
+    from ai_company.openai_responses_adapter import (
+        OpenAIResponsesAdapter,
+        ProviderAdapterError,
+        ProviderDispatchExecutionService,
+    )
+
+    context = setup_context(
+        tmp_path,
+        provider="deepseek",
+        model="deepseek-chat",
+        adapter_version="deepseek-chat-v1",
+    )
+    store = make_store(provider="deepseek")
+    service = ProviderDispatchExecutionService(
+        policies=context["policies"],
+        broker=make_broker(context, store),
+        openai_adapter=OpenAIResponsesAdapter(network_enabled=False),
+        pricing_ledger=context["pricing"],
+        approval_executor=context["executor"],
+    )
+
+    with pytest.raises(ProviderAdapterError, match="No credential was fetched"):
+        asyncio.run(
+            service.execute_provider(
+                context["reservation"]["reservation_id"],
+                authenticated_agent_id=AGENT,
+            )
+        )
+    row = context["policies"].get_reservation(context["reservation"]["reservation_id"])
+    assert row["credential_issued"] is False
+    assert row["provider_attempt_started"] is False
+    assert store._keyring.reads == 0
 
