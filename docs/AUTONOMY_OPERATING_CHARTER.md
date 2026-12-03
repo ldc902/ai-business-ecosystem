@@ -73,7 +73,7 @@ The system is not yet an unattended business. The current repository contains:
 - Stage 04J adds a deterministic Markdown renderer merged into `main`. It renders only ledger-backed claims, keeps disputed/stale/unsubstantiated items separate, and prints source IDs, URLs, timestamps, hashes and exact excerpts. It does not call an LLM or publish reports.
 - Stage 04K adds a configurable cross-provider council merged into `main`. OpenAI, DeepSeek and Groq API adapters are present; the optional second researcher is skipped if credentials are missing or it would reuse the primary provider. The default demo mode makes no network calls. Provider agreement is not evidence and model lineage cannot be assumed from provider names.
 - Stage 04L adds a request-time public-data attestation and provider-sharing consent gate, common PII/credential pattern screening before task persistence, and output screening before one model's result is forwarded to another. Stage 04M (merged into `main`) hardens common detection for provider-prefixed secrets, Vietnamese bank-account labels and Luhn-valid card numbers, and adds a read-only policy-status endpoint. This remains best-effort screening, not complete DLP or a full consent-management system.
-- Stage 11A (currently a feature-branch candidate, not yet merged) adds a persistent application-native autonomy control record, idempotent 24-hour read-only operating-cycle schedule, deterministic metadata triage, owner-only pause/resume/status/cycle-history/append-only control-event endpoints, and console visibility. The cycle makes zero provider calls and executes zero external/financial actions. It still requires the existing worker to be deployed and run as a persistent single instance before any cycle can occur.
+- Stage 11A is merged via PR #92. It adds a persistent application-native autonomy control record, idempotent 24-hour read-only operating-cycle schedule, deterministic metadata triage, owner-only pause/resume/status/cycle-history/append-only control-event endpoints, and console visibility. The cycle makes zero provider calls and executes zero external/financial actions. The worker still requires an approved deployment and actual running-instance evidence before any cycle can occur.
 
 Outstanding prerequisites:
 - Ten actual seller interviews, three consented and sanitized real-export validations, and two concrete paid-pilot commitments.
@@ -87,6 +87,10 @@ Outstanding prerequisites:
 - Independent privacy, security, and legal review before processing personal data or launching hosted seller-data services.
 
 Until those prerequisites pass, the system may autonomously prepare local artifacts and run deterministic tests, but must not claim it can operate continuously after this chat ends.
+
+## Current operating status update — 3 December 2026
+
+The historical 28 November bootstrap snapshot above is superseded by the verified repository state in `docs/PROJECT_STATE.md`. Stages 88–90 and the selective local runtime/evidence integration are in `main`; Stage 11A is merged. However, Railway has no deployed service or persistent volume, and no local Ollama inference on the operator's machine has been evidenced. The provider execution path remains default-off and no paid execution has occurred. A scheduled control-plane record or CI pass is not evidence of an active worker or autonomous business operation.
 
 ## 8. Escalation policy
 
