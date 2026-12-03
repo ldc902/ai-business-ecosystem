@@ -47,6 +47,7 @@ def _parser() -> argparse.ArgumentParser:
             "Its pinned branch and commit must exactly match each reviewed run."
         ),
     )
+    parser.add_argument("--run-id", help="Optional exact source-bound run UUID to review; other inbox runs are ignored.")
     parser.add_argument("--max-reviews", type=int, default=1)
     parser.add_argument("--credential-stdin", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--max-idle-polls", type=int, default=3)
@@ -77,6 +78,7 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
                     semantic_assessor=semantic_assessor,
                     validation_evidence_verifier=validation_verifier,
                     validation_run_id=validation_run_id,
+                    target_run_id=getattr(args, "run_id", None),
                 )
                 worker = LocalAgentReviewWorker(
                     review_client,
