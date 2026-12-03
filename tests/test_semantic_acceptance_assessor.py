@@ -151,7 +151,8 @@ def test_semantic_assessor_rejects_incomplete_or_unsupported_assessments(mutate)
 
 def test_semantic_assessor_never_promotes_separate_thinking_to_final_json():
     run, contract, artifact = context()
-    payload = fake_response(content="")
+    payload = fake_response()
+    payload["message"]["content"] = ""
     payload["message"]["thinking"] = json.dumps(output_payload())
     http = FakeHttpClient(payload)
     assessor = LocalOllamaSemanticAssessor(http, model_name="llama3.1:8b")
