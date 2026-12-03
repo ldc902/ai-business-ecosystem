@@ -18,19 +18,19 @@ Build the governed local-first ecosystem in small, source-verified increments. A
 ## Open PRs — do not merge yet
 
 **PR #186** — [Qwen3/local-supervisor and bounded workspace-reader fixes](https://github.com/ldc902/ai-business-ecosystem/pull/186)
-- Latest code head: `f707c393a4c187f4f163c116a4ac6797e553c18c`, base main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; open, unmerged and mergeable.
-- Changes include Ollama `think: false`, fail-closed empty output, sanitized adapter errors, reviewer model/validation-evidence options, pre-inference validation and exact SHA checks, content-digest independence checks, bounded streaming Git stdout and normal-path pipe closure.
-- Prior exact-head PR CI [47214234383](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47214234383) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs, CodeQL, all three analyzers, and Cloudflare Pages Preview. Ubuntu Python 3.11/3.12 each reported 1,428 passed, 1 skipped.
-- Latest follow-up CI [47217020695](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217020695) is running for `f707c393...`: CodeQL and Pages Preview passed; Actions and JavaScript/TypeScript analyzers passed; Python analysis and the platform matrix are still running/queued. Do not reuse the previous commit's green results for the pipe-close follow-up.
-- The prior UTF-8 fixture failure on `3e21b16...` was corrected to write actual `0xff 0xfe` bytes on `88c3d74...`; the full six-platform matrix passed on that head.
-- Current task-sized review files: `workspace_reader.py` 6,892 bytes; `bounded_git.py` 3,339 bytes; `tests/test_workspace_reader.py` 7,887 bytes; `tests/test_bounded_git.py` 978 bytes. Aggregate 19,096 bytes; every file is below 8,192 bytes and aggregate below 24,576 bytes.
+- Latest code head: `12f677d28f5c791b3f0090bc7536984a19a1aaad`, base main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; open, unmerged and mergeable.
+- Changes include Ollama `think: false`, fail-closed empty output, sanitized adapter errors, reviewer/validation-evidence options, pre-inference validation and exact-SHA checks, content-digest independence checks, bounded streaming Git stdout, normal pipe closure, a 5-second per-command cap and a shared 30-second workspace-read deadline.
+- Exact-head CI [47217926063](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217926063) has five of six matrix jobs passed at the latest read: Ubuntu/macOS Python 3.11/3.12 and Windows Python 3.11. Windows Python 3.12 remains in progress, with no failure reported.
+- The four Ubuntu/macOS job logs each report 1,431 passed and 1 skipped. CodeQL, all three analyzers and Cloudflare Pages Preview passed on this head. Wait for Windows Python 3.12 before claiming full matrix success.
+- Prior head `88c3d74...` passed its own 6/6 matrix, with 1,428 passed and 1 skipped in each Ubuntu job. It does not validate the newer shared-deadline code.
+- Current task-sized review files: `workspace_reader.py` 7,611 bytes; `bounded_git.py` 3,641 bytes; `tests/test_workspace_reader.py` 7,887 bytes; `tests/test_bounded_git.py` 2,197 bytes; `tests/test_workspace_reader_deadline.py` 799 bytes. Aggregate 22,135 bytes; every file is below 8,192 bytes and aggregate below 24,576 bytes.
 - Merging triggers public Cloudflare Pages publication. No separate approval for that side effect is recorded. Keep PR #186 open/unmerged.
 
 **PR #184** — [documentation checkpoint](https://github.com/ldc902/ai-business-ecosystem/pull/184)
-- PR #184 remains documentation-only (four changed paths), open/draft/unmerged at validated docs head `3fdec6c2914d25e1e4f7716bcd5399ca749e8df0`.
-- Exact-head CI [47215574530](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47215574530) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. CodeQL, all three analyzers, and Cloudflare Pages Preview passed.
-- The docs branch is three commits behind current main, with merge base `153addf21f599d62181faac79fb4ee633bffac46`; check the live comparison again after this checkpoint commit.
-- This checkpoint update will trigger fresh docs-branch validation. Merging triggers public Pages publication; approval is not recorded. Keep PR #184 open/unmerged.
+- PR #184 remains documentation-only (four changed paths), open/draft/unmerged at docs head `98bd1ec88519281db15859b19f58f021ca50c27c`.
+- Exact-head CI [47217307008](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217307008) completed **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 jobs successfully. CodeQL, all three analyzers and Cloudflare Pages Preview passed.
+- The docs branch is 41 commits ahead and 3 behind current main, with merge base `153addf21f599d62181faac79fb4ee633bffac46`. This checkpoint update will trigger a new docs-branch validation run.
+- Merging triggers public Pages publication; approval is not recorded. Keep PR #184 open/unmerged.
 
 A successful Pages Preview is not an AI API/worker production deployment.
 
@@ -46,10 +46,10 @@ The owner ran one local Ollama cycle with model `qwen3:1.7b`. Preserve the recor
 
 ## Next safe work
 
-1. Re-fetch the exact PR #186 follow-up checks for head `f707c393a4c187f4f163c116a4ac6797e553c18c`; the prior `88c3d74...` commit passed its full matrix, but the newer stdout-close change still needs validation.
-2. Once the follow-up checks pass, complete a read-only review of `workspace_reader.py`, `bounded_git.py`, `test_workspace_reader.py`, and `test_bounded_git.py`. Audit branch/SHA pinning, path allowlisting, Git-object-only reads, symlink/submodule/binary/UTF-8 rejection, streaming caps, pipe lifecycle, per-command timeout, and file/byte limits. Note that the five-second timeout is per Git subprocess; an overall multi-command deadline remains a possible hardening item. Tie findings to named functions.
-3. Any owner-machine task requires a **new** goal/task contract, explicit implementation-file inputs, exact source SHA and separate explicit owner authorization. The prior one-run authorization is exhausted.
-4. If local validation is authorized, inspect `git status --short --untracked-files=all` first; never clean/reset/delete owner data. Use a distinct installed semantic-review model with a different digest for Ollama implementer runs. Local validation is unsigned; semantic assessment is advisory.
+1. Re-fetch PR #186 run `47217926063` for exact head `12f677d28f5c791b3f0090bc7536984a19a1aaad`; only Windows Python 3.12 remained at the latest read. Do not claim full CI green until it completes.
+2. After CI passes, perform a read-only review of all five files listed above: branch/SHA pinning, literal allowlist paths, immutable Git-object reads, symlink/submodule/binary/UTF-8 rejection, streaming output caps, pipe closure, five-second per-command and 30-second overall deadlines, and file/byte limits. Tie findings to named source/test functions.
+3. A future owner-machine task requires a **new** goal/task contract, explicit implementation-file inputs for all five files, exact source SHA and separate explicit owner authorization. The prior one-run authorization is exhausted.
+4. The CLI accepts repeated `--path` flags (up to 10). Do not repeat the old `CONTINUE_HERE.md`-only task mistake. Before authorized local validation, inspect `git status --short --untracked-files=all`; never clean/reset/delete owner data. Semantic review is optional and advisory; use a distinct locally installed reviewer model if enabled.
 5. Do not merge either open PR unless separate action-specific approval for public Pages publication is obtained.
 
 ## Local execution boundary
