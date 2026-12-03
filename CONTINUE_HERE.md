@@ -18,11 +18,11 @@ Build the governed local-first ecosystem in small, source-verified increments. A
 ## Open PRs — do not merge yet
 
 **PR #186** — [Qwen3/local-supervisor and bounded workspace-reader fixes](https://github.com/ldc902/ai-business-ecosystem/pull/186)
-- Latest code head: `12f677d28f5c791b3f0090bc7536984a19a1aaad`, base main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; open, unmerged and mergeable.
-- Changes include Ollama `think: false`, fail-closed empty output, sanitized adapter errors, reviewer/validation-evidence options, pre-inference validation and exact-SHA checks, content-digest independence checks, bounded streaming Git stdout, normal pipe closure, a 5-second per-command cap and a shared 30-second workspace-read deadline.
-- Exact-head CI [47217926063](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217926063) passed **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. All six job logs report 1,431 passed and 1 skipped. CodeQL, all three analyzers and Cloudflare Pages Preview passed on this head.
-- Prior head `88c3d74...` passed its own 6/6 matrix with 1,428 passed and 1 skipped in each Ubuntu job; the latest `12f677d...` extends it with tested pipe lifecycle and shared-deadline hardening.
-- Current task-sized review files: `workspace_reader.py` 7,611 bytes; `bounded_git.py` 3,641 bytes; `tests/test_workspace_reader.py` 7,887 bytes; `tests/test_bounded_git.py` 2,197 bytes; `tests/test_workspace_reader_deadline.py` 799 bytes. Aggregate 22,135 bytes; every file is below 8,192 bytes and aggregate below 24,576 bytes.
+- Latest code head: `a8667c954b923523e20c541b0a87c47ab66b3657`, base main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; open, unmerged and mergeable.
+- Changes include Ollama `think: false`, fail-closed empty output, sanitized adapter errors, reviewer/validation-evidence options, pre-inference validation and exact-SHA checks, content-digest independence checks, bounded streaming Git stdout, normal pipe closure, a five-second per-command cap and a shared 30-second workspace-read deadline.
+- Prior exact-head CI [47217926063](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217926063) passed **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; all six logs reported 1,431 passed and 1 skipped. CodeQL, all three analyzers and Cloudflare Pages Preview passed on that prior head.
+- New head `a8667c9...` adds a regression test that verifies the shared deadline stops a workspace read between successful branch/SHA checks and the next Git tree read. Its fresh six-platform CI has been triggered; re-fetch exact-head checks before claiming it passed.
+- Current task-sized review files: `workspace_reader.py` 7,611 bytes; `bounded_git.py` 3,641 bytes; `tests/test_workspace_reader.py` 7,887 bytes; `tests/test_bounded_git.py` 2,197 bytes; `tests/test_workspace_reader_deadline.py` 1,795 bytes. Aggregate 23,131 bytes; every file is below 8,192 bytes and aggregate below 24,576 bytes.
 - Merging triggers public Cloudflare Pages publication. No separate approval for that side effect is recorded. Keep PR #186 open/unmerged.
 
 **PR #184** — [documentation checkpoint](https://github.com/ldc902/ai-business-ecosystem/pull/184)
@@ -45,8 +45,8 @@ The owner ran one local Ollama cycle with model `qwen3:1.7b`. Preserve the recor
 
 ## Next safe work
 
-1. PR #186 exact head `12f677d28f5c791b3f0090bc7536984a19a1aaad` has passed 6/6 CI jobs, CodeQL and all three analyzers. Re-fetch the live state before any future merge or owner-local task.
-2. PR #184 docs head `264aa374a001bd6680e6db57f183b003b7480665` is awaiting its own fresh exact-head CI/security checks after the checkpoint refresh.
+1. PR #186 preceding head `12f677d28f5c791b3f0090bc7536984a19a1aaad` passed 6/6 CI jobs, CodeQL and all three analyzers. The latest head `a8667c9...` adds one inter-command deadline test and needs its own fresh validation.
+2. PR #184 docs head `892515fff0432792b6c93a64ec6e09ec250b9fdf` is awaiting fresh exact-head checks after the latest append-only checkpoint.
 3. After the five-file source review, tie findings to named source/test functions: branch/SHA pinning, literal allowlists, immutable Git reads, unsafe entry/content rejection, output caps, stdout closure, five-second command and 30-second total deadlines, and file/byte bounds.
 3. A future owner-machine task requires a **new** goal/task contract, explicit implementation-file inputs for all five files, exact source SHA and separate explicit owner authorization. The prior one-run authorization is exhausted.
 4. The CLI accepts repeated `--path` flags (up to 10). Do not repeat the old `CONTINUE_HERE.md`-only task mistake. Before authorized local validation, inspect `git status --short --untracked-files=all`; never clean/reset/delete owner data. Semantic review is optional and advisory; use a distinct locally installed reviewer model if enabled.
