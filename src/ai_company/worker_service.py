@@ -170,11 +170,11 @@ class WorkerService:
         else:
             if isinstance(task_types, (str, bytes)):
                 raise ValueError("task_types must be a sequence of registered task types.")
-            selected_types = tuple(dict.fromkeys(task_types))
-            if not selected_types or any(
-                not isinstance(name, str) or name not in registered_types
-                for name in selected_types
-            ):
+            requested_types = tuple(task_types)
+            if any(not isinstance(name, str) for name in requested_types):
+                raise ValueError("task_types must contain registered task type names.")
+            selected_types = tuple(dict.fromkeys(requested_types))
+            if not selected_types or any(name not in registered_types for name in selected_types):
                 raise ValueError("task_types must select one or more registered task types.")
             self.task_types = tuple(sorted(selected_types))
         self.scheduler = DurableScheduler(
