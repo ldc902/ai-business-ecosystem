@@ -429,8 +429,8 @@ def _run_bootstrap(
         # Extract only that allowlisted identifier; never echo arbitrary child stderr.
         diagnostic = (result.stderr or "").strip()
         match = re.search(
-            r"Local bootstrap failed safely \\(([A-Za-z][A-Za-z0-9_]{0,79})\\)\\. "
-            r"No credential values were printed\\.",
+            r"Local bootstrap failed safely \(([A-Za-z][A-Za-z0-9_]{0,79})\)\. "
+            r"No credential values were printed\.",
             diagnostic,
         )
         detail = f" Bootstrap error type: {match.group(1)}." if match else ""
