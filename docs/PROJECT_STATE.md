@@ -1197,3 +1197,22 @@ The next run must create a new run ID, artifact and reviewer result. Verify that
 Preserve the local SQLite database, fixed artifact store, untracked `data/` and `src/ai_business_ecosystem.egg-info/`. Keep `DEMO_MODE=true`, paid provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied.
 
 **One next action:** finish exact-SHA post-merge CI and security validation, then perform one new controlled local Ollama/reviewer cycle.
+
+
+## 38. Exact-main CI, security and wheel provenance passed — 4 December 2026
+
+### Verified source and validation
+
+- Live main remains at `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`, the PR #185 merge containing the reviewer-inbox serialization fix.
+- Post-merge main CI [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901) completed successfully with all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs green. Both macOS jobs reported **1,409 passed, 1 skipped, 2 warnings**.
+- Post-merge security [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725) completed successfully; Python, Actions and JavaScript/TypeScript analyzers all passed.
+- Main wheel build and signed provenance [47181699305](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47181699305) completed successfully. The workflow built the wheel from the exact main revision, generated SLSA provenance, verified the signed artifact, and uploaded the verified wheel/provenance bundle.
+- Cloudflare Pages check succeeded for the commit-specific preview URL `https://eda03a64.seller-screening-research.pages.dev`. This is not evidence of a production alias, AI API deployment, persistent worker, or operational ecosystem.
+
+### Next acceptance gate
+
+The source-level reviewer-inbox fix is validated by PR-head regression tests and the complete post-merge checks above. The first owner-machine local run `7b94efb8-d5dc-4641-98c9-f8e830f0ea26` remains historical and blocked; preserve its acknowledged task-result, blocked review-result, SQLite rows, artifacts, and digests unchanged.
+
+The next step is exactly one fresh local Ollama run on main SHA `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. Require a new run ID, reviewer inbox receipt with immutable provider/model snapshots, and successful result/manifest integrity verification. A queue receipt alone is not completion. Semantic assessment, operator validation evidence, and owner completion acceptance remain separate gates. Do not onboard unfinished product repositories until the new run passes and is adjudicated.
+
+Preserve the local SQLite database and untracked `data/` and `src/ai_business_ecosystem.egg-info/` directories. Keep `DEMO_MODE=true`, paid provider dispatch and generated-code execution disabled, and Railway staged/unapplied. No buyer contact, product publication, purchases, payout, revenue, or AI worker deployment is evidenced.
