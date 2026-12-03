@@ -1216,3 +1216,12 @@ The source-level reviewer-inbox fix is validated by PR-head regression tests and
 The next step is exactly one fresh local Ollama run on main SHA `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. Require a new run ID, reviewer inbox receipt with immutable provider/model snapshots, and successful result/manifest integrity verification. A queue receipt alone is not completion. Semantic assessment, operator validation evidence, and owner completion acceptance remain separate gates. Do not onboard unfinished product repositories until the new run passes and is adjudicated.
 
 Preserve the local SQLite database and untracked `data/` and `src/ai_business_ecosystem.egg-info/` directories. Keep `DEMO_MODE=true`, paid provider dispatch and generated-code execution disabled, and Railway staged/unapplied. No buyer contact, product publication, purchases, payout, revenue, or AI worker deployment is evidenced.
+
+
+## 39. Owner-machine bootstrap criterion limit — 4 December 2026
+
+The owner fast-forwarded the existing Windows checkout to main SHA `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; the only status entries were the preserved untracked `data/` and `src/ai_business_ecosystem.egg-info/` directories. The new command stopped in bootstrap with `PortfolioError`, before Ollama inference or reviewer execution.
+
+Root cause: the single supplied `--criterion` was 582 characters. `PortfolioRegistry.create_work_item` caps each criterion at 500 characters, and the later goal-plan validator caps each at 300. In bootstrap order, local agent profiles are configured and the source-bound product is registered before work-item validation. The validation fails before inserting a work item; no goal, plan, run, queue handoff or one-time credentials are then created. The product registration is idempotent for an identical source SHA/branch/product profile, so the corrected command can reuse it. Preserve the existing DB and any local profile/audit changes.
+
+The compact handoff now splits the constraints into repeated `--criterion` values, each below 300 characters. One corrected retry is appropriate on the same clean main checkout and pinned SHA. Do not replay historical run `7b94efb8-d5dc-4641-98c9-f8e830f0ea26`, reset SQLite, or delete artifacts/untracked directories. Stop if any new failure occurs.
