@@ -75,6 +75,6 @@ Exit codes: 0 = no exceptions detected; 1 = one or more review exceptions; 2 = i
 
 This is an early product candidate, not an accounting system, legal/tax advice, or proof of financial error. Customer demand and pricing have not been validated.
 
-## Private downloadable builds
+## Downloadable workflow builds
 
-A change merged into `main` triggers the private **Build Finance Operations Exception Auditor** workflow. The workflow builds a standalone wheel and source ZIP, installs the wheel in a clean virtual environment, and checks the included synthetic exception report. Repository users with Actions artifact access can download the output from the workflow run under **Artifacts**; the artifact is retained for 14 days. This is not a public listing.
+A change merged into `main` triggers the **Build Finance Operations Exception Auditor** workflow. It builds a standalone wheel and source ZIP, installs the wheel in a clean virtual environment, and checks the included synthetic exception report. Because this GitHub repository is public, anyone with repository read access can download workflow artifacts from the run's **Artifacts** section; the artifact is retained for 14 days. This is not a public marketplace listing or a confidential delivery channel.

@@ -20,6 +20,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from . import __version__
+
 from .agents import BusinessOrchestrator
 from .autonomy import AutonomyController, AutonomyError
 from .council_queue import enqueue_council_review
@@ -326,7 +328,7 @@ async def require_agent_identity(
 
 app = FastAPI(
     title="AI Business Ecosystem API",
-    version="0.3.1",
+    version=__version__,
     description="A governed multi-agent starter. Demo mode is enabled by default.",
     lifespan=lifespan,
 )

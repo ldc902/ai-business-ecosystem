@@ -20,6 +20,19 @@ The repository now has the pieces for one bounded local agent cycle:
 
 This is an operator-started local inference loop with read-only access to explicitly allowlisted files at the exact source commit. Its only write capability is the separate `.agent-artifacts/` output area: one fixed `result.md` and one `manifest.json` per run. It does not write into tracked source paths, apply model-generated code, execute code, run tests automatically, open PRs, contact buyers, publish products or earn revenue. The reviewer does not approve completion. Successful byte-integrity checks are evidence that the inspected bytes match their recorded digest and run linkage, not proof that the task is correct. A blocked review is an honest result, not a successful completion claim.
 
+## One-command local run
+
+After installing the project and confirming that Ollama is running with the exact model tag you intend to use, the repository also provides a bounded one-command path:
+
+```powershell
+ollama list
+ai-ecosystem-local-run --model <exact-model-tag> --path README.md --path src/ai_company/api.py
+```
+
+Run it from the repository checkout root. The command checks the model tag first, creates or reuses the local SQLite database, bootstraps one source-bound task, starts a temporary API bound to `127.0.0.1`, performs one Ollama inference, runs the independent reviewer, and stops the temporary API. You can add more `--path` arguments (up to ten), `--criterion` arguments, or an explicit `--objective`.
+
+The result and manifest remain in the ignored `.agent-artifacts/` directory. This is an operator-started, single-task local cycle—not an always-on service. The reviewer records a `blocked` verdict unless the separate owner review path is completed. Provider dispatch, generated-code execution, GitHub writes, external publication and financial actions remain disabled. No cloud API key is needed for this local demonstration.
+
 ## Prerequisites
 
 - Python 3.11 or 3.12.

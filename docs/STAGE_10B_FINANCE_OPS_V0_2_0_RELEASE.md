@@ -1,6 +1,6 @@
 # Stage 10B — Finance Operations Exception Auditor v0.2.0 release
 
-**Status:** release candidate on branch `stage-10b-finance-ops-v0-2-0-release`; pending CI and merge.
+**Current integrated state:** standalone package version `0.2.0` and its build/smoke workflow are present in `main`. This document preserves the release contents and historical acceptance criteria; the old release-candidate branch status is not current.
 
 ## Release contents
 
@@ -16,16 +16,16 @@ The release includes:
 
 ## Release integrity
 
-The private GitHub Actions workflow:
+The GitHub Actions workflow:
 1. Builds the standalone wheel from `products/finance-ops-exception-auditor/`.
 2. Installs the wheel in an isolated virtual environment with its declared dependencies.
 3. Asserts installed package metadata is exactly version `0.2.0`.
 4. Runs the synthetic JSON report smoke test and checks exception counts/privacy markers.
 5. Runs the synthetic XLSX report smoke test and checks sheet names, pending review state, omitted raw IDs, and absence of formulas.
 6. Creates a standalone source ZIP.
-7. On pushes to `main` only, uploads the wheel, source ZIP, synthetic JSON and synthetic XLSX as a private 14-day Actions artifact. Pull-request runs never upload artifacts.
+7. On pushes to `main` only, uploads the wheel, source ZIP, synthetic JSON and synthetic XLSX as a 14-day workflow artifact. Because this repository is public, anyone with read access can download the artifact; include synthetic/public materials only. Pull-request runs never upload artifacts.
 
-The workflow artifact is a private build output, not a public storefront or customer-facing listing.
+The workflow artifact is a temporary build output, not confidential storage, a public storefront or a customer-facing listing.
 
 ## Installation
 

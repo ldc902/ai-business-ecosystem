@@ -1,17 +1,17 @@
-# Stage 07E — Private product distribution artifacts
+# Stage 07E — Product build artifacts
 
 **Status:** packaging workflow candidate; no public release, marketplace publication, customer contact, or revenue is claimed.
 
 ## Objective
 
-Turn the Stage 07D product folder into repeatable, self-contained artifacts without requiring access to the private monorepo after download.
+Turn the Stage 07D product folder into repeatable, self-contained artifacts without requiring access to the source repository after download.
 
 ## Build outputs
 
 - A Python wheel built from `products/csv-schema-guard/pyproject.toml`.
 - A source ZIP containing the standalone script, project metadata, setup guide, sample CSVs, baseline manifest, sample drift report, and listing draft.
 - An isolated virtual-environment smoke test that installs the wheel, runs `csv-schema-guard --help`, and checks the sample comparison's expected exit code and golden JSON output.
-- A private GitHub Actions artifact with 14-day retention, visible to repository users with Actions artifact access.
+- A GitHub Actions workflow artifact with 14-day retention. Because the repository is public, anyone with read access can download it; include synthetic/public examples only.
 
 ## Safety and boundaries
 

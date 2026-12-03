@@ -51,7 +51,7 @@ These are hypotheses ranked by execution characteristics, not forecasts. No lane
 
 The current repository has no connected seller account, marketplace publishing credential, approved merchant-of-record account, customer list, ad account, or payout account. The system can research public information, prepare products, create code, and verify deliverables. It cannot truthfully create an account in the owner's legal identity, accept platform contracts, submit KYC documents, impersonate a seller, publish under another person's identity, message buyers as the owner, or move money.
 
-This is not solved by adding another LLM. Marketplace identity checks, legal acceptance, payment onboarding, and custody of funds are external authority boundaries. A private repository is not a distribution channel.
+This is not solved by adding another LLM. Marketplace identity checks, legal acceptance, payment onboarding, and custody of funds are external authority boundaries. A source repository—public or private—is not, by itself, a distribution channel.
 
 Consequently, with no human participation and no existing authorized seller/distribution identity connected, **the ecosystem cannot currently complete the final steps that turn an asset into a real paid order**. It can still make all internal progress that does not cross those boundaries. A promise that it will earn money in 48 hours under these conditions would be misleading.
 

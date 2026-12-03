@@ -1,11 +1,8 @@
-.env
-.venv
-__pycache__
-.pytest_cache
-.ruff_cache
-*.sqlite3
-*.db
-.git
-.github
-tests
-data/
+# The Dockerfile only needs project metadata, the README and application source.
+# Default-deny the build context so local secrets, databases, test files, product
+# samples, Git history, and generated agent evidence are not sent to the builder.
+**
+!pyproject.toml
+!README.md
+!src/
+!src/**

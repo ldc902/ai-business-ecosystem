@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import getpass
+import io
 from types import SimpleNamespace
 
 from ai_company import credential_cli
@@ -87,3 +88,44 @@ def test_cli_refuses_getpass_echo_fallback(monkeypatch, capsys):
     error = capsys.readouterr().err
     assert "cannot safely hide credential input" in error
     assert "input will be echoed" not in error
+
+
+
+def test_supervisor_credential_pipe_reads_one_token_without_echo(monkeypatch):
+    token = "aic_12345678-1234-1234-1234-123456789abc_secret-token"
+    monkeypatch.setattr(credential_cli.sys, "stdin", io.StringIO(token + "\n"))
+
+    assert credential_cli._get_piped_secret() == token
+
+
+def test_supervisor_credential_pipe_rejects_interactive_stdin(monkeypatch):
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr(credential_cli.sys, "stdin", InteractiveInput())
+
+    try:
+        credential_cli._get_piped_secret()
+    except credential_cli.CredentialStoreError as exc:
+        assert "non-interactive stdin pipe" in str(exc)
+    else:
+        raise AssertionError("Interactive stdin must not be accepted in pipe mode.")
+
+
+def test_supervisor_credential_pipe_rejects_incomplete_or_overlong_lines(monkeypatch):
+    monkeypatch.setattr(credential_cli.sys, "stdin", io.StringIO("aic_short"))
+    try:
+        credential_cli._get_piped_secret()
+    except credential_cli.CredentialStoreError as exc:
+        assert "complete line" in str(exc)
+    else:
+        raise AssertionError("An incomplete credential line must be rejected.")
+
+    monkeypatch.setattr(credential_cli.sys, "stdin", io.StringIO("x" * 129 + "\n"))
+    try:
+        credential_cli._get_piped_secret()
+    except credential_cli.CredentialStoreError as exc:
+        assert "empty or invalid" in str(exc)
+    else:
+        raise AssertionError("An overlong credential must be rejected.")

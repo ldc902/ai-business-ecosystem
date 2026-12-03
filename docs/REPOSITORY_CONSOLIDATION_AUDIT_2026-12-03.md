@@ -166,3 +166,59 @@ The earlier sections above are a historical recovery audit. This section superse
 5. Continue re-checking branch protection, workflow permissions and merge-triggered deployment behavior. The successful Pages status checks above do not establish a canonical public production endpoint.
 
 All provider-dispatch gates remain default-off. This checkpoint records code integration and tests, not live autonomous operation, actual buyer work, revenue, or payouts.
+
+
+## Current repository-wide re-audit — 3 December 2026, after main 04cca9e
+
+This section supersedes the earlier baseline and next-action statements where they differ.
+
+**Verified main:** `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`.
+
+### Current integration facts
+
+- PRs #160–#166 are merged. These include selective local runtime integration, provider/agent handoff, creative-pack and product recovery, GitHub Actions Node 24 compatibility, recovered provenance tests, and the owner-directive archive.
+- Stages 88–90 are integrated. The OpenAI execution gate remains default-off and its tests use fake provider execution; no live model call or API-credit spend was made.
+- Stage 11A was already merged as PR #92. The historic charter statement that it was merely a feature-branch candidate is outdated.
+- The integrated source includes local Ollama adapter, source-bound task/run ledger, reviewer and artifact pipeline, owner adjudication/completion, and workflow-provenance verification. These components are not the same as a demonstrated local inference run or a deployed continuous service.
+- The public repository has no branch protection (`main.protected=false`) and no repository rulesets. The connected GitHub administration surface used in this audit does not provide a mutation operation for branch protection.
+- Railway project `AI Business Ecosystem` has zero services. No API, persistent volume or embedded worker is deployed.
+- The provider routing configuration names OpenAI, DeepSeek and Groq, but the legacy council is demo-only; the separately governed OpenAI agent endpoint is default-off. Anthropic and Gemini adapters are not implemented. Provider names in config must not be reported as fully supported live provider execution.
+- Workflow artifacts in this public repository are readable by people with repository read access. They are not a confidential delivery channel.
+
+### Current recovery candidate and checks
+
+- Branch: `feat/bounded-local-ecosystem-runner-2026-12-03`.
+- Latest pre-audit head: `3f30cf075fd2cfac8774c435357882a2553b5bdd`, 21 commits ahead and 0 behind main.
+- The branch contains a bounded one-command local Ollama run, subprocess environment allowlisting, dotenv autoload disabled for child processes, operator guide and recovery checkpoint.
+- Latest workflow run `47073563808` ended with 5 successful matrix jobs and one cancelled macOS 3.12 job; there were no reported test assertion failures in the five completed jobs. Earlier revision `f1158ba2bfca79a9932b11c7e35fd981b7d7abd3` completed all six jobs successfully, but it predates the python-dotenv minimum-version pin and therefore is not exact-head validation.
+- The branch did not have a pull request at the point of this audit. This was a process error: the work should have been presented as one focused draft PR rather than left as an orphan branch. The PR must be created after exact-head validation, and merge/deploy remains gated if merging can trigger public production deployment.
+- No Ollama model/server on the operator's computer has been observed. The local one-command flow is not yet operationally proven on the operator's hardware.
+
+### Main correction findings
+
+1. Project/package/API versions were inconsistent: project metadata and README said 0.3.4, while `ai_company.__version__` and FastAPI's OpenAPI version reported 0.3.1. A regression test now enforces equality.
+2. The tracked `.env.example` comment incorrectly called the template itself secret. It now distinguishes the template from the untracked secret-bearing `.env`.
+3. The README and deployment/charter materials incorrectly called the public GitHub repository private. Those claims are corrected and workflow artifact visibility is explicitly disclosed.
+4. The CI matrix lacked a concurrency group and per-job timeout. New branch/PR commits could leave obsolete six-job matrix runs active or queued. A same-branch concurrency group now cancels superseded runs and a job timeout bounds stuck runners.
+5. The Docker build context previously had only a small exclusion list. A deny-by-default `.dockerignore` now allowlists only `pyproject.toml`, `README.md` and `src/`, matching the current Dockerfile's COPY inputs. It excludes secrets, databases, Git history, tests, customer/product samples and agent artifacts.
+
+### Remaining verified debt
+
+- Main branch protection remains disabled; it must be configured through GitHub repository administration by an actor with the required permissions.
+- Docker currently runs the application as root. A non-root switch must account for Railway volume ownership and be tested before applying; it is recorded as a security improvement, not silently changed.
+- The FastAPI routes and application assembly remain concentrated in a very large `api.py` module. Modular router extraction is architectural debt and should be performed incrementally with endpoint-parity tests, not as a wholesale rewrite.
+- All stores have not completed PostgreSQL migration. SQLite remains single-instance; do not scale the current design horizontally.
+- Hosted operation, local Ollama execution, private customer artifact delivery, live provider execution, commercial transactions and revenue remain unverified or disabled.
+
+
+
+
+
+## PR queue closure and active review — 3 December 2026
+
+After the function-by-function comparison, the former 15 open stacked drafts (#130, #131 and #137–#147, #149–#150) were closed with individual reason comments. Branches and commit history were retained; no force-push or branch deletion was performed. The code represented by #130 and #137–#150 is already present in current main through selective integration and subsequent stages. #131's lexical candidate-anchor index remains a preserved, deferred optional experiment because it is not required by the current reviewer/owner-approval path.
+
+The current corrections and bounded local-runner work are now grouped in draft PR #167:
+https://github.com/ldc902/ai-business-ecosystem/pull/167
+
+PR #167 is the only active open pull request in the repository at this checkpoint. It targets current main directly. Exact-head CI, CodeQL, and related packaging checks must finish before it can be considered ready. A Cloudflare Pages success on the PR is a branch preview; it does not prove production deployment or establish what a merge will trigger. Keep production deployment gated.

@@ -13,7 +13,7 @@ from .agent_runtime import AgentModelAdapterRegistry, MockAgentModelAdapter
 from .ollama_adapter import OllamaChatAdapter
 from .agent_runtime_client import AgentRuntimeClient, AgentRuntimeClientError
 from .agent_runtime_worker import LocalMockAgentWorker
-from .credential_cli import _get_hidden_secret
+from .credential_cli import _get_hidden_secret, _get_piped_secret
 from .credential_store import CredentialStoreError
 from .workspace_reader import GitWorkspaceReader
 
@@ -80,6 +80,7 @@ def _parser() -> argparse.ArgumentParser:
         help="Loopback Ollama URL only (default: http://127.0.0.1:11434).",
     )
     parser.add_argument("--max-output-tokens", type=int, default=512)
+    parser.add_argument("--credential-stdin", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--max-tasks", type=int, default=1)
     parser.add_argument("--max-idle-polls", type=int, default=3)
     parser.add_argument("--poll-interval-seconds", type=float, default=2.0)
@@ -192,8 +193,12 @@ def main(argv: list[str] | None = None) -> int:
         if not 0.1 <= args.poll_interval_seconds <= 30:
             raise ValueError("--poll-interval-seconds must be between 0.1 and 30.")
 
-        token = _get_hidden_secret(
-            f"Enter the one-time {args.agent_id} agent credential (input hidden): "
+        token = (
+            _get_piped_secret()
+            if args.credential_stdin
+            else _get_hidden_secret(
+                f"Enter the one-time {args.agent_id} agent credential (input hidden): "
+            )
         )
         return asyncio.run(_run(args, token))
     except (ValueError, CredentialStoreError) as exc:

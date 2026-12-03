@@ -38,6 +38,32 @@ def _get_hidden_secret(prompt: str) -> str:
         ) from None
 
 
+def _get_piped_secret() -> str:
+    """Read one bounded credential from a supervisor-owned non-interactive pipe."""
+    try:
+        if sys.stdin.isatty():
+            raise CredentialStoreError(
+                "Credential pipe mode requires a non-interactive stdin pipe."
+            )
+        raw = sys.stdin.readline(130)
+    except (AttributeError, OSError):
+        raise CredentialStoreError(
+            "Credential pipe mode requires a readable non-interactive stdin pipe."
+        ) from None
+    if not raw.endswith("\n"):
+        raise CredentialStoreError("The credential pipe did not provide one complete line.")
+    token = raw[:-1]
+    if token.endswith("\r"):
+        token = token[:-1]
+    if (
+        not token
+        or len(token) > 128
+        or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in token)
+    ):
+        raise CredentialStoreError("The credential pipe value is empty or invalid.")
+    return token
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
