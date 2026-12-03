@@ -537,3 +537,59 @@ This addendum supersedes Addendum 19 and earlier embedded PR #168/#169 state whe
 5. Continue issue #103 by implementing provider-specific adapters and normalized usage handling on the existing shared budget/receipt path. Keep live dispatch gated until provider hard billing caps, data-sharing review and keyring credentials are owner-confirmed.
 6. Run the bounded local Ollama one-task cycle on the owner's machine and record source SHA, run ID, artifact digest and reviewer outcome. Do not describe the ecosystem as operational before this proof and hosted persistence/security/backup requirements are satisfied.
 
+## 21. Integration progress and persistent-runtime hardening — 3 December 2026
+
+This addendum supersedes older embedded PR and deployment state in prior addenda wherever they differ. Re-read live GitHub and Railway state before each deployment or write.
+
+### Merged changes and verified integrations
+
+- **PR #168** merged as `525c8817e096a6289e4ba60c624e0779e900599b`. It enforces a strong `APP_API_KEY` on every production FastAPI startup, independent of demo mode, adds Unicode/control-character regression checks, sets the Docker application environment default to production and corrects public-artifact documentation.
+  - Exact post-merge main CI [47103187096](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47103187096): 6/6 passed; each job reported 1,347 passed, 1 skipped, 2 warnings.
+  - CodeQL [47103183148](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47103183148): 3/3 analyses passed. CSV Quality, CSV Schema Guard and Cloudflare main deployment checks passed.
+- **PR #170** merged as `0b00b28aff4e7c4a8dbdf334b7d21d88aea1e4cb`. It adds the owner-admin protected usage-reconciliation API for already-persisted provider receipts, and direct crash/restart/lost-acknowledgement tests. The endpoint only settles local VND bookkeeping using the original immutable receipt/pricing snapshot; it does not dispatch or retry a provider.
+  - Exact post-merge main CI [47103916509](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47103916509): 6/6 passed.
+  - CodeQL [47103913583](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47103913583): 3/3 analyses passed. Cloudflare main deployment succeeded.
+- **PR #171** merged as `3b997ff8b11ecd10e121eab3a5c6909f18b5f248`. It adds a subprocess-level integration test for the bounded local runtime: source-pinned temporary Git checkout → temporary FastAPI process → actual agent subprocess/HTTP adapter → artifact manifest → independent reviewer → API shutdown. The Ollama-compatible server is a deterministic loopback fake, not a real language model.
+  - Exact PR-head CI [47105854341](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47105854341): 6/6 passed; each job reported 1,354 passed, 1 skipped, 2 warnings.
+  - CodeQL [47105840678](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47105840678): 3/3 analyses passed.
+  - The Cloudflare main deployment check for merge commit `3b997ff` succeeded. Post-merge main CI [47107548899](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47107548899) and [47107413597](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47107413597), plus CodeQL [47107412108](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47107412108), were still running at checkpoint creation. Do not report post-merge checks complete until rechecked.
+- **PR #169** remains closed as superseded, not merged; its branch and original test commit are preserved.
+- Main at this checkpoint: `3b997ff8b11ecd10e121eab3a5c6909f18b5f248`.
+
+### Railway project: live inventory and provisioning gate
+
+- The connected Railway account/project was checked directly. Project `AI Business Ecosystem` ID `e0ef2d48-ed08-42db-96c6-4ea4233d17fb`; production environment ID `de061f35-5f61-4687-955e-3a23fb001f6a`.
+- The production environment currently has **zero services, zero volumes, zero buckets and no staged changes**. No Railway resource has been created or deployed.
+- Existing source IaC proposes one API/embedded-worker service, one Singapore replica and one 512 MB volume mounted at `/app/data`. This remains unapplied source intent, not live infrastructure.
+- Railway volumes are mounted as root-owned. Simply adding Docker `USER 10001` would make SQLite unwritable. A narrowly scoped entrypoint is being prepared: start root only for volume initialization, validate the exact fixed database path, change ownership only for `/app/data` and the SQLite database plus known journal/WAL/SHM sidecars, clear supplementary groups, drop to UID/GID 10001, verify the identity, then `exec` Uvicorn. It never recursively changes unrelated volume files.
+- A new `Container Runtime` workflow builds the production image and smoke-tests production API authentication, readiness, actual PID 1 identity, SQLite integrity and persistence when a replacement container reuses the same mount.
+- These are source/CI changes only. **Do not apply the Railway plan or create billable resources until the owner has explicitly bounded the acceptable Railway spend and approved the exact provisioning plan.** The prior approval covered PR merge-triggered Cloudflare Pages publication; it did not specify a Railway subscription or recurring cloud spend.
+- Keep `DEMO_MODE=true`, `LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED=false`, `LIVE_DATA_SHARING_REVIEW_CONFIRMED=false`, provider credentials absent, and paid dispatch disabled. Set `APP_API_KEY` only through Railway secret storage after provisioning approval. Configure and test volume backups before relying on durable production state.
+
+### New deployment-hardening branch under validation
+
+- Branch: `feat/railway-volume-nonroot-runtime-2026-12-03-synced`, created directly from the new main revision after PR #171. It consolidates the prior working branch without force-pushing or rewriting any original history.
+- Expected focused changes:
+  - Root startup bootstrap and non-root UID/GID 10001 API runtime in Docker.
+  - Railway `RAILWAY_RUN_UID=0` for the volume-initialization step.
+  - Unit tests proving path confinement, no recursive chown, preservation of unrelated volume files, symlink/non-file rejection and privilege-drop ordering.
+  - Docker build/smoke-test workflow with explicit demo mode and an ephemeral synthetic API key.
+  - Stage 91 documentation and updated deployment instructions.
+- No Railway resources are provisioned by this branch. Its exact-head six-platform CI, Ruff and Docker smoke workflow must pass before creating/merging a PR.
+
+### Remaining operational acceptance gates
+
+1. Complete and review the Railway non-root/persistent-volume branch; merge only after its exact-head CI, CodeQL and container smoke workflow pass.
+2. Recheck post-merge main CI/CodeQL for PR #171's merge commit.
+3. Obtain a separate bounded Railway resource-cost approval, review the actual Railway plan, then provision only the one-service/one-volume/single-replica demo topology.
+4. Add a strong API bearer key in Railway secret storage; verify production authentication, `/health`, worker-aware `/ready`, authenticated `/v1/runtime/status`, persistence after restart, daily backup and restore.
+5. Run the local Ollama one-task cycle on the owner's computer using a real installed model. Record source SHA, run ID, artifact digest and independent reviewer outcome. The merged CI test uses a fake Ollama transport and does not satisfy this gate.
+6. Continue issue #103 by adding provider-specific adapters and normalized usage accounting on the existing shared approval/pricing/receipt control plane. Only OpenAI Responses has an adapter; the multi-provider council remains demo-only. Do not turn on provider spend until per-provider billing caps, usage reconciliation, data-sharing review and owner-held credentials are independently verified.
+
+### Current security and commercial boundaries
+
+- Repository remains public; treat source, workflow history and artifacts as public.
+- GitHub Actions full-length commit pinning is enabled. Main branch protection/ruleset remains unsaved because GitHub requires direct owner password confirmation; never request or transmit that password in chat.
+- No production Railway service, API worker, volume, bucket, domain or backups exist.
+- No real provider request, OS-keyring credential retrieval, API credit spend, customer outreach, public listing, sale, payout or revenue is evidenced.
+- A successful Cloudflare Pages deployment serves the connected Pages project; it is not proof that the AI API or worker is deployed on Railway or operational.
