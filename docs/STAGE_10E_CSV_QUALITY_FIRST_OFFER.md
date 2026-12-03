@@ -76,7 +76,7 @@ Stage 10E adds a self-contained `csv-quality-starter` package with no runtime de
 - Run CLI help and a synthetic audit/cleanup smoke test.
 - Verify exact aggregate counts, cleaned output, formula escaping, and no synthetic source-value leakage into the JSON report.
 - Check byte-for-byte parity with the application module.
-- Upload a private artifact on main only, retained for 14 days.
+- Upload a workflow artifact on main only, retained for 14 days. In this public repository, anyone with read access can download it; use synthetic/public files only.
 
 This is a technical distribution mechanism, not a public store listing or marketplace publication.
 
