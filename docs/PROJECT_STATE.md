@@ -3,8 +3,8 @@
 **Checkpoint date:** 2026-12-03  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Visibility:** Public. Treat all source, branches, PRs, workflow logs, and checkpoint material as public.  
-**Last verified main:** `04cca9e1a167a18d81080d21df6ec5b347a7f7a2` (re-verified 2026-12-03)  
-**Current working objective:** Complete the repository-wide correction and consolidation pass, then prove the minimum local runtime. Stages 88–90 and Stage 11A are already integrated; do not regress to earlier stages.
+**Last verified main:** `929fb9ffd7dc8883da5c200394d28475d48a59af` (PR #167 merge commit; re-verified 2026-12-03)  
+**Current working objective:** Close verified production-readiness/security defects in focused PRs, then prove the one-task local Ollama cycle on the operator's machine. Stages 11A and 88–90 and PR #167 are integrated; do not recreate earlier stages.
 
 This checkpoint supersedes stale status statements in earlier sections of this file. The latest authoritative addendum is at the end. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to spend or enable a provider.
 
@@ -22,63 +22,70 @@ Build a coherent, testable, governed multi-agent AI ecosystem, not a collection 
 
 ## 2. Current integration baseline
 
-**Verified main:** `04cca9e1a167a18d81080d21df6ec5b347a7f7a2` (3 December 2026).
+**Verified main:** `929fb9ffd7dc8883da5c200394d28475d48a59af` (3 December 2026).
 
-- Stage 11A is merged through PR #92.
-- Stages 88, 89 and 90 are merged. PR #127 remains the canonical provider-dispatch, pricing and billing foundation; do not recreate those modules.
-- Selective product/runtime integrations #153, #154, #156, #158 and #160–#166 are merged. They include Creative Pack fulfillment, CSV Schema Guard customer kit, CSV Quality hardening, unit-economics calculator, local runtime/evidence integration, provider handoff, CI action compatibility, provenance tests and owner-directive archive.
-- The local Ollama adapter, source-bound agent run ledger, fixed-path artifact writer/verifier, independent reviewer, owner adjudication/completion and GitHub Actions provenance modules are present in `main`.
-- Main remains unchanged at the verified SHA above. The active correction work below is in PR #167.
+- Stage 11A is merged through PR #92. Stages 88, 89 and 90 are merged; PR #127 remains the canonical provider-dispatch, pricing and billing foundation.
+- PR #167 merged as `929fb9ffd7dc8883da5c200394d28475d48a59af`. It integrated the bounded one-command local runner, environment/dotenv isolation, package/API version consistency, Docker build-context allowlist, CI concurrency/timeout controls, public-artifact disclosures, and refreshed architecture/continuity docs.
+- Exact PR #167 head `19e869f573256e8849ff75a3314f544cdac8a094` passed six-platform CI run [47080122115](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122115): Ubuntu/macOS/Windows × Python 3.11/3.12, **1,333 passed and 1 skipped on each job** (two warnings). CodeQL run [47080110919](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080110919) passed Actions, Python and JavaScript/TypeScript. Finance Ops, Bank Ledger, CSV Quality and CSV Schema Guard packaging/smoke checks passed in runs [47080122092](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122092), [47080122324](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122324), [47080121966](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080121966) and [47080122056](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122056).
+- Post-merge main CI [47081390208](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47081390208), CodeQL [47081388549](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47081388549), and signed build attestation [47082231129](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47082231129) all succeeded on the merge commit.
+- The old 15-PR stacked queue (#130, #131, #137–#147, #149–#150) is closed with individual supersession/deferment comments. Branches and commit history are preserved; #131's lexical index remains deferred as optional work. Do not reopen/merge these stacks wholesale.
+- Main remains unprotected (`protected: false`) and no repository rulesets are configured. The connected GitHub administration surface has no branch-protection mutation action.
 
 ## 3. Current active change
 
-**PR #167 — draft, open, targeting main:**  
-https://github.com/ldc902/ai-business-ecosystem/pull/167
+**PR #168 — draft, open, targeting main:**  
+https://github.com/ldc902/ai-business-ecosystem/pull/168
 
-- Branch: `feat/bounded-local-ecosystem-runner-2026-12-03`.
-- The PR adds a bounded one-command local runner, environment/dotenv isolation, package/API version consistency, a Docker build-context allowlist, CI concurrency controls, corrected public-artifact disclosures, and current architecture/continuity documentation.
-- Exact current head must always be read from the live PR; do not reuse an old SHA or old workflow result.
-- PR is intentionally draft while the current-head six-platform test matrix and related security/package workflows complete.
-- The local runner is a one-task, operator-started cycle. It is not an always-on worker, does not execute generated code, and leaves the independent reviewer verdict blocked pending owner adjudication.
-- No actual Ollama run on the owner's computer has been recorded.
+- Branch: `fix/production-api-startup-auth-2026-12-03`.
+- Implementation commit at PR creation: `d86a34fa05ba9e20dfe6b103c5cceec9e18af59b`; read the live PR for the current head because the checkpoint update itself is part of this branch.
+- Fixes a verified contract mismatch: a production API with `DEMO_MODE=true` could start without `APP_API_KEY`, even though deployment docs said production startup fails closed. The existing live-provider readiness helper returned early in demo mode, and the API lifespan did not have a separate production-authentication check.
+- Adds `validate_production_authentication()`, called before API startup proceeds. Production now requires an application key of at least 32 non-whitespace characters; development/demo remains key-optional. Docker defaults `APP_ENV=production`.
+- Adds unit and FastAPI-lifespan regression tests and corrects README/deployment wording. No provider flags, credentials, spending, hosting resources or external actions are changed.
+- Exact-head CI was triggered as run [47084216126](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47084216126). Its current status must be rechecked after the checkpoint commit. Keep PR #168 draft/unmerged until all six matrix jobs and relevant security checks pass and the diff is reviewed.
 
-## 4. Previously open stacked PR queue
+## 4. Repository backlog and unresolved issues
 
-The former 15 stacked draft PRs (#130, #131 and #137–#147, #149–#150) were reviewed individually and closed with a reason comment. Their branches and commit history were preserved.
+No other pull requests were open at the last live queue check. The former stacked draft branches were preserved, not deleted.
 
-- #130 and #137–#150 were superseded by functions selectively integrated into main; the old branches carried duplicated or stale copies of artifact/workspace/reviewer/provider/owner-completion modules.
-- #131 contained a unique lexical evidence-candidate index; it was deferred as an optional retrieval experiment because it is not required by the current runtime/reviewer path.
-- PR #167 is the only active open PR at the last verified queue check. Re-verify the live open-PR list before relying on this snapshot.
+Open issues reviewed on 3 December:
+- **#103 — critical live-provider release blocker:** provider-neutral spend enforcement for the legacy multi-provider council is not integrated. Keep live council mode locked and `DEMO_MODE=true`.
+- **#109 — billing recovery gap:** durable idempotent usage receipts are needed to reconcile a provider response after a process crash without another dispatch. Retain uncertain holds; never retry a paid call to recover usage.
+- **#102 — GitHub Actions runner allocation incident:** historical November quota/billing block; current December CI runs now receive runners and pass. The actual account billing/payment settings have not been changed or re-verified; do not assume future compute is unlimited.
+- **#104 — Windows scheduled-runner path issue:** deferred; current CSV Schema Guard customer kit is manual CLI use and does not include the old Task Scheduler wrapper.
+- **#106 — Higgsfield API integration:** deferred until the provider-neutral spend guard and media rights/cost controls exist. No generation or API top-up was made.
+- **#2 — seller-demand validation:** still open; no interview, sanitized export validation, funded pilot, sale or revenue is claimed.
 
 ## 5. Operational and provider reality
 
-- Railway project `AI Business Ecosystem` has zero services, zero persistent volumes and zero deployments. No hosted API or always-on worker is deployed.
-- No Ollama inference has been observed on the owner's machine; the local adapter and runner code are not proof of an actual local run.
-- Legacy council/provider inference remains demo-only. The separate agent-authenticated OpenAI execution path is integrated but default-off and tested with fakes; no real provider credential was retrieved, no paid request was sent and no API credit was spent.
-- DeepSeek/Groq routing configuration is not proof of a complete governed live-adapter path. Anthropic/Gemini adapters are not implemented.
-- SQLite is single-instance only. Do not add replicas or separate API/worker services until shared PostgreSQL/queue migration and concurrency testing are complete.
-- No customer order, buyer contact, public listing, sale, payout or recurring autonomous revenue is verified.
-- A Cloudflare Pages PR check is a branch preview, not proof of production deployment or a canonical production hostname.
+- Railway production was rechecked after PR #167: **zero services, zero volumes, zero buckets, zero deployments**, and no staged changes. No hosted API or always-on worker is deployed.
+- The one-command `ai-ecosystem-local-run` provides a bounded, operator-started local cycle: model preflight, source-bound task bootstrap, temporary loopback API, one Ollama inference, independent reviewer handoff and shutdown. It does not run continuously, execute generated code, write tracked source, dispatch cloud providers, publish or move money.
+- No actual Ollama inference on the owner's computer has been recorded. The local runtime therefore remains implemented but operationally unverified.
+- Legacy council inference remains demo-only. The separate agent-authenticated OpenAI execution path is integrated but default-off and tested with fakes; no real provider credential was retrieved, no paid provider request was sent and no API credit was spent.
+- DeepSeek/Groq routing configuration is not proof of live execution. Anthropic/Gemini adapters are not implemented.
+- SQLite is single-instance only. No replicas or separate API/worker services until every SQLite-backed state/queue dependency has a reviewed shared-database and concurrency design.
+- No customer order, buyer contact, public listing, sale, payout or recurring autonomous revenue is verified. Cloudflare PR checks are branch previews; no canonical production hostname/revision is verified.
 
 ## 6. Security, authority and merge policy
 
-- Repository is public. Source, history, branches, PRs, logs and workflow artifacts are readable by people with repository read access. Never place credentials, customer files or private evidence in it.
-- Main branch protection is disabled (`protected: false`) and no repository rulesets are configured. The connected GitHub administration surface used here does not expose a mutation operation for branch protection.
-- The owner has granted standing approval to merge eligible in-scope repository PRs once dependency order, review, exact-head CI/security checks and mergeability are satisfied. Do not ask again for routine eligible merges.
-- That standing repository-merge authorization does not authorize paid provider execution, keyring/credential retrieval, spending, purchases, buyer contact, public listings, KYC, payouts or manual production deployments. A specific known production-deployment consequence must remain within the scope of the owner's approved merge/deployment authority; a PR-preview check is not production proof.
-- Keep demo mode enabled, embedded worker default-off, OpenAI agent dispatch disabled, and live billing/data-sharing attestations false unless their prerequisites and action-specific approvals have been met.
+- The repository is public. Source, history, branches, PRs, logs and workflow artifacts are readable by repository readers. Never commit credentials, customer files or private execution evidence.
+- The owner has granted standing authorization to merge eligible in-scope repository PRs once dependencies, review, current-head checks and mergeability pass. Do not ask again for each routine repository merge.
+- Standing merge authorization does not permit paid provider execution, OS keyring/credential retrieval, budget reservations, purchases, buyer contact, listings, KYC, payouts, or manual production deployment.
+- PR #167 was left as a branch by the assistant earlier without a PR and without completing exact-head validation. That was a process failure. It was subsequently submitted as PR #167 and merged by the repository owner on 3 December 2026 at 09:58:34 UTC. Do not describe it as still unmerged.
+- The current branch/main protection remains disabled; the connected app cannot change it. Recommend enabling main protection and required checks in repository settings, but do not claim it has been done.
+- Keep `DEMO_MODE=true`, `EMBEDDED_WORKER_ENABLED=false` by default for local development, `OPENAI_AGENT_DISPATCH_ENABLED=false`, and live billing/data-sharing attestations false until prerequisites and action-specific approvals are satisfied.
 
 ## 7. Next actions — exact order
 
-1. Finish the latest exact-head PR #167 six-platform CI matrix (Ubuntu/macOS/Windows × Python 3.11/3.12).
-2. Confirm exact-head CodeQL (Actions, Python, JavaScript/TypeScript) and the four affected standalone product build/smoke workflows.
-3. Review PR #167's final diff and deployment impact; update its PR body with exact current SHA/check evidence, then mark it ready once checks and review are complete.
-4. Follow the recorded owner standing merge authorization for eligible code changes; if merging is known to trigger an unapproved production deployment, stop at that specific consequence rather than silently deploying.
-5. After merge, verify main's exact merge commit, post-merge CI/security checks and any Cloudflare result. Do not claim production deployment unless the platform confirms the actual production environment and revision.
-6. Run the local one-task Ollama workflow on the operator's machine and record the exact source SHA, run ID, artifact digest, reviewer result and errors. Until that evidence exists, local operation remains unverified.
-7. Separately assess hosting readiness: secret management, API authentication, persistent storage, single-replica constraints, backup/restore test, TLS, monitoring, volume ownership and public deployment behavior. Do not provision billable resources without the required approval.
+1. Finish PR #168's latest exact-head six-platform CI and CodeQL/relevant package/security checks. Review the final diff, especially production startup/authentication and Docker default behavior.
+2. If checks are green and the PR remains mergeable, use the owner's standing repository-merge authorization; do not ask for another routine merge approval. Do not perform a manual Railway/Cloudflare production deployment.
+3. Verify the exact post-merge main SHA, CI, CodeQL and signed build evidence; update this checkpoint with the resulting merge SHA.
+4. Perform the actual one-task Ollama cycle on the operator's machine and record exact source SHA, run ID, artifact digest and blocked reviewer outcome. Until then, local operation remains unverified.
+5. Only after a genuine local cycle, complete hosting readiness: secure secret injection, persistence, backup/restore test, TLS, monitoring, volume ownership, public domain and one-replica SQLite constraints. Do not provision billable resources or manually publish without the required action-specific approval.
+6. Keep #103 and #109 as the next live-provider safety work, in dependency order. Do not switch on paid provider execution to make the ecosystem appear operational.
 
 ## 8. Continuity rules
+
+> **Historical record note:** Addenda 9–13 below preserve earlier snapshots and merge-process evidence. Their embedded SHAs, PR states and next actions are historical. The current baseline and active work are defined by Sections 2–7 above and the latest addendum at the bottom.
 
 - Re-read this checkpoint and live PR/ref/workflow state before each session's first write.
 - The live branch refs and checks supersede any embedded SHA in conversation history or old addenda.
@@ -252,3 +259,23 @@ The earlier branch was not merged because no PR had been created, exact-head val
 ### One next action
 
 Finish all required checks on PR #167's exact head, then review the final combined diff and the Cloudflare/Railway deployment impact. Keep the PR open and unmerged until those gates are satisfied.
+
+
+
+## 14. Live state reconciliation after PR #167 merge — 3 December 2026
+
+This is the latest authoritative addendum. It supersedes stale main/PR/CI/deployment statements in Addenda 9–13.
+
+- Live `main`: `929fb9ffd7dc8883da5c200394d28475d48a59af`, the merge commit for PR #167.
+- PR #167 merged at 2026-12-03T09:58:34Z. It was merged by the repository owner account, not by the assistant. The earlier assistant failure was leaving the recovery work on an unattached branch and over-applying deployment safeguards before creating a review PR. The owner later created/merged #167 after exact checks. That is the corrected history.
+- Exact PR-head checks: CI run 47080122115 (6/6); CodeQL run 47080110919 (3/3); product distribution/smoke runs 47080122092, 47080122324, 47080121966 and 47080122056 (all successful).
+- Exact post-merge main checks: CI 47081390208, CodeQL 47081388549, signed build attestation 47082231129 (all successful).
+- PR queue: PR #168 is the single open draft PR; no other PR was open at the latest check. Re-read the live queue before further work.
+- PR #168 is based directly on main and adds the production API authentication startup gate. Its initial implementation commit is d86a34fa05ba9e20dfe6b103c5cceec9e18af59b; the current head must be read from the live PR because subsequent checkpoint changes also update the branch.
+- Railway production has no services, volumes, buckets or deployments, and no staged patch. There is no deployed service.
+- No local Ollama run, live paid provider call, buyer contact, listing, sale, payout or recurring revenue has been evidenced.
+- Main protection and repository rulesets remain disabled/absent.
+
+### Exact next action
+
+Finish and review PR #168's latest exact-head validation. If green and mergeable, merge using the owner's existing standing repository-merge authorization. Do not create hosting resources or manually deploy. After merge, record the new main SHA and checks, then complete the operator-side Ollama E2E evidence gate.
