@@ -62,28 +62,21 @@ Preserve the current local SQLite database and all audit records. Keep `DEMO_MOD
 - Pages preview succeeded: https://eda03a64.seller-screening-research.pages.dev. Not an AI API/worker or production-alias deployment.
 - PR #184 remains open. PR #185's publication approval does not cover another merge-triggered Pages publication.
 
-## One next action — resolve the implementer reservation
+## Stage 94 recovery and Qwen3 fix — 4 December 2026
 
-Do not rerun local bootstrap yet. The read-only diagnostic confirms the only implementer is occupied by the historical run above: its work item `c9f65595-bb2a-4ec4-8692-0613b01897ee` remains `queued`, so planner capacity counts it as active.
+### Owner-authorized cleanup completed and audited
 
-The second attempt created an unassigned queued work item `d19a1288-9a2d-4f56-991c-51dae2cb6e3b` and an unassigned planned goal `2a503bb0-f912-4d09-a6c8-285fe0e3173e`. Preserve their audit history. Obtain owner approval before cancelling those two partial-bootstrap records and the old diagnostic work item/goal through the ledger lifecycle APIs. Do not edit SQLite directly, delete the agent slot, or alter the original run/review/artifacts. A cancelled linked work item is terminal and allows the planner to release the old implementer reservation on its next assignment.
+The one-task local attempt `28a10049-e392-4af1-99de-16efe806910f` failed before creating a task-result artifact or reviewer handoff. The owner authorized exactly three official ledger transitions. The local read-only verification confirms:
+- Run `28a10049-e392-4af1-99de-16efe806910f`: `running -> failed`, audit `1a73073c-e502-4620-90c3-e1d8046af66e`.
+- Work item `893fa1c2-ac31-4b0b-8d5e-6913a8fd6ec7`: `queued -> cancelled`, audit `e1e8a812-6cdb-44bc-832e-3d4637e12ea6`.
+- Goal `ecec7001-7d42-4ace-9da7-1371d5289a19`: `queued -> cancelled`, audit `1fb51cb9-ab3d-4265-97aa-9ea85cb3967a`.
 
-After the owner-approved cancellations, use the corrected repeated-`--criterion` command below exactly once, on the existing checkout at main SHA `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`:
+The immutable run identity, original assignment, implementer reservation, and both linked messages remain intact. All three audit events are present; no task-result message or artifact directory exists. The reservation is intentionally not deleted: its linked work item is terminal, allowing the planner to reclaim the slot during the next reservation. Do not repeat these transitions or edit SQLite.
 
-```powershell
-ai-ecosystem-local-run `
-  --model "qwen3:1.7b" `
-  --path "CONTINUE_HERE.md" `
-  --criterion "Pin source to 9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af; ignore older SHAs in CONTINUE_HERE.md." `
-  --criterion "Run exactly one fresh, read-only Stage 94 analysis." `
-  --criterion "Do not edit source, replay historical run 7b94efb8-d5dc-4641-98c9-f8e830f0ea26, or alter SQLite, artifacts, or audit records." `
-  --criterion "Do not execute generated code, use paid providers, spend money, deploy, publish, purchase, or contact buyers." `
-  --criterion "Require a new run ID; verify persisted provider_snapshot/model_snapshot reach the reviewer and result/manifest integrity passes." `
-  --criterion "Report run ID, exact source SHA, artifact digests, reviewer verdict, and exit code. Stop on failure; do not retry."
-```
+### Qwen3 inference correction
 
-## Latest bootstrap diagnosis
+The failure was consistent with Ollama Qwen3 placing output in its separate thinking field and returning empty final content. The owner separately verified that `think: false` on Ollama 0.40.19 / `qwen3:1.7b` returns 3 final-content characters and no thinking content. PR [#186](https://github.com/ldc902/ai-business-ecosystem/pull/186), head `aa50fe072d027cc6ed6336a19ac3c172d40ff037`, adds this request setting, rejects empty final content, and prints only fixed sanitized adapter errors. Exact-head CI passed 6/6; CodeQL and all three analyzers passed; the Pages branch preview succeeded. PR #186 remains open and unmerged because merge triggers public Pages publication; the separate merge/publication approval has not been given.
 
-The first corrected attempt failed because one criterion exceeded registry/plan length limits; the criteria are now split below 300 characters. The next attempt created the exact-main product and queued work item, then failed in `GoalRunPlannerError`: the implementer is not idle. Read-only evidence shows one enabled implementer, the valid reservation tied to the historical run, and its linked work item still queued. The new attempt left queued work `d19a1288-9a2d-4f56-991c-51dae2cb6e3b` and planned goal `2a503bb0-f912-4d09-a6c8-285fe0e3173e`, with no run/assignment for either.
+### Next acceptance step
 
-Return the credential-redacted output. Preserve the historical blocked run, local database/artifacts and untracked directories. Do not onboard unfinished product repositories until the new artifact gate passes and owner acceptance is separately established. Keep `DEMO_MODE=true`, paid provider dispatch and generated-code execution disabled, and Railway staged/unapplied.
+Run one controlled, read-only local Stage 94 cycle using the PR #186 source revision (after checking out/fetching that exact head), not main's older Ollama adapter. Require a new run ID, exact source SHA, persisted provider/model snapshots in the reviewer inbox, valid result/manifest integrity, and an independent reviewer verdict. Stop on any failure; do not retry or alter historical runs. Preserve the local database, artifacts, and untracked directories. Keep `DEMO_MODE=true`, paid-provider dispatch and generated-code execution disabled, and Railway staged/unapplied. No product onboarding, publishing, buyer contact, purchase, payout, or production AI deployment is authorized by this checkpoint.
