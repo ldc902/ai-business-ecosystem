@@ -1304,3 +1304,18 @@ The local validation-evidence runner intentionally refuses to start when Git rep
 - Both PRs remain unmerged because merging either triggers a Cloudflare Pages publication outside the separately authorized scope. A Preview success is not AI API/worker production deployment.
 
 **Next action:** finish the retried PR #186 macOS Python 3.11 job, complete the narrow input/ignore-rule corrections on the existing PR #186 branch, and update this checkpoint with the new exact head and checks. Do not execute another local run without a new task/goal contract and explicit owner authorization. No product onboarding, paid-provider use, generated-code execution, buyer contact, purchasing, payouts or production deployment is authorized.
+
+
+## Current resume checkpoint — 4 December 2026 (post Stage 94 source-scope correction)
+
+Verified main remains `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+
+- PR #184 remains open/draft/unmerged at `e6b2871bfb730e0906693bc5469d88f0256ddc67`. Exact-head CI run [47201518250](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47201518250): five platform jobs passed, Windows Python 3.12 still running at the latest read. CodeQL [144594435532](https://github.com/ldc902/ai-business-ecosystem/runs/144594435532), all three analyzers [47201505131](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47201505131), and Pages Preview passed.
+- PR #186 remains open/non-draft/unmerged at `79a452015bf90e452fb7ca0f169f19045262e6fd`, mergeable against main. Exact-head CI [47202109007](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47202109007) was still running across the six-platform matrix. CodeQL [144596477596](https://github.com/ldc902/ai-business-ecosystem/runs/144596477596), all three analyzers [47202095857](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47202095857), and Pages Preview passed.
+- PR #186 changes include Qwen3 final-answer handling, semantic/validation option forwarding, ignore rules for root `/data/`, SQLite sidecars and `*.egg-info/`, README/status corrections, and direct tests of reader per-file (8,192-byte), aggregate (24,576-byte), and file-count (12-file) limits. These additions have not yet passed their own exact-head CI.
+- A suitable narrow source-analysis allowlist at the current PR #186 head is `src/ai_company/workspace_reader.py` (7,104 bytes) and `tests/test_workspace_reader.py` (5,663 bytes), total 12,767 bytes. This assesses the workspace reader only, not whole-project or operational readiness.
+- The original run `b687c8f7-f610-4c44-9a4a-b877297f81d7` remains blocked historical evidence, not accepted work. It used only `CONTINUE_HERE.md`, so the model did not receive implementation source. Preserve all local records and artifacts; do not repeat the run.
+
+Both PRs remain unmerged because their merge workflows trigger public Cloudflare Pages publication and separate approval is not recorded. A Pages Preview is not an AI API/worker production deployment. Paid provider dispatch, generated-code execution, production deployment, product publication, buyer contact and financial actions remain disabled or owner-gated. Railway remains staged/unapplied.
+
+**Next action:** recheck the exact-head six-platform CI for PR #186 and the remaining Windows job for PR #184; inspect any failures on the precise head. Do not launch a local task without a new task/goal contract and separate explicit owner authorization.
