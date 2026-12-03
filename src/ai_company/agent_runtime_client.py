@@ -160,7 +160,8 @@ class AgentRuntimeClient:
         is_reserved_provider = _RESERVED_PROVIDER_ADAPTERS.get(provider_name) == adapter_version
         if not is_local and not is_reserved_provider:
             raise AgentRuntimeClientError(
-                "This assignment has no supported local or owner-reserved provider adapter version."
+                "Only ollama_local/mock-v1, ollama_local/ollama-http-v1, or "
+                "an exact owner-reserved OpenAI, DeepSeek or Groq adapter-version pair is supported."
             )
         if run.get("agent_id") != self.agent_id:
             raise AgentRuntimeClientError("Inbox returned a run for a different agent.")
