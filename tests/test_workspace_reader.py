@@ -192,3 +192,27 @@ def test_git_output_limit_is_enforced_while_streaming(tmp_path, monkeypatch):
     assert process.killed is True
     assert process.stdout.requested_sizes == [9]
 
+def test_reader_rejects_invalid_utf8_files(tmp_path):
+    root, _ = make_repo(tmp_path)
+    (root / "src" / "invalid.txt").write_bytes(b"\\xff\\xfe")
+    git(root, "add", "src/invalid.txt")
+    git(root, "commit", "-m", "add invalid UTF-8 source")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="Only UTF-8 source files"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=["src/invalid.txt"]
+        )
+
+
+def test_reader_rejects_submodule_entries(tmp_path):
+    root, base_sha = make_repo(tmp_path)
+    git(root, "update-index", "--add", "--cacheinfo", f"160000,{base_sha},src/submodule")
+    git(root, "commit", "-m", "add submodule gitlink")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="symlinks and submodules"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=["src"]
+        )
+
