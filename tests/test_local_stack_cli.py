@@ -617,7 +617,10 @@ def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contr
                 self._send_json(404, {"error": "not found"})
                 return
             requests_seen["tags"] += 1
-            self._send_json(200, {"models": [{"name": model_tag, "model": model_tag}]})
+            self._send_json(
+                200,
+                {"models": [{"name": model_tag, "model": model_tag, "digest": "d" * 64}]},
+            )
 
         def do_POST(self):
             if self.path != "/api/chat":
@@ -753,6 +756,7 @@ def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contr
     assert "Generated-code execution: disabled" in captured.out
     assert "Owner completion approval: not granted" in captured.out
     assert "aic_" not in captured.out + captured.err
+    assert requests_seen["tags"] == 1
     assert len(api_processes) == 1
     assert api_processes[0].poll() is not None
     assert requests_seen["tags"] == 1
