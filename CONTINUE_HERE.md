@@ -37,23 +37,17 @@ This proves real local model inference and the queue-to-review handoff. It does 
 
 ## Interpret the reviewer result correctly
 
-The reviewer is a deterministic evidence gate, not an LLM approval authority. Its verdict remains blocked by design. `semantic_assessment=not_run` means no optional distinct `--semantic-model` was configured. `validation_evidence=not_supplied` means no separate operator validation evidence run was supplied. Neither explains `artifact_bytes_verified=False`.
+The reviewer is a deterministic evidence gate, not an LLM approval authority. Its verdict remains blocked by design. `semantic_assessment=not_run` means no optional distinct `--semantic-model` was configured. `validation_evidence=not_supplied` means no separate operator validation evidence run was supplied. Neither explains the artifact-verification failure.
 
-On this exact code, a single finding with a non-empty artifact reference means the artifact verifier returned one specific integrity/provenance error. The CLI prints only the finding count, not the finding text. The exact explanation is stored in the `review_result` message payload. Do not rerun or re-deliver the same task result: it has already been reviewed and acknowledged.
+The owner completed the read-only diagnostic. Both fixed artifact files exist; the manifest is canonical; the manifest matches the persisted run identity; and the result bytes match the task-result summary, task-result SHA reference and manifest SHA. The exact reviewer finding is:
 
-## One next action — read-only diagnostics
+`Artifact integrity verification failed: The run provider_name metadata is invalid.`
 
-Inspect only:
-- `.agent-artifacts/7b94efb8-d5dc-4641-98c9-f8e830f0ea26/result.md`
-- `.agent-artifacts/7b94efb8-d5dc-4641-98c9-f8e830f0ea26/manifest.json`
-- the `task_result` and `review_result` rows in the existing SQLite database, using a read-only connection.
+**Confirmed source defect:** `POST /v1/agent/reviews/inbox` in `src/ai_company/api.py` omitted `provider_snapshot` and `model_snapshot` from the serialized run packet. `LocalAgentArtifactVerifier._run_identity()` requires these immutable run fields. The problem is not the local artifact, its digest, or whitespace normalization.
 
-Report the exact reviewer finding, artifact existence/byte counts/SHA-256, whether result bytes match the task-result summary and manifest, and the recorded artifact reference. Do not print or share credentials. Do not edit either artifact, the SQLite database, or audit records. Preserve the untracked `data/` and `src/ai_business_ecosystem.egg-info/` directories observed before the successful fast-forward; do not delete or clean them.
+The fix is isolated in [PR #185](https://github.com/ldc902/ai-business-ecosystem/pull/185): include both fields from the persisted run row (never from current registry configuration) and add a regression test comparing the packet with the persisted run. Wait for exact-head CI/CodeQL and merge before proceeding.
 
-After the precise verifier error is known, make only the smallest evidence-backed fix. A new local inference is not authorized merely to get a green status. If the original artifact is genuinely missing or irrecoverably mismatched, preserve this run and create a new run only after correcting and testing the root cause.
-
-
-Use the read-only diagnostic in `docs/LOCAL_ARTIFACT_DIAGNOSTIC_2026-12-04.md` to inspect the existing run's two artifact files and SQLite messages. Do not rerun the task or reviewer.
+The original task-result is already acknowledged and the blocked review-result is already recorded. Preserve both as historical audit records. Do not rerun the same task, re-deliver the acknowledged result, modify artifacts, mutate SQLite, or try to overwrite the blocked review.
 
 ## Safety boundaries
 
