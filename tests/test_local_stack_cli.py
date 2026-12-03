@@ -214,6 +214,21 @@ def test_local_stack_passes_optional_semantic_model_and_validation_evidence_to_r
     process, observed = _patch_runner(monkeypatch, tmp_path)
     validation_run_id = "12345678-1234-4234-8234-123456789abc"
 
+    class MatchingValidationEvidenceVerifier:
+        def __init__(self, repository_root):
+            assert repository_root == tmp_path
+
+        def verify(self, run_id):
+            assert run_id == validation_run_id
+            observed["validation_preflight"] = run_id
+            return SimpleNamespace(source_branch="feature/local", source_sha=SOURCE_SHA)
+
+    monkeypatch.setattr(
+        local_stack_cli,
+        "LocalValidationEvidenceVerifier",
+        MatchingValidationEvidenceVerifier,
+    )
+
     result = local_stack_cli.main(
         [
             "--model", "qwen3:4b",
@@ -233,7 +248,70 @@ def test_local_stack_passes_optional_semantic_model_and_validation_evidence_to_r
     assert f"--validation-run-id {validation_run_id}" in reviewer_call
     assert "Semantic review model: llama3.1:8b" in output
     assert "Validation evidence: supplied" in output
+    assert observed["validation_preflight"] == validation_run_id
     assert process.terminated
+
+
+def test_local_stack_rejects_invalid_validation_evidence_before_side_effects(
+    monkeypatch, tmp_path, capsys
+):
+    process, observed = _patch_runner(monkeypatch, tmp_path)
+    validation_run_id = "12345678-1234-4234-8234-123456789abc"
+
+    class MissingValidationEvidenceVerifier:
+        def __init__(self, _repository_root):
+            pass
+
+        def verify(self, _run_id):
+            raise local_stack_cli.ValidationEvidenceVerificationError("missing bundle")
+
+    monkeypatch.setattr(
+        local_stack_cli,
+        "LocalValidationEvidenceVerifier",
+        MissingValidationEvidenceVerifier,
+    )
+    result = local_stack_cli.main(
+        ["--model", "qwen3:4b", "--validation-run-id", validation_run_id]
+    )
+    output = capsys.readouterr().err
+
+    assert result == 1
+    assert "locally consistent validation evidence bundle" in output
+    assert observed["database"] is None
+    assert observed["model_checks"] == []
+    assert observed["calls"] == []
+    assert process.terminated is False
+
+
+def test_local_stack_rejects_source_mismatched_validation_evidence_before_side_effects(
+    monkeypatch, tmp_path, capsys
+):
+    process, observed = _patch_runner(monkeypatch, tmp_path)
+    validation_run_id = "12345678-1234-4234-8234-123456789abc"
+
+    class MismatchedValidationEvidenceVerifier:
+        def __init__(self, _repository_root):
+            pass
+
+        def verify(self, _run_id):
+            return SimpleNamespace(source_branch="feature/local", source_sha="b" * 40)
+
+    monkeypatch.setattr(
+        local_stack_cli,
+        "LocalValidationEvidenceVerifier",
+        MismatchedValidationEvidenceVerifier,
+    )
+    result = local_stack_cli.main(
+        ["--model", "qwen3:4b", "--validation-run-id", validation_run_id]
+    )
+    output = capsys.readouterr().err
+
+    assert result == 1
+    assert "exact current checkout branch and commit SHA" in output
+    assert observed["database"] is None
+    assert observed["model_checks"] == []
+    assert observed["calls"] == []
+    assert process.terminated is False
 
 
 def test_local_stack_rejects_invalid_reviewer_options_before_side_effects(monkeypatch, capsys):
