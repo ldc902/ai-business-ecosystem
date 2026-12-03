@@ -18,12 +18,12 @@ Build the governed local-first ecosystem in small, source-verified increments. A
 ## Open PRs — do not merge yet
 
 **PR #186** — [Qwen3/local-supervisor and bounded workspace-reader fixes](https://github.com/ldc902/ai-business-ecosystem/pull/186)
-- Latest exact head: `f90cd9561a6a51664c60a6dc8f5de56c12361eae`, base main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; open and mergeable.
+- Latest exact head: `3e21b16d3ba279995422b9740d479156eefaab47`, base main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; open and mergeable.
 - Changes: Ollama `think: false` and fail-closed empty output; sanitized errors; reviewer model/validation-evidence options; validation and exact source SHA preflight before bootstrap/credentials/inference; digest independence checks; streaming Git stdout with a strict output cap in `bounded_git.py`.
-- Current exact-head CI [47213468399](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47213468399) is running the six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. Python, JavaScript/TypeScript and Actions analyzers are running. Cloudflare Pages Preview succeeded for this head. CodeQL was not present in the latest check-run listing for this exact head; re-fetch it rather than assuming success.
+- Current exact-head PR CI [47213853622](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47213853622) is running the six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. CodeQL is currently neutral because GitHub reports the Python default configuration on main was not found for this PR; Python and JavaScript/TypeScript analysis are still running, Actions analysis succeeded, and Cloudflare Pages Preview succeeded. Re-fetch CodeQL and all checks before readiness claims.
 - The immediately preceding head `1f5d278149bf6d9db63dbc362838983bb9ec85ba` passed all six matrix jobs, CodeQL, all three analyzers and Pages Preview, but that does not validate the newer workspace-reader implementation.
 - The older exact-head CI runs on intermediate commits were superseded/cancelled; use run 47213468399 as the current authoritative PR CI run.
-- Current source-bounded review files: `workspace_reader.py` 6,892 bytes; `bounded_git.py` 3,125 bytes; `tests/test_workspace_reader.py` 6,901 bytes. Aggregate 16,918 bytes. Every file is below 8,192 bytes and aggregate below 24,576 bytes.
+- Current source-bounded review files: `workspace_reader.py` 6,892 bytes; `bounded_git.py` 3,125 bytes; `tests/test_workspace_reader.py` 7,889 bytes. The focused workspace-reader suite has 13 tests. Aggregate 17,906 bytes. Every file is below 8,192 bytes and aggregate below 24,576 bytes.
 - Merging triggers public Cloudflare Pages publication. No separate approval for that side effect is recorded. Keep PR #186 open/unmerged.
 
 **PR #184** — [documentation checkpoint](https://github.com/ldc902/ai-business-ecosystem/pull/184)
