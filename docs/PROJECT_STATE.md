@@ -162,3 +162,43 @@ This addendum supersedes the earlier Stage 89/90 status statements in Sections 3
 - PR #157 is the documentation/audit refresh and must complete its refreshed exact-head checks. PR #153 is the next creative-pack recovery candidate, but its old feature head is not yet mergeable against current main; reconcile without force-push and rerun its six-platform matrix. The #137–#152 and #130–#131 branches remain staged/overlapping; continue dependency-first function-level consolidation.
 - Preserve the distinction between code, CI, signed artifacts, branch-preview/deployment checks, production availability, and real customer/revenue operations.
 
+
+
+
+## 10. Operational recovery checkpoint — 3 December 2026
+
+This addendum supersedes earlier status and next-action statements in this file where they conflict.
+
+### Verified integration baseline
+
+- Live main is 04cca9e1a167a18d81080d21df6ec5b347a7f7a2, commit dated 2026-12-03T07:40:51Z.
+- Stages 88, 89 and 90 are merged. The canonical Stage 62–66 provider-dispatch/billing stack and Stage 88–90 owner reservation/agent handoff code are present. The OpenAI agent-dispatch feature remains off; demo mode and live provider/data-sharing attestations remain fail-closed.
+- Exact-main CI run [47059931158](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47059931158) and signed-build workflow run [47060647016](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47060647016) report success for this main SHA.
+- The live AI Business Ecosystem Railway production environment has zero services, zero volumes, zero buckets and zero deployments. No hosted runtime is deployed.
+- Main reports protected: false; do not claim branch protection is active.
+- There are 15 open draft PRs in the old stacked #130–#150 dependency chain. They are not a single ready-to-merge backlog. Several earlier items have already been selectively integrated through newer recovery PRs; compare exact current heads before any further consolidation.
+
+### Continuity reconciliation
+
+- The live main docs and branch refs contain Stage documents through Stage 90, but no Stage 91 document, Stage 91-named branch, or Stage 91 pull request was found in the accessible repository records.
+- Do not infer or relabel a stage from the PR number. The owner's requested outcome is clear: make the ecosystem operational. The next bounded acceptance target is a real, operator-started local cycle using Ollama; this is not asserted to be Stage 91.
+
+### Recovered one-command local runner candidate
+
+- Candidate branch: feat/bounded-local-ecosystem-runner-2026-12-03, based directly on the verified main SHA above, with no main-behind commits at the last compare.
+- The candidate adds ai-ecosystem-local-run: it preflights one exact installed Ollama model, bootstraps one source-bound task, starts a temporary API bound to 127.0.0.1, runs one real local inference, submits its artifact to the independent evidence reviewer, and shuts down the temporary API.
+- It does not run continuously, execute generated code, write tracked source, dispatch cloud providers, create a production service, publish, contact buyers, or move money. The default reviewer outcome remains blocked; owner adjudication is separate.
+- Security hardening at commit 6c60db60130ebede9f985355aa95b96a55925b9e restricts child-process environment inheritance to an OS-variable allowlist and forces demo mode. Regression coverage at a643f479b794502c2a49d87b85e3e42cb30c1ba1 asserts unrelated API, GitHub, Railway and AWS secrets are not inherited.
+- The local operating guide documents the one-command path. The last exact-head Actions run before the documentation/checkpoint updates passed at aa33b968ff759f9effcf586fb60785fb42f5203a; fresh CI for the subsequent hardening and documentation commits is required before review/PR.
+- No actual Ollama server/model on the owner's machine has been observed. Therefore, the one-command cycle is implemented but not yet demonstrated on the owner's hardware.
+
+### Operational status and gates
+
+- Not operational as a hosted service. Railway has no deployed services or persistent volume.
+- Not yet proven as a local cycle. The owner's installed Ollama model and machine-specific execution remain unverified.
+- No live paid provider path. OpenAI agent dispatch is disabled; no provider credential was retrieved, no provider request was sent and no API credit was spent.
+- Do not provision Railway resources, create a public domain, enable provider dispatch, retrieve OS keyring credentials, make paid requests, or change production settings without the required action-specific approval and cost/security review.
+
+### One next action
+
+Wait for exact-head CI on the hardened/documented local-runner branch. If all six platform/Python jobs pass and a focused security review finds no blocker, create one draft PR for owner review. Do not merge or deploy it as part of this recovery step.
