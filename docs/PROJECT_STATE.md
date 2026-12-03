@@ -859,8 +859,8 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 - Verified `main`: `b8c87f38c85e1ba850b6c495f6445bb745baa0da`; PR #176 is merged. Do not repeat the Stage 92/93 integrations or the PR #176 checkpoint refresh.
 - The only open PR at this checkpoint is [#180 — connect goal-plan queue to the supervised local runtime](https://github.com/ldc902/ai-business-ecosystem/pull/180).
 - Branch: `feat/stage-94-goal-driven-local-supervisor-2026-12-03`.
-- Exact implementation head at this checkpoint: `342b06c3c50cc3a6fa154370e08b65aecba85f44` (the checkpoint itself is part of PR #180).
-- PR is draft/open and mergeable, 35 commits / 18 changed files, and 34 commits ahead / 0 behind the verified main baseline. The exact net diff contains only the 18 listed Stage 94 source, test and documentation files; no older stacked PR is being merged.
+- Exact implementation head at this checkpoint: `88aecab098f29bfc70b95150523b2b9d682b5fba`.
+- PR is draft/open and mergeable, 37 commits / 18 changed files, and 37 commits ahead / 0 behind the verified main baseline. The exact net diff contains only the 18 listed Stage 94 source, test and documentation files; no older stacked PR is being merged.
 
 ### Delivered on PR #180
 
@@ -874,8 +874,9 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 
 ### Exact-head checks
 
-- Exact head `342b06c3c50cc3a6fa154370e08b65aecba85f44` PR CI [47145839541](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47145839541): four of six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs were in progress and two queued at checkpoint update; no pass claim yet. Earlier exact-head CI attempts were cancelled when newer commits superseded them.
-- Exact-head CodeQL [47145818784](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47145818784): JavaScript/TypeScript analyzer passed; Python and Actions analyzers were in progress at checkpoint update; no overall pass claim yet.
+- Superseded exact-head CI [47146102663](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146102663) on the previous documentation head `993f9403a2e75bd8458d1ea8a5be5fd27fb665c2` found one compatibility failure in Ubuntu/Python 3.11 and 3.12: `tests/test_agent_runtime_cli.py::test_cli_runs_bounded_worker_and_never_prints_agent_token` expected callers without a `run_id` attribute to remain valid. Each Ubuntu job reported **1,406 passed, 1 failed, 1 skipped, 2 warnings**. Fixed in `88aecab098f29bfc70b95150523b2b9d682b5fba` by reading the new optional CLI argument with `getattr(args, "run_id", None)`; the Stage 94 supervisor still supplies the exact run ID. No claim that the old CI run passed.
+- Current-head CI [47146554309](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146554309) on `88aecab098f29bfc70b95150523b2b9d682b5fba`: four of six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs were in progress and two queued at checkpoint update; no pass claim yet.
+- Current-head CodeQL [47146555604](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146555604): all three analyzers were in progress at checkpoint update; no success claim yet.
 - Exact-head Cloudflare Pages preview: **passed**.
 - Post-merge main baseline validation for `b8c87f38c85e1ba850b6c495f6445bb745baa0da`: CI [47142815850](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47142815850) 6/6 passed; CodeQL [47142811727](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47142811727) 3/3 passed; wheel build/attestation [47143784091](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47143784091) passed; Cloudflare Pages check passed.
 - No local test command was run in this ChatGPT environment. CI exact-head results are the required evidence; the full deterministic fake-Ollama local-stack integration test is included in PR #180 and pending this CI run.
@@ -891,7 +892,7 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 
 ### Next action — exactly one
 
-Recheck exact-head CI run [47145839541](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47145839541) and CodeQL [47145818784](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47145818784) for PR #180 head `342b06c3c50cc3a6fa154370e08b65aecba85f44`. Fix only failures on that exact head; the Pages preview has passed. Then mark ready and merge after all required checks pass. Do not enable providers or apply Railway resources.
+Recheck exact-head CI run [47146554309](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146554309) and CodeQL [47146555604](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146555604) for PR #180 head `88aecab098f29bfc70b95150523b2b9d682b5fba`. Confirm the optional `run_id` compatibility fix passes across all six OS/Python jobs. The Pages preview has passed. Then mark ready and merge after all required checks pass. Do not enable providers or apply Railway resources.
 
 ### Owner decisions and standing gates
 
