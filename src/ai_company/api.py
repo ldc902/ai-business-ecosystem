@@ -547,6 +547,14 @@ class OwnerProviderPriceBindRequest(BaseModel):
     )
 
 
+class OwnerProviderUsageReconciliationRequest(BaseModel):
+    """Require an explicit owner acknowledgement before settling a persisted provider receipt."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    confirm_recorded_usage_settlement: Literal[True]
+
+
 class OwnerProviderDispatchPolicyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -2153,6 +2161,98 @@ async def get_owner_provider_dispatch_reservation(
         raise HTTPException(status_code=404, detail="Provider reservation was not found.")
     return {
         **reservation,
+        "provider_dispatch_enabled": False,
+        "execution_enabled": False,
+    }
+
+
+@app.post(
+    "/v1/owner/provider-dispatch/reservations/{reservation_id}/reconcile",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def reconcile_owner_provider_dispatch_usage(
+    reservation_id: str,
+    request: OwnerProviderUsageReconciliationRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Settle only an already-persisted provider usage receipt; never redispatch a provider."""
+    del request  # The required Literal[True] body is the explicit owner confirmation.
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+
+    owner_id = settings.owner_approver_id
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise HTTPException(status_code=503, detail="Owner audit identity is not configured.")
+
+    try:
+        reservation = provider_dispatch_policy_ledger.get_reservation(reservation_id)
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=422, detail="Provider reservation identifier was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
+    if reservation is None:
+        raise HTTPException(status_code=404, detail="Provider reservation was not found.")
+
+    original_status = reservation.get("status")
+    if original_status not in {"reserved", "uncertain", "settled"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Only a reserved, uncertain or already-settled provider dispatch can be reconciled.",
+        )
+    response_id = reservation.get("provider_response_id")
+    if not isinstance(response_id, str) or not response_id:
+        raise HTTPException(
+            status_code=409,
+            detail="No immutable provider response receipt is available; settlement was not attempted.",
+        )
+    usage_fields = (
+        "provider_usage_input_tokens",
+        "provider_usage_output_tokens",
+        "provider_usage_cached_input_tokens",
+        "provider_usage_cache_write_30m_tokens",
+        "provider_usage_cache_write_12h_tokens",
+    )
+    for field_name in usage_fields:
+        value = reservation.get(field_name)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise HTTPException(
+                status_code=409,
+                detail="The persisted provider usage receipt is incomplete or invalid; settlement was not attempted.",
+            )
+
+    try:
+        settled = provider_model_pricing_ledger.settle_provider_response(
+            reservation_id,
+            dispatch_ledger=provider_dispatch_policy_ledger,
+            approval_executor=approval_executor,
+            actor=owner_id,
+        )
+    except (ProviderPricingError, ProviderDispatchPolicyError, ApprovalError):
+        raise HTTPException(
+            status_code=409,
+            detail="The persisted receipt, immutable price binding or linked VND reservation is not settleable.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider usage reconciliation storage is unavailable.") from None
+
+    return {
+        "settlement": {
+            "reservation_id": settled["reservation_id"],
+            "provider_name": settled["provider_name"],
+            "model_name": settled["model_name"],
+            "provider_response_id": settled["provider_response_id"],
+            "status": settled["status"],
+            "actual_input_tokens": settled["actual_input_tokens"],
+            "actual_output_tokens": settled["actual_output_tokens"],
+            "actual_cost_usd": settled["actual_cost_usd"],
+            "actual_cost_vnd_minor": settled["actual_cost_vnd_minor"],
+            "pricing_schedule_id": settled["pricing_schedule_id"],
+            "price_version": settled["price_version"],
+        },
+        "idempotent_replay": original_status == "settled",
+        "settlement_source": "persisted_provider_response_receipt_and_immutable_price_snapshot",
+        "new_provider_request_sent": False,
+        "new_credential_retrieval": False,
         "provider_dispatch_enabled": False,
         "execution_enabled": False,
     }
