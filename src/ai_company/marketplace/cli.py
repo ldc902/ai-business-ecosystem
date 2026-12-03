@@ -16,6 +16,7 @@ from .settlement_validation import (
     build_validation_record,
     load_reference_summary,
 )
+from ..console_io import configure_utf8_stdio
 from .tiktok_settlement import SettlementFileError, analyze_tiktok_settlement
 
 
@@ -31,6 +32,7 @@ def _sha256_file(path: Path) -> str:
 
 
 def main() -> int:
+    configure_utf8_stdio()
     parser = argparse.ArgumentParser(
         description="Analyze a TikTok Shop Seller Center settlement export locally."
     )

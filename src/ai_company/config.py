@@ -39,8 +39,10 @@ class Settings:
     providers: dict[str, ProviderConfig]
     role_provider: dict[str, str]
     secondary_research_provider: str
+    agent_artifact_root: str = ""
     live_provider_billing_limits_confirmed: bool = False
     live_data_sharing_review_confirmed: bool = False
+    openai_agent_dispatch_enabled: bool = False
 
 
 def _int_env(name: str, default: int) -> int:
@@ -71,19 +73,22 @@ def get_settings() -> Settings:
         "openai": ProviderConfig(
             name="openai",
             base_url="https://api.openai.com/v1",
-            api_key=os.getenv("OPENAI_API_KEY", ""),
+            # Provider API keys are retrieved only from the OS keyring by the governed runtime.
+            api_key="",
             model=os.getenv("OPENAI_MODEL", ""),
         ),
         "deepseek": ProviderConfig(
             name="deepseek",
             base_url="https://api.deepseek.com",
-            api_key=os.getenv("DEEPSEEK_API_KEY", ""),
+            # Provider API keys are retrieved only from the OS keyring by the governed runtime.
+            api_key="",
             model=os.getenv("DEEPSEEK_MODEL", ""),
         ),
         "groq": ProviderConfig(
             name="groq",
             base_url="https://api.groq.com/openai/v1",
-            api_key=os.getenv("GROQ_API_KEY", ""),
+            # Provider API keys are retrieved only from the OS keyring by the governed runtime.
+            api_key="",
             model=os.getenv("GROQ_MODEL", ""),
         ),
     }
@@ -114,6 +119,7 @@ def get_settings() -> Settings:
     live_data_sharing_review_confirmed = _bool_env(
         "LIVE_DATA_SHARING_REVIEW_CONFIRMED", False
     )
+    openai_agent_dispatch_enabled = _bool_env("OPENAI_AGENT_DISPATCH_ENABLED", False)
 
     max_agent_calls = _int_env("MAX_AGENT_CALLS_PER_REVIEW", 5)
     if not 4 <= max_agent_calls <= 5:
@@ -159,8 +165,10 @@ def get_settings() -> Settings:
         providers=providers,
         role_provider=role_provider,
         secondary_research_provider=secondary_research_provider,
+        agent_artifact_root=os.getenv("AGENT_ARTIFACT_ROOT", "").strip(),
         live_provider_billing_limits_confirmed=live_provider_billing_limits_confirmed,
         live_data_sharing_review_confirmed=live_data_sharing_review_confirmed,
+        openai_agent_dispatch_enabled=openai_agent_dispatch_enabled,
     )
 
 
@@ -198,7 +206,9 @@ def validate_live_mode_readiness(settings: Settings) -> dict[str, object]:
             },
         }
 
-    failures: list[str] = []
+    failures: list[str] = [
+        "governed_provider_dispatch_runtime_not_integrated",
+    ]
     app_key = settings.app_api_key.strip()
     if len(app_key) < 32 or any(ord(char) < 32 or ord(char) == 127 for char in app_key):
         failures.append("strong_app_api_key_required")

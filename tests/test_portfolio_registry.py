@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import sqlite3
+
 import pytest
 
 from ai_company.portfolio_registry import (
+    PortfolioCompletionRequired,
     PortfolioConflict,
     PortfolioError,
     PortfolioNotFound,
@@ -191,6 +194,28 @@ def test_invalid_transition_does_not_change_state_or_add_event(tmp_path):
         )
 
     assert registry.get_work_item(item["work_item_id"])["status"] == "backlog"
+    assert registry.list_events(entity_type="work_item", entity_id=item["work_item_id"]) == before
+
+
+def test_registry_rejects_done_until_completion_gate_exists(tmp_path):
+    registry = make_registry(tmp_path)
+    item = create_work_item(registry)
+    with sqlite3.connect(registry.database_path) as conn:
+        conn.execute(
+            "UPDATE portfolio_work_items SET status='accepted' WHERE work_item_id=?",
+            (item["work_item_id"],),
+        )
+
+    before = registry.list_events(entity_type="work_item", entity_id=item["work_item_id"])
+    with pytest.raises(PortfolioCompletionRequired):
+        registry.transition_work_item(
+            item["work_item_id"],
+            new_status="done",
+            actor="owner",
+            reason="Try to complete without the separate attested completion gate.",
+        )
+
+    assert registry.get_work_item(item["work_item_id"])["status"] == "accepted"
     assert registry.list_events(entity_type="work_item", entity_id=item["work_item_id"]) == before
 
 

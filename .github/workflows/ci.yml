@@ -2,9 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - "feat/**"
+      - "fix/**"
+  # Run for stacked feature PRs as well as PRs targeting main.
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,10 +15,11 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.11", "3.12"]
     steps:
       - name: Check out repository
@@ -28,8 +32,23 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install project and test dependencies
-        run: python -m pip install -e '.[dev]'
+        run: python -m pip install -e '.[dev,video]'
       - name: Compile source
         run: python -m compileall -q src tests
       - name: Run tests
-        run: pytest -q
+        run: python -m pytest -q
+      - name: Render fictional motion-graphics portfolio mockup
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: |
+          python -m ai_company.creative_pack --brief products/ai-creative-pack-workbench/examples/sunbeam_cold_brew_brief.json --out "${RUNNER_TEMP}/sunbeam-creative-pack"
+          python -m ai_company.creative_motion_mockup --pack "${RUNNER_TEMP}/sunbeam-creative-pack/creative_pack.json" --out "${RUNNER_TEMP}/sunbeam-cold-brew-motion-mockup.mp4" --width 540 --height 960 --fps 24
+      - name: Upload fictional motion-graphics portfolio mockup
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sunbeam-cold-brew-motion-graphics-mockup
+          path: |
+            ${{ runner.temp }}/sunbeam-cold-brew-motion-mockup.mp4
+            ${{ runner.temp }}/sunbeam-cold-brew-motion-mockup_cover.png
+          if-no-files-found: error
+          retention-days: 14

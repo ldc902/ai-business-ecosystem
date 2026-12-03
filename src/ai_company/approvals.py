@@ -969,6 +969,10 @@ class ApprovalExecutor:
             raise TypeError("ledger must be an ApprovalLedger.")
         self.__ledger = ledger
 
+    def get_approval(self, approval_id: str) -> ApprovalGrant | None:
+        """Read-only scope check for a downstream governed executor."""
+        return self.__ledger.get_approval(approval_id)
+
     def reserve(self, **request: Any) -> BudgetReservation:
         return self.__ledger._reserve(**request)
 

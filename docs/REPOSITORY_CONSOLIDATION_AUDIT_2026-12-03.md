@@ -1,0 +1,168 @@
+# Repository consolidation audit — 3 December 2026
+
+## Executive decision
+
+The repository has accumulated several overlapping generations of implementation. The safest path is to integrate validated stacks once, preserve old branches for traceability, and recover useful files into small PRs based on the current `main` rather than merging stale monolithic branches.
+
+**Current integrated baseline at this update:** `main` at `6913af21e4dba88f5088c11609cf390de5a3ac29`.
+
+This audit records repository evidence visible on 3 December 2026. A PR state, CI result or deployment statement is a snapshot and must be rechecked before relying on it later.
+
+## Consolidation completed
+
+### Provider execution and billing: PR #127
+
+PR #127 was merged into `main` as `9ad430822cfa6bd4cb3f97eb91e48c34371f2d90`. It consolidates the Stage 62–66 provider stack:
+
+- source-bound provider dispatch intents;
+- OS-keyring credential boundary;
+- one-attempt OpenAI Responses adapter;
+- owner-confirmed versioned model pricing and VND usage settlement;
+- append-only provider billing reconciliation.
+
+The source/test commit passed 882 tests on Python 3.11 and 3.12 and CodeQL. The final PR tip added only matching Stage 66 documentation. The post-merge `main` CI run also passed. The older PRs #123–#126 were closed as duplicates of this cumulative integration; their branches and commit history were preserved.
+
+### Stale parallel PRs closed
+
+| Closed PR | Reason | History |
+|---|---|---|
+| #98 | Broad, stale creative workbench branch; replaced by selective recovery #153 | Preserved |
+| #101 | 822-commit monolithic ecosystem/creative integration; most foundations split into smaller merged stages | Preserved |
+| #111 | Old Stage 18–42 monolithic branch; portfolio registry foundations superseded by #115–#117 | Preserved |
+| #123–#126 | Provider stack superseded by merged #127 | Preserved |
+| #128 | Older bounded mock runner superseded by later local-runtime work in #137 | Preserved |
+| #134 | Earlier completion-gate design superseded by the Stage 83–85 adjudication chain | Preserved |
+| #100 | Superseded by selective, tested CSV Quality recovery #156 | Preserved |
+| #105 | Windows Task Scheduler wrapper excluded from the current buyer kit; no exact-head Windows validation in its original PR | Preserved |
+| #107 | Dated $39 CSV Schema Guard offer copy superseded by the later Stage 12B commercial priority | Preserved |
+| #129 | Reviewer modules byte-for-byte duplicated in later #137 runtime branch | Preserved |
+| #132 | Older Stage 71 owner-review ledger superseded by Stage 83 #146 adjudication ledger | Preserved |
+| #133 | Older Stage 72 work-item transition superseded by Stage 84 #147 adjudication transition | Preserved |
+
+Closing these PRs does not delete their branches, commits or recoverable files.
+
+## Selective recoveries in progress
+
+### PR #153 — Creative Pack local fulfillment tools
+
+[PR #153](https://github.com/ldc902/ai-business-ecosystem/pull/153) selectively recovers the useful portion of #98:
+
+- deterministic brief-to-creative-pack builder;
+- local silent 9:16 motion-graphics renderer and cover image;
+- regression tests and fictional render sample;
+- fulfillment playbook, owner launch checklist, listing and proposal drafts;
+- optional video dependencies and CLI commands;
+- cross-platform CI matrix for Ubuntu/macOS/Windows × Python 3.11/3.12, with a synthetic MP4 render on Ubuntu.
+
+This is a template-based, local creative preparation tool. It does not call an LLM or media provider and does not generate AI footage, voice or music. Buyer assets are not uploaded. It is not a public launch or evidence of a sale.
+
+The six-platform tests found that Windows' default CP1252 encoding affected both the existing Vietnamese settlement CLI and the test harness reading its UTF-8 output. The CLI now initializes UTF-8 stdout/stderr, and both JSON and Markdown subprocess tests explicitly decode UTF-8. Current head `5f40c4a185d429d62a7e2e50583152884ba122ea` passed all six combinations (Ubuntu, Windows and macOS × Python 3.11/3.12), and the Ubuntu/Python 3.12 synthetic MP4 render and artifact upload passed. CodeQL for Python, JavaScript/TypeScript and Actions passed. PR #153 is marked ready for review; its original #98 branch remains closed and preserved.
+
+### PR #154 — CSV Schema Guard customer delivery kit
+
+[PR #154](https://github.com/ldc902/ai-business-ecosystem/pull/154) selectively recovers #108:
+
+- bounded-memory per-column type counters (rather than retaining every source cell);
+- deterministic recursive ZIP and SHA-256 manifest builder;
+- buyer intake, privacy, acceptance and handoff documentation;
+- Windows and POSIX installer/runner, wheel digest verification and packaged smoke tests;
+- a private Ubuntu-build/Windows-validation distribution workflow with immutable Node 24 action pins.
+
+The original #108 source/test head previously passed 599 tests on both Python versions and its Windows packaging workflow verified the wheel digest, executed the PowerShell installer, and passed packaged smoke tests. Those historical runs do not validate the new integration head. PR #154 must pass its own current-head suite and distribution workflow before merging.
+
+The customer kit explicitly limits Windows to manual CLI use; Windows Task Scheduler automation is not included.
+
+### PR #156 — CSV Quality bounded-memory and transactional-output recovery
+
+[PR #156](https://github.com/ldc902/ai-business-ecosystem/pull/156) selectively recovers the useful four-file change from stale #100, without importing its old branch history. Exact head `d2856c645dc5e090d62e5ff8470f1b3a0913cc90` passed:
+- Python 3.11 and 3.12 full repository CI;
+- standalone CSV Quality build and smoke workflow;
+- CodeQL for Python, JavaScript/TypeScript and Actions.
+
+It caps retained profile/duplicate-key state, stores fixed-size SHA-256 row fingerprints, includes overflow fields when counting formula-like content, and stages/publishes outputs transactionally without overwriting destinations. Application and standalone modules remain byte-for-byte identical. The original #100 PR is closed; its branch is preserved. PR #156 merged as `6913af21e4dba88f5088c11609cf390de5a3ac29`. Its exact-head tests passed 904 on Python 3.11 and 904 on Python 3.12; standalone build-and-smoke and all three CodeQL analyses passed.
+
+### PR #158 — Short-form pilot unit-economics calculator
+
+[PR #158](https://github.com/ldc902/ai-business-ecosystem/pull/158) recovers the small standard-library-only pricing calculator from the preserved Stage 18–42 branch. It calculates:
+- minimum quote (P_{min} = (H R + C + F)/(1-f)), rounded upward to the configured currency minor unit;
+- optional effective hourly earnings (E = (P(1-f)-C-F)/H).
+
+The first recovered run caught a test-fixture omission (required direct/fixed cost inputs were not supplied to one test). The test now supplies explicit zero costs. Exact head `f20ddb818d455f593fc29efa7f74d014bff3d7ee` passed 921 tests on Python 3.11 and 921 on Python 3.12, all three CodeQL analyses, and a Cloudflare branch preview. PR #158 merged as `c1dc663b9e5b015cadc830382784d3bc7b750f87`. The tool is an internal calculation aid, not a market-price recommendation, tax calculator or profitability guarantee.
+
+## Remaining reusable assets
+
+These were found on the preserved #111 branch and are worth keeping as candidates, not merging wholesale:
+
+| Asset | Potential use | Gate before recovery |
+|---|---|---|
+| `client_footage_editor.py` | Local, watermarked review cuts from buyer-authorized video; source audio discarded | Focused security/rights review, FFmpeg/FFprobe behavior, platform tests and actual licensed-codec review |
+| `delivery_approval.py` | Owner-attested release receipt bound to video/project hashes | Clarify HMAC limitation: symmetric HMAC is not a buyer signature or public-key non-repudiation; independently test key handling and receipt binding |
+| `unit_economics.py` | Reusable quote-floor calculator for service offers | Retain as a standalone pure-Decimal utility; add only if pricing workflows need it |
+| CSV Schema Guard handoff material | Already being recovered into #154 | Do not duplicate the product documentation elsewhere |
+
+The old fictional-only `render_concept_demo.py` is superseded by the newer generic local mockup renderer in #153 and should not be merged as a second renderer.
+
+## Stacks that must not be merged wholesale
+
+- **PR #137 and #128:** #137 advances the local Ollama runtime and independent evidence reviewer, but its provider-dispatch, OpenAI adapter, pricing and billing files are older/different copies of modules now integrated from #127. PR #129's three reviewer files are byte-for-byte identical to the reviewer modules carried by #137 and that older PR is closed. Recover only the local Ollama/bootstrap/reviewer pieces after comparing against current `main`; do not merge duplicate provider implementations.
+- **PRs #138–#152:** these are a long staged workspace/evidence/adjudication/completion/provenance chain. Their dependencies must be kept in order and checked on exact current heads. Stage 85/86 documentation records green historical source/test commits, but Stage 87 PR #152 had no exact-head Actions execution when audited. Do not jump to #152 or merge a later stage ahead of its required predecessors.
+- **PR #105:** Windows Task Scheduler support is out of scope for the current customer kit; Windows is manual CLI only. The old wrapper branch remains preserved and unvalidated.
+- **PR #130/#131:** the old allowlisted artifact reader and criterion-evidence index overlap conceptually with the later workspace-reader, artifact-writer/verifier and semantic-acceptance chain. Some exact code (the artifact reader) is reused by Stage 85 #149; do not merge the old branch wholesale. Retain the old branch pending function-by-function reconciliation.
+- **PR #107:** its US$39 CSV Schema Guard offer, competitor snapshot and Vietnam payout/unit-economics research are dated historical research. The current priority is the Stage 12B short-form creative experiment; do not restore the old price as a current recommendation. The materials remain recoverable from the preserved branch.
+- **Bank & Ledger, Finance Ops, CSV Quality and CSV Schema Guard:** keep these as distinct products. Stage 10K order-to-cash remains research-only. Do not combine customer schemas, financial exports or product logic until buyer evidence proves a specific shared workflow and privacy plan.
+
+## Repository governance and documentation gaps
+
+1. The repository is **public**, although the README still used the phrase “private repository.” That wording is corrected in this documentation change.
+2. At the time of audit, the `main` branch had no branch protection and the repository had no rulesets. The GitHub administration read endpoint for branch protection was not available through the current connection, but the branch metadata reported `protected: false` and the rulesets endpoint returned an empty list.
+3. The canonical `docs/ROADMAP.md` ended at Stage 12B, while the later Stage 52–87 work was documented separately and was not represented in one concise current-state map. This audit supplements, but does not replace, the phase gates in the existing roadmap.
+4. The repository is public. Treat source code, sample data, branch names, issues, PR descriptions and workflow output as publicly visible. Never place credentials, client files or private execution evidence in it.
+
+Recommended owner-side repository controls: protect `main`; require successful CI and an explicit review before merge; disallow force-push and deletion of `main`; retain least-privilege workflow token permissions; and review who can trigger deployments. These controls were not changed by this audit because the connected GitHub administration surface did not expose the required settings mutation.
+
+## Operational reality — do not overstate
+
+Merged code is not a running service. The repository contains a durable queue, schedulers, autonomy controls and local agent/provider primitives, but the operating charter says the application-native worker is not deployed or running as an unattended service. Live provider credentials, owner approval configuration, production persistence/monitoring and the applicable privacy/legal gates remain separate prerequisites.
+
+No real buyer, funded order, sale, payout, customer file validation or recurring autonomous business operation is claimed by this audit or by the recovery PRs.
+
+## Next integration order
+
+1. PR #153 has passed exact-head six-platform CI, the synthetic render/artifact check and CodeQL.
+2. PR #156 has passed exact-head Python 3.11/3.12 CI, package smoke and CodeQL.
+3. PR #158 has passed exact-head Python 3.11/3.12 CI and CodeQL.
+4. PR #157 has passed Python CI and CodeQL and records the current consolidation state.
+5. Before merging any of #153, #156, #157 or #158, confirm the Cloudflare GitHub App's merge-triggered deployment behavior with the owner. Their PR check suites include Cloudflare Pages branch previews; preview success is not proof of production deployment, and merge approval is a separate public-deployment decision.
+6. Reconcile #137 and #138–#152 in dependency order; recover only unique Ollama/runtime/evidence functionality and keep the current provider modules from #127 canonical.
+7. Update the canonical roadmap with each verified merge and operational prerequisite. Do not create another parallel “current stage” branch.
+
+
+## Latest integration checkpoint — 3 December 2026
+
+The earlier sections above are a historical recovery audit. This section supersedes their PR states and integrated-baseline SHA where they differ.
+
+**Current `main`:** `6913af21e4dba88f5088c11609cf390de5a3ac29`.
+
+### Provider and local-agent execution stages
+
+- **Stage 88 / PR #161** merged as `7fbbb7074c940b7a8bac75709238cb0fa92ecca6`. Exact post-merge CI passed 1,163 tests on each of Python 3.11 and 3.12; CodeQL passed Actions, Python and JavaScript/TypeScript. Cloudflare reported a successful main deployment check, but no canonical production hostname was established.
+- **Stage 89 / PR #162** merged as `1a3eebfa08cbec8ee072ceb298086efb70345b30`. Exact feature-head CI passed 1,173 tests per Python version in push and PR contexts; CodeQL passed all three analyses. The OpenAI dispatch feature remains disabled by default.
+- **Stage 90 / PR #163** merged as `d5b98d5624a7f9a422ac6a87f46ab27958771380`. The refreshed PR merge commit passed 1,177 tests on each Python version; CodeQL passed all three analyses. Post-merge main CI also passed 1,177 tests per Python version. Cloudflare reported successful deployment checks; the public production endpoint remains unverified.
+- The Stage 89 and 90 implementation paths use the existing canonical provider dispatcher; they do not duplicate the Stage 62–66 provider/billing foundation. No real keyring, paid provider call, API-credit spend, or VND reservation was used.
+
+### Recovered product utilities
+
+- **PR #158 — unit economics calculator** merged as `c1dc663b9e5b015cadc830382784d3bc7b750f87`. Exact PR-head CI passed 921 tests per Python version and CodeQL passed all three analyses.
+- **PR #156 — CSV Quality bounded-memory and staged-output recovery** merged as `6913af21e4dba88f5088c11609cf390de5a3ac29`. Exact PR-head CI passed 904 tests per Python version; the dedicated CSV Quality build-and-smoke workflow and all three CodeQL analyses passed. Regression coverage includes aggregate memory ceilings, overflow-field formula detection, rollback after a simulated second-output publication failure, and a destination-file race.
+- Post-merge validation at current main SHA `6913af21e4dba88f5088c11609cf390de5a3ac29` passed **1,206 tests on Python 3.11 and 1,206 on Python 3.12**, all three CodeQL analyses, and the CSV Quality distribution smoke test. Cloudflare reported "Deployed successfully."
+- The wheel workflow rejected one delayed stale workflow-run event rather than signing a mismatched main revision. A subsequent run for the exact current main SHA (`47052081164`) built the wheel, generated SLSA build provenance, verified it with `gh attestation verify`, and uploaded the signed wheel plus attestation bundle.
+
+### Remaining integration order
+
+1. **PR #157** is this audit update. It must pass a fresh exact-head CI/CodeQL run against current main before merge.
+2. **PR #153** remains the next selective creative-pack recovery candidate, but its mergeability must be re-evaluated against current main. Its previous six-platform CI and CodeQL results apply only to the recorded historical PR head, not automatically to a new merge base.
+3. **PRs #137–#152** remain a staged dependency chain. Preserve order, reconcile current main ancestry, and recover unique runtime/evidence work only; do not replace the integrated provider dispatcher, price/billing ledger, or existing local artifact tools with parallel copies.
+4. **PRs #130–#131** remain historical evidence-reader/criterion-index branches that overlap later local-workspace and artifact-review implementations. Recover only unique value after function-by-function comparison; do not merge wholesale.
+5. Continue re-checking branch protection, workflow permissions and merge-triggered deployment behavior. The successful Pages status checks above do not establish a canonical public production endpoint.
+
+All provider-dispatch gates remain default-off. This checkpoint records code integration and tests, not live autonomous operation, actual buyer work, revenue, or payouts.

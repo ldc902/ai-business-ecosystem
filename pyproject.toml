@@ -12,16 +12,19 @@ license = { text = "Proprietary - project starter" }
 dependencies = [
   "fastapi>=0.115,<1.0",
   "uvicorn[standard]>=0.30,<1.0",
-  "openai>=1.50,<3.0",
+  "openai>=2.0,<3.0",
   "pydantic>=2.8,<3.0",
   "python-dotenv>=1.0,<2.0",
   "openpyxl>=3.1,<4.0",
   "SQLAlchemy>=2.0,<3.0",
   "psycopg[binary]>=3.2,<4.0",
+  "keyring>=25.7,<26",
+  "httpx>=0.27,<1.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0,<9.0", "httpx>=0.27,<1.0", "ruff>=0.6,<1.0"]
+dev = ["pytest>=8.0,<9.0", "ruff>=0.6,<1.0"]
+video = ["Pillow>=10.1,<13", "imageio-ffmpeg>=0.5,<1.0"]
 
 [project.scripts]
 ai-ecosystem-reconcile = "ai_company.marketplace.cli:main"
@@ -30,7 +33,16 @@ csv-quality = "ai_company.csv_quality:main"
 csv-schema-guard = "ai_company.csv_schema_guard:main"
 finance-ops-audit = "ai_company.finance_ops_audit:main"
 ai-ecosystem-db-backup = "ai_company.database_backup:main"
+ai-ecosystem-provider-credential = "ai_company.credential_cli:main"
+ai-ecosystem-agent-runtime = "ai_company.agent_runtime_cli:main"
+ai-ecosystem-local-bootstrap = "ai_company.local_bootstrap_cli:main"
+ai-ecosystem-agent-reviewer = "ai_company.agent_review_cli:main"
+ai-ecosystem-validation-evidence = "ai_company.validation_evidence_cli:main"
+ai-ecosystem-validation-verify = "ai_company.validation_evidence_verify_cli:main"
 bank-ledger-reconcile = "ai_company.bank_ledger_reconcile:main"
+ai-ecosystem-verify-attestation = "ai_company.github_artifact_attestations:main"
+creative-pack = "ai_company.creative_pack:main"
+creative-mockup = "ai_company.creative_motion_mockup:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
