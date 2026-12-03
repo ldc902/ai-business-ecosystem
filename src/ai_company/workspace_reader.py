@@ -32,7 +32,8 @@ class GitWorkspaceReader:
 
     Reads Git objects rather than the working tree, so uncommitted local changes are never
     mixed into the source snapshot. Only regular tracked blobs under the task path allowlist
-    are returned. Symlinks, submodules, binary files and oversized inputs fail closed.
+    are returned. Symlinks, submodules, NUL-containing or non-UTF-8 content, and
+    oversized inputs fail closed.
     """
 
     def __init__(self, repository_path: str | Path) -> None:
@@ -152,7 +153,7 @@ class GitWorkspaceReader:
                 if len(content) > _MAX_FILE_BYTES:
                     raise WorkspaceReaderError("An allowlisted source file exceeds the per-file byte limit.")
                 if b"\x00" in content:
-                    raise WorkspaceReaderError("Binary files are not included in model context.")
+                    raise WorkspaceReaderError("NUL-containing data is not included in model context.")
                 try:
                     decoded = content.decode("utf-8", "strict")
                 except UnicodeDecodeError:

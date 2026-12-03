@@ -84,13 +84,13 @@ def test_reader_rejects_symlink_entries(tmp_path):
         )
 
 
-def test_reader_rejects_binary_files(tmp_path):
+def test_reader_rejects_nul_containing_files(tmp_path):
     root, _ = make_repo(tmp_path)
     (root / "src" / "binary.dat").write_bytes(b"\x00binary")
     git(root, "add", "src/binary.dat")
     git(root, "commit", "-m", "add binary")
     sha = git(root, "rev-parse", "HEAD")
-    with pytest.raises(WorkspaceReaderError, match="Binary files"):
+    with pytest.raises(WorkspaceReaderError, match="NUL-containing data"):
         GitWorkspaceReader(root).read(
             source_branch="main", source_sha=sha, path_allowlist=["src/binary.dat"]
         )
