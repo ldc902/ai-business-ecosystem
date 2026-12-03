@@ -3,7 +3,7 @@
 **Checkpoint date:** 2026-12-03  
 **Repository:** [ldc902/ai-business-ecosystem](https://github.com/ldc902/ai-business-ecosystem)  
 **Visibility:** Public — assume all repository contents, branches, PRs, and workflow logs are public.  
-**Checkpoint status:** Selective Stage 67–68 and Stage 80–87 integration is proposed in draft PR #160. Current PR head passed CI and all CodeQL analyses; it is still unmerged and undeployed. Re-verify every live GitHub fact before continuing.
+**Checkpoint status (live-verified 2026-12-03):** PR #160 was merged to `main` at `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`; exact-head CI and CodeQL passed before merge, post-merge CI and CodeQL passed, and Cloudflare Pages reported a successful deployment for that main commit. The canonical production alias was not surfaced by the deployment check. Stage 88 PR #161 is now retargeted to `main`, reviewed at head `f056791f1a36ac161e1ce4dda5ca247a2eb9152e`, and remains open/draft. PRs #162–#163 remain stacked behind #161. The owner authorized merging #160 only; no merge or paid-provider approval is granted for #161 or later stages. Re-verify every live GitHub fact before continuing.
 
 ## 1. Mission and current operating constraints
 
@@ -23,8 +23,8 @@ Important reality constraints:
 
 ## 2. Integration baseline and verified completed consolidation
 
-**Last known main SHA from the preceding repository work:** `ff72d17e4d1fea21efcdb1752440f58210447b2f`.  
-**Important:** This SHA is a handoff anchor, not a claim that main still points to it now. Re-read the live main ref before any new branch, compare, or merge.
+**Live-verified main SHA on 2026-12-03:** `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f` (merge commit for PR #160).  
+**Important:** Re-read the live main ref before any new branch, compare, or merge. The live branch metadata previously reported `protected: false`; that setting was not changed during this work.
 
 Completed according to the previous repository session:
 
@@ -42,7 +42,10 @@ Verified during this checkpoint update on 2026-12-03. Re-query before relying on
 
 | PR | Current state | Head / checks | Interpretation |
 |---|---|---|---|
-| [#160](https://github.com/ldc902/ai-business-ecosystem/pull/160) | Open, draft, mergeable | Current head `be5aea82885e1767903f7c270e2ab4abd88f2e04`; CI #1794 / `46995994152` passed 1,157 tests on Python 3.11 and 3.12; CodeQL #52 / `46995985797` passed all three analyses; Cloudflare Pages branch preview check passed | Selective integration based directly on current `main`: 3 commits ahead, 0 behind. The first commit is the 71-file runtime/evidence integration; the next two update the project checkpoint. No production deployment was verified. |
+| [#160](https://github.com/ldc902/ai-business-ecosystem/pull/160) | **Merged** 2026-12-03 | Merge SHA `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`; exact-head CI #47045217137 and CodeQL #47045210820 passed on head `2dbf2e9b8558d6d8f9538cec422e5e0092ad3c50`; post-merge CI #47045668350 and CodeQL #47045667334 passed on main merge SHA | Integrated 71-file selective Stage 67–68/80–87 runtime/evidence recovery and continuity docs. Cloudflare Pages check on the main merge SHA returned **Deployed successfully** with Pages URL `https://fda1b52f.seller-screening-research.pages.dev`; check did not expose the canonical production alias. No paid provider action or local Ollama run occurred. |
+| [#161](https://github.com/ldc902/ai-business-ecosystem/pull/161) | Open, draft, mergeable; reviewed, not approved for merge | Retargeted to `main` at base SHA `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`; head unchanged `f056791f1a36ac161e1ce4dda5ca247a2eb9152e`; CI #1804 / `47039328301` passed 1,163 tests on Python 3.11 and 3.12; no CodeQL result returned | Stage 88 owner-approved reservation API; review comment #6164381779 is non-approval. No real approval, VND reservation, credential handoff, provider request or credits used. Base was retargeted after the exact-head tests; source head is unchanged and its Stage-87 parent tree is included in main. New checkpoint/doc commit requires fresh exact-head CI. |
+| [#162](https://github.com/ldc902/ai-business-ecosystem/pull/162) | Open, draft, mergeable; depends on #161 | Head `a8fe29727f67f9386dc1e76c69666145787a9835`; CI #1813 / `47041267982` passed 1,170 tests on Python 3.11 and 3.12; no CodeQL run returned; Cloudflare branch preview passed | Stage 89 default-off OpenAI execution gate. Tests use fakes; no real keyring access, OpenAI request or credit spend. Keep based on #161 until dependency resolves. |
+| [#163](https://github.com/ldc902/ai-business-ecosystem/pull/163) | Open, draft, mergeable; depends on #162 | Head `944c88ed87e845b049fe468f512f06f2a4c20bb9`; CI #1826 / `47043913878` passed 1,174 tests on Python 3.11 and 3.12; no CodeQL run returned; Cloudflare branch preview passed | Stage 90 bounded worker-to-approved-OpenAI handoff. Tests use fake execution; no paid OpenAI call or provider credit spend. Keep based on #162. |
 | [#159](https://github.com/ldc902/ai-business-ecosystem/pull/159) | Closed as superseded (not merged) | `28bae66c1e49ccb5823381a0a84214b7c5737bdf`; Python 3.11/3.12 CI run #1791 passed | Continuity-only branch preserved. Its five files are included in #160. Do not reopen or merge the duplicate. |
 | [#137](https://github.com/ldc902/ai-business-ecosystem/pull/137) | Open, draft, not mergeable | `32f67947d788622c8b81bdef86a2dcb08d590edd`; historical exact-head CI #1628 passed 937 tests per Python version | Stale 244-commit local Ollama integration branch. Not merged; contains duplicated provider modules and diverges from current main. Use only as historical source; #160 selectively recovers its unique work. |
 | #138–#143 | Open drafts, stacked on #137 | Current recorded exact heads had CI runs #1631, #1633, #1635, #1637, #1640, #1643 passed | Components selectively recovered into #160. Do not merge the original chain separately. |
@@ -53,13 +56,13 @@ Verified during this checkpoint update on 2026-12-03. Re-query before relying on
 
 ### Current consolidation design
 
-PR #160 is a selective integration based directly on current `main`, rather than a merge of the old stacked chain. Its initial feature commit `661129a44b9668f19a684a0fd001fc0d0755f7f0` carries the selected Stage87 runtime/evidence implementation; two subsequent commits update the durable checkpoint. The PR has 3 commits ahead, 0 behind, and 71 changed files. It also includes the five continuity files previously proposed by #159 and a focused README addition. The Stage 62–66 provider stack is excluded: #127 remains the canonical provider-dispatch, OpenAI adapter, pricing and billing implementation. The old README, stale deployment doc, duplicate provider files and provider tests are excluded.
+PR #160 is now integrated into main at `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`. It selectively recovers the local runtime/evidence components and continuity files without copying provider dispatch, OpenAI adapter, pricing or billing files; merged #127 remains the canonical provider stack. The merge contains the previously reviewed 71-file integration and the project checkpoint. The Cloudflare Pages main-commit check reported a successful deployment; the main CI and CodeQL post-merge runs also passed.
 
 The API route for owner portfolio transitions is the stricter Stage85/84 version: direct completion to `done` is rejected and owner-review outcomes must use the source-bound adjudication path. This preserves the owner completion gate rather than allowing a direct status change.
 
 ### Outstanding deployment approval — do not bypass
 
-The prior owner decision request for PRs #153, #156, #157 and #158 remains unanswered. Treat it as **NOT GRANTED**. PR #160 remains unmerged; its merge may interact with the Cloudflare GitHub App. PR #159 is closed as superseded and was not merged. Do not merge or perform production deployment based on a generic “continue” instruction. Ask for explicit approval that names the PR and accepts the deployment consequence before a merge that may deploy.
+The owner explicitly authorized PR #160 and acknowledged its possible Cloudflare deployment consequence; it was merged to main at `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`. The main-commit Cloudflare Pages check reported a successful deployment. That approval is scoped to #160 only. The prior owner decision request for PRs #153, #156, #157 and #158 remains unanswered; treat it as **NOT GRANTED**. PR #161 and later provider stages are not approved for merge, production deployment or paid execution. Do not treat a generic “continue” instruction as approval for those separate actions.
 
 Earlier merges #127, #155 and #154 happened before the Cloudflare auto-deployment risk was identified. Whether they caused production deployment remains unverified; inspect Cloudflare's dashboard and deployed revision rather than guessing.
 
@@ -70,6 +73,8 @@ The owner recently corrected a regression in the working sequence: the project h
 Do not infer that a PR number equals a stage number. Reconstruct the exact stage-to-PR mapping from current repository files and live PR dependencies. The later staged chain includes PRs #138–#152; the prior audit described Stage 85/86 records and PR #152 as the Stage 87 signed-build-attestation step. Re-verify this mapping before proceeding. Never jump ahead of a required predecessor or go back to a completed stage without evidence of a failed acceptance criterion.
 
 PRs #138–#152 form a staged workspace/evidence/adjudication/completion/provenance sequence. Preserve dependency order. Do not leapfrog a predecessor simply because a later PR exists.
+
+The provider-execution chain is now: #160 merged → #161 Stage 88 reservation API (open draft, base main) → #162 Stage 89 default-off OpenAI execution gate (open draft, based on #161) → #163 Stage 90 worker handoff (open draft, based on #162). Each downstream PR remains dependent on its immediate predecessor.
 
 Other reconciliation notes:
 
@@ -95,21 +100,28 @@ Re-verify the README, live runtime, and deployment dashboard before making curre
 
 ## 6. One next action
 
-**Current task:** review PR #160 before any owner deployment decision. The current PR head `be5aea82885e1767903f7c270e2ab4abd88f2e04` passed CI run #1794 / ID `46995994152`: Python 3.11 **1,157 passed**, Python 3.12 **1,157 passed**, each with one non-failing Starlette/httpx deprecation warning. CodeQL run #52 / ID `46995985797` passed Python, Actions and JavaScript/TypeScript. The Cloudflare Pages check passed as a branch preview only; this does not establish production deployment. The tests and CodeQL ran on the exact current PR head.
+**Completed in this session:** PR #160 was reviewed, explicitly authorized by the owner, and merged. Stage 88 PR #161 is now the active review target.
 
-Then review the resulting full diff for:
-- compatibility with the current-main #127 provider stack (no duplicate provider stack);
-- startup/import safety and database initialization of new ledgers;
-- exact loopback-only Ollama behavior and path allowlists;
-- no unintended source writes or generated-code execution;
-- owner-only adjudication/completion API gates;
-- GitHub Actions permission scoping and signed build workflow behavior;
-- Windows/macOS/Linux operator run instructions.
+### PR #160 — merge and deployment evidence
+- GitHub confirms PR #160 merged at 2026-12-03 05:51:38Z. Merge commit is `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`; `main` points to that SHA.
+- Before merge, the final PR head `2dbf2e9b8558d6d8f9538cec422e5e0092ad3c50` passed CI run #47045217137 and CodeQL run #47045210820, all jobs successful.
+- Post-merge main CI run #47045668350 and CodeQL run #47045667334 both completed successfully on the merge SHA.
+- Cloudflare Pages check for the merge SHA completed successfully with output title **Deployed successfully** and Pages URL `https://fda1b52f.seller-screening-research.pages.dev`. The integration reported a preview URL but did not expose the canonical production domain; do not infer an alias.
+- The PR was merged with an expected-head SHA guard after the owner expressly approved #160 and acknowledged the possible deployment consequence. This approval does not cover later PRs.
 
-**Do not merge PR #160 without explicit owner approval of the possible deployment consequence.** Exact-current-head CI and CodeQL have passed, but the PR remains draft and has not received the owner's production-deployment approval. Merging may trigger the Cloudflare GitHub App. Keep `DEMO_MODE=true`, `EMBEDDED_WORKER_ENABLED=false`, local API and Ollama bound to loopback, and do not enable paid cloud-provider calls. After exact-head CI and review pass, request explicit owner approval for the PR and its possible production-deployment side effect. Only after integration should the operator perform a manual local Ollama end-to-end exercise using the runbook. A production service deployment is a later, distinct owner-approved phase.
+### Stage 88 — PR #161 current state and review
+- PR #161 is open and draft; its base was retargeted from the now-merged #160 integration branch to `main` at `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`. The feature head is unchanged at `f056791f1a36ac161e1ce4dda5ca247a2eb9152e`; GitHub reports mergeable.
+- Exact-head CI run #1804 / `47039328301` passed **1,163 tests on Python 3.11 and 1,163 on Python 3.12**. This run preceded the base retarget, but the head SHA/tree did not change and the new main base contains the same Stage-87 source tree. A new checkpoint/doc update below will move the head and require fresh exact-head checks.
+- No CodeQL run was returned for the Stage 88 head. The Cloudflare result was a branch preview only.
+- A non-approval review comment #6164381779 records the Stage 88 review. The route uses the canonical Stage 62–66 coordinator and narrow ApprovalExecutor, derives agent identity from the source-bound run, validates running state / registry / policy / exact payload in the coordinator, and only creates the approved VND reservation. It does not fetch keys or call providers; response execution flags remain false. The UUID/phone scanner fix keeps adjacent real phone detection. No blocking issue was found in the reviewed diff.
+- No owner approval grant, real VND reservation, provider credential retrieval, paid provider call, or external action was performed.
 
-PR #159 is closed as superseded; its branch/history remain preserved and its five continuity files are included in #160. Do not reopen it or merge the duplicate.
+**Next action:** continue Stage 88 non-paid validation on PR #161's new current head after the checkpoint update. Confirm current-head CI, CodeQL if configured, the diff after retarget to main, and API authentication / failure paths. Keep #161 draft and do not merge or trigger a production deployment without a separate owner approval naming PR #161. Do not create an actual reservation or use a live provider credential.
 
+### Strict dependencies
+- #162 Stage 89 depends on #161 and remains open/draft with base branch `feat/stage-88-owner-provider-dispatch-reservation-api-2026-12-03` at `f056791f1a36ac161e1ce4dda5ca247a2eb9152e`; head `a8fe29727f67f9386dc1e76c69666145787a9835`.
+- #163 Stage 90 depends on #162 and remains open/draft with base branch `feat/stage-89-agent-openai-execution-gate-2026-12-03` at `a8fe29727f67f9386dc1e76c69666145787a9835`; head `944c88ed87e845b049fe468f512f06f2a4c20bb9`.
+- Do not retarget, merge, cherry-pick or otherwise advance #162/#163 ahead of #161. Their historical exact-head CI results are listed in Section 3; all paid calls remain gated.
 ## 7. Do not repeat these actions
 
 - Do not restart work from Stage 64 merely because chat context is missing.
@@ -123,4 +135,4 @@ PR #159 is closed as superseded; its branch/history remain preserved and its fiv
 
 ## 8. Evidence and known uncertainty
 
-This checkpoint was updated after live GitHub reads on 2026-12-03. Verified main SHA: `ff72d17e4d1fea21efcdb1752440f58210447b2f`. PR #160 current head `be5aea82885e1767903f7c270e2ab4abd88f2e04` is a 3-commit selective integration branch, 0 commits behind main. Exact-current-head CI run #1794 passed 1,157 tests on Python 3.11 and 1,157 on Python 3.12; CodeQL run #52 passed all three analyses. Cloudflare Pages passed only for the branch preview. Production deployment remains unverified. Stage87 CI #1742 and other stacked PR runs are historical evidence for their original heads, not proof for different revisions. The consolidation audit at `docs/REPOSITORY_CONSOLIDATION_AUDIT_2026-12-03.md` is historical evidence; current facts must be re-verified.
+This checkpoint was refreshed after live GitHub reads on 2026-12-03. `main` is `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`; the PR #160 merge commit has valid GitHub signature verification. Post-merge CI #47045668350 and CodeQL #47045667334 passed on that SHA. Cloudflare Pages check returned `Deployed successfully` for that same SHA and the Pages URL recorded above; the canonical production hostname was not included in the check result. Branch protection remains unconfigured (`protected: false` in live branch metadata). PR #161 is retargeted to main, open/draft, head `f056791f1a36ac161e1ce4dda5ca247a2eb9152e`; exact-head CI #1804 passed before base retarget, no CodeQL result was returned. PR #162 and #163 remain strictly stacked behind it. The owner's merge/deployment approval is for PR #160 only. No real VND reservation, provider key retrieval, paid OpenAI request, live Ollama exercise or other external business action occurred. Re-verify every live fact before acting.
