@@ -341,3 +341,218 @@ def test_local_stack_api_process_binds_only_loopback_and_has_no_access_log(monke
     assert captured["kwargs"]["stdin"] == subprocess.DEVNULL
     assert captured["kwargs"]["stdout"] == subprocess.DEVNULL
     assert captured["kwargs"]["stderr"] == subprocess.DEVNULL
+
+
+def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contract(
+    monkeypatch, tmp_path, capsys
+):
+    """Exercise bootstrap -> API -> Ollama HTTP -> artifact -> reviewer -> API shutdown.
+
+    The model endpoint is a local deterministic test server, not a real inference model.
+    This test proves the runtime wiring and safety boundary without provider credits,
+    secrets, or an external network dependency.
+    """
+    import hashlib
+    import json
+    import re
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    model_tag = "local-e2e-test:latest"
+    requests_seen = {"tags": 0, "chat": []}
+    source_text = (
+        "# Local runtime integration fixture\n\n"
+        "Product: Bounded Local AI Ecosystem.\n"
+        "Purpose: Verify source-bound local inference and independent review.\n"
+    )
+
+    class FakeOllamaHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.0"
+
+        def log_message(self, _format, *_args):
+            return
+
+        def _send_json(self, status, value):
+            encoded = json.dumps(value, separators=(",", ":")).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+
+        def do_GET(self):
+            if self.path != "/api/tags":
+                self._send_json(404, {"error": "not found"})
+                return
+            requests_seen["tags"] += 1
+            self._send_json(200, {"models": [{"name": model_tag, "model": model_tag}]})
+
+        def do_POST(self):
+            if self.path != "/api/chat":
+                self._send_json(404, {"error": "not found"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(400, {"error": "invalid request"})
+                return
+            requests_seen["chat"].append(payload)
+            self._send_json(
+                200,
+                {
+                    "model": model_tag,
+                    "created_at": "2026-12-03T00:00:00Z",
+                    "message": {
+                        "role": "assistant",
+                        "content": (
+                            "The pinned README identifies the Bounded Local AI Ecosystem. "
+                            "This is a simulated model response for a local runtime integration test."
+                        ),
+                    },
+                    "done": True,
+                    "prompt_eval_count": 73,
+                    "eval_count": 31,
+                    "done_reason": "stop",
+                },
+            )
+
+    repository = tmp_path / "source-checkout"
+    repository.mkdir()
+    subprocess.run(
+        ["git", "init", "-b", "main"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "Local Runtime CI"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "local-runtime-ci@example.invalid"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    (repository / "README.md").write_text(source_text, encoding="utf-8")
+    subprocess.run(
+        ["git", "add", "README.md"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    subprocess.run(
+        ["git", "commit", "-m", "test: add source-bound local runtime fixture"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    source_sha = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repository,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    ).stdout.strip()
+    assert len(source_sha) == 40
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllamaHandler)
+    server.daemon_threads = True
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    ollama_url = f"http://127.0.0.1:{server.server_address[1]}"
+    api_processes = []
+    original_start_api = local_stack_cli._start_api
+
+    def capture_api_process(root, env, port):
+        process = original_start_api(root, env, port)
+        api_processes.append(process)
+        return process
+
+    monkeypatch.setattr(local_stack_cli, "_start_api", capture_api_process)
+    monkeypatch.chdir(repository)
+
+    try:
+        result = local_stack_cli.main(
+            [
+                "--model",
+                model_tag,
+                "--ollama-url",
+                ollama_url,
+                "--database-path",
+                str(tmp_path / "data" / "ecosystem.sqlite3"),
+                "--path",
+                "README.md",
+                "--objective",
+                "Assess the source-bound README and identify the smallest safe next step.",
+                "--criterion",
+                "Identify the product name stated in the pinned README.",
+            ]
+        )
+        captured = capsys.readouterr()
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+    assert result == 0, captured.err
+    assert "One bounded local AI ecosystem cycle completed." in captured.out
+    assert f"Source: main@{source_sha}" in captured.out
+    assert f"Ollama model: {model_tag}" in captured.out
+    assert "Tasks handed to review: 1" in captured.out
+    assert "Reviews recorded: 1" in captured.out
+    assert "Approval enabled: False" in captured.out
+    assert "Run " in captured.out and ": blocked" in captured.out
+    assert "Provider dispatch: disabled" in captured.out
+    assert "Generated-code execution: disabled" in captured.out
+    assert "Owner completion approval: not granted" in captured.out
+    assert "aic_" not in captured.out + captured.err
+    assert len(api_processes) == 1
+    assert api_processes[0].poll() is not None
+    assert requests_seen["tags"] == 1
+    assert len(requests_seen["chat"]) == 1
+
+    request = requests_seen["chat"][0]
+    assert request["model"] == model_tag
+    assert request["stream"] is False
+    assert request["tools"] == []
+    assert request["options"]["num_predict"] == 512
+    assert len(request["messages"]) == 2
+    task_packet = json.loads(request["messages"][1]["content"])
+    assert task_packet["source_branch"] == "main"
+    assert task_packet["source_sha"] == source_sha
+    assert len(task_packet["workspace_files"]) == 1
+    assert task_packet["workspace_files"][0]["path"] == "README.md"
+    assert task_packet["workspace_files"][0]["content"] == source_text
+
+    run_match = re.search(r"(?m)^Run: ([0-9a-f-]{36})$", captured.out)
+    assert run_match is not None
+    run_id = run_match.group(1)
+    artifact_dir = repository / ".agent-artifacts" / run_id
+    result_path = artifact_dir / "result.md"
+    manifest_path = artifact_dir / "manifest.json"
+    assert result_path.is_file()
+    assert manifest_path.is_file()
+    result_bytes = result_path.read_bytes()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert hashlib.sha256(result_bytes).hexdigest() == manifest["artifacts"][0]["sha256"]
+    assert manifest["artifacts"][0]["path"] == "result.md"
+    assert manifest["source_sha"] == source_sha
+    assert manifest["source_branch"] == "main"
+    assert manifest["run_id"] == run_id
+    assert "Bounded Local AI Ecosystem" in result_bytes.decode("utf-8")
+
