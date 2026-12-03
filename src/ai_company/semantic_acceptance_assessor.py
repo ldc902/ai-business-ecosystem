@@ -276,6 +276,9 @@ class LocalOllamaSemanticAssessor:
                 "/api/chat",
                 json={
                     "model": self.model_name,
+                    # The semantic assessor also consumes only final JSON content.
+                    # Suppress separate thinking output for compatible thinking models.
+                    "think": False,
                     "format": "json",
                     "messages": [
                         {"role": "system", "content": _SYSTEM_PROMPT},
