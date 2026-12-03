@@ -1078,3 +1078,131 @@ def test_owner_reconciliation_rejects_unknown_reservation_and_extra_fields(
     assert missing.status_code == 404
     assert extra.status_code == 422
 
+def test_provider_usage_receipt_can_be_reconciled_after_process_restart(tmp_path):
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    make_broker(context, make_store()).acquire(
+        reservation_id,
+        authenticated_agent_id=AGENT,
+        actor=AGENT,
+    )
+    context["policies"].begin_provider_attempt(reservation_id, actor=AGENT)
+    receipt = context["policies"].record_provider_response(
+        reservation_id,
+        response_id="resp_restart_recovery_123",
+        input_tokens=800,
+        output_tokens=120,
+        cached_input_tokens=100,
+        cache_write_30m_tokens=20,
+        cache_write_12h_tokens=0,
+        actor=AGENT,
+    )
+
+    # A new set of ledger objects models a worker restart after the receipt commit.
+    restarted_policies = ProviderDispatchPolicyLedger(context["database"])
+    restarted_pricing = ProviderModelPricingLedger(context["database"])
+    restarted_executor = ApprovalExecutor(ApprovalLedger(context["database"]))
+
+    pending = restarted_policies.get_reservation(reservation_id)
+    assert pending["status"] == "reserved"
+    assert pending["provider_response_id"] == "resp_restart_recovery_123"
+    assert pending["provider_usage_input_tokens"] == 800
+    assert pending["provider_usage_output_tokens"] == 120
+    assert receipt["reservation_id"] == reservation_id
+
+    settled = restarted_pricing.settle_provider_response(
+        reservation_id,
+        dispatch_ledger=restarted_policies,
+        approval_executor=restarted_executor,
+        actor=AGENT,
+    )
+    assert settled["status"] == "settled"
+    assert settled["actual_cost_vnd_minor"] == 184
+    assert settled["actual_input_tokens"] == 800
+    assert settled["actual_output_tokens"] == 120
+
+    budget = restarted_executor.get_reservation_by_key(
+        pending["approval_budget_key"]
+    )
+    assert budget.status == "committed"
+    assert budget.actual_amount_minor == 184
+
+
+def test_provider_settlement_recovers_after_budget_commit_acknowledgement_is_lost(
+    tmp_path,
+):
+    context = setup_context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    make_broker(context, make_store()).acquire(
+        reservation_id,
+        authenticated_agent_id=AGENT,
+        actor=AGENT,
+    )
+    context["policies"].begin_provider_attempt(reservation_id, actor=AGENT)
+    context["policies"].record_provider_response(
+        reservation_id,
+        response_id="resp_budget_ack_loss_123",
+        input_tokens=800,
+        output_tokens=120,
+        cached_input_tokens=100,
+        cache_write_30m_tokens=20,
+        cache_write_12h_tokens=0,
+        actor=AGENT,
+    )
+
+    original_settle = context["executor"].settle
+
+    def commit_budget_then_lose_acknowledgement(*args, **kwargs):
+        original_settle(*args, **kwargs)
+        raise RuntimeError("simulated process interruption after budget commit")
+
+    # The budget transaction commits, but the caller never receives its acknowledgement.
+    context["executor"].settle = commit_budget_then_lose_acknowledgement
+    with pytest.raises(RuntimeError, match="after budget commit"):
+        context["pricing"].settle_provider_response(
+            reservation_id,
+            dispatch_ledger=context["policies"],
+            approval_executor=context["executor"],
+            actor=AGENT,
+        )
+
+    budget_after_interruption = context["executor"].get_reservation_by_key(
+        context["reservation"]["approval_budget_key"]
+    )
+    dispatch_after_interruption = context["policies"].get_reservation(
+        reservation_id
+    )
+    assert budget_after_interruption.status == "committed"
+    assert budget_after_interruption.actual_amount_minor == 184
+    assert dispatch_after_interruption["status"] == "reserved"
+    assert dispatch_after_interruption["provider_response_id"] == "resp_budget_ack_loss_123"
+
+    # Reopen all durable ledgers and replay only local settlement; no provider call occurs.
+    restarted_policies = ProviderDispatchPolicyLedger(context["database"])
+    restarted_pricing = ProviderModelPricingLedger(context["database"])
+    restarted_executor = ApprovalExecutor(ApprovalLedger(context["database"]))
+    settled = restarted_pricing.settle_provider_response(
+        reservation_id,
+        dispatch_ledger=restarted_policies,
+        approval_executor=restarted_executor,
+        actor=AGENT,
+    )
+
+    assert settled["status"] == "settled"
+    assert settled["actual_cost_vnd_minor"] == 184
+    assert settled["provider_response_id"] == "resp_budget_ack_loss_123"
+    budget_after_recovery = restarted_executor.get_reservation_by_key(
+        context["reservation"]["approval_budget_key"]
+    )
+    assert budget_after_recovery.status == "committed"
+    assert budget_after_recovery.actual_amount_minor == 184
+
+    replayed = restarted_pricing.settle_provider_response(
+        reservation_id,
+        dispatch_ledger=restarted_policies,
+        approval_executor=restarted_executor,
+        actor=AGENT,
+    )
+    assert replayed["status"] == "settled"
+    assert replayed["actual_cost_vnd_minor"] == 184
+
