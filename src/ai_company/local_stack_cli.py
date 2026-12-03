@@ -191,8 +191,26 @@ def _select_loopback_port(requested: int) -> int:
         raise LocalStackError("The requested local API port is already in use or unavailable.") from None
 
 
+_CHILD_ENV_ALLOWLIST = (
+    "PATH",
+    "SYSTEMROOT",
+    "WINDIR",
+    "TEMP",
+    "TMP",
+    "HOME",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMDATA",
+)
+
+
 def _child_environment(database_path: Path, port: int) -> dict[str, str]:
-    env = os.environ.copy()
+    # Do not pass arbitrary host environment values (including unrelated credentials)
+    # into the temporary API/agent child processes.
+    env = {name: os.environ[name] for name in _CHILD_ENV_ALLOWLIST if name in os.environ}
     env.update(
         {
             "APP_ENV": "development",
@@ -209,6 +227,8 @@ def _child_environment(database_path: Path, port: int) -> dict[str, str]:
             "LIVE_DATA_SHARING_REVIEW_CONFIRMED": "false",
             "AGENT_ARTIFACT_ROOT": "",
             "PYTHONUNBUFFERED": "1",
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
         }
     )
     return env
