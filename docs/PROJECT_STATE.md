@@ -292,3 +292,73 @@ This addendum supersedes earlier statements that assumed main merges were code-o
 - Latest PR #168 source head: `74916e0d7569ae1ec535ed659c9d2788f5412452`. Latest CodeQL run [47086395322](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47086395322) passed all three analyses. Latest CI run [47086406542](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47086406542): Ubuntu 3.11/3.12, macOS 3.11 and Windows 3.11/3.12 have passed or are in progress as last checked; macOS 3.12 remains queued. Recheck the live run before marking ready.
 - PR #168 remains draft/open, based directly on main, and unmerged. The code change enforces production HTTP API authentication while leaving standalone worker-only readiness independent of the HTTP API key.
 - Exact next action: finish the sixth CI job, perform final diff/review, mark PR #168 ready, then stop at the Cloudflare publication approval gate. Keep paid provider, keyring, billing, Railway provisioning and manual deployment gates unchanged.
+
+
+
+## 16. Full audit, exact-head validation and security-settings reconciliation — 3 December 2026
+
+This is the latest authoritative checkpoint. It supersedes earlier next actions, branch/PR counts, check statuses and merge explanations wherever they conflict.
+
+### Live repository and PR state
+
+- Repository: `ldc902/ai-business-ecosystem`; public; default branch `main`.
+- Verified `main` SHA remains `929fb9ffd7dc8883da5c200394d28475d48a59af` (PR #167 merge commit).
+- The historical stacked PR queue (#130, #131, #137–#147, #149–#150) is closed with individual supersession/deferment comments. The branches and commits were preserved, not deleted. Do not reopen or merge those old stacks wholesale.
+- The only open PR is #168: https://github.com/ldc902/ai-business-ecosystem/pull/168. It targets `main`, is mergeable, and contains one focused correction series. The live PR is the authority for its latest head/draft state; recheck before acting.
+- Current reviewed PR head at the time of this checkpoint: `3713ee5e589cb73c4212ae68b29c25734778f2fc`.
+
+### Completed audit corrections on PR #168
+
+1. Production API startup now independently requires a strong `APP_API_KEY` even when `DEMO_MODE=true`. This closes the mismatch where production HTTP API could previously start unauthenticated because the shared live-provider readiness function returned early for demo mode.
+2. The gate is scoped to the FastAPI HTTP process; standalone worker-only readiness is not unnecessarily coupled to an HTTP bearer key.
+3. Docker defaults `APP_ENV=production`.
+4. API-key validation rejects whitespace and all Unicode `Cc` control characters, including C1 controls `U+0080` and `U+009F`. Regression tests cover these cases.
+5. Corrected misleading public/private artifact descriptions in the static-site packaging workflow, standalone CSV product READMEs, roadmap, historical distribution notes, Stage 03D visibility note, and consolidation audit. GitHub Actions artifacts in this public repository are not confidential storage.
+6. Reconciled the project checkpoint so it no longer claims all historical public-artifact labels had already been corrected before the follow-up audit found residual labels.
+
+### Exact-head validation evidence
+
+All checks below refer to the same PR head `3713ee5e589cb73c4212ae68b29c25734778f2fc`:
+
+- Six-platform CI run [47089375017](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47089375017): **6/6 jobs passed** (Ubuntu, macOS and Windows × Python 3.11 and 3.12). Each job reported **1,345 passed, 1 skipped, 2 warnings**.
+- CodeQL run [47089361602](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47089361602): all three analyses passed (Actions, Python, JavaScript/TypeScript).
+- CSV Quality distribution [47089375284](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47089375284): wheel build/install, smoke tests and application/standalone module parity passed.
+- CSV Schema Guard distribution [47089375213](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47089375213): wheel and customer starter kit built; Ubuntu and Windows package validation/smoke tests passed.
+- Cloudflare Pages check on the PR head passed for its branch preview. It is a preview, not proof of production availability.
+- No provider credential was retrieved, no paid model request/API credit was used, and no Railway resource was created or deployed.
+
+### Why #168 is not merged
+
+There are two separate facts; do not conflate them.
+
+- The earlier recovery work was left on a branch without a focused PR and with an incomplete latest-head validation. That was an avoidable assistant process failure. It caused continuity confusion and rework; it should have been opened as one reviewable PR earlier. PR #167 was subsequently merged by the owner. The former stacked PR queue was deliberately closed only after overlap/dependency review, with branches and history preserved.
+- PR #168 now has a focused PR, a reviewed security fix, and complete exact-head checks. However, the Cloudflare Workers and Pages GitHub App automatically deploys when a PR is merged. PR #167's merge commit `929fb9f` has successful main-commit Cloudflare Pages deployment evidence for project `seller-screening-research`. Therefore merging #168 to `main` is also a public Pages deployment/publication action, not a code-only merge. The owner's standing authorization for routine repository merges does not cover that external publication. Keep #168 unmerged until the owner explicitly approves that merge-triggered Pages deployment, or an authorized administrator decouples the Pages integration from main merges.
+- The initial reason #168 remained draft was exact-head CI/CodeQL completion. That dependency is now satisfied for the head above. After confirming no newer commit superseded it, mark it ready for review; do not use draft status as a substitute for the distinct deployment gate.
+
+### Repository protection settings — still unresolved
+
+- Read-only API and live Settings > Branches inspection under owner account `ldc902` confirmed `main` has no branch protection rules and the repository has no rulesets.
+- A narrowly scoped ruleset, `Protect main - PR, CI and CodeQL`, was configured in the GitHub UI form for `main`: PR required (zero additional approvals), all six matrix checks and three CodeQL checks required, force-push and branch deletion blocked, no bypass actors, and no feature-branch restrictions.
+- GitHub required a fresh owner-password confirmation when Create was pressed. No password was supplied to the assistant and the ruleset was **not saved**. Therefore `main` remains unprotected. The owner must confirm the operation directly in GitHub's password dialog or create the same ruleset in Settings > Branches. Do not claim protection is active before re-reading the saved ruleset.
+- Repository visibility remains public. Branch rules protect writes to `main`; they do not make source code confidential or prevent reading/forking. Do not change visibility or Cloudflare integration as part of routine code review.
+
+### Full project operational status and outstanding blockers
+
+- Railway production was rechecked: zero services, zero volumes, zero buckets and zero deployments. No hosted API or always-on worker exists.
+- The one-command local Ollama cycle is implemented, but no actual successful run on the owner's computer has been evidenced. Record source SHA, local run ID, artifact digest and reviewer outcome before calling the local system operational.
+- Keep demo mode enabled, embedded worker disabled by default, OpenAI agent dispatch default-off, and live billing/data-sharing attestations false.
+- Open issue #103 remains a critical live-provider blocker: provider-neutral spend limits and atomic pre-call reservations are not yet integrated into the legacy multi-provider council.
+- Open issue #109 remains a crash-recovery accounting blocker: durable idempotent usage receipts are needed to settle after a provider response without dispatching again.
+- Open issue #104 remains a Windows Task Scheduler/virtualenv executable-path gap; the current customer kit is manual CLI use.
+- Open issue #106 (Higgsfield API) remains deferred until budget/quote, consent, billing and media-rights controls exist. No generation or API top-up is claimed.
+- Open issue #102 records a historical November GitHub Actions billing/runner-allocation block. December exact-head CI has received hosted runners and passed; account payment settings were not changed or independently reverified.
+- Open issue #2 remains seller-demand validation. The repository has no evidence of ten completed interviews, three consented and sanitized real-export validations, two paid-pilot commitments, customer sale or revenue.
+- Root Dockerfile still needs non-root runtime and volume-ownership hardening before a hosted deployment. The Railway IaC is a proposal only; no secret values belong in source. Production deployment requires securely injecting `APP_API_KEY`, verifying persistent storage/backup restore/TLS/monitoring and keeping the single-replica SQLite constraint.
+
+### Exact next actions
+
+1. Re-read live PR #168 and confirm its head is still `3713ee5e589cb73c4212ae68b29c25734778f2fc`; if so, mark it ready for review. If the head changed, revalidate the new exact head.
+2. Stop at the Cloudflare publication gate. Ask the owner for explicit approval before merging #168 if the merge will trigger Pages deployment. If the owner does not approve, keep the PR ready but unmerged.
+3. Have the owner complete the GitHub password confirmation for the prepared `main` ruleset, then verify it is active via both Settings and the rulesets API.
+4. Next product/runtime proof is the owner-machine one-task Ollama cycle. Keep live provider spending and Railway deployment disabled until their separate gates pass.
+
