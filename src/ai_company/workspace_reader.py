@@ -110,10 +110,12 @@ class GitWorkspaceReader:
                 pass
             reader.join(timeout=1)
 
-        if timed_out or reader.is_alive() or output_read_failed.is_set() or process.returncode != 0:
+        if timed_out or reader.is_alive() or output_read_failed.is_set():
             raise WorkspaceReaderError("The pinned Git source could not be read safely.") from None
         if output_exceeded.is_set():
             raise WorkspaceReaderError("Git workspace output exceeded the configured byte limit.")
+        if process.returncode != 0:
+            raise WorkspaceReaderError("The pinned Git source could not be read safely.") from None
         return b"".join(chunks)
 
     @staticmethod
