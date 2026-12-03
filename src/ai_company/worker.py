@@ -109,11 +109,11 @@ class QueueWorker:
         else:
             if isinstance(task_types, (str, bytes)):
                 raise ValueError("task_types must be a sequence of registered task types.")
-            selected = tuple(dict.fromkeys(task_types))
-            if not selected or any(
-                not isinstance(name, str) or name not in registered_types
-                for name in selected
-            ):
+            requested = tuple(task_types)
+            if any(not isinstance(name, str) for name in requested):
+                raise ValueError("task_types must contain registered task type names.")
+            selected = tuple(dict.fromkeys(requested))
+            if not selected or any(name not in registered_types for name in selected):
                 raise ValueError("task_types must select one or more registered task types.")
             self.task_types = tuple(sorted(selected))
 
