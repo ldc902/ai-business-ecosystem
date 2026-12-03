@@ -2,13 +2,17 @@
 
 ## GitHub
 
-- The dedicated private repository is `ldc902/ai-business-ecosystem`. Keep the application files at the repository root on `main`.
+- The repository `ldc902/ai-business-ecosystem` is public. Keep the application files at the repository root on `main`; assume source, history, logs and workflow artifacts are publicly readable.
 - Keep `.env`, API keys, personal data, and database files out of version control.
 - Confirm the GitHub Actions CI workflow is green before connecting hosting.
 
+## Public repository and workflow artifacts
+
+This repository is public. Anyone with repository read access can download workflow artifacts. They are suitable only for synthetic samples and public release bundles, not confidential customer files, credentials, private execution evidence or unpublished customer deliverables. Do not describe these artifacts as private storage.
+
 ## Railway
 
-- Create a Railway project and connect a service to `ldc902/ai-business-ecosystem` (or the actual private repository owner/name).
+- Create a Railway project and connect a service to the public repository `ldc902/ai-business-ecosystem` only after reviewing deployment permissions and the build context.
 - Deploy from the repository root. The root `Dockerfile` provides the container build and start command.
 - `.railway/railway.ts` describes one API service, one 512 MB persistent volume at `/app/data`, one Singapore replica, and the embedded worker enabled in demo mode. This is unapplied source configuration; the Railway project currently has no deployed services or volumes. This project deliberately avoids the legacy `railway.json` / `railway.toml` config-as-code mechanism.
 - Set `APP_ENV=production` and keep `DEMO_MODE=true`. The IaC does not include provider keys, an application API key, owner-admin credentials, or a public domain.
@@ -51,7 +55,7 @@ The application rejects null, plaintext, unapproved third-party and unapproved f
 
 The one-time credential broker revalidates the running agent, source-bound task, current registry snapshot, privacy classification, exact one-shot owner approval and active VND budget before retrieving a credential. It marks the reservation's one-time credential handoff before returning the key in local process memory. It does not create an SDK client or send a network request. If the process stops after the handoff marker, the same reservation cannot retrieve the key again and must be reconciled by an owner.
 
-The source-bound approval and VND reservation stages, local keyring storage and credential broker are in place. A narrow OpenAI Responses adapter and one-attempt execution service now exist, but the adapter's network switch defaults off and the service is not wired into the FastAPI application or supervised worker. A versioned owner-confirmed price ledger is implemented. It records exact USD-per-million rates for ordinary input, cached input, 30-minute cache writes, 12-hour cache writes and output, plus an owner-confirmed USD/VND rate source. It quotes worst-case token cost rounded upward to whole VND, binds an immutable snapshot before credential handoff or a provider attempt, then computes actual cost from the immutable provider receipt. No schedules are seeded. The API and supervised worker are not wired to the provider execution service; keep `DEMO_MODE=true`. Keep `DEMO_MODE=true`. Do not set `DEMO_MODE=false`, perform a live connectivity test or enter provider keys until the runtime, price schedule and live-mode gate have been completed and explicitly reviewed.
+The source-bound approval and VND reservation stages, local keyring storage and credential broker are in place. A narrow OpenAI Responses adapter and one-attempt execution service now exist, but the adapter's network switch defaults off and the service is not wired into the FastAPI application or supervised worker. A versioned owner-confirmed price ledger is implemented. It records exact USD-per-million rates for ordinary input, cached input, 30-minute cache writes, 12-hour cache writes and output, plus an owner-confirmed USD/VND rate source. It quotes worst-case token cost rounded upward to whole VND, binds an immutable snapshot before credential handoff or a provider attempt, then computes actual cost from the immutable provider receipt. No schedules are seeded. The API and supervised worker are not wired to the provider execution service; keep `DEMO_MODE=true`. Do not set `DEMO_MODE=false`, perform a live connectivity test or enter provider keys until the runtime, price schedule and live-mode gate have been completed and explicitly reviewed.
 
 ## Release gates
 
