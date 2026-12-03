@@ -18,11 +18,12 @@ Build the governed local-first ecosystem in small, source-verified increments. A
 ## Open PRs — do not merge yet
 
 **PR #186** — [Qwen3/local-supervisor and bounded workspace-reader fixes](https://github.com/ldc902/ai-business-ecosystem/pull/186)
-- Latest code head: `a8667c954b923523e20c541b0a87c47ab66b3657`, base main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; open, unmerged and mergeable.
-- Changes include Ollama `think: false`, fail-closed empty output, sanitized adapter errors, reviewer/validation-evidence options, pre-inference validation and exact-SHA checks, content-digest independence checks, bounded streaming Git stdout, normal pipe closure, a five-second per-command cap and a shared 30-second workspace-read deadline.
-- Prior exact-head CI [47217926063](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217926063) passed **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; all six logs reported 1,431 passed and 1 skipped. CodeQL, all three analyzers and Cloudflare Pages Preview passed on that prior head.
-- New head `a8667c9...` adds a regression test that verifies the shared deadline stops a workspace read between successful branch/SHA checks and the next Git tree read. Its fresh six-platform CI has been triggered; re-fetch exact-head checks before claiming it passed.
-- Current task-sized review files: `workspace_reader.py` 7,611 bytes; `bounded_git.py` 3,641 bytes; `tests/test_workspace_reader.py` 7,887 bytes; `tests/test_bounded_git.py` 2,197 bytes; `tests/test_workspace_reader_deadline.py` 1,795 bytes. Aggregate 23,131 bytes; every file is below 8,192 bytes and aggregate below 24,576 bytes.
+- Latest code head: `59310b812e6e4d1ed62d3df01c53244332870a6d`, base main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; open, unmerged and mergeable.
+- Changes include Ollama `think: false`, fail-closed empty output, sanitized adapter errors, reviewer/validation-evidence options, pre-inference validation and exact-SHA checks, content-digest independence checks, bounded streaming Git stdout, normal pipe closure, a five-second per-command cap and a shared 30-second workspace-read deadline with pre- and post-command checks.
+- Prior exact-head PR CI [47217926063](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217926063) passed **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; all six logs reported 1,431 passed and 1 skipped. CodeQL, all three analyzers and Cloudflare Pages Preview passed on that prior head.
+- Intermediate head `a8667c9...` added a between-command deadline regression, but its CI matrix was superseded/cancelled before completion. Do not reuse it as validation.
+- Current exact-head CI [47219985617](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47219985617) is running for `59310b8...`; the six matrix jobs and security analysis are in progress/queued, while Pages Preview passed. Re-fetch every exact-head check before claiming validation.
+- Current task-sized review files: `workspace_reader.py` 7,779 bytes; `bounded_git.py` 3,641 bytes; `tests/test_workspace_reader.py` 7,887 bytes; `tests/test_bounded_git.py` 2,197 bytes; `tests/test_workspace_reader_deadline.py` 2,526 bytes. Aggregate 24,030 bytes; each file is below 8,192 bytes and aggregate below 24,576 bytes.
 - Merging triggers public Cloudflare Pages publication. No separate approval for that side effect is recorded. Keep PR #186 open/unmerged.
 
 **PR #184** — [documentation checkpoint](https://github.com/ldc902/ai-business-ecosystem/pull/184)
@@ -45,12 +46,12 @@ The owner ran one local Ollama cycle with model `qwen3:1.7b`. Preserve the recor
 
 ## Next safe work
 
-1. PR #186 preceding head `12f677d28f5c791b3f0090bc7536984a19a1aaad` passed 6/6 CI jobs, CodeQL and all three analyzers. The latest head `a8667c9...` adds one inter-command deadline test and needs its own fresh validation.
-2. PR #184 docs head `892515fff0432792b6c93a64ec6e09ec250b9fdf` is awaiting fresh exact-head checks after the latest append-only checkpoint.
+1. Re-fetch exact-head PR #186 CI [47219985617](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47219985617) for head `59310b812e6e4d1ed62d3df01c53244332870a6d`; its post-command deadline test has not yet passed CI.
+2. PR #184 docs head `2a82268cd4efd67db60e5f0fda167756622c452a` is in fresh validation [47219719960](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47219719960). Re-fetch its six-platform and security checks.
 3. After the five-file source review, tie findings to named source/test functions: branch/SHA pinning, literal allowlists, immutable Git reads, unsafe entry/content rejection, output caps, stdout closure, five-second command and 30-second total deadlines, and file/byte bounds.
-3. A future owner-machine task requires a **new** goal/task contract, explicit implementation-file inputs for all five files, exact source SHA and separate explicit owner authorization. The prior one-run authorization is exhausted.
-4. The CLI accepts repeated `--path` flags (up to 10). Do not repeat the old `CONTINUE_HERE.md`-only task mistake. Before authorized local validation, inspect `git status --short --untracked-files=all`; never clean/reset/delete owner data. Semantic review is optional and advisory; use a distinct locally installed reviewer model if enabled.
-5. Do not merge either open PR unless separate action-specific approval for public Pages publication is obtained.
+4. A future owner-machine task requires a **new** goal/task contract, explicit implementation-file inputs for all five files, exact source SHA and separate explicit owner authorization. The prior one-run authorization is exhausted.
+5. The CLI accepts repeated `--path` flags (up to 10). Do not repeat the old `CONTINUE_HERE.md`-only task mistake. Before authorized local validation, inspect `git status --short --untracked-files=all`; never clean/reset/delete owner data. Semantic review is optional and advisory; use a distinct locally installed reviewer model if enabled.
+6. Do not merge either open PR unless separate action-specific approval for public Pages publication is obtained.
 
 ## Local execution boundary
 
