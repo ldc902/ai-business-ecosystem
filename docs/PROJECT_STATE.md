@@ -306,3 +306,28 @@ Next, inspect whether the local operator flow can be launched and shut down as o
 - No actual owner machine is available for executing `ollama list`, `ollama serve`, the API, or agent/reviewer CLIs. A real operator-run local cycle remains unverified.
 - Railway production has no services/volume/deployments. Provisioning the single-service 512 MB volume topology needs explicit action-specific approval because it may create charges and a public deployment.
 - No continuous worker, live OpenAI call, cloud revenue workflow, paying customer, sale, cleared funds or payout is verified.
+
+## 14. Stage-sequence correction — 3 December 2026
+
+This addendum supersedes the proposed one-command local-runner next action in Addenda 12–13. It records a procedural correction after the owner identified that work had already reached Stage 91.
+
+### What live repository evidence currently says
+
+- Live `main` was verified at `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`.
+- The main-branch `docs/PROJECT_STATE.md` says Stages 88–90 are integrated. The Stage 90 document confirms the worker/artifact/reviewer handoff was merged.
+- The main-branch docs directory contains a Stage 90 document but no Stage 91 document. The live branch listing (100 refs), Stage 91 branch-name search, and current open-PR listing (latest open PR #150) did not expose a Stage 91 ref or PR.
+- The main-branch project checkpoint is stale relative to the live main SHA: it still says its last verified main was `6913af21e4dba88f5088c11609cf390de5a3ac29`. Its next-action text references historical PRs #153/#157 and the #137–#152 chain, while the current live main includes a later directive-archive commit.
+- Therefore there is a real continuity gap between the owner's stated Stage 91 position and the currently visible GitHub checkpoint. Do not infer that Stage 91 is undone, and do not choose a new implementation from the older Stage 88–90 checkpoint merely because Stage 91 is not represented in the visible docs.
+
+### Out-of-sequence work created in this session — stop and preserve
+
+- Branch `fix/local-ollama-runtime-integration-2026-12-03` contains a test-only local-Ollama handoff integration test at `be6ebbce7b63d256e831cd1b0734cf7167dfbdca`; its exact-head CI run [47067442260](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47067442260) passed all six OS/Python jobs. This is extra work created in this session and is **not identified as Stage 91**.
+- Branch `feat/bounded-local-ecosystem-runner-2026-12-03` was then created from that test branch and contains an experimental one-command local runner plus credential-pipe changes. It is **out of sequence, unreviewed, unvalidated and unmerged**. It has no PR. Do not continue, merge, deploy, or treat this runner as the next stage.
+- No merge to `main`, PR creation, public deployment, Railway provisioning, provider call, keyring access, or spend occurred as part of those branches.
+- Preserve the branches and commit history for audit; do not force-push or delete them as an attempted correction.
+
+### Required resumption rule
+
+Stop feature implementation until Stage 91's exact objective and recorded next action can be reconciled with the owner's prior Stage 91 work. Locate the specific Stage 91 PR, branch, commit, checkpoint, or task record from the most recent authoritative project context. Then compare it against live `main`, confirm dependencies and exact CI/security evidence, and continue that task only. Do not restart at Stages 67–90, rebuild the local Ollama runtime, or substitute the experimental one-command runner for Stage 91.
+
+The owner-facing status must state plainly that the session deviated from the required sequence. No stage number may be advanced without the actual stage acceptance evidence.
