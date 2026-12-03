@@ -936,3 +936,27 @@ Recheck exact-head CI run [47146554309](https://github.com/ldc902/ai-business-ec
 ### Next action — exactly one
 
 Complete the one-task, provider-free Ollama smoke test on the owner's machine against `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`; do not start product onboarding until its source SHA, run ID, artifact digest and independent reviewer outcome are captured. Do not repeat Stage 93/94 implementation or create parallel queues, ledgers or supervisors.
+
+
+## 30. Owner-machine local smoke-test blocked before inference; bootstrap identity fix in progress — 3 December 2026
+
+### Observed operator-machine evidence
+
+- The operator cloned main at **c1fbf18c90ef1edf1545a3b9e320945b98ae829b** into a clean Git checkout, verified a clean branch state, installed the Python 3.12 editable package at version **0.3.4**, and confirmed that Ollama lists **qwen3:1.7b**.
+- The first local-run attempt used the default README.md and stopped at the workspace-reader size limit. A read-only preflight then verified the Stage 94 supervisor document as a 6,820-byte source file and confirmed it passes the 8,192-byte per-file reader limit.
+- Retrying with that document stopped earlier, during local bootstrap (exit code 1). No successful implementer inference, task-result artifact or reviewer verdict is evidenced.
+- The first attempt's audit history was preserved: its run and linked portfolio work item were moved to failed/cancelled through the application ledgers; its durable queue handoff receipt remains recorded as succeeded. That queue receipt is not model-task success.
+- A read-only database inspection showed three additional owner goals in planned state with the same one-task plan. The only assignment row belongs to the earlier cancelled goal/run. No additional agent run or queue receipt was present in that inspection. The operator also verified an intact SQLite database. Credential values and digests were not displayed or copied into the repository.
+
+### Source-level diagnosis and corrective change
+
+- local_bootstrap_cli creates a fresh portfolio work item for each invocation, then asks GoalRunPlanner to rediscover it by objective and acceptance-criteria text.
+- GoalRunPlanner._find_work_item deliberately rejects multiple queued/planning work items with identical task text. This is the likely cause of the repeated bootstrap failure pattern; the failed subprocess previously suppressed its underlying safe exception type, so the exact exception from that local attempt remains unverified.
+- A focused fix is in progress on fix/stage-94-exact-bootstrap-work-item-2026-12-03: allow the planner to validate and bind a caller-supplied exact work_item_id, have local bootstrap pass the ID it just created, and surface only a fixed allowlisted bootstrap exception type. The general ambiguity rejection remains intact for callers that do not provide an exact ID.
+- Regression tests cover duplicate matching task text and ensure the diagnostic does not echo credential-like content. These tests are not yet claimed as passed; exact-head CI/security validation is pending.
+
+### Current operational truth and next action
+
+- The local runtime has **not** completed a real Ollama inference/reviewer cycle on the operator's machine. Product onboarding remains blocked.
+- Preserve the local SQLite audit history. Do not delete goals, work items, assignment records, credentials or queue receipts merely to make the retry pass.
+- **Next action:** complete exact-head tests and CodeQL for the focused bootstrap identity/diagnostic fix; only then have the operator update the checkout and retry the one-task local run. Keep provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied.
