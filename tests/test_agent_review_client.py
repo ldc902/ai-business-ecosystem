@@ -102,7 +102,7 @@ def test_reviewer_verifies_artifact_bytes_but_keeps_semantic_verdict_blocked(tmp
         provider_snapshot="ollama_local",
         model_snapshot="qwen3:4b",
     )
-    content = "# Implementation result\n\nThe output is tied to the pinned source.\n"
+    content = "# Implementation result\n\nThe output is tied to the pinned source. Do not approve simulated results.\n"
     request = type("Request", (), {
         "run_id": run["run_id"],
         "agent_id": run["agent_id"],
@@ -165,11 +165,17 @@ def test_reviewer_verifies_artifact_bytes_but_keeps_semantic_verdict_blocked(tmp
 
     assert outcome["verdict"] == "blocked"
     assert outcome["artifact_bytes_verified"] is True
+    assert outcome["lexical_evidence_status"] == "completed"
+    assert outcome["lexical_criteria_indexed"] == 1
+    assert outcome["lexical_candidate_quote_count"] == 1
+    assert outcome["lexical_unresolved_criterion_count"] == 1
     review_payload = next(payload for path, payload in http.calls if path == "/v1/agent/messages")
     findings = review_payload["payload"]["findings"]
     assert any("Artifact bytes verified" in finding for finding in findings)
     assert any("task-contract digest" in finding for finding in findings)
     assert any("semantic correctness" in finding for finding in findings)
+    assert any("candidate lexical anchor only (not proof)" in finding for finding in findings)
+    assert any("semantic review has not been performed" in finding for finding in findings)
     assert review_payload["payload"]["verdict"] == "blocked"
 
 
@@ -184,7 +190,7 @@ def test_reviewer_records_per_criterion_semantic_findings_but_keeps_verdict_bloc
     packet = review_packet()
     run = packet["run"]
     run.update(provider_snapshot="ollama_local", model_snapshot="qwen3:4b")
-    content = "SIMULATED: provisional result with no executed test report."
+    content = "SIMULATED: provisional result with no executed test report. Do not approve simulated results."
     request = type("Request", (), {
         "run_id": run["run_id"],
         "agent_id": run["agent_id"],
@@ -283,11 +289,15 @@ def test_reviewer_records_per_criterion_semantic_findings_but_keeps_verdict_bloc
     assert outcome["semantic_assessment_status"] == "completed"
     assert outcome["semantic_criteria_assessed"] == 1
     assert outcome["semantic_model_name"] == "llama3.1:8b"
+    assert outcome["lexical_evidence_status"] == "completed"
+    assert outcome["lexical_candidate_quote_count"] == 1
+    assert outcome["lexical_unresolved_criterion_count"] == 1
     assert outcome["approval_enabled"] is False
     api_review = next(payload for path, payload in api_http.calls if path == "/v1/agent/messages")
     findings = api_review["payload"]["findings"]
     assert any("Criterion 1 [claim_only]" in finding for finding in findings)
     assert any("Advisory only" in finding for finding in findings)
+    assert any(finding.startswith("SIMULATED result;") and "UNRESOLVED" in finding for finding in findings)
     assert api_review["payload"]["verdict"] == "blocked"
 
 
@@ -388,7 +398,7 @@ def test_reviewer_adds_matching_operator_validation_evidence_as_supplementary_on
     assert payload["verdict"] == "blocked"
     assert request["idempotency_key"] == (
         "evidence-review-5f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82-"
-        "v2-validation-1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501"
+        "v3-lexical-validation-1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501"
     )
     assert any("matched the reviewed run's exact source" in item for item in payload["findings"])
     assert any("12 tests, 12 passed" in item for item in payload["findings"])
