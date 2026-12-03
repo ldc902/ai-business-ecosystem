@@ -1398,3 +1398,33 @@ After PR #184's current exact-head workflow finishes, refresh its checks and pre
 The owner-machine run `b687c8f7-f610-4c44-9a4a-b877297f81d7` remains blocked historical evidence: zero criteria assessed, no validation evidence, 11 findings and no owner acceptance. Its task input included only `CONTINUE_HERE.md`, not implementation source; its generated result also included an incorrect merge claim. Preserve its SQLite rows, work-item/goal history, messages, audit events and artifacts. Never replay or re-review it.
 
 **Next action:** finish exact-head validation for PR #186 at `f707c393...`, then complete a read-only source review of the four measured files. Any owner-machine task still requires a new goal/task contract, exact clean checkout SHA, explicit implementation-file inputs and separate explicit owner authorization. Keep paid-provider dispatch and generated-code execution disabled; keep Railway staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
+
+## 38. Shared workspace-read deadline and exact-source review handoff — 4 December 2026
+
+### Live PR and validation state
+
+- Main remains `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; PR #185 is integrated.
+- PR #186 remains open, unmerged and mergeable at `12f677d28f5c791b3f0090bc7536984a19a1aaad`.
+- This PR adds a 30-second monotonic deadline across the complete `GitWorkspaceReader.read` operation, while retaining a maximum five-second timeout for each Git subprocess. The bounded helper incrementally drains stdout, captures at most the configured output limit plus one byte, terminates the child on overflow/timeout, and closes stdout after normal completion.
+- It adds regression tests for normal stdout closure, per-command timeout and termination, and expiry of the overall workspace-read deadline before another Git call can begin. Existing workspace reader tests cover exact branch/SHA pinning, Git-object-only reads, allowlist path safety, symlink/submodule/binary/UTF-8 rejection, output/file/count/aggregate bounds and the literal-pathspec case.
+- Exact-head PR CI [47217926063](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217926063) passed five of six matrix jobs at the latest read: Ubuntu Python 3.11/3.12, macOS Python 3.11/3.12 and Windows Python 3.11. Windows Python 3.12 remains in progress, with no failure reported. The four Ubuntu/macOS jobs each reported 1,431 passed and 1 skipped; Windows Python 3.11 completed successfully (its count was not separately retrieved).
+- CodeQL, all three analyzers, and Cloudflare Pages Preview passed on PR #186's exact current head. Do not mark the matrix complete until the Windows Python 3.12 job passes.
+- The five current source/test task inputs at PR #186 head have been remeasured: `workspace_reader.py` 7,611 bytes; `bounded_git.py` 3,641 bytes; `test_workspace_reader.py` 7,887 bytes; `test_bounded_git.py` 2,197 bytes; `test_workspace_reader_deadline.py` 799 bytes. Aggregate 22,135 bytes. Each file is below 8,192 bytes and aggregate below 24,576 bytes.
+- PR #184 remains open/draft/unmerged and documentation-only. Its prior head `98bd1ec88519281db15859b19f58f021ca50c27c` passed all six matrix jobs in CI [47217307008](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217307008), CodeQL, all three analyzers, and Pages Preview. The compact handoff has since been refreshed in commit `6fb0dc2ac09c1b2f2bf7f33cba2446b8e8f5408d` (6,769 bytes), which starts a new docs-branch validation cycle.
+- Merging either PR triggers public Cloudflare Pages publication. Separate action-specific approval is not recorded; PR #185's approval is not reused. Keep both PRs open/unmerged. A Pages Preview is not an AI API/worker production deployment.
+
+### Exact local task input scope — prepare only, do not execute
+
+The current `ai-ecosystem-local-run` CLI accepts repeated `--path` values (up to ten) and repeated `--criterion` values (up to ten). This makes it possible to supply the five bounded source/test files as explicit task inputs; do not repeat the earlier mistake of passing only this handoff file.
+
+A candidate read-only objective is: “Review the exact pinned workspace-reader and bounded-Git source and tests. Do not edit files, execute arbitrary commands, access the network, alter the database, or claim whole-ecosystem readiness. Tie each finding to named source/test functions, separate verified facts from assumptions, and identify the smallest safe next step.”
+
+The five file paths and latest measured aggregate (22,135 bytes) are recorded above. Any future local task still requires a new goal/task contract, exact clean checkout branch/SHA, explicit five-file allowlist, separate explicit owner authorization and a locally prepared validation-evidence bundle for the same SHA if that evidence is required. Before owner execution, inspect `git status --short --untracked-files=all`; never clean/reset/delete local state. Semantic reviewer configuration is optional and advisory; if enabled for a local Ollama implementer, verify a distinct installed model by digest. No new local task has been started or authorized in this work.
+
+### Historical local run — preserve and do not replay
+
+Run `b687c8f7-f610-4c44-9a4a-b877297f81d7` remains blocked: zero criteria assessed, validation evidence absent, 11 findings, and no owner acceptance. Its task included only `CONTINUE_HERE.md`, not implementation files, and the output contained an incorrect merge claim. Preserve the run, work item/goal, local SQLite records, messages, audit events and artifacts. The GitHub source review is not a local run, semantic acceptance, or owner approval.
+
+### Next action
+
+Finish exact-head Windows Python 3.12 CI for PR #186. If it passes, record the fully green state in the handoff, then prepare—not execute—the new five-file, read-only local task contract. The owner must separately authorize any new local run. Keep paid-provider dispatch and generated-code execution disabled; keep Railway staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
