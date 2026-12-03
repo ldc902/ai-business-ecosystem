@@ -70,7 +70,7 @@ def test_console_does_not_bypass_production_api_authentication(monkeypatch):
     monkeypatch.setattr(
         api,
         "settings",
-        replace(api.settings, app_env="production", app_api_key="console-api-secret"),
+        replace(api.settings, app_env="production", app_api_key="console-api-test-key-" + "c" * 40),
     )
     with TestClient(api.app) as client:
         page = client.get("/console")

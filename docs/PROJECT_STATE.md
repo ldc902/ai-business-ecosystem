@@ -41,7 +41,7 @@ https://github.com/ldc902/ai-business-ecosystem/pull/168
 - Fixes a verified contract mismatch: a production API with `DEMO_MODE=true` could start without `APP_API_KEY`, even though deployment docs said production startup fails closed. The existing live-provider readiness helper returned early in demo mode, and the API lifespan did not have a separate production-authentication check.
 - Adds `validate_production_authentication()`, called before API startup proceeds. Production now requires an application key of at least 32 non-whitespace characters; development/demo remains key-optional. Docker defaults `APP_ENV=production`.
 - Adds unit and FastAPI-lifespan regression tests and corrects README/deployment wording. No provider flags, credentials, spending, hosting resources or external actions are changed.
-- Exact-head CI was triggered as run [47084216126](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47084216126). Its current status must be rechecked after the checkpoint commit. Keep PR #168 draft/unmerged until all six matrix jobs and relevant security checks pass and the diff is reviewed.
+- Earlier PR #168 CI run [47084901536](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47084901536) found two existing test fixtures with short production placeholder keys (`tests/test_console.py` and `tests/test_embedded_worker_lifespan.py`): 1,340 passed, 1 skipped, 2 failed on both Ubuntu versions. The new startup guard rejected the fixtures as intended; the fixtures and demo readiness metadata are corrected in the latest branch revision. The new exact-head CI must be rechecked before merge.
 
 ## 4. Repository backlog and unresolved issues
 

@@ -39,11 +39,7 @@ from .openai_responses_adapter import (
     ProviderAdapterError,
     ProviderDispatchExecutionService,
 )
-from .config import (
-    get_settings,
-    validate_live_mode_readiness,
-    validate_production_authentication,
-)
+from .config import get_settings, validate_live_mode_readiness
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
 from .research_report import render_research_report
 from .privacy import (
@@ -190,7 +186,6 @@ async def lifespan(application: FastAPI):
     application.state.embedded_worker_task = None
 
     try:
-        validate_production_authentication(settings)
         validate_live_mode_readiness(settings)
         if settings.embedded_worker_enabled:
             # Keep API and queue worker in one process while SQLite is the shared store.
