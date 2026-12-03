@@ -13,7 +13,7 @@ Connect the persisted owner goal planner and Stage 93 durable no-provider queue 
 
 - Local bootstrap now registers the local product/work item, records an owner goal and one-task dependency plan, configures the executive planner identity, and calls the existing `GoalRunPlanner.assign_task()`.
 - The planner selects the enabled capability-compatible implementer, pins the registered source branch/SHA and path allowlist, records a source-bound run and task-context message, then enqueues the existing `agent_run_no_provider` task.
-- `QueueWorker` and `WorkerService` accept an optional allowlist of registered queue task types. The local supervisor invokes the existing worker service once with `--task-type agent_run_no_provider`; it does not run the other scheduled research/autonomy handlers as part of this one-task operation.
+- `QueueWorker` and `WorkerService` accept an optional allowlist of registered queue task types. The local supervisor invokes the existing worker service once with `--task-type agent_run_no_provider --skip-scheduler-tick`; it neither materializes unrelated due schedules nor claims the other research/autonomy handlers as part of this one-task operation. Ordinary worker invocations keep scheduler ticking enabled by default.
 - The no-provider queue handler verifies the source-bound batch/context, performs the planned-to-running transition, records the status receipt and acknowledges the context message. The queue item may be `succeeded` while the agent run remains `running`; these are distinct state machines.
 - `AgentRuntimeClient` now resumes a run already started by Stage 93 instead of attempting an invalid `running -> running` transition. A planned run can still be started directly for existing callers.
 - The run inbox and independent review inbox accept an exact run-ID filter. The runtime and reviewer CLIs expose `--run-id`; the local supervisor passes the bootstrapped ID to both so persistent inboxes cannot cause a different task to be implemented or reviewed.
@@ -24,7 +24,7 @@ Connect the persisted owner goal planner and Stage 93 durable no-provider queue 
 1. Verify the exact local Git branch/SHA, path allowlist, loopback Ollama endpoint and installed model tag before creating the goal/run.
 2. Bootstrap the source-bound portfolio product/work item, owner goal/plan and automatic specialist assignment.
 3. Start a temporary API bound to `127.0.0.1` and verify worker-aware readiness.
-4. Run one task-filtered `WorkerService --once` pass to consume only `agent_run_no_provider`.
+4. Run one task-filtered `WorkerService --once --skip-scheduler-tick` pass to consume only `agent_run_no_provider` without materializing other scheduled occurrences.
 5. Run the Ollama implementer for the exact run ID; persist the result under `.agent-artifacts/<run-id>/` and hand it to the reviewer.
 6. Run the independent evidence reviewer for that same run ID.
 7. Stop the temporary API and report the queue receipt, model run and reviewer result.
@@ -36,7 +36,7 @@ Connect the persisted owner goal planner and Stage 93 durable no-provider queue 
 - Reviewer verdict remains blocked when semantic correctness or owner approval is not established. Owner adjudication/completion remains a separate action.
 - Exact source SHA, task-contract digest, linked messages, registry snapshot and artifact bytes remain part of the existing run/review checks.
 - Runtime/reviewer API URLs remain loopback-only. Tokens do not enter process arguments, inherited environment variables, persistent SQLite, logs or chat.
-- The local one-shot queue runner filters to `agent_run_no_provider`; unrelated queue task types remain pending.
+- The local one-shot queue runner skips scheduler materialization and filters to `agent_run_no_provider`; unrelated queue task types remain pending.
 - `DEMO_MODE=true`; OpenAI, DeepSeek and Groq network dispatch remain disabled. No provider credentials are read and no paid provider call is made.
 - Generated code is not executed; source files and Git history are not modified by the model worker; no GitHub write, PR creation, deployment, publication, buyer contact or financial action occurs.
 
