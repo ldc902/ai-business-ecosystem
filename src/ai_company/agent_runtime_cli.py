@@ -131,7 +131,7 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
                 review_agent_id="reviewer",
                 max_output_tokens=args.max_output_tokens,
                 artifact_writer=LocalAgentArtifactWriter(Path.cwd()),
-                target_run_id=args.run_id,
+                target_run_id=getattr(args, "run_id", None),
             )
             worker = LocalMockAgentWorker(
                 runtime_client,
