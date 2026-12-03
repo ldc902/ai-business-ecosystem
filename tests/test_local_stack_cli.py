@@ -74,11 +74,11 @@ def _patch_runner(monkeypatch, tmp_path, child_returncodes=(0, 0)):
         "find_spec",
         lambda _name: object(),
     )
-    monkeypatch.setattr(
-        local_stack_cli,
-        "_check_model_installed",
-        lambda model, url: observed["model_checks"].append((model, url)),
-    )
+    def check_model(model, url):
+        observed["model_checks"].append((model, url))
+        return "a" * 64 if model == "qwen3:4b" else "b" * 64
+
+    monkeypatch.setattr(local_stack_cli, "_check_model_installed", check_model)
     monkeypatch.setattr(local_stack_cli, "_select_loopback_port", lambda _requested: 54321)
     monkeypatch.setattr(local_stack_cli, "_run_bootstrap", lambda **_kwargs: _bootstrap_output())
     monkeypatch.setattr(
@@ -435,7 +435,12 @@ def test_local_stack_requires_exact_model_tag_from_loopback_ollama(monkeypatch):
             return None
 
         def json(self):
-            return {"models": [{"name": "qwen3:4b"}, {"name": "llama3.1:8b"}]}
+            return {
+                "models": [
+                    {"name": "qwen3:4b", "digest": "a" * 64},
+                    {"name": "llama3.1:8b", "digest": "b" * 64},
+                ]
+            }
 
     class FakeClient:
         def __init__(self, **kwargs):
@@ -452,7 +457,8 @@ def test_local_stack_requires_exact_model_tag_from_loopback_ollama(monkeypatch):
             return FakeResponse()
 
     monkeypatch.setattr(local_stack_cli.httpx, "Client", FakeClient)
-    local_stack_cli._check_model_installed("qwen3:4b", "http://127.0.0.1:11434")
+    digest = local_stack_cli._check_model_installed("qwen3:4b", "http://127.0.0.1:11434")
+    assert digest == "a" * 64
     assert observed["path"] == "/api/tags"
     assert observed["follow_redirects"] is False
     assert observed["trust_env"] is False
@@ -463,6 +469,36 @@ def test_local_stack_requires_exact_model_tag_from_loopback_ollama(monkeypatch):
         assert "not installed" in str(exc)
     else:
         raise AssertionError("An uninstalled model tag must be rejected before bootstrap.")
+
+
+def test_local_stack_rejects_model_metadata_without_a_valid_digest(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"models": [{"name": "qwen3:4b"}]}
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def get(self, _path):
+            return FakeResponse()
+
+    monkeypatch.setattr(local_stack_cli.httpx, "Client", FakeClient)
+    try:
+        local_stack_cli._check_model_installed("qwen3:4b", "http://127.0.0.1:11434")
+    except local_stack_cli.LocalStackError as exc:
+        assert "no valid content digest" in str(exc)
+    else:
+        raise AssertionError("A model without a valid digest cannot establish reviewer independence.")
 
 
 def test_local_stack_uses_ephemeral_loopback_port():
