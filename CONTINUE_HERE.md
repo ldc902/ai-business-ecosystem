@@ -2,34 +2,59 @@
 
 **Checkpoint date:** 4 December 2026  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Default branch:** main  
-**Verified main SHA:** c1fbf18c90ef1edf1545a3b9e320945b98ae829b (Stage 94 / PR #180 merge)
+**Current code integration commit:** `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398` (PR #182 merge; re-fetch live `main` before acting).
 
-## Current stage and active work
+## Current objective
 
-Stage 94 is integrated into main. Its remaining acceptance gate is a successful real owner-machine local Ollama inference and independent-review cycle.
+Prove one real, provider-free owner-machine local Ollama inference and independent-review cycle for Stage 94. Do not onboard the unfinished product repositories until that cycle is evidenced.
 
-The sole open PR is [#182 — bind Stage 94 bootstrap to its exact portfolio work item](https://github.com/ldc902/ai-business-ecosystem/pull/182), on branch fix/stage-94-exact-bootstrap-work-item-2026-12-03. The implementation head last reviewed before the checkpoint refresh was eb0293ff1c556303d436550736a4ea95a7d9f143. This docs-only checkpoint update advances the branch, so always fetch the live PR head before checking CI or merging.
+## Completed
 
-On the reviewed parent head, PR CI run [47157219719](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47157219719) had five of six matrix jobs successful; test (macos-latest, 3.12) remained queued without an allocated runner (runner ID 0, no name, zero steps). CodeQL run [47157199262](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47157199262) passed all three analyzers. These results do not apply to the new checkpoint commit; inspect fresh exact-head checks.
+- PR [#182](https://github.com/ldc902/ai-business-ecosystem/pull/182) is merged as `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
+- The bootstrap now passes the exact newly-created portfolio work-item ID to GoalRunPlanner, validates it against the persisted task, and retains ambiguity rejection for callers without an explicit ID.
+- Exact PR-head CI run [47160361193](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47160361193) passed 6/6 OS/Python jobs. Both macOS logs report 1,409 passed, 1 skipped and 2 warnings.
+- Exact PR-head CodeQL run [47160345867](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47160345867) passed all 3 analyzers with no new alerts.
+- Cloudflare Pages reported a successful commit-specific **Preview URL** for the merge commit: https://3cf8c46e.seller-screening-research.pages.dev. This is not evidence of an AI API/worker deployment, and the production alias state is not verified.
+
+## Current post-merge checks
+
+- Main commit: `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
+- Main push CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) passed all 6/6 Ubuntu/macOS/Windows × Python 3.11/3.12 jobs on merge commit `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
+- Main CodeQL run [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) passed all 3/3 analyzers.
+- Main wheel build and attestation checks passed; Cloudflare Pages returned a commit-specific Preview URL. This is not an AI API/worker deployment.
 
 ## One next action
 
-Re-fetch PR #182's live head and inspect its new exact-head CI and CodeQL runs. Do not merge until all six OS/Python CI jobs and all three CodeQL analyzers pass on that same SHA and mergeability is confirmed. Keep the PR in draft while checks are pending.
+Post-merge main CI is now 6/6 green. After this documentation checkpoint PR is merged, ask the owner to update the existing clean checkout and run the local command once:
 
-## Operational and approval boundaries
+```powershell
+git status --short --branch
+git pull --ff-only origin main
+git rev-parse HEAD
 
-- The local owner-machine attempt stopped during bootstrap, before real Ollama inference. No task-result artifact or independent reviewer verdict is proven.
-- Do not ask the owner to repeat the local command until PR #182 is merged. Preserve the existing local SQLite database and audit records.
-- Keep DEMO_MODE=true; paid provider dispatch stays disabled; generated-code execution stays disabled.
-- Railway remains staged and unapplied. No public production deployment, recurring spend, paid provider call, publication, buyer contact, purchase, payout or revenue is authorized or evidenced.
-- The owner's unfinished product repositories are not yet onboarded. Onboard only after a real local one-task cycle succeeds.
+ai-ecosystem-local-run `
+  --model "qwen3:1.7b" `
+  --path "CONTINUE_HERE.md" `
+  --criterion "Use only the pinned source. Separate verified facts from assumptions. Identify the smallest safe next implementation step. Do not claim unverified tests, deployments, sales, or external actions."
+```
+
+The updated `CONTINUE_HERE.md` is intentionally kept below the local workspace reader's 8,192-byte per-file limit. Do not use `README.md` (previously 9,443 bytes) or the Stage 94 detail document (now 10,025 bytes) as the local-run input. If `git status` shows source changes, stop before pulling and report them; preserve ignored SQLite data.
+
+Run the local command only once. If it fails, stop and preserve the database/audit records; share the complete stdout/stderr with credentials redacted. Do not blindly retry.
+
+## Safety and evidence boundaries
+
+- Preserve the existing local SQLite database and audit history.
+- Keep `DEMO_MODE=true`; paid provider dispatch and generated-code execution remain disabled.
+- Do not retrieve or expose credentials, spend money, publish products, contact buyers, perform KYC, move funds, or trigger an unapproved production deployment.
+- Railway remains staged/unapplied.
+- A queue receipt is handoff validation, not proof of model-task success. Require the exact run ID, task-result artifact/digest, independent reviewer result and process exit code before calling Stage 94 locally proven.
 
 ## Resume procedure
 
-1. Read this file, docs/PROJECT_STATE.md, docs/CONTINUITY_PROTOCOL.md, and AGENTS.md.
-2. Verify the live main SHA, PR #182 head/base SHAs, all open PRs, exact-head checks and deployment state.
-3. Continue only the single next action in docs/PROJECT_STATE.md. Never rely on old chat state or checks from superseded commits.
-4. Preserve one focused active PR and update the project checkpoint after meaningful changes and before stopping.
+1. Read this file, `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md` and `AGENTS.md`.
+2. Re-verify live `main`, open PRs, exact-head checks and deployment state.
+3. Continue only the single next action in `docs/PROJECT_STATE.md`.
+4. Update the checkpoint after meaningful progress and before stopping.
 
-**Important:** repository workflows, branches, PRs and checkpoint files are public. Never store credentials, private buyer/customer data or secrets in this repository or chat.
+**Never treat chat history or an old workflow run as proof of current repository state.**

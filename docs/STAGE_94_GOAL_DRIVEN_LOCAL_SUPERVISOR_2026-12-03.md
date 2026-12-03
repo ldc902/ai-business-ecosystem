@@ -75,3 +75,16 @@ Exact-head regression/CI/security checks are pending for this correction. A succ
 The bootstrap identity correction is under PR [#182](https://github.com/ldc902/ai-business-ecosystem/pull/182). On implementation head eb0293ff1c556303d436550736a4ea95a7d9f143, CodeQL passed all three analyzers and five of six OS/Python CI jobs passed. The sixth job, macos-latest / Python 3.12, remained queued with no runner allocated (runner ID 0, no name, no steps); it had not begun executing tests. The documentation checkpoint that records this finding is being committed separately and advances the PR head, so only fresh checks on the resulting exact head may be used for merge approval.
 
 GitHub's official status history records a December 2, 2026 Webhooks and Actions incident with delayed/paused background Actions processing. This is context only, not a proven cause of this specific queued job. No job log exists before a runner starts. PR #182 remains draft/unmerged; do not repeat the owner-machine smoke test until the correction passes exact-head CI/security validation and merges.
+
+## Superseding post-merge handoff — 4 December 2026
+
+PR #182 is merged as `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`. The exact PR-head six-platform CI and three CodeQL analyzers passed. The remaining gate is the post-merge main CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430), followed by one controlled owner-machine Ollama run.
+
+Important input correction: this detail document now measures 10,025 bytes, above the local workspace reader's 8,192-byte per-file limit. The earlier 6,820-byte preflight was performed before the incident addenda were appended and is no longer valid. Use the refreshed compact `CONTINUE_HERE.md` as the one-task source after the post-merge main CI passes. Do not repeat the old command against this detail document. Preserve the local SQLite audit history and stop after one attempt if the runtime fails.
+
+
+## Final post-merge CI validation — 4 December 2026
+
+The post-merge main CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) completed successfully on merge commit `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`: all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed. Main CodeQL [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) passed 3/3 analyzers; wheel build and attestation checks also passed.
+
+The owner-machine one-task local run is now the next acceptance gate, after the small documentation handoff PR merges. Use `CONTINUE_HERE.md` (4,181 bytes on the checkpoint branch) as the input file. This stage detail document remains above the 8,192-byte reader limit and must not be used as the local-run input. Do not run more than one attempt without first inspecting the result.
