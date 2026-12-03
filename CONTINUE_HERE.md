@@ -31,7 +31,7 @@ Base: current main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`
 
 ### PR #184 — this documentation checkpoint
 
-[Open PR #184](https://github.com/ldc902/ai-business-ecosystem/pull/184) remains a documentation-only draft targeting main. Its pre-refresh head was `917f3b5417ae4db99c87847f0ba6e424ccdb90a5`, 70 commits ahead and 3 behind main. The prior exact-head matrix had 5/6 jobs passed and Windows Python 3.11 still running; CodeQL and the three analyzers passed; Pages Preview was running. This refresh creates a new head and new checks; use live results only.
+[Open PR #184](https://github.com/ldc902/ai-business-ecosystem/pull/184) remains a documentation-only draft targeting main. The refreshed branch now contains the corrected compact handoff, append-only project-state reconciliation, and the new four-file local review contract. Every documentation update starts a fresh validation cycle; use the live PR head and checks only. The branch is documentation-only and remains behind the public Cloudflare publication gate.
 
 The current main copy of `CONTINUE_HERE.md` still contains an obsolete one-file local-run instruction. This PR corrects the handoff and adds a four-file task contract. Do not copy the stale one-file instruction from main.
 
