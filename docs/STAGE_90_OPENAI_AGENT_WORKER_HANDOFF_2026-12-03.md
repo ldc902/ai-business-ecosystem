@@ -67,3 +67,13 @@ GitHub Actions PR CI run [#1820](https://github.com/ldc902/ai-business-ecosystem
 - No CodeQL run was returned for this stacked PR head; no separate CodeQL result is claimed.
 - No real OS keyring access, provider request, API-credit usage or production deployment occurred.
 - The first attempt to use line breaks in the summary was rejected by the message ledger's control-character policy. The summary is now kept single-line with a plain-text separator; the regression assertion checks actual LF and CR characters with `chr(10)` and `chr(13)`. The first run of this assertion accidentally checked the literal escape text; that test-only mistake is corrected in the latest commit and is pending exact-head CI.
+
+
+
+## Stage 89 integration checkpoint — 3 December 2026
+
+Stage 89 (PR [#162](https://github.com/ldc902/ai-business-ecosystem/pull/162)) has now been merged into `main` by normal merge commit `1a3eebfa08cbec8ee072ceb298086efb70345b30`. The PR was validated at exact head `e7bfa249543d6e419e94b3ac1a36d04fb9b3f764`: Python 3.11 and 3.12 each passed 1,173 tests in both push and PR CI; CodeQL passed Actions, Python, and JavaScript/TypeScript with no new alerts. The Stage 89 provider execution gate remains disabled by default; no real keyring access, OpenAI request, or API-credit spend occurred.
+
+Stage 90 PR [#163](https://github.com/ldc902/ai-business-ecosystem/pull/163) has been retargeted from the old Stage 89 feature branch to `main` at the merge commit above. Its source head remains `944c88ed87e845b049fe468f512f06f2a4c20bb9`. GitHub reports it mergeable, but the previously recorded 1,174-test result was produced before the Stage 89 merge and is not sufficient evidence for the new target base. A fresh pull-request CI run against the current `main` merge base is required before merge. No CodeQL result is claimed for the Stage 90 head. The PR remains unmerged pending this validation.
+
+No live provider credential, OS keyring, paid API request, actual VND budget reservation, or API-credit spend was used for these checks.
