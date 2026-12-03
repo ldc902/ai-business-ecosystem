@@ -99,3 +99,5 @@ Start with [the minimum local operating guide](docs/MINIMUM_LOCAL_AI_ECOSYSTEM_O
 The guide is backed by the Stage 67–68 and Stage 80–87 implementation notes. These add independently verifiable local artifacts, operator-supplied validation evidence, owner adjudication, source-bound completion records, GitHub Actions metadata checks, and a separate signed-build-attestation workflow. None of these implies permission to merge, deploy, publish, contact buyers, or spend paid-provider credits.
 
 **Operational status:** these components are being integrated and must still be tested end-to-end on the operator's machine. A green GitHub CI run is not proof of a live Ollama run or a deployed production service. Production deployment and live provider dispatch remain separately gated.
+
+The local reviewer also performs a deterministic criterion-evidence indexing pass after byte verification. It records exact lexical anchors and hashes as unresolved retrieval hints only; it cannot satisfy criteria, approve work, or change the run lifecycle. See `docs/STAGE_70_CRITERION_EVIDENCE_INDEX_2026-12-03.md`.
