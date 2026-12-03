@@ -65,31 +65,31 @@ Preserve the current local SQLite database and all audit records. Keep `DEMO_MOD
 
 ## Exact-main validation complete — 4 December 2026
 
-- Verified main is `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`, containing the PR #185 reviewer-inbox fix.
-- Post-merge CI [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901) completed successfully: **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed. Both macOS logs report **1,409 passed, 1 skipped, 2 warnings**.
-- Main security analysis [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725) completed successfully; all three analyzers passed.
-- Main wheel build and provenance [47181699305](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47181699305) completed successfully. The wheel built, signed SLSA provenance was generated and verified, and the verified artifact was uploaded.
-- Cloudflare Pages produced the commit-specific preview https://eda03a64.seller-screening-research.pages.dev. This does not prove an AI API/worker or production alias is operational.
-- PR #184 remains an open docs-only PR. The explicit Pages-publication approval covered PR #185 only; do not merge PR #184 without separate approval for its own merge-triggered publication.
+- Main: `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af` (PR #185 reviewer-inbox fix).
+- CI [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901): **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 passed. Each macOS job: **1,409 passed, 1 skipped, 2 warnings**.
+- Security [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725): all three analyzers passed.
+- Wheel/provenance [47181699305](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47181699305): wheel built; signed SLSA provenance generated, verified and uploaded.
+- Pages preview succeeded: https://eda03a64.seller-screening-research.pages.dev. Not an AI API/worker or production-alias deployment.
+- PR #184 remains open. PR #185's publication approval does not cover another merge-triggered Pages publication.
 
-## One next action — owner-machine acceptance
+## One next action — local acceptance
 
-The remaining technical gate is one new local Ollama task and independent reviewer cycle against the corrected main SHA. Use the existing Windows checkout; do not clone a second copy.
+On the existing Windows checkout:
 
 ```powershell
 git status --short --branch
-# Stop if tracked files have local modifications. Preserve untracked data/ and egg-info.
+# If tracked edits exist, stop. Preserve untracked data/ and egg-info.
 git pull --ff-only origin main
 git rev-parse HEAD
 ```
 
-Confirm the printed HEAD is exactly `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. The main-branch `CONTINUE_HERE.md` still contains an older checkpoint SHA; explicitly override it with the pinned-source criterion below.
+Confirm HEAD is exactly `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. The main `CONTINUE_HERE.md` has an older SHA, so override it:
 
 ```powershell
 ai-ecosystem-local-run `
   --model "qwen3:1.7b" `
   --path "CONTINUE_HERE.md" `
-  --criterion "Use only source pinned at 9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af; ignore older SHAs and obsolete next steps in CONTINUE_HERE.md. Perform exactly one new bounded, read-only Stage 94 analysis and produce a concise evidence report identifying the smallest safe next step. Exercise the corrected reviewer inbox and verify the new run's artifact/manifest identity and integrity. Preserve historical run 7b94efb8-d5dc-4641-98c9-f8e830f0ea26, its messages, SQLite database, artifacts, and untracked directories. Do not edit source, execute generated code, dispatch paid providers, spend money, deploy, publish, purchase, or contact buyers. Report the new run ID, exact source SHA, artifact digests, reviewer verdict and process exit code. Stop on a blocked/failed result; do not retry or rewrite audit records."
+  --criterion "Pin source to 9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af; ignore older SHAs in CONTINUE_HERE.md. Run exactly one fresh, read-only Stage 94 analysis. Do not edit source, replay historical run 7b94efb8-d5dc-4641-98c9-f8e830f0ea26, alter SQLite/artifacts/audit records, execute generated code, use paid providers, spend, deploy, publish, or contact buyers. Require a new run ID; verify reviewer receipt of persisted provider_snapshot/model_snapshot and result/manifest integrity. Report run ID, source SHA, artifact digests, reviewer verdict and exit code. Stop on failure; do not retry."
 ```
 
-Run it once only. Share the complete credential-redacted output, including the new run ID and reviewer result. Do not onboard unfinished product repositories until the artifact gate passes and owner acceptance is separately established. Keep `DEMO_MODE=true`, provider dispatch and generated-code execution disabled, and Railway staged/unapplied.
+Return the credential-redacted output. Preserve the historical blocked run, local database/artifacts and untracked directories. Do not onboard unfinished product repositories until the new artifact gate passes and owner acceptance is separately established. Keep `DEMO_MODE=true`, paid provider dispatch and generated-code execution disabled, and Railway staged/unapplied.
