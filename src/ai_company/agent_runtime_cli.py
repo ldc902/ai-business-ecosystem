@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from .agent_catalog import AGENT_IDS
 from .agent_artifact_writer import LocalAgentArtifactWriter
 from .agent_runtime import AgentModelAdapterRegistry, MockAgentModelAdapter
-from .ollama_adapter import OllamaChatAdapter
+from .ollama_adapter import OllamaAdapterError, OllamaChatAdapter
 from .agent_runtime_client import AgentRuntimeClient, AgentRuntimeClientError
 from .agent_runtime_worker import LocalMockAgentWorker
 from .credential_cli import _get_hidden_secret, _get_piped_secret
@@ -152,6 +152,11 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
             "The loopback API request failed. Confirm that the local API is running.",
             file=sys.stderr,
         )
+        return 1
+    except OllamaAdapterError as exc:
+        # OllamaAdapterError messages are fixed, sanitized diagnostics; never print
+        # arbitrary HTTP exception text or request/response payloads.
+        print(str(exc), file=sys.stderr)
         return 1
     except (ValueError, AgentRuntimeClientError, CredentialStoreError) as exc:
         print(str(exc), file=sys.stderr)
