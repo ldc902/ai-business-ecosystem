@@ -18,9 +18,9 @@ Advance the Stage 94 local supervisor through a properly evidenced reviewer cycl
 ## PR #186 — current code candidate, not merged
 
 - PR: https://github.com/ldc902/ai-business-ecosystem/pull/186
-- Current head: `5de0f6d4970d8c18bdf309a15e996acf24539424`.
-- Adds Ollama `think: false` for Qwen3, fail-closed empty final content handling, and supervisor forwarding/preflight for optional `--semantic-model` and `--validation-run-id`.
-- Latest exact-head CI run [47197344875](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47197344875): five matrix jobs passed; macOS Python 3.11 remained queued at last check. CodeQL and all three analyzers passed; Pages Preview passed.
+- Current head: `79a452015bf90e452fb7ca0f169f19045262e6fd`.
+- Adds Ollama `think: false`, fail-closed empty responses, reviewer option forwarding/preflight, local-data ignore rules, corrected Stage 94/README status, and workspace-reader limit tests.
+- Current exact-head CI [47202109007](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47202109007): six-platform matrix still running. CodeQL, all three analyzers [47202095857](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47202095857), and Pages Preview passed.
 - Earlier PR head `aa50fe072d027cc6ed6336a19ac3c172d40ff037` also passed its own six-platform matrix and analyzers, but it was not merged into main. PR #186 remains open/unmerged. Merge triggers Cloudflare Pages publication; separate owner approval for that side effect is not recorded. Do not merge it without that approval.
 - A successful Pages Preview is not an AI API/worker production deployment.
 
@@ -41,7 +41,7 @@ The owner ran one bounded local Ollama analysis pinned to source SHA `aa50fe072d
 
 The generated `result.md` did not perform the requested assessment; it repeated stale instructions to run the command again. It also incorrectly asserted that source `aa50fe0...` had been merged into main. Its cited CI/security runs [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) and [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) actually ran on main SHA `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`, not on `aa50fe0...`. Do not treat those statements as validated evidence.
 
-The run exposed a supervisor wiring gap: the one-command CLI did not pass optional semantic-review or validation-evidence IDs to the reviewer. PR #186 head `5de0f6...` adds that wiring. Semantic assessment remains advisory; local validation evidence is not signed CI attestation and cannot itself approve work.
+The run exposed a supervisor wiring gap: the one-command CLI did not pass optional semantic-review or validation-evidence IDs to the reviewer. Current PR #186 head `79a4520...` adds that wiring, local-data ignore rules, and workspace-reader limit tests. Semantic assessment remains advisory; local validation evidence is unsigned and cannot approve work.
 
 ## Next safe work
 
@@ -60,8 +60,13 @@ Keep `DEMO_MODE=true`, paid-provider dispatch disabled, generated-code execution
 
 Run `b687c8f7-f610-4c44-9a4a-b877297f81d7` used only `CONTINUE_HERE.md` as its declared `--path`. The pinned `GitWorkspaceReader` reads only explicitly allowlisted tracked Git files; it does not scan the repository. Its limits are 12 files, 8,192 bytes per file and 24,576 bytes total. The model therefore had the handoff text, not the implementation, and repeated the stale instruction embedded there. The result is not a source-code readiness analysis; do not replay the run.
 
-At PR #186 source `5de0f6d4970d8c18bdf309a15e996acf24539424`, a narrowly scoped candidate analysis could include `src/ai_company/workspace_reader.py` (7,104 bytes) and `tests/test_workspace_reader.py` (3,928 bytes), both within the per-file and combined limits. Use explicit task objectives and acceptance criteria that require findings tied to those source files; do not use the old handoff as the only path.
+At PR #186 head `79a452015bf90e452fb7ca0f169f19045262e6fd`, a bounded source analysis can include `src/ai_company/workspace_reader.py` (7,104 bytes) and `tests/test_workspace_reader.py` (5,663 bytes; 12,767 bytes total). Both fit the 8,192-byte per-file and 24,576-byte aggregate limits. Require findings tied to named source/test functions; do not use the handoff alone.
 
-The local validation-evidence runner also rejects any non-ignored untracked files before running pytest. Preserve owner-local runtime files. Before validation, inspect `git status --short --untracked-files=all`; do not clean/reset the checkout. The repository ignore rules should cover local runtime storage, SQLite sidecars and generated package metadata so those files are not accidentally published.
+The local validation-evidence runner also rejects any non-ignored untracked files before running pytest. Preserve owner-local runtime files. Before validation, inspect `git status --short --untracked-files=all`; do not clean/reset the checkout. PR #186 now ignores root `/data/`, SQLite sidecars (`*.sqlite3-*`), and generated `*.egg-info/` metadata. This changes Git tracking only; it does not alter the owner’s local data. Inspect all remaining untracked paths before excluding them.
 
 A new run requires a new task/goal contract and explicit owner authorization. Keep paid-provider dispatch and generated-code execution disabled.
+
+
+## Live PR checkpoint — 4 December 2026
+
+Main: `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. PR #184 head `e6b2871bfb730e0906693bc5469d88f0256ddc67`: five of six tests passed, Windows Python 3.12 still running; CodeQL, three analyzers and Pages Preview passed. PR #186 head `79a452015bf90e452fb7ca0f169f19045262e6fd`: six-platform tests still running; CodeQL, three analyzers and Pages Preview passed. Both stay open/unmerged because merging triggers public Pages publication without separate approval. Do not repeat run `b687c8f7-...`; next step is finish exact-head checks, then checkpoint their result.
