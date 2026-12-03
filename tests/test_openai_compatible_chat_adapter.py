@@ -45,13 +45,14 @@ def make_permit(
         sort_keys=True,
         separators=(",", ":"),
     )
+    output_limit_field = "max_completion_tokens" if provider == "groq" else "max_tokens"
     body = {
         "model": model,
         "messages": [
             {"role": "system", "content": PROVIDER_MODEL_INSTRUCTIONS},
             {"role": "user", "content": user_input},
         ],
-        "max_tokens": output_tokens,
+        output_limit_field: output_tokens,
         "n": 1,
         "stream": False,
     }
@@ -243,6 +244,8 @@ def test_groq_sends_exact_approved_chat_body_and_normalizes_optional_cache_usage
     assert result.output_tokens == 42
     assert factory_calls[0]["base_url"] == "https://api.groq.com/openai/v1"
     assert factory_calls[0]["max_retries"] == 0
+    assert "max_completion_tokens" in completions.calls[0]
+    assert "max_tokens" not in completions.calls[0]
     assert completions.calls == [json.loads(permit.lease.model_input_json)["request_body"]]
 
 

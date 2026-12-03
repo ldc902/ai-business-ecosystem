@@ -236,13 +236,18 @@ class ProviderDispatchCoordinator:
                 "stream": False,
             }
         else:
+            output_limit_field = (
+                "max_completion_tokens"
+                if request.provider_name == "groq"
+                else "max_tokens"
+            )
             request_body = {
                 "model": request.model_name,
                 "messages": [
                     {"role": "system", "content": PROVIDER_MODEL_INSTRUCTIONS},
                     {"role": "user", "content": model_input_text},
                 ],
-                "max_tokens": request.max_output_tokens,
+                output_limit_field: request.max_output_tokens,
                 "n": 1,
                 "stream": False,
             }
