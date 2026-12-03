@@ -9,7 +9,7 @@ A governed AI orchestration prototype with local agent execution, durable task/a
 - Integrated stages: Stage 11A and Stages 88–90, plus selective local runtime/evidence integrations and the product recoveries listed below.
 - Current review/integration status is recorded in the [current project checkpoint](docs/PROJECT_STATE.md); this README deliberately avoids pinning a PR number or branch SHA.
 - Hosting: Railway's AI Business Ecosystem project has no deployed service or persistent volume. No always-on worker is verified.
-- Local inference: an Ollama adapter and operator-started workflow exist in code, but an actual end-to-end run on the operator's computer has not been recorded.
+- Local inference: one owner-machine Ollama `qwen3:1.7b` cycle was recorded against PR #186 source `aa50fe072d027cc6ed6336a19ac3c172d40ff037`. Result/manifest byte integrity and provenance matched, but the independent reviewer returned `blocked` (no semantic model or validation evidence was supplied); owner acceptance was not granted. PR #186 adds reviewer-input wiring and remains unmerged. This is not production deployment or accepted task completion.
 - Paid provider execution, external publication, buyer contact and financial actions remain disabled or require their separate owner approval.
 
 See [the current project checkpoint](docs/PROJECT_STATE.md) for live commit, PR, CI and operational evidence. Historical stage documents are snapshots, not current-state authority.
