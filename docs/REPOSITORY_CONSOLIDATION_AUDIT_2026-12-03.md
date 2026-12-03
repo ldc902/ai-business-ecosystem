@@ -210,3 +210,15 @@ This section supersedes the earlier baseline and next-action statements where th
 - All stores have not completed PostgreSQL migration. SQLite remains single-instance; do not scale the current design horizontally.
 - Hosted operation, local Ollama execution, private customer artifact delivery, live provider execution, commercial transactions and revenue remain unverified or disabled.
 
+
+
+
+
+## PR queue closure and active review — 3 December 2026
+
+After the function-by-function comparison, the former 15 open stacked drafts (#130, #131 and #137–#147, #149–#150) were closed with individual reason comments. Branches and commit history were retained; no force-push or branch deletion was performed. The code represented by #130 and #137–#150 is already present in current main through selective integration and subsequent stages. #131's lexical candidate-anchor index remains a preserved, deferred optional experiment because it is not required by the current reviewer/owner-approval path.
+
+The current corrections and bounded local-runner work are now grouped in draft PR #167:
+https://github.com/ldc902/ai-business-ecosystem/pull/167
+
+PR #167 is the only active open pull request in the repository at this checkpoint. It targets current main directly. Exact-head CI, CodeQL, and related packaging checks must finish before it can be considered ready. A Cloudflare Pages success on the PR is a branch preview; it does not prove production deployment or establish what a merge will trigger. Keep production deployment gated.
