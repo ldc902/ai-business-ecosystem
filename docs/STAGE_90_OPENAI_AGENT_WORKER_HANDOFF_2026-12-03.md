@@ -66,4 +66,4 @@ GitHub Actions PR CI run [#1820](https://github.com/ldc902/ai-business-ecosystem
 - Cloudflare Pages passed for the PR branch preview only.
 - No CodeQL run was returned for this stacked PR head; no separate CodeQL result is claimed.
 - No real OS keyring access, provider request, API-credit usage or production deployment occurred.
-- The first attempt to use line breaks in the summary was rejected by the message ledger's control-character policy. The summary is now kept single-line with a plain-text separator; a regression assertion checks that no CR/LF is included. This final correction is pending its own exact-head CI.
+- The first attempt to use line breaks in the summary was rejected by the message ledger's control-character policy. The summary is now kept single-line with a plain-text separator; the regression assertion checks actual LF and CR characters with `chr(10)` and `chr(13)`. The first run of this assertion accidentally checked the literal escape text; that test-only mistake is corrected in the latest commit and is pending exact-head CI.
