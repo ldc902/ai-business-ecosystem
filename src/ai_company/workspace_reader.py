@@ -162,7 +162,7 @@ class GitWorkspaceReader:
                     raise WorkspaceReaderError("The workspace snapshot exceeds the total byte limit.")
                 selected[name] = content
 
-        return [
+        result = [
             {
                 "path": name,
                 "content": selected[name].decode("utf-8"),
@@ -171,3 +171,6 @@ class GitWorkspaceReader:
             }
             for name in sorted(selected)
         ]
+        if monotonic() >= deadline:
+            raise WorkspaceReaderError("The Git workspace read exceeded its total time limit.")
+        return result
