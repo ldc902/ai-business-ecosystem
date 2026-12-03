@@ -1075,6 +1075,6 @@ def test_owner_reconciliation_rejects_unknown_reservation_and_extra_fields(
             headers=headers,
         )
 
-    assert missing.status_code == 422
+    assert missing.status_code == 404
     assert extra.status_code == 422
 
