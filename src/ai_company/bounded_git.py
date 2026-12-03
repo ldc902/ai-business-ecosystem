@@ -13,7 +13,17 @@ class GitOutputLimitError(BoundedGitCommandError):
     """A Git subprocess produced more stdout than the caller permits."""
 
 
-def run_bounded_git(root: Path, args: tuple[str, ...], *, max_output: int) -> bytes:
+class GitCommandTimeoutError(BoundedGitCommandError):
+    """A Git subprocess exceeded its assigned time budget."""
+
+
+def run_bounded_git(
+    root: Path,
+    args: tuple[str, ...],
+    *,
+    max_output: int,
+    timeout: float = 5.0,
+) -> bytes:
     """Run Git with a strict stdout capture cap and a bounded wall-clock time.
 
     Stdout is drained in a dedicated thread. At most max_output + 1 bytes are
@@ -75,7 +85,7 @@ def run_bounded_git(root: Path, args: tuple[str, ...], *, max_output: int) -> by
     reader.start()
     timed_out = False
     try:
-        process.wait(timeout=5)
+        process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         timed_out = True
         try:
@@ -103,7 +113,9 @@ def run_bounded_git(root: Path, args: tuple[str, ...], *, max_output: int) -> by
         except (OSError, ValueError):
             output_read_failed.set()
 
-    if timed_out or reader.is_alive():
+    if timed_out:
+        raise GitCommandTimeoutError
+    if reader.is_alive():
         raise BoundedGitCommandError
     if output_exceeded.is_set():
         raise GitOutputLimitError
