@@ -88,3 +88,14 @@ Important input correction: this detail document now measures 10,025 bytes, abov
 The post-merge main CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) completed successfully on merge commit `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`: all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed. Main CodeQL [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) passed 3/3 analyzers; wheel build and attestation checks also passed.
 
 The owner-machine one-task local run is now the next acceptance gate, after the small documentation handoff PR merges. Use `CONTINUE_HERE.md` (4,181 bytes on the checkpoint branch) as the input file. This stage detail document remains above the 8,192-byte reader limit and must not be used as the local-run input. Do not run more than one attempt without first inspecting the result.
+
+
+## Superseding owner-machine inference update — 4 December 2026
+
+The owner has now completed one real local Ollama request on `main@153addf21f599d62181faac79fb4ee633bffac46` using `qwen3:1.7b`. Run ID: `7b94efb8-d5dc-4641-98c9-f8e830f0ea26`. The run reported `Simulated only: False`, one task handed to review, and run status `awaiting_review`. The queue handoff succeeded. This supersedes the earlier statement in this document that no owner-machine local inference had been demonstrated.
+
+The deterministic reviewer recorded one blocked review. Artifact bytes were not verified (`artifact_bytes_verified=False`), semantic assessment was not run, no separate operator validation bundle was supplied, and one finding was recorded. The reviewer-result message ID is `9f4dfc06-5664-484a-bb94-c156528ef7b3`; the task-result message ID is `e85cfe03-1e6b-40ae-821d-ed25bb403927`. The single finding with a non-empty artifact reference corresponds in the current code to one concrete artifact verifier exception; the CLI prints only the finding count, so inspect the exact persisted review payload.
+
+Next action: read-only inspect `.agent-artifacts/7b94efb8-d5dc-4641-98c9-f8e830f0ea26/result.md`, its `manifest.json`, and the exact task/review message rows in the existing SQLite database. Do not repeat the task or reviewer, modify artifacts/messages, delete `data/`, clean the checkout, or overwrite SQLite. Preserve the previously observed untracked `data/` and `src/ai_business_ecosystem.egg-info/` directories. Once the precise verifier error is known, fix only the demonstrated cause.
+
+The run maintained `provider dispatch disabled`, `code execution disabled`, and loopback-only temporary API behavior. This proves local inference and handoff only; artifact integrity, semantic correctness, owner acceptance and product onboarding remain gated.
