@@ -47,7 +47,7 @@ Automated regression tests cover:
 - Invalid renderer input rejection.
 - Byte-for-byte equality between the application and standalone modules.
 
-The standalone GitHub Actions workflow builds the 0.3.0 wheel, installs it in a fresh virtual environment, runs the synthetic sample validation, checks JSON and HTML output, and packages a private source artifact. Root CI remains the authority for the full Python 3.11/3.12 test suite.
+The standalone GitHub Actions workflow builds the 0.3.0 wheel, installs it in a fresh virtual environment, runs the synthetic sample validation, checks JSON and HTML output, and packages a temporary source artifact as a GitHub Actions workflow artifact. Because this repository is public, anyone with read access can download it; it must contain only synthetic/public materials and must never contain customer data or secrets. Root CI remains the authority for the full Python 3.11/3.12 test suite.
 
 Passing tests establish the behavior of this implementation on synthetic fixtures. They do not prove customer demand, legal compliance, or business correctness of buyer-defined validation rules.
 
