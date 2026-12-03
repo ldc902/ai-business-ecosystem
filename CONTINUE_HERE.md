@@ -46,8 +46,8 @@ The owner ran one local Ollama cycle with model `qwen3:1.7b`. Preserve the recor
 
 ## Next safe work
 
-1. Re-fetch exact-head PR #186 CI [47219985617](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47219985617) for head `59310b812e6e4d1ed62d3df01c53244332870a6d`; the six-platform matrix has not completed yet.
-2. PR #184's latest docs checkpoint branch has advanced to `ddbfcd9f303eb8af76e6522856f8290b65a63358`. Its fresh exact-head workflow must be re-fetched after the checkpoint update.
+1. PR #186 exact head `59310b812e6e4d1ed62d3df01c53244332870a6d` has passed all six CI jobs, CodeQL and all three analyzers.
+2. PR #184 docs head `1b124caa3c6671f9f216288ec6520809410db103` is still in fresh validation [47220460424](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47220460424): the two Ubuntu jobs passed, both Windows jobs are running, and macOS jobs are queued. After refreshing this checkpoint, re-fetch docs checks for the new head.
 3. After the five-file source review, tie findings to named source/test functions: branch/SHA pinning, literal allowlists, immutable Git reads, unsafe entry/content rejection, output caps, stdout closure, five-second command and 30-second total deadlines, and file/byte bounds.
 4. A future owner-machine task requires a **new** goal/task contract, explicit implementation-file inputs for all five files, exact source SHA and separate explicit owner authorization. The prior one-run authorization is exhausted.
 5. The CLI accepts repeated `--path` flags (up to 10). Do not repeat the old `CONTINUE_HERE.md`-only task mistake. Before authorized local validation, inspect `git status --short --untracked-files=all`; never clean/reset/delete owner data. Semantic review is optional and advisory; use a distinct locally installed reviewer model if enabled.
