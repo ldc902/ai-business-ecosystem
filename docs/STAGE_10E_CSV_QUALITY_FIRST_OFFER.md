@@ -70,7 +70,7 @@ Proposed first pilot: **US$15** for one validation-only CSV run up to 5,000 rows
 
 ## Distribution implementation
 
-Stage 10E adds a self-contained `csv-quality-starter` package with no runtime dependency beyond Python 3.11+, a `csv-quality` executable, installation instructions, and synthetic sample. The private GitHub Actions build will:
+Stage 10E adds a self-contained `csv-quality-starter` package with no runtime dependency beyond Python 3.11+, a `csv-quality` executable, installation instructions, and synthetic sample. The GitHub Actions build will:
 - Build a wheel and source ZIP.
 - Install the wheel in a clean environment.
 - Run CLI help and a synthetic audit/cleanup smoke test.
