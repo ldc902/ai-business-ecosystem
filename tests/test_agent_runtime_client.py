@@ -373,6 +373,78 @@ def test_runtime_ignores_other_runs_when_exact_run_id_is_requested(
     assert context["runs"].get_run(created["run_id"])["status"] == "planned"
 
 
+def test_agent_inbox_api_filters_to_the_exact_assigned_run_id(monkeypatch, tmp_path):
+    context = setup_runtime(monkeypatch, tmp_path)
+    transport = httpx.ASGITransport(app=api.app)
+    unrelated_run_id = "00000000-0000-4000-8000-000000000001"
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            exact = await http_client.get(
+                f"/v1/agent/runs/inbox?status=planned&run_id={created['run_id']}",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            unrelated = await http_client.get(
+                f"/v1/agent/runs/inbox?status=planned&run_id={unrelated_run_id}",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+        return created, exact, unrelated
+
+    created, exact, unrelated = asyncio.run(scenario())
+    assert exact.status_code == 200
+    assert exact.json()["count"] == 1
+    assert [item["run_id"] for item in exact.json()["runs"]] == [created["run_id"]]
+    assert unrelated.status_code == 200
+    assert unrelated.json()["count"] == 0
+    assert unrelated.json()["runs"] == []
+
+
+def test_reviewer_inbox_api_filters_to_the_exact_awaiting_review_run(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    registry = AgentModelAdapterRegistry()
+    registry.register(
+        MockAgentModelAdapter(
+            "SIMULATED: source-bound result awaiting evidence review.",
+            provider_name="ollama_local",
+        )
+    )
+    transport = httpx.ASGITransport(app=api.app)
+    unrelated_run_id = "00000000-0000-4000-8000-000000000001"
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            implementer = make_client(http_client, context["token"], registry)
+            produced = await implementer.process_once()
+            exact = await http_client.post(
+                "/v1/agent/reviews/inbox",
+                headers={"Authorization": f"Bearer {context['reviewer_token']}"},
+                json={"limit": 10, "run_id": created["run_id"]},
+            )
+            unrelated = await http_client.post(
+                "/v1/agent/reviews/inbox",
+                headers={"Authorization": f"Bearer {context['reviewer_token']}"},
+                json={"limit": 10, "run_id": unrelated_run_id},
+            )
+        return created, produced, exact, unrelated
+
+    created, produced, exact, unrelated = asyncio.run(scenario())
+    assert produced["status"] == "awaiting_review"
+    assert exact.status_code == 200
+    assert exact.json()["count"] == 1
+    assert exact.json()["reviews"][0]["run"]["run_id"] == created["run_id"]
+    assert unrelated.status_code == 200
+    assert unrelated.json()["count"] == 0
+    assert unrelated.json()["reviews"] == []
+
+
 def test_runtime_rejects_non_loopback_http_client():
     class BaseUrl:
         host = "203.0.113.20"
