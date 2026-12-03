@@ -123,7 +123,7 @@ class LocalOllamaSemanticAssessor:
         self.model_name = model_name
         self.max_output_tokens = max_output_tokens
 
-    async def _verify_distinct_model_digests(self, implementer_model: str) -> None:
+    async def _verify_model_digests(self, implementer_model: str | None) -> None:
         try:
             response = await self.http_client.get("/api/tags")
             response.raise_for_status()
@@ -159,12 +159,13 @@ class LocalOllamaSemanticAssessor:
                 )
             return digest
 
-        implementer_digest = resolve_digest(implementer_model)
         semantic_digest = resolve_digest(self.model_name)
-        if implementer_digest == semantic_digest:
-            raise SemanticAcceptanceError(
-                "Semantic assessor model resolves to the same Ollama content digest as the implementer."
-            )
+        if implementer_model is not None:
+            implementer_digest = resolve_digest(implementer_model)
+            if implementer_digest == semantic_digest:
+                raise SemanticAcceptanceError(
+                    "Semantic assessor model resolves to the same Ollama content digest as the implementer."
+                )
 
     @staticmethod
     def _clean_text(value: Any, field: str, *, maximum: int) -> str:
@@ -282,7 +283,12 @@ class LocalOllamaSemanticAssessor:
             raise SemanticAcceptanceError(
                 "Semantic assessor must use a different model tag from the implementer model."
             )
-        await self._verify_distinct_model_digests(run_model)
+        provider_snapshot = run.get("provider_snapshot")
+        if not isinstance(provider_snapshot, str) or not provider_snapshot:
+            raise SemanticAcceptanceError("The source run does not pin an immutable provider snapshot.")
+        await self._verify_model_digests(
+            run_model if provider_snapshot == "ollama_local" else None
+        )
 
         packet = {
             "run_id": run.get("run_id"),
