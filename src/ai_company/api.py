@@ -2955,6 +2955,11 @@ async def receive_independent_review_inbox(
                         "correlation_id": run["correlation_id"],
                         "agent_id": run["agent_id"],
                         "status": run["status"],
+                        # Artifact verification requires the immutable provider/model snapshot
+                        # recorded with the run. Do not reconstruct these values from current
+                        # agent registry configuration, which may have changed since assignment.
+                        "provider_snapshot": run["provider_snapshot"],
+                        "model_snapshot": run["model_snapshot"],
                         "source_branch": run["source_branch"],
                         "source_sha": run["source_sha"],
                         "task_contract": run["task_contract"],

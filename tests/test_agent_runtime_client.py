@@ -439,7 +439,11 @@ def test_reviewer_inbox_api_filters_to_the_exact_awaiting_review_run(
     assert produced["status"] == "awaiting_review"
     assert exact.status_code == 200
     assert exact.json()["count"] == 1
-    assert exact.json()["reviews"][0]["run"]["run_id"] == created["run_id"]
+    reviewer_run = exact.json()["reviews"][0]["run"]
+    persisted_run = context["runs"].get_run(created["run_id"])
+    assert reviewer_run["run_id"] == created["run_id"]
+    assert reviewer_run["provider_snapshot"] == persisted_run["provider_snapshot"] == "ollama_local"
+    assert reviewer_run["model_snapshot"] == persisted_run["model_snapshot"] == "offline-test-model"
     assert unrelated.status_code == 200
     assert unrelated.json()["count"] == 0
     assert unrelated.json()["reviews"] == []
