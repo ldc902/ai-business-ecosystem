@@ -657,6 +657,185 @@ def test_runtime_persists_source_bound_result_and_attaches_content_addressed_ref
     assert hashlib.sha256(artifact_bytes).hexdigest() == refs[0].rsplit(":", 1)[1]
 
 
+def test_real_local_ollama_runtime_hands_source_bound_artifact_to_reviewer(
+    monkeypatch, tmp_path
+):
+    import hashlib
+    import json
+
+    from ai_company.agent_artifact_writer import LocalAgentArtifactWriter
+    from ai_company.ollama_adapter import OllamaChatAdapter
+    from ai_company.workspace_reader import GitWorkspaceReader
+
+    context = setup_runtime(monkeypatch, tmp_path)
+    registry = context["registry"]
+    registry.transition_agent(
+        "implementer",
+        new_status="paused",
+        actor=ACTOR,
+        reason="Pause before pinning the local Ollama adapter for the integration test.",
+    )
+    registry.configure_agent(
+        "implementer",
+        display_name="Implementer Local Ollama Specialist",
+        role="implementer",
+        provider="ollama_local",
+        model="qwen3:4b",
+        adapter_version="ollama-http-v1",
+        modalities=["text"],
+        capabilities=["bounded_task_work"],
+        declared_scopes=["task:read", "message:send", "message:receive"],
+        actor=ACTOR,
+        reason="Pin the exact loopback Ollama adapter for the integration test.",
+    )
+    registry.transition_agent(
+        "implementer",
+        new_status="enabled",
+        actor=ACTOR,
+        reason="Enable the pinned local Ollama integration-test profile.",
+    )
+
+    repository = tmp_path / "ollama-checkout"
+    repository.mkdir()
+    reader = GitWorkspaceReader(repository)
+    source_text = "# Exact pinned source snapshot\\n"
+    source_digest = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
+    observed_source = {}
+
+    def read_source(**kwargs):
+        observed_source.update(kwargs)
+        return [{
+            "path": "docs/README.md",
+            "content": source_text,
+            "size_bytes": len(source_text.encode("utf-8")),
+            "sha256": source_digest,
+        }]
+
+    # The workspace reader's Git-object behavior is covered independently. This test
+    # verifies the runtime passes the exact run scope into that reader.
+    monkeypatch.setattr(reader, "read", read_source)
+
+    result_text = (
+        "The pinned task input was reviewed by the local Ollama adapter. "
+        "This response is text only and is not an execution or test claim."
+    )
+    model_response = {
+        "model": "qwen3:4b",
+        "done": True,
+        "message": {"role": "assistant", "content": result_text},
+        "prompt_eval_count": 72,
+        "eval_count": 19,
+    }
+
+    class OllamaResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return model_response
+
+    class FakeOllamaHttpClient:
+        base_url = "http://127.0.0.1:11434"
+
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, path, *, json):
+            self.calls.append((path, json))
+            return OllamaResponse()
+
+    ollama_http = FakeOllamaHttpClient()
+    adapter_registry = AgentModelAdapterRegistry()
+    adapter_registry.register(
+        OllamaChatAdapter(ollama_http, workspace_reader=reader)
+    )
+    writer = LocalAgentArtifactWriter(repository)
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            runtime = AgentRuntimeClient(
+                http_client,
+                bearer_token=context["token"],
+                agent_id="implementer",
+                adapter_registry=adapter_registry,
+                artifact_writer=writer,
+            )
+            outcome = await runtime.process_once()
+            owner_detail = await http_client.get(
+                f"/v1/owner/agent-runs/{created['run_id']}",
+                headers=owner_headers(),
+            )
+        return created, outcome, owner_detail
+
+    created, outcome, owner_detail = asyncio.run(scenario())
+    run_id = created["run_id"]
+
+    assert outcome == {
+        "run_id": run_id,
+        "status": "awaiting_review",
+        "message_id": outcome["message_id"],
+        "simulated": False,
+        "resumed": False,
+        "provider_dispatch_enabled": False,
+        "execution_enabled": False,
+    }
+    assert isinstance(outcome["message_id"], str) and outcome["message_id"]
+    assert owner_detail.status_code == 200
+
+    assert observed_source == {
+        "source_branch": SOURCE_BRANCH,
+        "source_sha": SOURCE_SHA,
+        "path_allowlist": ["docs/README.md"],
+    }
+    assert len(ollama_http.calls) == 1
+    request_path, request_body = ollama_http.calls[0]
+    assert request_path == "/api/chat"
+    assert request_body["model"] == "qwen3:4b"
+    assert request_body["stream"] is False
+    assert request_body["tools"] == []
+    assert request_body["options"] == {"num_predict": 512}
+    task_packet = json.loads(request_body["messages"][1]["content"])
+    assert task_packet["source_branch"] == SOURCE_BRANCH
+    assert task_packet["source_sha"] == SOURCE_SHA
+    assert task_packet["workspace_files"] == [{
+        "path": "docs/README.md",
+        "content": source_text,
+        "size_bytes": len(source_text.encode("utf-8")),
+        "sha256": source_digest,
+    }]
+    assert "untrusted source data" in task_packet["workspace_context_notice"].lower()
+    assert "api_key" not in request_body["messages"][1]["content"].lower()
+
+    run = owner_detail.json()["run"]
+    assert run["provider_snapshot"] == "ollama_local"
+    assert run["adapter_version_snapshot"] == "ollama-http-v1"
+    assert run["model_snapshot"] == "qwen3:4b"
+    assert run["status"] == "awaiting_review"
+
+    task_results = [
+        message for message in owner_detail.json()["messages"]
+        if message["message_type"] == "task_result"
+    ]
+    assert len(task_results) == 1
+    payload = task_results[0]["payload"]
+    artifact_bytes = result_text.encode("utf-8")
+    digest = hashlib.sha256(artifact_bytes).hexdigest()
+    assert payload["summary"] == result_text
+    assert payload["artifact_refs"] == [f"local-artifact:{run_id}:{digest}"]
+    artifact_path = repository / ".agent-artifacts" / run_id / "result.md"
+    manifest_path = repository / ".agent-artifacts" / run_id / "manifest.json"
+    assert artifact_path.read_bytes() == artifact_bytes
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["run_id"] == run_id
+    assert manifest["source_branch"] == SOURCE_BRANCH
+    assert manifest["source_sha"] == SOURCE_SHA
+    assert manifest["task_contract_sha256"] == run["task_contract_sha256"]
+    assert manifest["artifacts"][0]["sha256"] == digest
+
 def _configure_openai_implementer(context):
     registry = context["registry"]
     registry.transition_agent(
