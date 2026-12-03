@@ -50,10 +50,10 @@ def _get_piped_secret() -> str:
         raise CredentialStoreError(
             "Credential pipe mode requires a readable non-interactive stdin pipe."
         ) from None
-    if not raw.endswith("\\n"):
+    if not raw.endswith("\n"):
         raise CredentialStoreError("The credential pipe did not provide one complete line.")
     token = raw[:-1]
-    if token.endswith("\\r"):
+    if token.endswith("\r"):
         token = token[:-1]
     if (
         not token
