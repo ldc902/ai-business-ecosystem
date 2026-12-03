@@ -593,3 +593,60 @@ This addendum supersedes older embedded PR and deployment state in prior addenda
 - No production Railway service, API worker, volume, bucket, domain or backups exist.
 - No real provider request, OS-keyring credential retrieval, API credit spend, customer outreach, public listing, sale, payout or revenue is evidenced.
 - A successful Cloudflare Pages deployment serves the connected Pages project; it is not proof that the AI API or worker is deployed on Railway or operational.
+
+## 22. PR #172 merged; Railway 500 MB staged plan and activation gate — 3 December 2026
+
+This addendum supersedes Addendum 21's earlier statement that the Railway environment had no staged changes. The production environment still has no live service, volume, bucket, or deployment; one non-destructive review patch is now staged.
+
+### PR #172: non-root persistent-volume runtime merged
+
+- PR #172 merged to `main` as `0d7a135714986f81205ae746cc3cf231627db1b0`.
+- Exact PR-head validation on `f355a5f5c2e5577609e836fbe40a1bce4c741913`:
+  - Six-platform CI [47108580750](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47108580750): **6/6 passed**, each job reported **1,372 passed, 1 skipped, 2 warnings**.
+  - CodeQL [47108569547](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47108569547): **3/3 analyses passed**.
+  - Container Runtime [47108580733](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47108580733): Ruff, production Docker build, bearer authentication, readiness, actual PID 1 UID/GID 10001, no supplementary groups, SQLite write/integrity, and persistence after container replacement all passed.
+  - Cloudflare Pages main deployment succeeded.
+- Post-merge verification on main commit `0d7a135`: CodeQL 3/3 and Container Runtime passed; Cloudflare Pages succeeded. Main push CI [47110011695](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47110011695) reported four successful platform jobs while the two macOS jobs remained queued; the exact merged PR head itself had 6/6 green CI.
+
+### PR #173: Railway volume cap correction
+
+- Draft PR #173: [align Railway volume size with the current workspace plan cap](https://github.com/ldc902/ai-business-ecosystem/pull/173).
+- Railway rejected a 512 MB volume creation with the explicit API error that the current plan permits at most 500 MB. No 512 MB volume was created.
+- PR #173 changes the source IaC, deployment/Stage 09B/Stage 91/roadmap documentation and topology test from 512 MB to **500 MB**.
+- Exact PR head at checkpoint creation: `7581cdd20510dda85647920009e7c06908d32cfe`. Exact-head six-platform CI and CodeQL passed; Container Runtime and Cloudflare PR preview passed. The PR remained draft pending the checkpoint correction commit; revalidate the new tip before merge.
+
+### Railway production environment: staged review plan, not deployed
+
+- Project ID: `e0ef2d48-ed08-42db-96c6-4ea4233d17fb`; production environment ID: `de061f35-5f61-4687-955e-3a23fb001f6a`.
+- Staging patch ID: `132629c2-08a3-4416-808e-ff9f57cb6e7d`, status `STAGED`, **25 changes**, marked non-destructive by Railway.
+- Staged service: `ai-business-ecosystem-api`, ID `faa70b96-6b34-4844-ac88-3411300736e9`, source `ldc902/ai-business-ecosystem` branch `main`, **one Singapore replica** (`asia-southeast1-eqsg3a`).
+- Staged volume: `ai-business-ecosystem-state`, ID `6c69d6ef-38d9-4987-af05-ff8a3ad44609`, **500 MB**, same Singapore region, mounted at `/app/data` on the staged service. Service and volume regions now match.
+- Staged service configuration includes Dockerfile `Dockerfile`, readiness path `/ready` with 60-second timeout, restart policy `ALWAYS`, serverless sleep disabled, the one-replica region setting, persistent mount and production demo configuration.
+- Staged environment variables include `APP_ENV=production`, `DATABASE_PATH=/app/data/ai_company.sqlite3`, `DEMO_MODE=true`, `EMBEDDED_WORKER_ENABLED=true`, `RAILWAY_RUN_UID=0`, `OPENAI_AGENT_DISPATCH_ENABLED=false`, `LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED=false`, `LIVE_DATA_SHARING_REVIEW_CONFIRMED=false`, and a strong generated `APP_API_KEY` stored as an encrypted Railway variable. **Never record or print the APP_API_KEY value in GitHub, logs, docs or chat.**
+- Railway accepted the stage patch; however, no `accept-deploy` action has been taken. `describe-environment` shows both service and volume as `staged-create`, no latest deployment, no bucket and no domain. There is **no live Railway service or persistent volume yet**.
+- The Railway update API refused per-service CPU/memory limits while the service is staged-create (`Service Instance not found`). No resource ceiling is currently staged. Resolve the supported resource-limit method before production activation.
+- Daily volume backups have not been configured; automated volume backups require a supported plan and a separate review. No backup/restore evidence exists yet.
+
+### Cost control and explicit activation requirements
+
+- The earlier owner authorization covered merging PRs and the resulting Cloudflare Pages publication. It did **not** authorize recurring Railway subscription/compute/storage costs.
+- Railway pricing is usage-based: the current plan and actual consumption are not readable through the connected account actions. A compute hard limit is configured at workspace scope in Railway Workspace Usage; reaching it takes all workspace workloads offline. The Railway integration available here cannot set that billing limit.
+- Do not call `accept-deploy` or otherwise provision the staged patch until the owner has set/approved a bounded compute hard limit and email alert for the workspace, and the staged resource/config plan has been re-reviewed.
+- Do not enable a public domain until a live deployment has passed production bearer auth, `/health`, worker-aware `/ready`, authenticated `/v1/runtime/status`, volume persistence and a verified backup/restore procedure.
+- Keep provider keys absent and paid dispatch off. Do not infer live model inference, customer contact, revenue or autonomy from a passing container smoke test.
+
+### Remaining operational acceptance gates
+
+1. Complete PR #173's new checkpoint-head CI/CodeQL, then merge it after exact-head verification.
+2. Resolve Railway service resource limits and confirm the service, volume, mount, Singapore region, healthcheck, restart and secure variables in the 25-change staged patch.
+3. Set a bounded Railway workspace compute hard limit and alert; then obtain explicit approval to commit the staged Railway resources. Do not commit the patch before that approval.
+4. After an approved first deploy, verify live service health/auth/runtime status, persistent SQLite, configure supported daily backups and prove restoration.
+5. Obtain a real owner-machine Ollama run with an installed model and record its source SHA, run ID, artifact digest and reviewer outcome. The merged CI path uses only a deterministic fake Ollama HTTP server.
+6. Continue issue #103: only the OpenAI Responses adapter is wired to the governed one-shot path; the multi-provider council remains demo-only until provider-specific adapters, normalized usage and account hard caps are integrated.
+
+### Security and commercial boundary
+
+- GitHub repository remains public; source, workflow logs/history and artifacts must be treated as public.
+- Main branch is still unprotected; saving the prepared ruleset requires owner confirmation directly in GitHub. Never transmit the account password through chat.
+- No Railway deploy has occurred, no live provider request/keyring credential retrieval/API-credit spend has occurred, and there is no evidenced customer outreach, sale, payout or revenue.
+- A Cloudflare Pages deployment does not prove the AI API or worker is live on Railway.
