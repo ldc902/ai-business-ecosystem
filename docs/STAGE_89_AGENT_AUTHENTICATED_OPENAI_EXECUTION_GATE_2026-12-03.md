@@ -2,7 +2,7 @@
 
 **Date:** 3 December 2026  
 **Dependency:** Stage 88 owner-approved provider reservation API  
-**Status:** draft implementation; exact-head CI pending  
+**Status:** draft implementation; exact-head Python 3.11/3.12 CI passed  
 **Endpoint:** `POST /v1/agent/provider-dispatch/reservations/{reservation_id}/execute`  
 **Authentication:** enabled agent credential, loopback peer only  
 **Provider:** OpenAI Responses API only  
@@ -62,3 +62,17 @@ A passing test suite validates code paths only. It does not attest owner billing
 ### Demo-mode isolation
 
 The existing application can remain in `DEMO_MODE=true`; the legacy business-orchestration gateway stays simulated. Only the agent-authenticated reservation endpoint checks the separate `OPENAI_AGENT_DISPATCH_ENABLED` flag and then runs through the exact owner approval, VND budget, price binding, keyring and one-shot execution gates. This exception does not remove or weaken the existing live-mode readiness guard for other application workflows.
+
+
+## Exact-head validation
+
+Validated implementation/test head: `10de1b995198da8f6e72cc7dc155d920e100c710`.
+
+GitHub Actions PR CI run [#1811](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47040887073) passed on that exact head:
+
+- Python 3.11: **1,170 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **1,170 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full repository `pytest -q` suite.
+- Cloudflare Pages passed for the branch preview only; no production deployment is implied.
+- No CodeQL run was returned for this stacked PR head; CodeQL validation is not claimed.
+- The tests use fake execution services. No real local keyring was accessed and no OpenAI request or API-credit spend occurred.
