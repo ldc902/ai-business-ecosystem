@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi.testclient import TestClient
+
+from ai_company import api
 
 from ai_company.approvals import ApprovalAdmin, ApprovalExecutor, ApprovalLedger
 from ai_company.governance import ActionClass
@@ -895,3 +899,182 @@ def test_bound_price_schedule_and_rate_snapshot_cannot_be_replaced(tmp_path):
                 "UPDATE provider_dispatch_pricing_bindings SET estimated_cost_vnd_minor=1 WHERE reservation_id=?",
                 (reservation_id,),
             )
+
+
+def _configure_owner_reconciliation_api(monkeypatch, context):
+    owner_key = "provider-usage-reconciliation-owner-" + "r" * 32
+    monkeypatch.setattr(api, "provider_dispatch_policy_ledger", context["policies"])
+    monkeypatch.setattr(api, "provider_model_pricing_ledger", context["pricing"])
+    monkeypatch.setattr(api, "approval_executor", context["executor"])
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            app_env="development",
+            owner_admin_api_key=owner_key,
+            owner_approver_id=ACTOR,
+            demo_mode=True,
+            embedded_worker_enabled=False,
+            openai_agent_dispatch_enabled=False,
+        ),
+    )
+    return owner_key
+
+
+def _persist_fake_provider_receipt(context, *, mark_uncertain=False):
+    reservation_id = context["reservation"]["reservation_id"]
+    store = make_store()
+    make_broker(context, store).acquire(
+        reservation_id,
+        authenticated_agent_id=AGENT,
+        actor=AGENT,
+    )
+    context["policies"].begin_provider_attempt(reservation_id, actor=AGENT)
+    context["policies"].record_provider_response(
+        reservation_id,
+        response_id="resp_owner_reconcile_123",
+        input_tokens=800,
+        output_tokens=120,
+        cached_input_tokens=100,
+        cache_write_30m_tokens=20,
+        cache_write_12h_tokens=0,
+        actor=AGENT,
+    )
+    if mark_uncertain:
+        context["policies"].mark_dispatch_uncertain(
+            reservation_id,
+            approval_executor=context["executor"],
+            actor=AGENT,
+            reason_code="provider_settlement_interrupted",
+        )
+    return store
+
+
+@pytest.mark.parametrize("mark_uncertain", [False, True])
+def test_owner_reconciles_persisted_provider_usage_without_redispatch(
+    monkeypatch, tmp_path, mark_uncertain
+):
+    context = setup_context(tmp_path)
+    store = _persist_fake_provider_receipt(context, mark_uncertain=mark_uncertain)
+    owner_key = _configure_owner_reconciliation_api(monkeypatch, context)
+    reservation_id = context["reservation"]["reservation_id"]
+    route = f"/v1/owner/provider-dispatch/reservations/{reservation_id}/reconcile"
+    payload = {"confirm_recorded_usage_settlement": True}
+
+    with TestClient(api.app) as client:
+        no_auth = client.post(route, json=payload)
+        ordinary = client.post(
+            route,
+            json=payload,
+            headers={"Authorization": "Bearer ordinary-app-api-key"},
+        )
+        rejected_confirmation = client.post(
+            route,
+            json={"confirm_recorded_usage_settlement": False},
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        settled = client.post(
+            route,
+            json=payload,
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+        replayed = client.post(
+            route,
+            json=payload,
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+
+    assert no_auth.status_code == 401
+    assert ordinary.status_code == 401
+    assert rejected_confirmation.status_code == 422
+    assert settled.status_code == 200
+    assert settled.headers["cache-control"] == "no-store, max-age=0"
+    assert settled.headers["pragma"] == "no-cache"
+    result = settled.json()
+    assert result["settlement"]["status"] == "settled"
+    assert result["settlement"]["provider_response_id"] == "resp_owner_reconcile_123"
+    assert result["settlement"]["actual_input_tokens"] == 800
+    assert result["settlement"]["actual_output_tokens"] == 120
+    assert result["settlement"]["actual_cost_vnd_minor"] == 184
+    assert result["idempotent_replay"] is False
+    assert result["settlement_source"] == (
+        "persisted_provider_response_receipt_and_immutable_price_snapshot"
+    )
+    assert result["new_provider_request_sent"] is False
+    assert result["new_credential_retrieval"] is False
+    assert result["provider_dispatch_enabled"] is False
+    assert result["execution_enabled"] is False
+
+    assert replayed.status_code == 200
+    assert replayed.json()["settlement"]["status"] == "settled"
+    assert replayed.json()["settlement"]["actual_cost_vnd_minor"] == 184
+    assert replayed.json()["idempotent_replay"] is True
+
+    budget = context["executor"].get_reservation_by_key(
+        context["reservation"]["approval_budget_key"]
+    )
+    assert budget.status == "committed"
+    assert budget.actual_amount_minor == 184
+    settlement_events = [
+        event for event in context["policies"].list_events(PROVIDER)
+        if event["event_type"] == "dispatch_budget_settled"
+    ]
+    assert len(settlement_events) == 1
+    assert settlement_events[0]["actor"] == ACTOR
+    assert settlement_events[0]["details"]["actual_cost_vnd_minor"] == 184
+    # One read happened while the test fixture simulated the original request.
+    # Reconciliation and replay must not retrieve another key.
+    assert store._keyring.reads == 1
+
+
+def test_owner_reconciliation_rejects_a_reservation_without_a_persisted_receipt(
+    monkeypatch, tmp_path
+):
+    context = setup_context(tmp_path)
+    owner_key = _configure_owner_reconciliation_api(monkeypatch, context)
+    reservation_id = context["reservation"]["reservation_id"]
+    route = f"/v1/owner/provider-dispatch/reservations/{reservation_id}/reconcile"
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            route,
+            json={"confirm_recorded_usage_settlement": True},
+            headers={"Authorization": f"Bearer {owner_key}"},
+        )
+
+    assert response.status_code == 409
+    assert "No immutable provider response receipt" in response.json()["detail"]
+    unchanged = context["policies"].get_reservation(reservation_id)
+    assert unchanged["status"] == "reserved"
+    budget = context["executor"].get_reservation_by_key(
+        context["reservation"]["approval_budget_key"]
+    )
+    assert budget.status == "reserved"
+
+
+def test_owner_reconciliation_rejects_unknown_reservation_and_extra_fields(
+    monkeypatch, tmp_path
+):
+    context = setup_context(tmp_path)
+    owner_key = _configure_owner_reconciliation_api(monkeypatch, context)
+    headers = {"Authorization": f"Bearer {owner_key}"}
+
+    with TestClient(api.app) as client:
+        missing = client.post(
+            "/v1/owner/provider-dispatch/reservations/not-a-valid-id/reconcile",
+            json={"confirm_recorded_usage_settlement": True},
+            headers=headers,
+        )
+        extra = client.post(
+            f"/v1/owner/provider-dispatch/reservations/{context['reservation']['reservation_id']}/reconcile",
+            json={
+                "confirm_recorded_usage_settlement": True,
+                "provider_name": "attacker-controlled",
+            },
+            headers=headers,
+        )
+
+    assert missing.status_code == 422
+    assert extra.status_code == 422
+
