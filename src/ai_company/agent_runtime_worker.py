@@ -87,11 +87,12 @@ class LocalMockAgentWorker:
                 or not run_id
                 or status != "awaiting_review"
                 or not isinstance(outcome.get("simulated"), bool)
-                or outcome.get("provider_dispatch_enabled") is not False
+                or not isinstance(outcome.get("provider_dispatch_enabled"), bool)
+                or (outcome.get("simulated") is True and outcome.get("provider_dispatch_enabled") is True)
                 or outcome.get("execution_enabled") is not False
             ):
                 raise AgentRuntimeWorkerError(
-                    "Runtime outcome did not satisfy the mock-only review-handoff contract."
+                    "Runtime outcome did not satisfy the bounded review-handoff contract."
                 )
             message_id = outcome.get("message_id")
             if message_id is not None and not isinstance(message_id, str):
@@ -102,6 +103,7 @@ class LocalMockAgentWorker:
                     "status": status,
                     "message_id": message_id,
                     "simulated": outcome["simulated"],
+                    "provider_dispatch_enabled": outcome["provider_dispatch_enabled"],
                     "resumed": outcome.get("resumed") is True,
                 }
             )
@@ -112,4 +114,7 @@ class LocalMockAgentWorker:
             idle_polls=idle_polls,
             outcomes=tuple(outcomes),
             simulated_only=all(item["simulated"] for item in outcomes),
+            provider_dispatch_enabled=any(
+                item["provider_dispatch_enabled"] for item in outcomes
+            ),
         )
