@@ -24,6 +24,7 @@ def setup_api(monkeypatch, tmp_path):
             owner_approver_id="provider-policy-test-owner",
             demo_mode=True,
             embedded_worker_enabled=False,
+            openai_agent_dispatch_enabled=False,
         ),
     )
     return ledger
@@ -363,7 +364,7 @@ def _openai_execution_settings(**overrides):
         api.settings,
         app_env="development",
         openai_agent_dispatch_enabled=True,
-        demo_mode=False,
+        demo_mode=True,
         live_provider_billing_limits_confirmed=True,
         live_data_sharing_review_confirmed=True,
         **overrides,
@@ -469,7 +470,7 @@ def test_openai_execution_requires_both_global_live_attestations(monkeypatch, tm
         replace(
             api.settings,
             openai_agent_dispatch_enabled=True,
-            demo_mode=False,
+            demo_mode=True,
             live_provider_billing_limits_confirmed=True,
             live_data_sharing_review_confirmed=False,
         ),
