@@ -82,3 +82,10 @@ PR #160 was merged to `main` at `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`. PR #
 The exact feature-head CI run [#1804](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47039328301) passed Python 3.11 and 3.12 with **1,163 tests passed per version**. This run was performed before the base retarget; the PR head and its source tree did not change, and the newly selected main base contains the same merged Stage-87 tree. PR #161 remains draft. No separate CodeQL run was returned for this exact head.
 
 The Stage 88 API remains reservation-only. This integration and its tests did not create an owner approval, reserve actual VND budget, retrieve a provider credential, call a provider, or spend credits. The owner's explicit merge approval for PR #160 does not extend to PR #161 or live provider usage.
+
+
+## Branch ancestry synchronization
+
+After PR #160 merged, the Stage 88 branch was synchronized with the new `main` by merge commit `64a318185a5dcd439e62a84cbb615de91ca4ca06`. Its first parent is the prior Stage 88 head `28d6a42b44618b0a3744886e31648045dbba6b8a`; its second parent is main merge SHA `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`. The merge tree preserves the reviewed Stage 88 API/privacy implementation and reconciles the project checkpoint. PR #161 is now 7 commits ahead of main and 0 behind; it remains draft.
+
+Fresh CI run [#1833](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47046178936) is running on the synchronized merge head. The corresponding CodeQL analysis and Cloudflare branch-preview checks have also started; do not reuse the earlier #1804 result as evidence for this merge commit. No owner reservation or paid provider execution was performed during synchronization.
