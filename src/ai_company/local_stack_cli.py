@@ -45,6 +45,14 @@ def _parser() -> argparse.ArgumentParser:
         help="Loopback Ollama URL only (default: http://127.0.0.1:11434).",
     )
     parser.add_argument(
+        "--semantic-model",
+        help="Optional distinct installed Ollama model for advisory per-criterion semantic review.",
+    )
+    parser.add_argument(
+        "--validation-run-id",
+        help="Optional UUID from ai-ecosystem-validation-evidence for exact-source supplementary test evidence.",
+    )
+    parser.add_argument(
         "--database-path",
         help="Local SQLite path (defaults to DATABASE_PATH or ./data/ai_company.sqlite3).",
     )
@@ -521,6 +529,28 @@ def _parser_args_valid(args: argparse.Namespace) -> list[str]:
     criteria = args.criteria or []
     if len(criteria) > 10 or any(not item.strip() or len(item) > 1000 for item in criteria):
         raise ValueError("Supply at most 10 non-empty --criterion values (up to 1000 characters each).")
+    semantic_model = args.semantic_model
+    if semantic_model is not None:
+        if (
+            not isinstance(semantic_model, str)
+            or not semantic_model
+            or len(semantic_model) > 128
+            or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in semantic_model)
+        ):
+            raise ValueError("--semantic-model must be one exact, non-empty Ollama model tag.")
+        if semantic_model == args.model:
+            raise ValueError("--semantic-model must differ from the implementer --model.")
+    validation_run_id = args.validation_run_id
+    if validation_run_id is not None:
+        try:
+            if (
+                not isinstance(validation_run_id, str)
+                or str(UUID(validation_run_id)) != validation_run_id
+                or not _RUN_ID_RE.fullmatch(validation_run_id)
+            ):
+                raise ValueError
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError("--validation-run-id must be a canonical UUID.") from None
     return _validate_paths(args.paths)
 
 
@@ -546,8 +576,10 @@ def main(argv: list[str] | None = None) -> int:
             database_path = database_path.resolve()
         ensure_database_directory(str(database_path))
 
-        # Check the exact model tag before creating a database run or issuing credentials.
+        # Check every selected local model before creating a database run or issuing credentials.
         _check_model_installed(args.model, args.ollama_url)
+        if args.semantic_model:
+            _check_model_installed(args.semantic_model, args.ollama_url)
         port = _select_loopback_port(args.api_port)
         env = _child_environment(database_path, port)
 
@@ -608,15 +640,21 @@ def main(argv: list[str] | None = None) -> int:
                 print(worker_error.rstrip(), file=sys.stderr)
             raise LocalStackError("The one-task implementer did not complete the required review handoff.")
 
+        reviewer_args = [
+            "--base-url", api_url,
+            "--run-id", run_id,
+            "--max-reviews", "1",
+            "--max-idle-polls", "1",
+            "--poll-interval-seconds", "0.1",
+        ]
+        if args.semantic_model:
+            reviewer_args.extend(["--semantic-model", args.semantic_model])
+        if args.validation_run_id:
+            reviewer_args.extend(["--validation-run-id", args.validation_run_id])
+
         reviewer = _run_credentialed_cli(
             "ai_company.agent_review_cli",
-            [
-                "--base-url", api_url,
-                "--run-id", run_id,
-                "--max-reviews", "1",
-                "--max-idle-polls", "1",
-                "--poll-interval-seconds", "0.1",
-            ],
+            reviewer_args,
             reviewer_token,
             root=root,
             env=env,
@@ -642,6 +680,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Source: {branch}@{source_sha}")
         print(f"Run: {run_id}")
         print(f"Ollama model: {args.model}")
+        print(f"Semantic review model: {args.semantic_model or 'not configured'}")
+        print(f"Validation evidence: {'supplied' if args.validation_run_id else 'not supplied'}")
         print(f"Durable goal queue: {queue_receipt['status']} ({queue_receipt['task_type']})")
         print(worker_output.rstrip())
         print(reviewer_output.rstrip())
