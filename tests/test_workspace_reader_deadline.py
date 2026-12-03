@@ -1,14 +1,13 @@
-from __future__ import annotations
-
 import pytest
+import ai_company.workspace_reader as workspace_reader
 
 from ai_company.workspace_reader import GitWorkspaceReader, WorkspaceReaderError
 
 
-def test_workspace_reader_stops_before_next_git_call_after_shared_deadline(tmp_path, monkeypatch):
+def test_stops_before_next_git_call(tmp_path, monkeypatch):
     reader = GitWorkspaceReader(tmp_path)
     ticks = iter((10.0, 10.1, 10.15, 10.2, 10.25, 40.1))
-    monkeypatch.setattr("ai_company.workspace_reader.monotonic", lambda: next(ticks))
+    monkeypatch.setattr(workspace_reader, "monotonic", lambda: next(ticks))
     calls = []
 
     def fake_git(root, *args, **kwargs):
@@ -26,10 +25,10 @@ def test_workspace_reader_stops_before_next_git_call_after_shared_deadline(tmp_p
     assert calls == [("rev-parse", "--verify", "HEAD"), ("branch", "--show-current")]
 
 
-def test_workspace_reader_rejects_git_result_returned_after_shared_deadline(tmp_path, monkeypatch):
+def test_rejects_late_git_result(tmp_path, monkeypatch):
     reader = GitWorkspaceReader(tmp_path)
     ticks = iter((10.0, 10.1, 40.1))
-    monkeypatch.setattr("ai_company.workspace_reader.monotonic", lambda: next(ticks))
+    monkeypatch.setattr(workspace_reader, "monotonic", lambda: next(ticks))
     calls = []
 
     def fake_git(root, *args, **kwargs):
@@ -43,10 +42,10 @@ def test_workspace_reader_rejects_git_result_returned_after_shared_deadline(tmp_
     assert calls == [("rev-parse", "--verify", "HEAD")]
 
 
-def test_workspace_reader_rejects_result_processing_after_shared_deadline(tmp_path, monkeypatch):
+def test_rejects_late_result_processing(tmp_path, monkeypatch):
     reader = GitWorkspaceReader(tmp_path)
     ticks = iter((10.0, 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 10.8, 10.9, 11.0, 40.1))
-    monkeypatch.setattr("ai_company.workspace_reader.monotonic", lambda: next(ticks))
+    monkeypatch.setattr(workspace_reader, "monotonic", lambda: next(ticks))
     blob_sha = "b" * 40
 
     def fake_git(root, *args, **kwargs):
