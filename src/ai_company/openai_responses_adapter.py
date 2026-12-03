@@ -338,12 +338,7 @@ class ProviderDispatchExecutionService:
         authenticated_agent_id: str,
         expected_provider_name: str | None = None,
     ) -> ProviderExecutionReceipt:
-        """Execute exactly one registered provider/version using the shared approval/receipt ledger.
-
-        The API currently registers only OpenAI Responses. Other providers fail closed until
-        their exact adapter version is implemented, registered, covered by transport/usage
-        tests, and exposed through a separately gated route.
-        """
+        """Execute one registered provider/version through the shared cost and receipt ledger."""
         try:
             reservation = self.policies.get_reservation(reservation_id)
         except ProviderDispatchPolicyError:
@@ -360,7 +355,8 @@ class ProviderDispatchExecutionService:
         adapter_version = reservation.get("adapter_version")
         if expected_provider_name is not None and provider_name != expected_provider_name:
             raise ProviderAdapterError(
-                "The provider reservation does not match this execution entry point; no credential was fetched."
+                "The provider reservation does not match this execution entry point; "
+                "no credential was fetched."
             )
         try:
             adapter = self.adapter_registry.resolve(provider_name, adapter_version)
@@ -378,11 +374,13 @@ class ProviderDispatchExecutionService:
         try:
             if not self.policies.has_valid_pricing_binding(reservation_id):
                 raise ProviderAdapterError(
-                    "An owner-confirmed pricing schedule must be bound before any credential or provider request."
+                    "An owner-confirmed pricing schedule must be bound before any credential "
+                    "or provider request."
                 )
         except ProviderDispatchPolicyError:
             raise ProviderAdapterError(
-                "The reservation's pricing binding could not be validated; no credential was fetched."
+                "The reservation's pricing binding could not be validated; "
+                "no credential was fetched."
             ) from None
 
         lease = self.broker.acquire(
