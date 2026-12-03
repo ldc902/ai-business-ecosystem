@@ -213,22 +213,19 @@ class LiveModeConfigurationError(RuntimeError):
 
 
 def validate_live_mode_readiness(settings: Settings) -> dict[str, object]:
-    """Validate API and live-provider readiness before the runtime accepts work.
+    """Validate live-provider readiness before model inference or dispatch.
 
+    Production HTTP authentication is enforced separately by the FastAPI lifespan;
+    this function is also used by a standalone worker that exposes no HTTP API.
     Operator confirmation flags are attestations; this code cannot verify provider-side
     billing controls or independently assess data-retention agreements.
     """
-    validate_production_authentication(settings)
     if settings.demo_mode:
         return {
             "mode": "demo",
             "ready": True,
             "checks": {
-                "api_authentication": (
-                    "configured_for_production"
-                    if settings.app_env.strip().lower() == "production"
-                    else "not_required_in_development_demo"
-                ),
+                "api_authentication": "not_required_in_demo_mode",
                 "required_provider_routes": "not_contacted",
                 "distinct_provider_count": 0,
                 "provider_billing_limits": "not_required_in_demo_mode",

@@ -4,7 +4,6 @@ import pytest
 
 from ai_company.config import (
     LiveModeConfigurationError,
-    ProductionAuthenticationError,
     ProviderConfig,
     get_settings,
     validate_live_mode_readiness,
@@ -45,22 +44,20 @@ def test_demo_mode_does_not_require_live_provider_configuration():
     assert readiness["mode"] == "demo"
     assert readiness["ready"] is True
     assert readiness["checks"]["required_provider_routes"] == "not_contacted"
-    assert readiness["checks"]["api_authentication"] == "not_required_in_development_demo"
+    assert readiness["checks"]["api_authentication"] == "not_required_in_demo_mode"
 
 
-def test_production_demo_readiness_requires_and_reports_api_authentication():
+def test_production_demo_worker_readiness_does_not_require_http_api_key():
+    # Standalone workers use provider readiness but do not expose FastAPI routes.
     settings = replace(
         get_settings(),
         app_env="production",
-        app_api_key="production-api-key-" + "p" * 40,
+        app_api_key="",
         demo_mode=True,
     )
     readiness = validate_live_mode_readiness(settings)
     assert readiness["mode"] == "demo"
-    assert readiness["checks"]["api_authentication"] == "configured_for_production"
-
-    with pytest.raises(ProductionAuthenticationError):
-        validate_live_mode_readiness(replace(settings, app_api_key=""))
+    assert readiness["ready"] is True
 
 
 def test_live_mode_requires_strong_api_key_and_provider_operator_attestations():
