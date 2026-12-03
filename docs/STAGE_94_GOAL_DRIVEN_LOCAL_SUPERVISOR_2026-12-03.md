@@ -88,3 +88,45 @@ Important input correction: this detail document now measures 10,025 bytes, abov
 The post-merge main CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) completed successfully on merge commit `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`: all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed. Main CodeQL [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) passed 3/3 analyzers; wheel build and attestation checks also passed.
 
 The owner-machine one-task local run is now the next acceptance gate, after the small documentation handoff PR merges. Use `CONTINUE_HERE.md` (4,181 bytes on the checkpoint branch) as the input file. This stage detail document remains above the 8,192-byte reader limit and must not be used as the local-run input. Do not run more than one attempt without first inspecting the result.
+
+
+## Superseding owner-machine inference update — 4 December 2026
+
+The owner has now completed one real local Ollama request on `main@153addf21f599d62181faac79fb4ee633bffac46` using `qwen3:1.7b`. Run ID: `7b94efb8-d5dc-4641-98c9-f8e830f0ea26`. The run reported `Simulated only: False`, one task handed to review, and run status `awaiting_review`. The queue handoff succeeded. This supersedes the earlier statement in this document that no owner-machine local inference had been demonstrated.
+
+The deterministic reviewer recorded one blocked review. Artifact bytes were not verified (`artifact_bytes_verified=False`), semantic assessment was not run, no separate operator validation bundle was supplied, and one finding was recorded. The reviewer-result message ID is `9f4dfc06-5664-484a-bb94-c156528ef7b3`; the task-result message ID is `e85cfe03-1e6b-40ae-821d-ed25bb403927`. The single finding with a non-empty artifact reference corresponds in the current code to one concrete artifact verifier exception; the CLI prints only the finding count, so inspect the exact persisted review payload.
+
+Next action: read-only inspect `.agent-artifacts/7b94efb8-d5dc-4641-98c9-f8e830f0ea26/result.md`, its `manifest.json`, and the exact task/review message rows in the existing SQLite database. Do not repeat the task or reviewer, modify artifacts/messages, delete `data/`, clean the checkout, or overwrite SQLite. Preserve the previously observed untracked `data/` and `src/ai_business_ecosystem.egg-info/` directories. Once the precise verifier error is known, fix only the demonstrated cause.
+
+The run maintained `provider dispatch disabled`, `code execution disabled`, and loopback-only temporary API behavior. This proves local inference and handoff only; artifact integrity, semantic correctness, owner acceptance and product onboarding remain gated.
+
+
+## Exact artifact-review root cause confirmed — 4 December 2026
+
+Read-only diagnostics from the owner machine confirm the artifact files are internally consistent: result.md is 151 bytes; its SHA-256 matches the task-result reference, manifest digest and exact task-result summary; manifest.json is canonical and all run/source metadata match the persisted run row.
+
+The persisted reviewer finding is: `Artifact integrity verification failed: The run provider_name metadata is invalid.`
+
+Root cause: `POST /v1/agent/reviews/inbox` omitted `provider_snapshot` and `model_snapshot` from the reduced serialized run packet. The artifact verifier requires both fields. The persisted SQLite run row and artifact manifest already have the correct values. The whitespace-normalization hypothesis is disproved by the byte-for-byte matching output.
+
+PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) adds the two immutable snapshot fields to the API response and a regression test. Preserve the existing acknowledged task-result and blocked review message; do not replay, rewrite, or delete them. No local database or artifact file was changed.
+
+
+## Reviewer-inbox fix validation and current merge gate — 4 December 2026
+
+PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) now passes exact-head CI 6/6, CodeQL, all three analyzers, and its Cloudflare Pages PR preview on head `9cc738a1480bf040ff016e29db6e361780267269`. CI run [47173147274](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47173147274) completed successfully on retry attempt 2. The retry resolved the transient Windows Python 3.11 test-fixture timeout without a source change; the final Windows suite reported 1,409 passed, 1 skipped, 2 warnings.
+
+The regression test verifies that the reviewer inbox serializes the immutable `provider_snapshot` and `model_snapshot` values from the persisted run row. The code fix is ready, but PR #185 remains open and unmerged.
+
+**Merge stop condition:** the repository charter says Cloudflare Pages automatically deploys on PR merges and requires separate owner approval for that public publication action, unless an authorized administrator decouples the automatic deployment. Do not merge PR #185 or the docs checkpoint PR #184 until that condition is resolved. Their Pages checks are branch previews, not AI API/worker production deployments.
+
+After approval/decoupling and merge, use a new controlled owner-machine Ollama/reviewer run to verify the corrected end-to-end artifact path. Preserve the original blocked run and audit messages. Do not onboard the unfinished product repositories before the new run's artifact and review evidence is verified.
+
+
+## PR #185 merge and corrected reviewer path — 4 December 2026
+
+PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) merged at main commit `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. Its two-file source change passes exact PR-head six-platform CI, CodeQL and all three analyzers. The Windows Python 3.11 retry passed with 1,409 tests passed, 1 skipped and 2 warnings. The reviewer-inbox serializer now passes the immutable provider/model snapshots required by `LocalAgentArtifactVerifier`.
+
+The Pages check on the merge commit reports deployment success and returns the preview URL `https://eda03a64.seller-screening-research.pages.dev`. This is not proof that the AI API, durable worker or production alias is running.
+
+Post-merge CI run [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901) and security run [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725) remain in progress at this checkpoint. Once they are green, perform one new local Ollama/reviewer run on the corrected main SHA. Preserve the historical blocked run and the local SQLite/artifact state. PR #184 remains an open docs checkpoint; its merge would trigger its own Pages publication side effect and is not covered by the specific approval for PR #185.
