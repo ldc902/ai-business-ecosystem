@@ -75,7 +75,7 @@ def _write_canonical_manifest(path: Path, manifest: dict) -> None:
         json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
         + "\n"
     )
-    path.write_text(raw, encoding="utf-8")
+    path.write_bytes(raw.encode("utf-8"))
 
 
 def test_verifier_checks_all_files_junit_counts_source_diff_and_fixed_command(tmp_path):

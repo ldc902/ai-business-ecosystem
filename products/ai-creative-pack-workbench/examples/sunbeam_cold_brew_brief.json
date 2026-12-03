@@ -1,0 +1,27 @@
+{
+  "format": "ai-creative-brief/v1",
+  "project_id": "sunbeam-cold-brew-demo",
+  "brand_name": "Sunbeam",
+  "product_name": "Sunbeam Cold Brew",
+  "product_facts": [
+    "250 ml bottle",
+    "Cold-brew coffee"
+  ],
+  "facts_approved": true,
+  "audience": "People who enjoy a chilled coffee break",
+  "platform": "Instagram Reels / TikTok / YouTube Shorts",
+  "goal": "Introduce the product clearly",
+  "offer": "No offer specified",
+  "cta": "Find your coffee break.",
+  "cta_approved": true,
+  "duration_seconds": 15,
+  "aspect_ratio": "9:16",
+  "language": "en",
+  "brand_tone": [
+    "calm",
+    "tactile",
+    "modern",
+    "friendly"
+  ],
+  "assets": []
+}

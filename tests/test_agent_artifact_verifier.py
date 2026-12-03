@@ -100,9 +100,8 @@ def test_verifier_rejects_manifest_provenance_mismatches(tmp_path, mutation):
         "wrong_contract_hash": "task_contract_sha256",
     }[mutation]
     manifest[field_for_mutation] = "f" * len(str(manifest[field_for_mutation]))
-    manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n",
-        encoding="utf-8",
+    manifest_path.write_bytes(
+        (json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
     )
 
     with pytest.raises(AgentArtifactVerificationError, match="does not match"):

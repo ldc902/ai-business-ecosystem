@@ -24,6 +24,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0,<9.0", "ruff>=0.6,<1.0"]
+video = ["Pillow>=10.1,<13", "imageio-ffmpeg>=0.5,<1.0"]
 
 [project.scripts]
 ai-ecosystem-reconcile = "ai_company.marketplace.cli:main"
@@ -40,6 +41,8 @@ ai-ecosystem-validation-evidence = "ai_company.validation_evidence_cli:main"
 ai-ecosystem-validation-verify = "ai_company.validation_evidence_verify_cli:main"
 bank-ledger-reconcile = "ai_company.bank_ledger_reconcile:main"
 ai-ecosystem-verify-attestation = "ai_company.github_artifact_attestations:main"
+creative-pack = "ai_company.creative_pack:main"
+creative-mockup = "ai_company.creative_motion_mockup:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
