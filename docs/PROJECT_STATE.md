@@ -3,8 +3,8 @@
 **Checkpoint date:** 2026-12-03  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Visibility:** Public. Treat all source, branches, PRs, workflow logs, and checkpoint material as public.  
-**Last verified main:** `6913af21e4dba88f5088c11609cf390de5a3ac29`  
-**Current working stage:** Stages 88–90 are integrated; continue consolidation of the remaining validated product and runtime PR backlog.
+**Last verified main:** `04cca9e1a167a18d81080d21df6ec5b347a7f7a2` (re-verified 2026-12-03)  
+**Current working objective:** Complete the repository-wide correction and consolidation pass, then prove the minimum local runtime. Stages 88–90 and Stage 11A are already integrated; do not regress to earlier stages.
 
 This checkpoint supersedes stale status statements in earlier sections of this file. The latest authoritative addendum is at the end. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to spend or enable a provider.
 
@@ -202,3 +202,35 @@ This addendum supersedes earlier status and next-action statements in this file 
 ### One next action
 
 Wait for exact-head CI on the hardened/documented local-runner branch. If all six platform/Python jobs pass and a focused security review finds no blocker, create one draft PR for owner review. Do not merge or deploy it as part of this recovery step.
+
+
+
+
+## 11. Repository-wide review and correction checkpoint — 3 December 2026
+
+This addendum supersedes the stale main SHA, product/PR next actions and recovery status in earlier sections.
+
+### Verified baseline
+
+- Main SHA: `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`; repository is public.
+- Stages 11A and 88–90 are merged. PRs #153, #154, #156, #158 and #160–#166 are integrated; PR #127 remains the canonical provider-dispatch/pricing/billing foundation.
+- Main branch protection is disabled; the repository has no rulesets.
+- Railway AI Business Ecosystem project has zero deployed services and no persistent volume.
+- Legacy provider council remains demo-only; OpenAI agent dispatch disabled; DeepSeek/Groq config presence is not proof of live execution; Anthropic/Gemini adapters absent.
+- No real Ollama local run or unattended runtime has been evidenced.
+
+### Current active correction branch
+
+- Branch: `feat/bounded-local-ecosystem-runner-2026-12-03`, based on main `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`.
+- It carries the one-command bounded local runtime and security hardening plus this repository correction pass.
+- Corrections now added: package/API version alignment (0.3.4), regression test for package/API metadata equality, CI concurrency and job timeout, tracked `.env.example` comment correction, public repository/artifact disclosure in README, Docker build-context allowlist, and revised governance/deployment/checkpoint wording.
+- The latest CI result before these additional review changes was 5 jobs passed, 1 macOS 3.12 job cancelled, with no test assertion failure in completed jobs. Every commit added by this correction pass requires a fresh exact-head matrix.
+- The branch remains unmerged and no PR exists yet. A draft PR must be opened once the corrected head's matrix is green or the single remaining runner cancellation has been retried and successful. Do not merge while a public deployment consequence is unresolved.
+
+### Explicit reason merge was withheld
+
+The branch was not merged because it had no PR, exact-head CI was incomplete on its latest commit, and the repository policy prohibits merging a change that may trigger public production deployment without action-specific owner approval. The first two are execution/process mistakes: the branch should have been submitted as a focused draft PR and the final cancelled job rerun, rather than being left as an unreviewed branch. This addendum records that mistake so it is not repeated.
+
+### One next action
+
+Finish the batched correction changes on this branch, run exact-head CI, then open one draft PR targeting `main` with a precise deployment-impact note. Do not merge or deploy until exact validation and the deployment approval boundary are satisfied.
