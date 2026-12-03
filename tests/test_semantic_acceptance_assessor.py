@@ -110,6 +110,7 @@ def test_semantic_assessor_sends_json_only_tool_free_request_to_local_distinct_m
     packet = json.loads(body["messages"][1]["content"])
     assert path == "/api/chat"
     assert body["model"] == "llama3.1:8b"
+    assert body["think"] is False
     assert body["format"] == "json"
     assert body["stream"] is False
     assert body["tools"] == []
@@ -146,6 +147,19 @@ def test_semantic_assessor_rejects_incomplete_or_unsupported_assessments(mutate)
 
     with pytest.raises(SemanticAcceptanceError):
         asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+
+
+def test_semantic_assessor_never_promotes_separate_thinking_to_final_json():
+    run, contract, artifact = context()
+    payload = fake_response(content="")
+    payload["message"]["thinking"] = json.dumps(output_payload())
+    http = FakeHttpClient(payload)
+    assessor = LocalOllamaSemanticAssessor(http, model_name="llama3.1:8b")
+
+    with pytest.raises(SemanticAcceptanceError, match="empty response"):
+        asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+
+    assert http.calls[0][1]["think"] is False
 
 
 def test_semantic_assessor_rejects_markdown_or_non_json_output():
