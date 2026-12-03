@@ -1,30 +1,35 @@
 # Continue the AI Business Ecosystem project
 
-**Start here whenever a chat is interrupted, restarted, or loses context. The repository—not chat memory—is the durable project record.**
+**Checkpoint date:** 4 December 2026  
+**Repository:** https://github.com/ldc902/ai-business-ecosystem  
+**Default branch:** main  
+**Verified main SHA:** c1fbf18c90ef1edf1545a3b9e320945b98ae829b (Stage 94 / PR #180 merge)
 
-1. Read [the current project checkpoint](docs/PROJECT_STATE.md).
-2. Read [the continuity protocol](docs/CONTINUITY_PROTOCOL.md) and [repository agent instructions](AGENTS.md).
-3. Re-verify the live default-branch SHA, active PR heads, exact checks, deployment state and open-PR queue.
-4. Continue the single current **Next action** in the checkpoint. Do not regress to completed stages or recreate an integrated component.
-5. Keep each reviewable code change in one focused PR. Do not leave a coherent feature branch orphaned. Use a draft PR while exact-head CI/review is pending.
-6. Before ending, update the checkpoint with the exact current SHA, PR number, checks, next action, blockers and anything that must not be repeated.
+## Current stage and active work
 
-## Resume prompt
+Stage 94 is integrated into main. Its remaining acceptance gate is a successful real owner-machine local Ollama inference and independent-review cycle.
 
-Copy this into a new chat:
+The sole open PR is [#182 — bind Stage 94 bootstrap to its exact portfolio work item](https://github.com/ldc902/ai-business-ecosystem/pull/182), on branch fix/stage-94-exact-bootstrap-work-item-2026-12-03. The implementation head last reviewed before the checkpoint refresh was eb0293ff1c556303d436550736a4ea95a7d9f143. This docs-only checkpoint update advances the branch, so always fetch the live PR head before checking CI or merging.
 
-> Resume the ldc902/ai-business-ecosystem project from CONTINUE_HERE.md. Read docs/PROJECT_STATE.md, docs/CONTINUITY_PROTOCOL.md and AGENTS.md first. Re-verify live GitHub refs, PRs, checks and deployment implications. Do not repeat completed work, skip dependencies, regress stages or create parallel implementations. Follow the owner's standing authorization to merge eligible in-scope PRs after dependency order, review and exact-head CI/security checks pass; do not ask again for routine merge authorization. Do not enable paid provider execution, retrieve credentials, spend money, publish, contact buyers, perform KYC, move funds or make an unapproved manual production deployment. Keep one focused PR per reviewable change and update the checkpoint before stopping.
+On the reviewed parent head, PR CI run [47157219719](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47157219719) had five of six matrix jobs successful; test (macos-latest, 3.12) remained queued without an allocated runner (runner ID 0, no name, zero steps). CodeQL run [47157199262](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47157199262) passed all three analyzers. These results do not apply to the new checkpoint commit; inspect fresh exact-head checks.
 
-## Current checkpoint
+## One next action
 
-The most recent verified main SHA, active PR/branch/head, exact check run, and single next action are recorded in `docs/PROJECT_STATE.md`. Treat the checkpoint as a handoff, not a substitute for live verification.
+Re-fetch PR #182's live head and inspect its new exact-head CI and CodeQL runs. Do not merge until all six OS/Python CI jobs and all three CodeQL analyzers pass on that same SHA and mergeability is confirmed. Keep the PR in draft while checks are pending.
 
-## Source of truth
+## Operational and approval boundaries
 
-- `docs/PROJECT_STATE.md` — current integration baseline, merged work, active PR, exact checks, operational limitations, one next action, and historical work that must not be repeated.
-- `docs/CONTINUITY_PROTOCOL.md` — rules to prevent lost context, duplicate work, stage regression and unsafe transitions.
-- `AGENTS.md` — repository-wide engineering, merge and security constraints.
-- `docs/SESSION_HANDOFF_TEMPLATE.md` — structure for an expanded checkpoint when needed.
-- Stage documents, PRs, commits and workflow runs — evidence for specific historical/current claims.
+- The local owner-machine attempt stopped during bootstrap, before real Ollama inference. No task-result artifact or independent reviewer verdict is proven.
+- Do not ask the owner to repeat the local command until PR #182 is merged. Preserve the existing local SQLite database and audit records.
+- Keep DEMO_MODE=true; paid provider dispatch stays disabled; generated-code execution stays disabled.
+- Railway remains staged and unapplied. No public production deployment, recurring spend, paid provider call, publication, buyer contact, purchase, payout or revenue is authorized or evidenced.
+- The owner's unfinished product repositories are not yet onboarded. Onboard only after a real local one-task cycle succeeds.
 
-**Never treat a chat transcript, model memory, old PR description, or old CI run as proof of current repository state.**
+## Resume procedure
+
+1. Read this file, docs/PROJECT_STATE.md, docs/CONTINUITY_PROTOCOL.md, and AGENTS.md.
+2. Verify the live main SHA, PR #182 head/base SHAs, all open PRs, exact-head checks and deployment state.
+3. Continue only the single next action in docs/PROJECT_STATE.md. Never rely on old chat state or checks from superseded commits.
+4. Preserve one focused active PR and update the project checkpoint after meaningful changes and before stopping.
+
+**Important:** repository workflows, branches, PRs and checkpoint files are public. Never store credentials, private buyer/customer data or secrets in this repository or chat.
