@@ -39,6 +39,7 @@ from .openai_responses_adapter import (
     ProviderAdapterError,
     ProviderDispatchExecutionService,
 )
+from .openai_compatible_chat_adapter import OpenAICompatibleChatCompletionsAdapter
 from .config import (
     get_settings,
     validate_live_mode_readiness,
@@ -1912,6 +1913,17 @@ async def execute_reserved_provider_call(
         raise HTTPException(
             status_code=503,
             detail="Provider network execution is forbidden while DEMO_MODE=true.",
+        )
+    if not any(
+        (
+            settings.openai_agent_dispatch_enabled,
+            settings.deepseek_agent_dispatch_enabled,
+            settings.groq_agent_dispatch_enabled,
+        )
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="All agent-driven provider dispatch switches are disabled by local operator configuration.",
         )
     if (
         not settings.live_provider_billing_limits_confirmed
