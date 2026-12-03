@@ -15,7 +15,7 @@ def test_reader_returns_exact_utf8_bytes_and_sha256(tmp_path):
     target = root / "docs" / "README.md"
     target.parent.mkdir(parents=True)
     content = "Acceptance evidence: test suite passed.\n"
-    target.write_text(content, encoding="utf-8")
+    target.write_bytes(content.encode("utf-8"))
 
     reader = ReadOnlyArtifactEvidenceReader(str(root))
     evidence = reader.read_text(
