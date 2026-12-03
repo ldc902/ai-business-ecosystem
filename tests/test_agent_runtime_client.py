@@ -904,7 +904,7 @@ def test_openai_worker_uses_only_its_reserved_run_and_hands_full_output_to_revie
         "settings",
         replace(
             api.settings,
-            demo_mode=True,
+            demo_mode=False,
             openai_agent_dispatch_enabled=True,
             live_provider_billing_limits_confirmed=True,
             live_data_sharing_review_confirmed=True,
