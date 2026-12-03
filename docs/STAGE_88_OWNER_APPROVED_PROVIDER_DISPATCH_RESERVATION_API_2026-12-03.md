@@ -102,3 +102,17 @@ The ancestry-synchronized code/checkpoint head `c619641cb25648b566fadc3bdc7d0e48
 CodeQL run [#47046292565](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47046292565) completed successfully for Python, GitHub Actions, and JavaScript/TypeScript analyses. Cloudflare Pages reported **Deployed successfully** for the PR branch preview at `https://3f80f3d3.seller-screening-research.pages.dev`; this is preview evidence only, not a main-branch production deployment.
 
 The PR remains draft and unmerged. No owner approval grant was created, no real VND budget was reserved, no provider key was retrieved, no paid model request was made, and no buyer/publication/financial action occurred. A subsequent checkpoint-only commit will create a new head and require its own exact-head re-verification before any merge decision.
+
+
+## Merge and post-merge validation
+
+PR #161 was merged after explicit owner authorization on 3 December 2026.
+
+- Merge commit: `7fbbb7074c940b7a8bac75709238cb0fa92ecca6`; this is the new `main` head at the time of this record.
+- Main push CI run [#1847](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47048690203) passed on the exact merge commit: Python 3.11 **1,163 passed** and Python 3.12 **1,163 passed**, each with one non-failing Starlette/httpx TestClient deprecation warning.
+- Main CodeQL workflow run [#63](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47048688612) passed GitHub Actions, Python, and JavaScript/TypeScript analysis.
+- The Cloudflare Pages check on the merge commit reported **Deployed successfully**. The surfaced details page did not establish a canonical production hostname or identify the public deployment environment; do not infer either.
+- Build-wheel and attest-wheel checks also completed successfully on the merge revision.
+- The merge added the Stage 88 owner-authenticated reservation API. It did not create an actual VND budget hold, retrieve provider credentials, send a provider request, enable paid execution, or make an API-credit charge.
+
+PR #161 is closed as merged. This supersedes earlier statements in this runbook that it was still a draft or awaiting merge approval. The Stage 89 branch must now be synchronized with this merged history through an ordinary two-parent merge commit before PR #162 can be considered for integration.

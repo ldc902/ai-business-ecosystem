@@ -27,6 +27,16 @@ from .claim_ledger import ClaimLedger
 from .claim_review import ClaimReviewError, ClaimReviewLedger
 from .evidence_context import EvidenceContextError
 from .approvals import ApprovalAdmin, ApprovalError, ApprovalExecutor, ApprovalLedger, request_fingerprint
+from .credential_store import CredentialStoreError, KeyringSecretStore
+from .provider_dispatch_executor import (
+    ProviderCredentialBrokerError,
+    ReservedProviderCredentialBroker,
+)
+from .openai_responses_adapter import (
+    OpenAIResponsesAdapter,
+    ProviderAdapterError,
+    ProviderDispatchExecutionService,
+)
 from .config import get_settings, validate_live_mode_readiness
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
 from .research_report import render_research_report
@@ -1720,6 +1730,150 @@ async def reserve_owner_provider_dispatch(
         ) from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
+
+
+def _build_openai_provider_execution_service() -> ProviderDispatchExecutionService:
+    """Construct a one-attempt OpenAI executor only after all API gates pass."""
+    credential_store = KeyringSecretStore()
+    broker = ReservedProviderCredentialBroker(
+        coordinator=provider_dispatch_coordinator,
+        approval_executor=approval_executor,
+        credential_store=credential_store,
+    )
+    adapter = OpenAIResponsesAdapter(
+        network_enabled=True,
+        timeout_seconds=settings.llm_timeout_seconds,
+    )
+    return ProviderDispatchExecutionService(
+        policies=provider_dispatch_policy_ledger,
+        broker=broker,
+        openai_adapter=adapter,
+        pricing_ledger=provider_model_pricing_ledger,
+        approval_executor=approval_executor,
+    )
+
+
+@app.post("/v1/agent/provider-dispatch/reservations/{reservation_id}/execute")
+async def execute_reserved_openai_provider_call(
+    reservation_id: str,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Execute exactly one owner-approved OpenAI reservation for its assigned local agent."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+
+    # Multiple independent switches must agree before the API constructs an OS keyring
+    # or a provider SDK client. Demo mode can never make a network request through this route.
+    if not settings.openai_agent_dispatch_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="Agent-driven OpenAI execution is disabled by local operator configuration.",
+        )
+    if (
+        not settings.live_provider_billing_limits_confirmed
+        or not settings.live_data_sharing_review_confirmed
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Live provider billing and data-sharing attestations are required.",
+        )
+
+    authenticated_agent_id = identity.get("agent_id")
+    if not isinstance(authenticated_agent_id, str) or not authenticated_agent_id:
+        raise HTTPException(status_code=401, detail="Authenticated agent identity is invalid.")
+
+    try:
+        reservation = provider_dispatch_policy_ledger.get_reservation(reservation_id)
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=422, detail="Provider reservation identifier was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
+
+    if reservation is None:
+        raise HTTPException(status_code=404, detail="Provider reservation was not found.")
+    if reservation.get("agent_id") != authenticated_agent_id:
+        raise HTTPException(status_code=403, detail="This provider reservation belongs to another agent.")
+    if reservation.get("provider_name") != "openai":
+        raise HTTPException(status_code=422, detail="This execution bridge supports OpenAI reservations only.")
+    if reservation.get("status") != "reserved":
+        raise HTTPException(
+            status_code=409,
+            detail="This provider reservation is no longer eligible for its single execution attempt.",
+        )
+    if reservation.get("credential_issued") or reservation.get("provider_attempt_started"):
+        raise HTTPException(
+            status_code=409,
+            detail="This provider reservation has already consumed its one-time execution capability.",
+        )
+
+    try:
+        if not provider_dispatch_policy_ledger.has_valid_pricing_binding(reservation_id):
+            raise HTTPException(
+                status_code=409,
+                detail="An owner-confirmed immutable price schedule must be bound before execution.",
+            )
+    except HTTPException:
+        raise
+    except ProviderDispatchPolicyError:
+        raise HTTPException(
+            status_code=409,
+            detail="The immutable pricing binding could not be validated.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider pricing storage is unavailable.") from None
+
+    try:
+        execution_service = _build_openai_provider_execution_service()
+        receipt = await execution_service.execute_openai(
+            reservation_id,
+            authenticated_agent_id=authenticated_agent_id,
+        )
+    except CredentialStoreError:
+        raise HTTPException(
+            status_code=503,
+            detail="The approved local operating-system keyring is unavailable or has no usable OpenAI credential.",
+        ) from None
+    except ProviderCredentialBrokerError:
+        raise HTTPException(
+            status_code=409,
+            detail="The source-bound approval, agent assignment, policy, budget or one-time credential gate rejected execution.",
+        ) from None
+    except ProviderAdapterError:
+        # An adapter failure may have reached the provider. Its reservation is kept held/uncertain;
+        # callers must inspect the immutable reservation and must never retry automatically.
+        raise HTTPException(
+            status_code=503,
+            detail="The OpenAI attempt failed or has an uncertain outcome. Do not retry this reservation.",
+        ) from None
+    except ProviderDispatchPolicyError:
+        raise HTTPException(
+            status_code=409,
+            detail="The provider reservation changed state and can no longer be executed.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(
+            status_code=503,
+            detail="Provider execution evidence could not be persisted. Inspect the reservation before any further action.",
+        ) from None
+
+    return {
+        "reservation_id": receipt.reservation_id,
+        "provider_name": receipt.provider_name,
+        "model_name": receipt.model_name,
+        "response_id": receipt.response_id,
+        "output_text": receipt.output_text,
+        "input_tokens": receipt.input_tokens,
+        "output_tokens": receipt.output_tokens,
+        "cached_input_tokens": receipt.cached_input_tokens,
+        "actual_cost_vnd_minor": receipt.actual_cost_vnd_minor,
+        "budget_status": receipt.budget_status,
+        "metering_pending": receipt.metering_pending,
+        "provider_request_sent": True,
+        "provider_dispatch_enabled": True,
+        "execution_enabled": False,
+        "automatic_retry_enabled": False,
+    }
 
 
 @app.get(
