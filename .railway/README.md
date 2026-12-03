@@ -9,6 +9,7 @@
 - `DATABASE_PATH=/app/data/ai_company.sqlite3`.
 - The API supervises one embedded worker; no second service shares SQLite.
 - Demo mode is hard-enabled; provider keys and `APP_API_KEY` are not stored in source.
+- `RAILWAY_RUN_UID=0` lets the small startup entrypoint initialize the root-owned Railway volume. It changes ownership only for the fixed SQLite directory/database/sidecars, clears supplementary groups, then drops to UID/GID 10001 before starting Uvicorn.
 
 ## Review before provisioning
 
