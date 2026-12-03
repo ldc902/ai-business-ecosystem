@@ -163,6 +163,27 @@ def test_worker_service_can_run_only_one_registered_task_type(tmp_path):
     assert saved.attempts == 0
 
 
+def test_worker_service_one_shot_can_skip_schedule_materialization(tmp_path):
+    service = WorkerService(
+        str(tmp_path / "no-scheduler-tick.sqlite3"),
+        task_types=("system_health_report",),
+    )
+    queued = service.enqueue_health_report("no-scheduler-tick:health")
+    calls = []
+
+    def scheduler_tick():
+        calls.append(True)
+        raise AssertionError("The one-shot poll should not materialize due schedules.")
+
+    service._scheduler_tick = scheduler_tick
+    results = asyncio.run(service.run_once(tick_scheduler=False))
+
+    assert calls == []
+    assert results[0] is not None
+    assert results[0].id == queued.id
+    assert results[0].status == "succeeded"
+
+
 def test_worker_service_registers_only_catalogued_recurring_sources(tmp_path):
     database = str(tmp_path / "queue.sqlite3")
     first = WorkerService(database)
