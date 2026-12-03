@@ -10,6 +10,7 @@ from .agent_runtime import (
     AgentModelAdapterRegistry,
     AgentModelContractError,
     AgentModelRequest,
+    AgentModelResult,
     MockAgentModelAdapter,
     validate_adapter_result,
 )
@@ -286,7 +287,6 @@ class AgentRuntimeClient:
                 or not isinstance(output_tokens, int)
             ):
                 raise AgentRuntimeClientError("The OpenAI execution receipt is malformed.")
-            from .agent_runtime import AgentModelResult
             result = AgentModelResult(
                 text=result_data,
                 provider_name="openai",

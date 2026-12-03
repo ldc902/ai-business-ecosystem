@@ -655,3 +655,240 @@ def test_runtime_persists_source_bound_result_and_attaches_content_addressed_ref
     assert manifest["task_contract_sha256"] == context["runs"].get_run(run_id)["task_contract_sha256"]
     assert manifest["artifacts"][0]["sha256"] == digest
     assert hashlib.sha256(artifact_bytes).hexdigest() == refs[0].rsplit(":", 1)[1]
+
+
+def _configure_openai_implementer(context):
+    registry = context["registry"]
+    registry.transition_agent(
+        "implementer",
+        new_status="paused",
+        actor=ACTOR,
+        reason="Pause before pinning the reserved OpenAI runtime profile.",
+    )
+    registry.configure_agent(
+        "implementer",
+        display_name="Implementer OpenAI Specialist",
+        role="implementer",
+        provider="openai",
+        model="gpt-test-1",
+        adapter_version="openai-adapter-v1",
+        modalities=["text"],
+        capabilities=["bounded_task_work"],
+        declared_scopes=["task:read", "message:send", "message:receive"],
+        actor=ACTOR,
+        reason="Pin the one supported reserved OpenAI adapter version.",
+    )
+    registry.transition_agent(
+        "implementer",
+        new_status="enabled",
+        actor=ACTOR,
+        reason="Enable the exact reserved OpenAI runtime profile.",
+    )
+    return context["token"]
+
+
+def test_openai_worker_uses_only_its_reserved_run_and_hands_full_output_to_reviewer(
+    monkeypatch, tmp_path
+):
+    from types import SimpleNamespace
+
+    from ai_company.agent_artifact_writer import LocalAgentArtifactWriter
+
+    context = setup_runtime(monkeypatch, tmp_path)
+    token = _configure_openai_implementer(context)
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            demo_mode=True,
+            openai_agent_dispatch_enabled=True,
+            live_provider_billing_limits_confirmed=True,
+            live_data_sharing_review_confirmed=True,
+        ),
+    )
+    output_text = (
+        "# Approved OpenAI result\\n\\n"
+        + "The result is bound to this exact source revision. " * 90
+    )
+    run_id = None
+    reservation_id = "00000000-0000-4000-8000-000000000091"
+    reservation = {
+        "reservation_id": reservation_id,
+        "run_id": None,
+        "agent_id": "implementer",
+        "provider_name": "openai",
+        "model_name": "gpt-test-1",
+        "requested_input_tokens": 2_000,
+        "requested_output_tokens": 500,
+        "status": "reserved",
+        "credential_issued": False,
+        "provider_attempt_started": False,
+    }
+
+    class FakeDispatchLedger:
+        def list_reservations(self, **kwargs):
+            assert kwargs == {
+                "provider_name": "openai",
+                "run_id": run_id,
+                "limit": 5,
+            }
+            return [reservation.copy()]
+
+        def get_reservation(self, value):
+            assert value == reservation_id
+            return reservation.copy()
+
+        def has_valid_pricing_binding(self, value):
+            assert value == reservation_id
+            return True
+
+    class FakeExecutionService:
+        async def execute_openai(self, value, *, authenticated_agent_id):
+            assert value == reservation_id
+            assert authenticated_agent_id == "implementer"
+            return SimpleNamespace(
+                reservation_id=value,
+                provider_name="openai",
+                model_name="gpt-test-1",
+                response_id="resp_stage90_fake",
+                output_text=output_text,
+                input_tokens=250,
+                output_tokens=390,
+                cached_input_tokens=0,
+                actual_cost_vnd_minor=75,
+                budget_status="settled",
+                metering_pending=False,
+            )
+
+    monkeypatch.setattr(api, "provider_dispatch_policy_ledger", FakeDispatchLedger())
+    monkeypatch.setattr(api, "_build_openai_provider_execution_service", FakeExecutionService)
+    writer_root = tmp_path / "openai-worker-checkout"
+    writer_root.mkdir()
+    writer = LocalAgentArtifactWriter(writer_root)
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        nonlocal run_id
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            run_id = created["run_id"]
+            reservation["run_id"] = run_id
+
+            # The reviewer identity cannot enumerate the implementer's reservation.
+            foreign = await http_client.get(
+                f"/v1/agent/provider-dispatch/reservations?run_id={run_id}",
+                headers={"Authorization": f"Bearer {context['reviewer_token']}"},
+            )
+            runtime = AgentRuntimeClient(
+                http_client,
+                bearer_token=token,
+                agent_id="implementer",
+                adapter_registry=AgentModelAdapterRegistry(),
+                max_output_tokens=1024,
+                artifact_writer=writer,
+            )
+            outcome = await runtime.process_once()
+            detail = await http_client.get(
+                f"/v1/owner/agent-runs/{run_id}",
+                headers=owner_headers(),
+            )
+        return created, foreign, outcome, detail
+
+    created, foreign, outcome, detail = asyncio.run(scenario())
+    assert foreign.status_code == 404
+    assert outcome["run_id"] == run_id == created["run_id"]
+    assert outcome["status"] == "awaiting_review"
+    assert outcome["simulated"] is False
+    assert outcome["provider_dispatch_enabled"] is True
+    assert outcome["execution_enabled"] is False
+    assert detail.status_code == 200
+
+    result_messages = [
+        item for item in detail.json()["messages"] if item["message_type"] == "task_result"
+    ]
+    assert len(result_messages) == 1
+    payload = result_messages[0]["payload"]
+    assert len(payload["summary"]) <= 2_000
+    assert "Full result is stored" in payload["summary"]
+    assert payload["artifact_refs"] == [
+        f"local-artifact:{run_id}:"
+        + __import__("hashlib").sha256(output_text.encode("utf-8")).hexdigest()
+    ]
+    artifact_path = writer_root / ".agent-artifacts" / run_id / "result.md"
+    assert artifact_path.read_text(encoding="utf-8") == output_text
+
+
+def test_openai_worker_does_not_post_execution_when_feature_gate_is_off(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    token = _configure_openai_implementer(context)
+    # This is the normal default: the global app remains in demo mode and paid dispatch is off.
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(
+            api.settings,
+            demo_mode=True,
+            openai_agent_dispatch_enabled=False,
+            live_provider_billing_limits_confirmed=True,
+            live_data_sharing_review_confirmed=True,
+        ),
+    )
+    reservation_id = "00000000-0000-4000-8000-000000000092"
+
+    class FakeDispatchLedger:
+        def list_reservations(self, **kwargs):
+            run = context["runs"].get_run(run_id)
+            assert run["status"] == "running"
+            return [{
+                "reservation_id": reservation_id,
+                "run_id": run_id,
+                "agent_id": "implementer",
+                "provider_name": "openai",
+                "model_name": "gpt-test-1",
+                "requested_input_tokens": 100,
+                "requested_output_tokens": 100,
+                "status": "reserved",
+                "credential_issued": False,
+                "provider_attempt_started": False,
+            }]
+
+        def has_valid_pricing_binding(self, value):
+            return True
+
+    def forbidden_builder():
+        raise AssertionError("The feature-off path must not construct a keyring or service.")
+
+    monkeypatch.setattr(api, "provider_dispatch_policy_ledger", FakeDispatchLedger())
+    monkeypatch.setattr(api, "_build_openai_provider_execution_service", forbidden_builder)
+    transport = httpx.ASGITransport(app=api.app)
+    run_id = None
+
+    async def scenario():
+        nonlocal run_id
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            run_id = created["run_id"]
+            runtime = AgentRuntimeClient(
+                http_client,
+                bearer_token=token,
+                agent_id="implementer",
+                adapter_registry=AgentModelAdapterRegistry(),
+                artifact_writer=None,
+                max_output_tokens=512,
+            )
+            with pytest.raises(
+                AgentRuntimeClientError,
+                match="execution gate is disabled",
+            ):
+                await runtime.process_once()
+        return run_id
+
+    processed_run = asyncio.run(scenario())
+    assert context["runs"].get_run(processed_run)["status"] == "running"

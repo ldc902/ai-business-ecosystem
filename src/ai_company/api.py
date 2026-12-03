@@ -1755,14 +1755,13 @@ def _build_openai_provider_execution_service() -> ProviderDispatchExecutionServi
 
 @app.get("/v1/agent/provider-dispatch/reservations")
 async def get_own_openai_provider_reservation(
+    response: Response,
     run_id: str = Query(min_length=36, max_length=36),
-    response: Response = None,
     identity: dict[str, Any] = Depends(require_agent_identity),
 ) -> dict[str, Any]:
     """Expose only the authenticated agent's single OpenAI reservation for its own running task."""
-    if response is not None:
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        response.headers["Pragma"] = "no-cache"
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
     agent_id = identity.get("agent_id")
     if not isinstance(agent_id, str) or not agent_id:
         raise HTTPException(status_code=401, detail="Authenticated agent identity is invalid.")

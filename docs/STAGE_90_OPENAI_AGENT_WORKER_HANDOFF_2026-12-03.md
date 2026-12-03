@@ -32,3 +32,8 @@ The provider ledger intentionally stores response IDs and usage receipts, not ra
 ## Validation scope
 
 Tests should verify authenticated agent-only reservation discovery, source/run binding, ambiguity rejection, feature-off/no-post behavior, a fake successful OpenAI response written as a content-addressed local artifact, bounded reviewer summary, and worker-level provider-dispatch reporting while code execution remains disabled. Passing CI does not prove an actual local keyring, provider billing configuration or successful OpenAI account call.
+
+
+## Exact-head validation
+
+Pending the Stage 90 CI run. No provider request or real keyring access is used by the tests; all execution responses are faked at the service boundary. The live feature flag remains off by default.
