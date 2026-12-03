@@ -51,7 +51,7 @@ The owner ran one local Ollama cycle with model `qwen3:1.7b`. Preserve the recor
 ## Next safe work
 
 1. Re-fetch exact-head PR #186 CI [47223281027](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47223281027) for `600a394...`; verify the six-platform matrix and security checks for the shared Git environment helper and supervisor-discovery call site.
-2. Re-fetch PR #184 exact-head checks for `39b022c...`; investigate/report the CodeQL neutral configuration warning separately from test/analyzer results.
+2. Re-fetch PR #184 exact-head PR matrix and Pages Preview for `c60766f...`; dynamic validation, CodeQL and the three analyzers have already succeeded.
 3. Once code CI is green, complete a read-only four-file review: workspace reader, bounded Git helper, bounded Git tests, and deadline tests. Tie findings to named functions; do not claim the three omitted full-size modules were reviewed by the local model.
 4. Any owner-machine task requires a **new** goal/task contract, explicit four-file inputs, exact source SHA and separate explicit owner authorization. The prior one-run authorization is exhausted.
 5. Before authorized local validation, inspect `git status --short --untracked-files=all`; never clean/reset/delete owner data. Semantic review is optional and advisory; use a distinct locally installed reviewer model if enabled.
