@@ -139,3 +139,19 @@ If the configured database is missing, the run/message rows are not found, or a 
 ## Evidence interpretation
 
 The successful Ollama response and `awaiting_review` transition prove local inference and handoff. `artifact_bytes_verified=False` means the result is not yet accepted as a verified artifact. `semantic_assessment=not_run` and `validation_evidence=not_supplied` are separate, optional evidence stages; neither explains the artifact verification failure. The deterministic reviewer remains blocked by design and cannot grant owner approval.
+
+
+## Result of this diagnostic — 4 December 2026
+
+The owner executed the read-only diagnostic and supplied these findings:
+
+- Run `7b94efb8-d5dc-4641-98c9-f8e830f0ea26`; source `main@153addf21f599d62181faac79fb4ee633bffac46`.
+- Result file: 151 bytes; SHA-256 `a3df07cf432b0f0db0a6f4d773e7e8980fa08934c90d5c7d1b141e487992236c`.
+- Manifest: 521 bytes; SHA-256 `11b8d5fe890c53b90516f1c1b5d7179058d399999f44519a54b7d36dfd930c34`; canonical encoding true.
+- Manifest identity matches the persisted run.
+- Artifact matches task summary, task-result reference, and manifest digest: all true.
+- Exact blocked-review finding: `Artifact integrity verification failed: The run provider_name metadata is invalid.`
+
+The root cause is not in these files. The API reviewer-inbox serializer omits immutable `provider_snapshot` and `model_snapshot` from the run object. The verifier requires these properties. See fix PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185).
+
+The original task-result is acknowledged and its blocked review is a historical audit record. No rerun/replay or database/artifact mutation is needed to diagnose the issue. Keep both unchanged.
