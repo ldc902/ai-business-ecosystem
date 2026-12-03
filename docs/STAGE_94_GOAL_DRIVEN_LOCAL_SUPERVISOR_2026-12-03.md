@@ -3,7 +3,7 @@
 **Date:** 3 December 2026  
 **Repository:** `ldc902/ai-business-ecosystem`  
 **Baseline:** PR #176 checkpoint merge `b8c87f38c85e1ba850b6c495f6445bb745baa0da`  
-**Status:** Implementation branch; exact-head CI/security validation pending.
+**Status:** Merged via PR #180 at `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`. Exact PR-head CI passed 6/6 OS/Python jobs, CodeQL passed 3/3 analyzers, and the Cloudflare Pages preview passed. Post-merge main CI/CodeQL verification was still pending at checkpoint creation.
 
 ## Objective
 
@@ -58,4 +58,20 @@ Connect the persisted owner goal planner and Stage 93 durable no-provider queue 
 
 ## Next dependency
 
-Complete exact-head tests/security checks, resolve any failures, then merge this focused PR under the existing repository authorization. After merge, prepare the owner's one-command local smoke test and register the first unfinished product using its exact repository branch/SHA and a narrow path allowlist.
+Run the one-command local smoke test on the owner's machine using a real installed Ollama model against main `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`. Capture the exact source SHA, run ID, durable queue receipt, artifact digest, reviewer verdict and exit code. The synthetic CI fake-Ollama test is not an operational proof. Only after the local cycle passes should the first unfinished product be registered with its exact repository branch/SHA, dependencies, acceptance criteria and narrow path allowlist.
+
+
+## Owner-machine smoke-test incident and retry-safety correction — 3 December 2026
+
+The operator verified the clean source checkout, Python 3.12 package installation and local qwen3:1.7b model availability. The initial default-README.md attempt exceeded the workspace reader's per-file limit (8,192 bytes). A read-only check confirmed that this Stage 94 document is 6,820 bytes and passes the reader preflight.
+
+The retry using this smaller document stopped during the bootstrap subprocess with exit code 1, before the one-task worker/runtime/reviewer sequence. The local database inspection found repeated planned goals with identical task plans; only the earlier cancelled goal had an assignment. No successful model response, task-result artifact or reviewer verdict was produced. The queue receipt from the earlier attempt records only handoff validation, not task completion.
+
+Source inspection identified a retry hazard: bootstrap creates a portfolio work item and then the planner searches globally by objective and acceptance criteria. When more than one queued/planning item has identical text, the planner correctly rejects the ambiguity. The bootstrap already has the exact newly created work-item ID, so the corrective branch passes that ID to the planner and validates its objective/criteria instead of rediscovering by text. Callers without an ID retain the existing ambiguity rejection. The local launcher now reports only a fixed allowlisted bootstrap exception type and does not echo arbitrary child stderr or credential values.
+
+Exact-head regression/CI/security checks are pending for this correction. A successful real Ollama inference on the owner's machine remains unverified; do not onboard product repositories yet.
+## Retry-safety correction validation update — 4 December 2026
+
+The bootstrap identity correction is under PR [#182](https://github.com/ldc902/ai-business-ecosystem/pull/182). On implementation head eb0293ff1c556303d436550736a4ea95a7d9f143, CodeQL passed all three analyzers and five of six OS/Python CI jobs passed. The sixth job, macos-latest / Python 3.12, remained queued with no runner allocated (runner ID 0, no name, no steps); it had not begun executing tests. The documentation checkpoint that records this finding is being committed separately and advances the PR head, so only fresh checks on the resulting exact head may be used for merge approval.
+
+GitHub's official status history records a December 2, 2026 Webhooks and Actions incident with delayed/paused background Actions processing. This is context only, not a proven cause of this specific queued job. No job log exists before a runner starts. PR #182 remains draft/unmerged; do not repeat the owner-machine smoke test until the correction passes exact-head CI/security validation and merges.

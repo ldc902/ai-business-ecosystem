@@ -114,3 +114,89 @@ def test_local_bootstrap_requires_full_source_sha_before_initializing_database(t
     assert result == 2
     assert "full lowercase 40-character" in output.err
     assert not database_path.exists()
+
+
+def test_local_bootstrap_binds_its_exact_work_item_when_duplicate_tasks_exist(
+    tmp_path, monkeypatch, capsys
+):
+    database_path = tmp_path / "local-ecosystem.sqlite3"
+    monkeypatch.setattr(
+        "ai_company.local_bootstrap_cli.get_settings",
+        lambda: SimpleNamespace(database_path=str(database_path)),
+    )
+    source_sha = "a" * 40
+    portfolio = PortfolioRegistry(str(database_path))
+    product = portfolio.register_product(
+        product_id=f"local_ecosystem_{source_sha[:12]}",
+        name="Local AI Ecosystem",
+        description=(
+            "Local-first multi-agent runtime using loopback Ollama inference "
+            "and source-bound task evidence."
+        ),
+        repository_url="https://github.com/ldc902/ai-business-ecosystem",
+        branch="feature/local-test",
+        lifecycle_status="development",
+        platforms=["windows", "macos", "linux"],
+        release_blockers=[],
+        head_sha=source_sha,
+        actor="local-bootstrap",
+    )
+    criteria = [
+        "Bind the result to the exact source branch and full commit SHA.",
+        "Address every acceptance criterion and identify missing evidence.",
+        "Do not claim files were changed, tests were run, or external actions occurred.",
+    ]
+    duplicate = portfolio.create_work_item(
+        product_id=product["product_id"],
+        objective=(
+            "Assess the operational readiness of this source revision and produce a concise, "
+            "evidence-aware plan for the smallest safe next implementation step."
+        ),
+        acceptance_criteria=criteria,
+        path_allowlist=["README.md"],
+        dependencies=[],
+        priority=80,
+        idempotency_key="pre-existing-identical-local-task",
+        actor="local-bootstrap",
+    )
+    portfolio.transition_work_item(
+        duplicate["work_item_id"],
+        new_status="queued",
+        actor="local-bootstrap",
+        reason="Create a duplicate matching task for exact-identity regression coverage.",
+    )
+
+    result = main(
+        [
+            "--source-sha",
+            source_sha,
+            "--branch",
+            "feature/local-test",
+            "--model",
+            "test-model:latest",
+        ]
+    )
+    captured = capsys.readouterr()
+
+    assert result == 0, captured.err
+    assert "Local AI ecosystem bootstrap completed." in captured.out
+    selected_work_id = re.search(
+        r"Work item: ([0-9a-f-]{36})", captured.out
+    ).group(1)
+    run_id = re.search(r"Agent run: ([0-9a-f-]{36})", captured.out).group(1)
+    assert selected_work_id != duplicate["work_item_id"]
+
+    goals = OwnerGoalLedger(str(database_path))
+    agents = AgentRegistry(str(database_path))
+    messages = AgentMessageLedger(str(database_path))
+    runs = AgentRunLedger(
+        str(database_path),
+        portfolio=portfolio,
+        goals=goals,
+        agents=agents,
+        messages=messages,
+    )
+    run = runs.get_run(run_id)
+    assert run is not None
+    assert run["work_item_id"] == selected_work_id
+    assert portfolio.get_work_item(duplicate["work_item_id"])["status"] == "queued"

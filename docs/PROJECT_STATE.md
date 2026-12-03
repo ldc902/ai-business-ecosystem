@@ -3,8 +3,8 @@
 **Checkpoint date:** 2026-12-03  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Visibility:** Public. Treat all source, branches, PRs, workflow logs, and checkpoint material as public.  
-**Last verified main:** `b8c87f38c85e1ba850b6c495f6445bb745baa0da` (PR #176 merge commit; re-verified 2026-12-03)  
-**Current working objective:** Complete Stage 94: connect the existing owner goal planner and durable no-provider queue to the local Ollama implementer and exact-run independent reviewer. PRs #173–#179 and #176 are integrated; PR #180 is the single active Stage 94 draft PR. Do not recreate earlier work or infer that a code merge activated Railway, provider billing or owner-machine execution.
+**Last verified main:** `c1fbf18c90ef1edf1545a3b9e320945b98ae829b` (PR #180 merge commit; re-verified 2026-12-03)
+**Current working objective:** Prove the merged Stage 94 local goal-to-queue-to-Ollama-runtime-to-reviewer path on the owner's machine, then onboard the first unfinished product repository with a pinned source SHA and narrow path allowlist. PR #180 is merged; do not recreate its queue, supervisor or ledgers. No real local inference or production/cloud operation is claimed.
 
 This checkpoint supersedes stale status statements in earlier sections of this file. The latest authoritative addendum is at the end. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to spend or enable a provider.
 
@@ -22,11 +22,12 @@ Build a coherent, testable, governed multi-agent AI ecosystem, not a collection 
 
 ## 2. Current integration baseline
 
-**Verified main:** `b8c87f38c85e1ba850b6c495f6445bb745baa0da` (3 December 2026).
+**Verified main:** `c1fbf18c90ef1edf1545a3b9e320945b98ae829b` (3 December 2026).
 
 - Stage 11A is merged through PR #92. Stages 88, 89 and 90 are merged; PR #127 remains the canonical provider-dispatch, pricing and billing foundation.
 - PR #167 merged as `929fb9ffd7dc8883da5c200394d28475d48a59af`. It integrated the bounded one-command local runner, environment/dotenv isolation, package/API version consistency, Docker build-context allowlist, CI concurrency/timeout controls, public-artifact disclosures, and refreshed architecture/continuity docs.
 - PR #176 merged as `b8c87f38c85e1ba850b6c495f6445bb745baa0da`, refreshing Stage 92/93 checkpoint and deployment truth. Exact-head six-platform CI [47134128250](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47134128250) passed 6/6; CodeQL [47134114612](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47134114612) passed 3/3; Cloudflare Pages preview passed. Post-merge main CI [47142815850](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47142815850) passed all six jobs; main CodeQL [47142811727](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47142811727) passed 3/3; wheel build/attestation [47143784091](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47143784091) and the Cloudflare Pages check passed.
+- PR #180 merged as `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`, integrating Stage 94's persisted owner-goal bootstrap, task-filtered no-provider queue handoff, exact-run local implementer and independent reviewer. Exact PR-head CI [47146727249](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146727249) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; CodeQL [47146710201](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146710201) passed all three analyzers; Cloudflare Pages PR preview passed. Post-merge main CI [47148616558](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47148616558) and CodeQL [47148614716](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47148614716) were pending at checkpoint creation; the main-commit Cloudflare Pages check succeeded.
 - Exact PR #167 head `19e869f573256e8849ff75a3314f544cdac8a094` passed six-platform CI run [47080122115](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122115): Ubuntu/macOS/Windows × Python 3.11/3.12, **1,333 passed and 1 skipped on each job** (two warnings). CodeQL run [47080110919](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080110919) passed Actions, Python and JavaScript/TypeScript. Finance Ops, Bank Ledger, CSV Quality and CSV Schema Guard packaging/smoke checks passed in runs [47080122092](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122092), [47080122324](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122324), [47080121966](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080121966) and [47080122056](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122056).
 - Post-merge main CI [47081390208](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47081390208), CodeQL [47081388549](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47081388549), and signed build attestation [47082231129](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47082231129) all succeeded on the merge commit.
 - The old 15-PR stacked queue (#130, #131, #137–#147, #149–#150) is closed with individual supersession/deferment comments. Branches and commit history are preserved; #131's lexical index remains deferred as optional work. Do not reopen/merge these stacks wholesale.
@@ -905,3 +906,97 @@ Recheck exact-head CI run [47146554309](https://github.com/ldc902/ai-business-ec
 - PR #176 checkpoint update and merge: completed as `b8c87f38c85e1ba850b6c495f6445bb745baa0da`.
 - Stage 93 planner → source-bound message → durable no-provider queue handoff: already merged in PR #179.
 - Do not create a second local queue, run ledger, message ledger, artifact store, spend ledger or local supervisor implementation.
+
+
+## 29. Stage 94 merged — local execution proof is the next gate — 3 December 2026
+
+### Verified integration state
+
+- `main` is `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`, the merge commit for PR [#180](https://github.com/ldc902/ai-business-ecosystem/pull/180). PR #180 is closed/merged; its implementation head was `a1d8faec4cdc8b1b5639723d3ca98cfc902991b8`. The feature diff contains only the 18 reviewed Stage 94 source, test and documentation files and is based directly on the prior main baseline `b8c87f38c85e1ba850b6c495f6445bb745baa0da`.
+- Exact PR-head CI [47146727249](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146727249) passed **6/6** OS/Python matrix jobs (Ubuntu, macOS and Windows × Python 3.11/3.12). Exact-head CodeQL [47146710201](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146710201) passed **3/3** analyzers (Python, Actions and JavaScript/TypeScript). The Cloudflare Pages PR preview passed.
+- Post-merge main CI [47148616558](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47148616558) was queued/in progress and CodeQL [47148614716](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47148614716) was in progress when this checkpoint was prepared; do not report either as complete until rechecked against `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`. The main-commit Cloudflare Pages check succeeded. This Pages deployment is not an AI API/worker deployment.
+- The open-PR queue was empty immediately after merging #180. Main remains unprotected until the owner completes GitHub's direct confirmation for the prepared ruleset; no password or token is to be shared in chat.
+
+### What Stage 94 now integrates
+
+- Local bootstrap persists the owner goal and one-task plan, delegates through the existing `GoalRunPlanner`, and enqueues the existing `agent_run_no_provider` item.
+- The bounded supervisor consumes only that registered queue task type in a one-shot WorkerService pass with schedule materialization skipped, then runs the implementer and reviewer for the same exact run ID.
+- Runtime resume logic accepts the queue handler's `running` transition. Exact-run inbox filters prevent older unrelated work in the persistent database from being consumed. The temporary API remains loopback-only; one-time credentials are passed over stdin; the API is stopped on exit.
+- The queue item's `succeeded` receipt means handoff validation only. It does not mean product-task success. The agent run still requires independent evidence review and owner adjudication; the reviewer cannot approve work.
+
+### Remaining gates — do not conflate implementation with operation
+
+- **Not demonstrated:** no real Ollama inference has been run on the owner's computer. CI uses a deterministic fake loopback Ollama server. The repository implementation is merged, but the local runtime is not yet proven operational on the target machine.
+- Run the local command on the operator's machine from the verified `c1fbf18c90ef1edf1545a3b9e320945b98ae829b` checkout using an already-installed Ollama model tag, a safe narrow repo-relative path (default `README.md`), and explicit acceptance criteria. Record the source SHA, run ID, durable queue receipt, artifact digest, reviewer verdict and process exit code. Never transmit one-time tokens or secrets in chat; share only non-secret evidence.
+- Only after the real one-task local cycle is verified should the first unfinished product repository be registered with its exact branch/SHA, explicit dependencies, acceptance criteria and least-privilege path allowlist. The user's unfinished product repositories are not yet onboarded.
+- Keep `DEMO_MODE=true`, OpenAI/DeepSeek/Groq provider switches disabled and live billing/data-sharing attestations false. No paid credential retrieval or provider API request occurred.
+- Railway's existing service/500 MB volume patch remains staged and unapplied. No AI API/worker deployment, recurring cloud-cost approval, public domain or backup/restore proof is established. Do not accept the Railway patch or incur recurring costs without the separate approval gates.
+- No generated-code execution, repository write by an agent, public product release, buyer contact, purchase, payout or revenue is evidenced.
+
+### Next action — exactly one
+
+Complete the one-task, provider-free Ollama smoke test on the owner's machine against `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`; do not start product onboarding until its source SHA, run ID, artifact digest and independent reviewer outcome are captured. Do not repeat Stage 93/94 implementation or create parallel queues, ledgers or supervisors.
+
+
+## 30. Owner-machine local smoke-test blocked before inference; bootstrap identity fix in progress — 3 December 2026
+
+### Observed operator-machine evidence
+
+- The operator cloned main at **c1fbf18c90ef1edf1545a3b9e320945b98ae829b** into a clean Git checkout, verified a clean branch state, installed the Python 3.12 editable package at version **0.3.4**, and confirmed that Ollama lists **qwen3:1.7b**.
+- The first local-run attempt used the default README.md and stopped at the workspace-reader size limit. A read-only preflight then verified the Stage 94 supervisor document as a 6,820-byte source file and confirmed it passes the 8,192-byte per-file reader limit.
+- Retrying with that document stopped earlier, during local bootstrap (exit code 1). No successful implementer inference, task-result artifact or reviewer verdict is evidenced.
+- The first attempt's audit history was preserved: its run and linked portfolio work item were moved to failed/cancelled through the application ledgers; its durable queue handoff receipt remains recorded as succeeded. That queue receipt is not model-task success.
+- A read-only database inspection showed three additional owner goals in planned state with the same one-task plan. The only assignment row belongs to the earlier cancelled goal/run. No additional agent run or queue receipt was present in that inspection. The operator also verified an intact SQLite database. Credential values and digests were not displayed or copied into the repository.
+
+### Source-level diagnosis and corrective change
+
+- local_bootstrap_cli creates a fresh portfolio work item for each invocation, then asks GoalRunPlanner to rediscover it by objective and acceptance-criteria text.
+- GoalRunPlanner._find_work_item deliberately rejects multiple queued/planning work items with identical task text. This is the likely cause of the repeated bootstrap failure pattern; the failed subprocess previously suppressed its underlying safe exception type, so the exact exception from that local attempt remains unverified.
+- The correction is under draft PR #182 on branch fix/stage-94-exact-bootstrap-work-item-2026-12-03. At this checkpoint its head is 7dc048c4bfb0d3ca643ebe661576f7ebfd8ca2b7, based on main c1fbf18c90ef1edf1545a3b9e320945b98ae829b. It adds exact work_item_id binding from bootstrap, validates the selected work item against the saved plan task, preserves ambiguity rejection for callers without an ID, and exposes only an allowlisted bootstrap exception type. Exact-head CI and CodeQL are pending; do not use earlier or superseded workflow results as proof.
+- Regression tests cover duplicate matching task text and ensure the diagnostic does not echo credential-like content. These tests are not yet claimed as passed; exact-head CI/security validation is pending.
+
+### Current operational truth and next action
+
+- The local runtime has **not** completed a real Ollama inference/reviewer cycle on the operator's machine. Product onboarding remains blocked.
+- Preserve the local SQLite audit history. Do not delete goals, work items, assignment records, credentials or queue receipts merely to make the retry pass.
+- **Next action:** finish exact-head CI and CodeQL for PR #182; after all required checks pass and the repository fix is merged, have the operator update the checkout and retry the one-task local run. Keep provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied.
+## 31. PR #182 exact-head validation and runner-allocation blocker — 4 December 2026
+
+### Verified repository state
+
+- main remains c1fbf18c90ef1edf1545a3b9e320945b98ae829b, the merge commit for Stage 94 / PR #180.
+- The sole open PR is [#182](https://github.com/ldc902/ai-business-ecosystem/pull/182), “fix: bind Stage 94 bootstrap to exact portfolio work item”, branch fix/stage-94-exact-bootstrap-work-item-2026-12-03.
+- The implementation head reviewed immediately before this documentation refresh was eb0293ff1c556303d436550736a4ea95a7d9f143, based on the exact current main SHA above. This checkpoint-only commit advances the PR head; re-fetch the live branch/PR head before relying on any check result.
+
+### Exact-head check evidence before checkpoint refresh
+
+- PR CI run [47157219719](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47157219719), on reviewed implementation head eb0293ff1c556303d436550736a4ea95a7d9f143: five of six matrix jobs passed. Ubuntu/macOS/Windows × Python 3.11/3.12 were configured; the five completed jobs each reported 11 steps and conclusion success.
+- The only outstanding job was test (macos-latest, 3.12), still queued with runner_id=0, empty runner_name, and zero steps. It had not started, so no application test result exists for that combination. Do not describe it as a test failure or as a pass.
+- Exact-head CodeQL run [47157199262](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47157199262) passed all three analyzers (Python, JavaScript/TypeScript, Actions); GitHub reports no new alerts.
+- The PR's Cloudflare Pages workflow created a branch preview only. This is not a production release or AI service deployment.
+- GitHub's official [incident history](https://www.githubstatus.com/history) records a Dec 2, 2026 incident affecting Webhooks and Actions, including backlog/paused lower-priority Actions processing and warnings that some workflow runs may be delayed. The current status page reports Actions operational. This is plausible context for a queued job but does not prove the cause of this specific job; its runner was never allocated and there are no job steps/logs to inspect.
+- A verification note was added to PR discussion comment [7386076589](https://github.com/ldc902/ai-business-ecosystem/pull/182#issuecomment-7386076589).
+
+### Code review summary
+
+- The bootstrap now passes the exact newly created portfolio work-item ID to GoalRunPlanner.assign_task; the planner verifies the selected item's objective and acceptance criteria and retains the existing lifecycle, blocker, source-SHA and path-allowlist checks.
+- Callers that omit an explicit work-item ID retain the existing exact-text discovery behavior and ambiguity rejection.
+- The local launcher only surfaces a fixed allowlisted exception-type token; it does not echo arbitrary child stderr or credential-like content.
+- Focused regression tests cover duplicate matching task descriptions and safe exception reporting. Their required validation is the new exact-head CI run after this checkpoint refresh; earlier results apply only to the reviewed parent head.
+
+### Current operational truth
+
+- PR #182 remains a draft and unmerged. Keep it that way until all six jobs and CodeQL pass on the exact current PR head and mergeability is reverified.
+- The owner's local run stopped before inference. No real local Ollama response, task-result artifact or independent reviewer verdict has been demonstrated. Do not ask the owner to retry until the code fix is merged.
+- Preserve the local SQLite audit history. Do not reset/delete records to hide repeated bootstrap attempts.
+- Keep DEMO_MODE=true, provider dispatch disabled, generated-code execution disabled and Railway staged/unapplied. No production deployment, paid provider request, buyer contact, publication, purchase, payout or revenue is evidenced.
+
+### Next action — exactly one
+
+Re-fetch the live PR #182 head after this checkpoint-only push, then inspect the new CI run and CodeQL results for that exact SHA. Merge only after all six CI matrix jobs and all three CodeQL analyzers have completed successfully and the PR remains mergeable. Do not reuse the five green checks from the prior head and do not repeat the local smoke test before merge.
+
+### Do not repeat
+
+- Do not recreate Stage 93/94 queues, planners, run ledgers, message ledgers, artifacts or supervisors.
+- Do not repeat the failed local-run command yet; no output is needed to continue the repository correction.
+- Do not interpret a durable queue handoff receipt as successful model inference or reviewer acceptance.

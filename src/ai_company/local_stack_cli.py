@@ -425,8 +425,18 @@ def _run_bootstrap(
     except (OSError, subprocess.SubprocessError):
         raise LocalStackError("The local source-bound bootstrap process failed to start or finish.") from None
     if result.returncode != 0:
+        # The bootstrap emits a fixed, credential-free exception-type diagnostic.
+        # Extract only that allowlisted identifier; never echo arbitrary child stderr.
+        diagnostic = (result.stderr or "").strip()
+        match = re.search(
+            r"Local bootstrap failed safely \(([A-Za-z][A-Za-z0-9_]{0,79})\)\. "
+            r"No credential values were printed\.",
+            diagnostic,
+        )
+        detail = f" Bootstrap error type: {match.group(1)}." if match else ""
         raise LocalStackError(
-            f"Local bootstrap failed with exit code {result.returncode}; no credential was displayed."
+            f"Local bootstrap failed with exit code {result.returncode}; "
+            f"no credential was displayed.{detail}"
         )
     return result.stdout
 
