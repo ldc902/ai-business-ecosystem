@@ -1,14 +1,12 @@
 # GitHub Actions Runner Compatibility and Supply-Chain Controls (2026-12-03)
 
-## Current hosted-runner evidence
+## Hosted-runner evidence
 
-The latest pre-change CI run recorded GitHub-hosted Ubuntu with Actions runner version `2.338.2`. It completed checkout, Python setup, compilation, and the test suite. The run emitted a Node.js 20 deprecation warning for the old `actions/checkout@v4` and `actions/setup-python@v5` references, explaining that the runner was forcing them to execute on Node.js 24.
+The pre-update CI recorded GitHub-hosted runner version `2.338.2`. It emitted a Node.js 20 deprecation warning for older `actions/checkout@v4` and `actions/setup-python@v5` references and explained that GitHub was forcing them to run on Node.js 24. The Node 24 releases require Actions runner `2.327.1` or later; the observed hosted runner exceeded that minimum.
 
-The Node.js 24 action releases require Actions runner `2.327.1` or later. The observed runner `2.338.2` satisfies that minimum by 11 minor releases.
+## Immutable action references
 
-## Immutable action pins
-
-The workflows pin each GitHub-maintained action to a complete 40-character commit SHA instead of a mutable major tag:
+This PR updates six workflow files to use the verified immutable GitHub action commit references below:
 
 | Action | Release | Immutable commit |
 |---|---|---|
@@ -16,33 +14,42 @@ The workflows pin each GitHub-maintained action to a complete 40-character commi
 | `actions/setup-python` | `v7.1.0` | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` |
 | `actions/upload-artifact` | `v7.0.2` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
 
-All three upstream GitHub commit objects report a valid verified GitHub signature. Their `action.yml` manifests declare `runs.using: node24`.
+Each commit object was checked against its corresponding upstream release tag; the tag resolves directly to the same commit, and GitHub reports a valid verified signature. Each corresponding `action.yml` manifest declares Node 24.
 
-## Credential handling
+The six updated workflow files are:
 
-Every checkout step sets:
+- `.github/workflows/build-bank-ledger-reconciliation.yml`
+- `.github/workflows/build-csv-quality-starter.yml`
+- `.github/workflows/build-csv-schema-guard.yml`
+- `.github/workflows/build-finance-ops-audit.yml`
+- `.github/workflows/static-site-package.yml`
+- `.github/workflows/verify-screening-deployment.yml`
+
+The current-main CI workflow already used pinned checkout/setup-python/upload-artifact SHAs and `persist-credentials: false`; it also gained `workflow_dispatch` and the six-platform matrix through the creative-pack integration. This PR deliberately preserves that newer CI file rather than replacing it with the older branch copy.
+
+## Checkout credential handling
+
+Every checkout step in the six updated workflow files explicitly sets:
 
 ```yaml
 with:
   persist-credentials: false
 ```
 
-No workflow runs authenticated Git operations after checkout. Disabling credential persistence keeps the checkout token out of the local Git configuration for later build and test steps.
+This prevents the checkout token from being persisted in the local Git configuration for subsequent build/test commands. The changes do not add authenticated Git commands.
 
-## Compatibility with repository Actions settings
+## Permissions and workflow behavior
 
-- All referenced actions are created by GitHub under the `actions` organization and remain allowed by the repository's GitHub-created-actions policy.
-- All workflows retain `permissions: contents: read`, matching the repository's default read-only `GITHUB_TOKEN` permission.
-- No workflow requests repository write or pull-request write permissions.
-- Product artifact uploads use the GitHub-maintained upload action and do not require repository-content write permissions.
-- Existing artifact names, paths, workflow triggers, test matrix versions, build commands, and artifact-specific retention overrides remain unchanged.
-- The 30-day repository-level artifact/log retention default remains in force where a workflow does not specify a shorter duration.
+- Each of the six updated product/verification workflows retains its existing workflow-level `permissions: contents: read`.
+- This patch adds no repository-content-write or pull-request-write permission.
+- Existing build commands, product artifact contents, artifact names and retention periods are retained.
+- The CI workflow's existing `workflow_dispatch`, platform matrix, procedural creative-pack render step and PR triggers remain unchanged.
+- The separate signed-artifact attestation workflow keeps its independently scoped OIDC and attestation permissions; this PR does not modify that trust boundary.
+- GitHub-hosted artifact upload remains conditional or scoped exactly as in each current workflow.
 
 ## Validation status
 
-The pre-change Stage86 CI run passed 1,153 tests on Python 3.11 and 1,153 tests on Python 3.12. It predates these changes and does not validate the updated action pins.
-
-The CI workflow includes a manual `workflow_dispatch` trigger for future operator-triggered runs. GitHub only exposes this trigger after the workflow file containing it is present on the default branch, so this control is not available to dispatch the current draft PR while the change is unmerged. The initial `opened` and subsequent `synchronize` events for the current PR did not produce a native GitHub Actions run; the Actions page showed no approval/restriction banner. The PR must therefore remain unvalidated until a native CI run is produced. After this trigger has reached the default branch, maintainers can select a feature branch and run the CI matrix manually.
+The historical pre-update CI result (1,153 passed on Python 3.11 and 1,153 on Python 3.12) predates this six-file reconciliation and is not evidence for the new head. A fresh PR run against the current `main` merge base must pass the six-platform Python matrix and CodeQL before merge. The CI workflow now includes `workflow_dispatch` on the default branch, so an operator can also dispatch the matrix against a selected branch when needed.
 
 ## Upstream release references
 
@@ -50,3 +57,7 @@ The CI workflow includes a manual `workflow_dispatch` trigger for future operato
 - https://github.com/actions/setup-python/releases/tag/v7.1.0
 - https://github.com/actions/upload-artifact/releases/tag/v7.0.2
 - https://github.com/actions/runner/releases/tag/v2.327.1
+
+## Integration checkpoint
+
+This document was reconciled against current `main` after Stage 88–90, product recoveries #156/#158, consolidation audit #157 and creative-pack PR #153 were integrated. It intentionally does not overwrite the newer six-platform CI workflow or the existing signed-build attestation pipeline.
