@@ -1319,3 +1319,33 @@ Verified main remains `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
 Both PRs remain unmerged because their merge workflows trigger public Cloudflare Pages publication and separate approval is not recorded. A Pages Preview is not an AI API/worker production deployment. Paid provider dispatch, generated-code execution, production deployment, product publication, buyer contact and financial actions remain disabled or owner-gated. Railway remains staged/unapplied.
 
 **Next action:** recheck the exact-head six-platform CI for PR #186 and the remaining Windows job for PR #184; inspect any failures on the precise head. Do not launch a local task without a new task/goal contract and separate explicit owner authorization.
+
+
+## 35. Exact-head review and validation-evidence preflight — 4 December 2026
+
+### Live repository state at this checkpoint
+
+- Main remains `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`; PR #185 is already integrated.
+- PR #184 remains open/draft/unmerged. Its documentation branch is three commits behind current main (merge base `153addf21f599d62181faac79fb4ee633bffac46`). Its previous head `72363be7d7dee9d0295eb0cb0e366304ea1702cb` passed six-platform CI [47202558260](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47202558260), CodeQL, all three analyzers [47202547054](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47202547054), and Pages Preview. The compact handoff was rewritten to 6,114 UTF-8 bytes and committed as `76faffcf2815627edd36bfc4376b63f4e6c099cb`; exact checks must be re-fetched for this new head.
+- PR #186 remains open, unmerged and mergeable against main. New head: `fd70ac06c19bdff3b20ee9c5612490da326e69ed`. Its previous head `79a452015bf90e452fb7ca0f169f19045262e6fd` passed all six OS/Python CI jobs, CodeQL, all three analyzers, and Pages Preview. The two new commits add a read-only validation-evidence preflight and regressions; exact-head checks are not yet verified green. The latest analyzer run [47204983430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47204983430) was in progress at the first read.
+- Both open PRs trigger public Cloudflare Pages publication when merged. The specific authorization for PR #185 does not extend to #184 or #186. Keep them open/unmerged absent separate approval. A Pages Preview is not evidence of an AI API/worker deployment.
+
+### PR #186 code-review finding and correction
+
+Source review found that the supervisor validated the syntax of `--validation-run-id` before bootstrap, but it did not verify that the referenced local bundle existed, was internally consistent, and matched the current checked-out branch/SHA until after inference and reviewer startup. That could waste a bounded run on an unusable or source-mismatched evidence bundle.
+
+PR #186 now calls `LocalValidationEvidenceVerifier.verify()` before database-directory creation, model preflight, bootstrap, credential issuance or inference when the optional ID is supplied. It rejects invalid bundles and branch/SHA mismatches before those side effects. The reviewer retains its independent post-run verification to detect changes after preflight. Regression tests cover a matching bundle, a missing/invalid bundle, and a source mismatch. This evidence remains unsigned local context and cannot prove who executed tests or grant acceptance.
+
+The existing safeguards remain: distinct model tag preflight; loopback-only Ollama/API; paid provider dispatch disabled; generated-code execution disabled; reviewer verdict blocked; owner approval separate. The semantic assessor is advisory only.
+
+### Stage 94 historical result — no replay
+
+Run `b687c8f7-f610-4c44-9a4a-b877297f81d7`, pinned to `aa50fe072d027cc6ed6336a19ac3c172d40ff037`, remains blocked and historical. The owner verified result/manifest byte integrity and provenance, but zero criteria were semantically assessed, validation evidence was not supplied, and owner acceptance was not granted. Its task input contained only `CONTINUE_HERE.md`, not implementation source; its generated result repeated stale instructions and made an incorrect merge claim. Preserve its run, messages, audit records and artifacts unchanged. Do not replay or re-review it.
+
+### Next action and execution boundary
+
+1. Verify all exact-head checks for PR #186 `fd70ac0...` and the updated PR #184 handoff commit `76faffc...`; inspect any failure on its exact SHA.
+2. Keep both PRs unmerged pending action-specific approval for public Pages publication.
+3. A future Stage 94 cycle requires a new goal/task contract, exact source SHA, explicit source/test allowlist, prepared exact-source validation bundle, and separate explicit owner authorization. The prior one-run authorization is exhausted.
+4. Local SQLite, `.agent-artifacts/`, `.agent-validation/` and Ollama exist only on the owner's machine. The owner must run tasks requiring those local assets; GitHub Actions cannot inspect them. Preserve local state; never clean/reset or delete it to satisfy validation preconditions.
+5. Continue to keep Railway staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
