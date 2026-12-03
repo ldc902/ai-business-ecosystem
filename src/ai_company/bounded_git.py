@@ -96,6 +96,12 @@ def run_bounded_git(root: Path, args: tuple[str, ...], *, max_output: int) -> by
         except (OSError, ValueError):
             pass
         reader.join(timeout=1)
+    else:
+        # Close the pipe after the drain thread has finished on the normal path.
+        try:
+            process.stdout.close()
+        except (OSError, ValueError):
+            output_read_failed.set()
 
     if timed_out or reader.is_alive():
         raise BoundedGitCommandError
