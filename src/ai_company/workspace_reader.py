@@ -4,8 +4,9 @@ import hashlib
 import re
 from pathlib import Path
 from typing import Any
+from time import monotonic
 
-from .bounded_git import BoundedGitCommandError, GitOutputLimitError, run_bounded_git
+from .bounded_git import BoundedGitCommandError, GitCommandTimeoutError, GitOutputLimitError, run_bounded_git
 
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -13,6 +14,8 @@ _BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$")
 _MAX_FILES = 12
 _MAX_FILE_BYTES = 8_192
 _MAX_TOTAL_BYTES = 24_576
+_MAX_READ_SECONDS = 30.0
+_MAX_GIT_COMMAND_SECONDS = 5.0
 
 
 class WorkspaceReaderError(RuntimeError):
@@ -34,11 +37,18 @@ class GitWorkspaceReader:
         self.repository_path = path
 
     @staticmethod
-    def _run_git(root: Path, *args: str, max_output: int = _MAX_TOTAL_BYTES + 4096) -> bytes:
+    def _run_git(
+        root: Path,
+        *args: str,
+        max_output: int = _MAX_TOTAL_BYTES + 4096,
+        timeout: float = _MAX_GIT_COMMAND_SECONDS,
+    ) -> bytes:
         try:
-            return run_bounded_git(root, args, max_output=max_output)
+            return run_bounded_git(root, args, max_output=max_output, timeout=timeout)
         except GitOutputLimitError:
             raise WorkspaceReaderError("Git workspace output exceeded the configured byte limit.") from None
+        except GitCommandTimeoutError:
+            raise WorkspaceReaderError("A bounded Git command exceeded its time limit.") from None
         except BoundedGitCommandError:
             raise WorkspaceReaderError("The pinned Git source could not be read safely.") from None
 
@@ -73,16 +83,28 @@ class GitWorkspaceReader:
         if len(set(validated_paths)) != len(validated_paths):
             raise WorkspaceReaderError("The task path allowlist contains duplicate paths.")
 
-        head = self._run_git(self.repository_path, "rev-parse", "--verify", "HEAD").decode("ascii", "strict").strip()
-        branch = self._run_git(self.repository_path, "branch", "--show-current").decode("utf-8", "strict").strip()
+        deadline = monotonic() + _MAX_READ_SECONDS
+
+        def run_git(*args: str, max_output: int = _MAX_TOTAL_BYTES + 4096) -> bytes:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise WorkspaceReaderError("The Git workspace read exceeded its total time limit.")
+            return self._run_git(
+                self.repository_path,
+                *args,
+                max_output=max_output,
+                timeout=min(_MAX_GIT_COMMAND_SECONDS, remaining),
+            )
+
+        head = run_git("rev-parse", "--verify", "HEAD").decode("ascii", "strict").strip()
+        branch = run_git("branch", "--show-current").decode("utf-8", "strict").strip()
         if head != source_sha or branch != source_branch:
             raise WorkspaceReaderError("The local checkout does not match the exact run source branch and SHA.")
 
         selected: dict[str, bytes] = {}
         total_bytes = 0
         for path in validated_paths:
-            entries = self._run_git(
-                self.repository_path,
+            entries = run_git(
                 "ls-tree", "-r", "-z", source_sha, "--", f":(top,literal){path}",
                 max_output=_MAX_FILES * 1024,
             )
@@ -107,7 +129,7 @@ class GitWorkspaceReader:
                     raise WorkspaceReaderError("The workspace snapshot exceeds the file-count limit.")
                 try:
                     object_size = int(
-                        self._run_git(self.repository_path, "cat-file", "-s", object_sha, max_output=32)
+                        run_git("cat-file", "-s", object_sha, max_output=32)
                         .decode("ascii", "strict")
                         .strip()
                     )
@@ -115,8 +137,7 @@ class GitWorkspaceReader:
                     raise WorkspaceReaderError("Git returned an invalid object size.") from None
                 if object_size > _MAX_FILE_BYTES:
                     raise WorkspaceReaderError("An allowlisted source file exceeds the per-file byte limit.")
-                content = self._run_git(
-                    self.repository_path,
+                content = run_git(
                     "cat-file", "blob", object_sha,
                     max_output=_MAX_FILE_BYTES,
                 )
