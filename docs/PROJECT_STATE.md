@@ -1225,3 +1225,29 @@ The owner fast-forwarded the existing Windows checkout to main SHA `9c41fbb2d1ce
 Root cause: the single supplied `--criterion` was 582 characters. `PortfolioRegistry.create_work_item` caps each criterion at 500 characters, and the later goal-plan validator caps each at 300. In bootstrap order, local agent profiles are configured and the source-bound product is registered before work-item validation. The validation fails before inserting a work item; no goal, plan, run, queue handoff or one-time credentials are then created. The product registration is idempotent for an identical source SHA/branch/product profile, so the corrected command can reuse it. Preserve the existing DB and any local profile/audit changes.
 
 The compact handoff now splits the constraints into repeated `--criterion` values, each below 300 characters. One corrected retry is appropriate on the same clean main checkout and pinned SHA. Do not replay historical run `7b94efb8-d5dc-4641-98c9-f8e830f0ea26`, reset SQLite, or delete artifacts/untracked directories. Stop if any new failure occurs.
+
+
+## 40. Second local bootstrap blocked by valid active implementer reservation — 4 December 2026
+
+The owner supplied a read-only SQLite diagnostic after the second post-fix attempt. The local checkout is main at `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. The three built-in agents are enabled and have the expected roles/capabilities/scopes. There is exactly one eligible implementer.
+
+### Confirmed capacity conflict
+
+- Historical run `7b94efb8-d5dc-4641-98c9-f8e830f0ea26`: `awaiting_review`, pinned to old source `153addf21f599d62181faac79fb4ee633bffac46`.
+- Linked portfolio work item `c9f65595-bb2a-4ec4-8692-0613b01897ee`: still `queued`.
+- Implementer slot references that exact run/goal/assignment; it is not an unbound or expired reservation.
+- Planner capacity logic counts awaiting-review runs as active unless their linked work item has an owner-controlled terminal status. The work item is queued, so the sole implementer is ineligible. Product lifecycle, pinned head SHA, path allowlist, planner profile and implementer profile are otherwise valid.
+- The second failure therefore occurs during specialist selection before a new assignment reservation, run, or durable queue handoff is created.
+
+### Partial records created by the second failed bootstrap
+
+- Product `local_ecosystem_9c41fbb2d1ce` already exists with branch `main`, head SHA `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`, lifecycle `development`, and no declared blockers.
+- Work item `d19a1288-9a2d-4f56-991c-51dae2cb6e3b` is queued and has no assignment/run.
+- Goal `2a503bb0-f912-4d09-a6c8-285fe0e3173e` is planned and has no task assignment/run.
+- Historical original goal `faffa3fb-5975-4797-abde-81ff1ca4f3e8` is queued and has the assignment to the historical run.
+
+### Minimal recovery proposal, pending owner authorization
+
+Use the official append-audited lifecycle methods, not direct SQL. Owner may choose to cancel (a) old diagnostic work item `c9f65595-bb2a-4ec4-8692-0613b01897ee` and its goal `faffa3fb-5975-4797-abde-81ff1ca4f3e8`, and (b) partial-bootstrap work item `d19a1288-9a2d-4f56-991c-51dae2cb6e3b` and goal `2a503bb0-f912-4d09-a6c8-285fe0e3173e`. These transitions append audit events; they do not delete or rewrite the historical run, assignment, blocked reviewer message, task-result message, or artifacts. Marking the old linked work item `cancelled` makes its assignment capacity terminal; on the next assignment the planner's reservation ledger can release the old slot and reserve it to the new goal. Do not delete the slot manually or cancel the historical run/review.
+
+No such cancellation has been performed. Wait for explicit owner authorization, then use a small preflight-guarded Python script that calls `PortfolioRegistry.transition_work_item` and `OwnerGoalLedger.transition_goal`. After the owner-approved transitions, run the local bootstrap only once. Preserve the DB, original run, audit messages, fixed artifacts and untracked directories.
