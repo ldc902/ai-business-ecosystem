@@ -281,3 +281,24 @@ The earlier recovery work was left as a branch without a pull request. That was 
 ### One next action
 
 Complete the exact-head six-platform CI for this correction branch. If all six jobs pass (or a runner-only cancellation is retried successfully), create exactly one draft PR to `main` with the full diff, test evidence and deployment-impact note. Close only the old PRs proven to be superseded, preserving their branches and history. Do not merge/deploy until validation and the deployment-approval boundary are satisfied.
+
+
+
+
+## 13. Active review and PR-queue cleanup — 3 December 2026
+
+This is the latest authoritative PR/continuity status and supersedes Addenda 11–12 on those subjects.
+
+- The prior stacked draft PRs #130, #131, and #137–#147, #149 and #150 (15 PRs total) were reviewed individually and closed as superseded/deferred. Each has a reason comment; **all branches and commits were preserved**. #131's unique lexical evidence index is deferred as optional research rather than a required runtime dependency.
+- The current correction branch is presented in **draft PR #167**: https://github.com/ldc902/ai-business-ecosystem/pull/167. It targets `main` directly. GitHub currently reports the PR mergeable, but draft status and running checks mean it is not ready to merge.
+- At PR creation, exact-head CI was in progress. The active PR check run is [47078073305](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47078073305). Related CodeQL and product packaging workflows were also triggered by the PR and must be checked at their exact head.
+- Cloudflare Pages reports a PR branch-preview check, not a verified production deployment. No canonical production hostname or merge-trigger behavior is established by that check.
+- The old PR queue is no longer open; #167 is the one active review surface. No old implementation branches were deleted or force-pushed.
+
+### Merge decision
+
+The earlier branch was not merged because no PR had been created, exact-head validation was incomplete (the macOS 3.12 job had been cancelled), and the effect of merging on a public production deployment was not verified. Leaving the branch orphaned was an avoidable process failure. It has now been corrected by opening PR #167. The PR must remain draft until exact-head CI/CodeQL/product packaging checks are complete; do not merge if the merge may trigger public production deployment until the deployment consequence is explicitly cleared.
+
+### One next action
+
+Finish all required checks on PR #167's exact head, then review the final combined diff and the Cloudflare/Railway deployment impact. Keep the PR open and unmerged until those gates are satisfied.
