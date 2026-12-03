@@ -1000,3 +1000,33 @@ Re-fetch the live PR #182 head after this checkpoint-only push, then inspect the
 - Do not recreate Stage 93/94 queues, planners, run ledgers, message ledgers, artifacts or supervisors.
 - Do not repeat the failed local-run command yet; no output is needed to continue the repository correction.
 - Do not interpret a durable queue handoff receipt as successful model inference or reviewer acceptance.
+
+## 32. PR #182 merged; final local-test gate and reader-limit correction — 4 December 2026
+
+### Verified merge and exact-head evidence
+
+- Live `main` advanced to merge commit **`793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`**. PR [#182](https://github.com/ldc902/ai-business-ecosystem/pull/182) is closed/merged. It fixes Stage 94 bootstrap identity by passing the exact newly-created portfolio `work_item_id` into `GoalRunPlanner.assign_task`, validating it against the saved objective and acceptance criteria, and preserving ambiguity rejection for callers without an explicit ID.
+- Exact PR-head CI [47160361193](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47160361193) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. Both macOS logs show **1,409 passed, 1 skipped, 2 warnings**. Exact PR-head CodeQL [47160345867](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47160345867) passed all three analyzers with no new alerts.
+- The Cloudflare Pages check for the merge commit reports “Deployed successfully” and provides the commit-specific Preview URL `https://3cf8c46e.seller-screening-research.pages.dev`. This proves the Pages check/preview result only; do not infer an AI API/worker deployment or the state of the production alias from it.
+
+### Post-merge validation status
+
+- Main push CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) is running on exact merge commit `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`. At this checkpoint refresh: Ubuntu Python 3.11 and 3.12 plus macOS Python 3.12 passed; Windows Python 3.11 and 3.12 were in progress; macOS Python 3.11 was queued. Re-fetch before proceeding.
+- Main CodeQL run [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) completed successfully across Python, Actions and JavaScript/TypeScript.
+- Main is not branch-protected according to the live branch response (`protected=false`). Do not weaken security or bypass review; preserve the repository's PR-based workflow.
+
+### Owner-machine retry constraints and correction
+
+- The earlier local attempt stopped in bootstrap before real Ollama inference. The terminal output was deleted; it is not required to continue the repository fix. Preserve the existing SQLite database and audit records.
+- The Stage 94 detail document now measures **10,025 bytes**, above the workspace reader's **8,192-byte per-file limit**. The prior 6,820-byte preflight applied to the earlier version only. `README.md` was also measured at 9,443 bytes. Do not use either file for the next local run.
+- The refreshed `CONTINUE_HERE.md` is the compact, current source input for the next one-task local run. Its final byte size must be rechecked on this PR head and kept below 8,192 bytes. The owner's existing package/runtime facts were verified on the older clone at main `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`: Python 3.12, editable package 0.3.4, Ollama model `qwen3:1.7b`. The checkout must be fast-forwarded to current main before retry.
+- Do not rerun until post-merge main CI is 6/6 green. Then request one controlled run using `--path "CONTINUE_HERE.md"`, not the oversized Stage 94 document. On failure, stop after the first attempt, preserve the database, and inspect the exact output; no blind retries.
+- A successful local Ollama response, durable task-result artifact/digest and independent reviewer verdict are still **not demonstrated**. Product onboarding remains blocked.
+
+### Safety boundaries
+
+Keep `DEMO_MODE=true`, paid provider dispatch disabled, generated-code execution disabled and Railway staged/unapplied. The Pages preview is not an AI worker deployment. No buyer contact, public product launch, paid provider spend, purchases, payouts or revenue are evidenced.
+
+### Next action — exactly one
+
+Re-fetch exact-head post-merge main CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430). When it is 6/6 green, have the owner fast-forward the existing clone and perform the single local test against the refreshed `CONTINUE_HERE.md`. Do not onboard products or create parallel queues/ledgers before the real task-result and reviewer evidence exists.
