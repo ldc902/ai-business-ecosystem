@@ -110,3 +110,14 @@ The persisted reviewer finding is: `Artifact integrity verification failed: The 
 Root cause: `POST /v1/agent/reviews/inbox` omitted `provider_snapshot` and `model_snapshot` from the reduced serialized run packet. The artifact verifier requires both fields. The persisted SQLite run row and artifact manifest already have the correct values. The whitespace-normalization hypothesis is disproved by the byte-for-byte matching output.
 
 PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) adds the two immutable snapshot fields to the API response and a regression test. Preserve the existing acknowledged task-result and blocked review message; do not replay, rewrite, or delete them. No local database or artifact file was changed.
+
+
+## Reviewer-inbox fix validation and current merge gate — 4 December 2026
+
+PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) now passes exact-head CI 6/6, CodeQL, all three analyzers, and its Cloudflare Pages PR preview on head `9cc738a1480bf040ff016e29db6e361780267269`. CI run [47173147274](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47173147274) completed successfully on retry attempt 2. The retry resolved the transient Windows Python 3.11 test-fixture timeout without a source change; the final Windows suite reported 1,409 passed, 1 skipped, 2 warnings.
+
+The regression test verifies that the reviewer inbox serializes the immutable `provider_snapshot` and `model_snapshot` values from the persisted run row. The code fix is ready, but PR #185 remains open and unmerged.
+
+**Merge stop condition:** the repository charter says Cloudflare Pages automatically deploys on PR merges and requires separate owner approval for that public publication action, unless an authorized administrator decouples the automatic deployment. Do not merge PR #185 or the docs checkpoint PR #184 until that condition is resolved. Their Pages checks are branch previews, not AI API/worker production deployments.
+
+After approval/decoupling and merge, use a new controlled owner-machine Ollama/reviewer run to verify the corrected end-to-end artifact path. Preserve the original blocked run and audit messages. Do not onboard the unfinished product repositories before the new run's artifact and review evidence is verified.
