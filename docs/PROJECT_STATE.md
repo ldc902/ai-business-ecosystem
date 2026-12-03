@@ -1510,3 +1510,28 @@ The proposed local review must name all five measured source/test inputs, using 
 No new owner-local task has been run or authorized. Any future local task requires a new goal/task contract, exact clean checkout SHA, explicit five-file scope and separate explicit owner authorization; prepare exact-source validation evidence separately if needed. Preserve local SQLite, audit events, messages and artifacts. Never replay historical run `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
 
 Both PRs remain open and unmerged because merging either triggers public Cloudflare Pages publication; separate approval is not recorded. Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production AI worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
+
+## 42. Final post-command deadline regression and live CI state — 4 December 2026
+
+### PR #186 latest source and validation
+
+- PR #186 remains open, unmerged and mergeable at `59310b812e6e4d1ed62d3df01c53244332870a6d`.
+- `GitWorkspaceReader.read` applies a shared 30-second monotonic deadline across its whole operation. Its Git wrapper checks remaining time before every subprocess and checks again after the subprocess returns; results returned after the deadline are rejected. Each subprocess wait is capped at five seconds.
+- `tests/test_workspace_reader_deadline.py` now has three focused cases: deadline expires before the first Git call; expires between successful branch/SHA checks and the next tree read; or expires while the first Git command is returning, in which case the result is rejected and no next Git call is started.
+- The previous head `12f677d28f5c791b3f0090bc7536984a19a1aaad` passed exact-head CI [47217926063](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217926063) 6/6 across Ubuntu/macOS/Windows × Python 3.11/3.12, with all six logs reporting 1,431 passed and 1 skipped; CodeQL, all three analyzers and Pages Preview passed.
+- Intermediate head `a8667c954b923523e20c541b0a87c47ab66b3657` had a matrix run superseded/cancelled before all jobs completed. Do not cite it as green.
+- The latest exact-head CI [47219985617](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47219985617) is in progress on `59310b8...`. At the latest read, all six platform jobs were in progress; no failures were reported. CodeQL, Python, JavaScript/TypeScript and Actions analyzers passed, as did Cloudflare Pages Preview. Re-fetch the six exact-head jobs before claiming this latest source passed.
+- The five source/test inputs have these measured sizes: `workspace_reader.py` 7,779 bytes; `bounded_git.py` 3,641 bytes; `test_workspace_reader.py` 7,887 bytes; `test_bounded_git.py` 2,197 bytes; `test_workspace_reader_deadline.py` 2,526 bytes. Aggregate 24,030 bytes; each file is below 8,192 bytes and aggregate below 24,576 bytes.
+
+### PR #184 latest documentation checkpoint
+
+- PR #184 remains open, draft, unmerged and documentation-only. Compact handoff latest commit: `06eb4423deafde49507119efccd25bcea9313f44`, 7,394 bytes (below 8,192). Append-only project-state log was updated at `ddbfcd9...` with Addendum 41; this Addendum 42 will become the next state commit.
+- The last completed docs-head validation was for `98bd1ec...`, CI [47217307008](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217307008), all six jobs green with CodeQL, all three analyzers and Pages Preview.
+- PR #184's previous docs head `2a82268...` triggered CI [47219719960](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47219719960); at the latest read it was incomplete and some matrix jobs were cancelled or still running. The current docs branch has advanced beyond that commit; use its new exact-head workflow rather than relying on earlier docs checks.
+- Latest source-of-truth compact handoff at `06eb442...` identifies current code head `59310b8...`, five task input sizes, and both CI blockers accurately.
+
+### Execution boundary and next action
+
+The GitHub source review is not a local Stage 94 execution, semantic acceptance, or owner approval. A future owner-local run requires a new goal/task contract, exact clean checkout branch/SHA, explicit five-file allowlist, separate explicit owner authorization, and an exact-source validation bundle if required. The local CLI allows repeated `--path` flags; do not repeat the old `CONTINUE_HERE.md`-only mistake. Preserve all SQLite, audit and artifact state; never replay `b687c8f7...`.
+
+**Next action:** finish exact-head CI [47219985617](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47219985617) on PR #186 head `59310b8...`, then refresh PR #184's newly triggered docs checks. Keep both PRs open/unmerged because separate approval for their public Cloudflare Pages publication side effect is not recorded. Paid-provider dispatch and generated-code execution remain disabled; Railway stays staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
