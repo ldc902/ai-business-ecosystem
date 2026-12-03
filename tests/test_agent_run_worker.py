@@ -164,7 +164,7 @@ def _task_context(context, *, objective: str | None = None):
         "objective": objective or context["work"]["objective"],
         "acceptance_criteria": context["work"]["acceptance_criteria"],
     }
-    message, created = context["messages"].record_message(
+    message, _ = context["messages"].record_message(
         sender_agent_id="executive",
         recipient_agent_id="implementer",
         message_type="task_context",
@@ -293,10 +293,8 @@ def test_worker_rejects_unlinked_message_ids_in_tampered_batch(tmp_path):
         asyncio.run(context["handler"].handle(tampered))
 
 
-def test_goal_planner_does_not_assign_when_dependency_is_not_reviewed(tmp_path):
+def test_goal_planner_rejects_a_task_outside_the_persisted_plan(tmp_path):
     context = _setup(tmp_path, create_plan=True)
-    # A dependent task cannot be dispatched unless the prerequisite has passed review.
-    context["goals"].record_plan if False else None
     with pytest.raises(GoalRunPlannerError):
         context["planner"].assign_task(
             context["goal"]["goal_id"],
