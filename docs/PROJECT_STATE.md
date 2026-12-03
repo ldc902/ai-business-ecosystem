@@ -1621,3 +1621,27 @@ The larger `tests/test_workspace_reader.py` (7,887 bytes), `src/ai_company/local
 Re-fetch exact-head CI [47223281027](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47223281027) for PR #186 and the fresh docs-branch workflow after the next checkpoint commit. If code CI passes, prepare the four-file read-only task contract but do not execute it locally without a new goal/task contract, exact clean checkout SHA, explicit four-file inputs and separate owner authorization.
 
 Preserve historical run `b687c8f7-f610-4c44-9a4a-b877297f81d7` and all SQLite, audit, message and artifact state; never replay it. Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. Both PRs remain open/unmerged because public Pages publication approval is not recorded. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
+
+## 46. Exact supervisor Git-isolation validation status — 4 December 2026
+
+### PR #186 current head and checks
+
+- PR #186 remains open, unmerged and mergeable at `600a39411b9902e1dd97f90cef00037dee6f6c68`.
+- The shared `isolated_git_environment()` helper is now used by both bounded Git object reads and `local_stack_cli._repository_identity` for all three checkout-discovery commands. It removes inherited `GIT_*` values, disables replacement refs and lazy fetch, disables optional locks, and excludes system/global config.
+- Test `test_repository_identity_ignores_inherited_git_environment` injects `GIT_DIR`, `GIT_WORK_TREE`, and `GIT_OBJECT_DIRECTORY`; it verifies all three supervisor Git calls receive the isolated environment.
+- Exact-head CI [47223281027](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47223281027) is in progress. Latest read: Ubuntu Python 3.11/3.12 and macOS Python 3.11/3.12 passed; both Windows jobs remain active. CodeQL, Python, JavaScript/TypeScript and Actions checks passed; Pages Preview was still building. Re-fetch Windows jobs and Pages before marking the new head green.
+- The focused four-file model review bundle is 18,999 bytes: `workspace_reader.py` 7,935; `bounded_git.py` 4,280; `test_bounded_git.py` 4,096; `test_workspace_reader_deadline.py` 2,688. The larger `tests/test_workspace_reader.py`, `local_stack_cli.py`, and `test_local_stack_cli.py` were inspected separately and are not part of the local model bundle.
+- PR #186's exact-current-head CI and new regression evidence remain mandatory before any later approval or merge consideration.
+
+### PR #184 current docs-head validation
+
+- PR #184 remains open, draft, unmerged and documentation-only at head `39b022c8b0f7356ca952f659a69d1d1cc9fc482a`.
+- Current PR workflow [47223576033](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47223576033) is pending; dynamic validation [47223564150](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47223564150) is running.
+- At the latest read, CodeQL was **neutral** with a configuration warning: the Python default setup present on main was not found on the PR ref. This is not a code-scanning success result. Actions and JavaScript/TypeScript analyzers passed; Python analysis and Pages Preview remained in progress; the six matrix jobs had not yet been allocated. Re-fetch all checks before claiming docs validation.
+- The prior docs head `5328cf4...` passed exact-head CI [47221176505](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47221176505) 6/6 plus CodeQL, all three analyzers and Pages Preview. That result does not establish the latest `39b022c...` docs head.
+
+### Handoff and local-execution boundary
+
+- Compact handoff now points to the current code head and docs head in commit `92a0c0cfdd39b1ff646f0e7f39f0cad1bb6f44ba`, 7,906 bytes (below the 8,192-byte reader limit). This project-state append will trigger another docs validation cycle.
+- No new local Stage 94 task has been started or authorized. Any future local task requires a new goal/task contract, exact clean checkout SHA, explicit four-file scope and separate explicit owner authorization. Preserve SQLite, audit logs, messages and artifacts; never replay `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
+- Both PRs remain unmerged because merge triggers public Cloudflare Pages publication and separate action-specific approval is not recorded. Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
