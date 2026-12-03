@@ -61,3 +61,18 @@ Preserve the current local SQLite database and all audit records. Keep `DEMO_MOD
 4. Update the checkpoint after meaningful progress.
 
 **A successful Ollama response is a verified inference milestone, not proof that the agent's proposed work is correct or complete.**
+
+
+## Latest verification — 4 December 2026
+
+- Main remains `153addf21f599d62181faac79fb4ee633bffac46`.
+- PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185), head `9cc738a1480bf040ff016e29db6e361780267269`, has passed exact-head CI 6/6 (retry attempt 2), CodeQL, all three analyzers, and the Cloudflare Pages PR preview. Windows Python 3.11 passed on retry: 1,409 passed, 1 skipped, 2 warnings.
+- PR [#184](https://github.com/ldc902/ai-business-ecosystem/pull/184), docs-only head `120515788a21a5edde4c15808067e31556ce6d07`, passed its exact-head CI 6/6, CodeQL, all three analyzers, and Pages preview.
+- PR #185 is ready from the code/validation perspective but remains open and unmerged. The project charter states that merging PRs automatically triggers a Cloudflare Pages deployment; that public publication requires separate owner approval or authorized administrative decoupling. Do not merge either PR until this deployment gate is resolved.
+- Do not rerun, replay, or overwrite the historical local run/review. Preserve the local SQLite database, artifacts, untracked `data/`, and `src/ai_business_ecosystem.egg-info/`.
+
+## One next action
+
+Obtain explicit approval for the Cloudflare Pages production publication that a PR merge will trigger, or have an authorized administrator decouple that automatic publication. Then re-fetch exact PR heads/checks before merging PR #185. After the fix is in main, perform one new controlled local Ollama/reviewer cycle; only then continue to product onboarding.
+
+Keep `DEMO_MODE=true`, provider dispatch disabled, generated-code execution disabled, Railway staged/unapplied, and all public/financial actions gated. A Pages PR preview is not proof of the AI API/worker being deployed or operational.
