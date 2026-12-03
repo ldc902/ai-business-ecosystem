@@ -17,6 +17,15 @@ from .provider_dispatch_executor import (
 from .provider_dispatch import ProviderDispatchPolicyError, ProviderDispatchPolicyLedger
 from .provider_pricing import ProviderModelPricingLedger, ProviderPricingError
 from .provider_dispatch_intent import PROVIDER_MODEL_INSTRUCTIONS
+from .provider_adapter_contract import (
+    ProviderAdapterContractError,
+    ProviderAdapterRegistry,
+    ProviderAdapterResult as OpenAIResponsesResult,
+    ProviderAttemptPermit,
+    _PROVIDER_ATTEMPT_SEAL as _PERMIT_SEAL,
+    consume_provider_attempt_permit as _consume_permit,
+    validate_provider_adapter_result,
+)
 
 
 _RESPONSE_ID = re.compile(r"^resp_[A-Za-z0-9_-]{3,200}$")
@@ -26,63 +35,6 @@ _PERMIT_SEAL = object()
 
 class ProviderAdapterError(RuntimeError):
     """A provider response was not safely completed or could not be validated."""
-
-
-@dataclass(slots=True)
-class ProviderAttemptPermit:
-    """One-shot local capability created only after the durable attempt marker is committed."""
-
-    lease: ProviderCredentialLease = field(repr=False, compare=False)
-    _seal: object = field(repr=False, compare=False)
-    _consumed: bool = field(default=False, init=False, repr=False, compare=False)
-
-    def __repr__(self) -> str:
-        return (
-            "ProviderAttemptPermit("
-            f"reservation_id={self.lease.reservation_id!r}, "
-            f"provider_name={self.lease.provider_name!r}, "
-            f"model_name={self.lease.model_name!r}, "
-            "credential=<redacted>)"
-        )
-
-
-def _consume_permit(value: Any) -> bool:
-    # The durable SQLite marker is the cross-process single-attempt gate. This guard
-    # also prevents accidental reuse of one permit object within this process.
-    if (
-        not isinstance(value, ProviderAttemptPermit)
-        or value._seal is not _PERMIT_SEAL
-        or value._consumed
-    ):
-        return False
-    value._consumed = True
-    return True
-
-
-@dataclass(frozen=True, slots=True)
-class OpenAIResponsesResult:
-    response_id: str
-    model: str
-    output_text: str = field(repr=False, compare=False)
-    input_tokens: int
-    output_tokens: int
-    cached_input_tokens: int = 0
-    cache_write_30m_tokens: int = 0
-    cache_write_12h_tokens: int = 0
-    budget_status: str = "reserved"
-    cost_settled: bool = False
-
-    def __repr__(self) -> str:
-        return (
-            "OpenAIResponsesResult("
-            f"response_id={self.response_id!r}, model={self.model!r}, "
-            f"output_text=<redacted>, input_tokens={self.input_tokens}, "
-            f"output_tokens={self.output_tokens}, cached_input_tokens={self.cached_input_tokens}, "
-            f"cache_write_30m_tokens={self.cache_write_30m_tokens}, "
-            f"cache_write_12h_tokens={self.cache_write_12h_tokens}, "
-            f"budget_status={self.budget_status!r}, "
-            f"cost_settled={self.cost_settled!r})"
-        )
 
 
 def _read_field(value: Any, name: str) -> Any:
@@ -124,6 +76,9 @@ class OpenAIResponsesAdapter:
     database's atomic single-attempt marker. SDK retries, streaming, background work,
     provider-side response storage and tools are disabled.
     """
+
+    provider_name = "openai"
+    adapter_version = "openai-adapter-v1"
 
     def __init__(
         self,
@@ -282,6 +237,7 @@ class OpenAIResponsesAdapter:
             raise ProviderAdapterError("OpenAI output usage exceeded the approved token ceiling.")
 
         return OpenAIResponsesResult(
+            provider_name=self.provider_name,
             response_id=response_id,
             model=lease.model_name,
             output_text=output_text,
