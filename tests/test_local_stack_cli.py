@@ -759,7 +759,6 @@ def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contr
     assert requests_seen["tags"] == 1
     assert len(api_processes) == 1
     assert api_processes[0].poll() is not None
-    assert requests_seen["tags"] == 1
     assert len(requests_seen["chat"]) == 1
 
     request = requests_seen["chat"][0]
