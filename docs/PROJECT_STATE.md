@@ -4,7 +4,7 @@
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Visibility:** Public. Treat all source, branches, PRs, workflow logs, and checkpoint material as public.  
 **Last verified main:** `e0bebf86957e926e727a320844175acc0c81e9b4` (PR #179 merge commit; re-verified 2026-12-03)  
-**Current working objective:** Connect the existing goal-plan handoff to a supervised local agent runtime and independent reviewer, then prove one real, source-bound, provider-free product task end-to-end before considering any paid/live mode. PRs #173–#179 are merged; PR #176 is the advancing documentation checkpoint. Do not recreate earlier work or infer that a code merge activated Railway or provider billing.
+**Current working objective:** Connect the existing goal-plan handoff to a supervised local agent runtime and independent reviewer, then prove one real, source-bound, provider-free product task end-to-end before considering any paid/live mode. PRs #173–#175 and #177–#179 are merged; PR #176 carries this documentation checkpoint and is the only open PR. Do not recreate earlier work or infer that a code merge activated Railway or provider billing.
 
 This checkpoint supersedes stale status statements in earlier sections of this file. The latest authoritative addendum is at the end. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to spend or enable a provider.
 
@@ -22,7 +22,7 @@ Build a coherent, testable, governed multi-agent AI ecosystem, not a collection 
 
 ## 2. Current integration baseline
 
-**Verified main:** `f44e210f3947e858594952c3ad79949478effb08` (3 December 2026).
+**Verified main before this checkpoint PR:** `e0bebf86957e926e727a320844175acc0c81e9b4` (3 December 2026).
 
 - Stage 11A is merged through PR #92. Stages 88, 89 and 90 are merged; PR #127 remains the canonical provider-dispatch, pricing and billing foundation.
 - PR #167 merged as `929fb9ffd7dc8883da5c200394d28475d48a59af`. It integrated the bounded one-command local runner, environment/dotenv isolation, package/API version consistency, Docker build-context allowlist, CI concurrency/timeout controls, public-artifact disclosures, and refreshed architecture/continuity docs.
@@ -821,7 +821,7 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 
 - PR-head CI [47130101941](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47130101941): all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed. Ubuntu/Python 3.12 reported **1,400 passed, 1 skipped, 2 warnings**.
 - PR-head CodeQL [47130087018](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47130087018): all three analyzers passed.
-- Post-merge main CI [47131667226](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47131667226) was still in progress when this addendum was prepared; recheck its final conclusion against the exact main commit above. Post-merge CodeQL [47131664928](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47131664928) passed 3/3 analyses.
+- Post-merge main CI [47131667226](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47131667226) subsequently completed successfully: all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed. Post-merge CodeQL [47131664928](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47131664928) passed all three analyses. Main-commit wheel build and attestation [47132776395](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47132776395) also passed, and the Cloudflare Pages check on the main commit succeeded.
 
 ### What this enables — and what it does not
 
@@ -842,7 +842,7 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 
 ### Operational truth at this checkpoint
 
-- Main: `e0bebf86957e926e727a320844175acc0c81e9b4`; PRs #173–#179 merged.
+- Main before the documentation checkpoint PR: `e0bebf86957e926e727a320844175acc0c81e9b4`; PRs #173–#175 and #177–#179 merged, with PR #176 carrying the refreshed checkpoint.
 - PR #179 exact-head CI: 6/6 passed; CodeQL: 3/3 passed.
 - Goal-plan → capability assignment → source-bound run/message → durable no-provider queue handler is integrated.
 - Unified local runtime/reviewer supervision is still incomplete; live council/provider operation remains blocked.
