@@ -130,9 +130,11 @@ def test_nonproduction_demo_mode_does_not_require_api_key():
         "k" * 32 + "\n",
         "k" * 16 + "\u0080" + "k" * 16,
         "k" * 16 + "\u009f" + "k" * 16,
+        "k" * 16 + "\u200b" + "k" * 16,
+        "k" * 16 + "\u202e" + "k" * 16,
     ],
 )
-def test_production_rejects_short_or_whitespace_api_keys(api_key):
+def test_production_rejects_short_or_nonprintable_api_keys(api_key):
     settings = replace(
         get_settings(),
         app_env="production",
