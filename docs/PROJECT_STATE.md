@@ -15,7 +15,7 @@ Build a coherent, testable, governed multi-agent AI ecosystem, not a collection 
 - No claims of consciousness, human status, or unattended/background work unless a real worker is directly verified as running.
 - Never put API keys or other secrets in chat, source, PRs, issues, logs, or checkpoints.
 - Paid provider use requires explicit owner authorization, the configured approval/budget controls, a confirmed price snapshot, and secure local credential storage.
-- The owner has granted standing approval to merge the currently open repository backlog when dependency order, current mergeability, exact-head CI and security checks are satisfied. Do not ask again for each PR in that backlog. This does not authorize paid provider execution, real keyring/credential access, actual budget reservations, buyer contact, listing/publishing actions, purchases, payouts, or manual production changes outside the approved PR merges.
+- The owner has granted standing approval to merge the currently open repository backlog when dependency order, current mergeability, exact-head CI and security checks are satisfied. Do not ask again for routine code-only merges. This does not authorize paid provider execution, real keyring/credential access, actual budget reservations, buyer contact, listing/publishing actions, purchases, payouts, manual production changes, or a merge that triggers an external public deployment. Such a merge-triggered deployment requires its own action-specific approval or a verified decoupling of the deployment integration.
 - Keep generated code non-executable by default; do not write generated content into tracked source files or publish/contact buyers/move money without the required owner gate.
 - Preserve strict PR dependency order. A later stage is not eligible to merge before its predecessor.
 - Work in small resumable increments and record exact commits, checks, costs, and blockers. Never restart from an earlier stage just because conversation context changed.
@@ -63,13 +63,13 @@ Open issues reviewed on 3 December:
 - Legacy council inference remains demo-only. The separate agent-authenticated OpenAI execution path is integrated but default-off and tested with fakes; no real provider credential was retrieved, no paid provider request was sent and no API credit was spent.
 - DeepSeek/Groq routing configuration is not proof of live execution. Anthropic/Gemini adapters are not implemented.
 - SQLite is single-instance only. No replicas or separate API/worker services until every SQLite-backed state/queue dependency has a reviewed shared-database and concurrency design.
-- No customer order, buyer contact, public listing, sale, payout or recurring autonomous revenue is verified. Cloudflare PR checks are branch previews; no canonical production hostname/revision is verified.
+- No customer order, buyer contact, public listing, sale, payout or recurring autonomous revenue is verified. The Cloudflare GitHub App is configured to deploy when PRs are merged. PR #167's merge to main received a successful Cloudflare Pages check for project `seller-screening-research` (check run `144166056226`, main SHA `929fb9f`), with a commit-specific `pages.dev` URL. The canonical custom domain/production branch configuration is not verified. Treat merges to main as public Pages deployment events until the Cloudflare project is reconfigured or the owner separately approves publication.
 
 ## 6. Security, authority and merge policy
 
 - The repository is public. Source, history, branches, PRs, logs and workflow artifacts are readable by repository readers. Never commit credentials, customer files or private execution evidence.
 - The owner has granted standing authorization to merge eligible in-scope repository PRs once dependencies, review, current-head checks and mergeability pass. Do not ask again for each routine repository merge.
-- Standing merge authorization does not permit paid provider execution, OS keyring/credential retrieval, budget reservations, purchases, buyer contact, listings, KYC, payouts, or manual production deployment.
+- Standing merge authorization does not permit paid provider execution, OS keyring/credential retrieval, budget reservations, purchases, buyer contact, listings, KYC, payouts, manual production deployment, or automatic Cloudflare Pages publication caused by a merge.
 - PR #167 was left as a branch by the assistant earlier without a PR and without completing exact-head validation. That was a process failure. It was subsequently submitted as PR #167 and merged by the repository owner on 3 December 2026 at 09:58:34 UTC. Do not describe it as still unmerged.
 - The current branch/main protection remains disabled; the connected app cannot change it. Recommend enabling main protection and required checks in repository settings, but do not claim it has been done.
 - Keep `DEMO_MODE=true`, `EMBEDDED_WORKER_ENABLED=false` by default for local development, `OPENAI_AGENT_DISPATCH_ENABLED=false`, and live billing/data-sharing attestations false until prerequisites and action-specific approvals are satisfied.
@@ -77,7 +77,7 @@ Open issues reviewed on 3 December:
 ## 7. Next actions — exact order
 
 1. Finish PR #168's latest exact-head six-platform CI and CodeQL/relevant package/security checks. Review the final diff, especially production startup/authentication and Docker default behavior.
-2. If checks are green and the PR remains mergeable, use the owner's standing repository-merge authorization; do not ask for another routine merge approval. Do not perform a manual Railway/Cloudflare production deployment.
+2. If checks are green, mark PR #168 ready for review. Keep it unmerged until the owner separately approves the Cloudflare Pages publication caused by a merge, or an authorized administrator decouples/disables the main-branch production deploy. The owner's standing authorization covers routine code-only merges, not this known publishing side effect.
 3. Verify the exact post-merge main SHA, CI, CodeQL and signed build evidence; update this checkpoint with the resulting merge SHA.
 4. Perform the actual one-task Ollama cycle on the operator's machine and record exact source SHA, run ID, artifact digest and blocked reviewer outcome. Until then, local operation remains unverified.
 5. Only after a genuine local cycle, complete hosting readiness: secure secret injection, persistence, backup/restore test, TLS, monitoring, volume ownership, public domain and one-replica SQLite constraints. Do not provision billable resources or manually publish without the required action-specific approval.
@@ -279,3 +279,16 @@ This is the latest authoritative addendum. It supersedes stale main/PR/CI/deploy
 ### Exact next action
 
 Finish and review PR #168's latest exact-head validation. If green and mergeable, merge using the owner's existing standing repository-merge authorization. Do not create hosting resources or manually deploy. After merge, record the new main SHA and checks, then complete the operator-side Ollama E2E evidence gate.
+
+
+## 15. Cloudflare merge-trigger deployment gate and latest PR #168 checks — 3 December 2026
+
+This addendum supersedes earlier statements that assumed main merges were code-only unless a manual deployment was performed.
+
+- The Cloudflare Workers and Pages GitHub App metadata explicitly states that it automatically deploys code when a pull request is merged.
+- PR #167's resulting main commit `929fb9ffd7dc8883da5c200394d28475d48a59af` has Cloudflare Pages check run [144166056226](https://github.com/ldc902/ai-business-ecosystem/commit/929fb9ffd7dc8883da5c200394d28475d48a59af/checks), status "Deployed successfully", for Pages project `seller-screening-research`. Its check output includes commit-specific URL `https://8214b646.seller-screening-research.pages.dev`. This confirms a main-commit Pages deployment/build occurred; the custom production domain and Pages production-branch configuration are not identified by the surfaced evidence.
+- PR #168's own Cloudflare comment provides branch/commit preview URLs. That PR preview is distinct from the main-merge deployment. Do not call the preview production.
+- Consequently, **merging PR #168 to main triggers a Cloudflare Pages publication/deployment action**. The owner's standing code-merge authorization does not authorize that publication. Do not merge until the owner gives action-specific approval for this main-merge deployment, or an authorized owner-side administrator decouples the Pages deployment from merge/push events. No available connected action can change the Cloudflare Git integration settings.
+- Latest PR #168 source head: `74916e0d7569ae1ec535ed659c9d2788f5412452`. Latest CodeQL run [47086395322](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47086395322) passed all three analyses. Latest CI run [47086406542](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47086406542): Ubuntu 3.11/3.12, macOS 3.11 and Windows 3.11/3.12 have passed or are in progress as last checked; macOS 3.12 remains queued. Recheck the live run before marking ready.
+- PR #168 remains draft/open, based directly on main, and unmerged. The code change enforces production HTTP API authentication while leaving standalone worker-only readiness independent of the HTTP API key.
+- Exact next action: finish the sixth CI job, perform final diff/review, mark PR #168 ready, then stop at the Cloudflare publication approval gate. Keep paid provider, keyring, billing, Railway provisioning and manual deployment gates unchanged.
