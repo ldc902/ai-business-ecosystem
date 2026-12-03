@@ -4,7 +4,7 @@ The project advances through evidence gates. A later phase must not be started m
 
 ## Current integration and operation checkpoint — 3 December 2026
 
-Stages 11A and 88–90 are merged. PRs #153, #154, #156, #158 and #160–#166 are integrated into `main`; the current main SHA and the exact current open-PR queue are recorded in `docs/PROJECT_STATE.md`. The governed local Ollama/agent runtime, source-bound artifacts, reviewer, owner adjudication/completion and provider controls exist in code, but neither a Railway service nor a verified always-on worker is deployed. No owner-machine Ollama run, paid provider call, customer sale or payout is claimed. The provider council remains demo-only and OpenAI agent dispatch is default-off.
+Stages 11A and 88–90 are merged. PRs #153, #154, #156, #158 and #160–#167 are integrated into `main`; PR #168 is the single active draft correction for production API startup authentication. The current main SHA and exact live queue are recorded in `docs/PROJECT_STATE.md`. The governed local Ollama/agent runtime, source-bound artifacts, reviewer, owner adjudication/completion and provider controls exist in code, but no Railway service or verified always-on worker is deployed. No owner-machine Ollama run, paid provider call, customer sale or payout is claimed. The provider council remains demo-only and OpenAI agent dispatch is default-off.
 
 This repository is public. GitHub Actions workflow artifacts are downloadable by anyone with repository read access; they are temporary build outputs, not private storage. Never upload customer data or private execution evidence.
 
