@@ -111,6 +111,7 @@ def _patch_runner(monkeypatch, tmp_path, child_returncodes=(0, 0)):
         assert kwargs["shell"] is False
         if "ai_company.worker_service" in command_text:
             assert "--once" in command
+            assert "--skip-scheduler-tick" in command
             assert "--task-type" in command
             assert command[command.index("--task-type") + 1] == "agent_run_no_provider"
             assert IMPLEMENTER_TOKEN not in command_text
