@@ -2,7 +2,7 @@
 
 **Date:** 3 December 2026  
 **Dependency:** PR #160 (selective local runtime integration and current provider-dispatch stack)  
-**Status:** implementation proposal; exact-head CI pending  
+**Status:** reviewed implementation; latest exact-head CI passed; PR remains draft and unmerged  
 **Endpoint:** `POST /v1/owner/provider-dispatch/reservations`  
 **Authentication:** separate owner-admin bearer key  
 **Execution:** reservation only; no credential retrieval and no network request
@@ -73,3 +73,12 @@ GitHub Actions CI run [#1800](https://github.com/ldc902/ai-business-ecosystem/ac
 ## Additional privacy-screening robustness fix
 
 A fresh full-suite rerun exposed a low-probability false positive: a digit-only run inside a canonical UUID could resemble a Vietnamese phone number. The scanner now excludes phone-number matches only when the entire match is contained inside a canonical UUID. Real phone numbers adjacent to the UUID remain detected. The regression test uses a deterministic UUID with a phone-like hex substring and also checks a real phone number beside it.
+
+
+## Post-Stage-87 integration and current base
+
+PR #160 was merged to `main` at `09f0f89bb1840e9fbda6ffde2ed43ecf6724689f`. PR #161 was retargeted from the former Stage-87 integration branch to `main`; its feature head remains unchanged at `f056791f1a36ac161e1ce4dda5ca247a2eb9152e`.
+
+The exact feature-head CI run [#1804](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47039328301) passed Python 3.11 and 3.12 with **1,163 tests passed per version**. This run was performed before the base retarget; the PR head and its source tree did not change, and the newly selected main base contains the same merged Stage-87 tree. PR #161 remains draft. No separate CodeQL run was returned for this exact head.
+
+The Stage 88 API remains reservation-only. This integration and its tests did not create an owner approval, reserve actual VND budget, retrieve a provider credential, call a provider, or spend credits. The owner's explicit merge approval for PR #160 does not extend to PR #161 or live provider usage.
