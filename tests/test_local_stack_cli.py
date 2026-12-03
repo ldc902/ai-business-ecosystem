@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import subprocess
-from pathlib import Path
 from types import SimpleNamespace
 
 from ai_company import local_stack_cli
@@ -233,3 +232,90 @@ def test_local_stack_child_environment_forces_demo_and_disables_live_capabilitie
     assert env["LIVE_DATA_SHARING_REVIEW_CONFIRMED"] == "false"
     assert "existing-app-key-must-not-be-inherited" not in env.values()
     assert "existing-owner-key-must-not-be-inherited" not in env.values()
+
+
+
+def test_local_stack_requires_exact_model_tag_from_loopback_ollama(monkeypatch):
+    observed = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"models": [{"name": "qwen3:4b"}, {"name": "llama3.1:8b"}]}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            observed.update(kwargs)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def get(self, path):
+            observed["path"] = path
+            return FakeResponse()
+
+    monkeypatch.setattr(local_stack_cli.httpx, "Client", FakeClient)
+    local_stack_cli._check_model_installed("qwen3:4b", "http://127.0.0.1:11434")
+    assert observed["path"] == "/api/tags"
+    assert observed["follow_redirects"] is False
+    assert observed["trust_env"] is False
+
+    try:
+        local_stack_cli._check_model_installed("missing:latest", "http://127.0.0.1:11434")
+    except local_stack_cli.LocalStackError as exc:
+        assert "not installed" in str(exc)
+    else:
+        raise AssertionError("An uninstalled model tag must be rejected before bootstrap.")
+
+
+def test_local_stack_uses_ephemeral_loopback_port():
+    port = local_stack_cli._select_loopback_port(0)
+    assert isinstance(port, int)
+    assert 1 <= port <= 65535
+
+
+def test_local_stack_shutdown_kills_api_if_graceful_stop_times_out():
+    class HangingProcess(FakeProcess):
+        def __init__(self):
+            super().__init__()
+            self.wait_count = 0
+
+        def wait(self, timeout=None):
+            self.wait_count += 1
+            if self.wait_count == 1:
+                raise subprocess.TimeoutExpired("uvicorn", timeout)
+            return 0
+
+    process = HangingProcess()
+    local_stack_cli._stop_api(process)
+    assert process.terminated
+    assert process.killed
+    assert not process.alive
+    assert process.wait_count == 2
+
+
+def test_local_stack_api_process_binds_only_loopback_and_has_no_access_log(monkeypatch, tmp_path):
+    captured = {}
+
+    def fake_popen(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return object()
+
+    monkeypatch.setattr(local_stack_cli.subprocess, "Popen", fake_popen)
+    process = local_stack_cli._start_api(tmp_path, {"DEMO_MODE": "true"}, 8765)
+
+    assert process is not None
+    command = captured["command"]
+    assert command[command.index("--host") + 1] == "127.0.0.1"
+    assert command[command.index("--port") + 1] == "8765"
+    assert "--no-access-log" in command
+    assert captured["kwargs"]["shell"] is False
+    assert captured["kwargs"]["stdin"] == subprocess.DEVNULL
+    assert captured["kwargs"]["stdout"] == subprocess.DEVNULL
+    assert captured["kwargs"]["stderr"] == subprocess.DEVNULL
