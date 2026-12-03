@@ -1558,3 +1558,38 @@ The GitHub source review is not a local Stage 94 execution, semantic acceptance,
 After the new PR #184 handoff commit passes its exact-head checks, the next technical task remains a read-only five-file source review using repeated `--path` values. The local CLI permits up to ten explicit paths; do not repeat the historical handoff-only input. This review has not been run locally. A future owner-machine run requires a new goal/task contract, exact clean checkout SHA, explicit five-file scope and separate explicit owner authorization.
 
 Preserve local SQLite, messages, audit events and artifacts; never replay run `b687c8f7-f610-4c44-9a4a-b877297f81d7`. Paid-provider dispatch and generated-code execution remain disabled; Railway stays staged/unapplied. Both PRs remain open and unmerged because public Cloudflare Pages publication on merge lacks separate action-specific approval. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
+
+## 44. Immutable Git object-read hardening — 4 December 2026
+
+### PR #186 exact source and current validation
+
+- PR #186 remains open, unmerged and mergeable at `040634d825f05d81f4afd86b57e4de9b26ace346`.
+- A source review found that Git replacement refs and partial-clone lazy fetching could undermine the intended "read this exact local Git object only" behavior. Git uses replacement refs by default unless disabled, and may lazily fetch missing promisor objects unless prohibited.
+- `run_bounded_git` now creates a sanitized child environment: inherited `GIT_*` variables are removed (including repository/object-directory overrides), `GIT_NO_REPLACE_OBJECTS=1` and `GIT_NO_LAZY_FETCH=1` are set, optional locks are disabled, and system/global configuration is excluded. The process continues to use `shell=False`, bounded stdout streaming, timeout and pipe cleanup.
+- A new regression test, `test_bounded_git_isolates_repository_and_object_resolution_environment`, sets inherited repository/object override variables and asserts they do not reach the child while the mandatory hardening flags do.
+- Exact-head CI [47222409067](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47222409067) is running for this change. Latest read: Ubuntu Python 3.11/3.12 and macOS Python 3.12 passed; macOS Python 3.11 and both Windows jobs were still in progress. CodeQL, Python, JavaScript/TypeScript and Actions analyzers passed; Cloudflare Pages Preview passed. Re-fetch all six matrix jobs before calling this head green.
+- The preceding code commit `bb6881b...` only removed duplicate deadline tests and has not been used as validation for this environment hardening.
+
+### Source-context budget and next local task
+
+The five-file combined input now totals 26,824 bytes, above the reader's 24,576-byte aggregate cap. The viable focused four-file local task is 18,937 bytes:
+- `src/ai_company/workspace_reader.py`: 7,935 bytes.
+- `src/ai_company/bounded_git.py`: 4,218 bytes.
+- `tests/test_bounded_git.py`: 4,096 bytes.
+- `tests/test_workspace_reader_deadline.py`: 2,688 bytes.
+
+The larger `tests/test_workspace_reader.py` is 7,887 bytes and was separately inspected through GitHub. It covers exact branch/SHA behavior, immutable Git-object reads, unsafe allowlist paths, symlink/submodule rejection, binary/invalid UTF-8 rejection, file/count/aggregate bounds, literal pathspec handling and streaming output overflow. It is intentionally omitted from the four-file local model bundle; do not claim the local model reviewed it.
+
+The future local task remains read-only. Its acceptance criteria should ask for the exact Git child environment and subprocess argv, replacement-ref and lazy-fetch controls, source SHA/branch verification, literal allowlist path handling, tree-mode checks, byte/file/deadline bounds, and the specific regression tests. The model must distinguish code it can see from the omitted workspace-reader test module.
+
+### PR #184 documentation branch
+
+- PR #184 remains documentation-only, open/draft/unmerged. The compact handoff was refreshed at `ce024e8514c38c9e06c4f0aadf144ce7ef35fe29`; the historical Stage 94 review UUID was corrected.
+- Exact-head CI [47221176505](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47221176505) passed all six platform/Python jobs; CodeQL, all three analyzers and Pages Preview passed. This latest documentation refresh will trigger a new validation run.
+- Main remains `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+
+### Execution and publication boundaries
+
+No new local task was run or authorized. Any owner-local run requires a new goal/task contract, a clean exact-SHA checkout, the four explicit source inputs and separate explicit owner authorization. Preserve SQLite, audit records, messages and artifacts. Never replay `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
+
+Both PRs remain unmerged: merge triggers public Cloudflare Pages publication and separate action-specific approval is not recorded. Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
