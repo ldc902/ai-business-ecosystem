@@ -162,3 +162,51 @@ This addendum supersedes the earlier Stage 89/90 status statements in Sections 3
 - PR #157 is the documentation/audit refresh and must complete its refreshed exact-head checks. PR #153 is the next creative-pack recovery candidate, but its old feature head is not yet mergeable against current main; reconcile without force-push and rerun its six-platform matrix. The #137–#152 and #130–#131 branches remain staged/overlapping; continue dependency-first function-level consolidation.
 - Preserve the distinction between code, CI, signed artifacts, branch-preview/deployment checks, production availability, and real customer/revenue operations.
 
+
+
+## 10. Latest authoritative addendum — 3 December 2026, 08:15 UTC
+
+This addendum supersedes stale status and next-action statements in Sections 2–7 and the earlier addenda. Re-check live refs before the next write.
+
+### Current verified repository state
+
+- Default branch: `main`, exact SHA `04cca9e1a167a18d81080d21df6ec5b347a7f7a2`, latest commit at 2026-12-03 07:40:51 UTC: “Merge archived owner directives and current authority index”.
+- Repository visibility remains public. Main branch protection remains disabled (`protected: false`).
+- Current-main CI run [47059931158](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47059931158) completed successfully on all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. It executed the repository's compile and full pytest steps and generated the procedural Sunbeam MP4/cover artifact below.
+- Current-main signed-build workflow run [47060647016](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47060647016) completed successfully; build-wheel and attest-wheel jobs passed. Artifact bundle and the short-lived unsigned wheel are workflow artifacts, not a public package release.
+- There are 15 open PRs. The remaining #130–#150 work is an old, overlapping staged stack. Do not merge any of those branches wholesale: comparison against current `main` confirms broad divergence, and most of their runtime/evidence files already exist in `main` with different or newer blobs. PR #130/#131 introduce a small criterion-evidence candidate, but also carry dozens of stale changed files; selectively audit that code only after the product-first priority is complete.
+- Main is already ahead of the earlier consolidation checkpoint: PR #153 (creative-pack fulfillment recovery), #157 (audit refresh), #151 (Node 24 Actions hardening), #164/#165 (focused attestation/provenance tests), and #166 (verbatim owner-directive archive) are merged. Do not repeat their work.
+- PR #160 and Stages 88–90 are already integrated. The OpenAI agent execution flag and live billing/data-sharing attestations remain default-off. No live credential retrieval, paid model request, API-credit spend, real VND reservation, or operational autonomous worker is evidenced.
+
+### Product-first priority and evidence
+
+The latest owner direction is to finish existing products before resuming broad AI-ecosystem construction. The first current fulfilment lane remains the short-form ad service supported by the integrated Creative Pack Workbench.
+
+- Product source: `products/ai-shortform-ad-studio/`; workbench: `products/ai-creative-pack-workbench/`; renderer: `src/ai_company/creative_motion_mockup.py`.
+- CI run [47059931158](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47059931158) generated Actions artifact `sunbeam-cold-brew-motion-graphics-mockup`, artifact ID `15695528565`, scheduled to expire on **17 December 2026**.
+- Downloaded and independently inspected artifact contents: H.264 MP4, 540×960 (9:16), 24 fps, 15.000 seconds, 99,580 bytes; SHA-256 `b70912f416164fed5463526136d0889aff8c5ee2ef3e8634dfbbbc30f5837d90`. Cover PNG: 21,592 bytes; SHA-256 `2dc06a5f1e205cc860842b181b85645dd973ebe0578d68504db3b109952c8b91`. The render is silent, procedural vector/typography only, and visibly marked “FICTIONAL CONCEPT / MOTION-GRAPHICS MOCKUP”. The MP4 and cover are temporary CI outputs, not permanent release assets.
+- The fictional sample documentation is being corrected on branch `docs/shortform-sample-evidence-checkpoint-2026-12-03`. Its sample status now distinguishes the verified procedural mockup from the separate image-led buyer-still renderer. The branch's sample-document commit is `6a14e4b3bfc980075e5caf34ea1c11e1d3545d73`; the checkpoint update is in progress on the same branch.
+- The renderer has automated tests for a synthetic local still-image fixture and never copies the source image into its output pack. This does not yet constitute a full four-image, production-resolution, visually reviewed fulfilment run.
+- The current service remains a preparation/pilot offer only. No buyer, funded order, client asset, approved rights package, final client delivery, live listing, sale, cleared proceeds, or bank payout is verified. The fictional mockup must not be marketed as AI-generated footage or prior client work.
+- CSV Schema Guard remains a completed technical fallback asset. CSV Quality, Finance Ops, and Bank & Ledger are separate local tools/pilot candidates; do not duplicate or conflate them.
+
+### Work completed in this session
+
+1. Re-verified `main`, branch protection, all 15 open PRs, and current-main workflow runs.
+2. Reconciled the obsolete checkpoint entries with merged PRs #151, #153, #157, #164, #165 and #166.
+3. Compared current-main and legacy PR branch trees/blobs; confirmed that wholesale merging the old runtime/evidence stacks would risk reintroducing stale versions and duplicate files.
+4. Downloaded the CI-generated Sunbeam artifact, inspected its archive, used ffprobe to confirm codec/dimensions/frame rate/duration, computed both SHA-256 digests, and visually inspected its cover and midpoint frame.
+5. Updated `products/ai-shortform-ad-studio/SAMPLE_CREATIVE_PACK.md` to accurately record the sample's verified provenance and limitations. No file has been merged into `main`.
+
+### One next action
+
+Create and validate a reproducible **four-image, local-only, image-led sample render** at the service's target 1080×1920 9:16 resolution, using synthetic fictional stills only. Verify the MP4 with ffprobe and inspect representative frames; keep source images local and do not call a model provider. Update the product evidence only after the exact output has been inspected.
+
+### Explicitly do not repeat or cross
+
+- Do not redo or re-merge PRs #151, #153, #157, #160–#166.
+- Do not wholesale merge or retarget the divergent #130–#150 stacks. Preserve their history and recover only file/function-level work proven absent from current `main`.
+- Do not switch the priority back to ecosystem construction until existing product work is complete or a later owner decision changes it.
+- Do not publish a listing, submit a proposal, contact buyers, accept an order, upload client/source media, subscribe, purchase credits, or spend money.
+- Do not enable OpenAI dispatch, live attestations, retrieve credentials, create a real budget reservation, or make a provider call.
+- Do not merge this documentation branch or trigger a production deployment without the required approval.
