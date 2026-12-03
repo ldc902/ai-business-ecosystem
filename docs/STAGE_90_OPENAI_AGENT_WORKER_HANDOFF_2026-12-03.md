@@ -1,0 +1,34 @@
+
+# Stage 90 — bounded agent worker handoff for approved OpenAI reservations
+
+**Date:** 3 December 2026  
+**Dependency:** PR #162, default-off OpenAI execution gate  
+**Status:** draft implementation; exact-head CI pending
+
+## End-to-end flow
+
+1. The owner assigns a source-bound run to an enabled agent configured with provider `openai`, model ID, and exact adapter version `openai-adapter-v1`.
+2. The local worker starts the run and retrieves the immutable source/task contract.
+3. The owner creates the exact one-shot `call_ai_provider` approval, VND budget limits and reservation using Stage 88, then binds an owner-confirmed immutable pricing schedule.
+4. The agent uses its own loopback-scoped credential to retrieve only the reservation for its own running `run_id`. The API returns only a minimal reservation view. It does not return the owner approval, budget reservation IDs, model-input content or any provider credential.
+5. The local worker confirms the feature flag and attestations permit the call, checks the reservation is unique, active, unconsumed and priced, and confirms its configured output-token ceiling can accommodate the exact owner-approved ceiling.
+6. The worker calls the Stage 89 execution endpoint once. The server revalidates the source-bound run, exact approval fingerprint, active VND hold, policy, price and agent identity before one credential handoff and one OpenAI request.
+7. The raw output is validated and written to `.agent-artifacts/<run-id>/result.md` with the existing content-addressed manifest. The reviewer message contains a bounded 2,000-character summary and the immutable artifact reference.
+8. The run moves only to `awaiting_review`. The independent reviewer still decides; no output can directly complete or approve a run.
+
+## Narrow support and safety limits
+
+- Only `openai/openai-adapter-v1` is accepted for this path. Local Ollama and mock adapters retain their existing explicit registrations.
+- The normal legacy orchestrator remains in demo mode. Provider execution requires the separate `OPENAI_AGENT_DISPATCH_ENABLED=true` setting and both operator attestations.
+- The feature flag is not changed by this PR. CI uses a fake execution service and does not access a local keyring or call OpenAI.
+- No shell, tools, generated-code execution, tracked source writes, branch commits, PR creation, publication, buyer contact or payments are added.
+- Paid OpenAI output is stored only in the local run-scoped artifact directory; it is not persisted to the provider ledger or printed by the CLI.
+- The worker requires a local artifact writer before it will execute a paid call.
+
+## Recovery limitation
+
+The provider ledger intentionally stores response IDs and usage receipts, not raw model output. If a process stops after the provider response settles but before local artifact persistence and the task-result message are committed, the output cannot be replayed from the server; the reservation is already consumed. The owner must reconcile the run and, if work needs repeating, create a new run and new explicit one-shot approval/budget reservation. No automatic retry or second charge is attempted.
+
+## Validation scope
+
+Tests should verify authenticated agent-only reservation discovery, source/run binding, ambiguity rejection, feature-off/no-post behavior, a fake successful OpenAI response written as a content-addressed local artifact, bounded reviewer summary, and worker-level provider-dispatch reporting while code execution remains disabled. Passing CI does not prove an actual local keyring, provider billing configuration or successful OpenAI account call.

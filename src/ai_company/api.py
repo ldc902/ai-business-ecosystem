@@ -1753,6 +1753,97 @@ def _build_openai_provider_execution_service() -> ProviderDispatchExecutionServi
     )
 
 
+@app.get("/v1/agent/provider-dispatch/reservations")
+async def get_own_openai_provider_reservation(
+    run_id: str = Query(min_length=36, max_length=36),
+    response: Response = None,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Expose only the authenticated agent's single OpenAI reservation for its own running task."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    agent_id = identity.get("agent_id")
+    if not isinstance(agent_id, str) or not agent_id:
+        raise HTTPException(status_code=401, detail="Authenticated agent identity is invalid.")
+
+    try:
+        run = agent_run_ledger.get_run(run_id)
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Assigned run identifier was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Assigned run storage is unavailable.") from None
+    if run is None or run.get("agent_id") != agent_id:
+        raise HTTPException(status_code=404, detail="Assigned agent run was not found.")
+    if run.get("status") != "running":
+        raise HTTPException(status_code=409, detail="The source-bound agent run is not running.")
+
+    try:
+        reservations = provider_dispatch_policy_ledger.list_reservations(
+            provider_name="openai",
+            run_id=run_id,
+            limit=5,
+        )
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=422, detail="Provider reservation lookup was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
+
+    if not reservations:
+        raise HTTPException(status_code=404, detail="No OpenAI reservation exists for this run.")
+    if len(reservations) != 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Multiple OpenAI reservations exist for this run; owner reconciliation is required.",
+        )
+    reservation = reservations[0]
+    if reservation.get("agent_id") != agent_id or reservation.get("run_id") != run_id:
+        raise HTTPException(status_code=404, detail="Assigned provider reservation was not found.")
+    if reservation.get("status") != "reserved":
+        raise HTTPException(status_code=409, detail="The provider reservation is not active.")
+    if reservation.get("credential_issued") or reservation.get("provider_attempt_started"):
+        raise HTTPException(status_code=409, detail="The provider reservation has already been consumed.")
+
+    try:
+        price_confirmed = provider_dispatch_policy_ledger.has_valid_pricing_binding(
+            reservation["reservation_id"]
+        )
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=409, detail="The provider price binding could not be validated.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider pricing storage is unavailable.") from None
+    if not price_confirmed:
+        raise HTTPException(
+            status_code=409,
+            detail="An owner-confirmed immutable price schedule must be bound before execution.",
+        )
+
+    provider_call_allowed = bool(
+        settings.openai_agent_dispatch_enabled
+        and settings.live_provider_billing_limits_confirmed
+        and settings.live_data_sharing_review_confirmed
+    )
+    return {
+        "reservation": {
+            "reservation_id": reservation["reservation_id"],
+            "run_id": reservation["run_id"],
+            "agent_id": reservation["agent_id"],
+            "provider_name": reservation["provider_name"],
+            "model_name": reservation["model_name"],
+            "requested_input_tokens": reservation["requested_input_tokens"],
+            "requested_output_tokens": reservation["requested_output_tokens"],
+            "status": reservation["status"],
+            "pricing_binding_confirmed": True,
+            "credential_issued": False,
+            "provider_attempt_started": False,
+        },
+        "provider_call_allowed": provider_call_allowed,
+        "provider_dispatch_enabled": provider_call_allowed,
+        "execution_enabled": False,
+        "automatic_retry_enabled": False,
+    }
+
+
 @app.post("/v1/agent/provider-dispatch/reservations/{reservation_id}/execute")
 async def execute_reserved_openai_provider_call(
     reservation_id: str,

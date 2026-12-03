@@ -137,3 +137,41 @@ def test_worker_rejects_sync_runtime_method():
 
     with pytest.raises(TypeError, match="asynchronous"):
         LocalMockAgentWorker(SyncRuntime())
+
+
+
+def test_bounded_worker_reports_provider_dispatch_without_enabling_code_execution():
+    import asyncio
+
+    from ai_company.agent_runtime_worker import LocalMockAgentWorker
+
+    class Runtime:
+        def __init__(self):
+            self.calls = 0
+
+        async def process_once(self):
+            self.calls += 1
+            if self.calls == 1:
+                return {
+                    "run_id": "2a3f8f79-3d17-4c4b-9d9c-7b1d4d9e5a21",
+                    "status": "awaiting_review",
+                    "message_id": "message-openai-1",
+                    "simulated": False,
+                    "provider_dispatch_enabled": True,
+                    "execution_enabled": False,
+                    "resumed": False,
+                }
+            return None
+
+    summary = asyncio.run(
+        LocalMockAgentWorker(
+            Runtime(),
+            max_tasks=1,
+            max_idle_polls=1,
+            poll_interval_seconds=0.1,
+        ).run()
+    )
+    assert summary.tasks_processed == 1
+    assert summary.simulated_only is False
+    assert summary.provider_dispatch_enabled is True
+    assert summary.execution_enabled is False
