@@ -826,3 +826,32 @@ def test_local_stack_surfaces_only_safe_bootstrap_error_type(monkeypatch, tmp_pa
         assert secret not in str(exc)
     else:
         raise AssertionError("A failed bootstrap must stop the local supervisor.")
+
+def test_repository_identity_ignores_inherited_git_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_DIR", "redirected-repository")
+    monkeypatch.setenv("GIT_WORK_TREE", "redirected-worktree")
+    monkeypatch.setenv("GIT_OBJECT_DIRECTORY", "redirected-objects")
+    outputs = [str(tmp_path), "main", SOURCE_SHA]
+    captured_environments = []
+
+    def fake_git(argv, **kwargs):
+        assert argv[0] == "git"
+        environment = kwargs["env"]
+        captured_environments.append(environment)
+        return SimpleNamespace(stdout=outputs.pop(0))
+
+    monkeypatch.setattr(local_stack_cli.subprocess, "run", fake_git)
+
+    root, branch, source_sha = local_stack_cli._repository_identity(tmp_path)
+
+    assert root == tmp_path.resolve()
+    assert branch == "main"
+    assert source_sha == SOURCE_SHA
+    assert len(captured_environments) == 3
+    for environment in captured_environments:
+        assert "GIT_DIR" not in environment
+        assert "GIT_WORK_TREE" not in environment
+        assert "GIT_OBJECT_DIRECTORY" not in environment
+        assert environment["GIT_NO_REPLACE_OBJECTS"] == "1"
+        assert environment["GIT_NO_LAZY_FETCH"] == "1"
+

@@ -16,6 +16,7 @@ from uuid import UUID
 import httpx
 
 from .agent_runtime_cli import _validate_loopback_url
+from .bounded_git import isolated_git_environment
 from .config import ensure_database_directory, get_settings
 from .validation_evidence_verifier import (
     LocalValidationEvidenceVerifier,
@@ -86,6 +87,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _repository_identity(start: Path) -> tuple[Path, str, str]:
+    environment = isolated_git_environment()
     try:
         top = subprocess.run(
             ["git", "rev-parse", "--show-toplevel"],
@@ -97,6 +99,7 @@ def _repository_identity(start: Path) -> tuple[Path, str, str]:
             timeout=5,
             check=True,
             shell=False,
+            env=environment,
         ).stdout.strip()
         root = Path(top).resolve(strict=True)
         branch = subprocess.run(
@@ -109,6 +112,7 @@ def _repository_identity(start: Path) -> tuple[Path, str, str]:
             timeout=5,
             check=True,
             shell=False,
+            env=environment,
         ).stdout.strip()
         sha = subprocess.run(
             ["git", "rev-parse", "--verify", "HEAD^{commit}"],
@@ -120,6 +124,7 @@ def _repository_identity(start: Path) -> tuple[Path, str, str]:
             timeout=5,
             check=True,
             shell=False,
+            env=environment,
         ).stdout.strip().lower()
     except (OSError, subprocess.SubprocessError):
         raise LocalStackError(

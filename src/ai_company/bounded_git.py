@@ -18,6 +18,25 @@ class GitCommandTimeoutError(BoundedGitCommandError):
     """A Git subprocess exceeded its assigned time budget."""
 
 
+def isolated_git_environment() -> dict[str, str]:
+    """Return a Git environment that cannot redirect or lazily fetch pinned objects."""
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.upper().startswith("GIT_")
+    }
+    environment.update(
+        {
+            "GIT_NO_REPLACE_OBJECTS": "1",
+            "GIT_NO_LAZY_FETCH": "1",
+            "GIT_OPTIONAL_LOCKS": "0",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+        }
+    )
+    return environment
+
+
 def run_bounded_git(
     root: Path,
     args: tuple[str, ...],
@@ -33,22 +52,7 @@ def run_bounded_git(
     if timeout <= 0:
         raise GitCommandTimeoutError
 
-    # Do not let inherited GIT_* variables redirect the repository, object
-    # database, namespace, or configuration used for this pinned read.
-    environment = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.upper().startswith("GIT_")
-    }
-    environment.update(
-        {
-            "GIT_NO_REPLACE_OBJECTS": "1",
-            "GIT_NO_LAZY_FETCH": "1",
-            "GIT_OPTIONAL_LOCKS": "0",
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": os.devnull,
-        }
-    )
+    environment = isolated_git_environment()
 
     try:
         process = subprocess.Popen(
