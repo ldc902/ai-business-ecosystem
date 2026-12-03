@@ -90,7 +90,7 @@ After Stage 88 PR #161 merged to `main` at `7fbbb7074c940b7a8bac75709238cb0fa92e
 - First parent: previous Stage 89 branch head `23ce2df1a0828f9d3d27fea35434747a0221c473`.
 - Second parent: merged Stage 88/main commit `7fbbb7074c940b7a8bac75709238cb0fa92ecca6`.
 - The only textual conflict was `docs/PROJECT_STATE.md`; the newer Stage 89 checkpoint was retained and later refreshed. The updated Stage 88 runbook was integrated. The source/test tree preserved the Stage 89 implementation plus merged Stage 88 history.
-- The resulting PR #162 comparison is 8 commits ahead, 0 behind, with merge base `7fbbb...`; GitHub reports the PR mergeable.
+- PR #162 has now been retargeted to `main` at `7fbbb7074c940b7a8bac75709238cb0fa92ecca6`. Its comparison is 9 commits ahead, 0 behind, with that merge commit as its merge base; GitHub reports the PR mergeable.
 
 Exact synchronized-head CI passed on commit `05bc4705c8aec0b400df0a72515deef0a0b93afe`:
 
