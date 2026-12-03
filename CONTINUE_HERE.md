@@ -89,7 +89,17 @@ Confirm HEAD is exactly `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. The main `CO
 ai-ecosystem-local-run `
   --model "qwen3:1.7b" `
   --path "CONTINUE_HERE.md" `
-  --criterion "Pin source to 9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af; ignore older SHAs in CONTINUE_HERE.md. Run exactly one fresh, read-only Stage 94 analysis. Do not edit source, replay historical run 7b94efb8-d5dc-4641-98c9-f8e830f0ea26, alter SQLite/artifacts/audit records, execute generated code, use paid providers, spend, deploy, publish, or contact buyers. Require a new run ID; verify reviewer receipt of persisted provider_snapshot/model_snapshot and result/manifest integrity. Report run ID, source SHA, artifact digests, reviewer verdict and exit code. Stop on failure; do not retry."
+  --criterion "Pin source to 9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af; ignore older SHAs in CONTINUE_HERE.md." `
+  --criterion "Run exactly one fresh, read-only Stage 94 analysis." `
+  --criterion "Do not edit source, replay historical run 7b94efb8-d5dc-4641-98c9-f8e830f0ea26, or alter SQLite, artifacts, or audit records." `
+  --criterion "Do not execute generated code, use paid providers, spend money, deploy, publish, purchase, or contact buyers." `
+  --criterion "Require a new run ID; verify persisted provider_snapshot/model_snapshot reach the reviewer and result/manifest integrity passes." `
+  --criterion "Report run ID, exact source SHA, artifact digests, reviewer verdict, and exit code. Stop on failure; do not retry."
 ```
+
+
+## Latest bootstrap failure — 4 December 2026
+
+The submitted `--criterion` was 582 characters; the registry cap is 500 and the goal-plan cap is 300. Validation failed before work-item insertion. The source-bound product was already registered and is idempotent for the same SHA/branch metadata; no work item, goal, run, queue entry or credentials were created. Local agent-profile setup may persist. Preserve the database and audit state. The command above splits criteria below 300 characters; one corrected retry is appropriate. Do not replay the historical run.
 
 Return the credential-redacted output. Preserve the historical blocked run, local database/artifacts and untracked directories. Do not onboard unfinished product repositories until the new artifact gate passes and owner acceptance is separately established. Keep `DEMO_MODE=true`, paid provider dispatch and generated-code execution disabled, and Railway staged/unapplied.
