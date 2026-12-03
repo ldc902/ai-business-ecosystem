@@ -263,6 +263,40 @@ def test_local_mock_runtime_processes_one_run_and_requests_independent_review(
     assert any(event["event_type"] == "message_linked" for event in owner_detail.json()["events"])
 
 
+def test_runtime_resumes_a_run_already_started_by_the_durable_queue_worker(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    registry = AgentModelAdapterRegistry()
+    registry.register(MockAgentModelAdapter(
+        "SIMULATED: resumed the queue-started source-bound task.",
+        provider_name="ollama_local",
+    ))
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            queued_start = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/start",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            runtime = make_client(http_client, context["token"], registry)
+            outcome = await runtime.process_once()
+        return created, queued_start, outcome
+
+    created, queued_start, outcome = asyncio.run(scenario())
+    assert queued_start.status_code == 200
+    assert queued_start.json()["status"] == "running"
+    assert outcome["run_id"] == created["run_id"]
+    assert outcome["status"] == "awaiting_review"
+    assert outcome["simulated"] is True
+    assert outcome["execution_enabled"] is False
+    assert context["runs"].get_run(created["run_id"])["status"] == "awaiting_review"
+
+
 def test_runtime_resumes_after_result_message_was_saved_but_review_request_failed(
     monkeypatch, tmp_path
 ):
