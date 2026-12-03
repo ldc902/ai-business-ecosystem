@@ -105,6 +105,7 @@ class WorkerService:
         task_timeout_seconds: float | None = None,
         health_interval: float = 30.0,
         scheduler_interval: float = 5.0,
+        task_types: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         if isinstance(worker_count, bool) or not isinstance(worker_count, int):
             raise ValueError("worker_count must be an integer.")
@@ -163,6 +164,19 @@ class WorkerService:
         self.registry.register("autonomy_cycle", self._autonomy_cycle)
         self.registry.register("business_opportunity_review", self.council_handler.handle)
         self.registry.register("agent_run_no_provider", self.agent_run_no_provider_handler.handle)
+        registered_types = set(self.registry.task_types)
+        if task_types is None:
+            self.task_types = self.registry.task_types
+        else:
+            if isinstance(task_types, (str, bytes)):
+                raise ValueError("task_types must be a sequence of registered task types.")
+            selected_types = tuple(dict.fromkeys(task_types))
+            if not selected_types or any(
+                not isinstance(name, str) or name not in registered_types
+                for name in selected_types
+            ):
+                raise ValueError("task_types must select one or more registered task types.")
+            self.task_types = tuple(sorted(selected_types))
         self.scheduler = DurableScheduler(
             self.queue,
             allowed_task_types=self.registry.task_types,
@@ -230,6 +244,7 @@ class WorkerService:
                 heartbeat_interval=heartbeat_interval,
                 poll_interval=poll_interval,
                 task_timeout_seconds=effective_task_timeout,
+                task_types=self.task_types,
             )
             for _ in range(worker_count)
         ]
@@ -551,6 +566,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="How often the durable scheduler checks for due work (0.1-60 seconds).",
     )
     parser.add_argument(
+        "--task-type",
+        action="append",
+        dest="task_types",
+        help="Restrict this worker process to a registered task type; repeat to select more than one.",
+    )
+    parser.add_argument(
         "--once",
         action="store_true",
         help="Materialize due work, poll each worker once, and exit.",
@@ -572,6 +593,7 @@ async def _run_service(args: argparse.Namespace) -> int:
         task_timeout_seconds=args.task_timeout_seconds,
         health_interval=args.health_interval,
         scheduler_interval=args.scheduler_interval,
+        task_types=args.task_types,
     )
     if args.once:
         try:
