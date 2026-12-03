@@ -443,6 +443,8 @@ def test_reviewer_inbox_api_filters_to_the_exact_awaiting_review_run(
     assert unrelated.status_code == 200
     assert unrelated.json()["count"] == 0
     assert unrelated.json()["reviews"] == []
+    assert unrelated.headers["cache-control"] == "no-store, max-age=0"
+    assert unrelated.headers["pragma"] == "no-cache"
 
 
 def test_runtime_rejects_non_loopback_http_client():
