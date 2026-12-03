@@ -96,7 +96,7 @@ Example command:
 
 ## Standalone distribution
 
-Package version 0.3.0. The folder includes its own CLI module and build metadata. A private GitHub Actions workflow builds and smoke-tests a wheel and source ZIP after a matching change is merged into `main`; artifacts are retained for 14 days and are not public listings.
+Package version 0.3.0. The folder includes its own CLI module and build metadata. The GitHub Actions workflow builds and smoke-tests a wheel and source ZIP after a matching change is merged into `main`. Because this repository is public, anyone with read access can download the resulting 14-day workflow artifacts. They are temporary distribution bundles, not private storage or public product listings.
 
 ## Sample
 
