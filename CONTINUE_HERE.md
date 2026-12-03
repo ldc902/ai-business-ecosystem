@@ -63,30 +63,13 @@ Preserve the current local SQLite database and all audit records. Keep `DEMO_MOD
 **A successful Ollama response is a verified inference milestone, not proof that the agent's proposed work is correct or complete.**
 
 
-## Latest verification — 4 December 2026
+## Current merge and next gate — 4 December 2026
 
-- Main remains `153addf21f599d62181faac79fb4ee633bffac46`.
-- PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185), head `9cc738a1480bf040ff016e29db6e361780267269`, has passed exact-head CI 6/6 (retry attempt 2), CodeQL, all three analyzers, and the Cloudflare Pages PR preview. Windows Python 3.11 passed on retry: 1,409 passed, 1 skipped, 2 warnings.
-- PR [#184](https://github.com/ldc902/ai-business-ecosystem/pull/184), docs-only head `120515788a21a5edde4c15808067e31556ce6d07`, passed its exact-head CI 6/6, CodeQL, all three analyzers, and Pages preview.
-- PR #185 is ready from the code/validation perspective but remains open and unmerged. The project charter states that merging PRs automatically triggers a Cloudflare Pages deployment; that public publication requires separate owner approval or authorized administrative decoupling. Do not merge either PR until this deployment gate is resolved.
-- Do not rerun, replay, or overwrite the historical local run/review. Preserve the local SQLite database, artifacts, untracked `data/`, and `src/ai_business_ecosystem.egg-info/`.
-
-## One next action
-
-Obtain explicit approval for the Cloudflare Pages production publication that a PR merge will trigger, or have an authorized administrator decouple that automatic publication. Then re-fetch exact PR heads/checks before merging PR #185. After the fix is in main, perform one new controlled local Ollama/reviewer cycle; only then continue to product onboarding.
-
-Keep `DEMO_MODE=true`, provider dispatch disabled, generated-code execution disabled, Railway staged/unapplied, and all public/financial actions gated. A Pages PR preview is not proof of the AI API/worker being deployed or operational.
-
-
-## Latest verified merge — 4 December 2026
-
-- PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) merged to main at `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. It adds immutable `provider_snapshot` and `model_snapshot` to the reviewer-inbox run packet and regression coverage.
-- Exact PR-head CI passed 6/6, CodeQL and all three analyzers. Windows Python 3.11 passed on retry: 1,409 passed, 1 skipped, 2 warnings.
-- Cloudflare Pages check on the merge commit reports “Deployed successfully” and returns preview URL https://eda03a64.seller-screening-research.pages.dev. This does not prove the AI API, persistent worker, or production alias is operational.
-- Post-merge main CI run [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901) and security run [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725) are still running; re-check exact SHA before local execution.
-- PR [#184](https://github.com/ldc902/ai-business-ecosystem/pull/184) remains an open documentation-only checkpoint. The prior authorization covered PR #185; do not merge #184 without separately confirming its Pages publication side effect is approved.
+- PR #185 merged to main: `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. The reviewer inbox now includes the immutable provider/model snapshots; PR-head CI 6/6 and CodeQL/analyzers passed. Windows Python 3.11 passed on retry (1,409 passed, 1 skipped).
+- Cloudflare Pages reports “Deployed successfully” with preview URL https://eda03a64.seller-screening-research.pages.dev. This does not prove the AI API/worker or production alias is operational.
+- Post-merge CI [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901) and security [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725) are still running on that exact main SHA. Wait for all six CI jobs and analyzers to pass before local rerun.
+- PR #184 remains open and docs-only. The explicit Pages-publication approval covered PR #185 only; do not merge PR #184 without separate approval for its own merge-triggered publication.
 
 ## One next action
 
-Wait for post-merge main CI 6/6 and all security analyzers to pass on `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. Then have the owner fast-forward the existing Windows checkout without deleting local data and run one new controlled local Ollama/reviewer cycle using the corrected main revision. Preserve the previous run, database, artifacts and untracked directories.
-
+After exact-main post-merge CI/security pass, have the owner fast-forward the existing Windows checkout and run one new controlled Ollama/reviewer cycle. Use a new run ID; preserve the original blocked run, local database, artifacts and untracked directories. Keep demo mode on, paid provider dispatch and generated-code execution disabled, and Railway unapplied.
