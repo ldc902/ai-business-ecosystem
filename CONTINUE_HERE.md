@@ -30,7 +30,7 @@ The owner ran one bounded local Ollama analysis pinned to source SHA `aa50fe072d
 
 - Run: `b687c8f7-f610-4c44-9a4a-b877297f81d7` (run state `awaiting_review`).
 - Task-result message: `9a246a67-7d9a-4e60-89d9-484bc4fca540` (`acknowledged`).
-- Reviewer message: `eaf4f96a-233c-4c24-b3d5-966d5839fa3c` — correction: use exact ID `eaf4f96a-233c-4f24-b3d5-966d5839fa3c`; status `recorded`.
+- Reviewer message: `eaf4f96a-233c-4f24-b3d5-966d5839fa3c` (`recorded`).
 - Reviewer verdict: **blocked**; 11 findings; zero acceptance criteria semantically assessed; semantic model not configured; validation evidence not supplied; owner acceptance not granted. CLI exit code was 0, which only means the bounded command completed.
 - Provider/model snapshots persisted as `ollama_local` / `qwen3:1.7b`; the reviewer inbox received them.
 - Result artifact: 1,836 bytes, SHA-256 `6790c804c7878c4442866375b3c4b8656269b5eb7323f4a1dac3a93fb33d4287`.
