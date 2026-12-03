@@ -26,7 +26,7 @@ from .council_queue import enqueue_council_review
 from .claim_ledger import ClaimLedger
 from .claim_review import ClaimReviewError, ClaimReviewLedger
 from .evidence_context import EvidenceContextError
-from .approvals import ApprovalAdmin, ApprovalError, ApprovalLedger, request_fingerprint
+from .approvals import ApprovalAdmin, ApprovalError, ApprovalExecutor, ApprovalLedger, request_fingerprint
 from .config import get_settings, validate_live_mode_readiness
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
 from .research_report import render_research_report
@@ -125,6 +125,8 @@ review_semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
 # Privileged owner capability stays in this API module; worker handlers never receive it.
 approval_ledger = ApprovalLedger(settings.database_path)
 approval_admin = ApprovalAdmin(approval_ledger)
+# Narrow worker-side reservation facade; it cannot create/revoke owner grants or configure budgets.
+approval_executor = ApprovalExecutor(approval_ledger)
 autonomy_controller = AutonomyController(settings.database_path)
 agent_registry = AgentRegistry(settings.database_path)
 agent_credential_ledger = AgentCredentialLedger(settings.database_path)
@@ -465,6 +467,30 @@ class OwnerProviderDispatchIntentPreviewRequest(BaseModel):
     requested_input_tokens: int = Field(ge=1, le=1_000_000, strict=True)
     requested_output_tokens: int = Field(ge=1, le=16_384, strict=True)
     estimated_cost_vnd_minor: int = Field(gt=0, le=1_000_000_000_000_000, strict=True)
+
+
+class OwnerProviderDispatchReserveRequest(BaseModel):
+    """Exact owner-approved request to reserve a single provider call; never executes it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    data_classification: Literal["public_business_information"]
+    provider_sharing_consent: bool = Field(strict=True)
+    requested_input_tokens: int = Field(ge=1, le=1_000_000, strict=True)
+    requested_output_tokens: int = Field(ge=1, le=16_384, strict=True)
+    estimated_cost_vnd_minor: int = Field(gt=0, le=1_000_000_000_000_000, strict=True)
+    approval_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$",
+    )
+    idempotency_key: str = Field(
+        min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
 
 
 class OwnerProviderPriceScheduleRequest(BaseModel):
@@ -1629,6 +1655,71 @@ async def preview_owner_provider_dispatch_intent(
         ) from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Provider dispatch intent storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/provider-dispatch/reservations",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def reserve_owner_provider_dispatch(
+    request: OwnerProviderDispatchReserveRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Create the exact approved VND reservation; this route never fetches a key or sends a request."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    owner_id = settings.owner_approver_id
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise HTTPException(status_code=503, detail="Owner audit identity is not configured.")
+
+    try:
+        run = agent_run_ledger.get_run(request.run_id)
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Source-bound agent run identifier was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Source-bound agent run storage is unavailable.") from None
+    if run is None:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.")
+
+    try:
+        reservation = provider_dispatch_coordinator.reserve(
+            approval_executor=approval_executor,
+            approval_id=request.approval_id,
+            run_id=request.run_id,
+            # Derive the agent identity from the immutable assigned run; never accept it from the request.
+            authenticated_agent_id=run["agent_id"],
+            data_classification=request.data_classification,
+            provider_sharing_consent=request.provider_sharing_consent,
+            requested_input_tokens=request.requested_input_tokens,
+            requested_output_tokens=request.requested_output_tokens,
+            estimated_cost_vnd_minor=request.estimated_cost_vnd_minor,
+            idempotency_key=request.idempotency_key,
+            actor=owner_id,
+        )
+        return {
+            **reservation,
+            "credential_handoff_enabled": False,
+            "provider_request_sent": False,
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+            "note": (
+                "The exact one-shot owner approval and VND budget reservation were validated. "
+                "This endpoint does not retrieve provider credentials or send a provider request. "
+                "The owner must bind an immutable confirmed price schedule before any future execution."
+            ),
+        }
+    except ProviderDispatchIntentError:
+        raise HTTPException(
+            status_code=422,
+            detail="Provider reservation failed the source, agent, privacy, consent, policy, approval or budget gate.",
+        ) from None
+    except ProviderDispatchPolicyError:
+        raise HTTPException(
+            status_code=422,
+            detail="Provider reservation failed the exact owner-approval or VND budget check.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
 
 
 @app.get(

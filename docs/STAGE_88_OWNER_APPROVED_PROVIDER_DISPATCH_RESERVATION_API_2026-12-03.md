@@ -1,0 +1,56 @@
+# Stage 88 — owner-approved provider reservation API
+
+**Date:** 3 December 2026  
+**Dependency:** PR #160 (selective local runtime integration and current provider-dispatch stack)  
+**Status:** implementation proposal; exact-head CI pending  
+**Endpoint:** `POST /v1/owner/provider-dispatch/reservations`  
+**Authentication:** separate owner-admin bearer key  
+**Execution:** reservation only; no credential retrieval and no network request
+
+## Objective
+
+The provider-dispatch stack already has a non-executing intent preview, exact one-shot owner approval checks, policy eligibility, and a VND budget reservation ledger. However, the owner-authenticated API exposed the preview and audit routes without exposing the coordinator's reservation operation. Stage 88 fills that API gap.
+
+## Owner workflow
+
+1. Start a source-bound agent run and ensure it is in the `running` state.
+2. Configure a default-deny provider policy with the exact provider/model/agent allowlists, token ceilings and owner billing/data-sharing attestations.
+3. Call `POST /v1/owner/provider-dispatch/intents/preview` to receive the exact approval payload and SHA-256 request fingerprint.
+4. Create an exact one-shot `call_ai_provider` financial approval using that payload fingerprint, exact `provider:model` target, VND maximum amount and a short expiry. Configure both daily and monthly VND budget limits.
+5. Call the new reservation endpoint with the run ID, data class, explicit sharing-consent flag, token ceilings, estimated VND amount, approval ID and idempotency key.
+6. The server derives the assigned agent identity from the immutable source-bound run record. The request cannot substitute another agent ID.
+7. The coordinator recomputes the full source/contract/model-input fingerprint and atomically reserves the matching VND budget. A mismatch, expired/multi-use approval, denied policy, missing budget or changed agent snapshot is rejected.
+8. Separately bind an owner-confirmed immutable pricing schedule to the reservation. The price schedule must match provider/model and the exact worst-case VND reservation amount.
+
+## Request shape
+
+```json
+{
+  "run_id": "<source-bound running agent run UUID>",
+  "data_classification": "public_business_information",
+  "provider_sharing_consent": true,
+  "requested_input_tokens": 20000,
+  "requested_output_tokens": 1000,
+  "estimated_cost_vnd_minor": 2500,
+  "approval_id": "<exact one-shot owner approval UUID>",
+  "idempotency_key": "provider-run-reserve-001"
+}
+```
+
+Only the owner-authenticated control plane can call this route. The actor recorded in the reservation is read from server-configured `OWNER_APPROVER_ID`; it is not accepted from the request. The API reads the assigned `agent_id` from the source-bound run ledger; the request cannot override it.
+
+## Trust and execution boundary
+
+- The route only calls `ProviderDispatchCoordinator.reserve`; it does not invoke `ProviderDispatchExecutionService`.
+- The route does not instantiate a keyring, retrieve an API key, create a provider SDK client or send a network request.
+- The response explicitly returns `credential_handoff_enabled=false`, `provider_request_sent=false`, `provider_dispatch_enabled=false` and `execution_enabled=false`.
+- A `reserved` status means a one-shot approval and VND budget hold are in place. It is not a successful model call and it is not a charge.
+- A request with the same idempotency key is subject to the existing ledger replay/conflict rules.
+- Any ambiguous provider outcome must continue to be held and reconciled manually; no retry or budget release is added here.
+- Live network execution remains a separate engineering stage and owner-authorized action. This PR does not enable it.
+
+## Validation scope
+
+Focused API tests verify separate owner authentication, server-derived agent identity, no-cache headers, missing-run rejection, sanitized approval/budget errors, strict consent typing, rejection of unknown fields and the explicit no-execution response. Existing coordinator and dispatch-ledger suites continue to cover exact approval fingerprints, one-shot use, pricing/budget binding, idempotency, settlement and uncertain outcomes.
+
+A passing CI run validates this code in the repository test environment only. It does not validate real keyring availability, a live provider account, billing configuration, data-retention settings, or a real paid model call.
