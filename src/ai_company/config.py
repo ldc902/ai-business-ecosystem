@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -182,6 +181,16 @@ class ProductionAuthenticationError(RuntimeError):
     """Production API startup was refused because its bearer key is unsafe or missing."""
 
 
+def _is_strong_api_key(value: object) -> bool:
+    """Accept only sufficiently long keys made of printable, non-whitespace characters."""
+    return (
+        isinstance(value, str)
+        and len(value) >= 32
+        and value == value.strip()
+        and all(char.isprintable() and not char.isspace() for char in value)
+    )
+
+
 def validate_production_authentication(settings: Settings) -> None:
     """Require a strong API bearer key for every production startup, including demo mode.
 
@@ -191,13 +200,7 @@ def validate_production_authentication(settings: Settings) -> None:
     if settings.app_env.strip().lower() != "production":
         return
 
-    key = settings.app_api_key
-    if (
-        not isinstance(key, str)
-        or len(key) < 32
-        or key != key.strip()
-        or any(char.isspace() or unicodedata.category(char) == "Cc" for char in key)
-    ):
+    if not _is_strong_api_key(settings.app_api_key):
         raise ProductionAuthenticationError(
             "Production startup requires APP_API_KEY with at least 32 non-whitespace characters."
         )
@@ -237,8 +240,7 @@ def validate_live_mode_readiness(settings: Settings) -> dict[str, object]:
     failures: list[str] = [
         "governed_provider_dispatch_runtime_not_integrated",
     ]
-    app_key = settings.app_api_key.strip()
-    if len(app_key) < 32 or any(ord(char) < 32 or ord(char) == 127 for char in app_key):
+    if not _is_strong_api_key(settings.app_api_key):
         failures.append("strong_app_api_key_required")
 
     required_roles = ("research", "strategy", "critic", "executive")
