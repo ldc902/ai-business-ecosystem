@@ -7,7 +7,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-
 APP_UID = 10001
 APP_GID = 10001
 DATA_DIRECTORY = Path("/app/data")
