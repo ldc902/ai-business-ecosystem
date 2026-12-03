@@ -2,11 +2,11 @@
 
 **Checkpoint date:** 4 December 2026  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Verified main:** `153addf21f599d62181faac79fb4ee633bffac46` (PR #183 merge).
+**Verified main:** `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af` (PR #185 merge).
 
 ## Current objective
 
-Diagnose the artifact-integrity failure from the first real local Ollama run. Do not rerun the task, restart the reviewer, delete data, or onboard unfinished product repositories until the existing run's artifact and review finding are inspected.
+Verify the corrected reviewer inbox on a new bounded local Ollama run, then pass the independent artifact-review gate before product onboarding. The original blocked run remains historical evidence and must not be replayed or altered.
 
 ## Completed repository work
 
@@ -76,3 +76,17 @@ Preserve the current local SQLite database and all audit records. Keep `DEMO_MOD
 Obtain explicit approval for the Cloudflare Pages production publication that a PR merge will trigger, or have an authorized administrator decouple that automatic publication. Then re-fetch exact PR heads/checks before merging PR #185. After the fix is in main, perform one new controlled local Ollama/reviewer cycle; only then continue to product onboarding.
 
 Keep `DEMO_MODE=true`, provider dispatch disabled, generated-code execution disabled, Railway staged/unapplied, and all public/financial actions gated. A Pages PR preview is not proof of the AI API/worker being deployed or operational.
+
+
+## Latest verified merge — 4 December 2026
+
+- PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) merged to main at `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. It adds immutable `provider_snapshot` and `model_snapshot` to the reviewer-inbox run packet and regression coverage.
+- Exact PR-head CI passed 6/6, CodeQL and all three analyzers. Windows Python 3.11 passed on retry: 1,409 passed, 1 skipped, 2 warnings.
+- Cloudflare Pages check on the merge commit reports “Deployed successfully” and returns preview URL https://eda03a64.seller-screening-research.pages.dev. This does not prove the AI API, persistent worker, or production alias is operational.
+- Post-merge main CI run [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901) and security run [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725) are still running; re-check exact SHA before local execution.
+- PR [#184](https://github.com/ldc902/ai-business-ecosystem/pull/184) remains an open documentation-only checkpoint. The prior authorization covered PR #185; do not merge #184 without separately confirming its Pages publication side effect is approved.
+
+## One next action
+
+Wait for post-merge main CI 6/6 and all security analyzers to pass on `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. Then have the owner fast-forward the existing Windows checkout without deleting local data and run one new controlled local Ollama/reviewer cycle using the corrected main revision. Preserve the previous run, database, artifacts and untracked directories.
+
