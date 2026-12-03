@@ -89,3 +89,12 @@ Main now contains PR #179 (`e0bebf86957e926e727a320844175acc0c81e9b4`). The goal
 The bounded local `AgentRuntimeClient` and independent `AgentReviewClient` remain separate loopback CLIs rather than one supervised process. Do not expose those CLIs on a public interface or persist their one-time agent credentials in plaintext. A secure local supervisor and reviewed token handoff are required before a real product workload can be run end-to-end.
 
 Keep `DEMO_MODE=true`, all provider dispatch flags false, and Railway resources unapplied. The main branch is currently unprotected. The staged Railway service/volume plan is not a deployed service and carries separate recurring-cost approval, backup/restore and public-domain gates. No provider API request, customer release, sale or payout is evidenced.
+
+
+## Bounded local goal-to-review run
+
+The local command `ai-ecosystem-local-run --model <installed-ollama-tag>` now uses the existing persisted owner-goal and portfolio records, `GoalRunPlanner`, and the task-filtered `WorkerService --once --task-type agent_run_no_provider` handoff before running the local implementer and independent reviewer. The two subprocesses receive the exact bootstrapped run ID, preventing unrelated older inbox work from being processed.
+
+The command validates the exact installed Ollama model tag and loopback URL before creating the run. Its temporary FastAPI process binds only to `127.0.0.1`, uses a minimal child environment with demo mode forced on, disables the embedded all-purpose worker, pipes one-time agent credentials over stdin, and stops the API at exit. It does not execute generated code, write source files, push commits, create PRs, publish, contact buyers or enable paid model dispatch.
+
+Use `--path <repo-relative-path>` to grant a narrow source path and `--criterion <requirement>` for each acceptance criterion. The default path is `README.md`; do not use a broad repository scope for a first run. The independent reviewer remains a deterministic evidence gate and does not grant owner acceptance. A passing synthetic GitHub integration test does not prove that Ollama is installed or that a real local inference run has succeeded. See `docs/STAGE_94_GOAL_DRIVEN_LOCAL_SUPERVISOR_2026-12-03.md`.

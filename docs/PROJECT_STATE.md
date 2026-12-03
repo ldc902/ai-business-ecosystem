@@ -3,8 +3,8 @@
 **Checkpoint date:** 2026-12-03  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Visibility:** Public. Treat all source, branches, PRs, workflow logs, and checkpoint material as public.  
-**Last verified main:** `e0bebf86957e926e727a320844175acc0c81e9b4` (PR #179 merge commit; re-verified 2026-12-03)  
-**Current working objective:** Connect the existing goal-plan handoff to a supervised local agent runtime and independent reviewer, then prove one real, source-bound, provider-free product task end-to-end before considering any paid/live mode. PRs #173–#175 and #177–#179 are merged; PR #176 carries this documentation checkpoint and is the only open PR. Do not recreate earlier work or infer that a code merge activated Railway or provider billing.
+**Last verified main:** `b8c87f38c85e1ba850b6c495f6445bb745baa0da` (PR #176 merge commit; re-verified 2026-12-03)  
+**Current working objective:** Complete Stage 94: connect the existing owner goal planner and durable no-provider queue to the local Ollama implementer and exact-run independent reviewer. PRs #173–#179 and #176 are integrated; PR #180 is the single active Stage 94 draft PR. Do not recreate earlier work or infer that a code merge activated Railway, provider billing or owner-machine execution.
 
 This checkpoint supersedes stale status statements in earlier sections of this file. The latest authoritative addendum is at the end. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to spend or enable a provider.
 
@@ -22,10 +22,11 @@ Build a coherent, testable, governed multi-agent AI ecosystem, not a collection 
 
 ## 2. Current integration baseline
 
-**Verified main before this checkpoint PR:** `e0bebf86957e926e727a320844175acc0c81e9b4` (3 December 2026).
+**Verified main:** `b8c87f38c85e1ba850b6c495f6445bb745baa0da` (3 December 2026).
 
 - Stage 11A is merged through PR #92. Stages 88, 89 and 90 are merged; PR #127 remains the canonical provider-dispatch, pricing and billing foundation.
 - PR #167 merged as `929fb9ffd7dc8883da5c200394d28475d48a59af`. It integrated the bounded one-command local runner, environment/dotenv isolation, package/API version consistency, Docker build-context allowlist, CI concurrency/timeout controls, public-artifact disclosures, and refreshed architecture/continuity docs.
+- PR #176 merged as `b8c87f38c85e1ba850b6c495f6445bb745baa0da`, refreshing Stage 92/93 checkpoint and deployment truth. Exact-head six-platform CI [47134128250](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47134128250) passed 6/6; CodeQL [47134114612](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47134114612) passed 3/3; Cloudflare Pages preview passed. Post-merge main CI [47142815850](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47142815850) passed all six jobs; main CodeQL [47142811727](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47142811727) passed 3/3; wheel build/attestation [47143784091](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47143784091) and the Cloudflare Pages check passed.
 - Exact PR #167 head `19e869f573256e8849ff75a3314f544cdac8a094` passed six-platform CI run [47080122115](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122115): Ubuntu/macOS/Windows × Python 3.11/3.12, **1,333 passed and 1 skipped on each job** (two warnings). CodeQL run [47080110919](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080110919) passed Actions, Python and JavaScript/TypeScript. Finance Ops, Bank Ledger, CSV Quality and CSV Schema Guard packaging/smoke checks passed in runs [47080122092](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122092), [47080122324](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122324), [47080121966](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080121966) and [47080122056](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47080122056).
 - Post-merge main CI [47081390208](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47081390208), CodeQL [47081388549](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47081388549), and signed build attestation [47082231129](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47082231129) all succeeded on the merge commit.
 - The old 15-PR stacked queue (#130, #131, #137–#147, #149–#150) is closed with individual supersession/deferment comments. Branches and commit history are preserved; #131's lexical index remains deferred as optional work. Do not reopen/merge these stacks wholesale.
@@ -849,3 +850,58 @@ This addendum supersedes earlier checkpoint statements that PR #173 was draft/un
 - `DEMO_MODE=true`; live provider dispatch flags remain false.
 - Railway: staged only, not deployed; main branch: not protected.
 - No real provider call, API-credit usage, customer contact, product release, sale, payout or revenue is evidenced.
+
+
+## 28. Stage 94 in progress — goal-driven local supervisor — 3 December 2026
+
+### Current integration baseline
+
+- Verified `main`: `b8c87f38c85e1ba850b6c495f6445bb745baa0da`; PR #176 is merged. Do not repeat the Stage 92/93 integrations or the PR #176 checkpoint refresh.
+- The only open PR at this checkpoint is [#180 — connect goal-plan queue to the supervised local runtime](https://github.com/ldc902/ai-business-ecosystem/pull/180).
+- Branch: `feat/stage-94-goal-driven-local-supervisor-2026-12-03`.
+- Exact implementation head at this checkpoint: `88aecab098f29bfc70b95150523b2b9d682b5fba`.
+- PR is draft/open and mergeable, 37 commits / 18 changed files, and 37 commits ahead / 0 behind the verified main baseline. The exact net diff contains only the 18 listed Stage 94 source, test and documentation files; no older stacked PR is being merged.
+
+### Delivered on PR #180
+
+- `local_bootstrap_cli` now creates the source-pinned portfolio product/work item, a persisted owner goal and one-task plan, enables a least-privilege executive planner identity, and assigns through the existing `GoalRunPlanner`. The planner emits the existing `agent_run_no_provider` queue item.
+- `QueueWorker` and `WorkerService` can select only explicitly registered task types. The local supervisor runs a single `WorkerService --once --skip-scheduler-tick --task-type agent_run_no_provider` pass, so it neither materializes other due scheduled occurrences nor claims unrelated autonomy/research tasks. Ordinary WorkerService runs retain scheduler ticking by default. The scheduler-free one-shot option has a dedicated regression test.
+- The Stage 93 handler validates the linked task context and immutable source/task contract, transitions the run from planned to running, acknowledges the message and records a status receipt.
+- `AgentRuntimeClient` handles both planned runs (start itself) and already-running runs (resume after the Stage 93 queue transition); it no longer attempts an invalid running-to-running transition.
+- Agent and reviewer inbox APIs/clients/CLIs accept exact run-ID targeting. The local supervisor passes the bootstrapped run ID to both subprocesses, so older pending assignments in a persistent database are not accidentally implemented or reviewed. Direct FastAPI integration tests cover both exact-run filters.
+- The independent review inbox sets `Cache-Control: no-store` and `Pragma: no-cache` even on early empty responses; an API integration test covers this. Exact-run agent/reviewer inbox routes have direct FastAPI integration tests for both matching and non-matching run IDs.
+- Local one-time tokens remain stdin-only and are redacted; the temporary API binds to loopback and is stopped in `finally`. The task-specific queue process does not materialize unrelated schedules or run other service handlers.
+
+### Exact-head checks
+
+- Superseded exact-head CI [47146102663](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146102663) on the previous documentation head `993f9403a2e75bd8458d1ea8a5be5fd27fb665c2` found one compatibility failure in Ubuntu/Python 3.11 and 3.12: `tests/test_agent_runtime_cli.py::test_cli_runs_bounded_worker_and_never_prints_agent_token` expected callers without a `run_id` attribute to remain valid. Each Ubuntu job reported **1,406 passed, 1 failed, 1 skipped, 2 warnings**. Fixed in `88aecab098f29bfc70b95150523b2b9d682b5fba` by reading the new optional CLI argument with `getattr(args, "run_id", None)`; the Stage 94 supervisor still supplies the exact run ID. No claim that the old CI run passed.
+- Current-head CI [47146554309](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146554309) on `88aecab098f29bfc70b95150523b2b9d682b5fba`: four of six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs were in progress and two queued at checkpoint update; no pass claim yet.
+- Current-head CodeQL [47146555604](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146555604): all three analyzers were in progress at checkpoint update; no success claim yet.
+- Exact-head Cloudflare Pages preview: **passed**.
+- Post-merge main baseline validation for `b8c87f38c85e1ba850b6c495f6445bb745baa0da`: CI [47142815850](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47142815850) 6/6 passed; CodeQL [47142811727](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47142811727) 3/3 passed; wheel build/attestation [47143784091](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47143784091) passed; Cloudflare Pages check passed.
+- No local test command was run in this ChatGPT environment. CI exact-head results are the required evidence; the full deterministic fake-Ollama local-stack integration test is included in PR #180 and pending this CI run.
+
+### Not enabled / not proven
+
+- No owner-machine Ollama run has been observed. The deterministic fake Ollama test is not proof that an installed local model works on the owner's computer.
+- No paid provider credentials were retrieved and no OpenAI/DeepSeek/Groq request was made. `DEMO_MODE=true` and all paid dispatch flags remain off.
+- No generated-code execution, tracked-source modification, GitHub write by an agent, PR creation by the runtime, publication, buyer contact, purchase, payout or revenue occurred.
+- Railway remains staged-only. No resources were applied, no recurring cost was approved, and no production API/worker service or public domain is live.
+- Reviewer output remains an evidence-gate verdict, not semantic completion approval. Owner adjudication remains authoritative.
+- The user's unfinished product repositories are not yet onboarded into the portfolio; first validate this local supervisor and then register one product with exact branch/SHA, dependencies, acceptance criteria and narrow path allowlists.
+
+### Next action — exactly one
+
+Recheck exact-head CI run [47146554309](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146554309) and CodeQL [47146555604](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47146555604) for PR #180 head `88aecab098f29bfc70b95150523b2b9d682b5fba`. Confirm the optional `run_id` compatibility fix passes across all six OS/Python jobs. The Pages preview has passed. Then mark ready and merge after all required checks pass. Do not enable providers or apply Railway resources.
+
+### Owner decisions and standing gates
+
+- Standing approval to merge in-scope PRs remains active after dependency order, review, mergeability and exact-head CI/security checks pass.
+- No approval is present to spend paid provider credits, retrieve real provider credentials, accept the staged Railway patch, incur recurring hosting cost, enable a public domain, publish/customer-contact, make purchases or move money.
+- The next owner-machine smoke test must use an already-installed Ollama model and exact source SHA; no API key is required for that local-only check.
+
+### Do not repeat
+
+- PR #176 checkpoint update and merge: completed as `b8c87f38c85e1ba850b6c495f6445bb745baa0da`.
+- Stage 93 planner → source-bound message → durable no-provider queue handoff: already merged in PR #179.
+- Do not create a second local queue, run ledger, message ledger, artifact store, spend ledger or local supervisor implementation.

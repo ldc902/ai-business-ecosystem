@@ -10,6 +10,7 @@ from ai_company.agent_run_ledger import AgentRunLedger
 from ai_company.local_bootstrap_cli import main
 from ai_company.owner_goal_ledger import OwnerGoalLedger
 from ai_company.portfolio_registry import PortfolioRegistry
+from ai_company.work_queue import WorkQueue
 
 
 def test_local_bootstrap_creates_source_bound_run_and_one_time_credentials(tmp_path, monkeypatch, capsys):
@@ -52,15 +53,36 @@ def test_local_bootstrap_creates_source_bound_run_and_one_time_credentials(tmp_p
     )
 
     implementer_profile = agents.get_agent("implementer")
+    executive_profile = agents.get_agent("executive")
     reviewer_profile = agents.get_agent("reviewer")
     assert implementer_profile["status"] == "enabled"
     assert implementer_profile["provider"] == "ollama_local"
     assert implementer_profile["model"] == "test-model:latest"
     assert implementer_profile["adapter_version"] == "ollama-http-v1"
+    assert {
+        "task:read", "message:receive", "message:send", "artifact:propose"
+    }.issubset(set(implementer_profile["declared_scopes"]))
+    assert executive_profile["status"] == "enabled"
+    assert executive_profile["role"] == "executive"
+    assert "task_planning" in executive_profile["capabilities"]
+    assert {"task:assign", "message:send"}.issubset(set(executive_profile["declared_scopes"]))
     assert reviewer_profile["status"] == "enabled"
 
     assert credentials.authenticate(implementer_token, require_enabled_agent=True)["agent_id"] == "implementer"
     assert credentials.authenticate(reviewer_token, require_enabled_agent=True)["agent_id"] == "reviewer"
+
+    goal_id = re.search(r"Owner goal: ([0-9a-f-]+)", output).group(1)
+    queue_id = re.search(r"Durable queue item: ([0-9a-f-]+)", output).group(1)
+    goal = goals.get_goal(goal_id)
+    assert goal["status"] == "queued"
+    assert goal["dependency_plan"][0]["task_id"] == "local_bounded_task"
+    assert goal["dependency_plan"][0]["assigned_role"] == "implementer"
+
+    queue = WorkQueue(str(database_path))
+    queued = queue.get(queue_id)
+    assert queued is not None
+    assert queued.status == "pending"
+    assert queued.task_type == "agent_run_no_provider"
 
     run_id = re.search(r"Agent run: ([0-9a-f-]+)", output).group(1)
     run = runs.get_run(run_id)

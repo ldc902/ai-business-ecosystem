@@ -105,6 +105,7 @@ class WorkerService:
         task_timeout_seconds: float | None = None,
         health_interval: float = 30.0,
         scheduler_interval: float = 5.0,
+        task_types: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         if isinstance(worker_count, bool) or not isinstance(worker_count, int):
             raise ValueError("worker_count must be an integer.")
@@ -163,6 +164,19 @@ class WorkerService:
         self.registry.register("autonomy_cycle", self._autonomy_cycle)
         self.registry.register("business_opportunity_review", self.council_handler.handle)
         self.registry.register("agent_run_no_provider", self.agent_run_no_provider_handler.handle)
+        registered_types = set(self.registry.task_types)
+        if task_types is None:
+            self.task_types = self.registry.task_types
+        else:
+            if isinstance(task_types, (str, bytes)):
+                raise ValueError("task_types must be a sequence of registered task types.")
+            requested_types = tuple(task_types)
+            if any(not isinstance(name, str) for name in requested_types):
+                raise ValueError("task_types must contain registered task type names.")
+            selected_types = tuple(dict.fromkeys(requested_types))
+            if not selected_types or any(name not in registered_types for name in selected_types):
+                raise ValueError("task_types must select one or more registered task types.")
+            self.task_types = tuple(sorted(selected_types))
         self.scheduler = DurableScheduler(
             self.queue,
             allowed_task_types=self.registry.task_types,
@@ -230,6 +244,7 @@ class WorkerService:
                 heartbeat_interval=heartbeat_interval,
                 poll_interval=poll_interval,
                 task_timeout_seconds=effective_task_timeout,
+                task_types=self.task_types,
             )
             for _ in range(worker_count)
         ]
@@ -379,12 +394,19 @@ class WorkerService:
             ),
         )
 
-    async def run_once(self) -> list[WorkItem | None]:
-        """Materialize due schedules, poll each registered worker once, then exit."""
+    async def run_once(
+        self,
+        *,
+        tick_scheduler: bool = True,
+    ) -> list[WorkItem | None]:
+        """Optionally materialize due schedules, poll workers once, then exit."""
+        if not isinstance(tick_scheduler, bool):
+            raise ValueError("tick_scheduler must be a boolean.")
         if self.health.state == "starting":
             self.health.state = "ready"
             self.health.started_at = _utc_now()
-        self._scheduler_tick()
+        if tick_scheduler:
+            self._scheduler_tick()
         self.health.last_poll_at = _utc_now()
         results = await asyncio.gather(*(worker.run_once() for worker in self._workers))
         for item in results:
@@ -551,6 +573,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="How often the durable scheduler checks for due work (0.1-60 seconds).",
     )
     parser.add_argument(
+        "--task-type",
+        action="append",
+        dest="task_types",
+        help="Restrict this worker process to a registered task type; repeat to select more than one.",
+    )
+    parser.add_argument(
+        "--skip-scheduler-tick",
+        action="store_true",
+        help="Do not materialize due schedules during a one-shot queue poll.",
+    )
+    parser.add_argument(
         "--once",
         action="store_true",
         help="Materialize due work, poll each worker once, and exit.",
@@ -572,10 +605,13 @@ async def _run_service(args: argparse.Namespace) -> int:
         task_timeout_seconds=args.task_timeout_seconds,
         health_interval=args.health_interval,
         scheduler_interval=args.scheduler_interval,
+        task_types=args.task_types,
     )
     if args.once:
         try:
-            results = await service.run_once()
+            results = await service.run_once(
+                tick_scheduler=not args.skip_scheduler_tick,
+            )
         finally:
             await service.close()
         print(

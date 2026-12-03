@@ -11,9 +11,12 @@ from .agent_credentials import AgentCredentialLedger
 from .agent_message_ledger import AgentMessageLedger
 from .agent_registry import AgentRegistry
 from .agent_run_ledger import AgentRunLedger
+from .agent_run_worker import NoProviderAgentRunHandler
 from .config import get_settings
+from .goal_run_planner import GoalRunPlanner
 from .owner_goal_ledger import OwnerGoalLedger
 from .portfolio_registry import PortfolioRegistry
+from .work_queue import WorkQueue
 
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -178,7 +181,18 @@ def main(argv: list[str] | None = None) -> int:
             model=args.model,
             adapter_version="ollama-http-v1",
             capabilities=["bounded_task_work", "local_model_inference"],
-            scopes=["task:read", "task:result:write"],
+            scopes=["task:read", "message:receive", "message:send", "artifact:propose"],
+        )
+        _ensure_agent(
+            agents,
+            credentials,
+            agent_id="executive",
+            display_name="Local Goal Planner",
+            role="executive",
+            model=args.model,
+            adapter_version="local-goal-planner-v1",
+            capabilities=["task_planning"],
+            scopes=["task:assign", "message:send"],
         )
         # The reviewer uses a deterministic independent evidence gate, not an LLM.
         _ensure_agent(
@@ -220,16 +234,67 @@ def main(argv: list[str] | None = None) -> int:
             work["work_item_id"],
             new_status="queued",
             actor=_ACTOR,
-            reason="Queue one bounded local inference task.",
+            reason="Queue one bounded local goal-plan task.",
         )
-        run, _ = runs.create_run(
-            work_item_id=work["work_item_id"],
-            agent_id="implementer",
-            source_branch=branch,
-            source_sha=source_sha,
-            idempotency_key=f"local-run-{uuid.uuid4().hex}",
+
+        goal, _ = goals.create_goal(
+            objective=args.objective,
+            constraints=[
+                "Use only the pinned local repository revision and declared path allowlist.",
+                "Do not execute generated code, write to GitHub, use paid providers, or publish.",
+                "Require independent evidence review and a separate owner decision.",
+            ],
+            priority=80,
+            idempotency_key=f"local-goal-{uuid.uuid4().hex}",
             actor=_ACTOR,
         )
+        goals.transition_goal(
+            goal["goal_id"],
+            new_status="planning",
+            actor=_ACTOR,
+            reason="Prepare one bounded local source-bound implementation task.",
+        )
+        goals.record_plan(
+            goal["goal_id"],
+            tasks=[
+                {
+                    "task_id": "local_bounded_task",
+                    "title": "Complete one bounded local task",
+                    "objective": args.objective,
+                    "assigned_role": "implementer",
+                    "depends_on": [],
+                    "acceptance_criteria": criteria,
+                }
+            ],
+            actor=_ACTOR,
+            rationale="Bind the local task to the exact portfolio item, source SHA, and path allowlist.",
+        )
+        queue = WorkQueue(database_path)
+        no_provider_handler = NoProviderAgentRunHandler(queue, runs, messages, agents)
+        planner = GoalRunPlanner(
+            database_path,
+            goals=goals,
+            portfolio=portfolio,
+            agents=agents,
+            runs=runs,
+            messages=messages,
+            no_provider_handler=no_provider_handler,
+        )
+        assignment_result = planner.assign_task(
+            goal["goal_id"],
+            "local_bounded_task",
+            actor=_ACTOR,
+            reason="Create one source-bound local goal-plan assignment.",
+        )
+        run = assignment_result["run"]
+        queue_item = assignment_result["queue_item"]
+        if (
+            run is None
+            or queue_item is None
+            or queue_item["task_type"] != "agent_run_no_provider"
+            or queue_item["status"] != "pending"
+        ):
+            raise RuntimeError("Local goal planner did not create the expected durable queue handoff.")
         credentials.revoke_active_for_agent(
             "implementer",
             actor=_ACTOR,
@@ -252,7 +317,9 @@ def main(argv: list[str] | None = None) -> int:
     print("Local AI ecosystem bootstrap completed.")
     print(f"Database: {Path(database_path).resolve()}")
     print(f"Product: {product_id}")
+    print(f"Owner goal: {goal['goal_id']}")
     print(f"Work item: {work['work_item_id']}")
+    print(f"Durable queue item: {queue_item['id']}")
     print(f"Agent run: {run['run_id']}")
     print(f"Source: {branch}@{source_sha}")
     print(f"Ollama model: {args.model}")
@@ -262,6 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"REVIEWER_CREDENTIAL={reviewer['credential']}")
     print()
     print("This command does not save token plaintext. Store both values in a secure password manager.")
+    print("The task is assigned through the persisted owner goal plan and durable no-provider queue.")
     print("Inference is local-only. Cloud dispatch, code execution, GitHub writes and publication remain disabled.")
     return 0
 

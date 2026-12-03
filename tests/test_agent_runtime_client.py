@@ -200,13 +200,14 @@ async def create_run(client, context, **overrides):
     return response.json()
 
 
-def make_client(http_client, token, registry):
+def make_client(http_client, token, registry, *, target_run_id=None):
     return AgentRuntimeClient(
         http_client,
         bearer_token=token,
         agent_id="implementer",
         adapter_registry=registry,
         review_agent_id="reviewer",
+        target_run_id=target_run_id,
     )
 
 
@@ -263,6 +264,40 @@ def test_local_mock_runtime_processes_one_run_and_requests_independent_review(
     assert any(event["event_type"] == "message_linked" for event in owner_detail.json()["events"])
 
 
+def test_runtime_resumes_a_run_already_started_by_the_durable_queue_worker(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    registry = AgentModelAdapterRegistry()
+    registry.register(MockAgentModelAdapter(
+        "SIMULATED: resumed the queue-started source-bound task.",
+        provider_name="ollama_local",
+    ))
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            queued_start = await http_client.post(
+                f"/v1/agent/runs/{created['run_id']}/start",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            runtime = make_client(http_client, context["token"], registry)
+            outcome = await runtime.process_once()
+        return created, queued_start, outcome
+
+    created, queued_start, outcome = asyncio.run(scenario())
+    assert queued_start.status_code == 200
+    assert queued_start.json()["status"] == "running"
+    assert outcome["run_id"] == created["run_id"]
+    assert outcome["status"] == "awaiting_review"
+    assert outcome["simulated"] is True
+    assert outcome["execution_enabled"] is False
+    assert context["runs"].get_run(created["run_id"])["status"] == "awaiting_review"
+
+
 def test_runtime_resumes_after_result_message_was_saved_but_review_request_failed(
     monkeypatch, tmp_path
 ):
@@ -310,6 +345,106 @@ def test_runtime_resumes_after_result_message_was_saved_but_review_request_faile
     assert outcome["simulated"] is True
     # A previously linked result is discovered; the mock adapter is not called again.
     assert context["runs"].get_run(outcome["run_id"])["status"] == "awaiting_review"
+
+
+def test_runtime_ignores_other_runs_when_exact_run_id_is_requested(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    transport = httpx.ASGITransport(app=api.app)
+    other_run_id = "00000000-0000-4000-8000-000000000001"
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            runtime = make_client(
+                http_client,
+                context["token"],
+                AgentModelAdapterRegistry(),
+                target_run_id=other_run_id,
+            )
+            outcome = await runtime.process_once()
+        return created, outcome
+
+    created, outcome = asyncio.run(scenario())
+    assert outcome is None
+    assert context["runs"].get_run(created["run_id"])["status"] == "planned"
+
+
+def test_agent_inbox_api_filters_to_the_exact_assigned_run_id(monkeypatch, tmp_path):
+    context = setup_runtime(monkeypatch, tmp_path)
+    transport = httpx.ASGITransport(app=api.app)
+    unrelated_run_id = "00000000-0000-4000-8000-000000000001"
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            exact = await http_client.get(
+                f"/v1/agent/runs/inbox?status=planned&run_id={created['run_id']}",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+            unrelated = await http_client.get(
+                f"/v1/agent/runs/inbox?status=planned&run_id={unrelated_run_id}",
+                headers={"Authorization": f"Bearer {context['token']}"},
+            )
+        return created, exact, unrelated
+
+    created, exact, unrelated = asyncio.run(scenario())
+    assert exact.status_code == 200
+    assert exact.json()["count"] == 1
+    assert [item["run_id"] for item in exact.json()["runs"]] == [created["run_id"]]
+    assert unrelated.status_code == 200
+    assert unrelated.json()["count"] == 0
+    assert unrelated.json()["runs"] == []
+
+
+def test_reviewer_inbox_api_filters_to_the_exact_awaiting_review_run(
+    monkeypatch, tmp_path
+):
+    context = setup_runtime(monkeypatch, tmp_path)
+    registry = AgentModelAdapterRegistry()
+    registry.register(
+        MockAgentModelAdapter(
+            "SIMULATED: source-bound result awaiting evidence review.",
+            provider_name="ollama_local",
+        )
+    )
+    transport = httpx.ASGITransport(app=api.app)
+    unrelated_run_id = "00000000-0000-4000-8000-000000000001"
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            implementer = make_client(http_client, context["token"], registry)
+            produced = await implementer.process_once()
+            exact = await http_client.post(
+                "/v1/agent/reviews/inbox",
+                headers={"Authorization": f"Bearer {context['reviewer_token']}"},
+                json={"limit": 10, "run_id": created["run_id"]},
+            )
+            unrelated = await http_client.post(
+                "/v1/agent/reviews/inbox",
+                headers={"Authorization": f"Bearer {context['reviewer_token']}"},
+                json={"limit": 10, "run_id": unrelated_run_id},
+            )
+        return created, produced, exact, unrelated
+
+    created, produced, exact, unrelated = asyncio.run(scenario())
+    assert produced["status"] == "awaiting_review"
+    assert exact.status_code == 200
+    assert exact.json()["count"] == 1
+    assert exact.json()["reviews"][0]["run"]["run_id"] == created["run_id"]
+    assert unrelated.status_code == 200
+    assert unrelated.json()["count"] == 0
+    assert unrelated.json()["reviews"] == []
+    assert unrelated.headers["cache-control"] == "no-store, max-age=0"
+    assert unrelated.headers["pragma"] == "no-cache"
 
 
 def test_runtime_rejects_non_loopback_http_client():
