@@ -15,6 +15,12 @@ from typing import Any, Sequence
 
 from .research_catalog import ALLOWED_RESEARCH_HOSTS, ALLOWED_RESEARCH_URLS, SOURCE_BY_ID, SOURCE_CATALOG
 from .autonomy import AutonomyController
+from .agent_message_ledger import AgentMessageLedger
+from .agent_registry import AgentRegistry
+from .agent_run_ledger import AgentRunLedger
+from .agent_run_worker import NoProviderAgentRunHandler
+from .owner_goal_ledger import OwnerGoalLedger
+from .portfolio_registry import PortfolioRegistry
 from .config import get_settings, validate_live_mode_readiness
 from .council_queue import CouncilReviewTaskHandler, enqueue_council_review
 from .providers import LLMGateway
@@ -82,8 +88,10 @@ class WorkerService:
     The service is intentionally single-node and local-first. It emits structured health
     events to stdout for a future process supervisor. Automatic tasks are limited to one
     internal aggregate health report and a fixed catalog of read-only public-source fetches.
-    No model provider, browser session, private account, public-write, or financial handler
-    is registered. Research content is stored as untrusted evidence and is not sent to an LLM.
+    It also registers a deterministic source-bound agent-run inbox handler. That handler validates
+    task context and writes audit receipts only; it does not perform inference or code execution.
+    No browser session, private account, public-write, or financial handler is registered.
+    Research content is stored as untrusted evidence and is not sent to an LLM.
     """
 
     def __init__(
@@ -114,6 +122,23 @@ class WorkerService:
         self.settings = replace(get_settings(), database_path=database_path)
         validate_live_mode_readiness(self.settings)
         self.queue = WorkQueue(database_path)
+        self.portfolio_registry = PortfolioRegistry(database_path)
+        self.owner_goal_ledger = OwnerGoalLedger(database_path)
+        self.agent_registry = AgentRegistry(database_path)
+        self.agent_message_ledger = AgentMessageLedger(database_path)
+        self.agent_run_ledger = AgentRunLedger(
+            database_path,
+            portfolio=self.portfolio_registry,
+            goals=self.owner_goal_ledger,
+            agents=self.agent_registry,
+            messages=self.agent_message_ledger,
+        )
+        self.agent_run_no_provider_handler = NoProviderAgentRunHandler(
+            self.queue,
+            self.agent_run_ledger,
+            self.agent_message_ledger,
+            self.agent_registry,
+        )
         self.gateway = LLMGateway(
             self.settings.providers,
             self.settings.demo_mode,
@@ -137,6 +162,7 @@ class WorkerService:
         self.registry.register("fetch_public_source", self._fetch_public_source)
         self.registry.register("autonomy_cycle", self._autonomy_cycle)
         self.registry.register("business_opportunity_review", self.council_handler.handle)
+        self.registry.register("agent_run_no_provider", self.agent_run_no_provider_handler.handle)
         self.scheduler = DurableScheduler(
             self.queue,
             allowed_task_types=self.registry.task_types,
