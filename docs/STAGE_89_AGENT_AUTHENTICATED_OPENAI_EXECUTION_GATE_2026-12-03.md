@@ -64,15 +64,20 @@ A passing test suite validates code paths only. It does not attest owner billing
 The existing application can remain in `DEMO_MODE=true`; the legacy business-orchestration gateway stays simulated. Only the agent-authenticated reservation endpoint checks the separate `OPENAI_AGENT_DISPATCH_ENABLED` flag and then runs through the exact owner approval, VND budget, price binding, keyring and one-shot execution gates. This exception does not remove or weaken the existing live-mode readiness guard for other application workflows.
 
 
-## Exact-head validation
+## Reconciliation failure-path hardening
 
-Validated implementation/test head: `10de1b995198da8f6e72cc7dc155d920e100c710`.
+The execution service now supplies the required `ApprovalExecutor` whenever it records an uncertain dispatch. The policy ledger verifies the linked VND reservation before transitioning the dispatch to `uncertain`. This applies to an ambiguous provider attempt, provider-receipt persistence failure, and deterministic VND settlement failure.
 
-GitHub Actions PR CI run [#1811](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47040887073) passed on that exact head:
+Three regression cases exercise those separate failure paths. They verify that the dispatch is marked `uncertain`, the one-time credential and attempt markers remain consumed, and the linked VND budget remains held. No automatic retry is permitted.
 
-- Python 3.11: **1,170 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
-- Python 3.12: **1,170 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+## Latest exact-head validation
+
+Latest Stage 89 branch head: `9bf1e95511c020ca4e6642cee599d278dd2dcbf4`.
+
+- CI push run [#1825](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47047390083) passed on that exact commit.
+- Python 3.11: **1,173 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **1,173 passed**, 1 non-failing Starlette/httpx TestClient deprecation warning.
 - Both jobs completed dependency installation, `python -m compileall -q src tests`, and the full repository `pytest -q` suite.
-- Cloudflare Pages passed for the branch preview only; no production deployment is implied.
-- No CodeQL run was returned for this stacked PR head; CodeQL validation is not claimed.
-- The tests use fake execution services. No real local keyring was accessed and no OpenAI request or API-credit spend occurred.
+- The three additional tests cover provider-outcome uncertainty, receipt-persistence failure, and VND-settlement failure.
+- No CodeQL run or Cloudflare Pages result was confirmed for this exact commit; neither is claimed here.
+- Tests use fake provider execution and in-memory/fake OS keyring implementations. No real keyring was accessed, no OpenAI request was sent, and no API credits were spent.
