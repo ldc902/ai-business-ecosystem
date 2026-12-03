@@ -1726,3 +1726,38 @@ The focused local model task remains a read-only four-file review totaling 18,99
 No new local Stage 94 task has been started or authorized. A future owner-local run needs a new goal/task contract, clean exact-SHA checkout, explicit four-file allowlist and separate explicit owner authorization. Preserve all local SQLite, audit, messages and artifact state; never replay historical run `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
 
 Both PRs remain unmerged because merge triggers public Cloudflare Pages publication and separate approval is not recorded. Pages Preview is not a production AI worker/API. Paid-provider dispatch and generated-code execution remain disabled; Railway is staged/unapplied. No product launch, buyer contact, purchase, payout or revenue is verified.
+
+## 50. Four-file source review completed; binary-classification wording bounded — 4 December 2026
+
+### PR #186 current code evidence
+
+- PR #186 remains open/unmerged at `600a39411b9902e1dd97f90cef00037dee6f6c68`.
+- Exact-head CI [47223281027](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47223281027) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs, each with 1,435 passed, 1 skipped and 2 warnings. CodeQL reported no new alerts; Python, JavaScript/TypeScript and Actions analyzers passed. Pages Preview is the only outstanding check at the last read.
+- Read-only review inspected these exact four inputs at that head: `workspace_reader.py` (7,935 bytes), `bounded_git.py` (4,280), `test_bounded_git.py` (4,096), and `test_workspace_reader_deadline.py` (2,688). Aggregate: 18,999 bytes.
+- The workspace-reader tests were separately inspected from GitHub but were deliberately not part of the four-file model context. Likewise, `local_stack_cli.py` and `test_local_stack_cli.py` were inspected separately; do not claim that the local model received or reviewed those larger modules.
+
+### Verified source properties
+
+- `GitWorkspaceReader.read` validates a full lowercase 40-character source SHA and branch string; it verifies current HEAD and branch before reading.
+- It uses literal Git pathspecs and validates each returned path against the requested path or descendants. It accepts only regular blob modes (`100644`, `100755`); symlink and submodule modes fail closed.
+- It reads objects by immutable Git object SHA, not by working-tree path. It caps files at 12, each at 8,192 bytes, and aggregate content at 24,576 bytes.
+- It applies a 30-second monotonic deadline across the full read, with a five-second per-Git-command cap; checks occur before and after each command and after output assembly. Late command results or final processing fail closed.
+- `run_bounded_git` starts Git with `shell=False`, stdin/stderr redirected away, incrementally drains stdout and retains at most the configured output cap plus one byte. It kills the process on overflow/timeout, closes stdout and returns only after the reader thread is done.
+- `isolated_git_environment()` strips inherited `GIT_*` variables; disables replacement refs and lazy fetch; disables optional locks and system/global Git config. This helper is used both by bounded Git reads and supervisor checkout identity discovery.
+- Regression tests in the four-file bundle cover ordinary stdout closure, command timeout/kill, Git environment isolation, deadline expiration before a next command, late Git result, and late result processing. Separate GitHub-inspected tests cover path safety, exact source, unsafe tree modes, size/file bounds and literal pathspec behavior.
+
+### Residual limitation found during review
+
+The class docstring says binary files fail closed, but the implementation's content gate specifically rejects NUL-containing data and invalid UTF-8. A NUL-free file that is valid UTF-8 but still contains binary-like or control content can pass. Do not describe this as universal binary-format detection. The compact handoff now records this limitation. A future change may define an explicit text policy (for example, rejecting unsupported control characters) with dedicated tests, but no such behavior change was made in this review and the validated code head remains unchanged.
+
+### PR #184 latest docs checkpoint
+
+- PR #184 remains open/draft/unmerged and targets `main`; base snapshot/merge-base `153addf21f599d62181faac79fb4ee633bffac46`; 66 commits ahead and 3 behind current main at last comparison.
+- Latest docs validation for `9f420a6...` had dynamic validation [47225940607](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47225940607) success; CodeQL success with no new alerts; and all three analyzers success. PR matrix [47226167896](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47226167896) was pending allocation at the first read; Pages Preview was building.
+- Compact handoff was updated as commit `beb293c5c085e47273391b1b5f52841218e7df59`, **7,148 bytes**, below 8,192 bytes. It now carries the exact PR #186 result, latest docs validation status, four-file review scope, and the binary-classification caveat. This update triggers another docs validation cycle; fetch the live PR head and checks rather than reusing older workflow results.
+
+### Execution and publication boundary
+
+No new local Stage 94 task has been run or authorized. Any future owner-local task requires a new goal/task contract, exact clean checkout SHA, explicit four-file allowlist and separate owner authorization. Preserve SQLite, audit events, messages and artifacts; never replay `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
+
+Both PRs remain unmerged because merge triggers public Cloudflare Pages publication and separate action-specific approval is not recorded. Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
