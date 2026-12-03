@@ -99,3 +99,14 @@ The deterministic reviewer recorded one blocked review. Artifact bytes were not 
 Next action: read-only inspect `.agent-artifacts/7b94efb8-d5dc-4641-98c9-f8e830f0ea26/result.md`, its `manifest.json`, and the exact task/review message rows in the existing SQLite database. Do not repeat the task or reviewer, modify artifacts/messages, delete `data/`, clean the checkout, or overwrite SQLite. Preserve the previously observed untracked `data/` and `src/ai_business_ecosystem.egg-info/` directories. Once the precise verifier error is known, fix only the demonstrated cause.
 
 The run maintained `provider dispatch disabled`, `code execution disabled`, and loopback-only temporary API behavior. This proves local inference and handoff only; artifact integrity, semantic correctness, owner acceptance and product onboarding remain gated.
+
+
+## Exact artifact-review root cause confirmed — 4 December 2026
+
+Read-only diagnostics from the owner machine confirm the artifact files are internally consistent: result.md is 151 bytes; its SHA-256 matches the task-result reference, manifest digest and exact task-result summary; manifest.json is canonical and all run/source metadata match the persisted run row.
+
+The persisted reviewer finding is: `Artifact integrity verification failed: The run provider_name metadata is invalid.`
+
+Root cause: `POST /v1/agent/reviews/inbox` omitted `provider_snapshot` and `model_snapshot` from the reduced serialized run packet. The artifact verifier requires both fields. The persisted SQLite run row and artifact manifest already have the correct values. The whitespace-normalization hypothesis is disproved by the byte-for-byte matching output.
+
+PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) adds the two immutable snapshot fields to the API response and a regression test. Preserve the existing acknowledged task-result and blocked review message; do not replay, rewrite, or delete them. No local database or artifact file was changed.
