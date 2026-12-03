@@ -57,6 +57,62 @@ def test_cli_validates_task_bounds_before_prompting_for_agent_token(monkeypatch,
     assert "max-tasks" in capsys.readouterr().err
 
 
+def test_cli_surfaces_only_sanitized_ollama_adapter_diagnostic(monkeypatch, capsys):
+    from ai_company.ollama_adapter import OllamaAdapterError
+
+    token = "aic_never-print-this-local-agent-token"
+    fake_http = SimpleNamespace(
+        base_url=SimpleNamespace(host="127.0.0.1", scheme="http"),
+        get=lambda *_args, **_kwargs: None,
+        post=lambda *_args, **_kwargs: None,
+    )
+    ollama_http = SimpleNamespace(
+        base_url=httpx.URL("http://127.0.0.1:11434"),
+        post=lambda *_args, **_kwargs: None,
+    )
+
+    class FakeAsyncClient:
+        def __init__(self, **kwargs):
+            self.base_url = kwargs["base_url"]
+
+        async def __aenter__(self):
+            return fake_http if self.base_url == "http://127.0.0.1:8000" else ollama_http
+
+        async def __aexit__(self, *_args):
+            return None
+
+    class FailingWorker:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        async def run(self):
+            raise OllamaAdapterError("Ollama returned an empty assistant response.")
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(agent_runtime_cli, "AgentRuntimeClient", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(agent_runtime_cli, "LocalMockAgentWorker", FailingWorker)
+
+    result = asyncio.run(
+        agent_runtime_cli._run(
+            Namespace(
+                base_url="http://127.0.0.1:8000",
+                ollama_url="http://127.0.0.1:11434",
+                max_output_tokens=512,
+                agent_id="implementer",
+                max_tasks=1,
+                max_idle_polls=1,
+                poll_interval_seconds=0.1,
+            ),
+            token,
+        )
+    )
+
+    output = capsys.readouterr()
+    assert result == 1
+    assert "Ollama returned an empty assistant response." in output.err
+    assert token not in output.out + output.err
+
+
 def test_cli_runs_bounded_worker_and_never_prints_agent_token(monkeypatch, capsys):
     token = "aic_never-print-this-local-agent-token"
     fake_http = SimpleNamespace(
