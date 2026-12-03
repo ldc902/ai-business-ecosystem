@@ -1102,3 +1102,33 @@ Do not print the complete model result unless required for debugging. Do not edi
 ### Safety and next dependency
 
 Keep `DEMO_MODE=true`, paid-provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. The user's unfinished product repositories remain un-onboarded. Require a verified run-scoped result/manifest and independent evidence assessment before owner adjudication or product onboarding. The prior sections describing the local inference as unverified are superseded by this recorded owner-machine run; the artifact/review gate remains unresolved.
+
+
+## 35. Artifact diagnosis confirmed; reviewer-inbox metadata fix in PR #185 — 4 December 2026
+
+The owner supplied the read-only inspection output for run `7b94efb8-d5dc-4641-98c9-f8e830f0ea26`.
+
+### Artifact integrity evidence
+
+- `.agent-artifacts/<run-id>/result.md` exists: **151 bytes**.
+- Result SHA-256: `a3df07cf432b0f0db0a6f4d773e7e8980fa08934c90d5c7d1b141e487992236c`.
+- `manifest.json` exists: **521 bytes**, SHA-256 `11b8d5fe890c53b90516f1c1b5d7179058d399999f44519a54b7d36dfd930c34`.
+- Manifest encoding is canonical and its immutable run/source/agent/provider/model/contract identity matches the persisted SQLite run record.
+- Result bytes match the task-result summary, content-addressed task-result reference, and manifest-declared digest.
+- Task-result message `e85cfe03-1e6b-40ae-821d-ed25bb403927` is acknowledged. Review-result message `9f4dfc06-5664-484a-bb94-c156528ef7b3` is recorded with verdict `blocked`.
+
+### Exact root cause
+
+The persisted reviewer finding is:
+
+`Artifact integrity verification failed: The run provider_name metadata is invalid.`
+
+The API endpoint `POST /v1/agent/reviews/inbox` in `src/ai_company/api.py` constructs a reduced run dictionary and omits `provider_snapshot` and `model_snapshot`. The artifact verifier's `LocalAgentArtifactVerifier._run_identity()` requires both fields and rejects the API packet before it can compare the on-disk manifest. The SQLite source row and manifest contain the correct immutable values. The artifacts are not corrupt, and the previously considered whitespace-normalization hypothesis is disproved by byte-for-byte equality.
+
+### Corrective PR
+
+PR [#185](https://github.com/ldc902/ai-business-ecosystem/pull/185) adds both fields directly from the persisted run record and adds a regression assertion comparing them with the stored run. It does not infer these values from the current agent registry. Exact-head CI and CodeQL must pass before merge.
+
+### Historical state and next action
+
+Do not reset/reissue the already acknowledged task-result, overwrite the blocked review-result, or modify SQLite/artifacts. The historical blocked review must remain intact. No new local run or reviewer replay is warranted until PR #185 merges and a deliberate safe path is selected. The original real inference is confirmed; artifact content and hashes are consistent; the reviewer API omission is the demonstrated blocker. Product onboarding and owner acceptance remain gated.
