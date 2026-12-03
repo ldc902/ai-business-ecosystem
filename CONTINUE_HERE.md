@@ -35,19 +35,9 @@ The owner fast-forwarded the existing checkout to main and ran one bounded local
 
 This proves real local model inference and the queue-to-review handoff. It does **not** yet prove a verified durable artifact, semantic acceptance, owner acceptance, completed work, product readiness, deployment, sales, or revenue.
 
-## Interpret the reviewer result correctly
+## Historical reviewer finding
 
-The reviewer is a deterministic evidence gate, not an LLM approval authority. Its verdict remains blocked by design. `semantic_assessment=not_run` means no optional distinct `--semantic-model` was configured. `validation_evidence=not_supplied` means no separate operator validation evidence run was supplied. Neither explains the artifact-verification failure.
-
-The owner completed the read-only diagnostic. Both fixed artifact files exist; the manifest is canonical; the manifest matches the persisted run identity; and the result bytes match the task-result summary, task-result SHA reference and manifest SHA. The exact reviewer finding is:
-
-`Artifact integrity verification failed: The run provider_name metadata is invalid.`
-
-**Confirmed source defect:** `POST /v1/agent/reviews/inbox` in `src/ai_company/api.py` omitted `provider_snapshot` and `model_snapshot` from the serialized run packet. `LocalAgentArtifactVerifier._run_identity()` requires these immutable run fields. The problem is not the local artifact, its digest, or whitespace normalization.
-
-The fix is isolated in [PR #185](https://github.com/ldc902/ai-business-ecosystem/pull/185): include both fields from the persisted run row (never from current registry configuration) and add a regression test comparing the packet with the persisted run. Wait for exact-head CI/CodeQL and merge before proceeding.
-
-The original task-result is already acknowledged and the blocked review-result is already recorded. Preserve both as historical audit records. Do not rerun the same task, re-deliver the acknowledged result, modify artifacts, mutate SQLite, or try to overwrite the blocked review.
+Run `7b94efb8-d5dc-4641-98c9-f8e830f0ea26` used source SHA `153addf21f599d62181faac79fb4ee633bffac46`. Its artifact bytes and manifest were verified; the blocked review was caused by the old API inbox omitting immutable provider/model snapshots. PR #185 fixed the serializer and is merged. Preserve the old run, task/review messages, database and artifacts; do not replay or rewrite them.
 
 ## Safety boundaries
 
@@ -72,18 +62,13 @@ Preserve the current local SQLite database and all audit records. Keep `DEMO_MOD
 - Pages preview succeeded: https://eda03a64.seller-screening-research.pages.dev. Not an AI API/worker or production-alias deployment.
 - PR #184 remains open. PR #185's publication approval does not cover another merge-triggered Pages publication.
 
-## One next action — local acceptance
+## One next action — resolve the implementer reservation
 
-On the existing Windows checkout:
+Do not rerun local bootstrap yet. The read-only diagnostic confirms the only implementer is occupied by the historical run above: its work item `c9f65595-bb2a-4ec4-8692-0613b01897ee` remains `queued`, so planner capacity counts it as active.
 
-```powershell
-git status --short --branch
-# If tracked edits exist, stop. Preserve untracked data/ and egg-info.
-git pull --ff-only origin main
-git rev-parse HEAD
-```
+The second attempt created an unassigned queued work item `d19a1288-9a2d-4f56-991c-51dae2cb6e3b` and an unassigned planned goal `2a503bb0-f912-4d09-a6c8-285fe0e3173e`. Preserve their audit history. Obtain owner approval before cancelling those two partial-bootstrap records and the old diagnostic work item/goal through the ledger lifecycle APIs. Do not edit SQLite directly, delete the agent slot, or alter the original run/review/artifacts. A cancelled linked work item is terminal and allows the planner to release the old implementer reservation on its next assignment.
 
-Confirm HEAD is exactly `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. The main `CONTINUE_HERE.md` has an older SHA, so override it:
+After the owner-approved cancellations, use the corrected repeated-`--criterion` command below exactly once, on the existing checkout at main SHA `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`:
 
 ```powershell
 ai-ecosystem-local-run `
@@ -97,9 +82,8 @@ ai-ecosystem-local-run `
   --criterion "Report run ID, exact source SHA, artifact digests, reviewer verdict, and exit code. Stop on failure; do not retry."
 ```
 
+## Latest bootstrap diagnosis
 
-## Latest bootstrap failure — 4 December 2026
-
-The submitted `--criterion` was 582 characters; the registry cap is 500 and the goal-plan cap is 300. Validation failed before work-item insertion. The source-bound product was already registered and is idempotent for the same SHA/branch metadata; no work item, goal, run, queue entry or credentials were created. Local agent-profile setup may persist. Preserve the database and audit state. The command above splits criteria below 300 characters; one corrected retry is appropriate. Do not replay the historical run.
+The first corrected attempt failed because one criterion exceeded registry/plan length limits; the criteria are now split below 300 characters. The next attempt created the exact-main product and queued work item, then failed in `GoalRunPlannerError`: the implementer is not idle. Read-only evidence shows one enabled implementer, the valid reservation tied to the historical run, and its linked work item still queued. The new attempt left queued work `d19a1288-9a2d-4f56-991c-51dae2cb6e3b` and planned goal `2a503bb0-f912-4d09-a6c8-285fe0e3173e`, with no run/assignment for either.
 
 Return the credential-redacted output. Preserve the historical blocked run, local database/artifacts and untracked directories. Do not onboard unfinished product repositories until the new artifact gate passes and owner acceptance is separately established. Keep `DEMO_MODE=true`, paid provider dispatch and generated-code execution disabled, and Railway staged/unapplied.
