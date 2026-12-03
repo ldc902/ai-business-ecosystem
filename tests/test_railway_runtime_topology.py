@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -42,4 +41,4 @@ def test_container_bootstrap_starts_privileged_then_drops_to_dedicated_uid():
     assert 'CMD ["python", "-m", "ai_company.container_entrypoint"]' in dockerfile
     assert "drop_privileges()" in entrypoint
     assert "os.execv(executable, arguments)" in entrypoint
-    assert "setgroups([])" in entrypoint
+    assert "set_groups([])" in entrypoint
