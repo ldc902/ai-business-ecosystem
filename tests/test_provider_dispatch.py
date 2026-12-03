@@ -234,3 +234,16 @@ def test_disabling_policy_revokes_eligibility_without_deleting_audit(tmp_path):
             requested_input_tokens=100,
             requested_output_tokens=100,
         )
+
+
+
+def test_list_reservations_validates_and_accepts_exact_source_run_filter(tmp_path):
+    ledger = ProviderDispatchPolicyLedger(str(tmp_path / "provider-dispatch-run-filter.sqlite3"))
+    assert ledger.list_reservations(
+        provider_name="openai",
+        run_id="2a3f8f79-3d17-4c4b-9d9c-7b1d4d9e5a21",
+        limit=5,
+    ) == []
+
+    with pytest.raises(ProviderDispatchPolicyError, match="run_id"):
+        ledger.list_reservations(run_id="not-a-uuid")

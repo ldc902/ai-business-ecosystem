@@ -1272,6 +1272,7 @@ class ProviderDispatchPolicyLedger:
         *,
         provider_name: str | None = None,
         status: str | None = None,
+        run_id: str | None = None,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
         if provider_name is not None:
@@ -1283,6 +1284,10 @@ class ProviderDispatchPolicyLedger:
         }
         if status is not None and status not in allowed_statuses:
             raise ProviderDispatchPolicyError("status is not a supported reservation state.")
+        if run_id is not None and (
+            not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id)
+        ):
+            raise ProviderDispatchPolicyError("run_id must be a canonical lowercase UUID.")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ProviderDispatchPolicyError("limit must be between 1 and 500.")
         clauses: list[str] = []
@@ -1293,6 +1298,9 @@ class ProviderDispatchPolicyLedger:
         if status is not None:
             clauses.append("status=?")
             parameters.append(status)
+        if run_id is not None:
+            clauses.append("run_id=?")
+            parameters.append(run_id)
         where = "WHERE " + " AND ".join(clauses) if clauses else ""
         parameters.append(limit)
         with closing(self._connect()) as conn:

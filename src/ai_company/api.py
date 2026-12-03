@@ -7,6 +7,7 @@ import json
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from datetime import datetime, timezone
 from hmac import compare_digest
 from uuid import UUID
@@ -25,7 +26,17 @@ from .council_queue import enqueue_council_review
 from .claim_ledger import ClaimLedger
 from .claim_review import ClaimReviewError, ClaimReviewLedger
 from .evidence_context import EvidenceContextError
-from .approvals import ApprovalAdmin, ApprovalError, ApprovalLedger, request_fingerprint
+from .approvals import ApprovalAdmin, ApprovalError, ApprovalExecutor, ApprovalLedger, request_fingerprint
+from .credential_store import CredentialStoreError, KeyringSecretStore
+from .provider_dispatch_executor import (
+    ProviderCredentialBrokerError,
+    ReservedProviderCredentialBroker,
+)
+from .openai_responses_adapter import (
+    OpenAIResponsesAdapter,
+    ProviderAdapterError,
+    ProviderDispatchExecutionService,
+)
 from .config import get_settings, validate_live_mode_readiness
 from .governance import ActionClass, ApprovalRequired, authorize_action, classify_action
 from .research_report import render_research_report
@@ -36,6 +47,30 @@ from .privacy import (
 )
 from .providers import LLMGateway
 from .agent_catalog import AGENT_IDS
+from .agent_artifact_verifier import LocalAgentArtifactVerifier
+from .owner_adjudication import (
+    OwnerAdjudicationConflict,
+    OwnerAdjudicationError,
+    OwnerAdjudicationLedger,
+    OwnerAdjudicationNotFound,
+)
+from .owner_adjudication_transition import (
+    OwnerAdjudicationTransitionConflict,
+    OwnerAdjudicationTransitionError,
+    OwnerAdjudicationTransitionLedger,
+    OwnerAdjudicationTransitionNotFound,
+)
+from .artifact_evidence import ReadOnlyArtifactEvidenceReader
+from .owner_completion import (
+    OwnerCompletionConflict,
+    OwnerCompletionError,
+    OwnerCompletionNotFound,
+    OwnerAttestedWorkItemCompletionLedger,
+)
+from .github_actions_provenance import (
+    GitHubActionsRunVerifier,
+    GitHubActionsUnavailable,
+)
 from .agent_message_ledger import (
     AgentMessageConflict,
     AgentMessageError,
@@ -53,6 +88,7 @@ from .portfolio_registry import (
     PortfolioConflict,
     PortfolioError,
     PortfolioNotFound,
+    PortfolioOwnerAdjudicationRequired,
     PortfolioRegistry,
 )
 from .owner_goal_ledger import (
@@ -99,6 +135,8 @@ review_semaphore = asyncio.Semaphore(settings.max_concurrent_reviews)
 # Privileged owner capability stays in this API module; worker handlers never receive it.
 approval_ledger = ApprovalLedger(settings.database_path)
 approval_admin = ApprovalAdmin(approval_ledger)
+# Narrow worker-side reservation facade; it cannot create/revoke owner grants or configure budgets.
+approval_executor = ApprovalExecutor(approval_ledger)
 autonomy_controller = AutonomyController(settings.database_path)
 agent_registry = AgentRegistry(settings.database_path)
 agent_credential_ledger = AgentCredentialLedger(settings.database_path)
@@ -112,6 +150,23 @@ agent_run_ledger = AgentRunLedger(
     agents=agent_registry,
     messages=agent_message_ledger,
 )
+owner_adjudication_ledger = OwnerAdjudicationLedger(
+    settings.database_path,
+    runs=agent_run_ledger,
+    artifact_verifier=LocalAgentArtifactVerifier(Path.cwd()),
+)
+owner_adjudication_transition_ledger = OwnerAdjudicationTransitionLedger(
+    settings.database_path,
+)
+artifact_evidence_reader = (
+    ReadOnlyArtifactEvidenceReader(settings.agent_artifact_root)
+    if settings.agent_artifact_root
+    else None
+)
+owner_attested_work_item_completion_ledger = OwnerAttestedWorkItemCompletionLedger(
+    settings.database_path,
+)
+github_actions_run_verifier = GitHubActionsRunVerifier()
 provider_dispatch_policy_ledger = ProviderDispatchPolicyLedger(settings.database_path)
 provider_dispatch_coordinator = ProviderDispatchCoordinator(
     runs=agent_run_ledger,
@@ -424,6 +479,30 @@ class OwnerProviderDispatchIntentPreviewRequest(BaseModel):
     estimated_cost_vnd_minor: int = Field(gt=0, le=1_000_000_000_000_000, strict=True)
 
 
+class OwnerProviderDispatchReserveRequest(BaseModel):
+    """Exact owner-approved request to reserve a single provider call; never executes it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    data_classification: Literal["public_business_information"]
+    provider_sharing_consent: bool = Field(strict=True)
+    requested_input_tokens: int = Field(ge=1, le=1_000_000, strict=True)
+    requested_output_tokens: int = Field(ge=1, le=16_384, strict=True)
+    estimated_cost_vnd_minor: int = Field(gt=0, le=1_000_000_000_000_000, strict=True)
+    approval_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    idempotency_key: str = Field(
+        min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
 class OwnerProviderPriceScheduleRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -513,6 +592,80 @@ class OwnerAgentRunTransitionRequest(BaseModel):
 
     new_status: Literal["blocked", "cancelled"]
     reason: Annotated[str, StringConstraints(min_length=5, max_length=500, strip_whitespace=True)]
+
+
+class OwnerAdjudicationCriterionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    criterion_index: int = Field(ge=1, le=20, strict=True)
+    assessment: Literal[
+        "supports", "contradicts", "insufficient_evidence", "requires_domain_expert",
+    ]
+    evidence_quotes: list[
+        Annotated[str, StringConstraints(min_length=5, max_length=300)]
+    ] = Field(default_factory=list, max_length=5)
+    rationale: Annotated[str, StringConstraints(min_length=10, max_length=500, strip_whitespace=True)]
+
+
+class OwnerAdjudicationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task_contract_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    review_message_id: str = Field(
+        min_length=36, max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    verdict: Literal[
+        "supports_all_criteria", "changes_requested", "insufficient_evidence",
+        "requires_domain_expert", "rejected",
+    ]
+    criterion_decisions: list[OwnerAdjudicationCriterionRequest] = Field(min_length=1, max_length=20)
+    rationale: Annotated[str, StringConstraints(min_length=20, max_length=1500, strip_whitespace=True)]
+    idempotency_key: str = Field(
+        min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class OwnerAdjudicationApplyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adjudication_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    reason: Annotated[
+        str, StringConstraints(min_length=20, max_length=500, strip_whitespace=True)
+    ]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class OwnerWorkItemCompletionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    adjudication_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    github_actions_run_id: int = Field(gt=0, strict=True)
+    build_evidence_ref: str = Field(min_length=1, max_length=240)
+    build_evidence_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    test_evidence_ref: str = Field(min_length=1, max_length=240)
+    test_evidence_sha256: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    reason: Annotated[
+        str, StringConstraints(min_length=20, max_length=500, strip_whitespace=True)
+    ]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
 
 
 class OwnerGoalCreateRequest(BaseModel):
@@ -1514,6 +1667,305 @@ async def preview_owner_provider_dispatch_intent(
         raise HTTPException(status_code=503, detail="Provider dispatch intent storage is unavailable.") from None
 
 
+@app.post(
+    "/v1/owner/provider-dispatch/reservations",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def reserve_owner_provider_dispatch(
+    request: OwnerProviderDispatchReserveRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Create the exact approved VND reservation; this route never fetches a key or sends a request."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    owner_id = settings.owner_approver_id
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise HTTPException(status_code=503, detail="Owner audit identity is not configured.")
+
+    try:
+        run = agent_run_ledger.get_run(request.run_id)
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Source-bound agent run identifier was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Source-bound agent run storage is unavailable.") from None
+    if run is None:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.")
+
+    try:
+        reservation = provider_dispatch_coordinator.reserve(
+            approval_executor=approval_executor,
+            approval_id=request.approval_id,
+            run_id=request.run_id,
+            # Derive the agent identity from the immutable assigned run; never accept it from the request.
+            authenticated_agent_id=run["agent_id"],
+            data_classification=request.data_classification,
+            provider_sharing_consent=request.provider_sharing_consent,
+            requested_input_tokens=request.requested_input_tokens,
+            requested_output_tokens=request.requested_output_tokens,
+            estimated_cost_vnd_minor=request.estimated_cost_vnd_minor,
+            idempotency_key=request.idempotency_key,
+            actor=owner_id,
+        )
+        return {
+            **reservation,
+            "credential_handoff_enabled": False,
+            "provider_request_sent": False,
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+            "note": (
+                "The exact one-shot owner approval and VND budget reservation were validated. "
+                "This endpoint does not retrieve provider credentials or send a provider request. "
+                "The owner must bind an immutable confirmed price schedule before any future execution."
+            ),
+        }
+    except ProviderDispatchIntentError:
+        raise HTTPException(
+            status_code=422,
+            detail="Provider reservation failed the source, agent, privacy, consent, policy, approval or budget gate.",
+        ) from None
+    except ProviderDispatchPolicyError:
+        raise HTTPException(
+            status_code=422,
+            detail="Provider reservation failed the exact owner-approval or VND budget check.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
+
+
+def _build_openai_provider_execution_service() -> ProviderDispatchExecutionService:
+    """Construct a one-attempt OpenAI executor only after all API gates pass."""
+    credential_store = KeyringSecretStore()
+    broker = ReservedProviderCredentialBroker(
+        coordinator=provider_dispatch_coordinator,
+        approval_executor=approval_executor,
+        credential_store=credential_store,
+    )
+    adapter = OpenAIResponsesAdapter(
+        network_enabled=True,
+        timeout_seconds=settings.llm_timeout_seconds,
+    )
+    return ProviderDispatchExecutionService(
+        policies=provider_dispatch_policy_ledger,
+        broker=broker,
+        openai_adapter=adapter,
+        pricing_ledger=provider_model_pricing_ledger,
+        approval_executor=approval_executor,
+    )
+
+
+@app.get("/v1/agent/provider-dispatch/reservations")
+async def get_own_openai_provider_reservation(
+    response: Response,
+    run_id: str = Query(min_length=36, max_length=36),
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Expose only the authenticated agent's single OpenAI reservation for its own running task."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    agent_id = identity.get("agent_id")
+    if not isinstance(agent_id, str) or not agent_id:
+        raise HTTPException(status_code=401, detail="Authenticated agent identity is invalid.")
+
+    try:
+        run = agent_run_ledger.get_run(run_id)
+    except AgentRunError:
+        raise HTTPException(status_code=422, detail="Assigned run identifier was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Assigned run storage is unavailable.") from None
+    if run is None or run.get("agent_id") != agent_id:
+        raise HTTPException(status_code=404, detail="Assigned agent run was not found.")
+    if run.get("status") != "running":
+        raise HTTPException(status_code=409, detail="The source-bound agent run is not running.")
+
+    try:
+        reservations = provider_dispatch_policy_ledger.list_reservations(
+            provider_name="openai",
+            run_id=run_id,
+            limit=5,
+        )
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=422, detail="Provider reservation lookup was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
+
+    if not reservations:
+        raise HTTPException(status_code=404, detail="No OpenAI reservation exists for this run.")
+    if len(reservations) != 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Multiple OpenAI reservations exist for this run; owner reconciliation is required.",
+        )
+    reservation = reservations[0]
+    if reservation.get("agent_id") != agent_id or reservation.get("run_id") != run_id:
+        raise HTTPException(status_code=404, detail="Assigned provider reservation was not found.")
+    if reservation.get("status") != "reserved":
+        raise HTTPException(status_code=409, detail="The provider reservation is not active.")
+    if reservation.get("credential_issued") or reservation.get("provider_attempt_started"):
+        raise HTTPException(status_code=409, detail="The provider reservation has already been consumed.")
+
+    try:
+        price_confirmed = provider_dispatch_policy_ledger.has_valid_pricing_binding(
+            reservation["reservation_id"]
+        )
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=409, detail="The provider price binding could not be validated.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider pricing storage is unavailable.") from None
+    if not price_confirmed:
+        raise HTTPException(
+            status_code=409,
+            detail="An owner-confirmed immutable price schedule must be bound before execution.",
+        )
+
+    provider_call_allowed = bool(
+        settings.openai_agent_dispatch_enabled
+        and settings.live_provider_billing_limits_confirmed
+        and settings.live_data_sharing_review_confirmed
+    )
+    return {
+        "reservation": {
+            "reservation_id": reservation["reservation_id"],
+            "run_id": reservation["run_id"],
+            "agent_id": reservation["agent_id"],
+            "provider_name": reservation["provider_name"],
+            "model_name": reservation["model_name"],
+            "requested_input_tokens": reservation["requested_input_tokens"],
+            "requested_output_tokens": reservation["requested_output_tokens"],
+            "status": reservation["status"],
+            "pricing_binding_confirmed": True,
+            "credential_issued": False,
+            "provider_attempt_started": False,
+        },
+        "provider_call_allowed": provider_call_allowed,
+        "provider_dispatch_enabled": provider_call_allowed,
+        "execution_enabled": False,
+        "automatic_retry_enabled": False,
+    }
+
+
+@app.post("/v1/agent/provider-dispatch/reservations/{reservation_id}/execute")
+async def execute_reserved_openai_provider_call(
+    reservation_id: str,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Execute exactly one owner-approved OpenAI reservation for its assigned local agent."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+
+    # Multiple independent switches must agree before the API constructs an OS keyring
+    # or a provider SDK client. Demo mode can never make a network request through this route.
+    if not settings.openai_agent_dispatch_enabled:
+        raise HTTPException(
+            status_code=503,
+            detail="Agent-driven OpenAI execution is disabled by local operator configuration.",
+        )
+    if (
+        not settings.live_provider_billing_limits_confirmed
+        or not settings.live_data_sharing_review_confirmed
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Live provider billing and data-sharing attestations are required.",
+        )
+
+    authenticated_agent_id = identity.get("agent_id")
+    if not isinstance(authenticated_agent_id, str) or not authenticated_agent_id:
+        raise HTTPException(status_code=401, detail="Authenticated agent identity is invalid.")
+
+    try:
+        reservation = provider_dispatch_policy_ledger.get_reservation(reservation_id)
+    except ProviderDispatchPolicyError:
+        raise HTTPException(status_code=422, detail="Provider reservation identifier was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider reservation storage is unavailable.") from None
+
+    if reservation is None:
+        raise HTTPException(status_code=404, detail="Provider reservation was not found.")
+    if reservation.get("agent_id") != authenticated_agent_id:
+        raise HTTPException(status_code=403, detail="This provider reservation belongs to another agent.")
+    if reservation.get("provider_name") != "openai":
+        raise HTTPException(status_code=422, detail="This execution bridge supports OpenAI reservations only.")
+    if reservation.get("status") != "reserved":
+        raise HTTPException(
+            status_code=409,
+            detail="This provider reservation is no longer eligible for its single execution attempt.",
+        )
+    if reservation.get("credential_issued") or reservation.get("provider_attempt_started"):
+        raise HTTPException(
+            status_code=409,
+            detail="This provider reservation has already consumed its one-time execution capability.",
+        )
+
+    try:
+        if not provider_dispatch_policy_ledger.has_valid_pricing_binding(reservation_id):
+            raise HTTPException(
+                status_code=409,
+                detail="An owner-confirmed immutable price schedule must be bound before execution.",
+            )
+    except HTTPException:
+        raise
+    except ProviderDispatchPolicyError:
+        raise HTTPException(
+            status_code=409,
+            detail="The immutable pricing binding could not be validated.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Provider pricing storage is unavailable.") from None
+
+    try:
+        execution_service = _build_openai_provider_execution_service()
+        receipt = await execution_service.execute_openai(
+            reservation_id,
+            authenticated_agent_id=authenticated_agent_id,
+        )
+    except CredentialStoreError:
+        raise HTTPException(
+            status_code=503,
+            detail="The approved local operating-system keyring is unavailable or has no usable OpenAI credential.",
+        ) from None
+    except ProviderCredentialBrokerError:
+        raise HTTPException(
+            status_code=409,
+            detail="The source-bound approval, agent assignment, policy, budget or one-time credential gate rejected execution.",
+        ) from None
+    except ProviderAdapterError:
+        # An adapter failure may have reached the provider. Its reservation is kept held/uncertain;
+        # callers must inspect the immutable reservation and must never retry automatically.
+        raise HTTPException(
+            status_code=503,
+            detail="The OpenAI attempt failed or has an uncertain outcome. Do not retry this reservation.",
+        ) from None
+    except ProviderDispatchPolicyError:
+        raise HTTPException(
+            status_code=409,
+            detail="The provider reservation changed state and can no longer be executed.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(
+            status_code=503,
+            detail="Provider execution evidence could not be persisted. Inspect the reservation before any further action.",
+        ) from None
+
+    return {
+        "reservation_id": receipt.reservation_id,
+        "provider_name": receipt.provider_name,
+        "model_name": receipt.model_name,
+        "response_id": receipt.response_id,
+        "output_text": receipt.output_text,
+        "input_tokens": receipt.input_tokens,
+        "output_tokens": receipt.output_tokens,
+        "cached_input_tokens": receipt.cached_input_tokens,
+        "actual_cost_vnd_minor": receipt.actual_cost_vnd_minor,
+        "budget_status": receipt.budget_status,
+        "metering_pending": receipt.metering_pending,
+        "provider_request_sent": True,
+        "provider_dispatch_enabled": True,
+        "execution_enabled": False,
+        "automatic_retry_enabled": False,
+    }
+
+
 @app.get(
     "/v1/owner/provider-pricing/schedules",
     dependencies=[Depends(require_owner_admin)],
@@ -2231,6 +2683,78 @@ async def receive_agent_inbox(
         raise HTTPException(status_code=503, detail="Agent inbox storage is unavailable.") from None
 
 
+@app.post("/v1/agent/reviews/inbox")
+async def receive_independent_review_inbox(
+    request: AgentInboxReceiveRequest,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Return source-bound task results only to the dedicated independent reviewer."""
+    if identity.get("agent_id") != "reviewer":
+        raise HTTPException(status_code=403, detail="Only the dedicated reviewer identity may inspect review packets.")
+
+    reviewer_profile = agent_registry.get_agent("reviewer")
+    if (
+        reviewer_profile is None
+        or reviewer_profile.get("status") != "enabled"
+        or reviewer_profile.get("role") != "reviewer"
+    ):
+        raise HTTPException(status_code=403, detail="The independent reviewer profile is not enabled.")
+
+    try:
+        messages = agent_message_ledger.receive_inbox(
+            recipient_agent_id="reviewer",
+            limit=request.limit,
+            require_enabled_agent=True,
+            message_types=("task_result",),
+        )
+        reviews: list[dict[str, Any]] = []
+        for message in messages:
+            run = agent_run_ledger.get_run_by_correlation(message["correlation_id"])
+            if (
+                run is None
+                or run["status"] != "awaiting_review"
+                or run["agent_id"] != message["sender_agent_id"]
+                or message["recipient_agent_id"] != "reviewer"
+                or message["correlation_id"] != run["correlation_id"]
+            ):
+                continue
+            linked_messages = agent_run_ledger.list_messages(run["run_id"])
+            if not any(
+                linked.get("message_id") == message["message_id"]
+                and linked.get("message_type") == "task_result"
+                for linked in linked_messages
+            ):
+                continue
+            reviews.append(
+                {
+                    "run": {
+                        "run_id": run["run_id"],
+                        "correlation_id": run["correlation_id"],
+                        "agent_id": run["agent_id"],
+                        "status": run["status"],
+                        "source_branch": run["source_branch"],
+                        "source_sha": run["source_sha"],
+                        "task_contract": run["task_contract"],
+                        "task_contract_sha256": run["task_contract_sha256"],
+                    },
+                    "task_result": message,
+                }
+            )
+
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {
+            "agent_id": "reviewer",
+            "count": len(reviews),
+            "reviews": reviews,
+            "approval_enabled": False,
+            "execution_enabled": False,
+        }
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Independent review inbox is unavailable.") from None
+
+
 @app.post("/v1/agent/messages/{message_id}/acknowledge")
 async def acknowledge_agent_message(
     message_id: str,
@@ -2439,6 +2963,273 @@ async def get_owner_agent_run(run_id: str, response: Response) -> dict[str, Any]
         raise HTTPException(status_code=404, detail="Agent run was not found.") from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/agent-runs/{run_id}/adjudications",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def record_owner_agent_run_adjudication(
+    run_id: str,
+    request: OwnerAdjudicationRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Record an append-only owner decision without changing run or portfolio state."""
+    response.headers["Cache-Control"] = "no-store"
+    owner_id = settings.owner_approver_id
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise HTTPException(status_code=503, detail="Owner audit identity is not configured.")
+    try:
+        record, created = owner_adjudication_ledger.record_adjudication(
+            run_id,
+            task_contract_sha256=request.task_contract_sha256,
+            review_message_id=request.review_message_id,
+            owner_id=owner_id,
+            verdict=request.verdict,
+            criterion_decisions=[
+                item.model_dump(mode="json") for item in request.criterion_decisions
+            ],
+            rationale=request.rationale,
+            idempotency_key=request.idempotency_key,
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            **asdict(record),
+            "created": created,
+            "run_status_changed": False,
+            "work_item_status_changed": False,
+            "completion_enabled": False,
+            "execution_enabled": False,
+        }
+    except OwnerAdjudicationConflict:
+        raise HTTPException(status_code=409, detail="Owner adjudication conflicts with immutable history.") from None
+    except OwnerAdjudicationNotFound:
+        raise HTTPException(status_code=404, detail="The source-bound run or linked reviewer message was not found.") from None
+    except OwnerAdjudicationError:
+        raise HTTPException(status_code=422, detail="Owner adjudication failed source/evidence validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner adjudication storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}/adjudications",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_run_adjudications(
+    run_id: str,
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        records = owner_adjudication_ledger.list_adjudications(run_id, limit=limit)
+        return {
+            "count": len(records),
+            "adjudications": [asdict(record) for record in records],
+            "run_status_changed": False,
+            "work_item_status_changed": False,
+            "completion_enabled": False,
+            "execution_enabled": False,
+        }
+    except OwnerAdjudicationNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except OwnerAdjudicationError:
+        raise HTTPException(status_code=422, detail="Owner adjudication query was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner adjudication storage is unavailable.") from None
+
+
+@app.post(
+    "/v1/owner/agent-runs/{run_id}/apply-adjudication",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def apply_owner_agent_run_adjudication(
+    run_id: str,
+    request: OwnerAdjudicationApplyRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Apply the exact latest owner adjudication to its work item only."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    owner_id = settings.owner_approver_id
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise HTTPException(status_code=503, detail="Owner audit identity is not configured.")
+    try:
+        transition, created, work_item_status, run_status = (
+            owner_adjudication_transition_ledger.apply(
+                run_id,
+                adjudication_id=request.adjudication_id,
+                actor=owner_id,
+                reason=request.reason,
+                idempotency_key=request.idempotency_key,
+            )
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            "transition": asdict(transition),
+            "created": created,
+            "work_item_status": work_item_status,
+            "agent_run_status": run_status,
+            "agent_run_status_changed": False,
+            "completion_enabled": False,
+            "release_enabled": False,
+            "publication_enabled": False,
+            "financial_actions_enabled": False,
+        }
+    except OwnerAdjudicationTransitionConflict:
+        raise HTTPException(
+            status_code=409,
+            detail="Owner adjudication transition conflicts with immutable history.",
+        ) from None
+    except OwnerAdjudicationTransitionNotFound:
+        raise HTTPException(
+            status_code=404,
+            detail="Source-bound run, adjudication, or linked work item was not found.",
+        ) from None
+    except OwnerAdjudicationTransitionError:
+        raise HTTPException(
+            status_code=422,
+            detail="Owner adjudication transition failed source/state validation.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(
+            status_code=503,
+            detail="Owner adjudication transition storage is unavailable.",
+        ) from None
+
+
+@app.post(
+    "/v1/owner/agent-runs/{run_id}/complete-work-item",
+    status_code=201,
+    dependencies=[Depends(require_owner_admin)],
+)
+async def complete_owner_agent_run_work_item(
+    run_id: str,
+    request: OwnerWorkItemCompletionRequest,
+    response: Response,
+) -> dict[str, Any]:
+    """Complete accepted work after an owner attests to exact source-bound evidence bytes."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    owner_id = settings.owner_approver_id
+    if not isinstance(owner_id, str) or not owner_id.strip():
+        raise HTTPException(status_code=503, detail="Configured owner audit identity is unavailable.")
+    if artifact_evidence_reader is None:
+        raise HTTPException(status_code=503, detail="Read-only completion evidence workspace is not configured.")
+    try:
+        completion, created, work_item_status = owner_attested_work_item_completion_ledger.complete(
+            run_id,
+            adjudication_id=request.adjudication_id,
+            workflow_run_id=request.github_actions_run_id,
+            build_evidence_ref=request.build_evidence_ref,
+            build_evidence_sha256=request.build_evidence_sha256,
+            test_evidence_ref=request.test_evidence_ref,
+            test_evidence_sha256=request.test_evidence_sha256,
+            actor=owner_id,
+            reason=request.reason,
+            idempotency_key=request.idempotency_key,
+            artifact_reader=artifact_evidence_reader,
+            github_verifier=github_actions_run_verifier,
+        )
+        if not created:
+            response.status_code = 200
+        return {
+            "completion": asdict(completion),
+            "created": created,
+            "work_item_status": work_item_status,
+            "agent_run_status": "awaiting_review",
+            "agent_run_status_changed": False,
+            "completion_semantics": completion.completion_semantics,
+            "github_actions_metadata_verified": True,
+            "automated_ci_attestation_verified": False,
+            "artifact_signature_verified": False,
+            "release_enabled": False,
+            "publication_enabled": False,
+            "financial_actions_enabled": False,
+        }
+    except OwnerCompletionConflict:
+        raise HTTPException(status_code=409, detail="Owner completion idempotency or decision state conflicts.") from None
+    except OwnerCompletionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound run, adjudication, or linked work item was not found.") from None
+    except GitHubActionsUnavailable:
+        raise HTTPException(status_code=503, detail="GitHub Actions metadata is unavailable or rate-limited.") from None
+    except OwnerCompletionError:
+        raise HTTPException(status_code=422, detail="Owner-attested completion evidence failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner completion storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}/completion-receipts",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_run_completion_receipts(
+    run_id: str,
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    """Read immutable owner-attested completion receipts for one source-bound run."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        records = owner_attested_work_item_completion_ledger.list_for_run(run_id, limit=limit)
+        return {
+            "count": len(records),
+            "completions": [asdict(item) for item in records],
+            "completion_semantics": (
+                records[0].completion_semantics if records else "owner_attested"
+            ),
+            "github_actions_metadata_verified": bool(records) and all(
+                record.workflow_run_id is not None for record in records
+            ),
+            "automated_ci_attestation_verified": False,
+            "artifact_signature_verified": False,
+            "release_enabled": False,
+            "publication_enabled": False,
+            "financial_actions_enabled": False,
+        }
+    except OwnerCompletionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except OwnerCompletionError:
+        raise HTTPException(status_code=422, detail="Owner completion receipt query failed validation.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Owner completion storage is unavailable.") from None
+
+
+@app.get(
+    "/v1/owner/agent-runs/{run_id}/adjudication-transitions",
+    dependencies=[Depends(require_owner_admin)],
+)
+async def list_owner_agent_run_adjudication_transitions(
+    run_id: str,
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    """Read append-only work-item transitions linked to the exact source-bound run."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    try:
+        transitions = owner_adjudication_transition_ledger.list_for_run(
+            run_id,
+            limit=limit,
+        )
+        return {
+            "count": len(transitions),
+            "transitions": [asdict(item) for item in transitions],
+            "completion_enabled": False,
+            "release_enabled": False,
+            "publication_enabled": False,
+        }
+    except OwnerAdjudicationTransitionNotFound:
+        raise HTTPException(status_code=404, detail="Source-bound agent run was not found.") from None
+    except OwnerAdjudicationTransitionError:
+        raise HTTPException(status_code=422, detail="Adjudication transition query was rejected.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Adjudication transition storage is unavailable.") from None
 
 
 @app.post(
@@ -2985,8 +3776,14 @@ async def transition_owner_portfolio_work_item(
     request: PortfolioWorkItemTransitionRequest,
     response: Response,
 ) -> dict[str, Any]:
-    response.headers["Cache-Control"] = "no-store"
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
     try:
+        if request.new_status == "done":
+            raise HTTPException(
+                status_code=409,
+                detail="Work-item completion requires a separate owner-attested completion gate.",
+            )
         require_provider_safe_texts([request.reason])
         return portfolio_registry.transition_work_item(
             work_item_id,
@@ -2994,6 +3791,8 @@ async def transition_owner_portfolio_work_item(
             actor="owner-admin-api",
             reason=request.reason,
         )
+    except HTTPException:
+        raise
     except ProviderDataPolicyError as exc:
         raise HTTPException(
             status_code=403,
@@ -3001,6 +3800,11 @@ async def transition_owner_portfolio_work_item(
         ) from None
     except PortfolioNotFound:
         raise HTTPException(status_code=404, detail="Work item was not found.") from None
+    except PortfolioOwnerAdjudicationRequired:
+        raise HTTPException(
+            status_code=409,
+            detail="Owner-review outcomes must use the exact source-bound owner adjudication.",
+        ) from None
     except PortfolioError:
         raise HTTPException(status_code=422, detail="Requested work-item transition was rejected.") from None
     except (OSError, sqlite3.Error):
