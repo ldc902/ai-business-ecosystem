@@ -1485,3 +1485,28 @@ Paid-provider dispatch and generated-code execution remain disabled; Railway rem
 2. Re-fetch PR #184's exact-head checks after the latest checkpoint commits.
 3. After PR #186 is green, conduct the read-only five-file review using named code/test evidence. A future owner-local task requires a new goal/task contract, exact clean checkout SHA, explicit five-file allowlist and separate explicit owner authorization. Preserve local SQLite, audit history and artifacts; never replay `b687c8f7...`.
 4. Keep paid-provider dispatch and generated-code execution disabled; keep Railway staged/unapplied. No production AI worker/API, product launch, buyer contact, purchase, payout or revenue is verified. Both PRs remain open/unmerged until separate approval for the Pages publication side effect exists.
+
+## 41. Post-command deadline rejection and latest validation cycle — 4 December 2026
+
+### PR #186 current code head
+
+- PR #186 remains open, unmerged and mergeable at `59310b812e6e4d1ed62d3df01c53244332870a6d`.
+- `GitWorkspaceReader.read` now checks its shared 30-second monotonic deadline before and after every bounded Git invocation. A command result returned at or after the deadline is rejected; no later Git command is dispatched. The per-command wait remains capped at five seconds.
+- A new regression test, `test_workspace_reader_rejects_git_result_returned_after_shared_deadline`, complements the tests for expiry before the first Git command and between successful branch/SHA checks and the next tree read.
+- Exact-head CI [47219985617](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47219985617) is running on this latest code commit. At the latest read, all six matrix jobs were in the test phase with no failures reported. CodeQL, all three analyzers and Cloudflare Pages Preview passed; re-fetch matrix results before marking the commit validated.
+- The preceding head `12f677d28f5c791b3f0090bc7536984a19a1aaad` had passed all six matrix jobs, each reporting 1,431 passed and 1 skipped, as well as CodeQL, all three analyzers and Pages Preview. The intermediate `a8667c9...` matrix was superseded/cancelled before full completion; do not use it as validation.
+- The five current source/test files were remeasured: `workspace_reader.py` 7,779 bytes; `bounded_git.py` 3,641 bytes; `test_workspace_reader.py` 7,887 bytes; `test_bounded_git.py` 2,197 bytes; `test_workspace_reader_deadline.py` 2,526 bytes. Aggregate 24,030 bytes, below the 24,576-byte total and with every file below 8,192 bytes.
+
+### PR #184 current documentation checkpoint
+
+- PR #184 remains open/draft/unmerged and documentation-only. The compact handoff was refreshed and committed as `b90fd8e8f00e44506ad86a20eac7ddbd17425691`, 7,291 bytes. This supersedes the earlier handoff status and records the new code head plus the fresh validation run.
+- The docs PR head immediately before the new handoff commit was `2a82268cd4efd67db60e5f0fda167756622c452a`. CI [47219719960](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47219719960) was still in progress at the last read: both Ubuntu jobs passed, both Windows jobs were still running, and both macOS jobs had queued/cancelled states. CodeQL, all three analyzers and Pages Preview passed. The new handoff commit `b90fd8...` triggers another exact-head validation cycle; do not reuse older docs checks for it.
+- PR #184 remains 43 commits ahead and 3 behind main at its pre-refresh docs head; merge base is `153addf21f599d62181faac79fb4ee633bffac46`. Recompute against live main before any future merge.
+
+### Source review and local execution boundary
+
+The proposed local review must name all five measured source/test inputs, using repeated `--path` flags. Review exact branch/SHA pinning; literal allowlist path handling; immutable Git-object reads; symlink, submodule, binary, NUL and invalid UTF-8 rejection; per-file, aggregate and file-count limits; incremental stdout cap and process termination; stdout closure; the five-second per-command cap; and pre-/post-command checks against the 30-second overall deadline. Tie each finding to named source/test functions. Do not edit source or claim whole-project/production readiness.
+
+No new owner-local task has been run or authorized. Any future local task requires a new goal/task contract, exact clean checkout SHA, explicit five-file scope and separate explicit owner authorization; prepare exact-source validation evidence separately if needed. Preserve local SQLite, audit events, messages and artifacts. Never replay historical run `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
+
+Both PRs remain open and unmerged because merging either triggers public Cloudflare Pages publication; separate approval is not recorded. Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production AI worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
