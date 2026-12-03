@@ -1460,3 +1460,28 @@ Any owner-machine attempt still requires a new goal/task contract, exact clean c
 The owner-machine run `b687c8f7-f610-4c44-9a4a-b877297f81d7` remains blocked and immutable: zero criteria assessed, validation evidence absent, 11 findings, no owner acceptance. Its task named only `CONTINUE_HERE.md`, not implementation source, and its response included an incorrect merge claim. Preserve its local SQLite rows, run/work-item/goal history, messages, audit events and artifacts. Never replay or re-review it.
 
 Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production AI worker/API, product launch, buyer contact, purchase, payout or revenue is verified. Keep PR #184 and #186 open/unmerged pending separate Pages publication approval.
+
+## 40. Inter-command shared-deadline regression added — 4 December 2026
+
+### Code branch
+
+- PR #186 remains open, unmerged and mergeable. Latest head: `a8667c954b923523e20c541b0a87c47ab66b3657`.
+- Prior exact head `12f677d28f5c791b3f0090bc7536984a19a1aaad` passed exact-head CI [47217926063](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217926063) **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; all six logs reported 1,431 passed and 1 skipped. CodeQL, all three analyzers and Cloudflare Pages Preview passed.
+- The new commit adds a second test to `tests/test_workspace_reader_deadline.py`. It proves a read stops before starting its next Git tree command when the shared deadline expires after the initial branch and SHA commands have succeeded. The earlier test covers expiry before the first Git invocation.
+- This is a test-only extension to the already green 30-second shared workspace deadline and five-second per-command timeout. Its exact-head checks must be fetched separately; the preceding commit's green state does not validate it.
+- Five source/test files remain under context limits at the pre-test-expansion sizes except the deadline test, now 1,795 bytes: `workspace_reader.py` 7,611 bytes; `bounded_git.py` 3,641 bytes; `test_workspace_reader.py` 7,887 bytes; `test_bounded_git.py` 2,197 bytes; `test_workspace_reader_deadline.py` 1,795 bytes. Aggregate 23,131 bytes; each file is below 8,192 and aggregate below 24,576.
+- The local CLI permits repeating `--path` values, up to ten, so the future read-only task can provide all five explicit code/test inputs. This task is prepared only; no owner-local run is authorized or started.
+
+### Documentation branch and fresh validation
+
+- PR #184 remains open/draft/unmerged and documentation-only. Latest compact handoff commit was updated to `ff0686f39cb0815f1c506321e1fae50b62383d1c` (6,970 bytes). This new checkpoint is being appended to the same branch; its commit will trigger another docs validation run.
+- Previous docs head `98bd1ec88519281db15859b19f58f021ca50c27c` passed exact-head CI [47217307008](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47217307008) 6/6, CodeQL, all three analyzers and Pages Preview.
+- The immediately preceding docs checkpoint commit `264aa374a001bd6680e6db57f183b003b7480665` had a fresh CI cycle starting, but its checks should be re-fetched for the final head rather than inferred from earlier green checks.
+- Preserve the append-only state log. Current verified main remains `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+
+### Next action and safety
+
+1. Re-fetch PR #186 CI/security for exact head `a8667c954b923523e20c541b0a87c47ab66b3657`; inspect its fresh six-platform matrix and security results.
+2. Re-fetch PR #184's exact-head checks after the latest checkpoint commits.
+3. After PR #186 is green, conduct the read-only five-file review using named code/test evidence. A future owner-local task requires a new goal/task contract, exact clean checkout SHA, explicit five-file allowlist and separate explicit owner authorization. Preserve local SQLite, audit history and artifacts; never replay `b687c8f7...`.
+4. Keep paid-provider dispatch and generated-code execution disabled; keep Railway staged/unapplied. No production AI worker/API, product launch, buyer contact, purchase, payout or revenue is verified. Both PRs remain open/unmerged until separate approval for the Pages publication side effect exists.
