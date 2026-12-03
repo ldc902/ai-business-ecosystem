@@ -1,0 +1,535 @@
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path, PurePosixPath
+from typing import Any
+from uuid import UUID
+
+import httpx
+
+from .agent_runtime_cli import _validate_loopback_url
+from .config import ensure_database_directory, get_settings
+
+
+_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+_RUN_ID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+)
+_MAX_CREDENTIAL_LENGTH = 128
+
+
+class LocalStackError(RuntimeError):
+    """A bounded local stack preflight, startup, execution or cleanup failed safely."""
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="ai-ecosystem-local-run",
+        description=(
+            "Run one source-bound local Ollama task, hand it to the independent reviewer, "
+            "and stop the temporary loopback API. Cloud dispatch and code execution stay disabled."
+        ),
+    )
+    parser.add_argument("--model", required=True, help="Exact Ollama model tag already installed locally.")
+    parser.add_argument(
+        "--ollama-url",
+        default="http://127.0.0.1:11434",
+        help="Loopback Ollama URL only (default: http://127.0.0.1:11434).",
+    )
+    parser.add_argument(
+        "--database-path",
+        help="Local SQLite path (defaults to DATABASE_PATH or ./data/ai_company.sqlite3).",
+    )
+    parser.add_argument("--api-port", type=int, default=0, help="Loopback API port; 0 selects a free port.")
+    parser.add_argument("--api-ready-timeout-seconds", type=int, default=30)
+    parser.add_argument("--task-timeout-seconds", type=int, default=600)
+    parser.add_argument(
+        "--path",
+        action="append",
+        dest="paths",
+        help="Repository-relative source path to expose to the local model; repeat to add paths (default: README.md).",
+    )
+    parser.add_argument(
+        "--criterion",
+        action="append",
+        dest="criteria",
+        help="Acceptance criterion for the one bounded task; repeat to add criteria.",
+    )
+    parser.add_argument(
+        "--objective",
+        default=(
+            "Assess the operational readiness of this source revision and produce a concise, "
+            "evidence-aware plan for the smallest safe next implementation step."
+        ),
+    )
+    return parser
+
+
+def _repository_identity(start: Path) -> tuple[Path, str, str]:
+    try:
+        top = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=start,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+            check=True,
+            shell=False,
+        ).stdout.strip()
+        root = Path(top).resolve(strict=True)
+        branch = subprocess.run(
+            ["git", "symbolic-ref", "--quiet", "--short", "HEAD"],
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+            check=True,
+            shell=False,
+        ).stdout.strip()
+        sha = subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD^{commit}"],
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+            check=True,
+            shell=False,
+        ).stdout.strip().lower()
+    except (OSError, subprocess.SubprocessError):
+        raise LocalStackError(
+            "Run this command from a valid Git checkout with an attached branch."
+        ) from None
+    if not branch or not _SHA_RE.fullmatch(sha):
+        raise LocalStackError("A named Git branch and full commit SHA are required.")
+    return root, branch, sha
+
+
+def _validate_paths(paths: list[str] | None) -> list[str]:
+    values = paths or ["README.md"]
+    if not 1 <= len(values) <= 10:
+        raise ValueError("Supply between 1 and 10 --path values.")
+    clean: list[str] = []
+    for value in values:
+        normalized = value.replace("\\", "/") if isinstance(value, str) else ""
+        path = PurePosixPath(normalized)
+        if (
+            not normalized
+            or len(normalized) > 256
+            or normalized.startswith("/")
+            or any(part in {"", ".", ".."} for part in normalized.split("/"))
+            or path.is_absolute()
+            or any(ord(char) < 32 or ord(char) == 127 for char in normalized)
+        ):
+            raise ValueError("Every --path must be a safe repository-relative path.")
+        if normalized not in clean:
+            clean.append(normalized)
+    return clean
+
+
+def _check_model_installed(model: str, ollama_url: str) -> None:
+    if (
+        not isinstance(model, str)
+        or not model
+        or len(model) > 128
+        or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in model)
+    ):
+        raise ValueError("--model must be one exact, non-empty Ollama model tag.")
+    try:
+        with httpx.Client(
+            base_url=ollama_url,
+            timeout=httpx.Timeout(5.0, connect=2.0),
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            response = client.get("/api/tags")
+            response.raise_for_status()
+            payload = response.json()
+    except (httpx.HTTPError, ValueError):
+        raise LocalStackError(
+            "The loopback Ollama service did not return a valid model list. Start Ollama and retry."
+        ) from None
+    models = payload.get("models") if isinstance(payload, dict) else None
+    if not isinstance(models, list):
+        raise LocalStackError("The loopback Ollama model list has an invalid response shape.")
+    installed = {
+        item.get("name") or item.get("model")
+        for item in models
+        if isinstance(item, dict)
+    }
+    if model not in installed:
+        raise LocalStackError(
+            f"Required Ollama model '{model}' is not installed. Check ollama list before retrying."
+        )
+
+
+def _select_loopback_port(requested: int) -> int:
+    if isinstance(requested, bool) or not isinstance(requested, int) or not 0 <= requested <= 65535:
+        raise ValueError("--api-port must be between 0 and 65535.")
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind(("127.0.0.1", requested))
+            return int(sock.getsockname()[1])
+    except OSError:
+        raise LocalStackError("The requested local API port is already in use or unavailable.") from None
+
+
+def _child_environment(database_path: Path, port: int) -> dict[str, str]:
+    env = os.environ.copy()
+    env.update(
+        {
+            "APP_ENV": "development",
+            "APP_API_KEY": "",
+            "OWNER_ADMIN_API_KEY": "",
+            "OWNER_APPROVER_ID": "",
+            "HOST": "127.0.0.1",
+            "PORT": str(port),
+            "DATABASE_PATH": str(database_path),
+            "DEMO_MODE": "true",
+            "EMBEDDED_WORKER_ENABLED": "false",
+            "OPENAI_AGENT_DISPATCH_ENABLED": "false",
+            "LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED": "false",
+            "LIVE_DATA_SHARING_REVIEW_CONFIRMED": "false",
+            "AGENT_ARTIFACT_ROOT": "",
+            "PYTHONUNBUFFERED": "1",
+        }
+    )
+    return env
+
+
+def _parse_bootstrap_output(output: str) -> tuple[str, str, str]:
+    if not isinstance(output, str):
+        raise LocalStackError("Local bootstrap did not return its one-time handoff.")
+    run_ids = re.findall(r"(?m)^Agent run: ([0-9a-f-]{36})\s*$", output)
+    implementers = re.findall(r"(?m)^IMPLEMENTER_CREDENTIAL=(\S+)\s*$", output)
+    reviewers = re.findall(r"(?m)^REVIEWER_CREDENTIAL=(\S+)\s*$", output)
+    if len(run_ids) != 1 or len(implementers) != 1 or len(reviewers) != 1:
+        raise LocalStackError("Local bootstrap did not return exactly one run and two credentials.")
+    run_id, implementer, reviewer = run_ids[0], implementers[0], reviewers[0]
+    try:
+        if str(UUID(run_id)) != run_id or not _RUN_ID_RE.fullmatch(run_id):
+            raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        raise LocalStackError("Local bootstrap returned an invalid run identifier.") from None
+    for token in (implementer, reviewer):
+        if (
+            not token.startswith("aic_")
+            or len(token) > _MAX_CREDENTIAL_LENGTH
+            or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in token)
+        ):
+            raise LocalStackError("Local bootstrap returned an invalid one-time credential.")
+    if implementer == reviewer:
+        raise LocalStackError("Local bootstrap did not issue distinct agent credentials.")
+    return run_id, implementer, reviewer
+
+
+def _start_api(root: Path, env: dict[str, str], port: int) -> subprocess.Popen[Any]:
+    command = [
+        sys.executable,
+        "-m",
+        "uvicorn",
+        "ai_company.api:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(port),
+        "--no-access-log",
+        "--log-level",
+        "error",
+    ]
+    try:
+        return subprocess.Popen(
+            command,
+            cwd=root,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            shell=False,
+        )
+    except OSError:
+        raise LocalStackError("The temporary loopback API process could not be started.") from None
+
+
+def _wait_for_api_ready(
+    process: subprocess.Popen[Any],
+    api_url: str,
+    timeout_seconds: int,
+) -> None:
+    deadline = time.monotonic() + timeout_seconds
+    try:
+        with httpx.Client(
+            base_url=api_url,
+            timeout=httpx.Timeout(2.0, connect=0.5),
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            while time.monotonic() < deadline:
+                if process.poll() is not None:
+                    raise LocalStackError("The temporary API process exited during startup.")
+                try:
+                    response = client.get("/ready")
+                    if response.status_code == 200 and response.json().get("status") == "ready":
+                        return
+                except (httpx.HTTPError, ValueError):
+                    pass
+                time.sleep(0.25)
+    except httpx.HTTPError:
+        raise LocalStackError("The local API readiness check could not be completed.") from None
+    raise LocalStackError("The temporary loopback API did not become ready before the timeout.")
+
+
+def _stop_api(process: subprocess.Popen[Any] | None) -> None:
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
+
+
+def _run_credentialed_cli(
+    module: str,
+    args: list[str],
+    credential: str,
+    *,
+    root: Path,
+    env: dict[str, str],
+    timeout_seconds: int,
+) -> subprocess.CompletedProcess[str]:
+    command = [sys.executable, "-m", module, *args, "--credential-stdin"]
+    if credential in command or credential in env.values():
+        raise LocalStackError("Credential transport attempted to place a token in process metadata.")
+    try:
+        return subprocess.run(
+            command,
+            cwd=root,
+            env=env,
+            input=credential + "\n",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=timeout_seconds,
+            check=False,
+            shell=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise LocalStackError(f"The bounded {module.rsplit('.', 1)[-1]} process timed out.") from None
+    except OSError:
+        raise LocalStackError(f"The bounded {module.rsplit('.', 1)[-1]} process could not start.") from None
+
+
+def _redact_output(value: str, credentials: tuple[str, ...]) -> str:
+    clean = value
+    for token in credentials:
+        if token:
+            clean = clean.replace(token, "[REDACTED]")
+    return clean
+
+
+def _run_bootstrap(
+    *,
+    root: Path,
+    env: dict[str, str],
+    branch: str,
+    source_sha: str,
+    model: str,
+    paths: list[str],
+    objective: str,
+    criteria: list[str],
+) -> str:
+    command = [
+        sys.executable,
+        "-m",
+        "ai_company.local_bootstrap_cli",
+        "--branch",
+        branch,
+        "--source-sha",
+        source_sha,
+        "--model",
+        model,
+        "--objective",
+        objective,
+    ]
+    for path in paths:
+        command.extend(["--path", path])
+    for criterion in criteria:
+        command.extend(["--criterion", criterion])
+    try:
+        result = subprocess.run(
+            command,
+            cwd=root,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=60,
+            check=False,
+            shell=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise LocalStackError("The local source-bound bootstrap process failed to start or finish.") from None
+    if result.returncode != 0:
+        raise LocalStackError(
+            f"Local bootstrap failed with exit code {result.returncode}; no credential was displayed."
+        )
+    return result.stdout
+
+
+def _parser_args_valid(args: argparse.Namespace) -> list[str]:
+    _validate_loopback_url(args.ollama_url)
+    if not 5 <= args.api_ready_timeout_seconds <= 60:
+        raise ValueError("--api-ready-timeout-seconds must be between 5 and 60.")
+    if not 30 <= args.task_timeout_seconds <= 1800:
+        raise ValueError("--task-timeout-seconds must be between 30 and 1800.")
+    if not isinstance(args.objective, str) or not 10 <= len(args.objective.strip()) <= 5000:
+        raise ValueError("--objective must contain between 10 and 5000 characters.")
+    criteria = args.criteria or []
+    if len(criteria) > 10 or any(not item.strip() or len(item) > 1000 for item in criteria):
+        raise ValueError("Supply at most 10 non-empty --criterion values (up to 1000 characters each).")
+    return _validate_paths(args.paths)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    api_process: subprocess.Popen[Any] | None = None
+    implementer_token = ""
+    reviewer_token = ""
+    try:
+        paths = _parser_args_valid(args)
+        if importlib.util.find_spec("uvicorn") is None:
+            raise LocalStackError("The uvicorn server dependency is missing; reinstall the project.")
+
+        root, branch, source_sha = _repository_identity(Path.cwd())
+        settings = get_settings()
+        configured_path = args.database_path or settings.database_path
+        database_path = Path(configured_path).expanduser()
+        if not database_path.is_absolute():
+            database_path = (root / database_path).resolve()
+        else:
+            database_path = database_path.resolve()
+        ensure_database_directory(str(database_path))
+
+        # Check the exact model tag before creating a database run or issuing credentials.
+        _check_model_installed(args.model, args.ollama_url)
+        port = _select_loopback_port(args.api_port)
+        env = _child_environment(database_path, port)
+
+        bootstrap_output = _run_bootstrap(
+            root=root,
+            env=env,
+            branch=branch,
+            source_sha=source_sha,
+            model=args.model,
+            paths=paths,
+            objective=args.objective,
+            criteria=args.criteria or [],
+        )
+        run_id, implementer_token, reviewer_token = _parse_bootstrap_output(bootstrap_output)
+        bootstrap_output = ""
+
+        api_process = _start_api(root, env, port)
+        api_url = f"http://127.0.0.1:{port}"
+        _wait_for_api_ready(api_process, api_url, args.api_ready_timeout_seconds)
+
+        worker = _run_credentialed_cli(
+            "ai_company.agent_runtime_cli",
+            [
+                "--base-url", api_url,
+                "--agent-id", "implementer",
+                "--ollama-url", args.ollama_url,
+                "--max-output-tokens", "512",
+                "--max-tasks", "1",
+                "--max-idle-polls", "1",
+                "--poll-interval-seconds", "0.1",
+            ],
+            implementer_token,
+            root=root,
+            env=env,
+            timeout_seconds=args.task_timeout_seconds,
+        )
+        worker_output = _redact_output(worker.stdout or "", (implementer_token, reviewer_token))
+        worker_error = _redact_output(worker.stderr or "", (implementer_token, reviewer_token))
+        implementer_token = ""
+        if (
+            worker.returncode != 0
+            or "Tasks handed to review: 1" not in worker_output
+            or f"Run {run_id}: awaiting_review" not in worker_output
+            or "Provider dispatch enabled: False" not in worker_output
+            or "Code execution enabled: False" not in worker_output
+        ):
+            if worker_output.strip():
+                print(worker_output.rstrip())
+            if worker_error.strip():
+                print(worker_error.rstrip(), file=sys.stderr)
+            raise LocalStackError("The one-task implementer did not complete the required review handoff.")
+
+        reviewer = _run_credentialed_cli(
+            "ai_company.agent_review_cli",
+            [
+                "--base-url", api_url,
+                "--max-reviews", "1",
+                "--max-idle-polls", "1",
+                "--poll-interval-seconds", "0.1",
+            ],
+            reviewer_token,
+            root=root,
+            env=env,
+            timeout_seconds=args.task_timeout_seconds,
+        )
+        reviewer_output = _redact_output(reviewer.stdout or "", (reviewer_token,))
+        reviewer_error = _redact_output(reviewer.stderr or "", (reviewer_token,))
+        reviewer_token = ""
+        if (
+            reviewer.returncode != 0
+            or "Reviews recorded: 1" not in reviewer_output
+            or f"Run {run_id}: blocked" not in reviewer_output
+            or "Approval enabled: False" not in reviewer_output
+            or "Code execution enabled: False" not in reviewer_output
+        ):
+            if reviewer_output.strip():
+                print(reviewer_output.rstrip())
+            if reviewer_error.strip():
+                print(reviewer_error.rstrip(), file=sys.stderr)
+            raise LocalStackError("The independent reviewer did not record the required blocked verdict.")
+
+        print("One bounded local AI ecosystem cycle completed.")
+        print(f"Source: {branch}@{source_sha}")
+        print(f"Run: {run_id}")
+        print(f"Ollama model: {args.model}")
+        print(worker_output.rstrip())
+        print(reviewer_output.rstrip())
+        print("Provider dispatch: disabled")
+        print("Generated-code execution: disabled")
+        print("Owner completion approval: not granted; reviewer verdict remains blocked")
+        print("Temporary API: loopback-only and stopped")
+        return 0
+    except (ValueError, LocalStackError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("Local ecosystem run cancelled; temporary API will be stopped.", file=sys.stderr)
+        return 130
+    finally:
+        implementer_token = ""
+        reviewer_token = ""
+        _stop_api(api_process)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
