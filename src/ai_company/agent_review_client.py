@@ -44,6 +44,7 @@ class AgentReviewClient:
         semantic_assessor: LocalOllamaSemanticAssessor | None = None,
         validation_evidence_verifier: LocalValidationEvidenceVerifier | None = None,
         validation_run_id: str | None = None,
+        target_run_id: str | None = None,
     ) -> None:
         if http_client is None or not all(
             callable(getattr(http_client, method, None)) for method in ("get", "post")
@@ -91,6 +92,15 @@ class AgentReviewClient:
                     raise ValueError
             except (ValueError, TypeError, AttributeError):
                 raise ValueError("validation_run_id must be a canonical UUID.") from None
+        if target_run_id is not None:
+            try:
+                if (
+                    not isinstance(target_run_id, str)
+                    or str(uuid.UUID(target_run_id)) != target_run_id
+                ):
+                    raise ValueError
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("target_run_id must be a canonical UUID.") from None
 
         self.http_client = http_client
         self._headers = {"Authorization": f"Bearer {bearer_token}"}
@@ -98,6 +108,7 @@ class AgentReviewClient:
         self.semantic_assessor = semantic_assessor
         self.validation_evidence_verifier = validation_evidence_verifier
         self.validation_run_id = validation_run_id
+        self.target_run_id = target_run_id
 
     async def _post_json(
         self,
@@ -189,7 +200,10 @@ class AgentReviewClient:
 
     async def process_once(self) -> dict[str, Any] | None:
         """Review one task result; never turn byte-integrity checks into semantic approval."""
-        inbox = await self._post_json("/v1/agent/reviews/inbox", {"limit": 1})
+        inbox_payload: dict[str, Any] = {"limit": 100 if self.target_run_id else 1}
+        if self.target_run_id is not None:
+            inbox_payload["run_id"] = self.target_run_id
+        inbox = await self._post_json("/v1/agent/reviews/inbox", inbox_payload)
         if inbox.get("agent_id") != "reviewer":
             raise AgentReviewClientError("Review inbox did not authenticate as the reviewer identity.")
         packets = inbox.get("reviews")
