@@ -1,65 +1,71 @@
 # Continue the AI Business Ecosystem project
 
-**Checkpoint:** 4 December 2026  
+**Checkpoint:** 4 December 2026, 06:30 Asia/Ho_Chi_Minh  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Verified main:** `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+**Verified main:** `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af` (PR #185 merge).
 
-## Objective and guardrails
+## Objective
 
-Build the governed local-first ecosystem incrementally from verified source. Extend existing modules; avoid parallel implementations. Never replay completed runs or reuse failed task contracts. Preserve local SQLite, audit events, messages and artifacts. Keep `DEMO_MODE=true`, paid-provider dispatch off, generated-code execution off, and Railway staged/unapplied. No secrets, purchases, buyer contact, KYC, public publication, payouts or production deployment without action-specific approval.
+Continue Stage 94 toward a verified local implementer/reviewer cycle, then make a safe deployment decision. Do not confuse repository CI, a Pages preview, a local queue receipt, or an API health response with a running autonomous ecosystem. Extend existing modules and preserve the current ledgers; do not create parallel queues, planners, run ledgers, artifact stores or provider-spend ledgers.
 
 ## Integrated main
 
-- PR #182: exact work-item bootstrap correction; merged at `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
-- PR #183: compact handoff-reader correction; merged at `153addf21f599d62181faac79fb4ee633bffac46`.
-- PR #185: reviewer inbox preserves immutable provider/model snapshots; merged at `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
-- Post-#185 main CI 6/6, security analyzers 3/3 and wheel/provenance succeeded.
+- PR #182 and #183 are integrated.
+- PR #185 fixed reviewer-inbox serialization of immutable `provider_snapshot` and `model_snapshot`; merged as the current main commit above.
+- Main post-merge CI [47180296901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180296901) passed 6/6; security [47180293725](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47180293725) passed all three analyzers; wheel/provenance [47181699305](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47181699305) succeeded.
 
-## Open PRs — do not merge
+## Active pull requests
 
-**PR #186** — [Qwen3/local-supervisor and bounded workspace-reader fixes](https://github.com/ldc902/ai-business-ecosystem/pull/186)
+### PR #186 — local runtime correction
 
-- Exact code head: `600a39411b9902e1dd97f90cef00037dee6f6c68`, based on main `9c41fbb...`; open and unmerged.
-- Fixes Ollama `think: false`/fail-closed empty output, sanitized adapter errors, validation-evidence and semantic-model options, pre-inference exact-branch/SHA checks, and content-digest reviewer independence.
-- Bounded Git uses streaming stdout caps, overflow/timeout termination, normal pipe closure, five-second per-command caps, and an isolated child environment.
-- `isolated_git_environment()` strips inherited `GIT_*` variables, disables replacement refs and lazy fetch, optional locks and system/global Git config. Both bounded reads and all three supervisor checkout-discovery commands use it.
-- Workspace reads share a 30-second monotonic deadline across Git commands and final output processing; late results fail closed.
-- Exact-head CI [47223281027](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47223281027) passed **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12. Each job reports **1,435 passed, 1 skipped, 2 warnings**. CodeQL reported no new alerts; Python, JavaScript/TypeScript and Actions analyzers passed.
-- Cloudflare Pages Preview for PR #186 is still building at the latest check; it is the only outstanding check on that PR.
-- Focused four-file model-review bundle: **18,999 bytes** — `workspace_reader.py` 7,935; `bounded_git.py` 4,280; `test_bounded_git.py` 4,096; `test_workspace_reader_deadline.py` 2,688. Each file is below 8,192 bytes and aggregate below 24,576 bytes.
-- Larger `tests/test_workspace_reader.py`, `src/ai_company/local_stack_cli.py`, and `tests/test_local_stack_cli.py` were separately inspected through GitHub and excluded from the model input. The local model must not claim to have reviewed them.
-- Do not merge: merge triggers public Cloudflare Pages publication; separate action-specific approval is not recorded.
+[Open PR #186](https://github.com/ldc902/ai-business-ecosystem/pull/186)  
+Branch: `fix/ollama-qwen3-disable-thinking-2026-12-04`  
+Exact current head: `28d6b4e9d2cb7a40329ec365372cb4dc503d8074`  
+Base: current main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`
 
-**PR #184** — [documentation checkpoint](https://github.com/ldc902/ai-business-ecosystem/pull/184)
+- Adds Qwen3 `think: false` and rejects empty final content; hardens Ollama errors.
+- Adds optional independent semantic-model and exact-source validation-evidence inputs.
+- Checks the validation evidence and exact branch/SHA before database creation, model preflight, bootstrap, or inference.
+- Adds bounded Git subprocess output/timeout handling and a shared 30-second source-read deadline; isolates inherited Git configuration for both source reads and supervisor checkout discovery.
+- At the latest exact-head read, Ubuntu and macOS tests passed (4/6); both Windows jobs were still running. CodeQL and Python, JavaScript/TypeScript and Actions analyses passed. Cloudflare Pages Preview was still running. Re-fetch exact-head checks before making any readiness claim.
 
-- Documentation-only, four changed paths, open/draft/unmerged. Always fetch its live PR head before continuing; compact handoff and project-state updates each trigger new validation.
-- Prior docs head `5328cf4...` passed 6/6 CI, CodeQL, all three analyzers and Pages Preview.
-- Prior checkpoint head `816e276...` had dynamic validation success, CodeQL and all three analyzers passed; its matrix was superseded by subsequent doc updates.
-- The previous docs head `eeec583...` had dynamic validation [47225571211](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47225571211) succeed; CodeQL and all three analyzers passed. Its PR matrix was superseded by later doc commits.
-- Current exact docs head `9f420a670cf626ed29db7e489ab8af4e8d6068e3`: dynamic validation [47225940607](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47225940607) succeeded; CodeQL reports no new alerts; Python, JavaScript/TypeScript and Actions analyzers passed. PR matrix [47226167896](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47226167896) was pending allocation at the latest read, with one Ubuntu job completed; the other jobs were running/queued. Pages Preview was building. This handoff refresh triggers another docs validation cycle. Always re-fetch live PR head and checks before claiming docs validation.
-- The docs branch targets `main`, with base snapshot/merge base `153addf21f599d62181faac79fb4ee633bffac46`; relative to current main it is 66 commits ahead and 3 behind. Recheck before any merge.
-- Do not merge: public Pages publication approval is not recorded.
+### PR #184 — this documentation checkpoint
 
-Pages Preview is not an AI API/worker production deployment.
+[Open PR #184](https://github.com/ldc902/ai-business-ecosystem/pull/184) remains a documentation-only draft targeting main. Its pre-refresh head was `917f3b5417ae4db99c87847f0ba6e424ccdb90a5`, 70 commits ahead and 3 behind main. The prior exact-head matrix had 5/6 jobs passed and Windows Python 3.11 still running; CodeQL and the three analyzers passed; Pages Preview was running. This refresh creates a new head and new checks; use live results only.
 
-## Stage 94 local evidence — blocked, preserve and do not replay
+The current main copy of `CONTINUE_HERE.md` still contains an obsolete one-file local-run instruction. This PR corrects the handoff and adds a four-file task contract. Do not copy the stale one-file instruction from main.
 
-Historical owner-machine run `b687c8f7-f610-4c44-9a4a-b877297f81d7`; result `9a246a67-7d9a-4e60-89d9-484bc4fca540`; review `eaf4f96a-233c-4f24-b3d5-d966d5839fa3`.
+## Stage 94 local execution — do not replay
 
-It was blocked: 0 criteria assessed, no validation evidence, 11 findings, no owner acceptance. Input named only `CONTINUE_HERE.md`, not implementation source, and the output made an incorrect merge claim. Exit code 0 proved only that the bounded CLI completed. Preserve the run, work item/goal, SQLite rows, messages, audit events and artifacts; never replay or re-review it.
+Historical run: `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
 
-## Next safe task — prepare only, do not run locally
+It was blocked with zero criteria assessed, no validation evidence, 11 findings and no owner acceptance. It used only `CONTINUE_HERE.md` as model input, not implementation source. Preserve its SQLite rows, task/goal records, messages, audit events and artifacts. **Never replay or re-review this run.**
 
-Read-only four-file review inputs:
-1. `src/ai_company/workspace_reader.py`
-2. `src/ai_company/bounded_git.py`
-3. `tests/test_bounded_git.py`
-4. `tests/test_workspace_reader_deadline.py`
+A separate four-file read-only task contract is recorded in [STAGE_94_FOUR_FILE_REVIEW_TASK_2026-12-04.md](docs/STAGE_94_FOUR_FILE_REVIEW_TASK_2026-12-04.md). It is not authority to run a new local task. Any owner-machine run requires a new task/goal, exact clean checkout, exact source branch/SHA, explicit four-file allowlist, local validation evidence, an already-installed distinct semantic-review model, and separate owner authorization. The validation manifest is unsigned and supplementary, not proof of who ran tests. The semantic reviewer is advisory and cannot approve completion.
 
-Use repeated CLI `--path` values. Review exact branch/SHA pinning, literal allowlist and tree modes, isolated Git environment, no-replace/no-lazy-fetch controls, bounded stdout/cleanup, five-second command cap, 30-second shared deadline and matching tests. Tie findings to named functions. Explicitly state that the three larger omitted modules were not in the model input. Note a source limitation precisely: the reader rejects NUL-containing data and invalid UTF-8, but that alone is not a universal detector for every binary format that happens to be valid UTF-8.
+## Railway deployment state — read-only inspection
 
-Any owner-local run requires a **new** goal/task contract, clean exact-SHA checkout, explicit four-file scope and separate owner authorization. Prior authorization is exhausted. Inspect `git status --short --untracked-files=all` before any authorized local action; never clean/reset/delete owner data. Local validation evidence is unsigned; semantic assessment is advisory. No new local task has been started or authorized.
+Railway project `AI Business Ecosystem`, production environment `de061f35-5f61-4687-955e-3a23fb001f6a`.
 
-## Runtime boundary
+- Patch `132629c2-08a3-4416-808e-ff9f57cb6e7d` remains **STAGED**. The detailed diff contains 25 field-level changes: one API service and one 500 MB persistent volume are staged-create; no service or volume is live and no deployment exists.
+- The staged API source follows repository `main`, builds with `Dockerfile`, uses healthcheck `/ready`, and mounts the volume at `/app/data` in `asia-southeast1-eqsg3a`.
+- The staged service variable-name list does not include `OWNER_ADMIN_API_KEY` or `OWNER_APPROVER_ID`. In production, the owner-admin API returns HTTP 503 when the owner key is unset; the owner ID is required when that key is configured. Provision both securely through Railway's secret UI/tooling before any deployment; never place their values in this public repository or chat.
+- `/ready` returns HTTP 200 with `worker=disabled` when `EMBEDDED_WORKER_ENABLED=false`. A green Railway healthcheck at `/ready` alone therefore does not prove a worker is running. The staged variable value is redacted in the read, so its exact configured value remains unverified.
+- A Railway status summary reported 12 grouped pending changes while the detailed staged diff reported 25 field-level changes. Reconcile the current diff before applying.
 
-Paid-provider dispatch and generated-code execution remain disabled; Railway is staged/unapplied. No production AI worker/API, product launch, buyer contact, purchase, payout or revenue is verified. Keep both PRs open/unmerged until separate Pages publication approval exists. Never ask for API keys in chat.
+**Do not call accept-deploy, create a deployment, or change secrets here.** Applying this production patch creates public infrastructure and may incur cost. The API/worker startup, owner-admin access, backup/restore, observability and worker lifecycle must be proven first; deployment needs separate action-specific approval.
+
+## One next action
+
+Re-fetch exact-head CI/security/Pages checks for PR #186 and the refreshed docs PR #184. If PR #186's code checks are fully green, prepare the four-file local task using the exact contract and stop before local execution until its separate owner authorization is explicit. Keep both PRs unmerged while merge would trigger public Cloudflare Pages publication without separate approval.
+
+## Operating guardrails
+
+- Keep `DEMO_MODE=true`, paid provider dispatch disabled, generated-code execution disabled, and Railway unapplied.
+- Preserve all existing local SQLite data and audit history. Never reset, clean, delete, or overwrite owner data.
+- Do not expose secrets; never request API keys in chat.
+- No KYC, purchases, public listings, buyer contact, payouts, financial action or production deployment without the relevant explicit approval.
+- A queue receipt is handoff validation, not task success. Require the exact run ID, artifact digest, validation evidence, reviewer result and process exit code for the bounded local cycle.
+- A Railway API `/ready` response, Cloudflare Pages Preview, GitHub CI result, or staged configuration is not proof of an operational AI worker.
+
+Before acting, re-read `AGENTS.md`, `docs/PROJECT_STATE.md` and `docs/CONTINUITY_PROTOCOL.md`, then re-verify live GitHub and Railway state.
