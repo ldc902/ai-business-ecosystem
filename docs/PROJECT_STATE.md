@@ -1030,3 +1030,25 @@ Keep `DEMO_MODE=true`, paid provider dispatch disabled, generated-code execution
 ### Next action — exactly one
 
 Re-fetch exact-head post-merge main CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430). When it is 6/6 green, have the owner fast-forward the existing clone and perform the single local test against the refreshed `CONTINUE_HERE.md`. Do not onboard products or create parallel queues/ledgers before the real task-result and reviewer evidence exists.
+
+
+## 33. Post-merge main validation complete; local smoke test is next — 4 December 2026
+
+### Current verified state
+
+- PR #182 is merged as `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
+- Post-merge main CI [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) completed successfully on that exact SHA: **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
+- Main CodeQL [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) passed all three analyzers. Wheel build and attestation checks passed. Cloudflare Pages returned a commit-specific Preview URL, not evidence of an AI service deployment.
+- Documentation PR [#183](https://github.com/ldc902/ai-business-ecosystem/pull/183) updates the canonical handoff. Its branch head is subject to exact-head CI/CodeQL and merge checks; re-fetch its live head after this checkpoint update.
+
+### Local run-input validation
+
+- The current compact `CONTINUE_HERE.md` on the PR #183 branch is **4,001 bytes**, below the known 8,192-byte local workspace-reader limit.
+- Do not pass `README.md` (9,443 bytes) or `docs/STAGE_94_GOAL_DRIVEN_LOCAL_SUPERVISOR_2026-12-03.md` (10,025 bytes) to the runner.
+- The prior local attempt stopped before real Ollama inference. No successful task artifact or independent reviewer verdict is evidenced. Preserve the local SQLite database and all audit records.
+
+### Next action — exactly one
+
+After PR #183's exact-head checks pass and it merges, have the owner fast-forward the existing clean checkout to live `origin/main`. Verify the resulting full HEAD SHA and clean tracked worktree, then run `ai-ecosystem-local-run` **once** with model `qwen3:1.7b` and `--path "CONTINUE_HERE.md"`. If the tracked worktree is not clean, stop before pulling; preserve ignored database files. On any runtime failure, stop after this single attempt and inspect its complete credential-redacted output; do not blindly retry.
+
+Keep `DEMO_MODE=true`, paid provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. A queue receipt is not inference or reviewer proof. Require the exact run ID, model result, task-result artifact/digest, independent reviewer verdict and process exit code before moving on to product onboarding.
