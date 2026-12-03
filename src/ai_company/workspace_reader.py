@@ -3,10 +3,15 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
-from typing import Any
 from time import monotonic
+from typing import Any
 
-from .bounded_git import BoundedGitCommandError, GitCommandTimeoutError, GitOutputLimitError, run_bounded_git
+from .bounded_git import (
+    BoundedGitCommandError,
+    GitCommandTimeoutError,
+    GitOutputLimitError,
+    run_bounded_git,
+)
 
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")

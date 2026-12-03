@@ -29,6 +29,9 @@ def run_bounded_git(
     Stdout is drained in a dedicated thread. At most max_output + 1 bytes are
     retained, and the child is terminated as soon as the extra byte is observed.
     """
+    if timeout <= 0:
+        raise GitCommandTimeoutError
+
     try:
         process = subprocess.Popen(
             ["git", "-C", str(root), *args],
@@ -94,7 +97,7 @@ def run_bounded_git(
             pass
         process.wait()
 
-    reader.join(timeout=5)
+    reader.join(timeout=min(1.0, timeout))
     if reader.is_alive():
         try:
             process.kill()
@@ -105,7 +108,7 @@ def run_bounded_git(
             process.stdout.close()
         except (OSError, ValueError):
             pass
-        reader.join(timeout=1)
+        reader.join(timeout=min(1.0, timeout))
     else:
         # Close the pipe after the drain thread has finished on the normal path.
         try:
