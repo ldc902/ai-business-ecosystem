@@ -8,7 +8,7 @@ import socket
 import subprocess
 import sys
 import time
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 from uuid import UUID
 
@@ -125,12 +125,15 @@ def _validate_paths(paths: list[str] | None) -> list[str]:
     for value in values:
         normalized = value.replace("\\", "/") if isinstance(value, str) else ""
         path = PurePosixPath(normalized)
+        windows_path = PureWindowsPath(normalized)
         if (
             not normalized
             or len(normalized) > 256
             or normalized.startswith("/")
             or any(part in {"", ".", ".."} for part in normalized.split("/"))
             or path.is_absolute()
+            or windows_path.is_absolute()
+            or bool(windows_path.drive)
             or any(ord(char) < 32 or ord(char) == 127 for char in normalized)
         ):
             raise ValueError("Every --path must be a safe repository-relative path.")
@@ -164,11 +167,13 @@ def _check_model_installed(model: str, ollama_url: str) -> None:
     models = payload.get("models") if isinstance(payload, dict) else None
     if not isinstance(models, list):
         raise LocalStackError("The loopback Ollama model list has an invalid response shape.")
-    installed = {
-        item.get("name") or item.get("model")
-        for item in models
-        if isinstance(item, dict)
-    }
+    installed: set[str] = set()
+    for item in models:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name") or item.get("model")
+        if isinstance(name, str):
+            installed.add(name)
     if model not in installed:
         raise LocalStackError(
             f"Required Ollama model '{model}' is not installed. Check ollama list before retrying."
@@ -294,12 +299,25 @@ def _wait_for_api_ready(
 def _stop_api(process: subprocess.Popen[Any] | None) -> None:
     if process is None or process.poll() is not None:
         return
-    process.terminate()
+    try:
+        process.terminate()
+    except OSError:
+        if process.poll() is not None:
+            return
+        raise LocalStackError("The temporary API process could not be terminated safely.") from None
     try:
         process.wait(timeout=10)
     except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait(timeout=5)
+        try:
+            process.kill()
+        except OSError:
+            if process.poll() is not None:
+                return
+            raise LocalStackError("The temporary API process could not be killed safely.") from None
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            raise LocalStackError("The temporary API process did not stop after termination.") from None
 
 
 def _run_credentialed_cli(
@@ -418,6 +436,8 @@ def main(argv: list[str] | None = None) -> int:
         root, branch, source_sha = _repository_identity(Path.cwd())
         settings = get_settings()
         configured_path = args.database_path or settings.database_path
+        if not isinstance(configured_path, str) or not configured_path.strip():
+            raise ValueError("--database-path must be a non-empty local filesystem path.")
         database_path = Path(configured_path).expanduser()
         if not database_path.is_absolute():
             database_path = (root / database_path).resolve()
@@ -517,7 +537,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Provider dispatch: disabled")
         print("Generated-code execution: disabled")
         print("Owner completion approval: not granted; reviewer verdict remains blocked")
-        print("Temporary API: loopback-only and stopped")
+        print("Temporary API: loopback-only; automatic shutdown follows this command.")
         return 0
     except (ValueError, LocalStackError) as exc:
         print(str(exc), file=sys.stderr)
