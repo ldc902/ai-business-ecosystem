@@ -328,7 +328,7 @@ class AgentRuntimeClient:
                 )
             summary_text = (
                 summary_text[:1700].rstrip()
-                + "\\n\\n[Full result is stored in the attached immutable artifact.]"
+                + chr(10) * 2 + "[Full result is stored in the attached immutable artifact.]"
             )
         message = await self._post_json(
             "/v1/agent/messages",

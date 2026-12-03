@@ -3,7 +3,7 @@
 
 **Date:** 3 December 2026  
 **Dependency:** PR #162, default-off OpenAI execution gate  
-**Status:** draft implementation; initial exact-head Python 3.11/3.12 CI passed
+**Status:** draft implementation; Python 3.11/3.12 CI passed
 
 ## End-to-end flow
 
@@ -52,3 +52,18 @@ GitHub Actions PR CI run [#1818](https://github.com/ldc902/ai-business-ecosystem
 - No CodeQL run was returned for this stacked PR head; separate CodeQL validation is not claimed.
 - Tests use a fake execution service. No real OS keyring was accessed, no provider network request was made, and no API credits were spent.
 - The feature flag remains disabled by default. Main remains unchanged.
+
+
+## Latest exact-head validation
+
+Latest branch head: `49316fef74dcceef948ca3e5fe05966970717c12`.
+
+GitHub Actions PR CI run [#1820](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47042901713) passed:
+
+- Python 3.11: **1,174 passed**, one non-failing Starlette/httpx TestClient deprecation warning.
+- Python 3.12: **1,174 passed**, one non-failing Starlette/httpx TestClient deprecation warning.
+- Dependency install, source compilation and full test suite passed on both versions.
+- Cloudflare Pages passed for the PR branch preview only.
+- No CodeQL run was returned for this stacked PR head; no separate CodeQL result is claimed.
+- No real OS keyring access, provider request, API-credit usage or production deployment occurred.
+- Final review also corrected the long-summary separator to use actual line breaks; the resulting code change is pending its own exact-head CI.
