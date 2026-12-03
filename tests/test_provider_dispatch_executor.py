@@ -167,7 +167,7 @@ def setup_context(
     policies.configure_policy(
         provider,
         enabled=True,
-        allowed_models=[MODEL],
+        allowed_models=[model],
         allowed_agent_ids=[AGENT],
         allowed_data_classes=["public_business_information"],
         max_input_tokens_per_call=10_000,
