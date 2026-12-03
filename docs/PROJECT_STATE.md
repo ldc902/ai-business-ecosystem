@@ -1645,3 +1645,35 @@ Preserve historical run `b687c8f7-f610-4c44-9a4a-b877297f81d7` and all SQLite, a
 - Compact handoff now points to the current code head and docs head in commit `92a0c0cfdd39b1ff646f0e7f39f0cad1bb6f44ba`, 7,906 bytes (below the 8,192-byte reader limit). This project-state append will trigger another docs validation cycle.
 - No new local Stage 94 task has been started or authorized. Any future local task requires a new goal/task contract, exact clean checkout SHA, explicit four-file scope and separate explicit owner authorization. Preserve SQLite, audit logs, messages and artifacts; never replay `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
 - Both PRs remain unmerged because merge triggers public Cloudflare Pages publication and separate action-specific approval is not recorded. Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
+
+## 47. Supervisor Git isolation fully matrix-validated — 4 December 2026
+
+### PR #186 current code head and exact-head validation
+
+- PR #186 remains open, unmerged and mergeable at `600a39411b9902e1dd97f90cef00037dee6f6c68`, based on main `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+- Exact-head CI [47223281027](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47223281027) completed successfully: **6/6** Ubuntu/macOS/Windows × Python 3.11/3.12 test jobs passed.
+- Each of the six test logs reports **1,435 passed, 1 skipped, 2 warnings**.
+- CodeQL passed with no new alerts. Python, JavaScript/TypeScript and Actions analyzers all passed.
+- Cloudflare Pages Preview remains in progress at the latest read. It is the only outstanding check on PR #186; the code matrix and security checks are complete.
+- `isolated_git_environment()` strips inherited `GIT_*` values, disables replacement refs and lazy fetching, optional locks, and system/global Git config. It is used for both bounded object reads and the supervisor's three initial checkout identity calls. The latter are covered by `test_repository_identity_ignores_inherited_git_environment`.
+- The shared 30-second monotonic workspace-read deadline and five-second per-Git-command cap remain in place, with checks before/after commands and after final output processing.
+
+### PR #184 current docs-head state
+
+- PR #184 remains open, draft, unmerged, and documentation-only (four changed paths). Its current head is `816e2761161a0c801143e19b470ddfc0f54e367e`, targeting `main`. The PR base snapshot is `153addf21f599d62181faac79fb4ee633bffac46`; compared with current main, the docs branch is 62 commits ahead and 3 behind with that merge base.
+- Dynamic validation [47224540084](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47224540084) succeeded.
+- Exact-head checks report CodeQL success with no new alerts, plus Python, JavaScript/TypeScript and Actions analyzers passed.
+- PR matrix [47224549990](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47224549990) is still in progress: Ubuntu Python 3.11 and 3.12 passed; Windows Python 3.11/3.12 are running; macOS Python 3.11/3.12 are queued.
+- Cloudflare Pages Preview is still building for this docs head.
+- The previous docs head `39b022c...` had a temporary neutral CodeQL configuration warning. That warning is not present on current head `816e276...`; current CodeQL is success.
+
+### Durable handoff and local task scope
+
+- Compact `CONTINUE_HERE.md` latest commit: `816e2761161a0c801143e19b470ddfc0f54e367e`, **7,903 bytes**, below the 8,192-byte handoff-reader limit. It now states PR #186's fully green code matrix and PR #184's current partial matrix.
+- The focused four-file model-review bundle remains **18,999 bytes**: `workspace_reader.py` 7,935; `bounded_git.py` 4,280; `test_bounded_git.py` 4,096; `test_workspace_reader_deadline.py` 2,688. Every file is below 8,192 bytes and aggregate below 24,576 bytes.
+- The larger `tests/test_workspace_reader.py`, `src/ai_company/local_stack_cli.py`, and `tests/test_local_stack_cli.py` were reviewed separately through GitHub and are excluded from the local model context; a local model must not claim to have inspected those modules.
+- No new local Stage 94 task has been started or authorized. Any future owner-local task requires a new goal/task contract, clean exact-SHA checkout, explicit four-file allowlist, and separate owner authorization. Preserve local SQLite, audit records, messages and artifacts; never replay `b687c8f7-f610-4c44-9a4a-b877297f81d7`.
+
+### Publication and operating boundary
+
+Both PRs remain open and unmerged because merge triggers public Cloudflare Pages publication and separate action-specific approval is not recorded. Pages Preview is not a production AI API/worker deployment. Paid-provider dispatch and generated-code execution remain disabled; Railway remains staged/unapplied. No production worker/API, product launch, buyer contact, purchase, payout or revenue is verified.
