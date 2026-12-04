@@ -574,7 +574,7 @@ def test_reviewer_adds_matching_operator_validation_evidence_as_supplementary_on
     assert payload["verdict"] == "blocked"
     assert request["idempotency_key"] == (
         "evidence-review-5f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82-"
-        "v2-validation-1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501"
+        "v3-validation-1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501"
     )
     assert any("matched the reviewed run's exact source" in item for item in payload["findings"])
     assert any("12 tests, 12 passed" in item for item in payload["findings"])
@@ -704,6 +704,7 @@ def patch_bundle_validation(
         "source_branch": run["source_branch"],
         "source_sha": run["source_sha"],
         "task_contract_sha256": run["task_contract_sha256"],
+        "schema_version": 1,
         "key_version": 1,
         "encrypted_size_bytes": 512,
         "created_by": run["agent_id"],
