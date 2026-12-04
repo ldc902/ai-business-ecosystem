@@ -252,7 +252,7 @@ def _load_json(raw: str | bytes, *, maximum_bytes: int) -> dict[str, Any]:
         )
     except HostAttestationContractError:
         raise
-    except (json.JSONDecodeError, ValueError):
+    except (json.JSONDecodeError, ValueError, RecursionError):
         raise HostAttestationContractError("Attestation document is not valid JSON.") from None
     if not isinstance(payload, dict):
         raise HostAttestationContractError("Attestation document root must be a JSON object.")
@@ -395,6 +395,20 @@ def parse_host_attestation_challenge(
 
 
 def _manifest_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    _require_keys(
+        payload,
+        required={
+            "schema",
+            "host_id",
+            "challenge_id",
+            "nonce",
+            "policy_sha256",
+            "manifest_sha256",
+            "tpm_evidence",
+            "claims",
+            "artifacts",
+        },
+    )
     return {
         "schema": payload["schema"],
         "host_id": payload["host_id"],
