@@ -7,59 +7,67 @@
 ## Current source of truth
 
 - Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
-- Current detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 39.
-- Current active base branch: `feat/stage-109b-host-qualification-2026-12-05`, current documentation checkpoint head before this handoff refresh: `d476589ff8e082c65f32fbc9b4609a0800483571`.
-- Stage 109B source/test implementation was CI-validated on exact SHA `0ac4f3245313b6e8f7c327e6a87d209392e91da7`. Later commits on this branch are documentation-only; do not claim the later docs SHA itself was the CI-tested SHA.
-- Stage 109B.2 design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
+- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 40.
+- Parent Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
+- Active branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, dependent on the Stage 109B handoff checkpoint `6f43debcdf2ad098e8f23ba9fa0e5b0303549d2d`.
+- Authenticated host-attestation design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
 
-## Stage 109A — corrective CI passed
+## Stage 109B — source/test CI passed
 
-Corrective branch `fix/stage-109a-reserved-receipt-path-2026-12-05`, exact SHA `66f508d00d169f715c7fa28c66b7f1e84c2393b5`, passed workflow #2528 (6/6): Ubuntu 3.11/3.12 and macOS Intel 3.11/3.12 each 1,574 passed / 1 skipped; Windows 3.11/3.12 each 1,573 passed / 2 skipped. All six jobs succeeded with two warnings each.
+- Stage 109B code/test SHA: `0ac4f3245313b6e8f7c327e6a87d209392e91da7`.
+- Exact-head CI: [workflow run #2529](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47440241499), completed success, 6/6 jobs and exact branch/SHA match.
+- Test summaries: Ubuntu and macOS Intel on Python 3.11/3.12 each 1,582 passed / 1 skipped; Windows on Python 3.11/3.12 each 1,581 passed / 2 skipped. Aggregate: 9,490 passed / 8 skipped / 12 warnings across six jobs.
+- This validates source/test code only. It does not qualify or provision a Linux/KVM host, verify a TPM quote, prove runtime enforcement or deploy a sandbox.
+- Read-only host preflight CLI: `ai-ecosystem-sandbox-host-check [--json]`. Nine security controls intentionally remain unknown until separate authenticated host evidence exists.
 
-Stage 109A reconstructs and verifies a disposable source checkout and applies the validated patch. It does not execute code or provide an isolation boundary.
+## Stage 109B.2 — structural host-attestation parser (CI pending)
 
-## Stage 109B — source/test increment validated
-
-- Feature branch: `feat/stage-109b-host-qualification-2026-12-05`.
-- Source/test SHA: `0ac4f3245313b6e8f7c327e6a87d209392e91da7`.
-- Exact-head CI: [workflow run #2529](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47440241499), workflow_dispatch, completed success, all 6 jobs successful and exact branch/SHA matched.
-- Test summaries: Ubuntu 3.11/3.12 and macOS Intel 3.11/3.12 each 1,582 passed / 1 skipped; Windows 3.11/3.12 each 1,581 passed / 2 skipped. Aggregate = 9,490 passed / 8 skipped / 12 warnings across six matrix runs. No failed tests/jobs.
-- Each job reported two warnings: Starlette/AnyIO `BlockingPortal` deprecation and `Unknown feature 'webp_anim'` in `tests/test_creative_motion_mockup.py`.
-- CLI: `ai-ecosystem-sandbox-host-check [--json]`. It performs bounded read-only preflight of Linux/architecture, non-root identity, KVM device/access, cgroup v2 controllers, kernel seccomp actions and namespace handles.
-- Nine security controls deliberately remain unknown until independent authenticated evidence exists. The command must not qualify a host or permit execution based only on capability probes.
-
-## Stage 109B.2 — authenticated host attestation design
-
+- Branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`.
 - Design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
-- Architecture: verifier-centred IETF RATS roles; one-use verifier nonce; enrolled hardware/TPM Attestation Key identity; nonce-bound TPM quote; PCR/event-log appraisal against protected reference values; separate runtime evidence and external probes; signed, short-lived verifier result bound to the exact host, challenge, manifest and policy.
-- Measured boot is not the same as live runtime enforcement. Firewall/egress, cgroups, storage boundaries, resource limits and watchdogs need claim-specific current evidence and independent tests.
-- Existing GitHub SLSA artifact attestation and GitHub Actions run metadata verification do not prove live host security. Existing source/artifact evidence and claim ledger may be reused for provenance, not as a replacement for a TPM/runtime attestation verifier.
-- No executable TPM verifier or host attester has been implemented yet. No private key or TPM identity has been created or stored.
+- Module: `src/ai_company/host_attestation_contract.py`.
+- Tests: `tests/test_host_attestation_contract.py`, 28 parameter-expanded cases across 25 test functions.
+- Three strict v1 schemas: verifier challenge, host evidence envelope and verifier appraisal result.
+- Structural controls: bounded UTF-8 JSON, duplicate-key rejection, bounded depth/node/string sizes, non-finite number rejection, exact required fields, canonical UUID/base64url/SHA-256 fields, manifest digest, required claim/evidence links, artifact size limits and challenge/result cross-binding.
+- Result parser checks the Ed25519 signature *encoding and length only*. It does not verify that signature, authenticate the verifier, check TPM/AK/EK/PCR/event logs, inspect evidence bytes or authorize a host. The parsed result's `cryptographically_verified` property always returns `false`.
+- Source and test files have no lines over 100 characters. No new dependency or CLI command was added.
+- **No CI has run yet on the Stage 109B.2 branch.** Tests are written, not yet reported passed. Fetch the current live branch SHA immediately before dispatch.
 
-## One next action
+## Required next action — exact-head CI
 
-Create a new dependent branch from the latest `feat/stage-109b-host-qualification-2026-12-05` head and implement only a bounded, strict, versioned attestation-envelope/challenge/result parser with fail-closed structural validation and adversarial unit tests. No TPM cryptography by hand, no shell/host actions, no private-key storage, no self-asserted booleans treated as verified and no code execution. The TPM/AK cryptographic verifier must use a maintained attestation implementation in a later separate stage.
+Run this from the owner's authenticated PowerShell environment after fetching the active branch head:
 
-## Host/security and operational status
+```powershell
+$gh = "C:\Program Files\GitHub CLI\gh.exe"
+$repo = "ldc902/ai-business-ecosystem"
+$branch = "feat/stage-109b2-attestation-envelope-contract-2026-12-05"
 
-- Firecracker microVM remains the primary execution-isolation candidate, only on a dedicated, qualified Linux/KVM host, with matching Jailer, default seccomp, unique per-VM non-root identity, cgroup limits, host-enforced no-egress networking, immutable images, bounded logs/storage, watchdog and external cleanup.
-- No suitable Linux/KVM host is currently verified. No host was provisioned, no paid compute was started, no guest was run, and no sandbox was deployed.
+& $gh workflow run ci.yml --repo $repo --ref $branch
+```
+
+Record the returned workflow URL/ID. Verify the run's `head_sha` equals the live branch SHA fetched immediately before dispatch. Inspect all six jobs, all pytest totals and any warnings/failures. Do not rerun blindly or reuse Stage 109B run #2529.
+
+## Stage 109B.2 implementation boundaries
+
+- No TPM binary parsing, crypto implementation, certificate validation, AK/EK enrollment or verifier-side key custody is implemented.
+- Do not hand-roll TPM cryptography. A later stage must use a maintained verifier implementation and protected enrollment/reference-value policy.
+- Do not treat signatures as proof the underlying host claims are true. Runtime firewall, cgroup, mount, resource and watchdog claims require independent, fresh evidence/probes.
+- Do not store private keys, host credentials, secrets or customer data in the public repository, CI artifacts, logs or chat.
+- No dedicated Linux/KVM host is approved or identified; no TPM identity, Firecracker/Jailer, broker, guest or sandbox exists.
+
+## Operational, integration and approval boundaries
+
 - Keep demo mode, paid provider dispatch and generated-code execution disabled.
-- Do not place API keys, private execution evidence or customer data in this public repository. Explicit approval remains necessary for spending, account/KYC/legal commitments, paid provider calls, purchases, buyer contact, publication, production deployment and money movement.
-- No hosted AI worker/API, live provider use, public product launch, customer contact, sale, payout or revenue is verified. Railway remains staged/unapplied.
-
-## Integration and publication gates
-
-- Main still has the FastAPI/Starlette dependency regression; isolated repair `0ce1ab510e46fd99cb9ab76c2a84e13cc3f08179` passed its own CI but is not merged.
-- Existing PRs remain stacked in dependency order; re-fetch exact heads/checks before integration.
-- Cloudflare Pages Preview suppression is not confirmed saved. Do not open a PR that may trigger an unapproved public preview. Main merge may also publish production Pages; keep that separate publication gate.
-- Stage 109A/109B are not merged; live main is unchanged.
+- Live main remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; Stage 109A/109B/109B.2 remain unmerged.
+- Cloudflare Pages Preview suppression is not confirmed saved. Do not open a PR that may cause unapproved public Preview or merge to production.
+- Main retains a known FastAPI/Starlette dependency regression; isolated repair `0ce1ab510e46fd99cb9ab76c2a84e13cc3f08179` passed its own CI but is not merged.
+- No hosted AI worker/API, live provider use, production product launch, buyer contact, sale, payout or revenue is verified. Railway remains staged/unapplied.
+- Explicit owner approval is required for spending, paid provider calls, account/KYC/legal commitments, purchases, buyer contact, publication, production deployment and money movement.
 
 ## Resume procedure
 
 1. Read this file, `AGENTS.md`, `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md` and the active stage document.
 2. Re-fetch main, exact branch/PR heads, checks and deployment state.
-3. Continue the first incomplete dependency in small increments and update `docs/PROJECT_STATE.md` after each milestone.
-4. Never equate a branch, green CI, Pages preview or local queue receipt with a production-operational AI ecosystem.
+3. Continue the first incomplete dependency in small, reviewable increments and update `docs/PROJECT_STATE.md`.
+4. Never equate a branch, green CI, signature shape, Pages preview or local queue receipt with a production-operational AI ecosystem.
 
 **Never treat chat history or an old workflow run as proof of current repository state.**
