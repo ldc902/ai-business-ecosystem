@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 from dataclasses import replace
 
 import pytest
@@ -9,7 +11,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ai_company.host_attestation_contract import (
     ParsedHostAttestationResult,
+    REQUIRED_HOST_CLAIMS,
+    RESULT_SCHEMA,
     VerifierSignature,
+    parse_host_attestation_result,
 )
 from ai_company.host_attestation_signature_verifier import (
     HostAttestationSignatureVerificationError,
@@ -19,7 +24,6 @@ from ai_company.host_attestation_signature_verifier import (
 
 _VERIFIER_ID = "owner-pinned-verifier"
 _KEY_ID = "verifier-ed25519-2026-01"
-_PAYLOAD = b'{"decision":"approved","host_id":"host-01","schema":"result.v1"}'
 
 
 def _keypair() -> tuple[Ed25519PrivateKey, bytes]:
@@ -34,27 +38,60 @@ def _keypair() -> tuple[Ed25519PrivateKey, bytes]:
 def _signed_result(
     private_key: Ed25519PrivateKey,
     *,
-    payload: bytes = _PAYLOAD,
     verifier_id: str = _VERIFIER_ID,
     verifier_key_id: str = _KEY_ID,
 ) -> ParsedHostAttestationResult:
+    claims = []
+    for index, claim_key in enumerate(REQUIRED_HOST_CLAIMS, start=1):
+        evidence_sha = hashlib.sha256(
+            f"evidence:{claim_key}".encode("utf-8")
+        ).hexdigest()
+        claims.append({
+            "key": claim_key,
+            "status": "pass",
+            "evidence_sha256s": [evidence_sha],
+            "rule_id": f"rule-{index}",
+            "reference_values_sha256": hashlib.sha256(
+                f"reference:{claim_key}".encode("utf-8")
+            ).hexdigest(),
+        })
+
+    unsigned = {
+        "schema": RESULT_SCHEMA,
+        "verifier_id": verifier_id,
+        "verifier_key_id": verifier_key_id,
+        "host_id": "host-01",
+        "challenge_id": "12345678-1234-4234-8234-123456789abc",
+        "nonce_sha256": hashlib.sha256(b"nonce").hexdigest(),
+        "manifest_sha256": hashlib.sha256(b"manifest").hexdigest(),
+        "policy_sha256": hashlib.sha256(b"policy").hexdigest(),
+        "decision": "approved",
+        "issued_at": "2026-12-05T00:00:00Z",
+        "expires_at": "2026-12-05T00:05:00Z",
+        "claims": claims,
+    }
+    payload = json.dumps(
+        unsigned,
+        ensure_ascii=True,
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("ascii")
     signature_bytes = private_key.sign(payload)
     signature_value = base64.urlsafe_b64encode(signature_bytes).decode("ascii").rstrip("=")
-    return ParsedHostAttestationResult(
-        verifier_id=verifier_id,
-        verifier_key_id=verifier_key_id,
-        host_id="host-01",
-        challenge_id="12345678-1234-4234-8234-123456789abc",
-        nonce_sha256="a" * 64,
-        manifest_sha256="b" * 64,
-        policy_sha256="c" * 64,
-        decision="approved",
-        issued_at="2026-12-05T00:00:00Z",
-        expires_at="2026-12-05T00:05:00Z",
-        claims=(),
-        signature=VerifierSignature("Ed25519", signature_value, signature_bytes),
-        signed_payload=payload,
-    )
+    document = dict(unsigned)
+    document["signature"] = {
+        "algorithm": "Ed25519",
+        "value": signature_value,
+    }
+    raw = json.dumps(
+        document,
+        ensure_ascii=True,
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("ascii")
+    return parse_host_attestation_result(raw)
 
 
 def _verify(
@@ -83,15 +120,6 @@ def test_verifies_signature_with_explicitly_pinned_ed25519_key() -> None:
     assert verified.signature_sha256
 
 
-def test_rejects_payload_tampering() -> None:
-    private_key, public_key = _keypair()
-    result = _signed_result(private_key)
-    tampered = replace(result, signed_payload=result.signed_payload + b" ")
-
-    with pytest.raises(HostAttestationSignatureVerificationError, match="does not verify"):
-        _verify(tampered, public_key)
-
-
 def test_rejects_signature_from_an_untrusted_public_key() -> None:
     signing_key, _signing_public = _keypair()
     _other_private, other_public = _keypair()
@@ -99,6 +127,20 @@ def test_rejects_signature_from_an_untrusted_public_key() -> None:
 
     with pytest.raises(HostAttestationSignatureVerificationError, match="does not verify"):
         _verify(result, other_public)
+
+
+def test_rejects_changed_signature_bytes() -> None:
+    private_key, public_key = _keypair()
+    result = _signed_result(private_key)
+    changed_signature = b"x" * 64
+    changed_value = base64.urlsafe_b64encode(changed_signature).decode("ascii").rstrip("=")
+    invalid = replace(
+        result,
+        signature=VerifierSignature("Ed25519", changed_value, changed_signature),
+    )
+
+    with pytest.raises(HostAttestationSignatureVerificationError, match="does not verify"):
+        _verify(invalid, public_key)
 
 
 @pytest.mark.parametrize(
@@ -118,6 +160,15 @@ def test_rejects_result_identity_not_matching_trust_anchor(
 
     with pytest.raises(HostAttestationSignatureVerificationError, match="identity"):
         _verify(mismatched, public_key)
+
+
+def test_rejects_result_fields_detached_from_the_signed_payload() -> None:
+    private_key, public_key = _keypair()
+    result = _signed_result(private_key)
+    detached = replace(result, decision="rejected")
+
+    with pytest.raises(HostAttestationSignatureVerificationError, match="not exactly reflected"):
+        _verify(detached, public_key)
 
 
 @pytest.mark.parametrize("public_key", [b"", b"x" * 31, b"x" * 33])
