@@ -89,17 +89,18 @@ The file now contains 13 test functions and 16 parameter-expanded cases. In addi
 ## 5. CI and integration status
 
 - Stage 109B.2 exact-head CI run [#2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827) completed successfully on SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`, with all six jobs successful: 9,688 passed / 8 skipped / 12 warnings aggregate. This CI evidence validates the parent parser/expiry-boundary code only.
-- Stage 109B.3 run [#2533](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47446643638) completed successfully with all six jobs green on immutable SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`.
-- Ubuntu and macOS Intel Python 3.11/3.12 each reported 1,629 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each reported 1,628 passed / 2 skipped / 2 warnings. Aggregate: 9,772 passed / 8 skipped / 12 warnings. No test or job failed.
-- The warnings were Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning, two per job. This run does not cover the two later canonical-payload commits.
-- Current branch source/test head before this documentation update was `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1`; it is ahead of the run #2533 SHA by two commits. A fresh six-job exact-head CI run is required after checking the final outcome of #2533 and recording this documentation update.
+- Stage 109B.3 initial run [#2533](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47446643638) completed successfully on older SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`, with 9,772 passed / 8 skipped / 12 warnings. It did not cover canonical-payload hardening.
+- Exact-head run [#2534](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47448071340) completed with conclusion `success`, all six jobs successful, on branch HEAD `de5bc98d57e5e3443acf18471beb8677b64e34be`.
+- Per-job pytest summaries: Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11/3.12 each reported 1,631 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each reported 1,630 passed / 2 skipped / 2 warnings. Aggregate: 9,784 passed / 8 skipped / 12 warnings. No test or job failed.
+- The 12 warnings are two per job: Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning. This exact-head run validates the canonical-payload enforcement and duplicate-key/noncanonical-byte regression tests.
+- No PR was opened because the repository's public preview/deployment behavior has not been confirmed safe.
 - No PR was opened because the repository's public preview/deployment behavior has not been confirmed safe.
 - No actual trust anchor has been configured and no production verifier has been connected.
 
 ## 6. Next safe increments
 
-1. Fetch the live branch head and dispatch a new exact-head six-job CI run; inspect all pytest summaries before claiming canonical-payload hardening is validated.
-2. Add an owner-controlled trust-anchor configuration contract with key version, validity window, revocation state and rotation semantics. Do not add default or self-enrolling trust.
+1. Treat Stage 109B.3 source/tests as exact-head CI validated by run #2534. Do not interpret the green CI result as production host attestation.
+2. Design an owner-controlled trust-anchor lifecycle contract covering key identity/version, activation and expiry windows, revocation, rotation/overlap, audit history and fail-closed behavior. Do not add a default or self-enrolling trust anchor.
 3. Add authenticated challenge issuance/verification and durable one-time challenge consumption.
 4. Only then consider TPM quote verification and event-log appraisal using maintained TPM tooling and protected reference values.
 5. Keep runtime host claims unknown until collected and independently checked on an approved Linux/KVM host.
