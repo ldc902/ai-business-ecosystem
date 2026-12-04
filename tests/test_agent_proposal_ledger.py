@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import sqlite3
 
@@ -145,6 +146,55 @@ def test_proposal_idempotency_returns_same_encrypted_record_without_duplicate_au
         event for event in context["runs"].list_events(run["run_id"])
         if event["event_type"] == "proposal_stored"
     ]) == 1
+
+
+def test_concurrent_proposal_writes_preserve_idempotency_key_and_audit_sequence(tmp_path):
+    context, run, ledger = create_running_ledger(tmp_path)
+    provider = ledger.key_provider
+    shared_proposal = {"summary": "Only one encrypted record may exist for this idempotency key."}
+
+    def store_shared(_):
+        return ledger.store_proposal(
+            run["run_id"],
+            proposal_type="test_report",
+            proposal=shared_proposal,
+            idempotency_key="proposal-concurrent-shared-001",
+            actor=ACTOR,
+        )
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        shared_results = list(executor.map(store_shared, range(8)))
+
+    shared_ids = {metadata["proposal_id"] for metadata, _ in shared_results}
+    assert len(shared_ids) == 1
+    assert sum(created for _, created in shared_results) == 1
+    assert provider.set_calls == 1
+
+    def store_unique(index):
+        return ledger.store_proposal(
+            run["run_id"],
+            proposal_type="test_report",
+            proposal={"worker": index, "summary": f"parallel proposal {index}"},
+            idempotency_key=f"proposal-concurrent-unique-{index:03d}",
+            actor=ACTOR,
+        )
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        unique_results = list(executor.map(store_unique, range(8)))
+
+    assert all(created for _, created in unique_results)
+    assert len({metadata["proposal_id"] for metadata, _ in unique_results}) == 8
+    assert provider.set_calls == 1
+    assert len(ledger.list_proposals(run["run_id"])) == 9
+
+    events = [
+        event
+        for event in context["runs"].list_events(run["run_id"])
+        if event["event_type"] == "proposal_stored"
+    ]
+    assert len(events) == 9
+    sequences = [event["sequence"] for event in events]
+    assert sequences == list(range(sequences[0], sequences[0] + len(sequences)))
 
 
 def test_proposal_idempotency_rejects_different_type_or_content(tmp_path):
