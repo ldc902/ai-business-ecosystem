@@ -7,7 +7,7 @@
 ## Current source of truth
 
 - Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
-- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 47.
+- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 48.
 - Parent Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
 - Stage 109B.2 parent branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, parser head `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
 - Active implementation branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, source/test SHA validated by exact-head CI `de5bc98d57e5e3443acf18471beb8677b64e34be`, based on the Stage 109B.2 parser head. Documentation-only commits recording the CI result follow that tested SHA; fetch the live branch HEAD before further writes.
@@ -63,11 +63,23 @@
 - Next safe implementation is a typed, bounded trust-bundle schema/parser and pure lifecycle transition validation only. No key loading, signing, owner approval, persistence, network calls or host execution.
 - Do not reuse provider API keyring or SQLite approval records as a cryptographic trust authority. Protected bundle authentication and anti-rollback remain blocked on separately approved owner authority and external monotonic persistence.
 
+
+## Stage 109B.4A — bounded trust-bundle parser (CI pending)
+
+- Design: `docs/STAGE_109B4_VERIFIER_TRUST_ANCHOR_LIFECYCLE_DESIGN_2026-12-05.md`.
+- Module: `src/ai_company/verifier_trust_bundle.py`.
+- Tests: `tests/test_verifier_trust_bundle.py`, 20 functions / 50 parameter-expanded cases.
+- Parser validates bounded/canonical trust-bundle structure, key fingerprints, strict timestamps, unique IDs, environment/purpose binding and signature encoding. It exposes domain-separated signed bytes but does not authenticate the bundle signer.
+- Parsed bundle always reports `cryptographically_authenticated=False`; no trust anchor is accepted, loaded, persisted or enrolled.
+- Pure lifecycle transition validator rejects illegal transitions and treats RETIRED/REVOKED as terminal.
+- CI has not yet run for this slice. Fetch the live branch HEAD and dispatch exact-head six-job CI before treating it as validated.
+- Do not implement key loading, owner enrollment, root signature verification, persistence or anti-rollback until separately approved trust authority and external monotonic storage exist.
+
 ## Next actions — in order
 
 1. Stage 109B.2 remains validated on exact SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d` by run #2532 (6/6 jobs; 9,688 passed / 8 skipped / 12 warnings).
 2. Stage 109B.3 source/tests, including canonical-payload hardening, are validated on exact SHA `de5bc98d57e5e3443acf18471beb8677b64e34be` by run #2534 (6/6 jobs; 9,784 passed / 8 skipped / 12 warnings).
-3. Stage 109B.4 trust-anchor lifecycle design is recorded and repository-fit reviewed. Implement only the typed bounded schema/parser and pure state-transition validation next; keep bundle authentication and persistence disabled pending approved authorities.
+3. Stage 109B.4A bounded parser and pure lifecycle validator are implemented but await exact-head CI. Validate the current branch HEAD before proceeding.
 4. Keep authenticated challenge issuance and durable one-time replay prevention separate. Do not add TPM parsing, host admission or guest execution before the trust and evidence chain is designed and independently reviewed.
 
 Do not open a PR while Cloudflare Pages Preview suppression is unconfirmed.
