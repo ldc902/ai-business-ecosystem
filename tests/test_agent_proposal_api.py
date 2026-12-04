@@ -628,7 +628,7 @@ def test_reviewer_validates_patch_bundle_contents_without_exposing_plaintext(
     ]
     assert replay_after_review.status_code == 200
     assert replay_after_review.json()["created"] is False
-    assert late_new_bundle.status_code == 409
+    assert late_new_bundle.status_code == 422
     assert reviewer_inbox.json()["approval_enabled"] is False
     assert reviewer_inbox.json()["execution_enabled"] is False
 
