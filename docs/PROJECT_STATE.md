@@ -1342,3 +1342,33 @@ Fetch the live head of `feat/stage-109b2-attestation-envelope-contract-2026-12-0
 - Re-fetch the live branch head, dispatch a fresh six-job `ci.yml` `workflow_dispatch` run on that exact branch, and verify the run SHA matches. If the old run is still in progress, record its eventual Windows/macOS outcomes separately; do not conflate those with the corrected SHA.
 - Do not open a PR or start TPM cryptographic verification until corrected exact-head CI passes. The parser remains structural only; no key, TPM identity, Linux/KVM host, attester, verifier or sandbox is deployed.
 - Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`. Cloudflare Pages preview suppression is unconfirmed; keep this branch unmerged and without a PR.
+
+
+## 42. Stage 109B.2 appraisal lifetime bounded by challenge; exact-head CI follow-up required — 5 December 2026
+
+### Independent protocol review and fix
+
+- A focused cross-document review found a lifetime gap in `validate_attestation_binding()`: it required the verifier result's `issued_at` to fall inside the challenge validity window, but did not ensure the result's `expires_at` was at or before the challenge's `expires_at`.
+- A result issued just before challenge expiry could therefore carry a longer validity period than the challenge that authorized its appraisal. This was inconsistent with the challenge-bounded freshness contract.
+- Source fix: commit `a0154007223006a240a18c351856a8e04b825cdc`. Binding validation now rejects a result whose expiry exceeds the challenge deadline, while allowing equality at the boundary.
+- Regression coverage: commit `6bccea5da3d03def0ef0b116c1f81fe02086d1a1` adds two tests: expiry beyond the challenge is rejected, and expiry exactly equal to the challenge deadline is accepted.
+- Updated parser suite size: 30 test functions / 33 parameter-expanded cases. No new dependencies, provider calls, external services or host operations were introduced.
+- Design checkpoint updated in commit `15a686903858bd56ea640c6e88bb0a043df0c256`.
+
+### Exact-head CI evidence and limitation
+
+- Follow-up CI run [#2531](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47444128654) ID `47444128654` targeted SHA `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`, which predates the expiry-boundary fix.
+- Verified completed jobs at this checkpoint:
+  - Ubuntu Python 3.11: 1,613 passed, 1 skipped, 2 warnings.
+  - Ubuntu Python 3.12: 1,613 passed, 1 skipped, 2 warnings.
+  - macOS Intel Python 3.11: 1,613 passed, 1 skipped, 2 warnings.
+- Windows Python 3.11, Windows Python 3.12 and macOS Intel Python 3.12 were still in progress at the last check. Fetch their eventual outcomes separately; do not infer them.
+- Even if the old run later reaches 6/6, it does not validate the added challenge-expiry bound or its two tests because the run's immutable head SHA is `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`.
+- A fresh `ci.yml` workflow-dispatch run is required on the latest live branch SHA after the new source, tests and docs commits. Verify exact branch/SHA and all six job summaries before calling Stage 109B.2 CI-validated.
+
+### Boundaries unchanged
+
+- Stage 109B.2 remains a structural parser and binding validator only. It does not authenticate verifier identity, verify Ed25519 signatures, validate AK/EK chains, parse TPM quotes, replay PCR event logs, verify hardware measurements or prove runtime controls.
+- `cryptographically_verified` remains unconditionally false. A parsed `approved` decision is not admission authorization and cannot start a guest.
+- No Linux/KVM host, TPM enrollment, Firecracker/Jailer pair, broker, guest, sandbox, paid infrastructure, provider dispatch, generated-code execution, public PR or deployment was created.
+- `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; Cloudflare Pages Preview suppression is still unconfirmed. Keep this feature branch unmerged and without a PR.
