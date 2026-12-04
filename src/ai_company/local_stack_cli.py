@@ -22,6 +22,7 @@ from .validation_evidence_verifier import (
     LocalValidationEvidenceVerifier,
     ValidationEvidenceVerificationError,
 )
+from .workspace_reader import GitWorkspaceReader, WorkspaceReaderError
 
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -146,24 +147,47 @@ def _validate_paths(paths: list[str] | None) -> list[str]:
     if not 1 <= len(values) <= 10:
         raise ValueError("Supply between 1 and 10 --path values.")
     clean: list[str] = []
+    underlying_paths: set[str] = set()
     for value in values:
         normalized = value.replace("\\", "/") if isinstance(value, str) else ""
-        path = PurePosixPath(normalized)
-        windows_path = PureWindowsPath(normalized)
+        try:
+            relative_path, _line_start, _line_end = GitWorkspaceReader.parse_source_selector(
+                normalized
+            )
+        except WorkspaceReaderError as exc:
+            raise ValueError(str(exc)) from None
+        path = PurePosixPath(relative_path)
+        windows_path = PureWindowsPath(relative_path)
         if (
             not normalized
-            or len(normalized) > 256
-            or normalized.startswith("/")
-            or any(part in {"", ".", ".."} for part in normalized.split("/"))
+            or len(normalized) > 240
+            or relative_path.startswith("/")
+            or any(part in {"", ".", ".."} for part in relative_path.split("/"))
             or path.is_absolute()
             or windows_path.is_absolute()
             or bool(windows_path.drive)
-            or any(ord(char) < 32 or ord(char) == 127 for char in normalized)
+            or any(ord(char) < 32 or ord(char) == 127 for char in relative_path)
         ):
-            raise ValueError("Every --path must be a safe repository-relative path.")
-        if normalized not in clean:
-            clean.append(normalized)
+            raise ValueError("Every --path must be a safe repository-relative path or bounded line selector.")
+        if relative_path in underlying_paths:
+            raise ValueError("Each --path must identify a unique source file or directory.")
+        underlying_paths.add(relative_path)
+        clean.append(normalized)
     return clean
+
+
+def _preflight_source_scope(
+    root: Path,
+    branch: str,
+    source_sha: str,
+    paths: list[str],
+) -> list[dict[str, str | int]]:
+    """Read and validate the exact source scope before creating any durable run."""
+    return GitWorkspaceReader(root).read(
+        source_branch=branch,
+        source_sha=source_sha,
+        path_allowlist=paths,
+    )
 
 
 def _check_model_installed(model: str, ollama_url: str) -> str:
@@ -606,6 +630,19 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(
                     "--validation-run-id must match the exact current checkout branch and commit SHA."
                 )
+
+        try:
+            source_snapshot = _preflight_source_scope(root, branch, source_sha, paths)
+        except WorkspaceReaderError as exc:
+            raise LocalStackError(
+                f"Source-scope preflight failed safely: {exc}"
+            ) from None
+        selected_source_bytes = sum(int(item["size_bytes"]) for item in source_snapshot)
+        print(
+            "Source-scope preflight: passed "
+            f"({len(source_snapshot)} files, {selected_source_bytes} excerpt bytes)."
+        )
+
         settings = get_settings()
         configured_path = args.database_path or settings.database_path
         if not isinstance(configured_path, str) or not configured_path.strip():
