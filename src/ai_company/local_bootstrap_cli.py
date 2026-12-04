@@ -202,7 +202,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     except (OSError, RuntimeError, ValueError, WorkspaceReaderError) as exc:
         print(
-            f"Local bootstrap source-scope preflight failed safely ({type(exc).__name__}).",
+            f"Source-scope preflight failed safely ({type(exc).__name__}).",
+            file=sys.stderr,
+        )
+        print(
+            f"Local bootstrap failed safely ({type(exc).__name__}). "
+            "No credential values were printed.",
             file=sys.stderr,
         )
         return 2
