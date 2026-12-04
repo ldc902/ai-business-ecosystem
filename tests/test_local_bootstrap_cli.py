@@ -298,7 +298,7 @@ def test_bootstrap_git_discovery_ignores_git_environment_redirection(
     checkout_root, checkout_sha = _make_source_repo(tmp_path, "actual-checkout")
     redirected_root, _ = _make_source_repo(tmp_path, "redirected-checkout")
     (redirected_root / "README.md").write_text(
-        "# Redirected source fixture\\n", encoding="utf-8"
+        "# Redirected source fixture\n", encoding="utf-8"
     )
     _git(redirected_root, "add", "README.md")
     _git(redirected_root, "commit", "-m", "make redirected checkout distinct")
