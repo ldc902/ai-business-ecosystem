@@ -562,3 +562,42 @@ class Keyring:
 
     def set_password(self, service, username, password):
         pass
+
+def test_run_has_bounded_immutable_proposal_count_and_replay_does_not_consume_capacity(tmp_path):
+    _context, run, ledger = create_running_ledger(tmp_path)
+    first_key = "bounded-proposal-1"
+
+    for index in range(4):
+        metadata, created = ledger.store_proposal(
+            run["run_id"],
+            proposal_type="implementation_plan",
+            proposal=PROPOSAL,
+            idempotency_key=f"bounded-proposal-{index + 1}",
+            actor=ACTOR,
+        )
+        assert created is True
+        assert metadata["run_id"] == run["run_id"]
+
+    replay, created = ledger.store_proposal(
+        run["run_id"],
+        proposal_type="implementation_plan",
+        proposal=PROPOSAL,
+        idempotency_key=first_key,
+        actor=ACTOR,
+    )
+
+    assert created is False
+    assert replay["run_id"] == run["run_id"]
+    assert len(ledger.list_proposals(run["run_id"])) == 4
+
+    with pytest.raises(AgentProposalError, match="no more than 4 immutable proposals"):
+        ledger.store_proposal(
+            run["run_id"],
+            proposal_type="implementation_plan",
+            proposal=PROPOSAL,
+            idempotency_key="bounded-proposal-5",
+            actor=ACTOR,
+        )
+
+    assert len(ledger.list_proposals(run["run_id"])) == 4
+
