@@ -208,6 +208,34 @@ def test_proposal_key_is_created_once_and_missing_key_fails_closed_without_rotat
     assert ledger.list_proposals(run["run_id"]) == [metadata]
 
 
+def test_replaced_os_key_is_detected_by_non_secret_fingerprint(tmp_path):
+    provider = MemoryKeyProvider()
+    _, run, ledger = create_running_ledger(tmp_path, key_provider=provider)
+    metadata, _ = ledger.store_proposal(
+        run["run_id"],
+        proposal_type="test_report",
+        proposal={"summary": "The first proposal was encrypted with the original key."},
+        idempotency_key="proposal-key-replacement-001",
+        actor=ACTOR,
+    )
+    assert provider.key is not None
+    original_key = provider.key
+
+    provider.key = b"z" * 32
+    assert provider.key != original_key
+    with pytest.raises(AgentProposalKeyUnavailable, match="different proposal key"):
+        ledger.get_proposal(metadata["proposal_id"])
+    with pytest.raises(AgentProposalKeyUnavailable, match="different proposal key"):
+        ledger.store_proposal(
+            run["run_id"],
+            proposal_type="test_report",
+            proposal={"summary": "Do not encrypt under a replacement key."},
+            idempotency_key="proposal-key-replacement-002",
+            actor=ACTOR,
+        )
+    assert provider.set_calls == 1
+
+
 def test_unavailable_keyring_prevents_first_write_and_leaves_no_proposal_or_key_state(tmp_path):
     context, run, ledger = create_running_ledger(tmp_path, key_provider=BrokenKeyProvider())
 
