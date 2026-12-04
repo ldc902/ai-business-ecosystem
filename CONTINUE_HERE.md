@@ -7,10 +7,10 @@
 ## Current source of truth
 
 - Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
-- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 43.
+- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 44.
 - Parent Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
 - Stage 109B.2 parent branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, parser head `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
-- Active implementation branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, source/test checkpoint `d535fcb1bb56daa66145e1de563c06529d06f3bd`, based on the Stage 109B.2 parser head. Fetch the live branch HEAD before dispatch because documentation commits follow that checkpoint.
+- Active implementation branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, current source/test checkpoint `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1`, based on the Stage 109B.2 parser head. Fetch the live branch HEAD before dispatch because documentation commits follow that checkpoint.
 - Authenticated host-attestation design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
 
 ## Stage 109B — source/test CI passed
@@ -45,19 +45,20 @@
 - Branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`.
 - Design note: `docs/STAGE_109B3_ED25519_RESULT_SIGNATURE_VERIFICATION_2026-12-05.md`.
 - Module: `src/ai_company/host_attestation_signature_verifier.py`.
-- Tests: `tests/test_host_attestation_signature_verifier.py`, 11 test functions / 14 parameter-expanded cases.
+- Tests: `tests/test_host_attestation_signature_verifier.py`, 13 test functions / 16 parameter-expanded cases.
 - Reuses the existing `cryptography>=44,<52` dependency; no additional package or CLI was added.
 - Verifies one parsed result signature with an explicitly supplied verifier ID, key ID and raw Ed25519 public key. It does not select trust anchors from the result envelope.
-- Reconstructs and reparses the signed canonical payload and requires exact parsed-object equality before cryptographic verification, avoiding detached in-memory fields.
+- Requires the signed payload bytes to exactly equal the canonical JSON serialization, rejects duplicate object keys and reparses the full envelope to require exact parsed-object equality before signature verification. This prevents noncanonical or ambiguous signed bytes and detached in-memory fields.
 - This proves only that the configured Ed25519 key signed the exact result payload. It does not authenticate the challenge, verify TPM evidence, assess runtime claims, check current-time expiry/revocation, or authorize host/guest admission.
-- The exact-head Stage 109B.3 CI run has not yet been dispatched. Source/test checkpoint: `d535fcb1bb56daa66145e1de563c06529d06f3bd`; later documentation commits advance the remote branch.
+- Run [#2533](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47446643638) was dispatched on earlier SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`. Five jobs have succeeded so far; macOS Intel Python 3.11 was still running at the last check. The five completed jobs reported Ubuntu and macOS Intel Python 3.12: 1,629 passed / 1 skipped each; Windows Python 3.11/3.12: 1,628 passed / 2 skipped each. Two warnings per job were the known Starlette/AnyIO and `webp_anim` warnings.
+- Commits `caa5a94ef3c852199bdc93c69a5a9a903be6e75e` and `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1` add exact canonical-payload enforcement and two regression tests after run #2533's SHA. They are not covered by that run. Current source/test checkpoint before documentation updates: `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1`.
 
 ## Next actions — in order
 
-1. Stage 109B.2 is validated on exact SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d` by run #2532 (6/6 jobs successful; 9,688 passed / 8 skipped / 12 warnings). Keep this evidence scoped to Stage 109B.2.
-2. After confirming Stage 109B.2's final result, fetch the live Stage 109B.3 branch SHA and dispatch `ci.yml` on that exact head; verify the new run's immutable `head_sha` equals the value fetched.
-3. Inspect all six Stage 109B.3 job outcomes and pytest totals. Do not claim the new signature tests pass until exact-head CI succeeds.
-4. Continue with owner-controlled trust-anchor configuration and authenticated challenge lifecycle only after their separate design/review. Do not implement TPM binary parsing or admission/guest execution in this increment.
+1. Fetch the final status and pytest summary for macOS Intel Python 3.11 in run #2533. It targets SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`, which does not include canonical-payload hardening; record its result only for that code version.
+2. Fetch the live Stage 109B.3 branch SHA after all documentation updates. Dispatch `ci.yml` on that exact head using the owner's authenticated GitHub CLI, and verify the immutable run `head_sha` matches.
+3. Inspect all six jobs and pytest totals for the latest Stage 109B.3 SHA. Do not claim canonical-payload tests pass until that exact-head CI succeeds.
+4. Continue with owner-controlled trust-anchor configuration and authenticated challenge lifecycle only after separate design/review. Do not implement TPM binary parsing or admission/guest execution in this increment.
 
 Do not open a PR while Cloudflare Pages Preview suppression is unconfirmed.
 
