@@ -655,3 +655,133 @@ def test_reviewer_rejects_noncanonical_or_unpaired_validation_run_configuration(
             bearer_token="aic_reviewer_test_token",
             validation_run_id="1d4f4f80-9e1d-4f30-8c2a-0f2f4f80a501",
         )
+
+def proposal_validation(packet, *, metadata_overrides=None, report_overrides=None):
+    run = packet["run"]
+    proposal_id = "4e237a1f-1f0f-4e24-8a91-7e37dd98ce21"
+    metadata = {
+        "proposal_id": proposal_id,
+        "run_id": run["run_id"],
+        "proposal_type": "implementation_plan",
+        "agent_id": run["agent_id"],
+        "source_branch": run["source_branch"],
+        "source_sha": run["source_sha"],
+        "task_contract_sha256": run["task_contract_sha256"],
+        "key_version": 1,
+        "encrypted_size_bytes": 256,
+        "created_by": run["agent_id"],
+        "created_at": "2026-12-05T00:00:00+00:00",
+    }
+    metadata.update(metadata_overrides or {})
+    report = {
+        "proposal_id": proposal_id,
+        "run_id": run["run_id"],
+        "proposal_type": "implementation_plan",
+        "source_branch": run["source_branch"],
+        "source_sha": run["source_sha"],
+        "task_contract_sha256": run["task_contract_sha256"],
+        "status": "structurally_valid",
+        "findings": ["objective_matches_immutable_owner_contract"],
+        "owner_approval_required": True,
+        "execution_authorized": False,
+        "patch_application_enabled": False,
+    }
+    report.update(report_overrides or {})
+    return {"proposal": metadata, "validation": report}
+
+
+def test_proposal_validation_report_is_bound_to_the_exact_reviewed_run():
+    packet = review_packet()
+    packet["proposal_validations"] = [proposal_validation(packet)]
+
+    validated = AgentReviewClient._validate_proposal_validations(
+        packet,
+        run=packet["run"],
+    )
+
+    assert len(validated) == 1
+    assert validated[0]["status"] == "structurally_valid"
+    assert validated[0]["proposal_type"] == "implementation_plan"
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda item: item["proposal"].update(source_sha="b" * 40),
+        lambda item: item["validation"].update(execution_authorized=True),
+        lambda item: item["validation"].update(status="approved"),
+        lambda item: item["proposal"].update(content="plaintext patch bytes"),
+        lambda item: item["validation"].update(findings=["x" * 401]),
+    ],
+)
+def test_proposal_validation_rejects_unbound_or_authorizing_report(mutation):
+    packet = review_packet()
+    item = proposal_validation(packet)
+    mutation(item)
+    packet["proposal_validations"] = [item]
+
+    with pytest.raises(AgentReviewClientError):
+        AgentReviewClient._validate_proposal_validations(
+            packet,
+            run=packet["run"],
+        )
+
+
+def test_review_client_records_proposal_validation_findings_but_stays_blocked():
+    import asyncio
+
+    packet = review_packet()
+    packet["proposal_validations"] = [proposal_validation(packet)]
+
+    class Response:
+        def __init__(self, data):
+            self.data = data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.data
+
+    class FakeHttpClient:
+        base_url = type("BaseUrl", (), {"host": "127.0.0.1", "scheme": "http"})()
+
+        def __init__(self):
+            self.calls = []
+
+        async def get(self, *_args, **_kwargs):
+            raise AssertionError("Proposal review must not make unrelated GET requests.")
+
+        async def post(self, path, *, headers, json=None):
+            self.calls.append((path, json))
+            if path == "/v1/agent/reviews/inbox":
+                return Response({"agent_id": "reviewer", "reviews": [packet]})
+            if path == "/v1/agent/messages":
+                return Response({
+                    "message_type": "review_result",
+                    "linked_run_id": packet["run"]["run_id"],
+                    "sender_agent_id": "reviewer",
+                    "recipient_agent_id": "implementer",
+                    "message_id": "review-message-id",
+                })
+            if path.endswith("/acknowledge"):
+                return Response({"status": "acknowledged"})
+            raise AssertionError(f"Unexpected endpoint: {path}")
+
+    http = FakeHttpClient()
+    client = AgentReviewClient(http, bearer_token="aic_reviewer_test_token")
+    outcome = asyncio.run(client.process_once())
+
+    assert outcome["verdict"] == "blocked"
+    assert outcome["proposal_count"] == 1
+    assert outcome["proposal_structurally_valid_count"] == 1
+    assert outcome["proposal_rejected_count"] == 0
+    assert outcome["run_status_changed"] is False
+    assert outcome["approval_enabled"] is False
+    recorded = next(payload for path, payload in http.calls if path == "/v1/agent/messages")
+    assert recorded["payload"]["verdict"] == "blocked"
+    assert any(
+        "metadata/schema validation only" in finding
+        for finding in recorded["payload"]["findings"]
+    )
+
