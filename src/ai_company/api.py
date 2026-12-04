@@ -55,6 +55,17 @@ from .privacy import (
 from .providers import LLMGateway
 from .agent_catalog import AGENT_IDS
 from .agent_artifact_verifier import LocalAgentArtifactVerifier
+from .agent_proposal_ledger import (
+    AgentProposalConflict,
+    AgentProposalError,
+    AgentProposalKeyUnavailable,
+    AgentProposalLedger,
+    AgentProposalNotFound,
+)
+from .agent_proposal_validator import (
+    AgentProposalValidationError,
+    AgentProposalValidator,
+)
 from .owner_adjudication import (
     OwnerAdjudicationConflict,
     OwnerAdjudicationError,
@@ -163,6 +174,30 @@ agent_run_ledger = AgentRunLedger(
     agents=agent_registry,
     messages=agent_message_ledger,
 )
+# Proposal storage is initialized lazily so API import does not probe an OS keyring.
+# The proposal ledger itself still fails closed unless a supported native vault is available.
+agent_proposal_ledger: AgentProposalLedger | None = None
+agent_proposal_validator: AgentProposalValidator | None = None
+
+
+def _get_agent_proposal_services() -> tuple[AgentProposalLedger, AgentProposalValidator]:
+    global agent_proposal_ledger, agent_proposal_validator
+    if (
+        agent_proposal_ledger is None
+        or agent_proposal_ledger.run_ledger is not agent_run_ledger
+    ):
+        agent_proposal_ledger = AgentProposalLedger(agent_run_ledger)
+        agent_proposal_validator = None
+    if (
+        agent_proposal_validator is None
+        or agent_proposal_validator.proposal_ledger is not agent_proposal_ledger
+        or agent_proposal_validator.run_ledger is not agent_run_ledger
+    ):
+        agent_proposal_validator = AgentProposalValidator(
+            agent_proposal_ledger,
+            agent_run_ledger,
+        )
+    return agent_proposal_ledger, agent_proposal_validator
 owner_adjudication_ledger = OwnerAdjudicationLedger(
     settings.database_path,
     runs=agent_run_ledger,
@@ -942,6 +977,21 @@ class AgentInboxReceiveRequest(BaseModel):
         min_length=36,
         max_length=36,
         pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+
+
+class AgentProposalSubmitRequest(BaseModel):
+    """A bounded proposal submitted by the credential-authenticated assigned agent."""
+
+    model_config = ConfigDict(extra="forbid")
+    proposal_type: Literal[
+        "implementation_plan", "patch_manifest", "test_report", "review_findings",
+    ]
+    proposal: dict[str, Any]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
     )
 
 
@@ -2886,6 +2936,73 @@ async def receive_agent_inbox(
         raise HTTPException(status_code=503, detail="Agent inbox storage is unavailable.") from None
 
 
+@app.post("/v1/agent/runs/{run_id}/proposals", status_code=201)
+async def submit_assigned_agent_proposal(
+    run_id: str,
+    request: AgentProposalSubmitRequest,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Store one encrypted proposal for the run assigned to the authenticated agent."""
+    try:
+        run = agent_run_ledger.get_run(run_id)
+        if run is None or run.get("agent_id") != identity.get("agent_id"):
+            raise HTTPException(status_code=404, detail="Assigned agent run was not found.")
+
+        encoded_proposal = json.dumps(
+            request.proposal,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        require_provider_safe_texts([encoded_proposal])
+        proposal_ledger, _proposal_validator = _get_agent_proposal_services()
+        metadata, created = proposal_ledger.store_proposal(
+            run_id,
+            proposal_type=request.proposal_type,
+            proposal=request.proposal,
+            idempotency_key=request.idempotency_key,
+            actor=identity["agent_id"],
+        )
+        if not created:
+            response.status_code = 200
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {
+            "proposal": metadata,
+            "created": created,
+            "content_stored_encrypted": True,
+            "owner_approval_required": True,
+            "execution_enabled": False,
+            "patch_application_enabled": False,
+        }
+    except HTTPException:
+        raise
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Proposal content was blocked before encrypted persistence.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except AgentProposalConflict:
+        raise HTTPException(status_code=409, detail="Proposal idempotency conflicts with immutable history.") from None
+    except AgentProposalNotFound:
+        raise HTTPException(status_code=404, detail="Assigned agent run was not found.") from None
+    except AgentProposalKeyUnavailable:
+        raise HTTPException(status_code=503, detail="The approved OS credential vault is unavailable.") from None
+    except AgentProposalError:
+        raise HTTPException(status_code=422, detail="Agent proposal failed source or schema validation.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=404, detail="Assigned agent run was not found.") from None
+    except (TypeError, ValueError, RecursionError):
+        raise HTTPException(status_code=422, detail="Agent proposal must be bounded canonical JSON.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Encrypted proposal storage is unavailable.") from None
+
+
 @app.post("/v1/agent/reviews/inbox")
 async def receive_independent_review_inbox(
     request: AgentInboxReceiveRequest,
@@ -2948,6 +3065,17 @@ async def receive_independent_review_inbox(
                 for linked in linked_messages
             ):
                 continue
+            proposal_ledger, proposal_validator = _get_agent_proposal_services()
+            proposal_validations = []
+            for proposal_metadata in proposal_ledger.list_proposals(run["run_id"]):
+                validation = proposal_validator.validate(proposal_metadata["proposal_id"])
+                proposal_validations.append(
+                    {
+                        "proposal": proposal_metadata,
+                        "validation": validation.to_dict(),
+                    }
+                )
+
             reviews.append(
                 {
                     "run": {
@@ -2966,6 +3094,9 @@ async def receive_independent_review_inbox(
                         "task_contract_sha256": run["task_contract_sha256"],
                     },
                     "task_result": message,
+                    # Only metadata and deterministic validation reports cross the reviewer
+                    # inbox; decrypted proposal bodies remain inside the encrypted ledger.
+                    "proposal_validations": proposal_validations,
                 }
             )
 
@@ -2976,6 +3107,16 @@ async def receive_independent_review_inbox(
             "approval_enabled": False,
             "execution_enabled": False,
         }
+    except AgentProposalKeyUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Encrypted proposal verification is unavailable; no review packet was issued.",
+        ) from None
+    except (AgentProposalError, AgentProposalValidationError):
+        raise HTTPException(
+            status_code=503,
+            detail="Source-bound proposal validation is unavailable; no review packet was issued.",
+        ) from None
     except (OSError, sqlite3.Error):
         raise HTTPException(status_code=503, detail="Independent review inbox is unavailable.") from None
 
