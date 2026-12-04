@@ -1408,3 +1408,34 @@ Fetch the live head of `feat/stage-109b2-attestation-envelope-contract-2026-12-0
 - The signed-result signature check is not a host-attestation verdict or an admission capability.
 - No Linux/KVM host, TPM enrollment, attestation service, Firecracker/Jailer, broker, guest, sandbox, paid infrastructure, provider dispatch, generated-code execution, public PR or deployment was created.
 - Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; Cloudflare Pages Preview suppression remains unconfirmed. Keep both Stage 109B.2 and Stage 109B.3 feature branches unmerged and without a PR.
+
+
+## 44. Stage 109B.3 canonical signed-payload hardening committed; newer exact-head CI required — 5 December 2026
+
+### Review correction
+
+- Independent review identified that parsing signed JSON and comparing the resulting object was not sufficient by itself: the signature verifier should also require the exact byte sequence to be the canonical JSON representation defined by Stage 109B.2.
+- Source fix: commit `caa5a94ef3c852199bdc93c69a5a9a903be6e75e` re-serializes the unsigned signed-payload object using sorted keys, ASCII escaping, compact separators and non-finite-number rejection, then requires exact byte equality before reconstructing/parsing the complete result and verifying Ed25519.
+- Regression tests: commit `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1` adds a noncanonical-payload rejection test and a duplicate-key signed-payload rejection test.
+- Updated suite size: 13 test functions / 16 parameter-expanded cases. Source/test files remain within the 100-character line limit. No new dependency, CLI, network call or host side effect was added.
+- The canonical byte comparison also ensures duplicate JSON object keys cannot be silently normalized by the JSON decoder and then accepted under a signature over ambiguous bytes.
+
+### Run #2533 is bound to the earlier implementation
+
+- Run [#2533](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47446643638), ID `47446643638`, was dispatched on SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`. That immutable SHA predates both canonical-payload commits above.
+- At the latest recorded observation, five of six jobs had succeeded; only macOS Intel Python 3.11 remained in `Run tests`.
+- Completed pytest summaries: Ubuntu Python 3.11/3.12 and macOS Intel Python 3.12 each 1,629 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each 1,628 passed / 2 skipped / 2 warnings. These results validate only the initial 11-function/14-case Stage 109B.3 slice on SHA `768f4af...`.
+- Do not transfer run #2533's evidence to the newer branch head. The new canonical-payload source and tests need a fresh exact-head six-job CI run.
+
+### Next actions
+
+1. Fetch the final status and pytest summary for macOS Intel Python 3.11 in run #2533. Record its exact SHA and overall conclusion without inferring success from other jobs.
+2. Fetch the live Stage 109B.3 branch HEAD after the documentation updates and dispatch CI on that exact SHA. Verify exact SHA equality, then inspect all six jobs and test summaries.
+3. Keep Stage 109B.3 as signature-level verification only. Trust-anchor custody, challenge authenticity/replay storage, certificate/TPM appraisal and host admission remain separate increments.
+
+### Boundaries unchanged
+
+- No real verifier trust anchor is configured; tests use ephemeral keys only.
+- No TPM quote, AK/EK chain, PCR/event-log replay, reference-value validation, revocation check, runtime-control appraisal or current-time expiry enforcement is implemented.
+- A verified signature is not proof of secure host state and cannot authorize a guest.
+- No PR, public preview, deployment, Linux/KVM host, sandbox, paid infrastructure, provider dispatch, generated-code execution or money movement was created or enabled.
