@@ -167,6 +167,24 @@ The v1 manifest digest uses sorted-key compact JSON with ASCII escaping and non-
 
 The source and tests are statically checked for the repository's 100-character line limit. Initial CI run [#2530](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47443356215) was dispatched on the older SHA `a8ec3239e817311dcacbbb68c5e21c92a494764f`; the two completed Ubuntu jobs exposed the over-escaped UTC timestamp regex (23 failing tests per Ubuntu job). That regex was corrected in `a5509549f19adf031d61c0470136f015a908fd31`, and three timestamp regression cases were added in `8cd33aed34353e37f20a613077b5f6ff8a994b10`. Follow-up CI run [#2531](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47444128654) completed successfully (6/6 jobs) on SHA `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`, which predates the current branch head. Ubuntu and macOS Intel on Python 3.11/3.12 each reported 1,613 passed, 1 skipped and 2 warnings; Windows on Python 3.11/3.12 each reported 1,612 passed, 2 skipped and 2 warnings. Aggregate: 9,676 passed, 8 skipped and 12 warnings. A separate review then found that an appraisal result's expiry could exceed the challenge expiry even when its issuance was inside the challenge window. The check was added in commit `a0154007223006a240a18c351856a8e04b825cdc` and two boundary tests in `6bccea5da3d03def0ef0b116c1f81fe02086d1a1`. Therefore, run #2531 validates the timestamp correction and earlier parser code only; it does not validate the new expiry-boundary fix. Dispatch CI on the latest branch head and do not report the current parser tests as passed until that exact-head run completes successfully.
 
+### Exact-head CI follow-up — run #2532
+
+The required follow-up [run #2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827)
+completed successfully on the exact Stage 109B.2 branch SHA
+`9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`, including the challenge-bounded result-expiry check
+and its regression tests.
+
+All six Ubuntu/macOS Intel/Windows × Python 3.11/3.12 jobs succeeded. Ubuntu and macOS Intel
+each reported 1,615 passed / 1 skipped / 2 warnings; Windows each reported 1,614 passed /
+2 skipped / 2 warnings. Aggregate: 9,688 passed / 8 skipped / 12 warnings. The warnings were
+the repeated Starlette/AnyIO `BlockingPortal` deprecation and creative-motion `webp_anim`
+feature warning. No job or test failed.
+
+This exact-head result supersedes the pending-CI statement above and validates Stage 109B.2
+source/tests on this branch SHA. It remains CI evidence only, not a host-qualification,
+TPM-attestation or runtime-isolation result. The dependent Stage 109B.3 branch requires its
+own exact-head workflow run.
+
 ## 10. Current status and explicit blockers
 
 - Stage 109B read-only preflight code and eight focused unit tests were validated in full CI run [#2529](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47440241499) on exact SHA `0ac4f3245313b6e8f7c327e6a87d209392e91da7`.
