@@ -478,7 +478,7 @@ class AgentProposalValidator:
                 or not isinstance(item.get("path"), str)
                 or not isinstance(item.get("operation"), str)
                 or not isinstance(item.get("content"), str)
-                or "\\x00" in item.get("content", "")
+                or "\x00" in item.get("content", "")
             ):
                 return self._reject_patch_bundle(metadata, "patch_bundle_entry_schema_mismatch")
             folded = item["path"].casefold()
