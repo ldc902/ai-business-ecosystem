@@ -12,11 +12,11 @@ from .agent_message_ledger import AgentMessageLedger
 from .agent_registry import AgentRegistry
 from .agent_run_ledger import AgentRunLedger
 from .agent_run_worker import NoProviderAgentRunHandler
+from .bounded_git import isolated_git_environment
 from .config import get_settings
 from .goal_run_planner import GoalRunPlanner
 from .owner_goal_ledger import OwnerGoalLedger
 from .portfolio_registry import PortfolioRegistry
-from .bounded_git import isolated_git_environment
 from .work_queue import WorkQueue
 from .workspace_reader import GitWorkspaceReader, WorkspaceReaderError
 
