@@ -192,7 +192,8 @@ def _attestation_check(key: str, verified: bool | None, subject: str) -> HostChe
         return HostCheck(key, "pass", True, subject + " Verified.")
     if verified is False:
         return HostCheck(key, "fail", True, subject + " Failed verification.")
-    return HostCheck(key, "unknown", True, subject + " Not verified; host qualification remains blocked.")
+    detail = subject + " Not verified; host qualification remains blocked."
+    return HostCheck(key, "unknown", True, detail)
 
 
 def _read_tokens(path: Path) -> frozenset[str]:
