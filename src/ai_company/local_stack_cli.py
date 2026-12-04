@@ -54,6 +54,12 @@ def _parser() -> argparse.ArgumentParser:
         help="Optional distinct installed Ollama model for advisory per-criterion semantic review.",
     )
     parser.add_argument(
+        "--semantic-timeout-seconds",
+        type=float,
+        default=180.0,
+        help="Bounded semantic reviewer request timeout (30-300 seconds; default: 180).",
+    )
+    parser.add_argument(
         "--validation-run-id",
         help="Optional UUID from ai-ecosystem-validation-evidence for exact-source supplementary test evidence.",
     )
@@ -546,6 +552,8 @@ def _parser_args_valid(args: argparse.Namespace) -> list[str]:
     criteria = args.criteria or []
     if len(criteria) > 10 or any(not item.strip() or len(item) > 1000 for item in criteria):
         raise ValueError("Supply at most 10 non-empty --criterion values (up to 1000 characters each).")
+    if not 30.0 <= args.semantic_timeout_seconds <= 300.0:
+        raise ValueError("--semantic-timeout-seconds must be between 30 and 300.")
     semantic_model = args.semantic_model
     if semantic_model is not None:
         if (
@@ -686,6 +694,10 @@ def main(argv: list[str] | None = None) -> int:
         ]
         if args.semantic_model:
             reviewer_args.extend(["--semantic-model", args.semantic_model])
+            reviewer_args.extend([
+                "--semantic-timeout-seconds",
+                str(args.semantic_timeout_seconds),
+            ])
         if args.validation_run_id:
             reviewer_args.extend(["--validation-run-id", args.validation_run_id])
 
