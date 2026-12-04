@@ -6,7 +6,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from cryptography.exceptions import InvalidSignature
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .host_attestation_contract import (
@@ -166,7 +166,7 @@ def verify_attestation_result_signature(
     try:
         public_key = Ed25519PublicKey.from_public_bytes(trusted_ed25519_public_key)
         public_key.verify(signature.decoded_bytes, payload)
-    except (InvalidSignature, ValueError):
+    except (InvalidSignature, UnsupportedAlgorithm, ValueError):
         raise HostAttestationSignatureVerificationError(
             "The result signature does not verify against the configured trust anchor."
         ) from None
