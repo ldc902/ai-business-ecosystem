@@ -16,7 +16,6 @@ from ai_company.agent_proposal_validator import (
 )
 from ai_company.disposable_checkout import (
     DisposableCheckoutConflict,
-    DisposableCheckoutError,
     DisposableProjectCheckoutBuilder,
 )
 
@@ -202,7 +201,7 @@ def _make_scenario(
 
 
 def test_builder_creates_complete_disposable_checkout_and_applies_validated_patch(tmp_path):
-    builder, patch, repository, checkout_root = _make_scenario(tmp_path)
+    builder, patch, repository, _ = _make_scenario(tmp_path)
 
     result = builder.materialize(patch)
     checkout = Path(result.workspace_path)
