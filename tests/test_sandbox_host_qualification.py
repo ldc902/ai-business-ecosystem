@@ -159,9 +159,12 @@ def test_json_cli_is_sanitized_and_returns_nonzero_until_fully_attested(monkeypa
         "collect_host_facts",
         lambda: _facts(
             firecracker_jailer_pair_verified=None,
+            per_vm_identity_policy_verified=None,
+            default_seccomp_policy_verified=None,
             kernel_and_microcode_patch_status_verified=None,
             deny_by_default_egress_verified=None,
             immutable_guest_image_digest_verified=None,
+            storage_input_output_policy_verified=None,
             bounded_resource_policy_verified=None,
             monitoring_and_kill_watchdog_verified=None,
         ),
