@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass
 from typing import Literal
@@ -171,6 +173,23 @@ class AgentProposalValidator:
         contract = run.get("task_contract")
         if not isinstance(contract, dict):
             return self._reject(metadata, "run_task_contract_is_invalid")
+        try:
+            canonical_contract = json.dumps(
+                contract,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode("utf-8", "strict")
+        except (TypeError, ValueError, UnicodeEncodeError, RecursionError):
+            return self._reject(metadata, "run_task_contract_is_not_canonical_json")
+        if hashlib.sha256(canonical_contract).hexdigest() != run.get("task_contract_sha256"):
+            return self._reject(metadata, "run_task_contract_digest_mismatch")
+        if (
+            contract.get("source_branch") != run.get("source_branch")
+            or contract.get("source_sha") != run.get("source_sha")
+        ):
+            return self._reject(metadata, "run_task_contract_source_mismatch")
 
         proposal_type = metadata["proposal_type"]
         role = run.get("agent_role_snapshot")
@@ -335,7 +354,7 @@ class AgentProposalValidator:
         ):
             return self._reject(metadata, "test_report_exit_code_is_invalid")
         total = sum(proposal[field] for field in count_fields[1:])
-        if total != proposal["test_count"]:
+        if proposal["test_count"] < 1 or total != proposal["test_count"]:
             return self._reject(metadata, "test_report_counts_do_not_reconcile")
         has_failures = proposal["failure_count"] > 0 or proposal["error_count"] > 0
         if (exit_code == 0) == has_failures:
@@ -363,7 +382,7 @@ class AgentProposalValidator:
             return self._reject(metadata, "review_findings_schema_mismatch")
         verdict = proposal.get("verdict")
         findings = proposal.get("findings")
-        if verdict not in _REVIEW_VERDICTS:
+        if not isinstance(verdict, str) or verdict not in _REVIEW_VERDICTS:
             return self._reject(metadata, "review_verdict_cannot_approve_or_bypass_owner_gate")
         if (
             not isinstance(findings, list)
