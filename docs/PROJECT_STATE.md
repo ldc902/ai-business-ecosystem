@@ -1206,3 +1206,42 @@ Ask the owner to dispatch `ci.yml` with `workflow_dispatch` on branch `fix/stage
 - Firecracker relies on KVM and host processor virtualization; its production guidance requires keeping host/guest kernels and host microcode patched, using default restrictive seccomp, running through its matching Jailer (or an equal-or-stronger boundary), dedicated non-privileged identities, cgroup/resource constraints, bounded logs and host-level network egress filtering. Official sources: [Firecracker production host setup](https://github.com/firecracker-microvm/firecracker/blob/main/docs/prod-host-setup.md), [Jailer](https://github.com/firecracker-microvm/firecracker/blob/main/docs/jailer.md), and [Seccomp](https://github.com/firecracker-microvm/firecracker/blob/main/docs/seccomp.md).
 - gVisor offers a separate sandbox/runtime model, but its security guidance says resource exhaustion still depends on host cgroups and network policy should be enforced at the container layer. Official source: [gVisor security model](https://gvisor.dev/docs/architecture_guide/security/).
 - No dedicated Linux/KVM host, deployed runtime, or execution sandbox has been verified or provisioned. Stage 109B must qualify a host before code execution is even considered.
+
+## 38. Stage 109A correction validated; Stage 109B host qualification started — 5 December 2026
+
+### Stage 109A — exact-head correction validated
+
+- Corrective branch: fix/stage-109a-reserved-receipt-path-2026-12-05.
+- Exact current branch SHA: 66f508d00d169f715c7fa28c66b7f1e84c2393b5.
+- Workflow [#2528](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47436255629) was dispatched on that exact branch/SHA and completed with conclusion success. All six Ubuntu, Windows and macOS Intel × Python 3.11/3.12 jobs concluded success; the live branch ref still matched the workflow SHA at verification.
+- Per-job test logs: Ubuntu 3.11 = 1,574 passed / 1 skipped; Ubuntu 3.12 = 1,574 / 1; macOS Intel 3.11 = 1,574 / 1; macOS Intel 3.12 = 1,574 / 1; Windows 3.11 = 1,573 / 2; Windows 3.12 = 1,573 / 2. Each job reported two warnings.
+- This confirms the receipt.json reserved-namespace correction on the exact SHA. Stage 109A remains a data/provenance materializer only; no generated code execution or sandbox is implemented.
+
+### Stage 109B — first host qualification increment
+
+- Dependent branch: feat/stage-109b-host-qualification-2026-12-05.
+- The branch was created directly from the validated Stage 109A correction SHA 66f508d00d169f715c7fa28c66b7f1e84c2393b5. Implementation changes are currently six commits ahead of that base and do not change main.
+- Added docs/STAGE_109B_HOST_QUALIFICATION_2026-12-05.md: Firecracker-first decision, proposed trust boundaries, mandatory host requirements, acceptance criteria, official technical references and explicit non-goals.
+- Added src/ai_company/sandbox_host_qualification.py and the console command ai-ecosystem-sandbox-host-check [--json]. It performs read-only inspection of Linux/architecture, non-root identity, KVM device, cgroup v2 controllers, seccomp actions and namespace handles.
+- Added tests/test_sandbox_host_qualification.py with eight tests for strict evaluation, unknown security evidence, unsupported hosts, missing primitives, bounded procfs reads, read-only collection and sanitized JSON.
+- Added the console entry point in pyproject.toml. The source and test files were checked for the 100-character Ruff line limit; no over-limit lines remain.
+- The probe deliberately leaves Firecracker/Jailer pairing, kernel/microcode patch status, active host egress policy, immutable image digests, enforced resource limits and independent watchdog/monitoring as unknown. Therefore the real CLI must remain unqualified and exit non-zero until authenticated host evidence is implemented. No host is marked qualified by this code increment.
+- Stage 109B exact-head CI has not yet run. Do not describe this branch implementation as tested or complete.
+
+### Security decision and host status
+
+- Firecracker microVM is the primary execution-isolation candidate, subject to a real dedicated Linux/KVM host passing qualification. Official source references are linked in the Stage 109B design document.
+- gVisor remains a separately evaluated alternative; it is not a drop-in assertion of equivalent isolation. Its own security guidance still relies on host cgroups and external container-level network policy.
+- No dedicated Linux/KVM host has been identified or verified. No Firecracker/Jailer binary was installed or executed. No host provisioning, paid compute, deployment, guest creation, network mutation or code execution occurred.
+- Keep generated-code execution disabled, provider dispatch in demo/off mode and all external publication/customer/payment actions behind their existing owner-approval gates.
+
+### Integration / external publication
+
+- Live main remains 614b7ecaf3a63a17768d11a74437cbf4b18ada26; neither the Stage 109A correction nor Stage 109B branch is merged.
+- Cloudflare Pages Preview suppression remains unconfirmed saved. Do not open a PR that could trigger a public Preview until that setting is verified or the integration is safely decoupled. The Stage 109B feature branch is therefore retained without a PR for now; preserve its history.
+- The isolated FastAPI dependency repair remains unmerged and main's existing CI regression is not fixed by these branches.
+- No hosted AI worker/API, actual local Ollama success, live provider call, public product launch, buyer contact, sale, payout or revenue is evidenced. No paid infrastructure/provider spend was initiated in this increment; GitHub Actions account charges/remaining quota were not inspected.
+
+### Next action — exactly one
+
+Dispatch ci.yml with workflow_dispatch on the current exact head of feat/stage-109b-host-qualification-2026-12-05; verify the run SHA matches the live branch head, inspect all six job logs and conclusions, and correct only evidence-backed failures. Do not enable a guest or proceed to the privileged launcher until this increment passes and an actual Linux/KVM host plus authenticated host-attestation contract exists.
