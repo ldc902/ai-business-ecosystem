@@ -329,11 +329,14 @@ class AgentReviewClient:
                 or metadata.get("source_branch") != run.get("source_branch")
                 or metadata.get("source_sha") != run.get("source_sha")
                 or metadata.get("task_contract_sha256") != run.get("task_contract_sha256")
+                or metadata.get("schema_version") != 1
+                or metadata.get("key_version") != 1
+                or metadata.get("created_by") != run.get("agent_id")
                 or "patch_bundle" in metadata
                 or "content" in metadata
                 or not isinstance(metadata.get("encrypted_size_bytes"), int)
                 or isinstance(metadata.get("encrypted_size_bytes"), bool)
-                or metadata.get("encrypted_size_bytes", 0) < 17
+                or not 17 <= metadata.get("encrypted_size_bytes", 0) <= 1_000_016
             ):
                 raise AgentReviewClientError("Patch-bundle metadata does not match the reviewed run.")
 
