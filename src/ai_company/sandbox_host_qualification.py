@@ -5,7 +5,6 @@ import json
 import os
 import platform
 import stat
-import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
@@ -198,7 +197,11 @@ def _attestation_check(key: str, verified: bool | None, subject: str) -> HostChe
 
 def _read_tokens(path: Path) -> frozenset[str]:
     try:
-        return frozenset(path.read_text(encoding="utf-8").split())
+        with path.open("rb") as stream:
+            raw = stream.read(4097)
+        if len(raw) > 4096:
+            return frozenset()
+        return frozenset(raw.decode("utf-8").split())
     except (OSError, UnicodeError):
         return frozenset()
 
