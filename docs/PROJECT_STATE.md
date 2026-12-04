@@ -1185,9 +1185,9 @@ Re-fetch the live Stage 109A branch head and dispatch `ci.yml` with `workflow_di
 
 - Additional code review identified a real edge case: a tracked source path whose first component is `receipt.json` could collide with the Stage 109A metadata receipt written at the checkout root. A top-level file could be replaced by metadata, while a directory of that name could make materialization fail.
 - A narrow child branch was created without changing the validated branch: `fix/stage-109a-reserved-receipt-path-2026-12-05`.
-- Exact corrective head: `5b5d2470c18347770ca21a9dff8f963be5075474`.
+- Code/test correction commit: `5b5d2470c18347770ca21a9dff8f963be5075474`. The branch has subsequent handoff/checkpoint-only commits; fetch the live branch head immediately before dispatch.
 - The correction adds four lines to `src/ai_company/disposable_checkout.py`, reserving the root `receipt.json` namespace case-insensitively, and two parametrized regression cases in `tests/test_disposable_checkout.py` for both a root file and a directory namespace.
-- The corrective branch is exactly two commits ahead of the validated Stage 109A SHA, changes only those two files, and is zero commits behind its parent. No test or workflow evidence has yet been recorded on this corrected head. Run #2527 must not be reused as its validation.
+- The code/test correction itself consists of two commits after the validated Stage 109A SHA and changes only `src/ai_company/disposable_checkout.py` and `tests/test_disposable_checkout.py`; later commits update documentation only. No test or workflow evidence has yet been recorded on any corrected-head commit. Run #2527 must not be reused as its validation.
 - The original run #2527's Windows 3.11 job spent additional time in the setup-python post-job cleanup after the tests succeeded; it ultimately completed success. The final job logs show all six successful conclusions.
 
 ### Integration and external-action boundary
@@ -1199,7 +1199,7 @@ Re-fetch the live Stage 109A branch head and dispatch `ci.yml` with `workflow_di
 
 ### Next action — exactly one
 
-Ask the owner to dispatch `ci.yml` with `workflow_dispatch` on branch `fix/stage-109a-reserved-receipt-path-2026-12-05`. The only acceptable head is `5b5d2470c18347770ca21a9dff8f963be5075474`. Inspect the direct workflow run and all six job conclusions/log summaries. Only if all six pass should the corrected Stage 109A be considered validated and Stage 109B host qualification/design begin. No execution, PR, merge, deployment, provider call or business operation is authorized by these test results.
+Ask the owner to dispatch `ci.yml` with `workflow_dispatch` on branch `fix/stage-109a-reserved-receipt-path-2026-12-05`. Fetch the branch head immediately before dispatch; the direct workflow run must report that exact SHA. Inspect all six job conclusions and log summaries. Only if all six pass should the corrected Stage 109A be considered validated and Stage 109B host qualification/design begin. No execution, PR, merge, deployment, provider call or business operation is authorized by these test results.
 
 ### Stage 109B security research baseline
 
