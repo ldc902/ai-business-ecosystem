@@ -154,7 +154,7 @@ The first code slice for this contract is now present on dependent branch
 `feat/stage-109b2-attestation-envelope-contract-2026-12-05`:
 
 - `src/ai_company/host_attestation_contract.py` defines strict parsers for challenge, evidence-envelope and verifier-result v1 documents.
-- `tests/test_host_attestation_contract.py` adds 28 parameter-expanded test cases across 25 test functions.
+- `tests/test_host_attestation_contract.py` currently defines 28 test functions, including parametrization for 31 parameter-expanded cases.
 - The JSON parser rejects duplicate keys, oversized input, excessive nesting/node counts, overlong strings, invalid UTF-8 and non-finite values. Objects reject missing/unknown fields.
 - Challenge parsing validates the 32-byte canonical base64url nonce, exact mandatory-claim set/order, stable IDs, policy digest and UTC issue/expiry ordering.
 - Evidence parsing binds host/challenge/nonce/policy, verifies the canonical manifest digest, enforces the TPM quote/event-log/AK-chain artifact references, validates every claim's mandatory evidence kinds, rejects orphaned/duplicate artifacts and applies per-artifact/aggregate size limits.
@@ -165,7 +165,7 @@ The first code slice for this contract is now present on dependent branch
 
 The v1 manifest digest uses sorted-key compact JSON with ASCII escaping and non-finite numbers forbidden. This is a serialization contract, not a cryptographic trust claim. A future signer/verifier must use exactly this serialization and independently verify every signature and evidence artifact.
 
-The new source and tests were statically checked for the repository's 100-character line limit. Exact-head CI has not yet run on the Stage 109B.2 branch; do not call these tests passed until its six-job workflow completes successfully.
+The new source and tests were statically checked for the repository's 100-character line limit. Initial exact-head CI run [#2530](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47443356215) was dispatched on SHA `a8ec3239e817311dcacbbb68c5e21c92a494764f`. The two completed Ubuntu jobs exposed a shared defect: the timestamp regular expression was over-escaped, so valid UTC ISO-8601 timestamps were rejected and 23 tests failed in each Ubuntu job. The regex was corrected in commit `a5509549f19adf031d61c0470136f015a908fd31`; three timestamp regression tests were added in `8cd33aed34353e37f20a613077b5f6ff8a994b10`. This newer source/test head has not yet been tested by CI. Do not report the parser tests passed until exact-head CI completes successfully.
 
 ## 10. Current status and explicit blockers
 
