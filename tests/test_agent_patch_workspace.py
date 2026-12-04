@@ -44,7 +44,8 @@ def _make_materializer(
     repository.mkdir()
     workspace_root.mkdir()
 
-    for relative_path, content in (source_files or {"app/source/current.py": b"old source\n"}).items():
+    initial_files = source_files or {"app/source/current.py": b"old source\n"}
+    for relative_path, content in initial_files.items():
         target = repository / relative_path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
@@ -286,7 +287,10 @@ def test_materializer_rejects_agent_write_scope_mismatch(tmp_path):
 def test_materializer_rejects_create_when_source_path_already_exists(tmp_path):
     materializer, ids, _, _, _ = _make_materializer(
         tmp_path,
-        source_files={"app/source/current.py": b"old source\n", "app/source/new.py": b"already here\n"},
+        source_files={
+            "app/source/current.py": b"old source\n",
+            "app/source/new.py": b"already here\n",
+        },
         changes=[
             {"path": "app/source/new.py", "operation": "create", "content": "replacement\n"}
         ],
