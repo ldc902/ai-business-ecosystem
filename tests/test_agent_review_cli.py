@@ -130,6 +130,94 @@ def test_reviewer_cli_rejects_remote_semantic_ollama_url_before_token_prompt(mon
     assert "loopback" in capsys.readouterr().err.lower()
 
 
+
+  
+def test_reviewer_cli_rejects_out_of_range_semantic_timeout_before_token_prompt(monkeypatch, capsys):
+    def unexpected_prompt(_prompt):
+        raise AssertionError("Reviewer credential must not be requested for an invalid semantic timeout.")
+
+    monkeypatch.setattr(agent_review_cli, "_get_hidden_secret", unexpected_prompt)
+
+    result = agent_review_cli.main(["--semantic-timeout-seconds", "301"])
+
+    assert result == 2
+    assert "--semantic-timeout-seconds must be between 30 and 300" in capsys.readouterr().err
+
+
+def test_reviewer_cli_applies_configured_semantic_timeout(monkeypatch, capsys):
+    token = "aic_reviewer-timeout-test-credential"
+    api_http = SimpleNamespace(
+        base_url=httpx.URL("http://127.0.0.1:8000"),
+        get=lambda *_args, **_kwargs: None,
+        post=lambda *_args, **_kwargs: None,
+    )
+    ollama_http = SimpleNamespace(
+        base_url=httpx.URL("http://127.0.0.1:11434"),
+        get=lambda *_args, **_kwargs: None,
+        post=lambda *_args, **_kwargs: None,
+    )
+    client_options = []
+
+    class FakeAsyncClient:
+        def __init__(self, **kwargs):
+            client_options.append(kwargs)
+            self.client = api_http if kwargs["base_url"] == "http://127.0.0.1:8000" else ollama_http
+
+        async def __aenter__(self):
+            return self.client
+
+        async def __aexit__(self, *_args):
+            return None
+
+    class FakeWorker:
+        def __init__(self, review_client, **_kwargs):
+            assert review_client.semantic_assessor is not None
+            assert review_client.semantic_assessor.model_name == "gemma3:4b"
+            assert review_client.semantic_assessor.http_client is ollama_http
+
+        async def run(self):
+            return AgentReviewWorkerSummary(
+                reviews_recorded=1,
+                idle_polls=0,
+                outcomes=(
+                    {
+                        "run_id": "run-timeout",
+                        "review_message_id": "review-timeout",
+                        "source_message_id": "task-timeout",
+                        "verdict": "blocked",
+                        "findings_count": 1,
+                    },
+                ),
+            )
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeAsyncClient)
+    monkeypatch.setattr(agent_review_cli, "LocalAgentReviewWorker", FakeWorker)
+
+    result = asyncio.run(
+        agent_review_cli._run(
+            Namespace(
+                base_url="http://127.0.0.1:8000",
+                semantic_model="gemma3:4b",
+                ollama_url="http://127.0.0.1:11434",
+                semantic_timeout_seconds=123.0,
+                max_reviews=1,
+                max_idle_polls=1,
+                poll_interval_seconds=0.1,
+            ),
+            token,
+        )
+    )
+
+    assert result == 0
+    assert len(client_options) == 2
+    assert client_options[0]["timeout"].read == 15.0
+    assert client_options[1]["timeout"].read == 123.0
+    assert client_options[1]["timeout"].connect == 5.0
+    assert client_options[1]["follow_redirects"] is False
+    assert client_options[1]["trust_env"] is False
+    assert "Verdict: blocked" in capsys.readouterr().out
+
+
 def test_reviewer_cli_rejects_invalid_validation_run_id_before_token_prompt(monkeypatch, capsys):
     def unexpected_prompt(_prompt):
         raise AssertionError("Reviewer credential must not be requested for an invalid validation run ID.")
