@@ -273,7 +273,11 @@ def test_rejects_non_string_lifecycle_state_values() -> None:
         validate_trust_anchor_state_transition([], "active")  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("raw", [b"", b"x" * 65_537, b"\xff", b"[]"])
+@pytest.mark.parametrize(
+    "raw",
+    [b"", b"x" * 65_537, b"\xff", b"[]"],
+    ids=["empty", "oversized_document", "invalid_utf8", "non_object_root"],
+)
 def test_rejects_invalid_root_or_document_size(raw: bytes) -> None:
     with pytest.raises(TrustBundleError):
         parse_verifier_trust_bundle(raw)
