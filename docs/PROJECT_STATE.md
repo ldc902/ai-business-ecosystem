@@ -1284,3 +1284,36 @@ Dispatch ci.yml with workflow_dispatch on the current exact head of feat/stage-1
 ### Next action — exactly one
 
 Create a dependent Stage 109B.2 implementation branch from the latest documentation checkpoint and implement only a bounded, strict, versioned attestation-envelope/challenge/result parser with fail-closed structural validation and adversarial unit tests. Do not implement TPM cryptography by hand, provision a host, store private keys, accept self-asserted security booleans as attested facts, or enable execution. The cryptographic TPM verifier must use a maintained implementation and remain a separate gated increment.
+
+## 40. Stage 109B.2 structural host-attestation parser implemented; exact-head CI pending — 5 December 2026
+
+### Parent Stage 109B validation remains established
+
+- Stage 109B source/test SHA `0ac4f3245313b6e8f7c327e6a87d209392e91da7` passed exact-head workflow [#2529](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47440241499), six of six Ubuntu/macOS Intel/Windows × Python 3.11/3.12 jobs.
+- Per-job totals: Ubuntu and macOS each 1,582 passed / 1 skipped; Windows each 1,581 passed / 2 skipped. Aggregate 9,490 passed / 8 skipped / 12 warnings; no failed job or test. Each job's two warnings were the Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning.
+- The Stage 109B feature branch was subsequently updated with documentation-only commits. Do not misrepresent the later docs-only head as the exact CI-tested source SHA.
+
+### Stage 109B.2 implementation branch
+
+- New dependent branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`.
+- Base: the Stage 109B documentation checkpoint at `6f43debcdf2ad098e8f23ba9fa0e5b0303549d2d`.
+- Added `src/ai_company/host_attestation_contract.py` and `tests/test_host_attestation_contract.py`.
+- The source implements strict v1 structural parsing for verifier challenge, host evidence envelope and verifier appraisal result. The tests contain 28 parameter-expanded cases across 25 test functions.
+- Defensive parsing: UTF-8 and per-document byte bounds; duplicate-key rejection; bounded JSON nesting/node count/string length; non-finite numeric rejection; strict schemas that reject unknown/missing fields; canonical UUID, base64url nonce/signature and SHA-256 validation.
+- Challenge binding: exact host ID, challenge ID, 32-byte nonce, policy digest, verifier ID, required-claim set and UTC challenge validity window.
+- Evidence envelope: canonical manifest digest; explicit TPM quote/event-log/AK-chain artifact references; all nine mandatory host claims; claim-specific artifact-kind requirements; duplicate/orphan artifact rejection; 48-artifact maximum, 32 MB per artifact and 128 MB aggregate descriptor limit.
+- Result structure: nine per-claim appraisal outcomes; consistent approved/rejected/indeterminate decision; Ed25519 algorithm and 64-byte signature encoding checks; canonical signed payload for a future verifier; exact binding to host/challenge/verifier/policy/manifest and per-claim evidence digests.
+- `ParsedHostAttestationResult.cryptographically_verified` is always `false`. The parser does not authenticate the challenge issuer or verify the Ed25519 signature, AK/EK certificate chain, TPM quote, PCRs, event log, reference values, actual evidence blob bytes, runtime controls, current-time expiry or revocation. Parsing an `approved` result is not authorization and cannot enable a guest.
+- The source and test files were statically checked for the 100-character line limit; no over-limit lines remain. The parser uses only the Python standard library and introduces no new dependency or CLI command.
+- The Stage 109B.2 exact-head six-job CI has **not** yet been dispatched or run. The 28 test cases are added but must not be reported as executed/passing until CI returns evidence for the exact branch SHA.
+
+### Host and integration boundaries
+
+- No Linux/KVM host, TPM identity, hardware enrollment, cryptographic attestation verifier, host agent, Firecracker/Jailer, constrained launcher or guest is provisioned or running.
+- No generated-code execution, paid provider dispatch, paid infrastructure, production deployment, buyer contact, publication, sale, payout or revenue is authorized or evidenced.
+- Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; this work remains on a feature branch.
+- Cloudflare Pages Preview suppression remains unconfirmed saved. Do not create a PR while an unapproved public Preview could be triggered.
+
+### Next action — exactly one
+
+Fetch the live head of `feat/stage-109b2-attestation-envelope-contract-2026-12-05` and dispatch `ci.yml` using `workflow_dispatch` on that exact branch. Verify that the resulting run reports the same SHA, inspect all six job logs and pytest summaries, and fix only demonstrated failures. Do not open a PR or implement TPM binary cryptography in this increment.
