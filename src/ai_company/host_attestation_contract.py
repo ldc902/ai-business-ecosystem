@@ -4,6 +4,7 @@ import base64
 import binascii
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -203,7 +204,9 @@ def _inspect_tree(value: Any, *, depth: int = 0, counter: list[int] | None = Non
         counter = [0]
     counter[0] += 1
     if counter[0] > _MAX_JSON_NODES or depth > _MAX_JSON_DEPTH:
-        raise HostAttestationContractError("JSON structure exceeds the configured complexity limit.")
+        raise HostAttestationContractError(
+            "JSON structure exceeds the configured complexity limit."
+        )
     if isinstance(value, dict):
         for key, child in value.items():
             if not isinstance(key, str) or len(key) > 128:
@@ -214,6 +217,8 @@ def _inspect_tree(value: Any, *, depth: int = 0, counter: list[int] | None = Non
             _inspect_tree(child, depth=depth + 1, counter=counter)
     elif isinstance(value, str) and len(value) > 4_096:
         raise HostAttestationContractError("JSON string exceeds the configured length limit.")
+    elif isinstance(value, float) and not math.isfinite(value):
+        raise HostAttestationContractError("JSON contains a non-finite number.")
     elif value is not None and not isinstance(value, (str, int, float, bool)):
         raise HostAttestationContractError("JSON contains an unsupported value.")
 
@@ -230,7 +235,9 @@ def _load_json(raw: str | bytes, *, maximum_bytes: int) -> dict[str, Any]:
         try:
             encoded = raw.encode("utf-8", errors="strict")
         except UnicodeEncodeError:
-            raise HostAttestationContractError("Attestation document contains invalid Unicode.") from None
+            raise HostAttestationContractError(
+                "Attestation document contains invalid Unicode."
+            ) from None
         if len(encoded) > maximum_bytes:
             raise HostAttestationContractError("Attestation document exceeds the byte limit.")
         text = raw
@@ -294,7 +301,9 @@ def _timestamp(value: Any, field: str) -> datetime:
 
 def _decode_nonce(value: str) -> bytes:
     if not _NONCE_RE.fullmatch(value):
-        raise HostAttestationContractError("nonce must be an unpadded base64url encoding of 32 bytes.")
+        raise HostAttestationContractError(
+            "nonce must be an unpadded base64url encoding of 32 bytes."
+        )
     try:
         decoded = base64.urlsafe_b64decode(value + "=")
     except (ValueError, binascii.Error):
@@ -328,12 +337,16 @@ def _canonical_json(value: dict[str, Any]) -> bytes:
             separators=(",", ":"),
         ).encode("ascii")
     except (TypeError, ValueError, UnicodeError):
-        raise HostAttestationContractError("Attestation object cannot be canonically encoded.") from None
+        raise HostAttestationContractError(
+            "Attestation object cannot be canonically encoded."
+        ) from None
 
 
 def _same_claim_order(values: Any) -> tuple[str, ...]:
     if not isinstance(values, list) or tuple(values) != REQUIRED_HOST_CLAIMS:
-        raise HostAttestationContractError("All mandatory host claims must appear exactly once in policy order.")
+        raise HostAttestationContractError(
+            "All mandatory host claims must appear exactly once in policy order."
+        )
     return REQUIRED_HOST_CLAIMS
 
 
@@ -437,7 +450,9 @@ def parse_host_attestation_evidence(
     ):
         raise HostAttestationContractError("Evidence does not match the verifier-issued challenge.")
     if calculate_manifest_sha256(payload) != manifest_sha:
-        raise HostAttestationContractError("Evidence manifest digest does not match its canonical payload.")
+        raise HostAttestationContractError(
+            "Evidence manifest digest does not match its canonical payload."
+        )
 
     tpm_obj = _require_keys(
         payload["tpm_evidence"],
@@ -453,7 +468,9 @@ def parse_host_attestation_evidence(
         tpm_refs.event_log_artifact_id,
         tpm_refs.ak_chain_artifact_id,
     }) != 3:
-        raise HostAttestationContractError("TPM quote, event log and AK chain must be distinct artifacts.")
+        raise HostAttestationContractError(
+            "TPM quote, event log and AK chain must be distinct artifacts."
+        )
 
     artifacts_value = payload["artifacts"]
     if not isinstance(artifacts_value, list) or not 3 <= len(artifacts_value) <= _MAX_ARTIFACTS:
@@ -469,14 +486,22 @@ def parse_host_attestation_evidence(
         artifact_id = _uuid(item["artifact_id"], "artifact_id")
         kind = _text(item["kind"], "artifact kind", _IDENTIFIER_RE)
         if kind not in ARTIFACT_KINDS:
-            raise HostAttestationContractError("Artifact kind is not supported by this schema version.")
+            raise HostAttestationContractError(
+                "Artifact kind is not supported by this schema version."
+            )
         digest = _sha256(item["sha256"], "artifact sha256")
         size = item["byte_length"]
-        if isinstance(size, bool) or not isinstance(size, int) or not 1 <= size <= _MAX_ARTIFACT_BYTES:
+        if (
+            isinstance(size, bool)
+            or not isinstance(size, int)
+            or not 1 <= size <= _MAX_ARTIFACT_BYTES
+        ):
             raise HostAttestationContractError("Artifact byte_length is outside the allowed range.")
         total_bytes += size
         if total_bytes > _MAX_TOTAL_ARTIFACT_BYTES:
-            raise HostAttestationContractError("Total referenced artifact size exceeds the policy limit.")
+            raise HostAttestationContractError(
+                "Total referenced artifact size exceeds the policy limit."
+            )
         if artifact_id in artifact_map:
             raise HostAttestationContractError("Artifact IDs must be unique.")
         reference = ArtifactReference(artifact_id, kind, digest, size)
@@ -490,11 +515,15 @@ def parse_host_attestation_evidence(
     }
     for artifact_id, expected_kind in required_tpm_kinds.items():
         if artifact_id not in artifact_map or artifact_map[artifact_id].kind != expected_kind:
-            raise HostAttestationContractError("TPM evidence reference is missing or has the wrong artifact kind.")
+            raise HostAttestationContractError(
+                "TPM evidence reference is missing or has the wrong artifact kind."
+            )
 
     claims_value = payload["claims"]
     if not isinstance(claims_value, list) or len(claims_value) != len(REQUIRED_HOST_CLAIMS):
-        raise HostAttestationContractError("Evidence must describe every mandatory host claim exactly once.")
+        raise HostAttestationContractError(
+            "Evidence must describe every mandatory host claim exactly once."
+        )
     claims: list[ClaimEvidenceReference] = []
     claim_map: dict[str, ClaimEvidenceReference] = {}
     referenced_artifact_ids = set(required_tpm_kinds)
@@ -508,7 +537,9 @@ def parse_host_attestation_evidence(
             not isinstance(ids_value, list)
             or not 1 <= len(ids_value) <= _MAX_ARTIFACTS_PER_CLAIM
         ):
-            raise HostAttestationContractError("Each claim must reference a bounded non-empty artifact list.")
+            raise HostAttestationContractError(
+                "Each claim must reference a bounded non-empty artifact list."
+            )
         ids = tuple(_uuid(value, "claim artifact_id") for value in ids_value)
         if len(set(ids)) != len(ids):
             raise HostAttestationContractError("A claim cannot repeat an artifact reference.")
@@ -516,7 +547,9 @@ def parse_host_attestation_evidence(
             raise HostAttestationContractError("A claim references an unknown artifact.")
         kinds = {artifact_map[value].kind for value in ids}
         if not CLAIM_ARTIFACT_REQUIREMENTS[key].issubset(kinds):
-            raise HostAttestationContractError("Claim evidence is missing a required evidence kind.")
+            raise HostAttestationContractError(
+                "Claim evidence is missing a required evidence kind."
+            )
         referenced_artifact_ids.update(ids)
         claim_map[key] = ClaimEvidenceReference(key, ids)
         claims.append(claim_map[key])
@@ -524,7 +557,9 @@ def parse_host_attestation_evidence(
     if set(claim_map) != set(REQUIRED_HOST_CLAIMS):
         raise HostAttestationContractError("One or more mandatory host claims are missing.")
     if referenced_artifact_ids != set(artifact_map):
-        raise HostAttestationContractError("Envelope contains an artifact that no claim or TPM field references.")
+        raise HostAttestationContractError(
+            "Envelope contains an artifact that no claim or TPM field references."
+        )
 
     return HostAttestationEvidenceEnvelope(
         host_id=host_id,
@@ -539,7 +574,7 @@ def parse_host_attestation_evidence(
 
 
 def parse_host_attestation_result(raw: str | bytes) -> ParsedHostAttestationResult:
-    """Parse a verifier-result shape. It never verifies the result signature or authorizes a host."""
+    """Parse verifier-result structure only; this never verifies a signature or authorizes a host."""
     payload = _load_json(raw, maximum_bytes=_MAX_RESULT_BYTES)
     _require_keys(
         payload,
@@ -578,7 +613,9 @@ def parse_host_attestation_result(raw: str | bytes) -> ParsedHostAttestationResu
 
     claims_value = payload["claims"]
     if not isinstance(claims_value, list) or len(claims_value) != len(REQUIRED_HOST_CLAIMS):
-        raise HostAttestationContractError("Verifier result must assess every mandatory host claim.")
+        raise HostAttestationContractError(
+            "Verifier result must assess every mandatory host claim."
+        )
     claims: list[AppraisedClaim] = []
     seen: set[str] = set()
     for item in claims_value:
@@ -599,8 +636,13 @@ def parse_host_attestation_result(raw: str | bytes) -> ParsedHostAttestationResu
         if status not in {"pass", "fail", "unknown"}:
             raise HostAttestationContractError("Verifier claim status is not supported.")
         hashes_value = item["evidence_sha256s"]
-        if not isinstance(hashes_value, list) or not 1 <= len(hashes_value) <= _MAX_ARTIFACTS_PER_CLAIM:
-            raise HostAttestationContractError("Claim evidence digests are outside the allowed count.")
+        if (
+            not isinstance(hashes_value, list)
+            or not 1 <= len(hashes_value) <= _MAX_ARTIFACTS_PER_CLAIM
+        ):
+            raise HostAttestationContractError(
+                "Claim evidence digests are outside the allowed count."
+            )
         hashes = tuple(_sha256(value, "claim evidence digest") for value in hashes_value)
         if len(set(hashes)) != len(hashes):
             raise HostAttestationContractError("Claim evidence digests must be unique.")
@@ -618,7 +660,9 @@ def parse_host_attestation_result(raw: str | bytes) -> ParsedHostAttestationResu
         else "approved"
     )
     if decision != expected_decision:
-        raise HostAttestationContractError("Overall decision conflicts with the mandatory claim statuses.")
+        raise HostAttestationContractError(
+            "Overall decision conflicts with the mandatory claim statuses."
+        )
 
     signature_obj = _require_keys(
         payload["signature"],
@@ -626,10 +670,14 @@ def parse_host_attestation_result(raw: str | bytes) -> ParsedHostAttestationResu
     )
     algorithm = _text(signature_obj["algorithm"], "signature algorithm")
     if algorithm != "Ed25519":
-        raise HostAttestationContractError("Only the configured Ed25519 result signature is permitted.")
+        raise HostAttestationContractError(
+            "Only the configured Ed25519 result signature is permitted."
+        )
     signature_value = _text(signature_obj["value"], "signature", _SIGNATURE_RE)
     signature_bytes = _decode_signature(signature_value)
-    signed_payload = _canonical_json({key: value for key, value in payload.items() if key != "signature"})
+    signed_payload = _canonical_json(
+        {key: value for key, value in payload.items() if key != "signature"}
+    )
 
     return ParsedHostAttestationResult(
         verifier_id=verifier_id,
@@ -669,7 +717,9 @@ def validate_attestation_binding(
         or result.policy_sha256 != challenge.policy_sha256
         or result.manifest_sha256 != evidence.manifest_sha256
     ):
-        raise HostAttestationContractError("Verifier result is not bound to the exact host challenge and manifest.")
+        raise HostAttestationContractError(
+            "Verifier result is not bound to the exact host challenge and manifest."
+        )
 
     artifacts = evidence.artifact_map
     claims = evidence.claim_map
@@ -679,4 +729,6 @@ def validate_attestation_binding(
             artifacts[artifact_id].sha256 for artifact_id in evidence_claim.artifact_ids
         }
         if set(appraisal.evidence_sha256s) != expected_hashes:
-            raise HostAttestationContractError("Verifier claim evidence digests do not match the submitted evidence.")
+            raise HostAttestationContractError(
+                "Verifier claim evidence digests do not match the submitted evidence."
+            )
