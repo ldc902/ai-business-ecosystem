@@ -207,6 +207,18 @@ def test_rejects_excessive_json_nesting() -> None:
         parse_host_attestation_challenge(json.dumps(payload))
 
 
+def test_rejects_non_finite_json_numbers() -> None:
+    raw = json.dumps(_challenge_payload())
+    raw = raw.replace(
+        '"verifier_id"',
+        '"overflow":1e500,"verifier_id"',
+        1,
+    )
+
+    with pytest.raises(HostAttestationContractError, match="non-finite"):
+        parse_host_attestation_challenge(raw)
+
+
 def test_parses_evidence_and_binds_all_required_host_claims() -> None:
     challenge = _challenge()
     payload = _evidence_payload(challenge)
