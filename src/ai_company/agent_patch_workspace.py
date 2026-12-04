@@ -111,8 +111,22 @@ def _canonical_uuid(value: Any, field: str) -> str:
     return value
 
 
-def _regular_file_bytes(path: Path, *, maximum: int) -> bytes:
+def _is_link_or_reparse_point(path: Path) -> bool:
     if path.is_symlink():
+        return True
+    is_junction = getattr(os.path, "isjunction", None)
+    if callable(is_junction) and is_junction(path):
+        return True
+    try:
+        attributes = getattr(path.lstat(), "st_file_attributes", 0)
+    except OSError:
+        return False
+    reparse_attribute = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    return bool(reparse_attribute and attributes & reparse_attribute)
+
+
+def _regular_file_bytes(path: Path, *, maximum: int) -> bytes:
+    if _is_link_or_reparse_point(path):
         raise PatchWorkspaceConflict("A workspace file is a symbolic link.")
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     try:
@@ -136,8 +150,8 @@ def _regular_file_bytes(path: Path, *, maximum: int) -> bytes:
 
 def _ensure_directory(path: Path, *, create: bool) -> bool:
     """Ensure one directory is a plain directory; return whether this call created it."""
-    if path.is_symlink():
-        raise PatchWorkspaceConflict("Symbolic-link workspace directories are forbidden.")
+    if _is_link_or_reparse_point(path):
+        raise PatchWorkspaceConflict("Linked or reparse-point workspace directories are forbidden.")
     if not path.exists() and create:
         try:
             path.mkdir(mode=0o700)
@@ -177,8 +191,8 @@ def _write_exclusive_file(root: Path, relative_path: str, content: bytes) -> Non
             raise PatchWorkspaceConflict("A workspace path escaped its isolated root.")
 
     destination = parent / parts[-1]
-    if destination.is_symlink():
-        raise PatchWorkspaceConflict("A materialized file cannot be a symbolic link.")
+    if _is_link_or_reparse_point(destination):
+        raise PatchWorkspaceConflict("A materialized file cannot be linked or redirected.")
     flags = (
         os.O_WRONLY
         | os.O_CREAT
@@ -232,7 +246,7 @@ class LocalPatchBundleMaterializer:
     ) -> None:
         repository_input = Path(repository_root).expanduser()
         workspace_input = Path(workspace_root).expanduser()
-        if repository_input.is_symlink() or workspace_input.is_symlink():
+        if _is_link_or_reparse_point(repository_input) or _is_link_or_reparse_point(workspace_input):
             raise ValueError("Repository and workspace roots cannot be symbolic links.")
         try:
             repository = repository_input.resolve(strict=True)
@@ -325,10 +339,13 @@ class LocalPatchBundleMaterializer:
         return entries
 
     @staticmethod
-    def _validate_task_and_manifest(run: dict[str, Any], manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    def _validate_task_and_manifest(
+        run: dict[str, Any], manifest: dict[str, Any]
+    ) -> list[dict[str, Any]]:
         contract = run.get("task_contract")
         role = run.get("agent_role_snapshot")
-        changes = manifest.get("proposal", {}).get("changes") if isinstance(manifest, dict) else None
+        proposal = manifest.get("proposal") if isinstance(manifest, dict) else None
+        changes = proposal.get("changes") if isinstance(proposal, dict) else None
         if (
             not isinstance(contract, dict)
             or not isinstance(role, str)
@@ -397,8 +414,13 @@ class LocalPatchBundleMaterializer:
         ):
             raise PatchWorkspaceError("The patch bundle, manifest and run are not consistently bound.")
 
-        if stored.get("agent_id") != run.get("agent_id") or manifest.get("agent_id") != run.get("agent_id"):
-            raise PatchWorkspaceError("The patch bundle and manifest agent binding does not match the run.")
+        if (
+            stored.get("agent_id") != run.get("agent_id")
+            or manifest.get("agent_id") != run.get("agent_id")
+        ):
+            raise PatchWorkspaceError(
+                "The patch bundle and manifest agent binding does not match the run."
+            )
         for field in ("source_branch", "source_sha", "task_contract_sha256"):
             if (
                 stored.get(field) != run.get(field)
@@ -518,7 +540,11 @@ class LocalPatchBundleMaterializer:
                 if existing is None:
                     raise PatchWorkspaceConflict("A modify operation requires an existing tracked source file.")
                 mode, object_type, object_sha = existing
-                if mode not in {"100644", "100755"} or object_type != "blob" or not _SHA_RE.fullmatch(object_sha):
+                if (
+                    mode not in {"100644", "100755"}
+                    or object_type != "blob"
+                    or not _SHA_RE.fullmatch(object_sha)
+                ):
                     raise PatchWorkspaceConflict("Only regular tracked source files can be modified.")
                 size_text = self._git(
                     ("cat-file", "-s", object_sha),
@@ -556,7 +582,11 @@ class LocalPatchBundleMaterializer:
                 {
                     "path": path,
                     "operation": operation,
-                    "before_sha256": hashlib.sha256(before_bytes).hexdigest() if before_bytes is not None else None,
+                    "before_sha256": (
+                        hashlib.sha256(before_bytes).hexdigest()
+                        if before_bytes is not None
+                        else None
+                    ),
                     "before_bytes": len(before_bytes) if before_bytes is not None else 0,
                     "candidate_sha256": hashlib.sha256(candidate).hexdigest(),
                     "candidate_bytes": len(candidate),
@@ -606,11 +636,11 @@ class LocalPatchBundleMaterializer:
             current_path = Path(current)
             for name in directories:
                 item = current_path / name
-                if item.is_symlink() or not item.is_dir():
+                if _is_link_or_reparse_point(item) or not item.is_dir():
                     raise PatchWorkspaceConflict("An existing workspace contains a linked directory.")
             for name in filenames:
                 item = current_path / name
-                if item.is_symlink() or not item.is_file():
+                if _is_link_or_reparse_point(item) or not item.is_file():
                     raise PatchWorkspaceConflict("An existing workspace contains a non-regular file.")
                 actual_files.add(item.relative_to(workspace).as_posix())
 
@@ -647,8 +677,8 @@ class LocalPatchBundleMaterializer:
         receipt_bytes = _canonical_json(receipt) + b"\n"
         run_dir = self.workspace_root / run["run_id"]
         workspace = run_dir / stored["patch_bundle_id"]
-        if workspace.is_symlink():
-            raise PatchWorkspaceConflict("The target patch workspace is a symbolic link.")
+        if _is_link_or_reparse_point(workspace):
+            raise PatchWorkspaceConflict("The target patch workspace cannot be linked or redirected.")
 
         run_dir_created = _ensure_directory(run_dir, create=True)
         if workspace.exists():
@@ -687,7 +717,7 @@ class LocalPatchBundleMaterializer:
                 created=True,
             )
         except Exception:
-            if workspace_created and workspace.exists() and not workspace.is_symlink():
+            if workspace_created and workspace.exists() and not _is_link_or_reparse_point(workspace):
                 try:
                     shutil.rmtree(workspace)
                 except OSError:
