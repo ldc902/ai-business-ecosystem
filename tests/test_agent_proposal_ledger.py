@@ -574,6 +574,7 @@ def test_run_has_bounded_immutable_proposal_count_and_replay_does_not_consume_ca
             proposal=PROPOSAL,
             idempotency_key=f"bounded-proposal-{index + 1}",
             actor=ACTOR,
+            max_proposals_per_run=4,
         )
         assert created is True
         assert metadata["run_id"] == run["run_id"]
@@ -584,6 +585,7 @@ def test_run_has_bounded_immutable_proposal_count_and_replay_does_not_consume_ca
         proposal=PROPOSAL,
         idempotency_key=first_key,
         actor=ACTOR,
+        max_proposals_per_run=4,
     )
 
     assert created is False
@@ -597,6 +599,7 @@ def test_run_has_bounded_immutable_proposal_count_and_replay_does_not_consume_ca
             proposal=PROPOSAL,
             idempotency_key="bounded-proposal-5",
             actor=ACTOR,
+            max_proposals_per_run=4,
         )
 
     assert len(ledger.list_proposals(run["run_id"])) == 4
