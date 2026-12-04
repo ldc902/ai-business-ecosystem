@@ -2966,6 +2966,7 @@ async def submit_assigned_agent_proposal(
             idempotency_key=request.idempotency_key,
             actor=identity["agent_id"],
             max_proposals_per_run=MAX_AGENT_PROPOSALS_PER_RUN,
+            require_running_for_new=True,
         )
         if not created:
             response.status_code = 200
@@ -3067,10 +3068,15 @@ async def receive_independent_review_inbox(
                 for linked in linked_messages
             ):
                 continue
+            run_events = agent_run_ledger.list_events(run["run_id"], limit=500)
+            # list_events returns the oldest events and truncates at the requested limit.
+            # Exactly 500 rows is therefore ambiguous and must not be treated as complete.
+            if len(run_events) == 500:
+                raise AgentProposalValidationError(
+                    "Run event history exceeds the bounded reviewer audit scan."
+                )
             proposal_events = [
-                event
-                for event in agent_run_ledger.list_events(run["run_id"], limit=500)
-                if event["event_type"] == "proposal_stored"
+                event for event in run_events if event.get("event_type") == "proposal_stored"
             ]
             proposal_validations = []
             if proposal_events:
@@ -3078,17 +3084,51 @@ async def receive_independent_review_inbox(
                     raise AgentProposalValidationError(
                         "The run exceeds the bounded reviewer proposal capacity."
                     )
+                event_by_proposal_id: dict[str, dict[str, Any]] = {}
+                for event in proposal_events:
+                    details = event.get("details")
+                    proposal_id = details.get("proposal_id") if isinstance(details, dict) else None
+                    if (
+                        event.get("run_id") != run["run_id"]
+                        or not isinstance(proposal_id, str)
+                        or proposal_id in event_by_proposal_id
+                    ):
+                        raise AgentProposalValidationError(
+                            "Proposal audit events contain a missing, duplicate or foreign proposal identity."
+                        )
+                    event_by_proposal_id[proposal_id] = event
+
                 proposal_ledger, proposal_validator = _get_agent_proposal_services()
                 stored_proposals = proposal_ledger.list_proposals(
                     run["run_id"],
                     limit=MAX_AGENT_PROPOSALS_PER_RUN + 1,
                 )
-                if len(stored_proposals) != len(proposal_events):
+                stored_by_proposal_id = {
+                    item.get("proposal_id"): item for item in stored_proposals
+                }
+                if (
+                    len(stored_proposals) > MAX_AGENT_PROPOSALS_PER_RUN
+                    or len(stored_by_proposal_id) != len(stored_proposals)
+                    or event_by_proposal_id.keys() != stored_by_proposal_id.keys()
+                ):
                     raise AgentProposalValidationError(
                         "Proposal records do not match their immutable run audit events."
                     )
-                for proposal_metadata in stored_proposals:
-                    validation = proposal_validator.validate(proposal_metadata["proposal_id"])
+
+                for proposal_id, proposal_metadata in stored_by_proposal_id.items():
+                    event = event_by_proposal_id[proposal_id]
+                    details = event["details"]
+                    if (
+                        event.get("actor") != proposal_metadata.get("created_by")
+                        or details.get("proposal_type") != proposal_metadata.get("proposal_type")
+                        or details.get("key_version") != proposal_metadata.get("key_version")
+                        or details.get("encrypted_size_bytes") != proposal_metadata.get("encrypted_size_bytes")
+                        or details.get("content_stored_encrypted") is not True
+                    ):
+                        raise AgentProposalValidationError(
+                            "Proposal metadata does not match its immutable encrypted-storage audit event."
+                        )
+                    validation = proposal_validator.validate(proposal_id)
                     proposal_validations.append(
                         {
                             "proposal": proposal_metadata,
