@@ -221,6 +221,26 @@ def _count_agent_run_proposal_records(run_id: str) -> int:
         connection.close()
 
 
+def _count_agent_run_patch_bundle_records(run_id: str) -> int:
+    """Count encrypted patch bundles without initializing the OS credential vault."""
+    connection = sqlite3.connect(agent_run_ledger.database_path, timeout=5.0)
+    try:
+        table = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_patch_bundles'"
+        ).fetchone()
+        if table is None:
+            return 0
+        row = connection.execute(
+            "SELECT COUNT(*) FROM agent_patch_bundles WHERE run_id=?",
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            raise sqlite3.DatabaseError("Patch-bundle count query returned no aggregate row.")
+        return int(row[0])
+    finally:
+        connection.close()
+
+
 owner_adjudication_ledger = OwnerAdjudicationLedger(
     settings.database_path,
     runs=agent_run_ledger,
@@ -1011,6 +1031,32 @@ class AgentProposalSubmitRequest(BaseModel):
         "implementation_plan", "patch_manifest", "test_report", "review_findings",
     ]
     proposal: dict[str, Any]
+    idempotency_key: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+    )
+
+
+class PatchBundleFileChangeRequest(BaseModel):
+    """One UTF-8 text file payload; source path and content are checked against its manifest."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    path: str = Field(min_length=1, max_length=512)
+    operation: Literal["create", "modify"]
+    content: str = Field(max_length=1_000_000)
+
+
+class AgentPatchBundleSubmitRequest(BaseModel):
+    """A single bounded encrypted content bundle linked to an existing patch manifest."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    manifest_proposal_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
+    changes: list[PatchBundleFileChangeRequest] = Field(min_length=1, max_length=50)
     idempotency_key: str = Field(
         min_length=1,
         max_length=128,
@@ -3028,6 +3074,79 @@ async def submit_assigned_agent_proposal(
         raise HTTPException(status_code=503, detail="Encrypted proposal storage is unavailable.") from None
 
 
+@app.post("/v1/agent/runs/{run_id}/patch-bundles", status_code=201)
+async def submit_assigned_agent_patch_bundle(
+    run_id: str,
+    request: AgentPatchBundleSubmitRequest,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Store one encrypted patch bundle for the authenticated assigned agent."""
+    try:
+        run = agent_run_ledger.get_run(run_id)
+        if run is None or run.get("agent_id") != identity.get("agent_id"):
+            raise HTTPException(status_code=404, detail="Assigned agent run was not found.")
+
+        patch_bundle = {
+            "manifest_proposal_id": request.manifest_proposal_id,
+            "changes": [item.model_dump() for item in request.changes],
+        }
+        encoded_bundle = json.dumps(
+            patch_bundle,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        require_provider_safe_texts([encoded_bundle])
+        proposal_ledger, _proposal_validator = _get_agent_proposal_services()
+        metadata, created = proposal_ledger.store_patch_bundle(
+            run_id,
+            manifest_proposal_id=request.manifest_proposal_id,
+            patch_bundle=patch_bundle,
+            idempotency_key=request.idempotency_key,
+            actor=identity["agent_id"],
+            max_bundles_per_run=MAX_AGENT_PROPOSALS_PER_RUN,
+            require_running_for_new=True,
+        )
+        if not created:
+            response.status_code = 200
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return {
+            "patch_bundle": metadata,
+            "created": created,
+            "content_stored_encrypted": True,
+            "owner_approval_required": True,
+            "execution_enabled": False,
+            "patch_application_enabled": False,
+        }
+    except HTTPException:
+        raise
+    except ProviderDataPolicyError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "message": "Patch-bundle content was blocked before encrypted persistence.",
+                "finding_categories": list(exc.categories),
+            },
+        ) from None
+    except AgentProposalConflict:
+        raise HTTPException(status_code=409, detail="Patch bundle conflicts with immutable history.") from None
+    except AgentProposalNotFound:
+        raise HTTPException(status_code=404, detail="Assigned run or patch manifest was not found.") from None
+    except AgentProposalKeyUnavailable:
+        raise HTTPException(status_code=503, detail="The approved OS credential vault is unavailable.") from None
+    except AgentProposalError:
+        raise HTTPException(status_code=422, detail="Patch bundle failed bounded source or schema validation.") from None
+    except (TypeError, ValueError, RecursionError, UnicodeEncodeError):
+        raise HTTPException(status_code=422, detail="Patch bundle must be bounded canonical UTF-8 JSON.") from None
+    except AgentRunError:
+        raise HTTPException(status_code=404, detail="Assigned agent run was not found.") from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(status_code=503, detail="Encrypted patch-bundle storage is unavailable.") from None
+
+
 @app.post("/v1/agent/reviews/inbox")
 async def receive_independent_review_inbox(
     request: AgentInboxReceiveRequest,
@@ -3167,6 +3286,77 @@ async def receive_independent_review_inbox(
                         }
                     )
 
+            patch_bundle_events = [
+                event for event in run_events
+                if event.get("event_type") == "patch_bundle_stored"
+            ]
+            patch_bundle_record_count = _count_agent_run_patch_bundle_records(run["run_id"])
+            if patch_bundle_record_count != len(patch_bundle_events):
+                raise AgentProposalValidationError(
+                    "Encrypted patch-bundle rows do not match their immutable audit events."
+                )
+            if patch_bundle_record_count > MAX_AGENT_PROPOSALS_PER_RUN:
+                raise AgentProposalValidationError(
+                    "The run exceeds the bounded reviewer patch-bundle capacity."
+                )
+            patch_bundle_validations = []
+            if patch_bundle_events:
+                event_by_bundle_id: dict[str, dict[str, Any]] = {}
+                for event in patch_bundle_events:
+                    details = event.get("details")
+                    bundle_id = (
+                        details.get("patch_bundle_id") if isinstance(details, dict) else None
+                    )
+                    if (
+                        event.get("run_id") != run["run_id"]
+                        or not isinstance(bundle_id, str)
+                        or bundle_id in event_by_bundle_id
+                    ):
+                        raise AgentProposalValidationError(
+                            "Patch-bundle audit events contain a missing, duplicate or foreign identity."
+                        )
+                    event_by_bundle_id[bundle_id] = event
+
+                proposal_ledger, proposal_validator = _get_agent_proposal_services()
+                stored_bundles = proposal_ledger.list_patch_bundles(
+                    run["run_id"],
+                    limit=MAX_AGENT_PROPOSALS_PER_RUN + 1,
+                )
+                stored_by_bundle_id = {
+                    item.get("patch_bundle_id"): item for item in stored_bundles
+                }
+                if (
+                    len(stored_bundles) > MAX_AGENT_PROPOSALS_PER_RUN
+                    or len(stored_by_bundle_id) != len(stored_bundles)
+                    or event_by_bundle_id.keys() != stored_by_bundle_id.keys()
+                ):
+                    raise AgentProposalValidationError(
+                        "Patch-bundle records do not match their immutable audit events."
+                    )
+
+                for bundle_id, bundle_metadata in stored_by_bundle_id.items():
+                    event = event_by_bundle_id[bundle_id]
+                    details = event["details"]
+                    if (
+                        event.get("actor") != bundle_metadata.get("created_by")
+                        or details.get("manifest_proposal_id")
+                        != bundle_metadata.get("manifest_proposal_id")
+                        or details.get("key_version") != bundle_metadata.get("key_version")
+                        or details.get("encrypted_size_bytes")
+                        != bundle_metadata.get("encrypted_size_bytes")
+                        or details.get("content_stored_encrypted") is not True
+                    ):
+                        raise AgentProposalValidationError(
+                            "Patch-bundle metadata does not match its immutable storage audit event."
+                        )
+                    validation = proposal_validator.validate_patch_bundle(bundle_id)
+                    patch_bundle_validations.append(
+                        {
+                            "patch_bundle": bundle_metadata,
+                            "validation": validation.to_dict(),
+                        }
+                    )
+
             reviews.append(
                 {
                     "run": {
@@ -3188,6 +3378,7 @@ async def receive_independent_review_inbox(
                     # Only metadata and deterministic validation reports cross the reviewer
                     # inbox; decrypted proposal bodies remain inside the encrypted ledger.
                     "proposal_validations": proposal_validations,
+                    "patch_bundle_validations": patch_bundle_validations,
                 }
             )
 
