@@ -281,6 +281,15 @@ class LocalPatchBundleMaterializer:
             or workspace in repository.parents
         ):
             raise ValueError("The isolated workspace root must not overlap the source repository.")
+        if os.name != "nt":
+            try:
+                workspace_mode = stat.S_IMODE(workspace.stat().st_mode)
+            except OSError:
+                raise ValueError("workspace_root permissions could not be checked.") from None
+            if workspace_mode & 0o077:
+                raise ValueError(
+                    "On POSIX systems, workspace_root must be private to the current user."
+                )
         for dependency, method in (
             (run_ledger, "get_run"),
             (proposal_ledger, "get_patch_bundle"),
@@ -716,6 +725,7 @@ class LocalPatchBundleMaterializer:
                     raise PatchWorkspaceConflict(
                         "An existing workspace contains a linked directory."
                     )
+                _ensure_directory(item, create=False)
                 actual_directories.add(item.relative_to(workspace).as_posix())
             for name in filenames:
                 item = current_path / name
