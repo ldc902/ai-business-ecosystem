@@ -1074,13 +1074,13 @@ The ecosystem is intended to coordinate research and opportunity discovery, stra
 ### Stage 108 — current branch and implementation
 
 - Branch: feat/stage-108-isolated-patch-workspace-2026-12-05.
-- Stage 108 implementation and CI-matrix commit before this checkpoint-only update: 8df73eeb2951daac724ede7d16cbb172feb7e477.
-- Base: Stage 107 source SHA fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71; at that implementation commit the branch was 12 commits ahead, 0 behind. This checkpoint update adds only documentation.
+- Current branch head after the first CI-driven corrections and documentation updates: 3167b71809bc754f78b8dd518026fa8b14e74296.
+- Base: Stage 107 source SHA fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71. The branch has 20 commits ahead and 0 behind at this checkpoint.
 - Changed files: .github/workflows/ci.yml, docs/STAGE_108_ISOLATED_PATCH_REVIEW_WORKSPACE_2026-12-05.md, src/ai_company/agent_patch_workspace.py, and tests/test_agent_patch_workspace.py.
 - The CI matrix on this branch uses ubuntu-latest, macos-15-intel, and windows-latest, each with Python 3.11 and 3.12. The only workflow change is the macOS runner label, chosen because the original macOS runner queue remained unassigned while the Intel runner completed both jobs.
 - The new LocalPatchBundleMaterializer creates a sparse before/after review snapshot for only the changed files. It reads original bytes from the exact pinned Git commit, validates the Stage 107 bundle and Stage 103 allowlist again, writes outside the source repository, records a metadata-only receipt, and verifies exact bytes on idempotent replay.
 - The component is deliberately not a full project checkout. It does not execute code, run tests, invoke a shell, modify the live repository, grant approval, create a PR, merge, or deploy. There is no API or worker integration yet.
-- Fourteen focused tests have been added. They have **not yet been run** on this branch. Exact-head CI remains the next acceptance gate.
+- Fifteen focused tests have been added. First exact-head run [47422788714](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47422788714) used the earlier SHA cfc2926bdbd97812f9b9eab0c1571c3b6f5a5757. Both Ubuntu jobs failed with 10 test failures caused by fixtures using the disallowed recursive allowlist `app/**` and an overlap test whose workspace directory did not exist; the first error is expected under Stage 103's narrow-write-scope contract. The fixtures were corrected to use `app/source/*` and to create the overlap directory. A POSIX-only private-workspace-root check and regression test were also added. These corrections are now in the current branch and require a fresh exact-SHA CI run. The four other jobs in the first run were still executing at the time of this checkpoint; they do not validate the corrected head.
 
 ### Merge and external-action status
 
@@ -1091,4 +1091,4 @@ The ecosystem is intended to coordinate research and opportunity discovery, stra
 
 ### Next action
 
-Dispatch ci.yml on this Stage 108 branch and verify the exact branch SHA and all six jobs. On failure, inspect the exact job logs and correct the narrow cause; do not create a PR or start a duplicate workflow. Only after exact-head CI passes should Stage 108 be considered validated and the next isolated test-execution/sandbox stage be designed.
+Dispatch ci.yml against the corrected Stage 108 tree using its current exact SHA and verify all six jobs. The earlier run #2521 is on the superseded SHA and shares the feature-branch concurrency group; use a separate verification branch pointing to the corrected commit if it is still running, so a new dispatch does not cancel the older run. On failure, inspect the exact job logs and correct the narrow cause; do not create a PR. Only after exact-head CI passes should Stage 108 be considered validated and the next isolated test-execution/sandbox stage be designed.
