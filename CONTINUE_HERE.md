@@ -33,7 +33,7 @@
 - Source and test files have no lines over 100 characters. No new dependency or CLI command was added.
 - The timestamp regex correction is in commits `a5509549f19adf031d61c0470136f015a908fd31` and `8cd33aed34353e37f20a613077b5f6ff8a994b10` (fix plus fractional/invalid-calendar/offset regression tests).
 - A second review found and fixed the result-lifetime gap: source commit `a0154007223006a240a18c351856a8e04b825cdc`, two boundary tests `6bccea5da3d03def0ef0b116c1f81fe02086d1a1`.
-- Follow-up CI [run #2531](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47444128654) targeted older SHA `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`. Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11 passed (each 1,613 passed, 1 skipped, 2 warnings). At the checkpoint, the other three jobs were still running; fetch their eventual outcomes, but do not count this run as validation for the newer expiry-boundary fix.
+- Follow-up CI [run #2531](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47444128654) completed successfully 6/6 on older SHA `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`: Ubuntu/macOS Intel Python 3.11/3.12 each 1,613 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each 1,612 passed / 2 skipped / 2 warnings. Aggregate 9,676 passed / 8 skipped / 12 warnings. It does not validate the newer expiry-boundary fix.
 - **Current source/tests/docs head is newer than run #2531.** It has not been validated by exact-head CI yet.
 
 ## Required next action — exact-head CI
