@@ -1317,3 +1317,28 @@ Create a dependent Stage 109B.2 implementation branch from the latest documentat
 ### Next action — exactly one
 
 Fetch the live head of `feat/stage-109b2-attestation-envelope-contract-2026-12-05` and dispatch `ci.yml` using `workflow_dispatch` on that exact branch. Verify that the resulting run reports the same SHA, inspect all six job logs and pytest summaries, and fix only demonstrated failures. Do not open a PR or implement TPM binary cryptography in this increment.
+
+## 41. Stage 109B.2 CI found shared UTC timestamp-regex defect; correction committed — 5 December 2026
+
+### Initial exact-head CI outcome
+
+- Workflow run [#2530](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47443356215), run ID `47443356215`, was manually dispatched on the then-current branch SHA `a8ec3239e817311dcacbbb68c5e21c92a494764f`. The run's branch and head SHA matched the branch ref at dispatch.
+- Ubuntu Python 3.11 and Ubuntu Python 3.12 completed with failure in `Run tests`; compile passed in both jobs.
+- Both Ubuntu summaries were identical: 1,587 passed, 1 skipped, 23 failed, 2 warnings. All 23 failures were under `tests/test_host_attestation_contract.py`.
+- Root cause: `_TIMESTAMP_RE` used a raw-string pattern with over-escaped digit/dot metacharacters (literal backslash rather than regex digit/wildcard syntax). Valid UTC timestamps such as `2026-12-05T00:00:00Z` were rejected as malformed. This also masked the intended expiry-order and claim-order assertions.
+- At the last observation, the four Windows/macOS jobs were still in progress; the overall workflow had not completed. Their result must be fetched from GitHub rather than inferred from the Ubuntu failure.
+
+### Evidence-backed correction
+
+- Source correction: `a5509549f19adf031d61c0470136f015a908fd31`; changed the UTC timestamp pattern to use the correct regex digit/dot escapes.
+- Added timestamp regression cases in `8cd33aed34353e37f20a613077b5f6ff8a994b10`: valid fractional UTC timestamps, impossible calendar dates and timezone-offset rejection.
+- The corrected source timestamp pattern was fetched from the live branch and confirmed as `r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z$"` in the Python source representation (one regex escape per metacharacter).
+- The current Stage 109B.2 branch contains this code/test correction plus documentation. The code and test files were rechecked against the 100-character line limit; no over-limit lines remain.
+- The current suite has 28 test functions (31 parameter-expanded cases). The corrected source/test SHA has not yet been validated by CI. The failed Ubuntu results from run #2530 belong only to the older SHA and must not be reused as validation for the correction.
+
+### Current status and next action
+
+- Stage 109B.2 remains unvalidated; the initial attempt found a real code defect and was not a passing CI run.
+- Re-fetch the live branch head, dispatch a fresh six-job `ci.yml` `workflow_dispatch` run on that exact branch, and verify the run SHA matches. If the old run is still in progress, record its eventual Windows/macOS outcomes separately; do not conflate those with the corrected SHA.
+- Do not open a PR or start TPM cryptographic verification until corrected exact-head CI passes. The parser remains structural only; no key, TPM identity, Linux/KVM host, attester, verifier or sandbox is deployed.
+- Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`. Cloudflare Pages preview suppression is unconfirmed; keep this branch unmerged and without a PR.
