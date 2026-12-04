@@ -239,7 +239,7 @@ def test_test_report_rejects_inconsistent_counts_and_different_source_sha(tmp_pa
     )
     from ai_company.agent_proposal_ledger import AgentProposalLedger
 
-    ledger = AgentProposalLedger(context["runs"])
+    ledger = AgentProposalLedger(context["runs"], key_provider=MemoryKeyProvider())
     validator = AgentProposalValidator(ledger, context["runs"])
     metadata = store(
         ledger,
@@ -305,3 +305,42 @@ def test_proposal_cannot_be_validated_before_run_enters_independent_review(tmp_p
     assert report.status == "rejected"
     assert report.findings == ("run_not_awaiting_independent_review",)
     assert context["runs"].get_run(run["run_id"])["status"] == "running"
+
+
+
+def test_validator_detects_run_task_contract_digest_mismatch(tmp_path):
+    import json
+    import sqlite3
+
+    context, run, ledger, validator = make_reviewable(tmp_path)
+    contract = run["task_contract"]
+    metadata = store(
+        ledger,
+        run,
+        "implementation_plan",
+        {
+            "objective": contract["objective"],
+            "steps": ["Inspect the source and preserve the immutable task contract."],
+            "acceptance_criteria": contract["acceptance_criteria"],
+        },
+        "stage105-tampered-contract",
+    )
+    modified_contract = {**contract, "objective": "A tampered task objective."}
+    encoded = json.dumps(
+        modified_contract,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    with sqlite3.connect(context["database"]) as conn:
+        conn.execute("DROP TRIGGER agent_run_identity_immutable")
+        conn.execute(
+            "UPDATE agent_runs SET task_contract_json=? WHERE run_id=?",
+            (encoded, run["run_id"]),
+        )
+
+    report = validator.validate(metadata["proposal_id"])
+
+    assert report.status == "rejected"
+    assert report.findings == ("run_task_contract_digest_mismatch",)
