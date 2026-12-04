@@ -513,7 +513,10 @@ class AgentProposalLedger:
         idempotency_key: str,
         actor: str,
         max_proposals_per_run: int | None = None,
+        require_running_for_new: bool = False,
     ) -> tuple[dict[str, Any], bool]:
+        if not isinstance(require_running_for_new, bool):
+            raise AgentProposalError("require_running_for_new must be a boolean.")
         if max_proposals_per_run is not None and (
             isinstance(max_proposals_per_run, bool)
             or not isinstance(max_proposals_per_run, int)
@@ -566,6 +569,14 @@ class AgentProposalLedger:
                 result = _row_metadata(existing)
                 conn.commit()
                 return result, False
+
+            # The transaction lock makes this check atomic with the run-state read.
+            # Existing idempotent submissions above remain replayable after request-review,
+            # but a fresh proposal cannot be appended after the review boundary.
+            if require_running_for_new and run["status"] != "running":
+                raise AgentProposalError(
+                    "New proposals may be stored only while the run is running."
+                )
 
             if max_proposals_per_run is not None:
                 proposal_count = conn.execute(
