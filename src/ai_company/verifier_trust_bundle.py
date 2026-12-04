@@ -395,7 +395,12 @@ def parse_verifier_trust_bundle(raw: str | bytes) -> ParsedVerifierTrustBundle:
 
 def validate_trust_anchor_state_transition(current_state: str, next_state: str) -> None:
     """Validate one immutable-record lifecycle transition without persisting it."""
-    if current_state not in _KEY_STATES or next_state not in _KEY_STATES:
+    if (
+        not isinstance(current_state, str)
+        or current_state not in _KEY_STATES
+        or not isinstance(next_state, str)
+        or next_state not in _KEY_STATES
+    ):
         raise TrustAnchorTransitionError("Trust-anchor lifecycle state is unsupported.")
     if next_state not in _ALLOWED_TRANSITIONS[current_state]:
         raise TrustAnchorTransitionError(
