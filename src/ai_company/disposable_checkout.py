@@ -110,6 +110,10 @@ def _safe_checkout_path(value: object) -> str:
         raise DisposableCheckoutError("The pinned source contains an invalid repository path.")
 
     parts = value.split("/")
+    if parts[0].casefold() == "receipt.json":
+        raise DisposableCheckoutConflict(
+            "The source path collides with the reserved checkout receipt namespace."
+        )
     if any(part in {"", ".", ".."} for part in parts):
         raise DisposableCheckoutError("The pinned source contains an unsafe repository path.")
     for part in parts:
