@@ -234,7 +234,7 @@ def test_builder_creates_complete_disposable_checkout_and_applies_validated_patc
     assert receipt["source_sha"] == patch.source_sha
     assert receipt["execution_authorized"] is False
     assert receipt["runtime_execution_enabled"] is False
-    assert receipt["source_file_count"] == 5
+    assert receipt["source_tree_file_count"] == 5
     assert receipt["effective_file_count"] == 6
     assert "new implementation" not in receipt_bytes.decode("utf-8")
     assert result.receipt_sha256 == hashlib.sha256(receipt_bytes).hexdigest()
