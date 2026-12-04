@@ -36,7 +36,6 @@ _KEY_BYTES = 32
 _NONCE_BYTES = 12
 _TAG_BYTES = 16
 _MAX_PROPOSAL_BYTES = 1_000_000
-_MAX_PROPOSALS_PER_RUN = 4
 _KEY_VERSION = 1
 _KEYRING_SERVICE = "ai-business-ecosystem.agent-proposals.v1"
 _OS_BACKEND_CLASSES = {
@@ -513,7 +512,14 @@ class AgentProposalLedger:
         proposal: dict[str, Any],
         idempotency_key: str,
         actor: str,
+        max_proposals_per_run: int | None = None,
     ) -> tuple[dict[str, Any], bool]:
+        if max_proposals_per_run is not None and (
+            isinstance(max_proposals_per_run, bool)
+            or not isinstance(max_proposals_per_run, int)
+            or not 1 <= max_proposals_per_run <= 500
+        ):
+            raise AgentProposalError("max_proposals_per_run must be between 1 and 500.")
         clean_run_id = _uuid(run_id, "run_id")
         clean_actor = _actor(actor)
         if not isinstance(proposal_type, str) or proposal_type not in _PROPOSAL_TYPES:
@@ -561,14 +567,15 @@ class AgentProposalLedger:
                 conn.commit()
                 return result, False
 
-            proposal_count = conn.execute(
-                "SELECT COUNT(*) AS n FROM agent_proposals WHERE run_id=?",
-                (clean_run_id,),
-            ).fetchone()["n"]
-            if proposal_count >= _MAX_PROPOSALS_PER_RUN:
-                raise AgentProposalError(
-                    f"A run may contain no more than {_MAX_PROPOSALS_PER_RUN} immutable proposals."
-                )
+            if max_proposals_per_run is not None:
+                proposal_count = conn.execute(
+                    "SELECT COUNT(*) AS n FROM agent_proposals WHERE run_id=?",
+                    (clean_run_id,),
+                ).fetchone()["n"]
+                if proposal_count >= max_proposals_per_run:
+                    raise AgentProposalError(
+                        f"A run may contain no more than {max_proposals_per_run} immutable proposals."
+                    )
 
             key = self._load_key(conn, allow_create=True)
             proposal_id = str(uuid.uuid4())
