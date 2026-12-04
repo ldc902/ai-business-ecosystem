@@ -20,16 +20,19 @@ _FORBIDDEN_EXACT = {
     ".env", ".env.local", ".env.production",
     "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
     "authorized_keys", "known_hosts", "credentials.json",
-    "service-account.json", "service_account.json", "secrets.json", "token.json",
+    "service-account.json", "service_account.json", "secrets.json", "secrets.yaml", "secrets.yml",
+    "credentials.yaml", "credentials.yml", "token.json", "token.yaml", "token.yml",
 }
 _FORBIDDEN_SUFFIXES = (
     ".pem", ".key", ".p12", ".pfx", ".db", ".sqlite", ".sqlite3",
-    ".sqlite-wal", ".sqlite-shm", ".wal", ".shm", ".bak",
+    ".sqlite-wal", ".sqlite-shm", ".wal", ".shm", "-wal", "-shm", "-journal", ".bak", ".log",
 )
 _FORBIDDEN_PROJECT_CONFIG = {
-    ".gitignore", ".dockerignore", "pyproject.toml", "setup.py", "setup.cfg",
+    ".gitignore", ".dockerignore", ".gitattributes", ".gitmodules", ".gitconfig",
+    ".pre-commit-config.yaml", "pyproject.toml", "setup.py", "setup.cfg", "tox.ini", "justfile",
     "poetry.lock", "uv.lock", "pipfile", "pipfile.lock", "package.json",
     "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "dockerfile", "makefile",
+    "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml",
 }
 _CONTROL_PLANE_FILES = {
     "src/ai_company/api.py",
@@ -155,7 +158,12 @@ def _safe_relative_path(path: str) -> str:
         raise DevelopmentContractError(
             "Private-key, database, backup and runtime-state files are never writable by agents."
         )
-    if lower_parts[-1] in _FORBIDDEN_PROJECT_CONFIG:
+    filename = lower_parts[-1]
+    if (
+        filename in _FORBIDDEN_PROJECT_CONFIG
+        or re.fullmatch(r"(?:requirements|constraints)(?:[-_.][a-z0-9_-]+)?\\.(?:txt|lock)", filename)
+        or filename.startswith("dockerfile.")
+    ):
         raise DevelopmentContractError("Dependency and repository-control files are owner-managed.")
     normalized = "/".join(lower_parts)
     if (

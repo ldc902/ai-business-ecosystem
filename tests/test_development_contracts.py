@@ -430,3 +430,27 @@ def test_database_runtime_state_and_private_key_files_are_not_agent_writable():
     for path in forbidden:
         with pytest.raises(DevelopmentContractError):
             validate_patch_manifest(implementer, (change(path),))
+
+
+def test_nested_dependency_build_container_and_secret_material_files_are_owner_managed():
+    implementer = task(
+        "nested_control",
+        "implementer",
+        paths=("products/tool/**/*",),
+    )
+    forbidden = (
+        "products/tool/requirements-prod.txt",
+        "products/tool/constraints-ci.txt",
+        "products/tool/requirements.lock",
+        "products/tool/Dockerfile.production",
+        "products/tool/docker-compose.yml",
+        "products/tool/.gitattributes",
+        "products/tool/.pre-commit-config.yaml",
+        "products/tool/secrets.yml",
+        "products/tool/credentials.yaml",
+        "products/tool/state.db-wal",
+        "products/tool/service.log",
+    )
+    for path in forbidden:
+        with pytest.raises(DevelopmentContractError):
+            validate_patch_manifest(implementer, (change(path),))
