@@ -8,6 +8,7 @@ from ai_company.agent_credentials import AgentCredentialLedger
 from ai_company.agent_message_ledger import AgentMessageLedger
 from ai_company.agent_registry import AgentRegistry
 from ai_company.agent_run_ledger import AgentRunLedger
+from ai_company import local_bootstrap_cli
 from ai_company.local_bootstrap_cli import main
 from ai_company.owner_goal_ledger import OwnerGoalLedger
 from ai_company.portfolio_registry import PortfolioRegistry
@@ -24,8 +25,8 @@ def _git(root, *args):
     return result.stdout.strip()
 
 
-def _make_source_repo(tmp_path):
-    root = tmp_path / "source-repo"
+def _make_source_repo(tmp_path, name="source-repo"):
+    root = tmp_path / name
     root.mkdir()
     initialized = subprocess.run(
         ["git", "init", "-b", "feature/local-test", str(root)],
@@ -288,3 +289,20 @@ def test_local_bootstrap_rejects_source_mismatch_before_database_or_work_creatio
     assert not database_path.exists()
     assert "IMPLEMENTER_CREDENTIAL=" not in missing_path_output.out
     assert "REVIEWER_CREDENTIAL=" not in missing_path_output.out
+
+
+
+def test_bootstrap_git_discovery_ignores_git_environment_redirection(
+    tmp_path, monkeypatch
+):
+    checkout_root, checkout_sha = _make_source_repo(tmp_path, "actual-checkout")
+    redirected_root, redirected_sha = _make_source_repo(tmp_path, "redirected-checkout")
+    assert checkout_sha != redirected_sha
+
+    monkeypatch.chdir(checkout_root)
+    monkeypatch.setenv("GIT_DIR", str(redirected_root / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(redirected_root))
+
+    assert local_bootstrap_cli._repository_root() == checkout_root
+    assert local_bootstrap_cli._git_value("branch", "--show-current") == "feature/local-test"
+    assert local_bootstrap_cli._git_value("rev-parse", "HEAD") == checkout_sha
