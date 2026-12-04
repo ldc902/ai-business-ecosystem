@@ -287,7 +287,7 @@ class LocalAgentArtifactVerifier:
         expected_summary = self._expected_summary_preview(content)
         if not expected_summary or expected_summary != payload["summary"]:
             raise AgentArtifactVerificationError(
-                "The artifact content does not match the exact authenticated task-result summary preview."
+                "The task-result summary preview does not exactly match the authenticated artifact content."
             )
 
         return VerifiedAgentArtifact(
