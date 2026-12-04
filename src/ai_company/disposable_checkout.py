@@ -269,7 +269,9 @@ class DisposableProjectCheckoutBuilder:
         except GitCommandTimeoutError:
             raise DisposableCheckoutError("A bounded Git read exceeded its time limit.") from None
         except BoundedGitCommandError:
-            raise DisposableCheckoutError("The pinned Git source could not be read safely.") from None
+            raise DisposableCheckoutError(
+                "The pinned Git source could not be read safely."
+            ) from None
         if monotonic() >= deadline:
             raise DisposableCheckoutError("Disposable checkout exceeded its time limit.")
         return result
@@ -303,7 +305,9 @@ class DisposableProjectCheckoutBuilder:
                 mode, object_type, object_sha = metadata.decode("ascii", "strict").split(" ")
                 path = _safe_checkout_path(raw_path.decode("utf-8", "strict"))
             except (ValueError, UnicodeDecodeError):
-                raise DisposableCheckoutError("The pinned Git tree contains an invalid entry.") from None
+                raise DisposableCheckoutError(
+                    "The pinned Git tree contains an invalid entry."
+                ) from None
 
             # Git symlinks (120000), submodules (160000/commit), and unusual modes
             # are not followed or copied. The source tree must consist of regular blobs.
@@ -342,7 +346,9 @@ class DisposableProjectCheckoutBuilder:
             or reference.source_repository_modified is not False
             or not _SHA256_RE.fullmatch(reference.receipt_sha256)
         ):
-            raise DisposableCheckoutError("The Stage 108 workspace reference is not non-authorizing.")
+            raise DisposableCheckoutError(
+                "The Stage 108 workspace reference is not non-authorizing."
+            )
 
         expected_workspace = self.patch_workspace_root / run_id / bundle_id
         supplied_workspace = Path(reference.workspace_path).expanduser()
@@ -362,11 +368,15 @@ class DisposableProjectCheckoutBuilder:
             workspace / "receipt.json", maximum=64 * 1024
         )
         if hashlib.sha256(receipt_bytes).hexdigest() != reference.receipt_sha256:
-            raise DisposableCheckoutConflict("The Stage 108 receipt digest does not match its reference.")
+            raise DisposableCheckoutConflict(
+                "The Stage 108 receipt digest does not match its reference."
+            )
         try:
             receipt = json.loads(receipt_bytes.decode("utf-8", "strict"))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            raise DisposableCheckoutError("The Stage 108 receipt is not valid UTF-8 JSON.") from None
+            raise DisposableCheckoutError(
+                "The Stage 108 receipt is not valid UTF-8 JSON."
+            ) from None
         if not isinstance(receipt, dict) or _canonical_json(receipt) + b"\n" != receipt_bytes:
             raise DisposableCheckoutConflict("The Stage 108 receipt is not canonical.")
 
@@ -415,11 +425,15 @@ class DisposableProjectCheckoutBuilder:
             path = _safe_checkout_path(item.get("path"))
             operation = item.get("operation")
             if operation not in {"create", "modify"} or path.casefold() in folded:
-                raise DisposableCheckoutConflict("The Stage 108 patch contains invalid or aliased paths.")
+                raise DisposableCheckoutConflict(
+                    "The Stage 108 patch contains invalid or aliased paths."
+                )
             folded.add(path.casefold())
             candidate_path = f"after/{path}"
             if item.get("candidate_workspace_path") != candidate_path:
-                raise DisposableCheckoutError("A Stage 108 candidate path does not match its record.")
+                raise DisposableCheckoutError(
+                    "A Stage 108 candidate path does not match its record."
+                )
             candidate_size = item.get("candidate_bytes")
             candidate_sha = item.get("candidate_sha256")
             if (
@@ -437,11 +451,15 @@ class DisposableProjectCheckoutBuilder:
                 len(candidate) != candidate_size
                 or hashlib.sha256(candidate).hexdigest() != candidate_sha
             ):
-                raise DisposableCheckoutConflict("A Stage 108 candidate file failed digest verification.")
+                raise DisposableCheckoutConflict(
+                    "A Stage 108 candidate file failed digest verification."
+                )
             try:
                 candidate.decode("utf-8", "strict")
             except UnicodeDecodeError:
-                raise DisposableCheckoutError("A Stage 108 candidate is not strict UTF-8.") from None
+                raise DisposableCheckoutError(
+                    "A Stage 108 candidate is not strict UTF-8."
+                ) from None
             payloads[candidate_path] = candidate
             expected_files.add(candidate_path)
             candidate_total += len(candidate)
@@ -466,12 +484,16 @@ class DisposableProjectCheckoutBuilder:
                     len(before) != before_size
                     or hashlib.sha256(before).hexdigest() != before_sha
                 ):
-                    raise DisposableCheckoutConflict("A Stage 108 before-file failed digest verification.")
+                    raise DisposableCheckoutConflict(
+                        "A Stage 108 before-file failed digest verification."
+                    )
                 payloads[before_path] = before
                 expected_files.add(before_path)
                 source_total += len(before)
             elif before_path is not None or before_sha is not None or before_size != 0:
-                raise DisposableCheckoutError("A Stage 108 create record unexpectedly has before-bytes.")
+                raise DisposableCheckoutError(
+                    "A Stage 108 create record unexpectedly has before-bytes."
+                )
 
             parent_parts = path.split("/")[:-1]
             for index in range(1, len(parent_parts) + 1):
@@ -493,7 +515,9 @@ class DisposableProjectCheckoutBuilder:
         # The Stage 108 materializer always creates before/ and after/, even when one
         # of those trees has no files.
         if actual_files != expected_files or actual_dirs != expected_dirs:
-            raise DisposableCheckoutConflict("The Stage 108 workspace has missing or unexpected entries.")
+            raise DisposableCheckoutConflict(
+                "The Stage 108 workspace has missing or unexpected entries."
+            )
         return payloads, records, receipt, receipt_bytes
 
     def _archive_payloads(
@@ -551,7 +575,9 @@ class DisposableProjectCheckoutBuilder:
                         raise DisposableCheckoutError("A Git archive file could not be read.")
                     content = file_stream.read(member.size + 1)
                     if len(content) != member.size:
-                        raise DisposableCheckoutError("A Git archive file has an invalid byte count.")
+                        raise DisposableCheckoutError(
+                            "A Git archive file has an invalid byte count."
+                        )
                     mode, object_sha = tree[path]
                     if _git_blob_sha1(content) != object_sha:
                         raise DisposableCheckoutConflict(
@@ -565,7 +591,9 @@ class DisposableProjectCheckoutBuilder:
                     modes[path] = mode
                     total = source_total
         except (tarfile.TarError, OSError, ValueError):
-            raise DisposableCheckoutError("The pinned Git archive could not be parsed safely.") from None
+            raise DisposableCheckoutError(
+                "The pinned Git archive could not be parsed safely."
+            ) from None
 
         if set(payloads) != source_paths:
             raise DisposableCheckoutConflict(
@@ -636,7 +664,9 @@ class DisposableProjectCheckoutBuilder:
 
         _assert_portable_paths(set(effective))
         if _path_parent_conflicts(set(effective)):
-            raise DisposableCheckoutConflict("The effective checkout contains a file/directory collision.")
+            raise DisposableCheckoutConflict(
+                "The effective checkout contains a file/directory collision."
+            )
         effective_total = sum(len(item) for item in effective.values())
         if effective_total > _MAX_TOTAL_BYTES:
             raise DisposableCheckoutError(
@@ -658,7 +688,9 @@ class DisposableProjectCheckoutBuilder:
                     "mode": modes[path],
                     "source_git_blob_sha": object_sha,
                     "source_bytes": len(source) if source is not None else 0,
-                    "source_sha256": hashlib.sha256(source).hexdigest() if source is not None else None,
+                    "source_sha256": (
+                        hashlib.sha256(source).hexdigest() if source is not None else None
+                    ),
                     "effective_bytes": len(content),
                     "effective_sha256": hashlib.sha256(content).hexdigest(),
                 }
@@ -716,7 +748,11 @@ class DisposableProjectCheckoutBuilder:
             item_path = workspace / relative_path
             actual = _regular_file_bytes(
                 item_path,
-                maximum=max(len(expected), 1) if relative_path != "receipt.json" else _MAX_RECEIPT_BYTES,
+                maximum=(
+                    max(len(expected), 1)
+                    if relative_path != "receipt.json"
+                    else _MAX_RECEIPT_BYTES
+                ),
             )
             if actual != expected:
                 raise DisposableCheckoutConflict(
