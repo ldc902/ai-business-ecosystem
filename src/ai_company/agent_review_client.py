@@ -18,6 +18,12 @@ from .validation_evidence_verifier import (
 _TOKEN_RE = re.compile(r"^aic_[A-Za-z0-9_-]{1,160}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _SHA1_RE = re.compile(r"^[0-9a-f]{40}$")
+_UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+)
+_PROPOSAL_TYPES = frozenset(
+    {"implementation_plan", "patch_manifest", "test_report", "review_findings"}
+)
 
 
 class AgentReviewClientError(RuntimeError):
@@ -207,6 +213,84 @@ class AgentReviewClient:
             raise AgentReviewClientError("Task-result payload failed schema validation.")
         return run_id, correlation_id, assigned_agent_id, contract, message
 
+    @staticmethod
+    def _validate_proposal_validations(
+        packet: dict[str, Any],
+        *,
+        run: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        """Validate metadata-only proposal reports against the exact reviewed run."""
+        value = packet.get("proposal_validations", [])
+        if not isinstance(value, list) or len(value) > 100:
+            raise AgentReviewClientError("Review packet contains an invalid proposal-validation list.")
+
+        validated: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for item in value:
+            if not isinstance(item, dict):
+                raise AgentReviewClientError("Review packet contains a malformed proposal-validation entry.")
+            metadata = item.get("proposal")
+            report = item.get("validation")
+            if not isinstance(metadata, dict) or not isinstance(report, dict):
+                raise AgentReviewClientError("Proposal-validation entry is missing metadata or its report.")
+
+            proposal_id = metadata.get("proposal_id")
+            proposal_type = metadata.get("proposal_type")
+            if (
+                not isinstance(proposal_id, str)
+                or not _UUID_RE.fullmatch(proposal_id)
+                or str(uuid.UUID(proposal_id)) != proposal_id
+                or proposal_id in seen
+                or proposal_type not in _PROPOSAL_TYPES
+                or metadata.get("run_id") != run.get("run_id")
+                or metadata.get("agent_id") != run.get("agent_id")
+                or metadata.get("source_branch") != run.get("source_branch")
+                or metadata.get("source_sha") != run.get("source_sha")
+                or metadata.get("task_contract_sha256") != run.get("task_contract_sha256")
+                or "proposal" in metadata
+                or "content" in metadata
+            ):
+                raise AgentReviewClientError("Proposal metadata does not match the reviewed run.")
+
+            if (
+                report.get("proposal_id") != proposal_id
+                or report.get("run_id") != run.get("run_id")
+                or report.get("proposal_type") != proposal_type
+                or report.get("source_branch") != run.get("source_branch")
+                or report.get("source_sha") != run.get("source_sha")
+                or report.get("task_contract_sha256") != run.get("task_contract_sha256")
+                or report.get("status") not in {"structurally_valid", "rejected"}
+                or report.get("owner_approval_required") is not True
+                or report.get("execution_authorized") is not False
+                or report.get("patch_application_enabled") is not False
+            ):
+                raise AgentReviewClientError("Proposal validation report is not source-bound or fail-closed.")
+
+            report_findings = report.get("findings")
+            if (
+                not isinstance(report_findings, list)
+                or not 1 <= len(report_findings) <= 40
+                or any(
+                    not isinstance(finding, str)
+                    or not finding.strip()
+                    or len(finding) > 400
+                    or any(ord(char) < 32 or ord(char) == 127 for char in finding)
+                    for finding in report_findings
+                )
+            ):
+                raise AgentReviewClientError("Proposal validation findings failed bounded-text validation.")
+
+            seen.add(proposal_id)
+            validated.append(
+                {
+                    "proposal_id": proposal_id,
+                    "proposal_type": proposal_type,
+                    "status": report["status"],
+                    "findings": list(report_findings),
+                }
+            )
+        return validated
+
     async def process_once(self) -> dict[str, Any] | None:
         """Review one task result; never turn byte-integrity checks into semantic approval."""
         inbox_payload: dict[str, Any] = {"limit": 100 if self.target_run_id else 1}
@@ -226,6 +310,7 @@ class AgentReviewClient:
         run = packet["run"]
         summary = message["payload"]["summary"]
         artifact_refs = message["payload"]["artifact_refs"]
+        proposal_validations = self._validate_proposal_validations(packet, run=run)
 
         artifact_bytes_verified = False
         if self.artifact_verifier is None:
@@ -357,6 +442,15 @@ class AgentReviewClient:
                         "semantic correctness, acceptance, or owner approval."
                     )
 
+        for proposal in proposal_validations:
+            detail = ", ".join(proposal["findings"])
+            findings.append(
+                f"Encrypted proposal {proposal['proposal_id']} ({proposal['proposal_type']}) "
+                f"passed structural status={proposal['status']}; findings: {detail}. "
+                "This is metadata/schema validation only, not semantic review, patch verification, "
+                "execution evidence, owner approval or execution authorization."
+            )
+
         if summary.lstrip().upper().startswith("SIMULATED:"):
             findings.insert(
                 0,
@@ -414,6 +508,13 @@ class AgentReviewClient:
             "validation_evidence_source_branch": validation_evidence_source_branch,
             "validation_evidence_source_sha": validation_evidence_source_sha,
             "acceptance_criteria_count": len(contract.get("acceptance_criteria", [])),
+            "proposal_count": len(proposal_validations),
+            "proposal_structurally_valid_count": sum(
+                item["status"] == "structurally_valid" for item in proposal_validations
+            ),
+            "proposal_rejected_count": sum(
+                item["status"] == "rejected" for item in proposal_validations
+            ),
             "run_status_changed": False,
             "approval_enabled": False,
             "code_execution_enabled": False,
