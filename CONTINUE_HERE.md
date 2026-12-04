@@ -10,7 +10,8 @@
 - Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 48.
 - Parent Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
 - Stage 109B.2 parent branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, parser head `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
-- Active implementation branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, source/test SHA validated by exact-head CI `de5bc98d57e5e3443acf18471beb8677b64e34be`, based on the Stage 109B.2 parser head. Documentation-only commits recording the CI result follow that tested SHA; fetch the live branch HEAD before further writes.
+- Stage 109B.3 validated branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, source/test SHA `de5bc98d57e5e3443acf18471beb8677b64e34be`, exact-head CI run #2534 green.
+- Active implementation branch: `feat/stage-109b4a-verifier-trust-bundle-parser-2026-12-05`, created from source/test checkpoint `4ae4d59d9ed7fab704dd0ad8c3823e1e02190056`; fetch its live HEAD before dispatch because documentation commits follow.
 - Authenticated host-attestation design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
 
 ## Stage 109B — source/test CI passed
