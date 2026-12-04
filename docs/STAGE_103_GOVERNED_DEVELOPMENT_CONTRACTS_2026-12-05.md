@@ -32,3 +32,10 @@ The new development package is itself protected from model-agent write scopes. C
 ## Not yet operational
 
 This stage does not implement an orchestrator, durable proposal store, provider routing, disposable worktree, OCI sandbox, test execution, GitHub PR automation or autonomous repository writes. Those are separate stages and remain gated until their own security and operational acceptance evidence exists.
+
+
+## CI compatibility correction
+
+The 2026-12-05 CI run resolved FastAPI 0.165.1 from the prior open-ended dependency range. Its new telemetry middleware called the installed OpenTelemetry API with an incompatible `get_logger` signature, causing widespread API-test failures and a loopback startup timeout. The runtime dependency is now constrained to the FastAPI 0.115 minor line pending a deliberate telemetry compatibility upgrade. This avoids accepting an unverified future major/minor behavior in the control-plane API.
+
+The same run also exposed two Stage 103 contract-test defects: the requirements/constraints filename regex was over-escaped, and the owner-document assertion expected a narrower error message than the validator's actual fail-closed response. Both are corrected in the source/test changes.

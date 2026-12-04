@@ -161,7 +161,7 @@ def _safe_relative_path(path: str) -> str:
     filename = lower_parts[-1]
     if (
         filename in _FORBIDDEN_PROJECT_CONFIG
-        or re.fullmatch(r"(?:requirements|constraints)(?:[-_.][a-z0-9_-]+)?\\.(?:txt|lock)", filename)
+        or re.fullmatch(r"(?:requirements|constraints)(?:[-_.][a-z0-9_-]+)?\.(?:txt|lock)", filename)
         or filename.startswith("dockerfile.")
     ):
         raise DevelopmentContractError("Dependency and repository-control files are owner-managed.")

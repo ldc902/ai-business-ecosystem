@@ -323,7 +323,7 @@ def test_persistence_and_autonomy_control_modules_are_owner_managed():
         "src/ai_company/storage.py",
         "src/ai_company/structured_outputs.py",
     ):
-        with pytest.raises(DevelopmentContractError, match="owner review"):
+        with pytest.raises(DevelopmentContractError, match="security/control-plane|owner review"):
             validate_patch_manifest(implementer, (change(path),))
 
 
