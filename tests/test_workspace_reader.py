@@ -327,3 +327,20 @@ def test_reader_rejects_invalid_line_range_selectors(tmp_path, selector):
         GitWorkspaceReader(root).read(
             source_branch="main", source_sha=sha, path_allowlist=[selector]
         )
+
+
+def test_reader_line_ranges_follow_git_lf_numbering_not_unicode_separators(tmp_path):
+    root, _ = make_repo(tmp_path)
+    source = "FIRST\\u0085CONTINUATION\\nSECOND\\n"
+    target = root / "src" / "unicode_separator.py"
+    target.write_text(source, encoding="utf-8")
+    git(root, "add", "src/unicode_separator.py")
+    git(root, "commit", "-m", "add unicode separator fixture")
+    sha = git(root, "rev-parse", "HEAD")
+
+    result = GitWorkspaceReader(root).read(
+        source_branch="main", source_sha=sha,
+        path_allowlist=["src/unicode_separator.py#L1-L1"],
+    )
+
+    assert result[0]["content"] == "FIRST\\u0085CONTINUATION\\n"
