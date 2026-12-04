@@ -3547,7 +3547,7 @@ async def fail_assigned_agent_run(
                 run_id,
                 new_status="failed",
                 actor=agent_id,
-                reason="Assigned agent stopped after a local model inference failure.",
+                reason="Assigned agent stopped after local model inference or result validation failed.",
                 expected_agent_id=agent_id,
             )
         return {
