@@ -372,6 +372,54 @@ def test_reviewer_inbox_fails_closed_when_proposal_audit_identity_does_not_match
     assert "no review packet was issued" in reviewer_inbox.json()["detail"]
 
 
+def test_reviewer_inbox_fails_closed_when_proposal_row_has_no_audit_event(
+    monkeypatch, tmp_path
+):
+    context = setup_proposal_api(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        run = create_running_implementer_run(client, context)
+        submitted = submit_proposal(client, context, run)
+        assert submitted.status_code == 201, submitted.text
+        task_result = client.post(
+            "/v1/agent/messages",
+            json={
+                "recipient_agent_id": "reviewer",
+                "message_type": "task_result",
+                "correlation_id": run["correlation_id"],
+                "task_id": "bounded_change",
+                "payload": {
+                    "summary": "SIMULATED: no implementation or test execution occurred.",
+                    "artifact_refs": [],
+                },
+                "idempotency_key": "stage106-missing-audit-task-result-v1",
+            },
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert task_result.status_code == 201, task_result.text
+        requested = client.post(
+            f"/v1/agent/runs/{run['run_id']}/request-review",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert requested.status_code == 200, requested.text
+
+        original_list_events = context["runs"].list_events
+
+        def missing_proposal_event(run_id, *, limit=200):
+            events = original_list_events(run_id, limit=limit)
+            return [event for event in events if event["event_type"] != "proposal_stored"]
+
+        monkeypatch.setattr(context["runs"], "list_events", missing_proposal_event)
+        reviewer_inbox = client.post(
+            "/v1/agent/reviews/inbox",
+            json={"run_id": run["run_id"]},
+            headers=agent_headers(context["tokens"]["reviewer"]),
+        )
+
+    assert reviewer_inbox.status_code == 503
+    assert "no review packet was issued" in reviewer_inbox.json()["detail"]
+    assert len(context["proposal_ledger"].list_proposals(run["run_id"])) == 1
+
+
 def test_reviewer_inbox_without_proposals_does_not_initialize_os_keyring(
     monkeypatch, tmp_path
 ):
