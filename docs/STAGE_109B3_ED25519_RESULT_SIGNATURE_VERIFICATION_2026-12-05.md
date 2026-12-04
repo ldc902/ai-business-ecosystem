@@ -89,14 +89,16 @@ The file now contains 13 test functions and 16 parameter-expanded cases. In addi
 ## 5. CI and integration status
 
 - Stage 109B.2 exact-head CI run [#2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827) completed successfully on SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`, with all six jobs successful: 9,688 passed / 8 skipped / 12 warnings aggregate. This CI evidence validates the parent parser/expiry-boundary code only.
-- Stage 109B.3 run [#2533](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47446643638) was dispatched on the earlier SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`. At the latest check, five of six jobs had succeeded; macOS Intel Python 3.11 remained in `Run tests`. The five completed pytest summaries were Ubuntu Python 3.11/3.12 and macOS Intel Python 3.12: 1,629 passed / 1 skipped each; Windows Python 3.11/3.12: 1,628 passed / 2 skipped each. The completed jobs had two known warnings each. This run does not cover the two later canonical-payload commits.
+- Stage 109B.3 run [#2533](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47446643638) completed successfully with all six jobs green on immutable SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`.
+- Ubuntu and macOS Intel Python 3.11/3.12 each reported 1,629 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each reported 1,628 passed / 2 skipped / 2 warnings. Aggregate: 9,772 passed / 8 skipped / 12 warnings. No test or job failed.
+- The warnings were Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning, two per job. This run does not cover the two later canonical-payload commits.
 - Current branch source/test head before this documentation update was `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1`; it is ahead of the run #2533 SHA by two commits. A fresh six-job exact-head CI run is required after checking the final outcome of #2533 and recording this documentation update.
 - No PR was opened because the repository's public preview/deployment behavior has not been confirmed safe.
 - No actual trust anchor has been configured and no production verifier has been connected.
 
 ## 6. Next safe increments
 
-1. Run full CI on this exact branch head and address all platform-specific failures.
+1. Fetch the live branch head and dispatch a new exact-head six-job CI run; inspect all pytest summaries before claiming canonical-payload hardening is validated.
 2. Add an owner-controlled trust-anchor configuration contract with key version, validity window, revocation state and rotation semantics. Do not add default or self-enrolling trust.
 3. Add authenticated challenge issuance/verification and durable one-time challenge consumption.
 4. Only then consider TPM quote verification and event-log appraisal using maintained TPM tooling and protected reference values.
