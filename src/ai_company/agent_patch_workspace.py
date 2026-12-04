@@ -159,7 +159,9 @@ def _ensure_directory(path: Path, *, create: bool) -> bool:
         except FileExistsError:
             created = False
         except OSError:
-            raise PatchWorkspaceError("An isolated workspace directory could not be created.") from None
+            raise PatchWorkspaceError(
+                "An isolated workspace directory could not be created."
+            ) from None
     else:
         created = False
     if path.is_symlink() or not path.is_dir():
@@ -186,7 +188,9 @@ def _write_exclusive_file(root: Path, relative_path: str, content: bytes) -> Non
         try:
             resolved = parent.resolve(strict=True)
         except (OSError, RuntimeError):
-            raise PatchWorkspaceConflict("A workspace parent directory could not be resolved.") from None
+            raise PatchWorkspaceConflict(
+                "A workspace parent directory could not be resolved."
+            ) from None
         if resolved != parent:
             raise PatchWorkspaceConflict("A workspace path escaped its isolated root.")
 
@@ -203,7 +207,9 @@ def _write_exclusive_file(root: Path, relative_path: str, content: bytes) -> Non
     try:
         descriptor = os.open(str(destination), flags, 0o600)
     except FileExistsError:
-        raise PatchWorkspaceConflict("A workspace file already exists; overwriting is forbidden.") from None
+        raise PatchWorkspaceConflict(
+            "A workspace file already exists; overwriting is forbidden."
+        ) from None
     except OSError:
         raise PatchWorkspaceError("A materialized file could not be created safely.") from None
 
@@ -246,7 +252,10 @@ class LocalPatchBundleMaterializer:
     ) -> None:
         repository_input = Path(repository_root).expanduser()
         workspace_input = Path(workspace_root).expanduser()
-        if _is_link_or_reparse_point(repository_input) or _is_link_or_reparse_point(workspace_input):
+        if (
+            _is_link_or_reparse_point(repository_input)
+            or _is_link_or_reparse_point(workspace_input)
+        ):
             raise ValueError("Repository and workspace roots cannot be symbolic links.")
         try:
             repository = repository_input.resolve(strict=True)
@@ -329,7 +338,9 @@ class LocalPatchBundleMaterializer:
                 mode, object_type, object_sha = metadata.decode("ascii", "strict").split(" ")
                 path = raw_path.decode("utf-8", "strict")
             except (ValueError, UnicodeDecodeError):
-                raise PatchWorkspaceError("The pinned Git tree contains an invalid entry.") from None
+                raise PatchWorkspaceError(
+                    "The pinned Git tree contains an invalid entry."
+                ) from None
             if not path or path in entries:
                 raise PatchWorkspaceError("The pinned Git tree contains a duplicate path.")
             entries[path] = (mode, object_type, object_sha)
@@ -377,7 +388,9 @@ class LocalPatchBundleMaterializer:
         try:
             report = self.validator.validate_patch_bundle(clean_bundle_id)
         except Exception:
-            raise PatchWorkspaceError("The encrypted patch bundle could not be validated.") from None
+            raise PatchWorkspaceError(
+                "The encrypted patch bundle could not be validated."
+            ) from None
 
         if (
             getattr(report, "status", None) != "structurally_valid"
@@ -386,7 +399,9 @@ class LocalPatchBundleMaterializer:
             or getattr(report, "execution_authorized", None) is not False
             or getattr(report, "patch_application_enabled", None) is not False
         ):
-            raise PatchWorkspaceError("The patch bundle is not eligible for review materialization.")
+            raise PatchWorkspaceError(
+                "The patch bundle is not eligible for review materialization."
+            )
 
         run_id = getattr(report, "run_id", None)
         manifest_id = getattr(report, "manifest_proposal_id", None)
@@ -397,7 +412,9 @@ class LocalPatchBundleMaterializer:
             stored = self.proposal_ledger.get_patch_bundle(clean_bundle_id)
             manifest = self.proposal_ledger.get_proposal(clean_manifest_id)
         except Exception:
-            raise PatchWorkspaceError("The source-bound patch records could not be loaded safely.") from None
+            raise PatchWorkspaceError(
+                "The source-bound patch records could not be loaded safely."
+            ) from None
 
         if (
             not isinstance(run, dict)
@@ -412,7 +429,9 @@ class LocalPatchBundleMaterializer:
             or manifest.get("proposal_type") != "patch_manifest"
             or manifest.get("run_id") != clean_run_id
         ):
-            raise PatchWorkspaceError("The patch bundle, manifest and run are not consistently bound.")
+            raise PatchWorkspaceError(
+                "The patch bundle, manifest and run are not consistently bound."
+            )
 
         if (
             stored.get("agent_id") != run.get("agent_id")
@@ -427,7 +446,9 @@ class LocalPatchBundleMaterializer:
                 or manifest.get(field) != run.get(field)
                 or getattr(report, field, None) != run.get(field)
             ):
-                raise PatchWorkspaceError(f"The patch workspace source binding does not match {field}.")
+                raise PatchWorkspaceError(
+                    f"The patch workspace source binding does not match {field}."
+                )
 
         if (
             not isinstance(run.get("source_sha"), str)
@@ -453,13 +474,17 @@ class LocalPatchBundleMaterializer:
         try:
             manifest_report = self.validator.validate(clean_manifest_id)
         except Exception:
-            raise PatchWorkspaceError("The referenced patch manifest could not be validated.") from None
+            raise PatchWorkspaceError(
+                "The referenced patch manifest could not be validated."
+            ) from None
         if getattr(manifest_report, "status", None) != "structurally_valid":
             raise PatchWorkspaceError("The referenced patch manifest is not structurally valid.")
 
         manifest_changes = self._validate_task_and_manifest(run, manifest)
         if len(bundle["changes"]) != len(manifest_changes):
-            raise PatchWorkspaceError("The patch bundle does not contain the manifest's exact file set.")
+            raise PatchWorkspaceError(
+                "The patch bundle does not contain the manifest's exact file set."
+            )
 
         manifest_by_path = {item["path"]: item for item in manifest_changes}
         bundle_by_path: dict[str, dict[str, Any]] = {}
@@ -496,7 +521,9 @@ class LocalPatchBundleMaterializer:
                 or hashlib.sha256(raw).hexdigest() != expected["content_sha256"]
                 or len(raw) > _MAX_FILE_BYTES
             ):
-                raise PatchWorkspaceError("Patch content does not match its manifest digest or size.")
+                raise PatchWorkspaceError(
+                    "Patch content does not match its manifest digest or size."
+                )
             candidate_bytes += len(raw)
         if candidate_bytes > _MAX_TOTAL_PATCH_BYTES:
             raise PatchWorkspaceError("The patch bundle exceeds the aggregate content limit.")
@@ -529,23 +556,31 @@ class LocalPatchBundleMaterializer:
             for index in range(1, len(path.split("/"))):
                 parent = "/".join(path.split("/")[:index])
                 if parent in source_tree:
-                    raise PatchWorkspaceConflict("A source file conflicts with a proposed parent directory.")
+                    raise PatchWorkspaceConflict(
+                        "A source file conflicts with a proposed parent directory."
+                    )
 
             existing = source_tree.get(path)
             if operation == "create":
                 if existing is not None or any(name.startswith(path + "/") for name in source_tree):
-                    raise PatchWorkspaceConflict("A create operation would overwrite an existing source path.")
+                    raise PatchWorkspaceConflict(
+                        "A create operation would overwrite an existing source path."
+                    )
                 before_bytes = None
             elif operation == "modify":
                 if existing is None:
-                    raise PatchWorkspaceConflict("A modify operation requires an existing tracked source file.")
+                    raise PatchWorkspaceConflict(
+                        "A modify operation requires an existing tracked source file."
+                    )
                 mode, object_type, object_sha = existing
                 if (
                     mode not in {"100644", "100755"}
                     or object_type != "blob"
                     or not _SHA_RE.fullmatch(object_sha)
                 ):
-                    raise PatchWorkspaceConflict("Only regular tracked source files can be modified.")
+                    raise PatchWorkspaceConflict(
+                        "Only regular tracked source files can be modified."
+                    )
                 size_text = self._git(
                     ("cat-file", "-s", object_sha),
                     deadline=deadline,
@@ -556,10 +591,14 @@ class LocalPatchBundleMaterializer:
                 except ValueError:
                     raise PatchWorkspaceError("Git returned an invalid source blob size.") from None
                 if source_size < 0 or source_size > _MAX_SOURCE_FILE_BYTES:
-                    raise PatchWorkspaceError("A source file exceeds the per-file materialization limit.")
+                    raise PatchWorkspaceError(
+                        "A source file exceeds the per-file materialization limit."
+                    )
                 source_total += source_size
                 if source_total > _MAX_SOURCE_TOTAL_BYTES:
-                    raise PatchWorkspaceError("Source snapshots exceed the aggregate materialization limit.")
+                    raise PatchWorkspaceError(
+                        "Source snapshots exceed the aggregate materialization limit."
+                    )
                 before_bytes = self._git(
                     ("cat-file", "blob", object_sha),
                     deadline=deadline,
@@ -638,12 +677,16 @@ class LocalPatchBundleMaterializer:
             for name in directories:
                 item = current_path / name
                 if _is_link_or_reparse_point(item) or not item.is_dir():
-                    raise PatchWorkspaceConflict("An existing workspace contains a linked directory.")
+                    raise PatchWorkspaceConflict(
+                        "An existing workspace contains a linked directory."
+                    )
                 actual_directories.add(item.relative_to(workspace).as_posix())
             for name in filenames:
                 item = current_path / name
                 if _is_link_or_reparse_point(item) or not item.is_file():
-                    raise PatchWorkspaceConflict("An existing workspace contains a non-regular file.")
+                    raise PatchWorkspaceConflict(
+                        "An existing workspace contains a non-regular file."
+                    )
                 actual_files.add(item.relative_to(workspace).as_posix())
 
         expected_files = set(payloads) | {"receipt.json"}
@@ -657,10 +700,14 @@ class LocalPatchBundleMaterializer:
         for relative_path, expected in payloads.items():
             actual = _regular_file_bytes(workspace / relative_path, maximum=max(len(expected), 1))
             if actual != expected:
-                raise PatchWorkspaceConflict("An existing workspace file does not match the pinned content.")
+                raise PatchWorkspaceConflict(
+                    "An existing workspace file does not match the pinned content."
+                )
         actual_receipt = _regular_file_bytes(workspace / "receipt.json", maximum=_MAX_RECEIPT_BYTES)
         if actual_receipt != receipt_bytes:
-            raise PatchWorkspaceConflict("An existing workspace receipt does not match this bundle.")
+            raise PatchWorkspaceConflict(
+                "An existing workspace receipt does not match this bundle."
+            )
 
         return PatchWorkspaceReference(
             run_id=run["run_id"],
@@ -685,7 +732,9 @@ class LocalPatchBundleMaterializer:
         run_dir = self.workspace_root / run["run_id"]
         workspace = run_dir / stored["patch_bundle_id"]
         if _is_link_or_reparse_point(workspace):
-            raise PatchWorkspaceConflict("The target patch workspace cannot be linked or redirected.")
+            raise PatchWorkspaceConflict(
+                "The target patch workspace cannot be linked or redirected."
+            )
 
         run_dir_created = _ensure_directory(run_dir, create=True)
         if workspace.exists():
@@ -733,7 +782,11 @@ class LocalPatchBundleMaterializer:
                 created=True,
             )
         except Exception:
-            if workspace_created and workspace.exists() and not _is_link_or_reparse_point(workspace):
+            if (
+                workspace_created
+                and workspace.exists()
+                and not _is_link_or_reparse_point(workspace)
+            ):
                 try:
                     shutil.rmtree(workspace)
                 except OSError:
