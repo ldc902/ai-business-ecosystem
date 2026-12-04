@@ -35,7 +35,9 @@
 - The timestamp regex correction is in commits `a5509549f19adf031d61c0470136f015a908fd31` and `8cd33aed34353e37f20a613077b5f6ff8a994b10` (fix plus fractional/invalid-calendar/offset regression tests).
 - A second review found and fixed the result-lifetime gap: source commit `a0154007223006a240a18c351856a8e04b825cdc`, two boundary tests `6bccea5da3d03def0ef0b116c1f81fe02086d1a1`.
 - Follow-up CI [run #2531](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47444128654) completed successfully 6/6 on older SHA `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`: Ubuntu/macOS Intel Python 3.11/3.12 each 1,613 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each 1,612 passed / 2 skipped / 2 warnings. Aggregate 9,676 passed / 8 skipped / 12 warnings. It does not validate the newer expiry-boundary fix.
-- **Current source/tests/docs head is newer than run #2531.** It has not been validated by exact-head CI yet.
+- **Exact-head Stage 109B.2 CI is now green:** run [#2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827) succeeded on SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`, with all six matrix jobs successful.
+- Per-job totals: Ubuntu and macOS Intel Python 3.11/3.12 each 1,615 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each 1,614 passed / 2 skipped / 2 warnings. Aggregate 9,688 passed / 8 skipped / 12 warnings. Warnings were the repeated Starlette/AnyIO deprecation and creative-motion `webp_anim` feature warning.
+- This validates the Stage 109B.2 parser and expiry-boundary change only. It does not validate the newer Stage 109B.3 signature verifier.
 
 
 ## Stage 109B.3 — pinned Ed25519 result-signature verification
@@ -52,7 +54,7 @@
 
 ## Next actions — in order
 
-1. Inspect Stage 109B.2 workflow [run #2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827) through completion. The latest observed status was 4/6 jobs successful (Ubuntu and macOS Intel, Python 3.11/3.12); both Windows jobs were still in `Run tests`. Record the final conclusion and exact SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
+1. Stage 109B.2 is validated on exact SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d` by run #2532 (6/6 jobs successful; 9,688 passed / 8 skipped / 12 warnings). Keep this evidence scoped to Stage 109B.2.
 2. After confirming Stage 109B.2's final result, fetch the live Stage 109B.3 branch SHA and dispatch `ci.yml` on that exact head; verify the new run's immutable `head_sha` equals the value fetched.
 3. Inspect all six Stage 109B.3 job outcomes and pytest totals. Do not claim the new signature tests pass until exact-head CI succeeds.
 4. Continue with owner-controlled trust-anchor configuration and authenticated challenge lifecycle only after their separate design/review. Do not implement TPM binary parsing or admission/guest execution in this increment.
