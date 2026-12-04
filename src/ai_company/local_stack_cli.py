@@ -75,7 +75,7 @@ def _parser() -> argparse.ArgumentParser:
         "--path",
         action="append",
         dest="paths",
-        help="Repository-relative source path to expose to the local model; repeat to add paths (default: README.md).",
+        help="Source path or bounded line selector path#Lfirst-Llast; repeat to add paths (default: README.md).",
     )
     parser.add_argument(
         "--criterion",
