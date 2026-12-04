@@ -1560,3 +1560,11 @@ Fetch the live Stage 109B.3 branch head, dispatch `ci.yml` from the owner's auth
 - Review the new parser/state machine and dispatch a fresh six-job CI run on the exact current branch HEAD; inspect all job logs and pytest summaries.
 - Do not implement a trust resolver, root signature verification, owner enrollment, persistence or anti-rollback until an owner-controlled authority and external monotonic mechanism are separately identified and approved.
 - No trust root/key was generated or enrolled; no PR, merge, public preview, deployment, infrastructure spend, provider dispatch, TPM access, guest execution or money movement was enabled.
+
+
+## 49. Stage 109B.4A isolated on a dedicated feature branch — 5 December 2026
+
+- Created branch feat/stage-109b4a-verifier-trust-bundle-parser-2026-12-05 from exact commit 4ae4d59d9ed7fab704dd0ad8c3823e1e02190056, preserving the Stage 109B.3 parent and the new parser/tests.
+- Stage 109B.4A source/test files are unchanged from the reviewed blobs: source cbc2c297486fcf495fd524e108f270b69239d17f and tests 235b35864bfbd419e030dda432ff857ed44306c0.
+- The dedicated branch is the active target for the first Stage 109B.4A exact-head CI run. Fetch its live HEAD immediately before dispatch; documentation commits may follow the source/test checkpoint.
+- No PR was opened, no merge or deployment occurred, and Cloudflare Pages Preview suppression remains unconfirmed.
