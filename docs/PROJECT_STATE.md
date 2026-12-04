@@ -1471,3 +1471,37 @@ Fetch the live Stage 109B.3 branch head, dispatch `ci.yml` from the owner's auth
 - This remains signature-level verification with an explicitly supplied public key, not a production verifier or host-admission service.
 - No owner-managed public-key trust anchor, authenticated challenge store, TPM quote/AK/EK verifier, PCR/event-log appraisal, reference-value policy, revocation, runtime-control verifier or current-time expiry check is configured.
 - No host execution, guest admission, Linux/KVM host, sandbox, paid infrastructure, provider dispatch, public PR or production deployment was enabled.
+
+
+
+## 46. Stage 109B.3 canonical-payload implementation validated by exact-head six-platform CI — 5 December 2026
+
+### Run #2534 exact-head result
+
+- Workflow run [#2534](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47448071340), ID `47448071340`, completed with conclusion `success` and all six matrix jobs successful.
+- Immutable run SHA and branch HEAD at dispatch: `de5bc98d57e5e3443acf18471beb8677b64e34be`, branch `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, event `workflow_dispatch`.
+- Per-job pytest summaries from each job log:
+  - Ubuntu Python 3.11 and 3.12: 1,631 passed / 1 skipped / 2 warnings each.
+  - macOS Intel Python 3.11 and 3.12: 1,631 passed / 1 skipped / 2 warnings each.
+  - Windows Python 3.11 and 3.12: 1,630 passed / 2 skipped / 2 warnings each.
+- Aggregate: **9,784 passed / 8 skipped / 12 warnings**. No test or job failed.
+- Warnings remain two per job: Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning.
+- This exact-head run validates the canonical JSON byte equality enforcement and explicit noncanonical-payload/duplicate-key regression tests added after #2533. It validates the branch's source/test suite on the immutable SHA above, not a production verifier or host admission service.
+
+### Stage 109B.3 state
+
+- The pinned Ed25519 result-signature verifier and its 13 test functions / 16 parameter-expanded cases are now validated by exact-head CI.
+- The verifier still accepts a caller-supplied raw public key; no owner-managed trust-anchor store, enrollment, rotation, expiry, revocation or authenticated key distribution is implemented.
+- A valid result signature proves only that the corresponding private key signed the exact canonical payload. It does not authenticate challenge issuance, prove TPM/AK/EK/PCR/event-log evidence, appraise live runtime controls, check current-time expiry or authorize host/guest execution.
+- Documentation updated on this feature branch after run #2534. The new documentation commit does not alter source/tests and is not part of the #2534 tested SHA.
+
+### Next bounded increment
+
+- Design and test a trust-anchor lifecycle contract before implementing key storage or runtime integration. It must define owner-controlled enrollment, immutable key identity/version, activation/expiry, revocation, rotation with overlap semantics, audit events, configuration provenance and fail-closed behavior. No default, self-enrolling or result-supplied trust.
+- Keep authenticated challenge issuance/one-time replay prevention as a separate subsequent stage. Do not proceed to TPM binary parsing, guest admission or execution integration without the relevant maintained verifier, protected reference-value policy and approved host.
+
+### Boundaries unchanged
+
+- No PR, merge, public preview, deployment, infrastructure spending, paid provider dispatch, generated-code execution, Linux/KVM host, TPM enrollment, sandbox, guest, buyer contact or money movement was created or enabled.
+- Cloudflare Pages Preview suppression remains unconfirmed; keep the branch unmerged and without a PR.
+- The green six-job CI is software validation only. It does not establish an operational AI ecosystem or a production-secure host.
