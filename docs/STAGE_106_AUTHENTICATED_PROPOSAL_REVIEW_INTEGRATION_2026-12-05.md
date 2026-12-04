@@ -8,10 +8,10 @@
 
 - Add `POST /v1/agent/runs/{run_id}/proposals`. The sender identity comes only from the agent credential; the sender must be the agent assigned to that exact run.
 - Restrict proposal types and request fields with a strict Pydantic contract. Apply the existing provider-data safety screen before encrypted persistence.
-- Persist proposals through Stage 104's AES-256-GCM ledger. Return metadata only, namespace ownership through the authenticated run assignment, preserve idempotent replay, and expose no plaintext proposal body.
+- Persist proposals through Stage 104's AES-256-GCM ledger. Enforce a maximum of four immutable proposals per run inside the ledger transaction, while preserving idempotent replay. Return metadata only and expose no plaintext proposal body.
 - Initialize the OS-keyring-backed proposal service lazily. Importing the API does not probe or require a host credential vault; a proposal operation fails closed with a service-unavailable response when an approved native vault cannot be initialized.
-- Extend the dedicated reviewer inbox with per-proposal metadata and Stage 105 validation reports for each exact run. The endpoint does not return decrypted proposal contents.
-- Validate proposal metadata and reports again inside `AgentReviewClient`: proposal/run identity, role, source branch/SHA, task-contract digest, allowed type, bounded findings, and non-authorizing flags must all match.
+- Extend the dedicated reviewer inbox with per-proposal metadata and Stage 105 validation reports for each exact run. The endpoint fails closed if historical data exceeds the four-proposal bound and never returns decrypted proposal contents.
+- Validate proposal metadata and reports again inside `AgentReviewClient`: proposal/run identity, role, source branch/SHA, task-contract digest, allowed type, at most four proposals, at most five bounded findings per report, and non-authorizing flags must all match. This keeps composed reviewer messages inside the existing 12 KB message-ledger limit.
 - Add deterministic proposal-validation findings to the existing reviewer message. The reviewer outcome remains `blocked`; the run lifecycle is unchanged, and owner adjudication remains a separate human-only operation.
 
 ## Security and lifecycle semantics
