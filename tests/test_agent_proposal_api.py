@@ -236,3 +236,48 @@ def test_proposal_submission_rejects_unknown_fields_and_malformed_json_values(
     assert unknown_field.status_code == 422
     assert unsupported_type.status_code == 422
     assert context["proposal_ledger"].list_proposals(run["run_id"]) == []
+
+def test_reviewer_inbox_without_proposals_does_not_initialize_os_keyring(
+    monkeypatch, tmp_path
+):
+    context = setup_proposal_api(monkeypatch, tmp_path)
+
+    def unexpected_keyring_access():
+        raise AssertionError("A run without proposals must not initialize the OS keyring.")
+
+    monkeypatch.setattr(api, "_get_agent_proposal_services", unexpected_keyring_access)
+
+    with TestClient(api.app) as client:
+        run = create_running_implementer_run(client, context)
+        task_result = client.post(
+            "/v1/agent/messages",
+            json={
+                "recipient_agent_id": "reviewer",
+                "message_type": "task_result",
+                "correlation_id": run["correlation_id"],
+                "task_id": "bounded_change",
+                "payload": {
+                    "summary": "SIMULATED: no implementation or test execution occurred.",
+                    "artifact_refs": [],
+                },
+                "idempotency_key": "stage106-review-without-proposal-v1",
+            },
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert task_result.status_code == 201, task_result.text
+
+        requested = client.post(
+            f"/v1/agent/runs/{run['run_id']}/request-review",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert requested.status_code == 200, requested.text
+
+        reviewer_inbox = client.post(
+            "/v1/agent/reviews/inbox",
+            json={"run_id": run["run_id"]},
+            headers=agent_headers(context["tokens"]["reviewer"]),
+        )
+
+    assert reviewer_inbox.status_code == 200, reviewer_inbox.text
+    assert reviewer_inbox.json()["reviews"][0]["proposal_validations"] == []
+
