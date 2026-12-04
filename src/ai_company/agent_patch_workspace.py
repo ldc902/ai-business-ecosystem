@@ -149,7 +149,7 @@ def _regular_file_bytes(path: Path, *, maximum: int) -> bytes:
 
 
 def _ensure_directory(path: Path, *, create: bool) -> bool:
-    """Ensure one directory is a plain directory; return whether this call created it."""
+    """Ensure a private plain directory; return whether this call created it."""
     if _is_link_or_reparse_point(path):
         raise PatchWorkspaceConflict("Linked or reparse-point workspace directories are forbidden.")
     if not path.exists() and create:
@@ -164,8 +164,19 @@ def _ensure_directory(path: Path, *, create: bool) -> bool:
             ) from None
     else:
         created = False
-    if path.is_symlink() or not path.is_dir():
+    if _is_link_or_reparse_point(path) or not path.is_dir():
         raise PatchWorkspaceConflict("A workspace destination is not a regular directory.")
+    if os.name != "nt":
+        try:
+            directory_mode = stat.S_IMODE(path.stat().st_mode)
+        except OSError:
+            raise PatchWorkspaceError(
+                "Workspace directory permissions could not be checked."
+            ) from None
+        if directory_mode & 0o077:
+            raise PatchWorkspaceConflict(
+                "Workspace directories must be private to the current user on POSIX systems."
+            )
     return created
 
 
