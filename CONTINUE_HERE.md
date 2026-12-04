@@ -10,7 +10,7 @@
 - Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 43.
 - Parent Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
 - Stage 109B.2 parent branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, parser head `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
-- Active implementation branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, head `d535fcb1bb56daa66145e1de563c06529d06f3bd`, based on the Stage 109B.2 parser head.
+- Active implementation branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, source/test checkpoint `d535fcb1bb56daa66145e1de563c06529d06f3bd`, based on the Stage 109B.2 parser head. Fetch the live branch HEAD before dispatch because documentation commits follow that checkpoint.
 - Authenticated host-attestation design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
 
 ## Stage 109B — source/test CI passed
@@ -48,12 +48,12 @@
 - Verifies one parsed result signature with an explicitly supplied verifier ID, key ID and raw Ed25519 public key. It does not select trust anchors from the result envelope.
 - Reconstructs and reparses the signed canonical payload and requires exact parsed-object equality before cryptographic verification, avoiding detached in-memory fields.
 - This proves only that the configured Ed25519 key signed the exact result payload. It does not authenticate the challenge, verify TPM evidence, assess runtime claims, check current-time expiry/revocation, or authorize host/guest admission.
-- The exact-head Stage 109B.3 CI run has not yet been dispatched. Current branch head: `d535fcb1bb56daa66145e1de563c06529d06f3bd`.
+- The exact-head Stage 109B.3 CI run has not yet been dispatched. Source/test checkpoint: `d535fcb1bb56daa66145e1de563c06529d06f3bd`; later documentation commits advance the remote branch.
 
 ## Next actions — in order
 
 1. Inspect Stage 109B.2 workflow [run #2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827) through completion. The latest observed status was 4/6 jobs successful (Ubuntu and macOS Intel, Python 3.11/3.12); both Windows jobs were still in `Run tests`. Record the final conclusion and exact SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
-2. After confirming Stage 109B.2's final result, dispatch `ci.yml` on the exact latest Stage 109B.3 branch head. First confirm the remote branch SHA is `d535fcb1bb56daa66145e1de563c06529d06f3bd`; verify the new run's immutable `head_sha` equals it.
+2. After confirming Stage 109B.2's final result, fetch the live Stage 109B.3 branch SHA and dispatch `ci.yml` on that exact head; verify the new run's immutable `head_sha` equals the value fetched.
 3. Inspect all six Stage 109B.3 job outcomes and pytest totals. Do not claim the new signature tests pass until exact-head CI succeeds.
 4. Continue with owner-controlled trust-anchor configuration and authenticated challenge lifecycle only after their separate design/review. Do not implement TPM binary parsing or admission/guest execution in this increment.
 
