@@ -1390,12 +1390,15 @@ Fetch the live head of `feat/stage-109b2-attestation-envelope-contract-2026-12-0
 ### Stage 109B.2 exact-head CI status at this checkpoint
 
 - Run [#2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827), ID `47445547827`, targets the exact Stage 109B.2 branch SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
-- Latest observed status: Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11/3.12 succeeded (4/6); Windows Python 3.11/3.12 remained in `Run tests`. The workflow had not yet concluded. Fetch the live run; do not infer Windows outcomes.
-- The separate Stage 109B.3 branch is based on that exact Stage 109B.2 SHA, but its new signature-verifier source/tests need a separate exact-head six-job CI run.
+- Run #2532 completed successfully on the exact target SHA: all six Ubuntu/macOS Intel/Windows × Python 3.11/3.12 jobs succeeded.
+- Per-job pytest summaries: Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11/3.12 each reported 1,615 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each reported 1,614 passed / 2 skipped / 2 warnings. Aggregate: 9,688 passed / 8 skipped / 12 warnings.
+- The 12 warnings are two per job: Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning. No job or test failed.
+- This validates the Stage 109B.2 structural parser/binding implementation on its exact branch head. It is not evidence of a configured verifier, authenticated host, TPM quote validation or sandbox runtime.
+- The separate Stage 109B.3 branch is based on that exact Stage 109B.2 SHA; its signature-verifier source/tests need a separate exact-head six-job CI run.
 
 ### Next actions — in order
 
-1. Re-fetch Stage 109B.2 run #2532 and record both Windows outcomes plus the final workflow conclusion. Do not mark Stage 109B.2 validated until all six jobs succeed on the exact target SHA.
+1. Stage 109B.2 exact-head CI is now validated by run #2532 (6/6 success, 9,688 passed / 8 skipped / 12 warnings). Preserve the exact SHA/run pairing; do not transfer this CI result to the dependent Stage 109B.3 branch.
 2. Fetch the live Stage 109B.3 branch head (the source/test implementation checkpoint is `d535fcb1bb56daa66145e1de563c06529d06f3bd`; subsequent commits are documentation-only), then dispatch `ci.yml` on that branch with the owner's authenticated GitHub CLI and verify the run's immutable SHA matches.
 3. Inspect all six jobs and pytest summaries. Fix only demonstrated defects.
 4. Keep challenge authentication, owner-managed key custody/rotation/revocation and TPM/AK/EK/quote/event-log appraisal as distinct gated increments.
