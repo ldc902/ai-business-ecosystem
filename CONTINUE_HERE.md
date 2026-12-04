@@ -7,9 +7,10 @@
 ## Current source of truth
 
 - Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
-- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 42.
+- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 43.
 - Parent Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
-- Active branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, dependent on the Stage 109B handoff checkpoint `6f43debcdf2ad098e8f23ba9fa0e5b0303549d2d`.
+- Stage 109B.2 parent branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, parser head `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
+- Active implementation branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, head `d535fcb1bb56daa66145e1de563c06529d06f3bd`, based on the Stage 109B.2 parser head.
 - Authenticated host-attestation design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
 
 ## Stage 109B — source/test CI passed
