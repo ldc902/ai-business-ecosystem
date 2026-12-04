@@ -2,13 +2,18 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from .host_attestation_contract import ParsedHostAttestationResult, VerifierSignature
+from .host_attestation_contract import (
+    ParsedHostAttestationResult,
+    VerifierSignature,
+    parse_host_attestation_result,
+)
 
 
 _MAX_SIGNED_PAYLOAD_BYTES = 32_768
@@ -44,6 +49,34 @@ def _trusted_identifier(value: str, field: str) -> str:
             f"{field} must be a non-empty canonical identifier."
         )
     return value
+
+
+def _matches_signed_payload(
+    result: ParsedHostAttestationResult,
+    signature: VerifierSignature,
+    payload: bytes,
+) -> bool:
+    """Reparse the signed bytes plus signature to prevent detached field substitution."""
+    try:
+        unsigned_document = json.loads(payload.decode("ascii"))
+        if not isinstance(unsigned_document, dict) or "signature" in unsigned_document:
+            return False
+        complete_document = dict(unsigned_document)
+        complete_document["signature"] = {
+            "algorithm": signature.algorithm,
+            "value": signature.value,
+        }
+        serialized = json.dumps(
+            complete_document,
+            ensure_ascii=True,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("ascii")
+        reconstructed = parse_host_attestation_result(serialized)
+    except (UnicodeError, ValueError, TypeError, RecursionError):
+        return False
+    return reconstructed == result
 
 
 def verify_attestation_result_signature(
@@ -123,6 +156,11 @@ def verify_attestation_result_signature(
     ):
         raise HostAttestationSignatureVerificationError(
             "The result signature encoding is not canonical or is internally inconsistent."
+        )
+
+    if not _matches_signed_payload(result, signature, payload):
+        raise HostAttestationSignatureVerificationError(
+            "Parsed result fields are not exactly reflected by the canonical signed payload."
         )
 
     try:
