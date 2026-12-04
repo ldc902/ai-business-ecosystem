@@ -44,7 +44,7 @@ def _make_materializer(
     repository.mkdir()
     workspace_root.mkdir()
 
-    for relative_path, content in (source_files or {"app/current.py": b"old source\n"}).items():
+    for relative_path, content in (source_files or {"app/source/current.py": b"old source\n"}).items():
         target = repository / relative_path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
@@ -63,8 +63,8 @@ def _make_materializer(
     task_contract_sha256 = hashlib.sha256(b"stage108-contract").hexdigest()
     source_branch = "feature/stage108-fixture"
     patch_changes = changes or [
-        {"path": "app/current.py", "operation": "modify", "content": "new source\n"},
-        {"path": "app/new.py", "operation": "create", "content": "new file\n"},
+        {"path": "app/source/current.py", "operation": "modify", "content": "new source\n"},
+        {"path": "app/source/new.py", "operation": "create", "content": "new file\n"},
     ]
     manifest_changes = []
     for item in patch_changes:
@@ -89,7 +89,7 @@ def _make_materializer(
         "task_contract": {
             "objective": "Prepare a bounded patch for isolated review.",
             "acceptance_criteria": ["Only approved files are represented."],
-            "path_allowlist": ["app/**"],
+            "path_allowlist": ["app/source/*"],
         },
     }
     manifest = {
@@ -179,7 +179,7 @@ def _make_materializer(
 def test_materializer_creates_sparse_before_after_workspace_without_changing_source(tmp_path):
     materializer, ids, repository, workspace_root, _ = _make_materializer(tmp_path)
 
-    original_source = (repository / "app/current.py").read_bytes()
+    original_source = (repository / "app/source/current.py").read_bytes()
     result = materializer.materialize(ids["bundle_id"])
 
     workspace = Path(result.workspace_path)
@@ -197,11 +197,11 @@ def test_materializer_creates_sparse_before_after_workspace_without_changing_sou
     assert result.source_repository_modified is False
     assert workspace_root in workspace.parents
 
-    assert (workspace / "before/app/current.py").read_bytes() == original_source
-    assert (workspace / "after/app/current.py").read_bytes() == b"new source\n"
-    assert not (workspace / "before/app/new.py").exists()
-    assert (workspace / "after/app/new.py").read_bytes() == b"new file\n"
-    assert (repository / "app/current.py").read_bytes() == original_source
+    assert (workspace / "before/app/source/current.py").read_bytes() == original_source
+    assert (workspace / "after/app/source/current.py").read_bytes() == b"new source\n"
+    assert not (workspace / "before/app/source/new.py").exists()
+    assert (workspace / "after/app/source/new.py").read_bytes() == b"new file\n"
+    assert (repository / "app/source/current.py").read_bytes() == original_source
 
     receipt_bytes = (workspace / "receipt.json").read_bytes()
     receipt = json.loads(receipt_bytes)
@@ -232,7 +232,7 @@ def test_materializer_replay_is_idempotent_and_verifies_existing_bytes(tmp_path)
 def test_materializer_rejects_tampered_existing_candidate_workspace(tmp_path):
     materializer, ids, _, _, _ = _make_materializer(tmp_path)
     first = materializer.materialize(ids["bundle_id"])
-    candidate = Path(first.workspace_path) / "after/app/current.py"
+    candidate = Path(first.workspace_path) / "after/app/source/current.py"
     candidate.write_bytes(b"tampered\n")
 
     with pytest.raises(PatchWorkspaceConflict):
@@ -242,6 +242,8 @@ def test_materializer_rejects_tampered_existing_candidate_workspace(tmp_path):
 def test_materializer_rejects_a_workspace_root_inside_source_repository(tmp_path):
     repository = tmp_path / "repo"
     repository.mkdir()
+    workspace = repository / ".patch-workspaces"
+    workspace.mkdir()
     _git(repository, "init")
     _git(repository, "config", "user.name", "Test")
     _git(repository, "config", "user.email", "test@example.invalid")
@@ -249,7 +251,7 @@ def test_materializer_rejects_a_workspace_root_inside_source_repository(tmp_path
     with pytest.raises(ValueError, match="must not overlap"):
         LocalPatchBundleMaterializer(
             repository,
-            repository / ".patch-workspaces",
+            workspace,
             run_ledger=object(),
             proposal_ledger=object(),
             validator=object(),
@@ -284,9 +286,9 @@ def test_materializer_rejects_agent_write_scope_mismatch(tmp_path):
 def test_materializer_rejects_create_when_source_path_already_exists(tmp_path):
     materializer, ids, _, _, _ = _make_materializer(
         tmp_path,
-        source_files={"app/current.py": b"old source\n", "app/new.py": b"already here\n"},
+        source_files={"app/source/current.py": b"old source\n", "app/source/new.py": b"already here\n"},
         changes=[
-            {"path": "app/new.py", "operation": "create", "content": "replacement\n"}
+            {"path": "app/source/new.py", "operation": "create", "content": "replacement\n"}
         ],
     )
     with pytest.raises(PatchWorkspaceConflict, match="overwrite"):
@@ -297,7 +299,7 @@ def test_materializer_rejects_modify_when_source_path_is_missing(tmp_path):
     materializer, ids, _, _, _ = _make_materializer(
         tmp_path,
         changes=[
-            {"path": "app/missing.py", "operation": "modify", "content": "replacement\n"}
+            {"path": "app/source/missing.py", "operation": "modify", "content": "replacement\n"}
         ],
     )
     with pytest.raises(PatchWorkspaceConflict, match="existing tracked source"):
@@ -306,22 +308,22 @@ def test_materializer_rejects_modify_when_source_path_is_missing(tmp_path):
 
 def test_materializer_reads_pinned_git_content_not_dirty_working_tree(tmp_path):
     materializer, ids, repository, _, _ = _make_materializer(tmp_path)
-    (repository / "app/current.py").write_bytes(b"uncommitted local content\n")
+    (repository / "app/source/current.py").write_bytes(b"uncommitted local content\n")
 
     result = materializer.materialize(ids["bundle_id"])
     workspace = Path(result.workspace_path)
 
-    assert (workspace / "before/app/current.py").read_bytes() == b"old source\n"
-    assert (repository / "app/current.py").read_bytes() == b"uncommitted local content\n"
+    assert (workspace / "before/app/source/current.py").read_bytes() == b"old source\n"
+    assert (repository / "app/source/current.py").read_bytes() == b"uncommitted local content\n"
     assert result.source_sha == ids["source_sha"]
 
 
 def test_materializer_rejects_non_utf8_source_file(tmp_path):
     materializer, ids, _, _, _ = _make_materializer(
         tmp_path,
-        source_files={"app/current.py": b"\xff\xfe"},
+        source_files={"app/source/current.py": b"\xff\xfe"},
         changes=[
-            {"path": "app/current.py", "operation": "modify", "content": "replacement\n"}
+            {"path": "app/source/current.py", "operation": "modify", "content": "replacement\n"}
         ],
     )
     with pytest.raises(PatchWorkspaceError, match="strict UTF-8"):
@@ -353,10 +355,10 @@ def test_materializer_rejects_source_binding_mismatch(tmp_path):
 def test_materializer_rejects_symlinked_candidate_file_on_replay(tmp_path):
     materializer, ids, repository, _, _ = _make_materializer(tmp_path)
     result = materializer.materialize(ids["bundle_id"])
-    candidate = Path(result.workspace_path) / "after/app/current.py"
+    candidate = Path(result.workspace_path) / "after/app/source/current.py"
     candidate.unlink()
     try:
-        candidate.symlink_to(repository / "app/current.py")
+        candidate.symlink_to(repository / "app/source/current.py")
     except (OSError, NotImplementedError):
         pytest.skip("The current platform does not permit creating a test symlink.")
 
