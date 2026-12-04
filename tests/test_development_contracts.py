@@ -372,3 +372,55 @@ def test_agents_cannot_modify_newer_runtime_security_and_provenance_modules():
     for path in protected:
         with pytest.raises(DevelopmentContractError, match="owner review"):
             validate_patch_manifest(implementer, (change(path),))
+
+
+def test_writable_roles_require_an_explicit_allowlist():
+    for role in ("implementer", "test_engineer"):
+        with pytest.raises(DevelopmentContractError, match="explicit path allowlist"):
+            task("missing_scope", role)
+
+
+def test_patch_manifest_rejects_file_directory_prefix_collisions():
+    implementer = task("prefix_collision", "implementer", paths=("src/features/**",))
+    changes = (
+        change("src/features/module.py"),
+        change("src/features/module.py/child.py"),
+    )
+    with pytest.raises(DevelopmentContractError, match="parent directory"):
+        validate_patch_manifest(implementer, changes)
+
+
+def test_owner_directives_and_operating_checkpoints_are_not_agent_writable():
+    implementer = task(
+        "owner_docs",
+        "implementer",
+        paths=("docs/project/*.md",),
+    )
+    protected = (
+        "docs/PROJECT_CHARTER.md",
+        "docs/PROJECT_STATE.md",
+        "docs/CONTINUITY_PROTOCOL.md",
+        "docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md",
+    )
+    for path in protected:
+        with pytest.raises(DevelopmentContractError, match="owner review"):
+            validate_patch_manifest(implementer, (change(path),))
+
+
+def test_database_runtime_state_and_private_key_files_are_not_agent_writable():
+    implementer = task(
+        "private_files",
+        "implementer",
+        paths=("src/app/*.py",),
+    )
+    forbidden = (
+        "src/app/private.sqlite3",
+        "src/app/private.sqlite3-wal",
+        "src/app/local.db",
+        "src/app/backup.py.bak",
+        "src/app/id_ed25519",
+        "src/app/service-account.json",
+    )
+    for path in forbidden:
+        with pytest.raises(DevelopmentContractError):
+            validate_patch_manifest(implementer, (change(path),))

@@ -13,9 +13,9 @@ Restore a small, reviewable part of the previously developed four-role engineeri
 - Four explicit roles: `architect`, `implementer`, `test_engineer` and `reviewer`.
 - Architect/reviewer are read-only; implementers can propose only create/modify changes inside an explicit allowlist; test engineers can propose only under `tests/`.
 - Deterministic dependency DAG layering with missing-dependency, duplicate-ID and cycle rejection.
-- Path rules block traversal, secrets, private keys, dependency/repository-control files, provider/runtime/credential/approval/worker/validation control-plane files and protected regression suites.
+- Path rules block traversal, secrets, private keys, database/runtime state and backups, dependency/repository-control files, provider/runtime/credential/approval/worker/validation control-plane files, owner directives/checkpoints and protected regression suites.
 - Portable path validation rejects control characters, non-NFC Unicode aliases, Windows-incompatible names and reserved Windows device names to prevent cross-platform path aliasing.
-- Immutable file-manifest records are bounded to 1 MB per file, 5 MB total and 50 files; case-folded path collisions are rejected.
+- Writable roles require an explicit allowlist. Immutable file-manifest records are bounded to 1 MB per file, 5 MB total and 50 files; case-folded path collisions and file/directory prefix collisions are rejected.
 
 ## Safety boundary
 
@@ -26,7 +26,7 @@ The new development package is itself protected from model-agent write scopes. C
 ## Acceptance for this stage
 
 - Exact-head CI must pass on Ubuntu/macOS/Windows with Python 3.11/3.12.
-- Contract tests must reject path traversal, protected paths, control characters, Unicode aliases, Windows reserved names, broad write scopes, duplicate/case-colliding paths, invalid roles and cyclic task graphs.
+- Contract tests must reject path traversal, protected paths, control characters, Unicode aliases, Windows reserved names, broad write scopes, duplicate/case-colliding paths, file/directory prefix collisions, missing allowlists, protected owner documents, database/private-key files, invalid roles and cyclic task graphs.
 - No model/provider/network call or durable task was created by this change.
 
 ## Not yet operational

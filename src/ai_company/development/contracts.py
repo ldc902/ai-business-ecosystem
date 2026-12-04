@@ -11,9 +11,21 @@ _TASK_ID = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _RESERVED_SEGMENTS = {
     ".git", ".github", ".venv", "venv", "node_modules",
+    ".ssh", ".aws", ".azure", ".kube", ".gnupg",
+    ".agent-artifacts", ".agent-validation", ".cache", ".pytest_cache",
+    ".mypy_cache", ".ruff_cache", "__pycache__",
     "secrets", "credentials",
 }
-_FORBIDDEN_EXACT = {".env", ".env.local", ".env.production"}
+_FORBIDDEN_EXACT = {
+    ".env", ".env.local", ".env.production",
+    "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+    "authorized_keys", "known_hosts", "credentials.json",
+    "service-account.json", "service_account.json", "secrets.json", "token.json",
+}
+_FORBIDDEN_SUFFIXES = (
+    ".pem", ".key", ".p12", ".pfx", ".db", ".sqlite", ".sqlite3",
+    ".sqlite-wal", ".sqlite-shm", ".wal", ".shm", ".bak",
+)
 _FORBIDDEN_PROJECT_CONFIG = {
     ".gitignore", ".dockerignore", "pyproject.toml", "setup.py", "setup.cfg",
     "poetry.lock", "uv.lock", "pipfile", "pipfile.lock", "package.json",
@@ -64,6 +76,13 @@ _CONTROL_PLANE_FILES.update({
     "src/ai_company/validation_evidence.py",
     "src/ai_company/validation_evidence_verifier.py",
     "src/ai_company/workspace_reader.py",
+    "AGENTS.md",
+    "CONTINUE_HERE.md",
+    "docs/PROJECT_CHARTER.md",
+    "docs/PROJECT_STATE.md",
+    "docs/CONTINUITY_PROTOCOL.md",
+    "docs/OWNER_DIRECTIVES_INDEX_2026-12-03.md",
+    "docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md",
 })
 _PROTECTED_PREFIXES = (
     "src/ai_company/llm/",
@@ -132,8 +151,10 @@ def _safe_relative_path(path: str) -> str:
         raise DevelopmentContractError("This repository path is reserved from model agents.")
     if any(part in _FORBIDDEN_EXACT or part.startswith(".env.") for part in lower_parts):
         raise DevelopmentContractError("Environment and secret files are never writable by agents.")
-    if any(part.endswith((".pem", ".key", ".p12", ".pfx")) for part in lower_parts):
-        raise DevelopmentContractError("Private-key and certificate files are never writable by agents.")
+    if any(part.endswith(_FORBIDDEN_SUFFIXES) for part in lower_parts):
+        raise DevelopmentContractError(
+            "Private-key, database, backup and runtime-state files are never writable by agents."
+        )
     if lower_parts[-1] in _FORBIDDEN_PROJECT_CONFIG:
         raise DevelopmentContractError("Dependency and repository-control files are owner-managed.")
     normalized = "/".join(lower_parts)
@@ -227,6 +248,8 @@ class DevelopmentTask:
             raise DevelopmentContractError("allowed_paths cannot contain duplicates.")
         if self.role in {"architect", "reviewer"} and self.allowed_paths:
             raise DevelopmentContractError("Read-only roles cannot receive writable paths.")
+        if self.role in {"implementer", "test_engineer"} and not self.allowed_paths:
+            raise DevelopmentContractError("Writable roles require an explicit path allowlist.")
         for pattern in self.allowed_paths:
             _validate_path_pattern(pattern)
         if self.role == "test_engineer" and any(not pattern.startswith("tests/") for pattern in self.allowed_paths):
@@ -264,8 +287,8 @@ class ProposedFileChange:
 
 def topological_layers(tasks: tuple[DevelopmentTask, ...]) -> tuple[tuple[str, ...], ...]:
     """Return deterministic parallelizable layers; reject missing refs and dependency cycles."""
-    if not isinstance(tasks, tuple) or len(tasks) > 100:
-        raise DevelopmentContractError("A plan must be a tuple containing at most 100 tasks.")
+    if not isinstance(tasks, tuple) or not 1 <= len(tasks) <= 100:
+        raise DevelopmentContractError("A plan must be a tuple containing 1-100 tasks.")
     if any(not isinstance(task, DevelopmentTask) for task in tasks):
         raise DevelopmentContractError("A plan may contain only validated DevelopmentTask objects.")
     by_id = {task.task_id: task for task in tasks}
@@ -307,5 +330,11 @@ def validate_patch_manifest(task: DevelopmentTask, changes: tuple[ProposedFileCh
         raise DevelopmentContractError(
             "A patch manifest cannot contain duplicate or case-colliding paths."
         )
+    ordered_paths = sorted(portable_paths)
+    for index, path in enumerate(ordered_paths):
+        if any(other.startswith(path + "/") for other in ordered_paths[index + 1 :]):
+            raise DevelopmentContractError(
+                "A file path cannot also be a parent directory in the same manifest."
+            )
     if any(not task.permits_path(path) for path in paths):
         raise DevelopmentContractError("Patch manifest includes a path outside the task allowlist.")
