@@ -103,6 +103,10 @@ def test_ollama_adapter_sends_one_non_streaming_tool_free_local_request():
         "Bind output to the exact source revision.",
         "Do not claim external work was performed.",
     ]
+    assert not any(
+        "This is a source review" in item
+        for item in task_packet["response_requirements"]
+    )
     assert "api_key" not in body["messages"][1]["content"].lower()
     assert result.provider_name == "ollama_local"
     assert result.model_name == "qwen3:4b"
@@ -276,6 +280,24 @@ def test_adapter_includes_only_reader_returned_source_bound_workspace_context(tm
     assert packet["workspace_files"][0]["path"] == "README.md"
     assert packet["workspace_files"][0]["content"] == "# Exact source snapshot"
     assert "untrusted source data" in packet["workspace_context_notice"]
+    requirements = packet["response_requirements"]
+    assert "This is a source review, not a generic overview or repository-wide readiness assessment." in requirements
+    assert (
+        "Create one separate review subsection for every acceptance criterion, in original order; "
+        "repeat each criterion's exact wording."
+    ) in requirements
+    assert (
+        "Create one separate subsection for every supplied workspace file, using its exact path; "
+        "identify only relevant code or test evidence actually present there."
+    ) in requirements
+    assert any(
+        "Only name a test, function, class, or API when that exact identifier appears" in item
+        for item in requirements
+    )
+    assert any(
+        "did not execute tests, modify files, or perform external verification" in item
+        for item in requirements
+    )
     assert result.simulated is False
 
 
