@@ -55,6 +55,10 @@ Add `LocalPatchBundleMaterializer` in `src/ai_company/agent_patch_workspace.py`.
 
 Stage 109 should separately design a complete disposable project checkout and an execution sandbox with explicit isolation, process/network/resource limits, provenance, independent test results, cleanup and recovery. It must not treat this sparse Stage 108 workspace as a runnable project.
 
+## CI matrix for this branch
+
+The branch keeps the six-job Ubuntu/Windows/macOS × Python 3.11/3.12 matrix and uses the verified `macos-15-intel` label in place of the previously queued `macos-latest` label. This avoids repeating the unresolved Apple Silicon runner queue while retaining a macOS test on both supported Python versions. The matrix change is limited to `.github/workflows/ci.yml`; application source and tests are unchanged by it.
+
 ## Tests added
 
 `tests/test_agent_patch_workspace.py` adds 14 focused tests for sparse before/after creation, source immutability, pinned-Git reads despite dirty working files, idempotent replay, tamper detection, symlink rejection, invalid validation flags, write-scope mismatch, create/modify source conflicts, non-UTF-8 source files, digest rechecking, and source-binding mismatch.
