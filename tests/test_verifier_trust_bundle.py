@@ -84,9 +84,12 @@ def test_parses_canonical_bundle_but_does_not_authenticate_its_signature() -> No
     assert parsed.records[0].public_key == bytes(range(32))
     assert parsed.records[0].state == "active"
     assert parsed.signature.decoded_bytes == bytes(64)
-    assert parsed.signed_payload == _serialize({
-        key: value for key, value in document.items() if key != "signature"
-    })
+    assert parsed.signed_payload == (
+        b"AI-COMPANY-VERIFIER-TRUST-BUNDLE-V1\\x00"
+        + _serialize({
+            key: value for key, value in document.items() if key != "signature"
+        })
+    )
     assert parsed.cryptographically_authenticated is False
 
 
@@ -167,7 +170,7 @@ def test_rejects_public_key_fingerprint_mismatch() -> None:
         _parse(document)
 
 
-@pytest.mark.parametrize("environment", ["prod", "Production", "test-env!"])
+@pytest.mark.parametrize("environment", ["Production", "test-env!", "prod/blue"])
 def test_rejects_noncanonical_environment(environment: str) -> None:
     with pytest.raises(TrustBundleError, match="environment"):
         _parse(_document(environment=environment))
