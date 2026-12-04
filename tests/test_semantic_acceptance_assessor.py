@@ -126,7 +126,7 @@ def test_semantic_assessor_sends_json_only_tool_free_request_to_local_distinct_m
     assert body["format"] == "json"
     assert body["stream"] is False
     assert body["tools"] == []
-    assert body["options"] == {"num_predict": 2048}
+    assert body["options"] == {"num_predict": 2048, "num_ctx": 4096}
     assert "untrusted data" in body["messages"][0]["content"]
     assert packet["source_sha"] == "a" * 40
     assert packet["acceptance_criteria"][0]["criterion_index"] == 1
