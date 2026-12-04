@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 
 import pytest
 
@@ -326,18 +327,19 @@ def test_persistence_and_autonomy_control_modules_are_owner_managed():
             validate_patch_manifest(implementer, (change(path),))
 
 
+
 def test_portable_paths_reject_unicode_aliases_control_chars_and_windows_devices():
     implementer = task("portable_paths", "implementer", paths=("src/features/*.py",))
     forbidden = (
-        "src/features/bad\\nname.py",
-        "src/features/bad\\x7fname.py",
+        "src/features/bad" + chr(10) + "name.py",
+        "src/features/bad" + chr(127) + "name.py",
         "src/features/trailing-dot.py.",
         "src/features/trailing-space.py ",
         "src/features/CON.py",
         "src/features/com1.log",
         "src/features/name:stream.py",
-        "src\\\\features\\\\bad.py",
-        "src/features/cafe\\u0301.py",
+        "src" + chr(92) + "features" + chr(92) + "bad.py",
+        unicodedata.normalize("NFD", "src/features/café.py"),
     )
     for path in forbidden:
         with pytest.raises(DevelopmentContractError):
