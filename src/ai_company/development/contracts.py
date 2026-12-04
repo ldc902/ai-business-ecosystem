@@ -76,13 +76,13 @@ _CONTROL_PLANE_FILES.update({
     "src/ai_company/validation_evidence.py",
     "src/ai_company/validation_evidence_verifier.py",
     "src/ai_company/workspace_reader.py",
-    "AGENTS.md",
-    "CONTINUE_HERE.md",
-    "docs/PROJECT_CHARTER.md",
-    "docs/PROJECT_STATE.md",
-    "docs/CONTINUITY_PROTOCOL.md",
-    "docs/OWNER_DIRECTIVES_INDEX_2026-12-03.md",
-    "docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md",
+    "agents.md",
+    "continue_here.md",
+    "docs/project_charter.md",
+    "docs/project_state.md",
+    "docs/continuity_protocol.md",
+    "docs/owner_directives_index_2026-12-03.md",
+    "docs/deployment_directive_user_verbatim_2026-12-02.md",
 })
 _PROTECTED_PREFIXES = (
     "src/ai_company/llm/",
@@ -288,7 +288,7 @@ class ProposedFileChange:
 def topological_layers(tasks: tuple[DevelopmentTask, ...]) -> tuple[tuple[str, ...], ...]:
     """Return deterministic parallelizable layers; reject missing refs and dependency cycles."""
     if not isinstance(tasks, tuple) or not 1 <= len(tasks) <= 100:
-        raise DevelopmentContractError("A plan must be a tuple containing 1-100 tasks.")
+        raise DevelopmentContractError("A plan must contain at most 100 tasks and cannot be empty.")
     if any(not isinstance(task, DevelopmentTask) for task in tasks):
         raise DevelopmentContractError("A plan may contain only validated DevelopmentTask objects.")
     by_id = {task.task_id: task for task in tasks}

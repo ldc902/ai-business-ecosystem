@@ -391,10 +391,16 @@ def test_patch_manifest_rejects_file_directory_prefix_collisions():
 
 
 def test_owner_directives_and_operating_checkpoints_are_not_agent_writable():
+    protected = (
+        "docs/PROJECT_CHARTER.md",
+        "docs/PROJECT_STATE.md",
+        "docs/CONTINUITY_PROTOCOL.md",
+        "docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md",
+    )
     implementer = task(
         "owner_docs",
         "implementer",
-        paths=("docs/project/*.md",),
+        paths=protected,
     )
     protected = (
         "docs/PROJECT_CHARTER.md",
