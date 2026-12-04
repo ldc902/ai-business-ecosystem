@@ -7,7 +7,7 @@
 ## Current source of truth
 
 - Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
-- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 46.
+- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 47.
 - Parent Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
 - Stage 109B.2 parent branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, parser head `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
 - Active implementation branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, source/test SHA validated by exact-head CI `de5bc98d57e5e3443acf18471beb8677b64e34be`, based on the Stage 109B.2 parser head. Documentation-only commits recording the CI result follow that tested SHA; fetch the live branch HEAD before further writes.
@@ -54,11 +54,20 @@
 - Exact-head run [#2534](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47448071340) completed successfully on immutable SHA `de5bc98d57e5e3443acf18471beb8677b64e34be`, all six jobs green. Ubuntu/macOS Intel Python 3.11/3.12 each reported 1,631 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each reported 1,630 passed / 2 skipped / 2 warnings. Aggregate: **9,784 passed / 8 skipped / 12 warnings**.
 - The 12 warnings were two per job: Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning. The canonical JSON byte enforcement and tests for noncanonical payload bytes and duplicate keys are included in this exact-head validation.
 
+
+## Stage 109B.4 — verifier trust-anchor lifecycle design
+
+- Design: `docs/STAGE_109B4_VERIFIER_TRUST_ANCHOR_LIFECYCLE_DESIGN_2026-12-05.md`.
+- This is a design-only slice. It defines authenticated trust bundles, immutable verifier/key IDs, key lifecycle states, owner-approved enrollment, bounded rotation, immediate revocation, trusted time, anti-rollback, audit and fail-closed resolution.
+- Repository review found that `credential_store.py` is only a provider-secret OS-keyring wrapper; `approvals.py` records approval assertions but does not authenticate the human; governance events are stored in mutable SQLite; and no independent remote monotonic authority or hardware counter is configured.
+- Next safe implementation is a typed, bounded trust-bundle schema/parser and pure lifecycle transition validation only. No key loading, signing, owner approval, persistence, network calls or host execution.
+- Do not reuse provider API keyring or SQLite approval records as a cryptographic trust authority. Protected bundle authentication and anti-rollback remain blocked on separately approved owner authority and external monotonic persistence.
+
 ## Next actions — in order
 
 1. Stage 109B.2 remains validated on exact SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d` by run #2532 (6/6 jobs; 9,688 passed / 8 skipped / 12 warnings).
 2. Stage 109B.3 source/tests, including canonical-payload hardening, are validated on exact SHA `de5bc98d57e5e3443acf18471beb8677b64e34be` by run #2534 (6/6 jobs; 9,784 passed / 8 skipped / 12 warnings).
-3. Next increment: design an owner-controlled trust-anchor lifecycle contract covering enrollment provenance, immutable key identity/version, activation/expiry, revocation, rotation overlap, audit events and fail-closed behavior. No default or self-enrolling trust anchor.
+3. Stage 109B.4 trust-anchor lifecycle design is recorded and repository-fit reviewed. Implement only the typed bounded schema/parser and pure state-transition validation next; keep bundle authentication and persistence disabled pending approved authorities.
 4. Keep authenticated challenge issuance and durable one-time replay prevention separate. Do not add TPM parsing, host admission or guest execution before the trust and evidence chain is designed and independently reviewed.
 
 Do not open a PR while Cloudflare Pages Preview suppression is unconfirmed.
