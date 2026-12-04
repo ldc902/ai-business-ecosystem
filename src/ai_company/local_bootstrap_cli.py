@@ -16,6 +16,7 @@ from .config import get_settings
 from .goal_run_planner import GoalRunPlanner
 from .owner_goal_ledger import OwnerGoalLedger
 from .portfolio_registry import PortfolioRegistry
+from .bounded_git import isolated_git_environment
 from .work_queue import WorkQueue
 from .workspace_reader import GitWorkspaceReader, WorkspaceReaderError
 
@@ -39,6 +40,7 @@ def _git_value(*args: str) -> str:
             timeout=5,
             check=True,
             shell=False,
+            env=isolated_git_environment(),
         )
     except (OSError, subprocess.SubprocessError):
         return ""
