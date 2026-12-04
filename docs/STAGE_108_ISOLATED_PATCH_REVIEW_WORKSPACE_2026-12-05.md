@@ -33,7 +33,7 @@ Add `LocalPatchBundleMaterializer` in `src/ai_company/agent_patch_workspace.py`.
 - Permits `modify` only for an existing regular tracked blob. Permits `create` only when that path and its descendants do not exist. It rejects source path case aliases, non-file parent collisions, symlink blobs, submodules, non-UTF-8 source files, and oversized source files.
 - Requires the dedicated workspace root to exist and be disjoint from the source repository. It writes only to a run-and-bundle-specific directory under that root.
 - Produces a sparse review snapshot with `before/` copies for modified files, `after/` candidate files, and a metadata-only `receipt.json` containing source provenance, hashes, sizes, and non-authorizing flags. It does not copy the complete repository.
-- Creates directories privately, creates files exclusively, refuses overwrites, rejects symbolic links and Windows reparse points, flushes file writes, and verifies exact bytes on idempotent replay.
+- Requires the workspace root to be user-private on POSIX systems, requests mode 0700 for created directories and 0600 for files, creates files exclusively, refuses overwrites, rejects symbolic links and Windows reparse points, flushes file writes, and verifies exact bytes on idempotent replay. On Windows, standard-library mode bits do not enforce NTFS ACLs; the configured workspace root must inherit an owner-controlled ACL.
 - A replay returns the same workspace only if the complete expected file set, receipt, and all file bytes still match. A modified or partial prior workspace fails closed.
 
 ## Resource limits
@@ -61,9 +61,9 @@ The branch keeps the six-job Ubuntu/Windows/macOS × Python 3.11/3.12 matrix and
 
 ## Tests added
 
-`tests/test_agent_patch_workspace.py` adds 14 focused tests for sparse before/after creation, source immutability, pinned-Git reads despite dirty working files, idempotent replay, tamper detection, symlink rejection, invalid validation flags, write-scope mismatch, create/modify source conflicts, non-UTF-8 source files, digest rechecking, and source-binding mismatch.
+`tests/test_agent_patch_workspace.py` adds 15 focused tests for sparse before/after creation, source immutability, pinned-Git reads despite dirty working files, idempotent replay, tamper detection, symlink rejection, POSIX workspace permissions, invalid validation flags, write-scope mismatch, create/modify source conflicts, non-UTF-8 source files, digest rechecking, and source-binding mismatch.
 
-Tests have not yet been run on this Stage 108 branch. Exact-head CI is the next acceptance gate.
+The first exact-head CI attempt exposed fixture defects: the test fixture used `app/**`, which Stage 103 correctly rejects as an over-broad recursive scope; the overlap test also had not created its workspace root. These are test-fixture issues, not reasons to weaken Stage 103. Both fixtures have been corrected to use the narrower `app/source/*` scope and an existing workspace directory. A POSIX private-root check and its regression test were also added. The corrected tests still require a new exact-SHA CI run.
 
 ## Delivery status
 
