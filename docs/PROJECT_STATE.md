@@ -1358,12 +1358,10 @@ Fetch the live head of `feat/stage-109b2-attestation-envelope-contract-2026-12-0
 ### Exact-head CI evidence and limitation
 
 - Follow-up CI run [#2531](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47444128654) ID `47444128654` targeted SHA `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`, which predates the expiry-boundary fix.
-- Verified completed jobs at this checkpoint:
-  - Ubuntu Python 3.11: 1,613 passed, 1 skipped, 2 warnings.
-  - Ubuntu Python 3.12: 1,613 passed, 1 skipped, 2 warnings.
-  - macOS Intel Python 3.11: 1,613 passed, 1 skipped, 2 warnings.
-- Windows Python 3.11, Windows Python 3.12 and macOS Intel Python 3.12 were still in progress at the last check. Fetch their eventual outcomes separately; do not infer them.
-- Even if the old run later reaches 6/6, it does not validate the added challenge-expiry bound or its two tests because the run's immutable head SHA is `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`.
+- The run completed successfully: all six Ubuntu/macOS Intel/Windows × Python 3.11/3.12 jobs passed.
+- Per-job totals: Ubuntu and macOS Intel on Python 3.11/3.12 each reported 1,613 passed / 1 skipped / 2 warnings; Windows on Python 3.11/3.12 each reported 1,612 passed / 2 skipped / 2 warnings. Aggregate: 9,676 passed / 8 skipped / 12 warnings.
+- Warnings in each job remained the Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning.
+- The successful run validates the timestamp correction and earlier parser code only. It does not validate the added challenge-expiry bound or its two tests because the run's immutable head SHA is `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`.
 - A fresh `ci.yml` workflow-dispatch run is required on the latest live branch SHA after the new source, tests and docs commits. Verify exact branch/SHA and all six job summaries before calling Stage 109B.2 CI-validated.
 
 ### Boundaries unchanged
