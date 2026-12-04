@@ -554,7 +554,7 @@ class AgentReviewClient:
             findings.append(
                 f"Encrypted patch bundle {bundle['patch_bundle_id']} linked to manifest "
                 f"{bundle['manifest_proposal_id']} has structural status={bundle['status']}; "
-                f"findings: {detail}. Its content was not materialized or executed, and this "
+                f"findings: {detail}. patch content was not materialized or executed, and this "
                 "report is not owner approval or execution authorization."
             )
 
