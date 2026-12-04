@@ -38,12 +38,12 @@ _TAG_BYTES = 16
 _MAX_PROPOSAL_BYTES = 1_000_000
 _KEY_VERSION = 1
 _KEYRING_SERVICE = "ai-business-ecosystem.agent-proposals.v1"
-_OS_BACKEND_MODULES = (
-    "keyring.backends.Windows",
-    "keyring.backends.macOS",
-    "keyring.backends.SecretService",
-    "keyring.backends.kwallet",
-)
+_OS_BACKEND_CLASSES = {
+    "keyring.backends.Windows": frozenset({"WinVaultKeyring"}),
+    "keyring.backends.macOS": frozenset({"Keyring"}),
+    "keyring.backends.SecretService": frozenset({"Keyring"}),
+    "keyring.backends.kwallet": frozenset({"DBusKeyring"}),
+}
 
 
 class AgentProposalError(ValueError):
@@ -110,24 +110,12 @@ class SystemKeyringProposalKeyProvider:
     def _validate_backend(backend: Any) -> None:
         backend_type = type(backend)
         module = backend_type.__module__
-        approved_module = any(
-            module == prefix or module.startswith(prefix + ".")
-            for prefix in _OS_BACKEND_MODULES
-        )
-        approved_class_names = {
-            "WinVaultKeyring",
-            "Keyring",
-            "DBusKeyring",
-        }
+        approved_class_names = _OS_BACKEND_CLASSES.get(module, frozenset())
         try:
             priority = float(getattr(backend, "priority", 0))
         except (TypeError, ValueError, OverflowError):
             priority = 0
-        if (
-            not approved_module
-            or backend_type.__name__ not in approved_class_names
-            or priority <= 0
-        ):
+        if backend_type.__name__ not in approved_class_names or priority <= 0:
             raise AgentProposalKeyUnavailable(
                 "The selected keyring backend is not an approved OS credential vault."
             )
