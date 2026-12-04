@@ -13,8 +13,6 @@ from ai_company.agent_review_client import (
 from ai_company.semantic_acceptance_assessor import SemanticAcceptanceError
 
 
-
-
 def test_semantic_failure_diagnostic_is_bounded_and_single_line():
     error = SemanticAcceptanceError(
         "The semantic model did not return valid JSON.\n" + ("x" * 400)
@@ -23,9 +21,8 @@ def test_semantic_failure_diagnostic_is_bounded_and_single_line():
     detail = _safe_semantic_failure_detail(error)
 
     assert detail.startswith("The semantic model did not return valid JSON.")
-    assert "\\n" not in detail
+    assert "\n" not in detail
     assert len(detail) <= 240
-
 
 
 def review_packet():
