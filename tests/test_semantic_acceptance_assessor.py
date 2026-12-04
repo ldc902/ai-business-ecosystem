@@ -286,8 +286,6 @@ def test_semantic_assessor_rejects_non_loopback_or_ambiguous_urls(url):
         LocalOllamaSemanticAssessor(FakeHttpClient({}, base_url=url), model_name="llama3.1:8b")
 
 
-
-
 @pytest.mark.parametrize("status", ["claim_only", "external_verification_required"])
 def test_semantic_assessor_accepts_empty_excerpt_for_non_evidence_statuses(status):
     run, contract, artifact = context()
