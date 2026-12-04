@@ -154,8 +154,10 @@ def _validate_paths(paths: list[str] | None) -> list[str]:
             relative_path, _line_start, _line_end = GitWorkspaceReader.parse_source_selector(
                 normalized
             )
-        except WorkspaceReaderError as exc:
-            raise ValueError(str(exc)) from None
+        except WorkspaceReaderError:
+            raise ValueError(
+                "Every --path must be a safe repository-relative path or bounded line selector."
+            ) from None
         path = PurePosixPath(relative_path)
         windows_path = PureWindowsPath(relative_path)
         if (
