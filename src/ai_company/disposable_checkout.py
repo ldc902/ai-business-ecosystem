@@ -338,13 +338,23 @@ class DisposableProjectCheckoutBuilder:
         bundle_id = _canonical_uuid(reference.patch_bundle_id, "patch_bundle_id")
         manifest_id = _canonical_uuid(reference.manifest_proposal_id, "manifest_proposal_id")
         if (
-            not _SHA_RE.fullmatch(reference.source_sha)
+            not isinstance(reference.source_sha, str)
+            or not _SHA_RE.fullmatch(reference.source_sha)
+            or not isinstance(reference.receipt_sha256, str)
+            or not _SHA256_RE.fullmatch(reference.receipt_sha256)
+            or not isinstance(reference.workspace_path, str)
+            or not reference.workspace_path
+            or isinstance(reference.file_count, bool)
+            or not isinstance(reference.file_count, int)
+            or not 1 <= reference.file_count <= 50
+            or isinstance(reference.candidate_bytes, bool)
+            or not isinstance(reference.candidate_bytes, int)
+            or not 0 <= reference.candidate_bytes <= 5_000_000
             or reference.owner_approval_required is not True
             or reference.execution_authorized is not False
             or reference.patch_application_enabled is not False
             or reference.code_executed is not False
             or reference.source_repository_modified is not False
-            or not _SHA256_RE.fullmatch(reference.receipt_sha256)
         ):
             raise DisposableCheckoutError(
                 "The Stage 108 workspace reference is not non-authorizing."
@@ -395,6 +405,16 @@ class DisposableProjectCheckoutBuilder:
             or receipt.get("patch_bundle_id") != bundle_id
             or receipt.get("manifest_proposal_id") != manifest_id
             or receipt.get("source_sha") != reference.source_sha
+            or not isinstance(receipt.get("source_branch"), str)
+            or not receipt.get("source_branch")
+            or not isinstance(receipt.get("task_contract_sha256"), str)
+            or not _SHA256_RE.fullmatch(receipt["task_contract_sha256"])
+            or isinstance(receipt.get("source_bytes"), bool)
+            or not isinstance(receipt.get("source_bytes"), int)
+            or not 0 <= receipt["source_bytes"] <= 5_000_000
+            or isinstance(receipt.get("candidate_bytes"), bool)
+            or not isinstance(receipt.get("candidate_bytes"), int)
+            or not 0 <= receipt["candidate_bytes"] <= 5_000_000
             or receipt.get("owner_approval_required") is not True
             or receipt.get("execution_authorized") is not False
             or receipt.get("patch_application_enabled") is not False
@@ -402,6 +422,8 @@ class DisposableProjectCheckoutBuilder:
             or receipt.get("source_repository_modified") is not False
             or not isinstance(receipt.get("files"), list)
             or not 1 <= len(receipt["files"]) <= 50
+            or isinstance(receipt.get("file_count"), bool)
+            or not isinstance(receipt.get("file_count"), int)
             or receipt.get("file_count") != len(receipt["files"])
             or reference.file_count != len(receipt["files"])
             or receipt.get("candidate_bytes") != reference.candidate_bytes
@@ -490,7 +512,12 @@ class DisposableProjectCheckoutBuilder:
                 payloads[before_path] = before
                 expected_files.add(before_path)
                 source_total += len(before)
-            elif before_path is not None or before_sha is not None or before_size != 0:
+            elif (
+                before_path is not None
+                or before_sha is not None
+                or isinstance(before_size, bool)
+                or before_size != 0
+            ):
                 raise DisposableCheckoutError(
                     "A Stage 108 create record unexpectedly has before-bytes."
                 )
