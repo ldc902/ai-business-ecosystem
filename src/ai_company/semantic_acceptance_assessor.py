@@ -23,6 +23,7 @@ _MAX_PACKET_BYTES = 76 * 1024
 _MAX_RESPONSE_BYTES = 16 * 1024
 _MAX_CRITERIA = 10
 _MAX_OUTPUT_TOKENS = 2048
+_MAX_CONTEXT_TOKENS = 4096
 
 
 _SYSTEM_PROMPT = (
@@ -340,7 +341,10 @@ class LocalOllamaSemanticAssessor:
                     ],
                     "stream": False,
                     "tools": [],
-                    "options": {"num_predict": self.max_output_tokens},
+                    "options": {
+                        "num_predict": self.max_output_tokens,
+                        "num_ctx": _MAX_CONTEXT_TOKENS,
+                    },
                 },
             )
             response.raise_for_status()
