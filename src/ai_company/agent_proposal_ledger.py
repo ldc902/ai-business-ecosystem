@@ -36,6 +36,7 @@ _KEY_BYTES = 32
 _NONCE_BYTES = 12
 _TAG_BYTES = 16
 _MAX_PROPOSAL_BYTES = 1_000_000
+_MAX_PROPOSALS_PER_RUN = 4
 _KEY_VERSION = 1
 _KEYRING_SERVICE = "ai-business-ecosystem.agent-proposals.v1"
 _OS_BACKEND_CLASSES = {
@@ -559,6 +560,15 @@ class AgentProposalLedger:
                 result = _row_metadata(existing)
                 conn.commit()
                 return result, False
+
+            proposal_count = conn.execute(
+                "SELECT COUNT(*) AS n FROM agent_proposals WHERE run_id=?",
+                (clean_run_id,),
+            ).fetchone()["n"]
+            if proposal_count >= _MAX_PROPOSALS_PER_RUN:
+                raise AgentProposalError(
+                    f"A run may contain no more than {_MAX_PROPOSALS_PER_RUN} immutable proposals."
+                )
 
             key = self._load_key(conn, allow_create=True)
             proposal_id = str(uuid.uuid4())
