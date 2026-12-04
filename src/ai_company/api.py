@@ -2965,6 +2965,7 @@ async def submit_assigned_agent_proposal(
             proposal=request.proposal,
             idempotency_key=request.idempotency_key,
             actor=identity["agent_id"],
+            max_proposals_per_run=MAX_AGENT_PROPOSALS_PER_RUN,
         )
         if not created:
             response.status_code = 200
