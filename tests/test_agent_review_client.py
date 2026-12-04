@@ -690,6 +690,49 @@ def proposal_validation(packet, *, metadata_overrides=None, report_overrides=Non
     return {"proposal": metadata, "validation": report}
 
 
+def patch_bundle_validation(
+    packet, *, metadata_overrides=None, report_overrides=None
+):
+    run = packet["run"]
+    bundle_id = "2f237a1f-1f0f-4e24-8a91-7e37dd98ce21"
+    manifest_id = "3e237a1f-1f0f-4e24-8a91-7e37dd98ce21"
+    metadata = {
+        "patch_bundle_id": bundle_id,
+        "manifest_proposal_id": manifest_id,
+        "run_id": run["run_id"],
+        "agent_id": run["agent_id"],
+        "source_branch": run["source_branch"],
+        "source_sha": run["source_sha"],
+        "task_contract_sha256": run["task_contract_sha256"],
+        "key_version": 1,
+        "encrypted_size_bytes": 512,
+        "created_by": run["agent_id"],
+        "created_at": "2026-12-05T00:00:00+00:00",
+    }
+    metadata.update(metadata_overrides or {})
+    report = {
+        "patch_bundle_id": bundle_id,
+        "manifest_proposal_id": manifest_id,
+        "run_id": run["run_id"],
+        "source_branch": run["source_branch"],
+        "source_sha": run["source_sha"],
+        "task_contract_sha256": run["task_contract_sha256"],
+        "status": "structurally_valid",
+        "findings": [
+            "patch_bundle_matches_exact_same_run_manifest",
+            "patch_paths_and_operations_match_manifest",
+            "all_utf8_content_byte_counts_and_sha256_digests_match",
+            "patch_content_verified_but_not_materialized",
+            "owner_approval_and_separate_execution_authorization_still_required",
+        ],
+        "owner_approval_required": True,
+        "execution_authorized": False,
+        "patch_application_enabled": False,
+    }
+    report.update(report_overrides or {})
+    return {"patch_bundle": metadata, "validation": report}
+
+
 def test_proposal_validation_report_is_bound_to_the_exact_reviewed_run():
     packet = review_packet()
     packet["proposal_validations"] = [proposal_validation(packet)]
@@ -732,6 +775,7 @@ def test_review_client_records_proposal_validation_findings_but_stays_blocked():
 
     packet = review_packet()
     packet["proposal_validations"] = [proposal_validation(packet)]
+    packet["patch_bundle_validations"] = [patch_bundle_validation(packet)]
 
     class Response:
         def __init__(self, data):
@@ -776,6 +820,9 @@ def test_review_client_records_proposal_validation_findings_but_stays_blocked():
     assert outcome["proposal_count"] == 1
     assert outcome["proposal_structurally_valid_count"] == 1
     assert outcome["proposal_rejected_count"] == 0
+    assert outcome["patch_bundle_count"] == 1
+    assert outcome["patch_bundle_structurally_valid_count"] == 1
+    assert outcome["patch_bundle_rejected_count"] == 0
     assert outcome["run_status_changed"] is False
     assert outcome["approval_enabled"] is False
     recorded = next(payload for path, payload in http.calls if path == "/v1/agent/messages")
@@ -784,6 +831,47 @@ def test_review_client_records_proposal_validation_findings_but_stays_blocked():
         "metadata/schema validation only" in finding
         for finding in recorded["payload"]["findings"]
     )
+    assert any(
+        "patch content was not materialized or executed" in finding
+        for finding in recorded["payload"]["findings"]
+    )
+
+def test_patch_bundle_validation_report_is_bound_to_exact_reviewed_run():
+    packet = review_packet()
+    packet["patch_bundle_validations"] = [patch_bundle_validation(packet)]
+
+    validated = AgentReviewClient._validate_patch_bundle_validations(
+        packet,
+        run=packet["run"],
+    )
+
+    assert len(validated) == 1
+    assert validated[0]["status"] == "structurally_valid"
+    assert validated[0]["patch_bundle_id"] == "2f237a1f-1f0f-4e24-8a91-7e37dd98ce21"
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda item: item["patch_bundle"].update(source_sha="b" * 40),
+        lambda item: item["validation"].update(execution_authorized=True),
+        lambda item: item["validation"].update(status="approved"),
+        lambda item: item["patch_bundle"].update(content="plaintext patch bytes"),
+        lambda item: item["validation"].update(findings=["x" * 401]),
+    ],
+)
+def test_patch_bundle_validation_rejects_unbound_plaintext_or_authorizing_report(mutation):
+    packet = review_packet()
+    item = patch_bundle_validation(packet)
+    mutation(item)
+    packet["patch_bundle_validations"] = [item]
+
+    with pytest.raises(AgentReviewClientError):
+        AgentReviewClient._validate_patch_bundle_validations(
+            packet,
+            run=packet["run"],
+        )
+
 
 def test_reviewer_rejects_more_than_four_proposals_for_one_run():
     packet = review_packet()
