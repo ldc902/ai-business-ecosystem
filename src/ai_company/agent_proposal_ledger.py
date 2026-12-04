@@ -108,16 +108,25 @@ class SystemKeyringProposalKeyProvider:
 
     @staticmethod
     def _validate_backend(backend: Any) -> None:
-        module = type(backend).__module__
-        approved = any(
+        backend_type = type(backend)
+        module = backend_type.__module__
+        approved_module = any(
             module == prefix or module.startswith(prefix + ".")
             for prefix in _OS_BACKEND_MODULES
         )
+        approved_class_names = {
+            "WinVaultKeyring",
+            "Keyring",
+        }
         try:
             priority = float(getattr(backend, "priority", 0))
         except (TypeError, ValueError, OverflowError):
             priority = 0
-        if not approved or priority <= 0:
+        if (
+            not approved_module
+            or backend_type.__name__ not in approved_class_names
+            or priority <= 0
+        ):
             raise AgentProposalKeyUnavailable(
                 "The selected keyring backend is not an approved OS credential vault."
             )
@@ -419,7 +428,10 @@ class AgentProposalLedger:
         self._validate_run_binding(row, run)
         if row["schema_version"] != 1 or row["key_version"] != _KEY_VERSION:
             raise AgentProposalIntegrityError("The proposal uses an unsupported schema or key version.")
-        if len(row["nonce"]) != _NONCE_BYTES or len(row["ciphertext"]) < _TAG_BYTES + 1:
+        if (
+            len(row["nonce"]) != _NONCE_BYTES
+            or not _TAG_BYTES + 1 <= len(row["ciphertext"]) <= _MAX_PROPOSAL_BYTES + _TAG_BYTES
+        ):
             raise AgentProposalIntegrityError("The encrypted proposal envelope is malformed.")
         key = self._load_key(conn, allow_create=False)
         try:
@@ -523,7 +535,9 @@ class AgentProposalLedger:
                 ).fetchone()
                 assert existing_run is not None
                 existing_proposal = self._decrypt_row(conn, existing, existing_run)
-                if existing_proposal != proposal:
+                if not hmac.compare_digest(
+                    _canonical_proposal(existing_proposal), plaintext
+                ):
                     raise AgentProposalConflict(
                         "The proposal idempotency key already belongs to different content."
                     )
