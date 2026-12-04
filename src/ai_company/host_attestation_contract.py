@@ -736,11 +736,16 @@ def validate_attestation_binding(
             "Verifier result is not bound to the exact host challenge and manifest."
         )
     result_issued = _timestamp(result.issued_at, "result issued_at")
+    result_expires = _timestamp(result.expires_at, "result expires_at")
     challenge_issued = _timestamp(challenge.issued_at, "challenge issued_at")
     challenge_expires = _timestamp(challenge.expires_at, "challenge expires_at")
     if not challenge_issued <= result_issued <= challenge_expires:
         raise HostAttestationContractError(
             "Verifier result was issued outside the challenge validity window."
+        )
+    if result_expires > challenge_expires:
+        raise HostAttestationContractError(
+            "Verifier result expiry exceeds the challenge validity window."
         )
 
     artifacts = evidence.artifact_map
