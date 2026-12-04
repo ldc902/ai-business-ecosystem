@@ -1568,3 +1568,28 @@ Fetch the live Stage 109B.3 branch head, dispatch `ci.yml` from the owner's auth
 - Stage 109B.4A source/test files are unchanged from the reviewed blobs: source cbc2c297486fcf495fd524e108f270b69239d17f and tests 235b35864bfbd419e030dda432ff857ed44306c0.
 - The dedicated branch is the active target for the first Stage 109B.4A exact-head CI run. Fetch its live HEAD immediately before dispatch; documentation commits may follow the source/test checkpoint.
 - No PR was opened, no merge or deployment occurred, and Cloudflare Pages Preview suppression remains unconfirmed.
+
+
+## 50. Stage 109B.4A domain-separator correctness follow-up — 5 December 2026
+
+### Static review finding
+
+- A second static review found that the initial Stage 109B.4A source encoded the domain-separator suffix as the two-character text sequence `\\x00`, rather than an actual NUL byte. The initial test repeated that same spelling, so its equality assertion was not an independent check of the required NUL separator.
+- This is a semantic defect in the signed-payload format even though the initial parser can structurally parse the bundle. It must be corrected before the trust-bundle format is treated as conforming to the design.
+
+### Correction
+
+- Created follow-up branch `fix/stage-109b4a-domain-separator-nul-2026-12-05` from the exact Stage 109B.4A checkpoint `0662010ecb9706ac60ee1e4504988bde0435f620`.
+- `src/ai_company/verifier_trust_bundle.py` now builds the fixed context as the literal ASCII prefix plus `bytes([0])`, ensuring the final context byte is an actual NUL byte.
+- `tests/test_verifier_trust_bundle.py` independently constructs the expected signed payload using the ASCII prefix plus `bytes([0])`; it no longer mirrors the previous escaped-string spelling.
+- Corrected source blob: `fd15ab6a3151f478397a9cf9d912cfe4d6dc68ee`.
+- Corrected test blob: `02e24dfd5efe0310fd8b1eacdca60191f256c631`.
+- Follow-up code/test checkpoint before continuity documentation: `d6ebfe68536d9ac8e6850d70fe37b78af2a8635f`.
+- Both corrected files were re-fetched from GitHub and checked: no source/test line exceeds 100 characters.
+
+### CI separation
+
+- Initial Stage 109B.4A run #2535 was dispatched on the parent checkpoint `0662010ecb9706ac60ee1e4504988bde0435f620`; it does not include the correction above.
+- Run #2535 must not be cited as validation of the corrected NUL domain separator. The corrected branch requires its own six-job exact-head CI run.
+- Do not treat the parser as trust authentication: `cryptographically_authenticated` remains hard-coded false. No trust root was provisioned, no bundle signature is verified, no keys are enrolled, and no resolver/anti-rollback/persistence/host admission is enabled.
+- No PR, merge, preview, deployment, spend, TPM access, guest execution, paid provider dispatch or money movement was performed.
