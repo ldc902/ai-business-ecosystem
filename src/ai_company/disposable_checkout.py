@@ -9,15 +9,12 @@ import shutil
 import stat
 import tarfile
 import unicodedata
-import uuid
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from time import monotonic
 from typing import Any
 
 from .agent_patch_workspace import (
-    PatchWorkspaceConflict,
-    PatchWorkspaceError,
     PatchWorkspaceReference,
     _canonical_json,
     _canonical_uuid,
@@ -120,6 +117,16 @@ def _safe_checkout_path(value: object) -> str:
             raise DisposableCheckoutError(
                 "The pinned source contains a non-portable repository path."
             )
+        folded = part.casefold()
+        if folded in {
+            ".git", ".env", ".ssh", ".aws", ".azure", ".kube", "secrets", "credentials",
+            "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "authorized_keys",
+            "known_hosts", "credentials.json", "service-account.json", "service_account.json",
+            "secrets.json", "secrets.yaml", "secrets.yml", "token.json", "token.yaml", "token.yml",
+        }:
+            raise DisposableCheckoutError(
+                "The pinned source contains a reserved credential or Git-control path."
+            )
         device = part.split(".", 1)[0].casefold()
         if (
             device in {"con", "prn", "aux", "nul"}
@@ -148,6 +155,22 @@ def _path_directories(paths: set[str]) -> set[str]:
 def _path_parent_conflicts(paths: set[str]) -> bool:
     directories = _path_directories(paths)
     return bool(paths & directories)
+
+
+def _assert_portable_paths(paths: set[str]) -> None:
+    """Reject case aliases across both files and implied directory components."""
+    canonical: dict[str, str] = {}
+    for path in paths:
+        parts = path.split("/")
+        for index in range(1, len(parts) + 1):
+            prefix = "/".join(parts[:index])
+            folded = prefix.casefold()
+            existing = canonical.get(folded)
+            if existing is not None and existing != prefix:
+                raise DisposableCheckoutConflict(
+                    "The pinned source has case-colliding file or directory paths."
+                )
+            canonical[folded] = prefix
 
 
 def _safe_workspace_file_set(root: Path) -> tuple[set[str], set[str]]:
@@ -270,7 +293,6 @@ class DisposableProjectCheckoutBuilder:
             max_output=_MAX_TREE_LIST_BYTES,
         )
         entries: dict[str, tuple[str, str]] = {}
-        folded: set[str] = set()
         for record in listing.split(b"\x00"):
             if not record:
                 continue
@@ -291,15 +313,14 @@ class DisposableProjectCheckoutBuilder:
                 )
             if not _SHA_RE.fullmatch(object_sha):
                 raise DisposableCheckoutError("The pinned Git tree contains an invalid object ID.")
-            folded_path = path.casefold()
-            if path in entries or folded_path in folded:
+            if path in entries:
                 raise DisposableCheckoutConflict(
-                    "The pinned source contains duplicate or case-colliding paths."
+                    "The pinned source contains a duplicate path."
                 )
             entries[path] = (mode, object_sha)
-            folded.add(folded_path)
 
         paths = set(entries)
+        _assert_portable_paths(paths)
         if not entries or _path_parent_conflicts(paths):
             raise DisposableCheckoutConflict("The pinned source tree is empty or inconsistent.")
         return entries
@@ -613,6 +634,9 @@ class DisposableProjectCheckoutBuilder:
                 }
             )
 
+        _assert_portable_paths(set(effective))
+        if _path_parent_conflicts(set(effective)):
+            raise DisposableCheckoutConflict("The effective checkout contains a file/directory collision.")
         effective_total = sum(len(item) for item in effective.values())
         if effective_total > _MAX_TOTAL_BYTES:
             raise DisposableCheckoutError(
@@ -689,14 +713,24 @@ class DisposableProjectCheckoutBuilder:
                 "An existing disposable checkout has missing or unexpected entries."
             )
         for relative_path, expected in payloads.items():
+            item_path = workspace / relative_path
             actual = _regular_file_bytes(
-                workspace / relative_path,
+                item_path,
                 maximum=max(len(expected), 1) if relative_path != "receipt.json" else _MAX_RECEIPT_BYTES,
             )
             if actual != expected:
                 raise DisposableCheckoutConflict(
                     "An existing disposable checkout file does not match the pinned content."
                 )
+            if os.name != "nt" and relative_path != "receipt.json":
+                source_record = next(
+                    item for item in receipt["files"] if item["path"] == relative_path
+                )
+                expected_mode = 0o700 if source_record["mode"] == "100755" else 0o600
+                if stat.S_IMODE(item_path.stat().st_mode) != expected_mode:
+                    raise DisposableCheckoutConflict(
+                        "An existing checkout file mode differs from the pinned tree."
+                    )
         receipt_bytes = payloads["receipt.json"]
         return DisposableCheckoutReference(
             run_id=receipt["run_id"],
@@ -755,6 +789,13 @@ class DisposableProjectCheckoutBuilder:
                 )
             for relative_path, content in sorted(payloads.items()):
                 _write_exclusive_file(workspace, relative_path, content)
+                if os.name != "nt" and relative_path != "receipt.json":
+                    mode = next(
+                        item["mode"] for item in receipt["files"]
+                        if item["path"] == relative_path
+                    )
+                    if mode == "100755":
+                        (workspace / relative_path).chmod(0o700)
             return DisposableCheckoutReference(
                 run_id=receipt["run_id"],
                 patch_bundle_id=receipt["patch_bundle_id"],
