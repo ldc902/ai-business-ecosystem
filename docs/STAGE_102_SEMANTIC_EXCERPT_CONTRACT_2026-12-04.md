@@ -28,3 +28,8 @@ This is a response-contract correction only. Semantic assessments remain advisor
 ## Validation
 
 Run focused semantic-assessor tests and then the full pinned repository validation against the exact Stage 102 commit. Do not perform Ollama inference or create a durable task as part of this patch.
+
+
+## Windows test-runner compatibility
+
+The full repository test suite also exercises the CSV Schema Guard Bash wrapper. On some Windows installations, `shutil.which("bash")` resolves to the Microsoft Store/WSL app-execution alias even though no runnable Bash runtime is installed. The test now probes `bash -c "exit 0"` with a bounded timeout and skips the shell-only cases when the discovered executable cannot run commands. Windows CI still executes these tests on its real Bash runtime; this change does not weaken the product's PowerShell runner tests.
