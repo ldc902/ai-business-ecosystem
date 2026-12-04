@@ -16,9 +16,11 @@ existed at the exact current checkout.
 
 ## Changes
 
-- Discover the Git repository root from the current working directory.
+- Discover the Git repository root from the current working directory while stripping all inherited `GIT_*` environment overrides (`GIT_DIR`, `GIT_WORK_TREE`, alternate config injection, and related redirection).
 - Reuse `GitWorkspaceReader` to verify the exact current branch and full commit SHA and
   read the selected source paths from pinned Git objects.
+- Reuse Stage 186's `isolated_git_environment()` for bootstrap's initial Git discovery, so
+  the root/branch/SHA lookup cannot be redirected by inherited Git environment variables.
 - Accept the same bounded line selectors as Stage 100:
   `src/module.py#L20-L85`.
 - Enforce the local CLI limit of 1–10 selectors and a 240-character selector limit.
@@ -37,6 +39,7 @@ second trust-boundary check for direct callers, not a replacement for the outer 
 - Successful direct bootstrap with a bounded selector against a real temporary Git repository.
 - Rejection of a mismatched branch before database creation or credentials are printed.
 - Rejection of a missing tracked source path before database creation or credentials are printed.
+- Rejection of `GIT_DIR`/`GIT_WORK_TREE` redirection when resolving the current checkout root and identity.
 - Retain existing exact work-item binding, credential hashing, and durable queue assertions.
 - Run focused local bootstrap, workspace reader, and local stack tests, then full validation.
 
