@@ -224,13 +224,13 @@ def test_reader_returns_exact_line_excerpt_with_full_blob_provenance(tmp_path):
     root, _ = make_repo(tmp_path)
     source = "".join(f"VALUE_{index} = {index}\\n" for index in range(1, 1200))
     target = root / "src" / "large.py"
-    target.write_text(source, encoding="utf-8")
+    target.write_bytes(source.encode("utf-8"))
     git(root, "add", "src/large.py")
     git(root, "commit", "-m", "add large source file")
     sha = git(root, "rev-parse", "HEAD")
 
     # Working-tree edits must not affect the source-bound excerpt.
-    target.write_text("UNCOMMITTED = True\\n", encoding="utf-8")
+    target.write_bytes(b"UNCOMMITTED = True\\n")
 
     result = GitWorkspaceReader(root).read(
         source_branch="main",
@@ -333,7 +333,7 @@ def test_reader_line_ranges_follow_git_lf_numbering_not_unicode_separators(tmp_p
     root, _ = make_repo(tmp_path)
     source = "FIRST\\u0085CONTINUATION\\nSECOND\\n"
     target = root / "src" / "unicode_separator.py"
-    target.write_text(source, encoding="utf-8")
+    target.write_bytes(source.encode("utf-8"))
     git(root, "add", "src/unicode_separator.py")
     git(root, "commit", "-m", "add unicode separator fixture")
     sha = git(root, "rev-parse", "HEAD")
