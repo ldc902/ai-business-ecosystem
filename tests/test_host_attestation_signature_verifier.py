@@ -195,7 +195,8 @@ def test_rejects_unsupported_signature_algorithm() -> None:
 def test_rejects_signature_value_and_decoded_bytes_mismatch() -> None:
     private_key, public_key = _keypair()
     result = _signed_result(private_key)
-    altered = replace(result.signature, value="A" + result.signature.value[1:])
+    replacement = "A" if result.signature.value[0] != "A" else "B"
+    altered = replace(result.signature, value=replacement + result.signature.value[1:])
     invalid = replace(result, signature=altered)
 
     with pytest.raises(HostAttestationSignatureVerificationError, match="inconsistent"):
