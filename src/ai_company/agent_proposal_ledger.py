@@ -117,6 +117,7 @@ class SystemKeyringProposalKeyProvider:
         approved_class_names = {
             "WinVaultKeyring",
             "Keyring",
+            "DBusKeyring",
         }
         try:
             priority = float(getattr(backend, "priority", 0))
