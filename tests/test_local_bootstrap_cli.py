@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from types import SimpleNamespace
 
 from ai_company.agent_credentials import AgentCredentialLedger
@@ -13,13 +14,50 @@ from ai_company.portfolio_registry import PortfolioRegistry
 from ai_company.work_queue import WorkQueue
 
 
+def _git(root, *args):
+    result = subprocess.run(
+        ["git", "-C", str(root), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+def _make_source_repo(tmp_path):
+    root = tmp_path / "source-repo"
+    root.mkdir()
+    initialized = subprocess.run(
+        ["git", "init", "-b", "feature/local-test", str(root)],
+        capture_output=True,
+        text=True,
+    )
+    assert initialized.returncode == 0, initialized.stderr
+    _git(root, "config", "user.email", "test@example.invalid")
+    _git(root, "config", "user.name", "Test")
+    (root / "README.md").write_text("# Local source fixture\n", encoding="utf-8")
+    source_dir = root / "src"
+    source_dir.mkdir()
+    large_source = "".join(
+        f"VALUE_{index} = {index}\n" for index in range(1, 1200)
+    )
+    (source_dir / "large.py").write_text(large_source, encoding="utf-8")
+    _git(root, "add", ".")
+    _git(root, "commit", "-m", "create local bootstrap source fixture")
+    return root, _git(root, "rev-parse", "HEAD")
+
+
 def test_local_bootstrap_creates_source_bound_run_and_one_time_credentials(tmp_path, monkeypatch, capsys):
     database_path = tmp_path / "local-ecosystem.sqlite3"
+    source_root, source_sha = _make_source_repo(tmp_path)
     monkeypatch.setattr(
         "ai_company.local_bootstrap_cli.get_settings",
         lambda: SimpleNamespace(database_path=str(database_path)),
     )
-    source_sha = "a" * 40
+    monkeypatch.setattr(
+        "ai_company.local_bootstrap_cli._repository_root",
+        lambda: source_root,
+    )
 
     exit_code = main(
         [
@@ -29,11 +67,14 @@ def test_local_bootstrap_creates_source_bound_run_and_one_time_credentials(tmp_p
             "feature/local-test",
             "--model",
             "test-model:latest",
+            "--path",
+            "src/large.py#L10-L12",
         ]
     )
     output = capsys.readouterr().out
 
     assert exit_code == 0
+    assert "Source-scope preflight: passed (1 files," in output
     assert "Local AI ecosystem bootstrap completed." in output
     implementer_token = re.search(r"IMPLEMENTER_CREDENTIAL=(\S+)", output).group(1)
     reviewer_token = re.search(r"REVIEWER_CREDENTIAL=(\S+)", output).group(1)
@@ -95,7 +136,7 @@ def test_local_bootstrap_creates_source_bound_run_and_one_time_credentials(tmp_p
 
     work = portfolio.get_work_item(run["work_item_id"])
     assert work["status"] == "queued"
-    assert work["path_allowlist"] == ["README.md"]
+    assert work["path_allowlist"] == ["src/large.py#L10-L12"]
 
     raw_database = database_path.read_bytes()
     assert implementer_token.encode("ascii") not in raw_database
@@ -120,11 +161,15 @@ def test_local_bootstrap_binds_its_exact_work_item_when_duplicate_tasks_exist(
     tmp_path, monkeypatch, capsys
 ):
     database_path = tmp_path / "local-ecosystem.sqlite3"
+    source_root, source_sha = _make_source_repo(tmp_path)
     monkeypatch.setattr(
         "ai_company.local_bootstrap_cli.get_settings",
         lambda: SimpleNamespace(database_path=str(database_path)),
     )
-    source_sha = "a" * 40
+    monkeypatch.setattr(
+        "ai_company.local_bootstrap_cli._repository_root",
+        lambda: source_root,
+    )
     portfolio = PortfolioRegistry(str(database_path))
     product = portfolio.register_product(
         product_id=f"local_ecosystem_{source_sha[:12]}",
@@ -200,3 +245,46 @@ def test_local_bootstrap_binds_its_exact_work_item_when_duplicate_tasks_exist(
     assert run is not None
     assert run["work_item_id"] == selected_work_id
     assert portfolio.get_work_item(duplicate["work_item_id"])["status"] == "queued"
+
+
+
+def test_local_bootstrap_rejects_source_mismatch_before_database_or_work_creation(
+    tmp_path, monkeypatch, capsys
+):
+    database_path = tmp_path / "must-not-be-created.sqlite3"
+    source_root, source_sha = _make_source_repo(tmp_path)
+    monkeypatch.setattr(
+        "ai_company.local_bootstrap_cli.get_settings",
+        lambda: SimpleNamespace(database_path=str(database_path)),
+    )
+    monkeypatch.setattr(
+        "ai_company.local_bootstrap_cli._repository_root",
+        lambda: source_root,
+    )
+
+    wrong_branch_result = main([
+        "--source-sha", source_sha,
+        "--branch", "different-branch",
+        "--model", "test-model:latest",
+    ])
+    wrong_branch_output = capsys.readouterr()
+
+    assert wrong_branch_result == 2
+    assert "source-scope preflight failed safely" in wrong_branch_output.err.lower()
+    assert not database_path.exists()
+    assert "IMPLEMENTER_CREDENTIAL=" not in wrong_branch_output.out
+    assert "REVIEWER_CREDENTIAL=" not in wrong_branch_output.out
+
+    missing_path_result = main([
+        "--source-sha", source_sha,
+        "--branch", "feature/local-test",
+        "--model", "test-model:latest",
+        "--path", "src/not-tracked.py#L1-L2",
+    ])
+    missing_path_output = capsys.readouterr()
+
+    assert missing_path_result == 2
+    assert "source-scope preflight failed safely" in missing_path_output.err.lower()
+    assert not database_path.exists()
+    assert "IMPLEMENTER_CREDENTIAL=" not in missing_path_output.out
+    assert "REVIEWER_CREDENTIAL=" not in missing_path_output.out
