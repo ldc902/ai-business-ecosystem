@@ -20,6 +20,9 @@ _MAX_ARTIFACT_BYTES = 64 * 1024
 _MAX_MANIFEST_BYTES = 8192
 _RESULT_NAME = "result.md"
 _MANIFEST_NAME = "manifest.json"
+_MAX_RESULT_SUMMARY_CHARS = 2000
+_RESULT_SUMMARY_PREFIX_CHARS = 1700
+_RESULT_SUMMARY_SUFFIX = " — Full result is stored in the attached immutable artifact."
 
 
 class AgentArtifactVerificationError(RuntimeError):
@@ -45,7 +48,8 @@ class LocalAgentArtifactVerifier:
     The verifier derives the only permitted directory and filenames from the immutable
     run UUID. It does not accept arbitrary artifact paths. It verifies the result hash
     against the task-result reference, the manifest's canonical encoding and source/run
-    fields, and exact text parity with the authenticated result summary.
+    fields, and the exact bounded summary preview allowed by the authenticated
+    task-result message contract. The full artifact remains the verified review input.
 
     A successful verification establishes byte integrity and provenance consistency.
     It does not establish that the text satisfies the task's semantic acceptance criteria.
@@ -76,6 +80,19 @@ class LocalAgentArtifactVerifier:
             ).encode("utf-8", "strict")
         except (TypeError, ValueError, UnicodeEncodeError):
             raise AgentArtifactVerificationError("The artifact manifest is not canonical JSON.") from None
+
+    @staticmethod
+    def _expected_summary_preview(content: str) -> str:
+        """Mirror runtime truncation and message-ledger whitespace normalization."""
+        summary = content
+        if len(summary) > _MAX_RESULT_SUMMARY_CHARS:
+            summary = (
+                summary[:_RESULT_SUMMARY_PREFIX_CHARS].rstrip()
+                + _RESULT_SUMMARY_SUFFIX
+            )
+        # AgentMessageLedger._clean_text stores the stripped summary, while the
+        # immutable artifact intentionally preserves the model's original bytes.
+        return summary.strip()
 
     @staticmethod
     def _read_regular_file(path: Path, *, maximum: int, label: str) -> bytes:
@@ -267,8 +284,11 @@ class LocalAgentArtifactVerifier:
             content = artifact_bytes.decode("utf-8", "strict")
         except UnicodeDecodeError:
             raise AgentArtifactVerificationError("The result artifact is not valid UTF-8.") from None
-        if not content.strip() or content != payload["summary"]:
-            raise AgentArtifactVerificationError("The artifact content does not exactly match the authenticated task-result summary.")
+        expected_summary = self._expected_summary_preview(content)
+        if not expected_summary or expected_summary != payload["summary"]:
+            raise AgentArtifactVerificationError(
+                "The artifact content does not match the exact authenticated task-result summary preview."
+            )
 
         return VerifiedAgentArtifact(
             run_id=identity["run_id"],
