@@ -474,9 +474,23 @@ def test_keyring_provider_accepts_native_vault_and_rejects_alternate_backends(tm
     kwallet_provider.set_key(key)
     assert kwallet_provider.get_key() == key
 
+    class MisplacedDBusKeyring:
+        __module__ = "keyring.backends.SecretService"
+        priority = 1
+
+        def get_password(self, service, username):
+            return None
+
+        def set_password(self, service, username, password):
+            pass
+
     with pytest.raises(AgentProposalKeyUnavailable, match="not an approved"):
         SystemKeyringProposalKeyProvider(
             str(tmp_path / "unsafe-keyring.sqlite3"), backend=PlaintextKeyring()
+        )
+    with pytest.raises(AgentProposalKeyUnavailable, match="not an approved"):
+        SystemKeyringProposalKeyProvider(
+            str(tmp_path / "misplaced-backend.sqlite3"), backend=MisplacedDBusKeyring()
         )
 
 
