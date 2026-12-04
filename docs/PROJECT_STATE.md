@@ -1370,3 +1370,38 @@ Fetch the live head of `feat/stage-109b2-attestation-envelope-contract-2026-12-0
 - `cryptographically_verified` remains unconditionally false. A parsed `approved` decision is not admission authorization and cannot start a guest.
 - No Linux/KVM host, TPM enrollment, Firecracker/Jailer pair, broker, guest, sandbox, paid infrastructure, provider dispatch, generated-code execution, public PR or deployment was created.
 - `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; Cloudflare Pages Preview suppression is still unconfirmed. Keep this feature branch unmerged and without a PR.
+
+
+## 43. Stage 109B.3 pinned Ed25519 appraisal-result signature check implemented; exact-head CI pending — 5 December 2026
+
+### Dependent implementation slice
+
+- New branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`.
+- Base: Stage 109B.2 parser branch head `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
+- Current Stage 109B.3 branch HEAD: `d535fcb1bb56daa66145e1de563c06529d06f3bd`.
+- Added `src/ai_company/host_attestation_signature_verifier.py` and `tests/test_host_attestation_signature_verifier.py`; design note is `docs/STAGE_109B3_ED25519_RESULT_SIGNATURE_VERIFICATION_2026-12-05.md`.
+- Reuses the existing required `cryptography>=44,<52` dependency. No new dependency, CLI command, network access, key-file loader, host operation or subprocess was introduced.
+- The verifier accepts an explicit verifier ID, key ID and 32-byte raw Ed25519 public key from its caller. It never selects a trust anchor from the untrusted result envelope.
+- It checks canonical 64-byte signature encoding, reparses the canonical signed payload plus signature through the Stage 109B.2 parser, requires exact equality with the supplied parsed dataclass (preventing detached in-memory decision/host fields), and verifies the signature using the maintained Ed25519 implementation.
+- It returns signature-level evidence only. It does not authenticate the challenge, load/rotate/revoke trust anchors, validate certificates, inspect TPM evidence, perform PCR/event-log appraisal, compare result expiry to current time, assess runtime host controls or authorize execution.
+- The new test file has 11 test functions / 14 parameter-expanded cases. Source and test files were checked for the 100-character line limit; no over-limit lines remain. These tests have not yet been executed by this environment or validated by CI.
+- No PR was opened because Cloudflare Pages Preview suppression remains unconfirmed.
+
+### Stage 109B.2 exact-head CI status at this checkpoint
+
+- Run [#2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827), ID `47445547827`, targets the exact Stage 109B.2 branch SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
+- Latest observed status: Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11/3.12 succeeded (4/6); Windows Python 3.11/3.12 remained in `Run tests`. The workflow had not yet concluded. Fetch the live run; do not infer Windows outcomes.
+- The separate Stage 109B.3 branch is based on that exact Stage 109B.2 SHA, but its new signature-verifier source/tests need a separate exact-head six-job CI run.
+
+### Next actions — in order
+
+1. Re-fetch Stage 109B.2 run #2532 and record both Windows outcomes plus the final workflow conclusion. Do not mark Stage 109B.2 validated until all six jobs succeed on the exact target SHA.
+2. Fetch the current Stage 109B.3 branch head `d535fcb1bb56daa66145e1de563c06529d06f3bd`, then dispatch `ci.yml` on that branch with the owner's authenticated GitHub CLI and verify the run's immutable SHA matches.
+3. Inspect all six jobs and pytest summaries. Fix only demonstrated defects.
+4. Keep challenge authentication, owner-managed key custody/rotation/revocation and TPM/AK/EK/quote/event-log appraisal as distinct gated increments.
+
+### Boundaries unchanged
+
+- The signed-result signature check is not a host-attestation verdict or an admission capability.
+- No Linux/KVM host, TPM enrollment, attestation service, Firecracker/Jailer, broker, guest, sandbox, paid infrastructure, provider dispatch, generated-code execution, public PR or deployment was created.
+- Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; Cloudflare Pages Preview suppression remains unconfirmed. Keep both Stage 109B.2 and Stage 109B.3 feature branches unmerged and without a PR.
