@@ -416,11 +416,12 @@ def test_reviewer_records_bounded_semantic_failure_diagnostic_without_raw_output
         async def post(self, path, *, json):
             raise AssertionError(f"Semantic model inference was not expected: {path}")
 
+    raw_model_response = "RAW_MODEL_RESPONSE_MUST_NOT_BE_RECORDED"
+
     async def fail_assessment(self, *, run, task_contract, artifact):
-        raise SemanticAcceptanceError(
-            "Semantic model did not return valid JSON. "
-            "RAW_MODEL_RESPONSE_MUST_NOT_BE_RECORDED"
-        )
+        error = SemanticAcceptanceError("Semantic model did not return valid JSON.")
+        error.raw_model_response = raw_model_response
+        raise error
 
     monkeypatch.setattr(LocalOllamaSemanticAssessor, "assess", fail_assessment)
     semantic_assessor = LocalOllamaSemanticAssessor(
