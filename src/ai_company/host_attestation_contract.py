@@ -730,9 +730,17 @@ def validate_attestation_binding(
         or result.nonce_sha256 != challenge.nonce_sha256
         or result.policy_sha256 != challenge.policy_sha256
         or result.manifest_sha256 != evidence.manifest_sha256
+        or result.verifier_id != challenge.verifier_id
     ):
         raise HostAttestationContractError(
             "Verifier result is not bound to the exact host challenge and manifest."
+        )
+    result_issued = _timestamp(result.issued_at, "result issued_at")
+    challenge_issued = _timestamp(challenge.issued_at, "challenge issued_at")
+    challenge_expires = _timestamp(challenge.expires_at, "challenge expires_at")
+    if not challenge_issued <= result_issued <= challenge_expires:
+        raise HostAttestationContractError(
+            "Verifier result was issued outside the challenge validity window."
         )
 
     artifacts = evidence.artifact_map
