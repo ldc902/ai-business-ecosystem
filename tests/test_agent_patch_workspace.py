@@ -339,7 +339,6 @@ def test_materializer_rechecks_bundle_digest_even_after_validator_report(tmp_pat
 def test_materializer_rejects_source_binding_mismatch(tmp_path):
     materializer, ids, _, _, bundle = _make_materializer(tmp_path)
     bundle["source_sha"] = "0" * 40
-    bundle["source_sha"] = "0" * 40
     # The fake proposal ledger is intentionally source-bound to the original run;
     # a production ledger would reject this metadata before the materializer receives it.
     materializer.proposal_ledger.get_patch_bundle = lambda requested: {
@@ -347,4 +346,19 @@ def test_materializer_rejects_source_binding_mismatch(tmp_path):
         "patch_bundle": bundle["patch_bundle"],
     }
     with pytest.raises(PatchWorkspaceError, match="source binding"):
+        materializer.materialize(ids["bundle_id"])
+
+
+
+def test_materializer_rejects_symlinked_candidate_file_on_replay(tmp_path):
+    materializer, ids, repository, _, _ = _make_materializer(tmp_path)
+    result = materializer.materialize(ids["bundle_id"])
+    candidate = Path(result.workspace_path) / "after/app/current.py"
+    candidate.unlink()
+    try:
+        candidate.symlink_to(repository / "app/current.py")
+    except (OSError, NotImplementedError):
+        pytest.skip("The current platform does not permit creating a test symlink.")
+
+    with pytest.raises(PatchWorkspaceConflict):
         materializer.materialize(ids["bundle_id"])
