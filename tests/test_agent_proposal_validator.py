@@ -7,7 +7,7 @@ import pytest
 from ai_company.agent_proposal_validator import (
     AgentProposalValidator,
 )
-from test_agent_proposal_ledger import ACTOR, create_running_ledger
+from test_agent_proposal_ledger import ACTOR, MemoryKeyProvider, create_running_ledger
 from test_agent_run_ledger import create_run, enable_agent, setup_ledgers
 
 
@@ -194,7 +194,7 @@ def test_test_report_is_structural_only_and_must_reconcile_counts_and_source(tmp
     )
     from ai_company.agent_proposal_ledger import AgentProposalLedger
 
-    ledger = AgentProposalLedger(context["runs"])
+    ledger = AgentProposalLedger(context["runs"], key_provider=MemoryKeyProvider())
     validator = AgentProposalValidator(ledger, context["runs"])
     metadata = store(
         ledger,
