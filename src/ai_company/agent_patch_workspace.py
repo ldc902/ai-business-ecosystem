@@ -357,11 +357,21 @@ class LocalPatchBundleMaterializer:
         role = run.get("agent_role_snapshot")
         proposal = manifest.get("proposal") if isinstance(manifest, dict) else None
         changes = proposal.get("changes") if isinstance(proposal, dict) else None
+        criteria = contract.get("acceptance_criteria") if isinstance(contract, dict) else None
+        path_allowlist = contract.get("path_allowlist") if isinstance(contract, dict) else None
         if (
             not isinstance(contract, dict)
             or not isinstance(role, str)
+            or not isinstance(contract.get("objective"), str)
+            or not isinstance(criteria, list)
+            or not criteria
+            or any(not isinstance(item, str) for item in criteria)
+            or not isinstance(path_allowlist, list)
+            or not path_allowlist
+            or any(not isinstance(item, str) for item in path_allowlist)
             or not isinstance(changes, list)
             or not 1 <= len(changes) <= _MAX_PATCH_FILES
+            or any(not isinstance(item, dict) for item in changes)
         ):
             raise PatchWorkspaceError("The immutable task contract or patch manifest is invalid.")
 
@@ -370,8 +380,8 @@ class LocalPatchBundleMaterializer:
                 task_id="stage108_materialize",
                 role=role,
                 objective=contract["objective"],
-                acceptance_criteria=tuple(contract["acceptance_criteria"]),
-                allowed_paths=tuple(contract["path_allowlist"]),
+                acceptance_criteria=tuple(criteria),
+                allowed_paths=tuple(path_allowlist),
             )
             proposed = tuple(ProposedFileChange(**item) for item in changes)
             validate_patch_manifest(task, proposed)
@@ -540,6 +550,11 @@ class LocalPatchBundleMaterializer:
         deadline: float,
     ) -> tuple[dict[str, bytes], dict[str, Any], int]:
         source_tree = self._source_tree(run["source_sha"], deadline=deadline)
+        source_directories = {
+            "/".join(name.split("/")[:index])
+            for name in source_tree
+            for index in range(1, len(name.split("/")))
+        }
         bundle_by_path = {item["path"]: item for item in bundle["changes"]}
         manifest_changes = manifest["proposal"]["changes"]
         payloads: dict[str, bytes] = {}
@@ -551,10 +566,20 @@ class LocalPatchBundleMaterializer:
             path = change["path"]
             operation = change["operation"]
             aliases = [name for name in source_tree if name.casefold() == path.casefold()]
-            if any(name != path for name in aliases):
+            directory_aliases = [
+                name for name in source_directories if name.casefold() == path.casefold()
+            ]
+            if any(name != path for name in aliases + directory_aliases):
                 raise PatchWorkspaceConflict("A source path has a case-insensitive alias.")
+            if path in source_directories:
+                raise PatchWorkspaceConflict("A proposed file path is already a source directory.")
             for index in range(1, len(path.split("/"))):
                 parent = "/".join(path.split("/")[:index])
+                parent_aliases = [
+                    name for name in source_directories if name.casefold() == parent.casefold()
+                ]
+                if any(name != parent for name in parent_aliases):
+                    raise PatchWorkspaceConflict("A source parent directory has a case alias.")
                 if parent in source_tree:
                     raise PatchWorkspaceConflict(
                         "A source file conflicts with a proposed parent directory."
