@@ -339,7 +339,8 @@ class AgentRuntimeClient:
             )
             try:
                 result = await adapter.complete(request)
-            except OllamaAdapterError:
+                result = validate_adapter_result(request, result)
+            except (OllamaAdapterError, AgentModelContractError):
                 failure = await self._post_json(f"/v1/agent/runs/{run_id}/fail")
                 if (
                     failure.get("run_id") != run_id
@@ -353,7 +354,8 @@ class AgentRuntimeClient:
                     "Local Ollama inference failed safely; the assigned run was marked failed and its work item cancelled."
                 ) from None
 
-        result = validate_adapter_result(request, result)
+        if is_reserved_provider:
+            result = validate_adapter_result(request, result)
         artifact_refs: list[str] = []
         if self.artifact_writer is not None:
             try:
