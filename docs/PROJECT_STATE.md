@@ -1052,3 +1052,43 @@ Re-fetch exact-head post-merge main CI run [47162071430](https://github.com/ldc9
 After PR #183's exact-head checks pass and it merges, have the owner fast-forward the existing clean checkout to live `origin/main`. Verify the resulting full HEAD SHA and clean tracked worktree, then run `ai-ecosystem-local-run` **once** with model `qwen3:1.7b` and `--path "CONTINUE_HERE.md"`. If the tracked worktree is not clean, stop before pulling; preserve ignored database files. On any runtime failure, stop after this single attempt and inspect its complete credential-redacted output; do not blindly retry.
 
 Keep `DEMO_MODE=true`, paid provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. A queue receipt is not inference or reviewer proof. Require the exact run ID, model result, task-result artifact/digest, independent reviewer verdict and process exit code before moving on to product onboarding.
+
+
+## 34. Ecosystem-wide objective and Stage 107/108 checkpoint — 5 December 2026
+
+This addendum supersedes older “next action” notes above where they conflict with the live Stage 107/108 state. The controlling objective remains the full AI business ecosystem, not software development alone.
+
+### Mission scope
+
+The ecosystem is intended to coordinate research and opportunity discovery, strategic planning, product and service creation, software and non-software production, content and media creation, marketing and distribution, approved business operations, cost and budget control, revenue experimentation, measurement, and continuous improvement. Autonomous software engineering is one enabling capability within that broader organization. No capability is operational merely because an individual module or workflow has been implemented; each requires end-to-end evidence.
+
+### Stage 107 validation evidence
+
+- Stage 107 source SHA:  fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71.
+- Run https://github.com/ldc902/ai-business-ecosystem/actions/runs/47416966540 used that exact branch and SHA. Ubuntu 3.11/3.12 and Windows 3.11/3.12 completed successfully; each job reported **1,549 passed, 1 skipped, 2 warnings**.
+- The two macos-latest jobs on that run remained queued and never received runners.
+- A separate verification branch was created from the exact Stage 107 SHA and changed only the CI matrix label from macos-latest to macos-15-intel. The application source and tests were not changed.
+- Supplemental run https://github.com/ldc902/ai-business-ecosystem/actions/runs/47420024950 passed macOS Intel Python 3.11 and 3.12; each reported **1,549 passed, 1 skipped, 2 warnings**.
+- Therefore Stage 107 source has passing evidence across Ubuntu, Windows and macOS Intel, both supported Python versions. This does **not** establish that the original Apple Silicon macos-latest jobs ran.
+
+### Stage 108 — current branch and implementation
+
+- Branch: feat/stage-108-isolated-patch-workspace-2026-12-05.
+- Current branch head: 8df73eeb2951daac724ede7d16cbb172feb7e477.
+- Base: Stage 107 source SHA fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71; comparison is 12 commits ahead, 0 behind.
+- Changed files: .github/workflows/ci.yml, docs/STAGE_108_ISOLATED_PATCH_REVIEW_WORKSPACE_2026-12-05.md, src/ai_company/agent_patch_workspace.py, and tests/test_agent_patch_workspace.py.
+- The CI matrix on this branch uses ubuntu-latest, macos-15-intel, and windows-latest, each with Python 3.11 and 3.12. The only workflow change is the macOS runner label, chosen because the original macOS runner queue remained unassigned while the Intel runner completed both jobs.
+- The new LocalPatchBundleMaterializer creates a sparse before/after review snapshot for only the changed files. It reads original bytes from the exact pinned Git commit, validates the Stage 107 bundle and Stage 103 allowlist again, writes outside the source repository, records a metadata-only receipt, and verifies exact bytes on idempotent replay.
+- The component is deliberately not a full project checkout. It does not execute code, run tests, invoke a shell, modify the live repository, grant approval, create a PR, merge, or deploy. There is no API or worker integration yet.
+- Fourteen focused tests have been added. They have **not yet been run** on this branch. Exact-head CI remains the next acceptance gate.
+
+### Merge and external-action status
+
+- No Stage 108 PR has been opened. This avoids triggering another public Cloudflare Pages preview. The repository's Cloudflare integration must be treated as a public deployment path on merges to main until explicitly decoupled or separately approved.
+- PRs #197 and #198 remain Draft/Open/Unmerged at the last live verification.
+- No production AI worker, unattended business operation, paid provider call, public product launch, customer contact, sale, payout, or revenue is claimed.
+- Owner-only identity, legal, account, publication, customer-contact, purchase, paid-provider, financial, and public-deployment boundaries remain in force. Routine agent research, planning, coding, tests, documentation, and evidence collection remain ecosystem responsibilities.
+
+### Next action
+
+Dispatch ci.yml on this Stage 108 branch and verify the exact branch SHA and all six jobs. On failure, inspect the exact job logs and correct the narrow cause; do not create a PR or start a duplicate workflow. Only after exact-head CI passes should Stage 108 be considered validated and the next isolated test-execution/sandbox stage be designed.
