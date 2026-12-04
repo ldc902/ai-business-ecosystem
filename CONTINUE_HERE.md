@@ -65,15 +65,18 @@
 - Do not reuse provider API keyring or SQLite approval records as a cryptographic trust authority. Protected bundle authentication and anti-rollback remain blocked on separately approved owner authority and external monotonic persistence.
 
 
-## Stage 109B.4A — bounded trust-bundle parser (CI pending)
+## Stage 109B.4A — bounded trust-bundle parser (corrected implementation; CI pending)
 
 - Design: `docs/STAGE_109B4_VERIFIER_TRUST_ANCHOR_LIFECYCLE_DESIGN_2026-12-05.md`.
 - Module: `src/ai_company/verifier_trust_bundle.py`.
 - Tests: `tests/test_verifier_trust_bundle.py`, 20 functions / 50 parameter-expanded cases.
-- Parser validates bounded/canonical trust-bundle structure, key fingerprints, strict timestamps, unique IDs, environment/purpose binding and signature encoding. It exposes domain-separated signed bytes but does not authenticate the bundle signer.
+- Structural parser validates bounded/canonical trust-bundle structure, key fingerprints, strict timestamps, unique IDs, environment/purpose binding and signature encoding. It exposes domain-separated signed bytes but does not authenticate the bundle signer.
+- Static review found and corrected an initial domain-separator bug: the original source used literal `\\x00` text rather than a NUL byte, and its test mirrored the mistake. The follow-up branch now uses the fixed ASCII context plus `bytes([0])` in both implementation and independent expected-value construction.
+- Active branch: `fix/stage-109b4a-domain-separator-nul-2026-12-05`.
+- Corrected source/test blobs: `fd15ab6a3151f478397a9cf9d912cfe4d6dc68ee` / `02e24dfd5efe0310fd8b1eacdca60191f256c631`.
+- Initial CI run #2535 belongs to the pre-correction parent SHA `0662010ecb9706ac60ee1e4504988bde0435f620`; it cannot validate the corrected payload format.
+- Dispatch and inspect a new six-job exact-head CI run on the current corrected branch HEAD before treating Stage 109B.4A as validated.
 - Parsed bundle always reports `cryptographically_authenticated=False`; no trust anchor is accepted, loaded, persisted or enrolled.
-- Pure lifecycle transition validator rejects illegal transitions and treats RETIRED/REVOKED as terminal.
-- CI has not yet run for this slice. Fetch the live branch HEAD and dispatch exact-head six-job CI before treating it as validated.
 - Do not implement key loading, owner enrollment, root signature verification, persistence or anti-rollback until separately approved trust authority and external monotonic storage exist.
 
 ## Next actions — in order
