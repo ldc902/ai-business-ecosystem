@@ -131,7 +131,7 @@ def test_reader_rejects_workspace_file_count_limit(tmp_path):
     directory = root / "src" / "many"
     directory.mkdir()
     for index in range(13):
-        (directory / f"part-{index}.txt").write_text("x\\n", encoding="utf-8")
+        (directory / f"part-{index}.txt").write_text("x\n", encoding="utf-8")
     git(root, "add", "src/many")
     git(root, "commit", "-m", "add more files than workspace allows")
     sha = git(root, "rev-parse", "HEAD")
@@ -222,7 +222,7 @@ def test_reader_returns_exact_line_excerpt_with_full_blob_provenance(tmp_path):
     import hashlib
 
     root, _ = make_repo(tmp_path)
-    source = "".join(f"VALUE_{index} = {index}\\n" for index in range(1, 1200))
+    source = "".join(f"VALUE_{index} = {index}\n" for index in range(1, 1200))
     target = root / "src" / "large.py"
     target.write_bytes(source.encode("utf-8"))
     git(root, "add", "src/large.py")
@@ -230,7 +230,7 @@ def test_reader_returns_exact_line_excerpt_with_full_blob_provenance(tmp_path):
     sha = git(root, "rev-parse", "HEAD")
 
     # Working-tree edits must not affect the source-bound excerpt.
-    target.write_bytes(b"UNCOMMITTED = True\\n")
+    target.write_bytes(b"UNCOMMITTED = True\n")
 
     result = GitWorkspaceReader(root).read(
         source_branch="main",
@@ -331,7 +331,7 @@ def test_reader_rejects_invalid_line_range_selectors(tmp_path, selector):
 
 def test_reader_line_ranges_follow_git_lf_numbering_not_unicode_separators(tmp_path):
     root, _ = make_repo(tmp_path)
-    source = "FIRST\\u0085CONTINUATION\\nSECOND\\n"
+    source = "FIRST\u0085CONTINUATION\nSECOND\n"
     target = root / "src" / "unicode_separator.py"
     target.write_bytes(source.encode("utf-8"))
     git(root, "add", "src/unicode_separator.py")
@@ -343,4 +343,4 @@ def test_reader_line_ranges_follow_git_lf_numbering_not_unicode_separators(tmp_p
         path_allowlist=["src/unicode_separator.py#L1-L1"],
     )
 
-    assert result[0]["content"] == "FIRST\\u0085CONTINUATION\\n"
+    assert result[0]["content"] == "FIRST\u0085CONTINUATION\n"
