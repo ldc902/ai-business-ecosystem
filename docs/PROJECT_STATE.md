@@ -1535,3 +1535,28 @@ Fetch the live Stage 109B.3 branch head, dispatch `ci.yml` from the owner's auth
 - The new Stage 109B.4 design is not executable code and has no CI claim.
 - No trust root/key was generated or enrolled; no PR, merge, public preview, deployment, infrastructure spend, paid provider dispatch, TPM access, guest execution or money movement was enabled.
 - Cloudflare Pages Preview suppression remains unconfirmed; keep the branch unmerged and without a PR.
+
+
+## 48. Stage 109B.4A bounded trust-bundle parser and lifecycle validator added — 5 December 2026
+
+### Implementation
+
+- Added src/ai_company/verifier_trust_bundle.py.
+- Added tests/test_verifier_trust_bundle.py with 20 test functions / 50 parameter-expanded cases.
+- Parser controls include bounded UTF-8 JSON, duplicate-key rejection, exact schema fields, canonical whole-document bytes, strict UTC timestamps, exact Ed25519 raw key/signature lengths, canonical base64url, SHA-256 public-key fingerprint matching, unique key IDs/fingerprints, environment/purpose binding and retirement-cutoff consistency.
+- Exposes a domain-separated canonical unsigned payload using the fixed context AI-COMPANY-VERIFIER-TRUST-BUNDLE-V1 plus NUL before the canonical JSON bytes.
+- ParsedVerifierTrustBundle.cryptographically_authenticated is always false. This is intentionally structural parsing only; no owner root signature is checked and no parsed key becomes trusted.
+- Pure lifecycle validation allows PENDING -> ACTIVE/REVOKED, ACTIVE -> RETIRING/REVOKED, and RETIRING -> RETIRED/REVOKED. RETIRED and REVOKED are terminal.
+- No new dependency, CLI, network operation, keyring access, owner approval, persistence, TPM access or execution path was added.
+- Source and test files have no lines over 100 characters.
+
+### Validation status
+
+- The new Stage 109B.4A source and tests have not yet been run by CI. Do not claim these 50 parameter-expanded cases passed until a six-job exact-head workflow run completes.
+- Existing Stage 109B.3 exact-head CI evidence remains run #2534 on SHA de5bc98d57e5e3443acf18471beb8677b64e34be; it does not cover this new parser.
+
+### Next action and boundaries
+
+- Review the new parser/state machine and dispatch a fresh six-job CI run on the exact current branch HEAD; inspect all job logs and pytest summaries.
+- Do not implement a trust resolver, root signature verification, owner enrollment, persistence or anti-rollback until an owner-controlled authority and external monotonic mechanism are separately identified and approved.
+- No trust root/key was generated or enrolled; no PR, merge, public preview, deployment, infrastructure spend, provider dispatch, TPM access, guest execution or money movement was enabled.
