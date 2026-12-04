@@ -1074,8 +1074,8 @@ The ecosystem is intended to coordinate research and opportunity discovery, stra
 ### Stage 108 — current branch and implementation
 
 - Branch: feat/stage-108-isolated-patch-workspace-2026-12-05.
-- Current branch head: 8df73eeb2951daac724ede7d16cbb172feb7e477.
-- Base: Stage 107 source SHA fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71; comparison is 12 commits ahead, 0 behind.
+- Stage 108 implementation and CI-matrix commit before this checkpoint-only update: 8df73eeb2951daac724ede7d16cbb172feb7e477.
+- Base: Stage 107 source SHA fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71; at that implementation commit the branch was 12 commits ahead, 0 behind. This checkpoint update adds only documentation.
 - Changed files: .github/workflows/ci.yml, docs/STAGE_108_ISOLATED_PATCH_REVIEW_WORKSPACE_2026-12-05.md, src/ai_company/agent_patch_workspace.py, and tests/test_agent_patch_workspace.py.
 - The CI matrix on this branch uses ubuntu-latest, macos-15-intel, and windows-latest, each with Python 3.11 and 3.12. The only workflow change is the macOS runner label, chosen because the original macOS runner queue remained unassigned while the Intel runner completed both jobs.
 - The new LocalPatchBundleMaterializer creates a sparse before/after review snapshot for only the changed files. It reads original bytes from the exact pinned Git commit, validates the Stage 107 bundle and Stage 103 allowlist again, writes outside the source repository, records a metadata-only receipt, and verifies exact bytes on idempotent replay.
