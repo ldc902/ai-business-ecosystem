@@ -171,6 +171,42 @@ def test_rejects_result_fields_detached_from_the_signed_payload() -> None:
         _verify(detached, public_key)
 
 
+def test_rejects_noncanonical_signed_payload_bytes() -> None:
+    private_key, public_key = _keypair()
+    result = _signed_result(private_key)
+    noncanonical_payload = b" " + result.signed_payload
+    signature_bytes = private_key.sign(noncanonical_payload)
+    signature_value = base64.urlsafe_b64encode(signature_bytes).decode("ascii").rstrip("=")
+    noncanonical = replace(
+        result,
+        signed_payload=noncanonical_payload,
+        signature=VerifierSignature("Ed25519", signature_value, signature_bytes),
+    )
+
+    with pytest.raises(HostAttestationSignatureVerificationError, match="not exactly reflected"):
+        _verify(noncanonical, public_key)
+
+
+def test_rejects_duplicate_keys_in_signed_payload() -> None:
+    private_key, public_key = _keypair()
+    result = _signed_result(private_key)
+    duplicate_payload = result.signed_payload.replace(
+        b'"decision":"approved"',
+        b'"decision":"approved","decision":"approved"',
+        1,
+    )
+    signature_bytes = private_key.sign(duplicate_payload)
+    signature_value = base64.urlsafe_b64encode(signature_bytes).decode("ascii").rstrip("=")
+    duplicate = replace(
+        result,
+        signed_payload=duplicate_payload,
+        signature=VerifierSignature("Ed25519", signature_value, signature_bytes),
+    )
+
+    with pytest.raises(HostAttestationSignatureVerificationError, match="not exactly reflected"):
+        _verify(duplicate, public_key)
+
+
 @pytest.mark.parametrize("public_key", [b"", b"x" * 31, b"x" * 33])
 def test_rejects_invalid_raw_public_key_length(public_key: bytes) -> None:
     private_key, _trusted_public_key = _keypair()
