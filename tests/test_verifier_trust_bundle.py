@@ -85,7 +85,8 @@ def test_parses_canonical_bundle_but_does_not_authenticate_its_signature() -> No
     assert parsed.records[0].state == "active"
     assert parsed.signature.decoded_bytes == bytes(64)
     assert parsed.signed_payload == (
-        b"AI-COMPANY-VERIFIER-TRUST-BUNDLE-V1\\x00"
+        b"AI-COMPANY-VERIFIER-TRUST-BUNDLE-V1"
+        + bytes([0])
         + _serialize({
             key: value for key, value in document.items() if key != "signature"
         })
