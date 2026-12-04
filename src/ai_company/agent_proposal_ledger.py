@@ -281,6 +281,7 @@ class AgentProposalLedger:
                 """
                 CREATE TABLE IF NOT EXISTS agent_proposal_key_state (
                     key_version INTEGER PRIMARY KEY CHECK (key_version = 1),
+                    key_fingerprint TEXT NOT NULL CHECK (length(key_fingerprint) = 64),
                     created_at TEXT NOT NULL
                 );
 
@@ -340,7 +341,7 @@ class AgentProposalLedger:
 
     def _load_key(self, conn: sqlite3.Connection, *, allow_create: bool) -> bytes:
         state = conn.execute(
-            "SELECT key_version FROM agent_proposal_key_state WHERE key_version=?",
+            "SELECT key_version, key_fingerprint FROM agent_proposal_key_state WHERE key_version=?",
             (_KEY_VERSION,),
         ).fetchone()
         try:
@@ -357,6 +358,11 @@ class AgentProposalLedger:
                 )
             if not isinstance(key, bytes) or len(key) != _KEY_BYTES:
                 raise AgentProposalKeyUnavailable("The proposal key is not a valid 256-bit key.")
+            fingerprint = hashlib.sha256(key).hexdigest()
+            if not hmac.compare_digest(state["key_fingerprint"], fingerprint):
+                raise AgentProposalKeyUnavailable(
+                    "The OS credential store returned a different proposal key; refusing to continue."
+                )
             return key
 
         existing_proposal = conn.execute("SELECT 1 FROM agent_proposals LIMIT 1").fetchone()
@@ -383,9 +389,13 @@ class AgentProposalLedger:
                 )
         if not isinstance(key, bytes) or len(key) != _KEY_BYTES:
             raise AgentProposalKeyUnavailable("The proposal key is not a valid 256-bit key.")
+        fingerprint = hashlib.sha256(key).hexdigest()
         conn.execute(
-            "INSERT INTO agent_proposal_key_state(key_version, created_at) VALUES (?, ?)",
-            (_KEY_VERSION, _now()),
+            """
+            INSERT INTO agent_proposal_key_state(key_version, key_fingerprint, created_at)
+            VALUES (?, ?, ?)
+            """,
+            (_KEY_VERSION, fingerprint, _now()),
         )
         return key
 
