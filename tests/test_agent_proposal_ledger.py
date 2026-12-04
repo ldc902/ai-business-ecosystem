@@ -423,9 +423,9 @@ def test_keyring_provider_accepts_native_vault_and_rejects_alternate_backends(tm
 
 
 def test_proposal_keyring_database_identity_is_stable_but_database_specific(tmp_path):
-    first = SystemKeyringProposalKeyProvider(str(tmp_path / "first.sqlite3"), backend=_FakeVault())
-    same = SystemKeyringProposalKeyProvider(str(tmp_path / "." / "first.sqlite3"), backend=_FakeVault())
-    other = SystemKeyringProposalKeyProvider(str(tmp_path / "other.sqlite3"), backend=_FakeVault())
+    first = SystemKeyringProposalKeyProvider(str(tmp_path / "first.sqlite3"), backend=Keyring())
+    same = SystemKeyringProposalKeyProvider(str(tmp_path / "." / "first.sqlite3"), backend=Keyring())
+    other = SystemKeyringProposalKeyProvider(str(tmp_path / "other.sqlite3"), backend=Keyring())
 
     assert first.username == same.username
     assert first.username != other.username
