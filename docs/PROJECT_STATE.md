@@ -1439,3 +1439,35 @@ Fetch the live head of `feat/stage-109b2-attestation-envelope-contract-2026-12-0
 - No TPM quote, AK/EK chain, PCR/event-log replay, reference-value validation, revocation check, runtime-control appraisal or current-time expiry enforcement is implemented.
 - A verified signature is not proof of secure host state and cannot authorize a guest.
 - No PR, public preview, deployment, Linux/KVM host, sandbox, paid infrastructure, provider dispatch, generated-code execution or money movement was created or enabled.
+
+
+## 45. Stage 109B.3 initial six-platform CI completed green; canonical hardening still awaits exact-head CI — 5 December 2026
+
+### Run #2533 final result
+
+- Workflow run [#2533](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47446643638), ID `47446643638`, completed with conclusion `success`, all six jobs successful, on immutable SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`.
+- Per-job pytest totals:
+  - Ubuntu Python 3.11 and 3.12: 1,629 passed / 1 skipped / 2 warnings each.
+  - macOS Intel Python 3.11 and 3.12: 1,629 passed / 1 skipped / 2 warnings each.
+  - Windows Python 3.11 and 3.12: 1,628 passed / 2 skipped / 2 warnings each.
+- Aggregate: 9,772 passed / 8 skipped / 12 warnings. No test or job failed.
+- The 12 warnings are two per job: Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning.
+- This run validates the initial Stage 109B.3 signature-verification implementation on SHA `768f4af...` only. It does **not** validate later canonical-payload hardening commits.
+
+### Newer implementation that is not covered by #2533
+
+- Source commit `caa5a94ef3c852199bdc93c69a5a9a903be6e75e` requires the unsigned signed-payload bytes to equal the canonical JSON serialization exactly before reparsing the complete envelope and verifying Ed25519.
+- Test commit `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1` adds explicit rejection tests for noncanonical bytes and duplicate JSON keys.
+- Updated signature-verifier suite: 13 test functions / 16 parameter-expanded cases. Both implementation files were rechecked for the 100-character line limit; no over-limit lines remain.
+- The current branch head at the previous check was `89cbd76d31b4a7f3c43dca2424c021b791e99e93`; this contains those source/test changes plus documentation commits. Fetch the live branch SHA before dispatch.
+- A fresh exact-head six-job CI run is required. Do not transfer #2533's successful CI evidence to the canonical-hardening commits.
+
+### Next action
+
+Fetch the live Stage 109B.3 branch head, dispatch `ci.yml` from the owner's authenticated GitHub CLI on that exact branch and verify the workflow's immutable `head_sha` matches. Inspect all six job logs and pytest summaries.
+
+### Boundaries unchanged
+
+- This remains signature-level verification with an explicitly supplied public key, not a production verifier or host-admission service.
+- No owner-managed public-key trust anchor, authenticated challenge store, TPM quote/AK/EK verifier, PCR/event-log appraisal, reference-value policy, revocation, runtime-control verifier or current-time expiry check is configured.
+- No host execution, guest admission, Linux/KVM host, sandbox, paid infrastructure, provider dispatch, public PR or production deployment was enabled.
