@@ -3066,24 +3066,34 @@ async def receive_independent_review_inbox(
                 for linked in linked_messages
             ):
                 continue
-            proposal_ledger, proposal_validator = _get_agent_proposal_services()
-            stored_proposals = proposal_ledger.list_proposals(
-                run["run_id"],
-                limit=MAX_AGENT_PROPOSALS_PER_RUN + 1,
-            )
-            if len(stored_proposals) > MAX_AGENT_PROPOSALS_PER_RUN:
-                raise AgentProposalValidationError(
-                    "The run exceeds the bounded reviewer proposal capacity."
-                )
+            proposal_events = [
+                event
+                for event in agent_run_ledger.list_events(run["run_id"], limit=500)
+                if event["event_type"] == "proposal_stored"
+            ]
             proposal_validations = []
-            for proposal_metadata in stored_proposals:
-                validation = proposal_validator.validate(proposal_metadata["proposal_id"])
-                proposal_validations.append(
-                    {
-                        "proposal": proposal_metadata,
-                        "validation": validation.to_dict(),
-                    }
+            if proposal_events:
+                if len(proposal_events) > MAX_AGENT_PROPOSALS_PER_RUN:
+                    raise AgentProposalValidationError(
+                        "The run exceeds the bounded reviewer proposal capacity."
+                    )
+                proposal_ledger, proposal_validator = _get_agent_proposal_services()
+                stored_proposals = proposal_ledger.list_proposals(
+                    run["run_id"],
+                    limit=MAX_AGENT_PROPOSALS_PER_RUN + 1,
                 )
+                if len(stored_proposals) != len(proposal_events):
+                    raise AgentProposalValidationError(
+                        "Proposal records do not match their immutable run audit events."
+                    )
+                for proposal_metadata in stored_proposals:
+                    validation = proposal_validator.validate(proposal_metadata["proposal_id"])
+                    proposal_validations.append(
+                        {
+                            "proposal": proposal_metadata,
+                            "validation": validation.to_dict(),
+                        }
+                    )
 
             reviews.append(
                 {
