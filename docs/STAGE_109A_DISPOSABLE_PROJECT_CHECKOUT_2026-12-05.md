@@ -38,7 +38,7 @@ These are v1 ceilings, not guarantees that every repository under those limits w
 ## Isolation and trust boundary
 
 - POSIX roots and created directories are private to the current user; files are created owner-only, with executable bits preserved for Git mode `100755`. On Windows, standard-library mode bits do not enforce NTFS ACLs; configured roots must inherit an owner-controlled ACL.
-- The full checkout is an untrusted candidate workspace. The receipt is self-consistency/provenance metadata, not a digital signature and not independent proof of who ran a test.
+- The full checkout is an untrusted candidate workspace. The root-level `receipt.json` namespace is reserved for checkout provenance; source files or directories rooted there are rejected to prevent metadata collisions. The receipt is self-consistency/provenance metadata, not a digital signature and not independent proof of who ran a test.
 - A successful materialization does not authorize code execution, patch application to the source repository, owner acceptance, PR creation, merging, deployment, provider calls, or external actions.
 - No network access is needed for reconstruction after the exact source commit is present in the local Git object database. The builder uses the bounded Git runner and an isolated Git environment.
 
@@ -64,4 +64,10 @@ Exact-head CI is the authority for whether these tests pass. No local test resul
 
 ## Current boundary
 
-Stage 108 passed six exact-commit CI jobs on Ubuntu, Windows and macOS Intel, Python 3.11/3.12, on source SHA `dcbd1c9249bb136c4aeb5885189b40189ce569bc`. Stage 109A code and tests are committed on the branch above; their exact-head CI result is pending. No Stage 109 code is merged into `main`, and no production worker, execution sandbox, sale, payout or revenue is established.
+Stage 108 passed six exact-commit CI jobs on Ubuntu, Windows and macOS Intel, Python 3.11/3.12, on source SHA `dcbd1c9249bb136c4aeb5885189b40189ce569bc`.
+
+The original Stage 109A implementation commit `4e62e5348b619d5a81ebfe69de84c6a6a60d715c` passed exact-head CI run [#2527](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47432484021), 6/6 jobs. Ubuntu and macOS Intel each reported 1,572 passed and 1 skipped per Python version; Windows reported 1,571 passed and 2 skipped per Python version. Each job reported 2 warnings.
+
+A post-CI source review identified a provenance-file collision edge case: a source path rooted at `receipt.json` could collide with the checkout's own root receipt. The corrective branch `fix/stage-109a-reserved-receipt-path-2026-12-05` rejects that top-level namespace (including a directory of that name) and adds two parametrized regression cases. Its current head is `5b5d2470c18347770ca21a9dff8f963be5075474`; that corrected head still requires its own exact-SHA CI run. The successful #2527 run does not validate this correction.
+
+No Stage 109 code is merged into `main`, and no production worker, execution sandbox, sale, payout or revenue is established.
