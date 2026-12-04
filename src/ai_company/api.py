@@ -199,6 +199,28 @@ def _get_agent_proposal_services() -> tuple[AgentProposalLedger, AgentProposalVa
             agent_run_ledger,
         )
     return agent_proposal_ledger, agent_proposal_validator
+
+
+def _count_agent_run_proposal_records(run_id: str) -> int:
+    """Count encrypted proposal rows without constructing a keyring-backed ledger."""
+    connection = sqlite3.connect(agent_run_ledger.database_path, timeout=5.0)
+    try:
+        table = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_proposals'"
+        ).fetchone()
+        if table is None:
+            return 0
+        row = connection.execute(
+            "SELECT COUNT(*) FROM agent_proposals WHERE run_id=?",
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            raise sqlite3.DatabaseError("Proposal count query returned no aggregate row.")
+        return int(row[0])
+    finally:
+        connection.close()
+
+
 owner_adjudication_ledger = OwnerAdjudicationLedger(
     settings.database_path,
     runs=agent_run_ledger,
@@ -3078,6 +3100,15 @@ async def receive_independent_review_inbox(
             proposal_events = [
                 event for event in run_events if event.get("event_type") == "proposal_stored"
             ]
+            proposal_record_count = _count_agent_run_proposal_records(run["run_id"])
+            if proposal_record_count != len(proposal_events):
+                raise AgentProposalValidationError(
+                    "Encrypted proposal rows do not match their immutable storage audit events."
+                )
+            if proposal_record_count > MAX_AGENT_PROPOSALS_PER_RUN:
+                raise AgentProposalValidationError(
+                    "The run exceeds the bounded reviewer proposal capacity."
+                )
             proposal_validations = []
             if proposal_events:
                 if len(proposal_events) > MAX_AGENT_PROPOSALS_PER_RUN:
