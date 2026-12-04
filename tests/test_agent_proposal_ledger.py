@@ -305,6 +305,16 @@ def test_proposal_rejects_invalid_types_size_actor_and_idempotency_key(tmp_path)
     invalid_calls = (
         {"proposal_type": "unknown", "proposal": PROPOSAL, "idempotency_key": "bad-type"},
         {"proposal_type": "test_report", "proposal": [], "idempotency_key": "bad-object"},
+        {
+            "proposal_type": "test_report",
+            "proposal": {"nested": {1: "numeric object key"}},
+            "idempotency_key": "bad-nested-key",
+        },
+        {
+            "proposal_type": "test_report",
+            "proposal": {"values": ("tuple is not a JSON array",)},
+            "idempotency_key": "bad-tuple",
+        },
         {"proposal_type": "test_report", "proposal": {"value": float("nan")}, "idempotency_key": "bad-nan"},
         {"proposal_type": "test_report", "proposal": {"value": "x" * 1_000_001}, "idempotency_key": "too-large"},
         {"proposal_type": "test_report", "proposal": PROPOSAL, "idempotency_key": "invalid key"},
