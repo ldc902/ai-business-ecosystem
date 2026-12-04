@@ -241,6 +241,7 @@ class AgentReviewClient:
                 or not _UUID_RE.fullmatch(proposal_id)
                 or str(uuid.UUID(proposal_id)) != proposal_id
                 or proposal_id in seen
+                or not isinstance(proposal_type, str)
                 or proposal_type not in _PROPOSAL_TYPES
                 or metadata.get("run_id") != run.get("run_id")
                 or metadata.get("agent_id") != run.get("agent_id")
@@ -259,6 +260,7 @@ class AgentReviewClient:
                 or report.get("source_branch") != run.get("source_branch")
                 or report.get("source_sha") != run.get("source_sha")
                 or report.get("task_contract_sha256") != run.get("task_contract_sha256")
+                or not isinstance(report.get("status"), str)
                 or report.get("status") not in {"structurally_valid", "rejected"}
                 or report.get("owner_approval_required") is not True
                 or report.get("execution_authorized") is not False
