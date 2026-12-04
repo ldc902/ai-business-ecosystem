@@ -363,6 +363,118 @@ def test_reviewer_records_per_criterion_semantic_findings_but_keeps_verdict_bloc
     assert api_review["payload"]["verdict"] == "blocked"
 
 
+def test_reviewer_records_bounded_semantic_failure_diagnostic_without_raw_output(
+    tmp_path, monkeypatch
+):
+    import asyncio
+    from pathlib import Path
+
+    from ai_company.agent_artifact_verifier import LocalAgentArtifactVerifier
+    from ai_company.agent_artifact_writer import LocalAgentArtifactWriter
+    from ai_company.semantic_acceptance_assessor import (
+        LocalOllamaSemanticAssessor,
+        SemanticAcceptanceError,
+    )
+
+    packet = review_packet()
+    run = packet["run"]
+    run.update(provider_snapshot="ollama_local", model_snapshot="qwen3:1.7b")
+    artifact_text = "The bounded workspace review artifact contains source-backed observations."
+    request = type("Request", (), {
+        "run_id": run["run_id"],
+        "agent_id": run["agent_id"],
+        "provider_name": run["provider_snapshot"],
+        "model_name": run["model_snapshot"],
+        "source_branch": run["source_branch"],
+        "source_sha": run["source_sha"],
+        "task_contract_sha256": run["task_contract_sha256"],
+    })()
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    receipt = LocalAgentArtifactWriter(repository).write(request, artifact_text)
+    packet["task_result"]["payload"] = {
+        "summary": artifact_text,
+        "artifact_refs": [receipt.reference],
+    }
+
+    class Response:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.payload
+
+    class SemanticHttp:
+        base_url = "http://127.0.0.1:11434"
+
+        async def get(self, path):
+            raise AssertionError(f"Semantic model access was not expected: {path}")
+
+        async def post(self, path, *, json):
+            raise AssertionError(f"Semantic model inference was not expected: {path}")
+
+    async def fail_assessment(self, *, run, task_contract, artifact):
+        raise SemanticAcceptanceError(
+            "Semantic model did not return valid JSON. "
+            "RAW_MODEL_RESPONSE_MUST_NOT_BE_RECORDED"
+        )
+
+    monkeypatch.setattr(LocalOllamaSemanticAssessor, "assess", fail_assessment)
+    semantic_assessor = LocalOllamaSemanticAssessor(
+        SemanticHttp(),
+        model_name="gemma3:4b",
+    )
+
+    class ApiHttp:
+        base_url = type("BaseUrl", (), {"host": "127.0.0.1", "scheme": "http"})()
+
+        def __init__(self):
+            self.calls = []
+
+        async def get(self, path, *, headers):
+            raise AssertionError(f"Unexpected GET endpoint: {path}")
+
+        async def post(self, path, *, headers, json):
+            self.calls.append((path, json))
+            if path == "/v1/agent/reviews/inbox":
+                return Response({"agent_id": "reviewer", "reviews": [packet]})
+            if path == "/v1/agent/messages":
+                return Response({
+                    "message_type": "review_result",
+                    "linked_run_id": run["run_id"],
+                    "sender_agent_id": "reviewer",
+                    "recipient_agent_id": "implementer",
+                    "message_id": "semantic-failure-review-message",
+                })
+            if path.endswith("/acknowledge"):
+                return Response({"status": "acknowledged"})
+            raise AssertionError(f"Unexpected endpoint: {path}")
+
+    http = ApiHttp()
+    reviewer = AgentReviewClient(
+        http,
+        bearer_token="aic_reviewer_test_token",
+        artifact_verifier=LocalAgentArtifactVerifier(Path(repository)),
+        semantic_assessor=semantic_assessor,
+    )
+
+    outcome = asyncio.run(reviewer.process_once())
+
+    assert outcome["semantic_assessment_status"] == "failed"
+    assert outcome["semantic_criteria_assessed"] == 0
+    review_payload = next(
+        payload for path, payload in http.calls if path == "/v1/agent/messages"
+    )
+    findings = review_payload["payload"]["findings"]
+    failure = next(item for item in findings if "Semantic acceptance assessment failed safely" in item)
+    assert "Semantic model did not return valid JSON." in failure
+    assert "RAW_MODEL_RESPONSE_MUST_NOT_BE_RECORDED" not in failure
+    assert review_payload["payload"]["verdict"] == "blocked"
+
+
 def _run_review_with_validation_evidence(tmp_path, monkeypatch, validation_result):
     import asyncio
     from pathlib import Path
