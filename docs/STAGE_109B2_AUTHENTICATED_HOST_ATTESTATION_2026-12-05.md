@@ -148,7 +148,26 @@ There is no emergency "accept unsigned", "accept stale", "ignore unknown", or ag
 
 Reuse those modules for artifact hashes, source snapshots, audit references and durable claim history where appropriate. Do not conflate source provenance, build provenance, a signed document, a TPM quote, runtime probes and a verifier's final appraisal.
 
-## 9. Current status and explicit blockers
+## 9. Structural parser implementation slice
+
+The first code slice for this contract is now present on dependent branch
+`feat/stage-109b2-attestation-envelope-contract-2026-12-05`:
+
+- `src/ai_company/host_attestation_contract.py` defines strict parsers for challenge, evidence-envelope and verifier-result v1 documents.
+- `tests/test_host_attestation_contract.py` adds 28 parameter-expanded test cases across 25 test functions.
+- The JSON parser rejects duplicate keys, oversized input, excessive nesting/node counts, overlong strings, invalid UTF-8 and non-finite values. Objects reject missing/unknown fields.
+- Challenge parsing validates the 32-byte canonical base64url nonce, exact mandatory-claim set/order, stable IDs, policy digest and UTC issue/expiry ordering.
+- Evidence parsing binds host/challenge/nonce/policy, verifies the canonical manifest digest, enforces the TPM quote/event-log/AK-chain artifact references, validates every claim's mandatory evidence kinds, rejects orphaned/duplicate artifacts and applies per-artifact/aggregate size limits.
+- Result parsing validates the fixed Ed25519 signature encoding/length, verifier/key identifiers, all nine claim appraisals, evidence digests and consistent overall decision. The canonical signed payload is exposed for a future dedicated verifier.
+- Cross-document binding requires matching host, challenge, nonce digest, policy, manifest, configured verifier identity, challenge-time window and exact per-claim artifact digests.
+
+**Important trust boundary:** this slice validates structure and cross-document consistency only. It does not verify the challenge issuer, Ed25519 signature, certificate chain, TPM quote, AK/EK identity, event-log replay, measurement reference values, runtime probes, clock freshness against current time, or revocation. The parsed result's `cryptographically_verified` property always returns `false`. A parsed `approved` result is not authorization and cannot enable a guest.
+
+The v1 manifest digest uses sorted-key compact JSON with ASCII escaping and non-finite numbers forbidden. This is a serialization contract, not a cryptographic trust claim. A future signer/verifier must use exactly this serialization and independently verify every signature and evidence artifact.
+
+The new source and tests were statically checked for the repository's 100-character line limit. Exact-head CI has not yet run on the Stage 109B.2 branch; do not call these tests passed until its six-job workflow completes successfully.
+
+## 10. Current status and explicit blockers
 
 - Stage 109B read-only preflight code and eight focused unit tests were validated in full CI run [#2529](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47440241499) on exact SHA `0ac4f3245313b6e8f7c327e6a87d209392e91da7`.
 - Run #2529: all six Ubuntu/macOS Intel/Windows × Python 3.11/3.12 jobs succeeded. Test totals: Ubuntu 3.11/3.12 and macOS 3.11/3.12 each 1,582 passed / 1 skipped; Windows 3.11/3.12 each 1,581 passed / 2 skipped. Each job had two warnings (Starlette/AnyIO deprecation and the WebP feature warning in the creative-motion test).
@@ -156,7 +175,7 @@ Reuse those modules for artifact hashes, source snapshots, audit references and 
 - No dedicated Linux/KVM host is identified or approved; no TPM identity was enrolled; no attestation verifier, host agent, Firecracker/Jailer, guest or constrained launcher has been installed or run.
 - Paid infrastructure, production deployment, generated-code execution and provider dispatch remain disabled. Cloudflare Pages preview suppression remains unconfirmed; this branch remains without a PR.
 
-## 10. References
+## 11. References
 
 - [IETF RFC 9334 — RATS Architecture](https://www.rfc-editor.org/rfc/rfc9334.html)
 - [Linux kernel TPM event log documentation](https://docs.kernel.org/security/tpm/tpm_event_log.html)
