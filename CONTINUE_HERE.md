@@ -7,7 +7,7 @@
 ## Current source of truth
 
 - Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
-- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 41.
+- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 42.
 - Parent Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
 - Active branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, dependent on the Stage 109B handoff checkpoint `6f43debcdf2ad098e8f23ba9fa0e5b0303549d2d`.
 - Authenticated host-attestation design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
@@ -20,22 +20,25 @@
 - This validates source/test code only. It does not qualify or provision a Linux/KVM host, verify a TPM quote, prove runtime enforcement or deploy a sandbox.
 - Read-only host preflight CLI: `ai-ecosystem-sandbox-host-check [--json]`. Nine security controls intentionally remain unknown until separate authenticated host evidence exists.
 
-## Stage 109B.2 — structural host-attestation parser (CI pending)
+## Stage 109B.2 — structural host-attestation parser (fresh exact-head CI required)
 
 - Branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`.
 - Design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
 - Module: `src/ai_company/host_attestation_contract.py`.
-- Tests: `tests/test_host_attestation_contract.py`, currently 28 test functions / 31 parameter-expanded cases.
+- Tests: `tests/test_host_attestation_contract.py`, currently 30 test functions / 33 parameter-expanded cases.
 - Three strict v1 schemas: verifier challenge, host evidence envelope and verifier appraisal result.
 - Structural controls: bounded UTF-8 JSON, duplicate-key rejection, bounded depth/node/string sizes, non-finite number rejection, exact required fields, canonical UUID/base64url/SHA-256 fields, manifest digest, required claim/evidence links, artifact size limits and challenge/result cross-binding.
-- Result parser checks the Ed25519 signature *encoding and length only*. It does not verify that signature, authenticate the verifier, check TPM/AK/EK/PCR/event logs, inspect evidence bytes or authorize a host. The parsed result's `cryptographically_verified` property always returns `false`.
+- The result issuance must fall inside the challenge window, and the appraisal result expiry cannot exceed the challenge expiry. Equality at the challenge expiry boundary is accepted.
+- Result parser checks Ed25519 signature encoding and length only. It does not verify that signature, authenticate the verifier, check TPM/AK/EK/PCR/event logs, inspect evidence bytes or authorize a host. The parsed result's `cryptographically_verified` property always returns `false`.
 - Source and test files have no lines over 100 characters. No new dependency or CLI command was added.
-- Initial exact-head CI [run #2530](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47443356215) ran on SHA `a8ec3239e817311dcacbbb68c5e21c92a494764f`. Its Ubuntu 3.11 and 3.12 jobs both failed with 23 tests failing, 1,587 passing and 1 skipped because the timestamp regex was over-escaped. Four Windows/macOS jobs were still running at the last observation; fetch their eventual results separately.
-- Fixed the regex in `a5509549f19adf031d61c0470136f015a908fd31`; added tests for fractional UTC timestamps, impossible calendar dates and timezone-offset rejection in `8cd33aed34353e37f20a613077b5f6ff8a994b10`. Current corrected source/test head has not passed CI. Fetch the live branch SHA immediately before a new exact-head run.
+- The timestamp regex correction is in commits `a5509549f19adf031d61c0470136f015a908fd31` and `8cd33aed34353e37f20a613077b5f6ff8a994b10` (fix plus fractional/invalid-calendar/offset regression tests).
+- A second review found and fixed the result-lifetime gap: source commit `a0154007223006a240a18c351856a8e04b825cdc`, two boundary tests `6bccea5da3d03def0ef0b116c1f81fe02086d1a1`.
+- Follow-up CI [run #2531](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47444128654) targeted older SHA `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`. Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11 passed (each 1,613 passed, 1 skipped, 2 warnings). At the checkpoint, the other three jobs were still running; fetch their eventual outcomes, but do not count this run as validation for the newer expiry-boundary fix.
+- **Current source/tests/docs head is newer than run #2531.** It has not been validated by exact-head CI yet.
 
 ## Required next action — exact-head CI
 
-Run this from the owner's authenticated PowerShell environment after fetching the active branch head:
+Fetch the live branch SHA, then dispatch CI from the owner's authenticated PowerShell environment:
 
 ```powershell
 $gh = "C:\Program Files\GitHub CLI\gh.exe"
@@ -45,7 +48,7 @@ $branch = "feat/stage-109b2-attestation-envelope-contract-2026-12-05"
 & $gh workflow run ci.yml --repo $repo --ref $branch
 ```
 
-Record the returned workflow URL/ID. Verify the run's `head_sha` equals the live branch SHA fetched immediately before dispatch. Inspect all six jobs, all pytest totals and any warnings/failures. Do not reuse failed run #2530 as validation for the corrected commit, and do not rerun blindly.
+Record the returned workflow URL/ID. Verify its `head_sha` exactly matches the branch SHA immediately before dispatch. Inspect all six jobs, pytest totals and warnings/failures. Do not reuse run #2531 as validation for the new expiry-boundary fix, and do not open a PR while Cloudflare Pages Preview suppression is unconfirmed.
 
 ## Stage 109B.2 implementation boundaries
 
