@@ -10,7 +10,8 @@
 - Restrict proposal types and request fields with a strict Pydantic contract. Apply the existing provider-data safety screen before encrypted persistence.
 - Persist proposals through Stage 104's AES-256-GCM ledger. Enforce a maximum of four immutable proposals per run on the authenticated API path inside the ledger transaction, while preserving idempotent replay. Trusted internal callers retain the underlying ledger's existing concurrency semantics. Return metadata only and expose no plaintext proposal body.
 - Initialize the OS-keyring-backed proposal service lazily. Importing the API and reviewing a run with no proposals do not probe or require a host credential vault; a proposal operation fails closed with a service-unavailable response when an approved native vault cannot be initialized.
-- Extend the dedicated reviewer inbox with per-proposal metadata and Stage 105 validation reports for each exact run. The endpoint fails closed if historical data exceeds the four-proposal bound and never returns decrypted proposal contents.
+- Extend the dedicated reviewer inbox with per-proposal metadata and Stage 105 validation reports for each exact run. The endpoint fails closed if historical data reaches the 500-event scan limit, the four-proposal bound is exceeded, or proposal IDs/actors/types/key versions/ciphertext sizes do not exactly match immutable audit events; it never returns decrypted proposal contents.
+- Close the proposal lifecycle at `awaiting_review`: the transaction allows an exact idempotent replay of a proposal already stored before review, but rejects any new idempotency key once review has been requested.
 - Validate proposal metadata and reports again inside `AgentReviewClient`: proposal/run identity, role, source branch/SHA, task-contract digest, allowed type, at most four proposals, at most five bounded findings per report, and non-authorizing flags must all match. This keeps composed reviewer messages inside the existing 12 KB message-ledger limit.
 - Add deterministic proposal-validation findings to the existing reviewer message. The reviewer outcome remains `blocked`; the run lifecycle is unchanged, and owner adjudication remains a separate human-only operation.
 
@@ -30,6 +31,8 @@ No patch materialization, worktree creation, shell invocation, source-code execu
 
 - Test authenticated assigned-agent submission, foreign-agent denial, idempotent replay, conflicting replay, encrypted-at-rest storage, and immutable audit event creation.
 - Test that reviewer inbox packets contain exact source-bound validation reports but no decrypted proposal content.
+- Test exact idempotent replay versus rejection of new submissions after the run enters `awaiting_review`.
+- Test fail-closed reviewer behavior for a truncated 500-event history and an audit event whose proposal identity does not match stored encrypted metadata.
 - Test reviewer-side rejection of source mismatch, malformed reports, plaintext metadata, and authorizing flags.
 - Exact-head CI matrix: Ubuntu/macOS/Windows × Python 3.11/3.12.
 
