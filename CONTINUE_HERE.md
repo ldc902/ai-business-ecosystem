@@ -7,7 +7,7 @@
 ## Current source of truth
 
 - Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
-- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 44.
+- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 45.
 - Parent Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
 - Stage 109B.2 parent branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, parser head `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
 - Active implementation branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, current source/test checkpoint `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1`, based on the Stage 109B.2 parser head. Fetch the live branch HEAD before dispatch because documentation commits follow that checkpoint.
@@ -50,15 +50,16 @@
 - Verifies one parsed result signature with an explicitly supplied verifier ID, key ID and raw Ed25519 public key. It does not select trust anchors from the result envelope.
 - Requires the signed payload bytes to exactly equal the canonical JSON serialization, rejects duplicate object keys and reparses the full envelope to require exact parsed-object equality before signature verification. This prevents noncanonical or ambiguous signed bytes and detached in-memory fields.
 - This proves only that the configured Ed25519 key signed the exact result payload. It does not authenticate the challenge, verify TPM evidence, assess runtime claims, check current-time expiry/revocation, or authorize host/guest admission.
-- Run [#2533](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47446643638) was dispatched on earlier SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`. Five jobs have succeeded so far; macOS Intel Python 3.11 was still running at the last check. The five completed jobs reported Ubuntu and macOS Intel Python 3.12: 1,629 passed / 1 skipped each; Windows Python 3.11/3.12: 1,628 passed / 2 skipped each. Two warnings per job were the known Starlette/AnyIO and `webp_anim` warnings.
+- Run [#2533](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47446643638) was dispatched on earlier SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`. Run #2533 completed successfully with all six jobs green on immutable SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`. Ubuntu and macOS Intel Python 3.11/3.12 each reported 1,629 passed / 1 skipped; Windows Python 3.11/3.12 each reported 1,628 passed / 2 skipped. Aggregate: 9,772 passed / 8 skipped / 12 warnings. The warnings were the known Starlette/AnyIO `BlockingPortal` deprecation and `webp_anim` feature warning. This run does not cover the two later canonical-payload commits.
 - Commits `caa5a94ef3c852199bdc93c69a5a9a903be6e75e` and `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1` add exact canonical-payload enforcement and two regression tests after run #2533's SHA. They are not covered by that run. Current source/test checkpoint before documentation updates: `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1`.
 
 ## Next actions — in order
 
-1. Fetch the final status and pytest summary for macOS Intel Python 3.11 in run #2533. It targets SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`, which does not include canonical-payload hardening; record its result only for that code version.
-2. Fetch the live Stage 109B.3 branch SHA after all documentation updates. Dispatch `ci.yml` on that exact head using the owner's authenticated GitHub CLI, and verify the immutable run `head_sha` matches.
-3. Inspect all six jobs and pytest totals for the latest Stage 109B.3 SHA. Do not claim canonical-payload tests pass until that exact-head CI succeeds.
-4. Continue with owner-controlled trust-anchor configuration and authenticated challenge lifecycle only after separate design/review. Do not implement TPM binary parsing or admission/guest execution in this increment.
+1. Stage 109B.2 is validated on exact SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d` by run #2532 (6/6 jobs successful; 9,688 passed / 8 skipped / 12 warnings). Preserve that evidence for Stage 109B.2 only.
+2. Run #2533 is now complete: 6/6 jobs passed on the earlier Stage 109B.3 SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`, with 9,772 passed / 8 skipped / 12 warnings. This validates the initial signature verifier, not the later canonical-payload hardening.
+3. Fetch the live Stage 109B.3 branch SHA after the latest documentation commit, dispatch `ci.yml` from the owner's authenticated GitHub CLI on that exact branch, and verify the new run's immutable `head_sha` matches.
+4. Inspect all six jobs and pytest summaries for canonical-payload hardening. Only after exact-head CI succeeds should Stage 109B.3 be marked validated.
+5. Continue with owner-controlled trust-anchor configuration and authenticated challenge lifecycle only after their separate design/review. Do not implement TPM binary parsing or admission/guest execution in this increment.
 
 Do not open a PR while Cloudflare Pages Preview suppression is unconfirmed.
 
