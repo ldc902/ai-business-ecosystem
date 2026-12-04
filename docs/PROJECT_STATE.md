@@ -1378,7 +1378,7 @@ Fetch the live head of `feat/stage-109b2-attestation-envelope-contract-2026-12-0
 
 - New branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`.
 - Base: Stage 109B.2 parser branch head `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
-- Current Stage 109B.3 branch HEAD: `d535fcb1bb56daa66145e1de563c06529d06f3bd`.
+- Stage 109B.3 source/test implementation checkpoint: `d535fcb1bb56daa66145e1de563c06529d06f3bd`; later documentation-only commits advance the branch. Fetch the live branch HEAD before CI dispatch.
 - Added `src/ai_company/host_attestation_signature_verifier.py` and `tests/test_host_attestation_signature_verifier.py`; design note is `docs/STAGE_109B3_ED25519_RESULT_SIGNATURE_VERIFICATION_2026-12-05.md`.
 - Reuses the existing required `cryptography>=44,<52` dependency. No new dependency, CLI command, network access, key-file loader, host operation or subprocess was introduced.
 - The verifier accepts an explicit verifier ID, key ID and 32-byte raw Ed25519 public key from its caller. It never selects a trust anchor from the untrusted result envelope.
@@ -1396,7 +1396,7 @@ Fetch the live head of `feat/stage-109b2-attestation-envelope-contract-2026-12-0
 ### Next actions — in order
 
 1. Re-fetch Stage 109B.2 run #2532 and record both Windows outcomes plus the final workflow conclusion. Do not mark Stage 109B.2 validated until all six jobs succeed on the exact target SHA.
-2. Fetch the current Stage 109B.3 branch head `d535fcb1bb56daa66145e1de563c06529d06f3bd`, then dispatch `ci.yml` on that branch with the owner's authenticated GitHub CLI and verify the run's immutable SHA matches.
+2. Fetch the live Stage 109B.3 branch head (the source/test implementation checkpoint is `d535fcb1bb56daa66145e1de563c06529d06f3bd`; subsequent commits are documentation-only), then dispatch `ci.yml` on that branch with the owner's authenticated GitHub CLI and verify the run's immutable SHA matches.
 3. Inspect all six jobs and pytest summaries. Fix only demonstrated defects.
 4. Keep challenge authentication, owner-managed key custody/rotation/revocation and TPM/AK/EK/quote/event-log appraisal as distinct gated increments.
 
