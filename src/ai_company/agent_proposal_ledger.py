@@ -36,6 +36,7 @@ _KEY_BYTES = 32
 _NONCE_BYTES = 12
 _TAG_BYTES = 16
 _MAX_PROPOSAL_BYTES = 1_000_000
+_MAX_PATCH_BUNDLE_BYTES = 1_000_000
 _KEY_VERSION = 1
 _KEYRING_SERVICE = "ai-business-ecosystem.agent-proposals.v1"
 _OS_BACKEND_CLASSES = {
@@ -243,6 +244,23 @@ def _row_metadata(row: sqlite3.Row) -> dict[str, Any]:
     }
 
 
+def _patch_bundle_metadata(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "patch_bundle_id": row["patch_bundle_id"],
+        "run_id": row["run_id"],
+        "manifest_proposal_id": row["manifest_proposal_id"],
+        "schema_version": row["schema_version"],
+        "key_version": row["key_version"],
+        "agent_id": row["agent_id"],
+        "source_branch": row["source_branch"],
+        "source_sha": row["source_sha"],
+        "task_contract_sha256": row["task_contract_sha256"],
+        "encrypted_size_bytes": len(row["ciphertext"]),
+        "created_by": row["created_by"],
+        "created_at": row["created_at"],
+    }
+
+
 class AgentProposalLedger:
     """Persist bounded proposals encrypted at rest and bound to an existing agent run.
 
@@ -317,6 +335,45 @@ class AgentProposalLedger:
 
                 CREATE INDEX IF NOT EXISTS agent_proposals_run_idx
                     ON agent_proposals(run_id, created_at, proposal_id);
+
+                -- Patch contents are a separate encrypted child artifact. Keeping this data
+                -- outside the proposal-type CHECK constraint avoids rebuilding legacy tables.
+                CREATE TABLE IF NOT EXISTS agent_patch_bundles (
+                    patch_bundle_id TEXT PRIMARY KEY,
+                    run_id TEXT NOT NULL REFERENCES agent_runs(run_id) ON DELETE RESTRICT,
+                    manifest_proposal_id TEXT NOT NULL REFERENCES
+                        agent_proposals(proposal_id) ON DELETE RESTRICT,
+                    schema_version INTEGER NOT NULL CHECK (schema_version = 1),
+                    key_version INTEGER NOT NULL REFERENCES
+                        agent_proposal_key_state(key_version) ON DELETE RESTRICT,
+                    agent_id TEXT NOT NULL,
+                    source_branch TEXT NOT NULL,
+                    source_sha TEXT NOT NULL CHECK (length(source_sha) = 40),
+                    task_contract_sha256 TEXT NOT NULL
+                        CHECK (length(task_contract_sha256) = 64),
+                    idempotency_key TEXT NOT NULL,
+                    nonce BLOB NOT NULL CHECK (length(nonce) = 12),
+                    ciphertext BLOB NOT NULL CHECK (length(ciphertext) BETWEEN 17 AND 1000016),
+                    created_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(run_id, idempotency_key),
+                    UNIQUE(run_id, manifest_proposal_id)
+                );
+
+                CREATE INDEX IF NOT EXISTS agent_patch_bundles_run_idx
+                    ON agent_patch_bundles(run_id, created_at, patch_bundle_id);
+
+                CREATE TRIGGER IF NOT EXISTS agent_patch_bundles_no_update
+                BEFORE UPDATE ON agent_patch_bundles
+                BEGIN
+                    SELECT RAISE(ABORT, 'agent patch bundles are immutable');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS agent_patch_bundles_no_delete
+                BEFORE DELETE ON agent_patch_bundles
+                BEGIN
+                    SELECT RAISE(ABORT, 'agent patch bundles cannot be deleted');
+                END;
 
                 CREATE TRIGGER IF NOT EXISTS agent_proposals_no_update
                 BEFORE UPDATE ON agent_proposals
@@ -425,6 +482,30 @@ class AgentProposalLedger:
         ).encode("utf-8")
 
     @staticmethod
+    def _patch_bundle_associated_data(row: dict[str, Any]) -> bytes:
+        envelope = {
+            "schema_version": row["schema_version"],
+            "patch_bundle_id": row["patch_bundle_id"],
+            "run_id": row["run_id"],
+            "manifest_proposal_id": row["manifest_proposal_id"],
+            "key_version": row["key_version"],
+            "agent_id": row["agent_id"],
+            "source_branch": row["source_branch"],
+            "source_sha": row["source_sha"],
+            "task_contract_sha256": row["task_contract_sha256"],
+            "idempotency_key": row["idempotency_key"],
+            "created_by": row["created_by"],
+            "created_at": row["created_at"],
+        }
+        return json.dumps(
+            envelope,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8", "strict")
+
+    @staticmethod
     def _validate_run_binding(row: sqlite3.Row, run: sqlite3.Row) -> None:
         if (
             row["run_id"] != run["run_id"]
@@ -466,6 +547,102 @@ class AgentProposalLedger:
         if not isinstance(proposal, dict):
             raise AgentProposalIntegrityError("Authenticated proposal content is not a JSON object.")
         return proposal
+
+    def _decrypt_patch_bundle_row(
+        self,
+        conn: sqlite3.Connection,
+        row: sqlite3.Row,
+        run: sqlite3.Row,
+    ) -> dict[str, Any]:
+        self._validate_run_binding(row, run)
+        if row["schema_version"] != 1 or row["key_version"] != _KEY_VERSION:
+            raise AgentProposalIntegrityError(
+                "The patch bundle uses an unsupported schema or key version."
+            )
+        if (
+            len(row["nonce"]) != _NONCE_BYTES
+            or not _TAG_BYTES + 1
+            <= len(row["ciphertext"])
+            <= _MAX_PATCH_BUNDLE_BYTES + _TAG_BYTES
+        ):
+            raise AgentProposalIntegrityError("The encrypted patch-bundle envelope is malformed.")
+
+        manifest = conn.execute(
+            """
+            SELECT * FROM agent_proposals
+            WHERE proposal_id=? AND run_id=? AND proposal_type='patch_manifest'
+            """,
+            (row["manifest_proposal_id"], row["run_id"]),
+        ).fetchone()
+        if manifest is None:
+            raise AgentProposalIntegrityError(
+                "The patch bundle's source-bound manifest is missing or invalid."
+            )
+        self._validate_run_binding(manifest, run)
+
+        key = self._load_key(conn, allow_create=False)
+        try:
+            plaintext = AESGCM(key).decrypt(
+                row["nonce"],
+                row["ciphertext"],
+                self._patch_bundle_associated_data(dict(row)),
+            )
+        except InvalidTag:
+            raise AgentProposalIntegrityError(
+                "Patch-bundle authentication failed; ciphertext or its bound metadata changed."
+            ) from None
+        except (TypeError, ValueError):
+            raise AgentProposalIntegrityError(
+                "The encrypted patch bundle could not be authenticated."
+            ) from None
+        try:
+            bundle = json.loads(plaintext.decode("utf-8", "strict"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise AgentProposalIntegrityError(
+                "Authenticated patch-bundle content is not valid JSON."
+            ) from None
+        if not isinstance(bundle, dict):
+            raise AgentProposalIntegrityError(
+                "Authenticated patch-bundle content is not a JSON object."
+            )
+        return bundle
+
+    @staticmethod
+    def _append_patch_bundle_event(
+        conn: sqlite3.Connection,
+        *,
+        run_id: str,
+        actor: str,
+        patch_bundle_id: str,
+        manifest_proposal_id: str,
+        encrypted_size_bytes: int,
+        created_at: str,
+    ) -> None:
+        row = conn.execute(
+            "SELECT COALESCE(MAX(sequence), 0) AS n FROM agent_run_events WHERE run_id=?",
+            (run_id,),
+        ).fetchone()
+        sequence = int(row["n"]) + 1
+        details = json.dumps(
+            {
+                "patch_bundle_id": patch_bundle_id,
+                "manifest_proposal_id": manifest_proposal_id,
+                "encrypted_size_bytes": encrypted_size_bytes,
+                "key_version": _KEY_VERSION,
+                "content_stored_encrypted": True,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        conn.execute(
+            """
+            INSERT INTO agent_run_events(
+                event_id, run_id, sequence, event_type, actor, details_json, created_at
+            ) VALUES (?, ?, ?, 'patch_bundle_stored', ?, ?, ?)
+            """,
+            (str(uuid.uuid4()), run_id, sequence, actor, details, created_at),
+        )
 
     @staticmethod
     def _append_run_event(
@@ -680,6 +857,240 @@ class AgentProposalLedger:
             return {**_row_metadata(row), "proposal": proposal}
         finally:
             conn.close()
+
+    def store_patch_bundle(
+        self,
+        run_id: str,
+        *,
+        manifest_proposal_id: str,
+        patch_bundle: dict[str, Any],
+        idempotency_key: str,
+        actor: str,
+        max_bundles_per_run: int = 4,
+        require_running_for_new: bool = True,
+    ) -> tuple[dict[str, Any], bool]:
+        """Persist one source-bound patch bundle encrypted and linked to its manifest."""
+        if (
+            isinstance(max_bundles_per_run, bool)
+            or not isinstance(max_bundles_per_run, int)
+            or not 1 <= max_bundles_per_run <= 100
+        ):
+            raise AgentProposalError("max_bundles_per_run must be between 1 and 100.")
+        if not isinstance(require_running_for_new, bool):
+            raise AgentProposalError("require_running_for_new must be a boolean.")
+        clean_run_id = _uuid(run_id, "run_id")
+        clean_manifest_id = _uuid(manifest_proposal_id, "manifest_proposal_id")
+        clean_actor = _actor(actor)
+        if not isinstance(idempotency_key, str) or not _IDEMPOTENCY_RE.fullmatch(idempotency_key):
+            raise AgentProposalError("idempotency_key must be 1-128 safe ASCII characters.")
+        if (
+            not isinstance(patch_bundle, dict)
+            or patch_bundle.get("manifest_proposal_id") != clean_manifest_id
+        ):
+            raise AgentProposalError(
+                "patch_bundle must identify the exact manifest_proposal_id being stored."
+            )
+        plaintext = _canonical_proposal(patch_bundle)
+        if len(plaintext) > _MAX_PATCH_BUNDLE_BYTES:
+            raise AgentProposalError("patch bundle must fit within 1,000,000 UTF-8 bytes.")
+
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            run = conn.execute(
+                "SELECT * FROM agent_runs WHERE run_id=?", (clean_run_id,)
+            ).fetchone()
+            if run is None:
+                raise AgentProposalNotFound("The source-bound agent run was not found.")
+            if run["status"] not in _ALLOWED_RUN_STATES:
+                raise AgentProposalError(
+                    "Patch bundles can be stored only while a run is running or awaiting_review."
+                )
+
+            manifest = conn.execute(
+                """
+                SELECT * FROM agent_proposals
+                WHERE proposal_id=? AND run_id=? AND proposal_type='patch_manifest'
+                """,
+                (clean_manifest_id, clean_run_id),
+            ).fetchone()
+            if manifest is None:
+                raise AgentProposalNotFound(
+                    "The source-bound patch manifest was not found for this run."
+                )
+            self._validate_run_binding(manifest, run)
+
+            existing = conn.execute(
+                """
+                SELECT * FROM agent_patch_bundles
+                WHERE run_id=? AND idempotency_key=?
+                """,
+                (clean_run_id, idempotency_key),
+            ).fetchone()
+            if existing is not None:
+                if existing["manifest_proposal_id"] != clean_manifest_id:
+                    raise AgentProposalConflict(
+                        "The patch-bundle idempotency key belongs to a different manifest."
+                    )
+                existing_run = conn.execute(
+                    "SELECT * FROM agent_runs WHERE run_id=?", (clean_run_id,)
+                ).fetchone()
+                assert existing_run is not None
+                existing_bundle = self._decrypt_patch_bundle_row(
+                    conn, existing, existing_run
+                )
+                if not hmac.compare_digest(_canonical_proposal(existing_bundle), plaintext):
+                    raise AgentProposalConflict(
+                        "The patch-bundle idempotency key already belongs to different content."
+                    )
+                result = _patch_bundle_metadata(existing)
+                conn.commit()
+                return result, False
+
+            if require_running_for_new and run["status"] != "running":
+                raise AgentProposalError(
+                    "New patch bundles may be stored only while the run is running."
+                )
+
+            existing_manifest_bundle = conn.execute(
+                """
+                SELECT patch_bundle_id FROM agent_patch_bundles
+                WHERE run_id=? AND manifest_proposal_id=?
+                """,
+                (clean_run_id, clean_manifest_id),
+            ).fetchone()
+            if existing_manifest_bundle is not None:
+                raise AgentProposalConflict(
+                    "A patch bundle is already immutably stored for this manifest."
+                )
+
+            bundle_count = conn.execute(
+                "SELECT COUNT(*) AS n FROM agent_patch_bundles WHERE run_id=?",
+                (clean_run_id,),
+            ).fetchone()["n"]
+            if bundle_count >= max_bundles_per_run:
+                raise AgentProposalError(
+                    f"A run may contain no more than {max_bundles_per_run} patch bundles."
+                )
+
+            key = self._load_key(conn, allow_create=True)
+            patch_bundle_id = str(uuid.uuid4())
+            created_at = _now()
+            envelope = {
+                "schema_version": 1,
+                "patch_bundle_id": patch_bundle_id,
+                "run_id": clean_run_id,
+                "manifest_proposal_id": clean_manifest_id,
+                "key_version": _KEY_VERSION,
+                "agent_id": run["agent_id"],
+                "source_branch": run["source_branch"],
+                "source_sha": run["source_sha"],
+                "task_contract_sha256": run["task_contract_sha256"],
+                "idempotency_key": idempotency_key,
+                "created_by": clean_actor,
+                "created_at": created_at,
+            }
+            nonce = os.urandom(_NONCE_BYTES)
+            ciphertext = AESGCM(key).encrypt(
+                nonce, plaintext, self._patch_bundle_associated_data(envelope)
+            )
+            conn.execute(
+                """
+                INSERT INTO agent_patch_bundles(
+                    patch_bundle_id, run_id, manifest_proposal_id, schema_version,
+                    key_version, agent_id, source_branch, source_sha,
+                    task_contract_sha256, idempotency_key, nonce, ciphertext,
+                    created_by, created_at
+                ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    patch_bundle_id,
+                    clean_run_id,
+                    clean_manifest_id,
+                    _KEY_VERSION,
+                    run["agent_id"],
+                    run["source_branch"],
+                    run["source_sha"],
+                    run["task_contract_sha256"],
+                    idempotency_key,
+                    nonce,
+                    ciphertext,
+                    clean_actor,
+                    created_at,
+                ),
+            )
+            self._append_patch_bundle_event(
+                conn,
+                run_id=clean_run_id,
+                actor=clean_actor,
+                patch_bundle_id=patch_bundle_id,
+                manifest_proposal_id=clean_manifest_id,
+                encrypted_size_bytes=len(ciphertext),
+                created_at=created_at,
+            )
+            row = conn.execute(
+                "SELECT * FROM agent_patch_bundles WHERE patch_bundle_id=?",
+                (patch_bundle_id,),
+            ).fetchone()
+            assert row is not None
+            result = _patch_bundle_metadata(row)
+            conn.commit()
+            return result, True
+        except sqlite3.IntegrityError as exc:
+            if conn.in_transaction:
+                conn.rollback()
+            raise AgentProposalConflict(
+                "The patch bundle conflicted with an existing immutable record."
+            ) from exc
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def get_patch_bundle(self, patch_bundle_id: str) -> dict[str, Any]:
+        clean_id = _uuid(patch_bundle_id, "patch_bundle_id")
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT * FROM agent_patch_bundles WHERE patch_bundle_id=?",
+                (clean_id,),
+            ).fetchone()
+            if row is None:
+                raise AgentProposalNotFound("The patch bundle was not found.")
+            run = conn.execute(
+                "SELECT * FROM agent_runs WHERE run_id=?", (row["run_id"],)
+            ).fetchone()
+            if run is None:
+                raise AgentProposalIntegrityError("The patch bundle's source-bound run is missing.")
+            bundle = self._decrypt_patch_bundle_row(conn, row, run)
+            return {**_patch_bundle_metadata(row), "patch_bundle": bundle}
+        finally:
+            conn.close()
+
+    def list_patch_bundles(
+        self, run_id: str, *, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        clean_run_id = _uuid(run_id, "run_id")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise AgentProposalError("limit must be between 1 and 500.")
+        with closing(self._connect()) as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM agent_runs WHERE run_id=?", (clean_run_id,)
+            ).fetchone()
+            if exists is None:
+                raise AgentProposalNotFound("The source-bound agent run was not found.")
+            rows = conn.execute(
+                """
+                SELECT * FROM agent_patch_bundles
+                WHERE run_id=?
+                ORDER BY created_at ASC, patch_bundle_id
+                LIMIT ?
+                """,
+                (clean_run_id, limit),
+            ).fetchall()
+        return [_patch_bundle_metadata(row) for row in rows]
 
     def list_proposals(self, run_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
         clean_run_id = _uuid(run_id, "run_id")
