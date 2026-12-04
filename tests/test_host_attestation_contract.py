@@ -188,6 +188,34 @@ def test_rejects_expiry_before_issue_time() -> None:
         parse_host_attestation_challenge(json.dumps(payload))
 
 
+def test_accepts_fractional_utc_timestamp() -> None:
+    payload = _challenge_payload()
+    payload["issued_at"] = "2026-12-05T00:00:00.123456Z"
+    payload["expires_at"] = "2026-12-05T00:05:00.654321Z"
+
+    challenge = parse_host_attestation_challenge(json.dumps(payload))
+
+    assert challenge.issued_at == payload["issued_at"]
+    assert challenge.expires_at == payload["expires_at"]
+
+
+def test_rejects_impossible_calendar_timestamp() -> None:
+    payload = _challenge_payload()
+    payload["issued_at"] = "2026-02-30T00:00:00Z"
+    payload["expires_at"] = "2026-03-01T00:00:00Z"
+
+    with pytest.raises(HostAttestationContractError, match="valid UTC timestamp"):
+        parse_host_attestation_challenge(json.dumps(payload))
+
+
+def test_rejects_non_utc_timestamp_offset() -> None:
+    payload = _challenge_payload()
+    payload["issued_at"] = "2026-12-05T00:00:00+00:00"
+
+    with pytest.raises(HostAttestationContractError, match="format"):
+        parse_host_attestation_challenge(json.dumps(payload))
+
+
 def test_rejects_unknown_or_reordered_mandatory_claims() -> None:
     payload = _challenge_payload()
     payload["required_claims"] = list(reversed(REQUIRED_HOST_CLAIMS))
