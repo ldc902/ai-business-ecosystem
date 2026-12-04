@@ -17,6 +17,7 @@ from .goal_run_planner import GoalRunPlanner
 from .owner_goal_ledger import OwnerGoalLedger
 from .portfolio_registry import PortfolioRegistry
 from .work_queue import WorkQueue
+from .workspace_reader import GitWorkspaceReader, WorkspaceReaderError
 
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -42,6 +43,38 @@ def _git_value(*args: str) -> str:
     except (OSError, subprocess.SubprocessError):
         return ""
     return result.stdout.strip()
+
+
+def _repository_root() -> Path:
+    value = _git_value("rev-parse", "--show-toplevel")
+    if not value:
+        raise WorkspaceReaderError("Run local bootstrap from a Git repository checkout.")
+    try:
+        root = Path(value).expanduser().resolve(strict=True)
+    except (OSError, RuntimeError):
+        raise WorkspaceReaderError("The local Git repository root is unavailable.") from None
+    if not root.is_dir():
+        raise WorkspaceReaderError("The local Git repository root is not a directory.")
+    return root
+
+
+def _preflight_source_scope(
+    root: Path,
+    branch: str,
+    source_sha: str,
+    paths: list[str],
+) -> list[dict[str, str | int]]:
+    if not isinstance(paths, list) or not 1 <= len(paths) <= 10:
+        raise WorkspaceReaderError("Supply between 1 and 10 source path selectors.")
+    for selector in paths:
+        if not isinstance(selector, str) or len(selector) > 240:
+            raise WorkspaceReaderError("A source path selector exceeds the CLI safety limit.")
+        GitWorkspaceReader.parse_source_selector(selector)
+    return GitWorkspaceReader(root).read(
+        source_branch=branch,
+        source_sha=source_sha,
+        path_allowlist=paths,
+    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -155,6 +188,30 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     criteria = args.criteria or list(_DEFAULT_CRITERIA)
     paths = args.paths or ["README.md"]
+
+    # This CLI is independently executable, so it must enforce source provenance itself.
+    # The outer local-run command performs an earlier preflight before model/database setup;
+    # this second check protects callers that invoke bootstrap directly.
+    try:
+        repository_root = _repository_root()
+        source_snapshot = _preflight_source_scope(
+            repository_root,
+            branch,
+            source_sha,
+            paths,
+        )
+    except (OSError, RuntimeError, ValueError, WorkspaceReaderError) as exc:
+        print(
+            f"Local bootstrap source-scope preflight failed safely ({type(exc).__name__}).",
+            file=sys.stderr,
+        )
+        return 2
+
+    selected_source_bytes = sum(int(item["size_bytes"]) for item in source_snapshot)
+    print(
+        "Source-scope preflight: passed "
+        f"({len(source_snapshot)} files, {selected_source_bytes} excerpt bytes)."
+    )
 
     settings = get_settings()
     database_path = settings.database_path
