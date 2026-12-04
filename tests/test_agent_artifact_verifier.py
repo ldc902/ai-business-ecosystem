@@ -18,9 +18,19 @@ RUN_ID = "5f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
 CORRELATION_ID = "7f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
 MESSAGE_ID = "8f7c3f29-3aa3-4bba-9b0f-c1b5de3a3f82"
 CONTENT = "# Local result\n\nThe requested change is described here.\n"
+_MAX_RESULT_SUMMARY_CHARS = 2000
+_RESULT_SUMMARY_PREFIX_CHARS = 1700
+_RESULT_SUMMARY_SUFFIX = " — Full result is stored in the attached immutable artifact."
 
 
-def make_context(tmp_path: Path):
+def runtime_summary(content: str) -> str:
+    summary = content
+    if len(summary) > _MAX_RESULT_SUMMARY_CHARS:
+        summary = summary[:_RESULT_SUMMARY_PREFIX_CHARS].rstrip() + _RESULT_SUMMARY_SUFFIX
+    return summary.strip()
+
+
+def make_context(tmp_path: Path, *, content: str = CONTENT):
     repository = tmp_path / "repo"
     repository.mkdir()
     request = SimpleNamespace(
@@ -44,7 +54,7 @@ def make_context(tmp_path: Path):
         "task_contract_sha256": "b" * 64,
     }
     writer = LocalAgentArtifactWriter(repository)
-    receipt = writer.write(request, CONTENT)
+    receipt = writer.write(request, content)
     message = {
         "message_id": MESSAGE_ID,
         "correlation_id": CORRELATION_ID,
@@ -53,7 +63,7 @@ def make_context(tmp_path: Path):
         "message_type": "task_result",
         "status": "recorded",
         "payload": {
-            "summary": CONTENT,
+            "summary": runtime_summary(content),
             "artifact_refs": [receipt.reference],
         },
     }
@@ -137,6 +147,31 @@ def test_verifier_rejects_summary_that_differs_from_verified_artifact_bytes(tmp_
     message["payload"]["summary"] = "A different authenticated summary."
 
     with pytest.raises(AgentArtifactVerificationError, match="does not exactly match"):
+        LocalAgentArtifactVerifier(repository).verify(run=run, message=message)
+
+
+def test_verifier_accepts_runtime_bounded_summary_preview_for_long_artifact(tmp_path):
+    content = "Evidence-backed detail " * 150
+    repository, run, message, receipt = make_context(tmp_path, content=content)
+
+    assert len(message["payload"]["summary"]) <= _MAX_RESULT_SUMMARY_CHARS
+    assert message["payload"]["summary"] == runtime_summary(content)
+    assert message["payload"]["summary"] != content
+
+    verified = LocalAgentArtifactVerifier(repository).verify(run=run, message=message)
+
+    assert verified.content == content
+    assert verified.sha256 == receipt.sha256
+    assert verified.size_bytes == len(content.encode("utf-8"))
+
+
+def test_verifier_rejects_modified_runtime_summary_preview(tmp_path):
+    content = "Long result section " * 150
+    repository, run, message, _ = make_context(tmp_path, content=content)
+    original = message["payload"]["summary"]
+    message["payload"]["summary"] = "X" + original[1:]
+
+    with pytest.raises(AgentArtifactVerificationError, match="summary preview"):
         LocalAgentArtifactVerifier(repository).verify(run=run, message=message)
 
 
