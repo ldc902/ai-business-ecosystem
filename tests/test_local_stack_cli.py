@@ -259,6 +259,7 @@ def test_local_stack_passes_optional_semantic_model_and_validation_evidence_to_r
         [
             "--model", "qwen3:4b",
             "--semantic-model", "llama3.1:8b",
+            "--semantic-timeout-seconds", "240",
             "--validation-run-id", validation_run_id,
         ]
     )
@@ -271,6 +272,7 @@ def test_local_stack_passes_optional_semantic_model_and_validation_evidence_to_r
     ]
     reviewer_call = observed["calls"][1][0]
     assert "--semantic-model llama3.1:8b" in reviewer_call
+    assert "--semantic-timeout-seconds 240.0" in reviewer_call
     assert f"--validation-run-id {validation_run_id}" in reviewer_call
     assert "Semantic review model: llama3.1:8b" in output
     assert "Validation evidence: supplied" in output
@@ -355,6 +357,13 @@ def test_local_stack_rejects_invalid_reviewer_options_before_side_effects(monkey
     same_model_error = capsys.readouterr().err
     assert same_model == 1
     assert "must differ" in same_model_error
+
+    invalid_timeout = local_stack_cli.main(
+        ["--model", "qwen3:4b", "--semantic-timeout-seconds", "301"]
+    )
+    invalid_timeout_error = capsys.readouterr().err
+    assert invalid_timeout == 1
+    assert "--semantic-timeout-seconds must be between 30 and 300" in invalid_timeout_error
 
     invalid_validation = local_stack_cli.main(
         ["--model", "qwen3:4b", "--validation-run-id", "../invalid"]
