@@ -88,7 +88,7 @@ The file currently contains 11 test functions and 14 parameter-expanded cases. T
 
 ## 5. CI and integration status
 
-- Stage 109B.2 exact-head CI run [#2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827) was still in progress at the latest check: Ubuntu Python 3.11/3.12 had succeeded; four Windows/macOS jobs were still running. Its branch head was `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
+- Stage 109B.2 exact-head CI run [#2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827) completed successfully on SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`, with all six jobs successful: 9,688 passed / 8 skipped / 12 warnings aggregate. This CI evidence validates the parent parser/expiry-boundary code only.
 - Stage 109B.3 is a separate dependent feature branch based on that Stage 109B.2 SHA. Its new module and tests require their own exact-head six-job CI run.
 - No PR was opened because the repository's public preview/deployment behavior has not been confirmed safe.
 - No actual trust anchor has been configured and no production verifier has been connected.
