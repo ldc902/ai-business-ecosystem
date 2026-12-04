@@ -56,8 +56,12 @@ def _evidence_payload(challenge=None) -> dict[str, object]:
         "tpm_event_log",
         "tpm_ak_certificate_chain",
     ]
-    for key in REQUIRED_HOST_CLAIMS:
-        kinds.extend(sorted(CLAIM_ARTIFACT_REQUIREMENTS[key]))
+    required_kinds = {
+        kind
+        for requirements in CLAIM_ARTIFACT_REQUIREMENTS.values()
+        for kind in requirements
+    }
+    kinds.extend(sorted(required_kinds))
 
     for index, kind in enumerate(kinds, start=1):
         artifact_id = _uuid(index)
