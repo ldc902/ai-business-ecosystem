@@ -293,6 +293,96 @@ class AgentReviewClient:
             )
         return validated
 
+    @staticmethod
+    def _validate_patch_bundle_validations(
+        packet: dict[str, Any],
+        *,
+        run: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        """Validate metadata-only patch-bundle reports against the exact reviewed run."""
+        value = packet.get("patch_bundle_validations", [])
+        if not isinstance(value, list) or len(value) > 4:
+            raise AgentReviewClientError("Review packet exceeds the four-patch-bundle capacity.")
+
+        validated: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for item in value:
+            if not isinstance(item, dict):
+                raise AgentReviewClientError("Review packet contains a malformed patch-bundle entry.")
+            metadata = item.get("patch_bundle")
+            report = item.get("validation")
+            if not isinstance(metadata, dict) or not isinstance(report, dict):
+                raise AgentReviewClientError("Patch-bundle entry is missing metadata or its report.")
+
+            bundle_id = metadata.get("patch_bundle_id")
+            manifest_id = metadata.get("manifest_proposal_id")
+            if (
+                not isinstance(bundle_id, str)
+                or not _UUID_RE.fullmatch(bundle_id)
+                or str(uuid.UUID(bundle_id)) != bundle_id
+                or bundle_id in seen
+                or not isinstance(manifest_id, str)
+                or not _UUID_RE.fullmatch(manifest_id)
+                or str(uuid.UUID(manifest_id)) != manifest_id
+                or metadata.get("run_id") != run.get("run_id")
+                or metadata.get("agent_id") != run.get("agent_id")
+                or metadata.get("source_branch") != run.get("source_branch")
+                or metadata.get("source_sha") != run.get("source_sha")
+                or metadata.get("task_contract_sha256") != run.get("task_contract_sha256")
+                or "patch_bundle" in metadata
+                or "content" in metadata
+                or not isinstance(metadata.get("encrypted_size_bytes"), int)
+                or isinstance(metadata.get("encrypted_size_bytes"), bool)
+                or metadata.get("encrypted_size_bytes", 0) < 17
+            ):
+                raise AgentReviewClientError("Patch-bundle metadata does not match the reviewed run.")
+
+            if (
+                report.get("patch_bundle_id") != bundle_id
+                or report.get("run_id") != run.get("run_id")
+                or report.get("manifest_proposal_id") != manifest_id
+                or report.get("source_branch") != run.get("source_branch")
+                or report.get("source_sha") != run.get("source_sha")
+                or report.get("task_contract_sha256") != run.get("task_contract_sha256")
+                or not isinstance(report.get("status"), str)
+                or report.get("status") not in {"structurally_valid", "rejected"}
+                or report.get("owner_approval_required") is not True
+                or report.get("execution_authorized") is not False
+                or report.get("patch_application_enabled") is not False
+                or "patch_bundle" in report
+                or "content" in report
+            ):
+                raise AgentReviewClientError(
+                    "Patch-bundle validation report is not source-bound or fail-closed."
+                )
+
+            report_findings = report.get("findings")
+            if (
+                not isinstance(report_findings, list)
+                or not 1 <= len(report_findings) <= 5
+                or any(
+                    not isinstance(finding, str)
+                    or not finding.strip()
+                    or len(finding) > 160
+                    or any(ord(char) < 32 or ord(char) == 127 for char in finding)
+                    for finding in report_findings
+                )
+            ):
+                raise AgentReviewClientError(
+                    "Patch-bundle validation findings failed bounded-text validation."
+                )
+
+            seen.add(bundle_id)
+            validated.append(
+                {
+                    "patch_bundle_id": bundle_id,
+                    "manifest_proposal_id": manifest_id,
+                    "status": report["status"],
+                    "findings": list(report_findings),
+                }
+            )
+        return validated
+
     async def process_once(self) -> dict[str, Any] | None:
         """Review one task result; never turn byte-integrity checks into semantic approval."""
         inbox_payload: dict[str, Any] = {"limit": 100 if self.target_run_id else 1}
@@ -313,6 +403,9 @@ class AgentReviewClient:
         summary = message["payload"]["summary"]
         artifact_refs = message["payload"]["artifact_refs"]
         proposal_validations = self._validate_proposal_validations(packet, run=run)
+        patch_bundle_validations = self._validate_patch_bundle_validations(
+            packet, run=run
+        )
 
         artifact_bytes_verified = False
         if self.artifact_verifier is None:
@@ -453,6 +546,15 @@ class AgentReviewClient:
                 "execution evidence, owner approval or execution authorization."
             )
 
+        for bundle in patch_bundle_validations:
+            detail = ", ".join(bundle["findings"])
+            findings.append(
+                f"Encrypted patch bundle {bundle['patch_bundle_id']} linked to manifest "
+                f"{bundle['manifest_proposal_id']} has structural status={bundle['status']}; "
+                f"findings: {detail}. Its content was not materialized or executed, and this "
+                "report is not owner approval or execution authorization."
+            )
+
         if summary.lstrip().upper().startswith("SIMULATED:"):
             findings.insert(
                 0,
@@ -470,9 +572,9 @@ class AgentReviewClient:
                     "findings": findings,
                 },
                 "idempotency_key": (
-                    f"evidence-review-{run_id}-v2-validation-{self.validation_run_id}"
+                    f"evidence-review-{run_id}-v3-validation-{self.validation_run_id}"
                     if self.validation_run_id is not None
-                    else f"evidence-review-{run_id}-v1"
+                    else f"evidence-review-{run_id}-v3-patch-bundle"
                 ),
             },
         )
@@ -516,6 +618,14 @@ class AgentReviewClient:
             ),
             "proposal_rejected_count": sum(
                 item["status"] == "rejected" for item in proposal_validations
+            ),
+            "patch_bundle_count": len(patch_bundle_validations),
+            "patch_bundle_structurally_valid_count": sum(
+                item["status"] == "structurally_valid"
+                for item in patch_bundle_validations
+            ),
+            "patch_bundle_rejected_count": sum(
+                item["status"] == "rejected" for item in patch_bundle_validations
             ),
             "run_status_changed": False,
             "approval_enabled": False,
