@@ -102,14 +102,14 @@ Until every mandatory criterion passes, execution_enabled remains false and no a
 ## 6. Current evidence and blockers
 
 - Stage 109A corrected checkout passed 6/6 CI jobs on exact SHA 66f508d00d169f715c7fa28c66b7f1e84c2393b5; see [run #2528](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47436255629).
-- Stage 109B has a read-only host probe, pure unit tests and this design contract on a dependent feature branch. Its own exact-head CI has not yet run.
+- Stage 109B's read-only host probe, eight focused unit tests and security design passed exact-head workflow [#2529](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47440241499) on SHA `0ac4f3245313b6e8f7c327e6a87d209392e91da7`; all six Ubuntu/macOS Intel/Windows × Python 3.11/3.12 jobs succeeded. Per-job totals: Ubuntu and macOS each 1,582 passed / 1 skipped; Windows each 1,581 passed / 2 skipped; every job reported two warnings. This is code/CI validation only, not host qualification.
 - No dedicated Linux/KVM host, host attestation, Firecracker/Jailer installation, sandbox deployment, execution, or adversarial host test is evidenced.
 - No infrastructure spending, credential access, provider call, publication, buyer contact or production deployment is part of this stage.
 - The repository's Cloudflare Pages Preview branch suppression setting is not confirmed saved. Do not open a PR until a PR preview cannot cause an unapproved public publication.
 
 ## 7. Next stage boundaries
 
-- **109B.2 — authenticated host attestation:** define a signed, bounded manifest for host identity, binary/image digests, kernel baseline, cgroup delegation, firewall policy, resource limits, watchdog and monitoring. The current probe is not that attestation.
+- **109B.2 — authenticated host attestation:** design recorded in [STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md](STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md). It defines a verifier-centred RATS/TPM quote, nonce freshness, event-log appraisal, runtime evidence, signed result and fail-closed admission contract. No executable verifier or TPM integration has been implemented; the design is not proof of host trust.
 - **109B.3 — constrained launcher:** only after a host and attestation are accepted, build the minimal broker/Jailer integration with fixed policy; never add an arbitrary shell API.
 - **109C — fixed test profiles and evidence:** map reviewed project types to fixed command templates and collect bounded source/image/profile/exit/resource provenance.
 - **109D — cleanup and recovery:** prove teardown, cancellation, crash recovery, TTL cleanup, orphan detection and non-destructive audit receipts.
