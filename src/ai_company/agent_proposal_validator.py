@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-from .agent_proposal_ledger import AgentProposalLedger
+from .agent_proposal_ledger import AgentProposalError, AgentProposalLedger
 from .agent_run_ledger import AgentRunLedger
 from .development.contracts import (
     DevelopmentContractError,
@@ -49,6 +49,38 @@ class ProposalValidationReport:
             "proposal_id": self.proposal_id,
             "run_id": self.run_id,
             "proposal_type": self.proposal_type,
+            "source_branch": self.source_branch,
+            "source_sha": self.source_sha,
+            "task_contract_sha256": self.task_contract_sha256,
+            "status": self.status,
+            "findings": list(self.findings),
+            "owner_approval_required": self.owner_approval_required,
+            "execution_authorized": self.execution_authorized,
+            "patch_application_enabled": self.patch_application_enabled,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class PatchBundleValidationReport:
+    """Metadata-only verification of encrypted patch contents against an immutable manifest."""
+
+    patch_bundle_id: str
+    run_id: str
+    manifest_proposal_id: str
+    source_branch: str
+    source_sha: str
+    task_contract_sha256: str
+    status: Literal["structurally_valid", "rejected"]
+    findings: tuple[str, ...]
+    owner_approval_required: bool = True
+    execution_authorized: bool = False
+    patch_application_enabled: bool = False
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "patch_bundle_id": self.patch_bundle_id,
+            "run_id": self.run_id,
+            "manifest_proposal_id": self.manifest_proposal_id,
             "source_branch": self.source_branch,
             "source_sha": self.source_sha,
             "task_contract_sha256": self.task_contract_sha256,
@@ -310,6 +342,194 @@ class AgentProposalValidator:
                 "file_content_bytes_are_not_present_or_materialized",
                 "no_patch_was_applied_and_no_tests_were_executed",
                 "independent_review_and_owner_approval_still_required",
+            ),
+        )
+
+    @staticmethod
+    def _patch_bundle_report(
+        metadata: dict,
+        *,
+        status: Literal["structurally_valid", "rejected"],
+        findings: tuple[str, ...],
+    ) -> PatchBundleValidationReport:
+        return PatchBundleValidationReport(
+            patch_bundle_id=metadata["patch_bundle_id"],
+            run_id=metadata["run_id"],
+            manifest_proposal_id=metadata["manifest_proposal_id"],
+            source_branch=metadata["source_branch"],
+            source_sha=metadata["source_sha"],
+            task_contract_sha256=metadata["task_contract_sha256"],
+            status=status,
+            findings=findings,
+        )
+
+    def _reject_patch_bundle(
+        self, metadata: dict, finding: str
+    ) -> PatchBundleValidationReport:
+        return self._patch_bundle_report(
+            metadata, status="rejected", findings=(finding,)
+        )
+
+    def validate_patch_bundle(self, patch_bundle_id: str) -> PatchBundleValidationReport:
+        """Verify encrypted UTF-8 file contents against the exact run-bound patch manifest.
+
+        This is read-only: it never materializes a path, writes a file or executes code.
+        """
+        try:
+            stored = self.proposal_ledger.get_patch_bundle(patch_bundle_id)
+        except Exception as exc:
+            from .agent_proposal_ledger import AgentProposalKeyUnavailable
+
+            if isinstance(exc, (AgentProposalError, AgentProposalKeyUnavailable)):
+                raise
+            raise AgentProposalValidationError(
+                "The encrypted patch bundle could not be loaded safely."
+            ) from None
+
+        metadata = {
+            key: stored.get(key)
+            for key in (
+                "patch_bundle_id",
+                "run_id",
+                "manifest_proposal_id",
+                "agent_id",
+                "source_branch",
+                "source_sha",
+                "task_contract_sha256",
+            )
+        }
+        run = self.run_ledger.get_run(metadata["run_id"])
+        if run is None:
+            raise AgentProposalValidationError(
+                "The patch bundle's source-bound run no longer exists."
+            )
+
+        for field in ("agent_id", "source_branch", "source_sha", "task_contract_sha256"):
+            if metadata[field] != run.get(field):
+                return self._reject_patch_bundle(
+                    metadata, f"patch_bundle_run_binding_mismatch:{field}"
+                )
+        if run.get("status") != "awaiting_review":
+            return self._reject_patch_bundle(
+                metadata, "run_not_awaiting_independent_review"
+            )
+
+        try:
+            manifest_stored = self.proposal_ledger.get_proposal(
+                metadata["manifest_proposal_id"]
+            )
+        except AgentProposalError:
+            return self._reject_patch_bundle(
+                metadata, "referenced_patch_manifest_could_not_be_loaded"
+            )
+        if (
+            manifest_stored.get("proposal_type") != "patch_manifest"
+            or manifest_stored.get("run_id") != metadata["run_id"]
+            or manifest_stored.get("agent_id") != metadata["agent_id"]
+            or manifest_stored.get("source_branch") != metadata["source_branch"]
+            or manifest_stored.get("source_sha") != metadata["source_sha"]
+            or manifest_stored.get("task_contract_sha256")
+            != metadata["task_contract_sha256"]
+        ):
+            return self._reject_patch_bundle(
+                metadata, "referenced_manifest_does_not_match_patch_bundle_source"
+            )
+
+        manifest_report = self.validate(metadata["manifest_proposal_id"])
+        if manifest_report.status != "structurally_valid":
+            return self._reject_patch_bundle(
+                metadata, "referenced_patch_manifest_is_not_structurally_valid"
+            )
+
+        bundle = stored.get("patch_bundle")
+        if (
+            not isinstance(bundle, dict)
+            or set(bundle) != {"manifest_proposal_id", "changes"}
+            or bundle.get("manifest_proposal_id") != metadata["manifest_proposal_id"]
+        ):
+            return self._reject_patch_bundle(metadata, "patch_bundle_schema_or_manifest_mismatch")
+
+        manifest_changes = manifest_stored.get("proposal", {}).get("changes")
+        bundle_changes = bundle.get("changes")
+        if (
+            not isinstance(manifest_changes, list)
+            or not 1 <= len(manifest_changes) <= 50
+            or not isinstance(bundle_changes, list)
+            or len(bundle_changes) != len(manifest_changes)
+        ):
+            return self._reject_patch_bundle(metadata, "patch_bundle_change_count_mismatch")
+
+        manifest_by_path: dict[str, dict] = {}
+        for item in manifest_changes:
+            if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+                return self._reject_patch_bundle(metadata, "referenced_manifest_entries_are_invalid")
+            path_key = item["path"]
+            folded = path_key.casefold()
+            if folded in {key.casefold() for key in manifest_by_path}:
+                return self._reject_patch_bundle(metadata, "referenced_manifest_paths_are_ambiguous")
+            manifest_by_path[path_key] = item
+
+        bundle_by_path: dict[str, dict] = {}
+        folded_bundle_paths: set[str] = set()
+        for item in bundle_changes:
+            if (
+                not isinstance(item, dict)
+                or set(item) != {"path", "operation", "content"}
+                or not isinstance(item.get("path"), str)
+                or not isinstance(item.get("operation"), str)
+                or not isinstance(item.get("content"), str)
+            ):
+                return self._reject_patch_bundle(metadata, "patch_bundle_entry_schema_mismatch")
+            folded = item["path"].casefold()
+            if folded in folded_bundle_paths:
+                return self._reject_patch_bundle(metadata, "patch_bundle_has_duplicate_or_case_colliding_paths")
+            folded_bundle_paths.add(folded)
+            bundle_by_path[item["path"]] = item
+
+        if bundle_by_path.keys() != manifest_by_path.keys():
+            return self._reject_patch_bundle(metadata, "patch_bundle_paths_do_not_match_manifest")
+
+        total_content_bytes = 0
+        for path, bundle_item in bundle_by_path.items():
+            manifest_item = manifest_by_path[path]
+            if bundle_item["operation"] != manifest_item.get("operation"):
+                return self._reject_patch_bundle(
+                    metadata, "patch_bundle_operation_does_not_match_manifest"
+                )
+            try:
+                content_bytes = bundle_item["content"].encode("utf-8", "strict")
+            except UnicodeEncodeError:
+                return self._reject_patch_bundle(
+                    metadata, "patch_bundle_content_is_not_strict_utf8"
+                )
+            if len(content_bytes) > 1_000_000:
+                return self._reject_patch_bundle(
+                    metadata, "patch_bundle_file_exceeds_one_megabyte"
+                )
+            total_content_bytes += len(content_bytes)
+            if (
+                manifest_item.get("content_bytes") != len(content_bytes)
+                or manifest_item.get("content_sha256")
+                != hashlib.sha256(content_bytes).hexdigest()
+            ):
+                return self._reject_patch_bundle(
+                    metadata, "patch_bundle_content_does_not_match_manifest_digest"
+                )
+
+        if total_content_bytes > 5_000_000:
+            return self._reject_patch_bundle(
+                metadata, "patch_bundle_aggregate_content_exceeds_five_megabytes"
+            )
+
+        return self._patch_bundle_report(
+            metadata,
+            status="structurally_valid",
+            findings=(
+                "patch_bundle_matches_exact_same_run_manifest",
+                "patch_paths_and_operations_match_manifest",
+                "all_utf8_content_byte_counts_and_sha256_digests_match",
+                "patch_content_verified_but_not_materialized",
+                "owner_approval_and_separate_execution_authorization_still_required",
             ),
         )
 
