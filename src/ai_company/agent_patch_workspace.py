@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import uuid
@@ -25,8 +26,8 @@ from .development.contracts import (
 )
 
 
-_SHA_RE = __import__("re").compile(r"^[0-9a-f]{40}$")
-_SHA256_RE = __import__("re").compile(r"^[0-9a-f]{64}$")
+_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _MAX_PATCH_FILES = 50
 _MAX_FILE_BYTES = 1_000_000
 _MAX_TOTAL_PATCH_BYTES = 5_000_000
@@ -396,8 +397,9 @@ class LocalPatchBundleMaterializer:
         ):
             raise PatchWorkspaceError("The patch bundle, manifest and run are not consistently bound.")
 
-        source_fields = ("agent_id", "source_branch", "source_sha", "task_contract_sha256")
-        for field in source_fields:
+        if stored.get("agent_id") != run.get("agent_id") or manifest.get("agent_id") != run.get("agent_id"):
+            raise PatchWorkspaceError("The patch bundle and manifest agent binding does not match the run.")
+        for field in ("source_branch", "source_sha", "task_contract_sha256"):
             if (
                 stored.get(field) != run.get(field)
                 or manifest.get(field) != run.get(field)
@@ -484,6 +486,7 @@ class LocalPatchBundleMaterializer:
         run: dict[str, Any],
         manifest: dict[str, Any],
         bundle: dict[str, Any],
+        patch_bundle_id: str,
         *,
         deadline: float,
     ) -> tuple[dict[str, bytes], dict[str, Any], int]:
@@ -566,7 +569,7 @@ class LocalPatchBundleMaterializer:
             "schema_version": 1,
             "workspace_type": "sparse_patch_review_snapshot",
             "run_id": run["run_id"],
-            "patch_bundle_id": bundle.get("patch_bundle_id"),
+            "patch_bundle_id": patch_bundle_id,
             "manifest_proposal_id": manifest["proposal_id"],
             "source_branch": run["source_branch"],
             "source_sha": run["source_sha"],
@@ -629,9 +632,7 @@ class LocalPatchBundleMaterializer:
             source_sha=run["source_sha"],
             workspace_path=str(workspace),
             receipt_sha256=hashlib.sha256(receipt_bytes).hexdigest(),
-            file_count=len(payloads) - sum(1 for name in payloads if name.startswith("before/")) + sum(
-                1 for name in payloads if name.startswith("before/")
-            ),
+            file_count=sum(1 for name in payloads if name.startswith("after/")),
             candidate_bytes=candidate_total,
             created=False,
         )
@@ -641,7 +642,7 @@ class LocalPatchBundleMaterializer:
         run, stored, manifest, bundle = self._validated_inputs(patch_bundle_id)
         deadline = monotonic() + _MAX_OPERATION_SECONDS
         payloads, receipt, candidate_total = self._build_payloads(
-            run, manifest, bundle, deadline=deadline
+            run, manifest, bundle, stored["patch_bundle_id"], deadline=deadline
         )
         receipt_bytes = _canonical_json(receipt) + b"\n"
         run_dir = self.workspace_root / run["run_id"]
