@@ -200,3 +200,21 @@ Use ephemeral test keys only. No real owner root or verifier private key belongs
 6. Keep authenticated challenge issuance/replay prevention separate. TPM quote verification, event-log appraisal, runtime probes and host admission remain later independent gates.
 
 This design does not create a trust root, enroll a key, contact a provider, access a TPM, provision hardware, spend money, publish a PR, deploy a service, enable guest execution or authorize a production host. No trust anchor is currently configured.
+
+
+## 11. Repository-fit review — existing components are not a trust authority
+
+The following existing components were inspected on this branch:
+
+- src/ai_company/credential_store.py implements KeyringSecretStore for provider API secrets. It accepts only an allowlist of operating-system keyring backends and deliberately has no filesystem/environment fallback. Its provider-specific secret namespace and secret read/write semantics do not authenticate an owner-signed trust bundle. Do not reuse provider API credentials as trust roots or broaden this component to treat arbitrary public keys as owner-approved.
+- src/ai_company/approvals.py implements an SQLite approval/budget ledger. Its own security boundary explicitly says the ledger records an approval assertion but does not authenticate the human who made it; a separate owner-authenticated interface must call its admin API. Therefore, an approval row alone cannot authorize trust-anchor enrollment or bundle signing.
+- The approval ledger's governance events and approval rows are stored in the same mutable SQLite database. A hash chain or event history in that database would not independently prevent restoration of an older database snapshot.
+- src/ai_company/database.py supports PostgreSQL URL construction but explicitly states production configuration remains SQLite-only until all durable stores have migrated and passed PostgreSQL concurrency tests. Do not assume a production-grade remote monotonic store exists.
+
+Consequences:
+1. Do not implement trust enrollment by inserting a key into the existing provider keyring or approval database.
+2. Do not treat a local owner ID, approval reference, CLI prompt, or approval ledger row as cryptographic proof of owner authorization.
+3. No external anti-rollback authority, hardware monotonic counter, authenticated trust-bundle signer or protected deployment root was found in the inspected components.
+4. A future parser can validate bundle structure and canonical bytes without granting trust. A future resolver can operate only on a caller-supplied already-authenticated snapshot. Bundle authentication, owner authorization, protected persistence and anti-rollback must remain unimplemented until their independent authorities are identified and approved.
+
+This review narrows the next implementation to a typed, bounded trust-bundle schema/parser plus pure lifecycle transition validation. It must not load keys from the provider keyring, write approvals, sign bundles, persist generations, or make network calls.
