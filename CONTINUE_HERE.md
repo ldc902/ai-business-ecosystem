@@ -36,19 +36,27 @@
 - Follow-up CI [run #2531](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47444128654) completed successfully 6/6 on older SHA `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`: Ubuntu/macOS Intel Python 3.11/3.12 each 1,613 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each 1,612 passed / 2 skipped / 2 warnings. Aggregate 9,676 passed / 8 skipped / 12 warnings. It does not validate the newer expiry-boundary fix.
 - **Current source/tests/docs head is newer than run #2531.** It has not been validated by exact-head CI yet.
 
-## Required next action — exact-head CI
 
-Fetch the live branch SHA, then dispatch CI from the owner's authenticated PowerShell environment:
+## Stage 109B.3 — pinned Ed25519 result-signature verification
 
-```powershell
-$gh = "C:\Program Files\GitHub CLI\gh.exe"
-$repo = "ldc902/ai-business-ecosystem"
-$branch = "feat/stage-109b2-attestation-envelope-contract-2026-12-05"
+- Branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`.
+- Design note: `docs/STAGE_109B3_ED25519_RESULT_SIGNATURE_VERIFICATION_2026-12-05.md`.
+- Module: `src/ai_company/host_attestation_signature_verifier.py`.
+- Tests: `tests/test_host_attestation_signature_verifier.py`, 11 test functions / 14 parameter-expanded cases.
+- Reuses the existing `cryptography>=44,<52` dependency; no additional package or CLI was added.
+- Verifies one parsed result signature with an explicitly supplied verifier ID, key ID and raw Ed25519 public key. It does not select trust anchors from the result envelope.
+- Reconstructs and reparses the signed canonical payload and requires exact parsed-object equality before cryptographic verification, avoiding detached in-memory fields.
+- This proves only that the configured Ed25519 key signed the exact result payload. It does not authenticate the challenge, verify TPM evidence, assess runtime claims, check current-time expiry/revocation, or authorize host/guest admission.
+- The exact-head Stage 109B.3 CI run has not yet been dispatched. Current branch head: `d535fcb1bb56daa66145e1de563c06529d06f3bd`.
 
-& $gh workflow run ci.yml --repo $repo --ref $branch
-```
+## Next actions — in order
 
-Record the returned workflow URL/ID. Verify its `head_sha` exactly matches the branch SHA immediately before dispatch. Inspect all six jobs, pytest totals and warnings/failures. Do not reuse run #2531 as validation for the new expiry-boundary fix, and do not open a PR while Cloudflare Pages Preview suppression is unconfirmed.
+1. Inspect Stage 109B.2 workflow [run #2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827) through completion. The latest observed status was 4/6 jobs successful (Ubuntu and macOS Intel, Python 3.11/3.12); both Windows jobs were still in `Run tests`. Record the final conclusion and exact SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
+2. After confirming Stage 109B.2's final result, dispatch `ci.yml` on the exact latest Stage 109B.3 branch head. First confirm the remote branch SHA is `d535fcb1bb56daa66145e1de563c06529d06f3bd`; verify the new run's immutable `head_sha` equals it.
+3. Inspect all six Stage 109B.3 job outcomes and pytest totals. Do not claim the new signature tests pass until exact-head CI succeeds.
+4. Continue with owner-controlled trust-anchor configuration and authenticated challenge lifecycle only after their separate design/review. Do not implement TPM binary parsing or admission/guest execution in this increment.
+
+Do not open a PR while Cloudflare Pages Preview suppression is unconfirmed.
 
 ## Stage 109B.2 implementation boundaries
 
