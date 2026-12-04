@@ -785,3 +785,13 @@ def test_review_client_records_proposal_validation_findings_but_stays_blocked():
         for finding in recorded["payload"]["findings"]
     )
 
+def test_reviewer_rejects_more_than_four_proposals_for_one_run():
+    packet = review_packet()
+    packet["proposal_validations"] = [proposal_validation(packet) for _ in range(5)]
+
+    with pytest.raises(AgentReviewClientError, match="four-proposal review capacity"):
+        AgentReviewClient._validate_proposal_validations(
+            packet,
+            run=packet["run"],
+        )
+
