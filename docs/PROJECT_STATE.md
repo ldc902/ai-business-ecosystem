@@ -1092,3 +1092,56 @@ The ecosystem is intended to coordinate research and opportunity discovery, stra
 ### Next action
 
 Dispatch ci.yml against the corrected Stage 108 tree using its current exact SHA and verify all six jobs. The earlier run #2521 is on the superseded SHA and shares the feature-branch concurrency group; use a separate verification branch pointing to the corrected commit if it is still running, so a new dispatch does not cancel the older run. On failure, inspect the exact job logs and correct the narrow cause; do not create a PR. Only after exact-head CI passes should Stage 108 be considered validated and the next isolated test-execution/sandbox stage be designed.
+
+
+## 35. Stage 108 verified; dependency repair and Stage 109A in progress — 5 December 2026
+
+This addendum supersedes earlier Stage 108 “CI pending” statements above. It is an evidence checkpoint, not a claim that the ecosystem is production-operational.
+
+### Live repository baseline and owner directive
+
+- Live `main` verified at `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- The controlling owner directive is `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`. The mission is a multi-provider AI ecosystem for research, planning, products/services, media/content, approved business operations, finance/budget control, distribution, revenue experiments and continuous improvement. Software development is one enabling capability, not the whole objective.
+- Human-only and action-specific approval boundaries remain in force for identity/KYC/legal commitments, account connections, paid provider use, spending, publishing, buyer/customer contact, purchases, deployment, money movement and payout changes. The 10 million VND ceiling is not spending authority.
+- The repository is public. Do not store secrets, customer data or private execution evidence.
+
+### Stage 108 — exact-head validation complete
+
+- Source branch: `feat/stage-108-isolated-patch-workspace-2026-12-05`.
+- Exact source SHA: `dcbd1c9249bb136c4aeb5885189b40189ce569bc`.
+- Verification run [47423676136](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47423676136) used that exact SHA and completed all six Ubuntu, Windows and macOS Intel × Python 3.11/3.12 jobs successfully.
+- Ubuntu and macOS Intel each reported 1,564 passed, 1 skipped and 2 warnings per Python version. Windows each reported 1,563 passed, 2 skipped and 2 warnings.
+- This validates the sparse before/after patch-review workspace only. It is not a full disposable checkout, code-execution sandbox, production worker or live business operation.
+- No Stage 108 PR has been opened. Do not bypass the deployment/publication gate by creating a PR while the Cloudflare Preview branch setting has not been confirmed saved.
+
+### Main CI regression and isolated dependency repair
+
+- Main CI run [47426771012](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47426771012) on `614b7ecaf3a63a17768d11a74437cbf4b18ada26` concluded failure. The inspected logs show FastAPI `0.165.1` and Starlette `1.10.0` caused a FastAPI telemetry `get_logger()` signature TypeError, producing broad test failures.
+- A one-file repair branch was created from that exact main SHA: `fix/fastapi-telemetry-compatible-range-2026-12-05`.
+- Repair commit: `0ce1ab510e46fd99cb9ab76c2a84e13cc3f08179`. Only `pyproject.toml` changed, constraining FastAPI to `>=0.115,<0.116`, matching the tested Stage 108 dependency range.
+- Exact repair workflow run [47429742454](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47429742454) uses that repair SHA. At this checkpoint, five of six jobs have completed successfully; each completed job reports 1,409 passed, 1 skipped and 2 warnings, installing FastAPI 0.115.14 / Starlette 0.46.2. Windows Python 3.12 is still in progress. Do not mark the repair fully validated until that last job completes successfully.
+- The fix is not merged into main. The main CI failure remains the current default-branch condition until the isolated fix is eligible for integration and post-merge checks pass.
+
+### Stage 109A — full disposable project checkout
+
+- Branch: `feat/stage-109a-disposable-project-checkout-2026-12-05`.
+- Base: exact validated Stage 108 source `dcbd1c9249bb136c4aeb5885189b40189ce569bc`.
+- Current branch head at checkpoint: `6fa2d0fcfb84c2600dfcb633de30a9238b0e6109`.
+- Added `src/ai_company/disposable_checkout.py` with `DisposableProjectCheckoutBuilder`, `tests/test_disposable_checkout.py`, and `docs/STAGE_109A_DISPOSABLE_PROJECT_CHECKOUT_2026-12-05.md`.
+- The builder verifies the Stage 108 sparse workspace receipt and bytes, reads the exact pinned Git tree and archive through bounded Git commands, rejects links/submodules/unsupported paths and file-mode/path collisions, compares archived file bytes with Git blob IDs, overlays only validated patch candidates, and builds a complete disposable project tree outside the original repository.
+- The checkout contains no `.git` directory. It is an untrusted candidate filesystem snapshot with a metadata-only receipt, not an execution environment. POSIX roots are private; Windows workspace roots must inherit an owner-controlled NTFS ACL.
+- Bounded v1 limits: 20,000 source files; 16 MiB Git tree listing; 192 MiB Git archive; 32 MiB per file; 128 MiB total checkout bytes; 8 MiB receipt; 180 seconds total, 10 seconds per Git command.
+- Focused tests cover complete checkout, create/modify patch overlay, untouched text and binary preservation, executable file mode preservation, source immutability, absence of `.git`, idempotent replay, tamper detection, rejection of symlinks, disjoint-root requirements and Stage 108 receipt/path binding.
+- **CI is pending for the Stage 109A current head.** No workflow run for `6fa2d0f...` was visible at checkpoint time. No local test is claimed.
+- No Stage 109A PR, merge, public deployment, code execution or worker integration has been performed.
+
+### Current integration and operational truth
+
+- PRs #195–#198 remain stacked and unmerged; additional earlier draft PRs remain open in dependency order. Re-fetch live PRs and their exact heads/checks before any integration.
+- Cloudflare Pages Preview branch control was shown set to `None` while Production branch `main` and automatic production deployments remained enabled, but the owner had not confirmed saving it at this checkpoint. Treat preview suppression as unconfirmed; do not create PRs or trigger deployments until confirmed.
+- No production/always-on AI worker, paid model request, external publishing, buyer contact, sale, payout or revenue is established.
+- Keep `DEMO_MODE=true`, paid provider switches disabled and generated-code execution disabled. Railway remains staged/unapplied.
+
+### Next action — exactly one
+
+Run `ci.yml` by `workflow_dispatch` on the exact current Stage 109A branch head `6fa2d0fcfb84c2600dfcb633de30a9238b0e6109` using the owner's authenticated GitHub CLI. Inspect all six exact-head jobs and correct only evidence-backed failures. Do not open a PR or enable execution while preview/deployment behavior and sandbox acceptance gates remain unresolved.
