@@ -186,7 +186,7 @@ def test_adapter_rejects_result_over_64000_utf8_bytes_and_control_characters():
     control_character = FakeHttpClient({
         "model": "qwen3:4b",
         "done": True,
-        "message": {"role": "assistant", "content": "valid\\x01output"},
+        "message": {"role": "assistant", "content": "valid" + chr(1) + "output"},
     })
     with pytest.raises(OllamaAdapterError, match="control characters"):
         asyncio.run(OllamaChatAdapter(control_character).complete(make_request()))
@@ -211,10 +211,10 @@ def test_adapter_rejects_tool_calls_oversized_output_and_invalid_usage():
         {
             "model": "qwen3:4b",
             "done": True,
-            "message": {"role": "assistant", "content": "x" * 1901},
+            "message": {"role": "assistant", "content": "x" * 64001},
         }
     )
-    with pytest.raises(OllamaAdapterError, match="size limit"):
+    with pytest.raises(OllamaAdapterError, match="64000-byte"):
         asyncio.run(OllamaChatAdapter(large_output).complete(make_request()))
 
     bad_usage = FakeHttpClient(
