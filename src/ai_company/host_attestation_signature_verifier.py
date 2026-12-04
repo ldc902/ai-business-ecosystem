@@ -61,6 +61,15 @@ def _matches_signed_payload(
         unsigned_document = json.loads(payload.decode("ascii"))
         if not isinstance(unsigned_document, dict) or "signature" in unsigned_document:
             return False
+        canonical_unsigned = json.dumps(
+            unsigned_document,
+            ensure_ascii=True,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("ascii")
+        if canonical_unsigned != payload:
+            return False
         complete_document = dict(unsigned_document)
         complete_document["signature"] = {
             "algorithm": signature.algorithm,
