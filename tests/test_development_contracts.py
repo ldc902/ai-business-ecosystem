@@ -397,20 +397,10 @@ def test_owner_directives_and_operating_checkpoints_are_not_agent_writable():
         "docs/CONTINUITY_PROTOCOL.md",
         "docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md",
     )
-    implementer = task(
-        "owner_docs",
-        "implementer",
-        paths=protected,
-    )
-    protected = (
-        "docs/PROJECT_CHARTER.md",
-        "docs/PROJECT_STATE.md",
-        "docs/CONTINUITY_PROTOCOL.md",
-        "docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md",
-    )
-    for path in protected:
+    # Exact protected paths must be rejected while the task allowlist is created.
+    for index, path in enumerate(protected):
         with pytest.raises(DevelopmentContractError, match="owner review"):
-            validate_patch_manifest(implementer, (change(path),))
+            task(f"owner_docs_{index}", "implementer", paths=(path,))
 
 
 def test_database_runtime_state_and_private_key_files_are_not_agent_writable():
