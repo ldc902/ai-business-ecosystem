@@ -176,6 +176,7 @@ agent_run_ledger = AgentRunLedger(
 )
 # Proposal storage is initialized lazily so API import does not probe an OS keyring.
 # The proposal ledger itself still fails closed unless a supported native vault is available.
+MAX_AGENT_PROPOSALS_PER_RUN = 4
 agent_proposal_ledger: AgentProposalLedger | None = None
 agent_proposal_validator: AgentProposalValidator | None = None
 
@@ -3066,8 +3067,16 @@ async def receive_independent_review_inbox(
             ):
                 continue
             proposal_ledger, proposal_validator = _get_agent_proposal_services()
+            stored_proposals = proposal_ledger.list_proposals(
+                run["run_id"],
+                limit=MAX_AGENT_PROPOSALS_PER_RUN + 1,
+            )
+            if len(stored_proposals) > MAX_AGENT_PROPOSALS_PER_RUN:
+                raise AgentProposalValidationError(
+                    "The run exceeds the bounded reviewer proposal capacity."
+                )
             proposal_validations = []
-            for proposal_metadata in proposal_ledger.list_proposals(run["run_id"]):
+            for proposal_metadata in stored_proposals:
                 validation = proposal_validator.validate(proposal_metadata["proposal_id"])
                 proposal_validations.append(
                     {
