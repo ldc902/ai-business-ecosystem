@@ -10,6 +10,7 @@ from datetime import datetime
 
 TRUST_BUNDLE_SCHEMA = "ai-company.verifier-trust-bundle.v1"
 TRUSTED_RESULT_PURPOSE = "attestation_result_signing"
+_TRUST_BUNDLE_SIGNATURE_CONTEXT = b"AI-COMPANY-VERIFIER-TRUST-BUNDLE-V1\\x00"
 _MAX_DOCUMENT_BYTES = 65_536
 _MAX_RECORDS = 128
 _MAX_NODES = 4_096
@@ -367,7 +368,7 @@ def parse_verifier_trust_bundle(raw: str | bytes) -> ParsedVerifierTrustBundle:
         raise TrustBundleError("Trust bundle document bytes are not canonical JSON.")
     unsigned_document = dict(document)
     del unsigned_document["signature"]
-    signed_payload = json.dumps(
+    signed_payload = _TRUST_BUNDLE_SIGNATURE_CONTEXT + json.dumps(
         unsigned_document,
         ensure_ascii=True,
         allow_nan=False,
