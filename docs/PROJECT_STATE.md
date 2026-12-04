@@ -1220,12 +1220,12 @@ Ask the owner to dispatch `ci.yml` with `workflow_dispatch` on branch `fix/stage
 ### Stage 109B — first host qualification increment
 
 - Dependent branch: feat/stage-109b-host-qualification-2026-12-05.
-- The branch was created directly from the validated Stage 109A correction SHA 66f508d00d169f715c7fa28c66b7f1e84c2393b5. Implementation changes are currently six commits ahead of that base and do not change main.
+- The branch was created directly from the validated Stage 109A correction SHA 66f508d00d169f715c7fa28c66b7f1e84c2393b5. It remains a dependent branch and does not change main.
 - Added docs/STAGE_109B_HOST_QUALIFICATION_2026-12-05.md: Firecracker-first decision, proposed trust boundaries, mandatory host requirements, acceptance criteria, official technical references and explicit non-goals.
 - Added src/ai_company/sandbox_host_qualification.py and the console command ai-ecosystem-sandbox-host-check [--json]. It performs read-only inspection of Linux/architecture, non-root identity, KVM device, cgroup v2 controllers, seccomp actions and namespace handles.
 - Added tests/test_sandbox_host_qualification.py with eight tests for strict evaluation, unknown security evidence, unsupported hosts, missing primitives, bounded procfs reads, read-only collection and sanitized JSON.
 - Added the console entry point in pyproject.toml. The source and test files were checked for the 100-character Ruff line limit; no over-limit lines remain.
-- The probe deliberately leaves Firecracker/Jailer pairing, kernel/microcode patch status, active host egress policy, immutable image digests, enforced resource limits and independent watchdog/monitoring as unknown. Therefore the real CLI must remain unqualified and exit non-zero until authenticated host evidence is implemented. No host is marked qualified by this code increment.
+- The probe deliberately leaves nine controls unknown: Firecracker/Jailer pairing; unique non-root UID/GID and resource scope per VM; actual default Firecracker seccomp policy; kernel/microcode patch status; host egress policy; immutable guest-image digests; read-only input/output-only storage boundary; enforced resource limits; and independent watchdog/monitoring. Therefore the real CLI must remain unqualified and exit non-zero until authenticated host evidence is implemented. The KVM check now uses lstat so a device symlink does not pass as the required device node. No host is marked qualified by this code increment.
 - Stage 109B exact-head CI has not yet run. Do not describe this branch implementation as tested or complete.
 
 ### Security decision and host status
