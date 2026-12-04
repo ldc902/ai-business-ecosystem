@@ -30,9 +30,12 @@ class HostFacts:
     seccomp_actions: frozenset[str]
     namespace_handles_present: bool
     firecracker_jailer_pair_verified: bool | None = None
+    per_vm_identity_policy_verified: bool | None = None
+    default_seccomp_policy_verified: bool | None = None
     kernel_and_microcode_patch_status_verified: bool | None = None
     deny_by_default_egress_verified: bool | None = None
     immutable_guest_image_digest_verified: bool | None = None
+    storage_input_output_policy_verified: bool | None = None
     bounded_resource_policy_verified: bool | None = None
     monitoring_and_kill_watchdog_verified: bool | None = None
 
@@ -158,6 +161,16 @@ def evaluate_host_facts(facts: HostFacts) -> HostQualificationReport:
                 "Firecracker and its matching Jailer release, binary hashes and trusted paths.",
             ),
             _attestation_check(
+                "per_vm_identity_policy",
+                facts.per_vm_identity_policy_verified,
+                "Unique non-privileged UID/GID and resource scope for each VM.",
+            ),
+            _attestation_check(
+                "default_firecracker_seccomp_policy",
+                facts.default_seccomp_policy_verified,
+                "Default restrictive Firecracker seccomp filters active without weakening.",
+            ),
+            _attestation_check(
                 "kernel_microcode_patch_status",
                 facts.kernel_and_microcode_patch_status_verified,
                 "Host and guest kernel plus host microcode patch status.",
@@ -171,6 +184,11 @@ def evaluate_host_facts(facts: HostFacts) -> HostQualificationReport:
                 "immutable_guest_image",
                 facts.immutable_guest_image_digest_verified,
                 "Pinned, immutable guest kernel and root filesystem image digests.",
+            ),
+            _attestation_check(
+                "storage_input_output_boundary",
+                facts.storage_input_output_policy_verified,
+                "Immutable source input and separate bounded output-only storage channel.",
             ),
             _attestation_check(
                 "bounded_resource_policy",
@@ -225,7 +243,7 @@ def collect_host_facts(
 
     kvm_path = root / "dev" / "kvm"
     try:
-        kvm_character_device = stat.S_ISCHR(kvm_path.stat().st_mode)
+        kvm_character_device = stat.S_ISCHR(kvm_path.lstat().st_mode)
     except OSError:
         kvm_character_device = False
     try:
