@@ -384,6 +384,37 @@ def test_validates_host_challenge_manifest_and_claim_digest_binding() -> None:
     )
 
 
+def test_rejects_result_from_unexpected_verifier() -> None:
+    challenge = _challenge()
+    evidence = _evidence(challenge)
+    payload = _result_payload(evidence)
+    payload["verifier_id"] = "untrusted-verifier"
+    result = parse_host_attestation_result(json.dumps(payload))
+
+    with pytest.raises(HostAttestationContractError, match="not bound"):
+        validate_attestation_binding(
+            challenge=challenge,
+            evidence=evidence,
+            result=result,
+        )
+
+
+def test_rejects_result_issued_outside_challenge_window() -> None:
+    challenge = _challenge()
+    evidence = _evidence(challenge)
+    payload = _result_payload(evidence)
+    payload["issued_at"] = "2026-12-05T00:06:00Z"
+    payload["expires_at"] = "2026-12-05T00:07:00Z"
+    result = parse_host_attestation_result(json.dumps(payload))
+
+    with pytest.raises(HostAttestationContractError, match="challenge validity"):
+        validate_attestation_binding(
+            challenge=challenge,
+            evidence=evidence,
+            result=result,
+        )
+
+
 def test_rejects_result_bound_to_another_host_or_manifest() -> None:
     challenge = _challenge()
     evidence = _evidence(challenge)
