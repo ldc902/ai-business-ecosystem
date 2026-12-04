@@ -77,7 +77,7 @@ def _parser() -> argparse.ArgumentParser:
         "--path",
         action="append",
         dest="paths",
-        help="Declared relative repository path scope; repeat to add paths (default: README.md).",
+        help="Declared source path or bounded line selector path#Lfirst-Llast; repeat to add paths (default: README.md).",
     )
     return parser
 
