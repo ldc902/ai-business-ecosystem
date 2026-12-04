@@ -216,3 +216,114 @@ def test_reader_rejects_submodule_entries(tmp_path):
             source_branch="main", source_sha=sha, path_allowlist=["src"]
         )
 
+
+
+def test_reader_returns_exact_line_excerpt_with_full_blob_provenance(tmp_path):
+    import hashlib
+
+    root, _ = make_repo(tmp_path)
+    source = "".join(f"VALUE_{index} = {index}\\n" for index in range(1, 1200))
+    target = root / "src" / "large.py"
+    target.write_text(source, encoding="utf-8")
+    git(root, "add", "src/large.py")
+    git(root, "commit", "-m", "add large source file")
+    sha = git(root, "rev-parse", "HEAD")
+
+    # Working-tree edits must not affect the source-bound excerpt.
+    target.write_text("UNCOMMITTED = True\\n", encoding="utf-8")
+
+    result = GitWorkspaceReader(root).read(
+        source_branch="main",
+        source_sha=sha,
+        path_allowlist=["src/large.py#L100-L102"],
+    )
+
+    expected_excerpt = "".join(source.splitlines(keepends=True)[99:102])
+    assert len(result) == 1
+    assert result[0]["path"] == "src/large.py"
+    assert result[0]["content"] == expected_excerpt
+    assert result[0]["line_start"] == 100
+    assert result[0]["line_end"] == 102
+    assert result[0]["source_blob_size_bytes"] == len(source.encode("utf-8"))
+    assert result[0]["source_blob_sha256"] == hashlib.sha256(source.encode("utf-8")).hexdigest()
+    assert result[0]["sha256"] == hashlib.sha256(expected_excerpt.encode("utf-8")).hexdigest()
+    assert result[0]["size_bytes"] == len(expected_excerpt.encode("utf-8"))
+
+
+def test_reader_rejects_line_range_for_directory_and_out_of_file_range(tmp_path):
+    root, _ = make_repo(tmp_path)
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="one exact tracked file"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=["src#L1-L2"]
+        )
+
+    with pytest.raises(WorkspaceReaderError, match="outside the tracked file"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=["src/example.py#L1-L2"]
+        )
+
+
+def test_reader_rejects_line_excerpt_over_per_excerpt_limit(tmp_path):
+    root, _ = make_repo(tmp_path)
+    target = root / "src" / "long_line.py"
+    target.write_text("x" * 8193, encoding="utf-8")
+    git(root, "add", "src/long_line.py")
+    git(root, "commit", "-m", "add oversized line")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="8 KiB per-file limit"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha,
+            path_allowlist=["src/long_line.py#L1-L1"],
+        )
+
+
+def test_reader_rejects_source_blob_over_ranged_read_safety_limit(tmp_path):
+    root, _ = make_repo(tmp_path)
+    target = root / "src" / "huge.py"
+    target.write_text("x" * (256 * 1024 + 1), encoding="utf-8")
+    git(root, "add", "src/huge.py")
+    git(root, "commit", "-m", "add source above ranged-read blob limit")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="256 KiB ranged-read safety limit"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha,
+            path_allowlist=["src/huge.py#L1-L1"],
+        )
+
+
+def test_reader_aggregate_limit_counts_only_selected_line_excerpts(tmp_path):
+    root, _ = make_repo(tmp_path)
+    paths = []
+    for index in range(4):
+        relative = f"src/range-{index}.txt"
+        (root / relative).write_text("x" * 8192, encoding="utf-8")
+        paths.append(f"{relative}#L1-L1")
+    git(root, "add", "src")
+    git(root, "commit", "-m", "add bounded source range fixtures")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="total byte limit"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=paths
+        )
+
+
+@pytest.mark.parametrize(
+    "selector",
+    [
+        "src/example.py#L0-L10",
+        "src/example.py#L10-L2",
+        "src/example.py#L1-L501",
+        "src/example.py#L1-L2-extra",
+    ],
+)
+def test_reader_rejects_invalid_line_range_selectors(tmp_path, selector):
+    root, sha = make_repo(tmp_path)
+    with pytest.raises(WorkspaceReaderError, match="line-range selector|line range"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=[selector]
+        )
