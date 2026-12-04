@@ -220,8 +220,8 @@ class GitWorkspaceReader:
                 excerpt = content
                 excerpt_metadata: dict[str, int | str] = {}
                 if line_start is not None and line_end is not None:
-                    newline_parts = decoded.split("\\n")
-                    lines = [part + "\\n" for part in newline_parts[:-1]]
+                    newline_parts = decoded.split("\n")
+                    lines = [part + "\n" for part in newline_parts[:-1]]
                     if newline_parts[-1]:
                         lines.append(newline_parts[-1])
                     if line_start > len(lines) or line_end > len(lines):
