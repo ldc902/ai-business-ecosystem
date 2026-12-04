@@ -218,3 +218,20 @@ Consequences:
 4. A future parser can validate bundle structure and canonical bytes without granting trust. A future resolver can operate only on a caller-supplied already-authenticated snapshot. Bundle authentication, owner authorization, protected persistence and anti-rollback must remain unimplemented until their independent authorities are identified and approved.
 
 This review narrows the next implementation to a typed, bounded trust-bundle schema/parser plus pure lifecycle transition validation. It must not load keys from the provider keyring, write approvals, sign bundles, persist generations, or make network calls.
+
+
+## 12. First implementation slice — structural parser and pure state transitions
+
+The first bounded code slice is now present on this feature branch:
+
+- Module: src/ai_company/verifier_trust_bundle.py.
+- Tests: tests/test_verifier_trust_bundle.py, 20 test functions / 50 parameter-expanded cases.
+- The parser enforces bounded UTF-8 JSON, duplicate-key rejection, exact fields, canonical whole-document bytes, strict UTC timestamps, exact Ed25519 public-key/signature lengths and canonical base64url, SHA-256 key fingerprints, unique key IDs/fingerprints, exact environment/purpose binding and lifecycle metadata.
+- The signature payload is domain-separated with the fixed context AI-COMPANY-VERIFIER-TRUST-BUNDLE-V1 followed by a NUL byte and canonical unsigned JSON.
+- The parsed object exposes the signature bytes and signed payload but always reports cryptographically_authenticated as false. No policy-authority signature is verified and no record is trusted by this parser.
+- The pure transition validator permits only PENDING to ACTIVE/REVOKED, ACTIVE to RETIRING/REVOKED, and RETIRING to RETIRED/REVOKED. RETIRED and REVOKED are terminal.
+- The module does not load a trust root, read provider keyring entries, sign bundles, authenticate owner approval, persist generations, call the network, access a TPM or authorize execution.
+- Source and test files were checked for the 100-character line limit; no over-limit lines remain.
+- These new source/tests have not yet been executed by CI. A fresh exact-head six-job run is required before claiming this slice validated.
+
+The next review must inspect parser edge cases and state invariants before any trust resolver is implemented. Bundle authentication and anti-rollback remain blocked on independently approved authorities.
