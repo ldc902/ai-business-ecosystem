@@ -41,6 +41,12 @@ def _parser() -> argparse.ArgumentParser:
         help="Loopback Ollama URL used only with --semantic-model.",
     )
     parser.add_argument(
+        "--semantic-timeout-seconds",
+        type=float,
+        default=180.0,
+        help="Bounded semantic Ollama request timeout (30-300 seconds; default: 180).",
+    )
+    parser.add_argument(
         "--validation-run-id",
         help=(
             "Optional operator-supplied local validation evidence UUID. "
@@ -91,9 +97,10 @@ async def _run(args: argparse.Namespace, bearer_token: str) -> int:
             semantic_model = getattr(args, "semantic_model", None)
             if semantic_model:
                 ollama_url = getattr(args, "ollama_url", "http://127.0.0.1:11434")
+                semantic_timeout_seconds = getattr(args, "semantic_timeout_seconds", 180.0)
                 async with httpx.AsyncClient(
                     base_url=ollama_url,
-                    timeout=httpx.Timeout(45.0, connect=5.0),
+                    timeout=httpx.Timeout(semantic_timeout_seconds, connect=5.0),
                     follow_redirects=False,
                     trust_env=False,
                 ) as ollama_http_client:
@@ -154,6 +161,8 @@ def main(argv: list[str] | None = None) -> int:
             if not isinstance(semantic_model, str) or not semantic_model.strip() or len(semantic_model) > 128:
                 raise ValueError("--semantic-model must be a non-empty local Ollama model tag.")
             _validate_loopback_url(getattr(args, "ollama_url", "http://127.0.0.1:11434"))
+        if not 30.0 <= args.semantic_timeout_seconds <= 300.0:
+            raise ValueError("--semantic-timeout-seconds must be between 30 and 300.")
         if not 1 <= args.max_reviews <= 100:
             raise ValueError("--max-reviews must be between 1 and 100.")
         if not 1 <= args.max_idle_polls <= 60:
