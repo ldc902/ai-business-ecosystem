@@ -18,9 +18,12 @@ def _facts(**changes):
         ),
         "namespace_handles_present": True,
         "firecracker_jailer_pair_verified": True,
+        "per_vm_identity_policy_verified": True,
+        "default_seccomp_policy_verified": True,
         "kernel_and_microcode_patch_status_verified": True,
         "deny_by_default_egress_verified": True,
         "immutable_guest_image_digest_verified": True,
+        "storage_input_output_policy_verified": True,
         "bounded_resource_policy_verified": True,
         "monitoring_and_kill_watchdog_verified": True,
     }
@@ -39,9 +42,12 @@ def test_fully_attested_host_facts_are_required_for_qualification():
 def test_missing_security_attestations_keep_host_unqualified():
     facts = _facts(
         firecracker_jailer_pair_verified=None,
+        per_vm_identity_policy_verified=None,
+        default_seccomp_policy_verified=None,
         kernel_and_microcode_patch_status_verified=None,
         deny_by_default_egress_verified=None,
         immutable_guest_image_digest_verified=None,
+        storage_input_output_policy_verified=None,
         bounded_resource_policy_verified=None,
         monitoring_and_kill_watchdog_verified=None,
     )
@@ -49,15 +55,18 @@ def test_missing_security_attestations_keep_host_unqualified():
     report = qualification.evaluate_host_facts(facts)
 
     assert report.qualified is False
-    assert report.unknown == 6
+    assert report.unknown == 9
     assert all(
         check.status == "unknown"
         for check in report.checks
         if check.key in {
             "firecracker_jailer_pair",
+            "per_vm_identity_policy",
+            "default_firecracker_seccomp_policy",
             "kernel_microcode_patch_status",
             "deny_by_default_network_egress",
             "immutable_guest_image",
+            "storage_input_output_boundary",
             "bounded_resource_policy",
             "monitoring_and_kill_watchdog",
         }
@@ -163,6 +172,6 @@ def test_json_cli_is_sanitized_and_returns_nonzero_until_fully_attested(monkeypa
     output = json.loads(capsys.readouterr().out)
     assert exit_code == 1
     assert output["qualified"] is False
-    assert output["unknown"] == 6
+    assert output["unknown"] == 9
     assert "path" not in output
     assert "credential" not in output
