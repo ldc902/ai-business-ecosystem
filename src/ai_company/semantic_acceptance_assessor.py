@@ -235,8 +235,10 @@ class LocalOllamaSemanticAssessor:
             if status == "not_addressed":
                 if excerpt:
                     raise SemanticAcceptanceError("A not_addressed assessment must not include an evidence excerpt.")
-            elif not excerpt or excerpt not in artifact_text:
+            elif excerpt and excerpt not in artifact_text:
                 raise SemanticAcceptanceError("A quoted evidence excerpt must occur verbatim in the verified artifact.")
+            elif status == "candidate_evidence" and not excerpt:
+                raise SemanticAcceptanceError("A candidate_evidence assessment requires a non-empty verbatim excerpt.")
 
             results.append(
                 CriterionAssessment(
