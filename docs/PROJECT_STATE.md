@@ -1169,3 +1169,40 @@ Run `ci.yml` by `workflow_dispatch` on the exact current Stage 109A branch head 
 ### Next action — exactly one
 
 Re-fetch the live Stage 109A branch head and dispatch `ci.yml` with `workflow_dispatch` against that exact head using the owner's authenticated GitHub CLI. Verify the six job conclusions and exact SHA. If any job fails, inspect its logs and correct only a demonstrated defect; do not create a PR or enable execution.
+
+
+## 37. Stage 109A baseline CI passed; receipt-path correction queued — 5 December 2026
+
+### Verified baseline and live branch state
+
+- Live default branch remains `main` at `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- Stage 108 exact source SHA `dcbd1c9249bb136c4aeb5885189b40189ce569bc` passed all six Ubuntu, macOS Intel and Windows × Python 3.11/3.12 jobs in run [#2522](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47423676136).
+- Original Stage 109A source branch `feat/stage-109a-disposable-project-checkout-2026-12-05`, exact SHA `4e62e5348b619d5a81ebfe69de84c6a6a60d715c`, passed workflow run [#2527](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47432484021). The run was `workflow_dispatch`, branch and SHA matched exactly, status completed, conclusion success, six of six jobs successful.
+- Run #2527 per-job test summaries: Ubuntu 3.11 = 1,572 passed / 1 skipped; Ubuntu 3.12 = 1,572 / 1; macOS Intel 3.11 = 1,572 / 1; macOS Intel 3.12 = 1,572 / 1; Windows 3.11 = 1,571 / 2; Windows 3.12 = 1,571 / 2. Every job reported two warnings.
+- Stage 109A therefore validated the full disposable checkout on that exact source SHA. It still only materializes data and provenance; it is not an execution sandbox, code runner, worker or production operation.
+
+### Post-CI source-review correction
+
+- Additional code review identified a real edge case: a tracked source path whose first component is `receipt.json` could collide with the Stage 109A metadata receipt written at the checkout root. A top-level file could be replaced by metadata, while a directory of that name could make materialization fail.
+- A narrow child branch was created without changing the validated branch: `fix/stage-109a-reserved-receipt-path-2026-12-05`.
+- Exact corrective head: `5b5d2470c18347770ca21a9dff8f963be5075474`.
+- The correction adds four lines to `src/ai_company/disposable_checkout.py`, reserving the root `receipt.json` namespace case-insensitively, and two parametrized regression cases in `tests/test_disposable_checkout.py` for both a root file and a directory namespace.
+- The corrective branch is exactly two commits ahead of the validated Stage 109A SHA, changes only those two files, and is zero commits behind its parent. No test or workflow evidence has yet been recorded on this corrected head. Run #2527 must not be reused as its validation.
+- The original run #2527's Windows 3.11 job spent additional time in the setup-python post-job cleanup after the tests succeeded; it ultimately completed success. The final job logs show all six successful conclusions.
+
+### Integration and external-action boundary
+
+- Current compare of the corrected branch against live `main` is 216 commits ahead and 1 behind; do not open it directly against `main` as a huge review surface.
+- Open PRs rechecked: #184, #186, and stacked #187–#198 remain open; #194–#198 form a dependency chain. Re-fetch exact PR heads, base branches, checks and mergeability before any integration. Stage 109A itself has no PR.
+- Cloudflare Pages preview suppression has not been confirmed saved. Cloudflare merge-to-main production publication remains a separately gated external action. Do not open a PR that could trigger public preview or merge a branch that triggers production publication until the relevant configuration is verified or the deployment integration is decoupled.
+- Main remains on the FastAPI compatibility regression. The isolated repair `0ce1ab510e46fd99cb9ab76c2a84e13cc3f08179` passed its six-job CI run [#2525](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47429742454), but is not merged and does not change live main.
+
+### Next action — exactly one
+
+Ask the owner to dispatch `ci.yml` with `workflow_dispatch` on branch `fix/stage-109a-reserved-receipt-path-2026-12-05`. The only acceptable head is `5b5d2470c18347770ca21a9dff8f963be5075474`. Inspect the direct workflow run and all six job conclusions/log summaries. Only if all six pass should the corrected Stage 109A be considered validated and Stage 109B host qualification/design begin. No execution, PR, merge, deployment, provider call or business operation is authorized by these test results.
+
+### Stage 109B security research baseline
+
+- Firecracker relies on KVM and host processor virtualization; its production guidance requires keeping host/guest kernels and host microcode patched, using default restrictive seccomp, running through its matching Jailer (or an equal-or-stronger boundary), dedicated non-privileged identities, cgroup/resource constraints, bounded logs and host-level network egress filtering. Official sources: [Firecracker production host setup](https://github.com/firecracker-microvm/firecracker/blob/main/docs/prod-host-setup.md), [Jailer](https://github.com/firecracker-microvm/firecracker/blob/main/docs/jailer.md), and [Seccomp](https://github.com/firecracker-microvm/firecracker/blob/main/docs/seccomp.md).
+- gVisor offers a separate sandbox/runtime model, but its security guidance says resource exhaustion still depends on host cgroups and network policy should be enforced at the container layer. Official source: [gVisor security model](https://gvisor.dev/docs/architecture_guide/security/).
+- No dedicated Linux/KVM host, deployed runtime, or execution sandbox has been verified or provisioned. Stage 109B must qualify a host before code execution is even considered.
