@@ -1,7 +1,7 @@
 # Stage 108 — isolated sparse patch-review workspace
 
 **Date:** 5 December 2026  
-**Base:** Stage 107 encrypted patch-bundle transport at \`fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71\`  
+**Base:** Stage 107 encrypted patch-bundle transport at `fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71`  
 **Scope:** materialize a validated source-bound patch into an isolated before/after review snapshot; no source-repository write or code execution
 
 ## Position in the ecosystem
@@ -12,27 +12,27 @@ Stage 108 advances only the engineering capability: it gives an independent revi
 
 ## Stage 107 validation evidence
 
-Stage 107 code is pinned at \`fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71\`.
+Stage 107 code is pinned at `fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71`.
 
 - Workflow run [47416966540](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47416966540) validated that exact SHA. Ubuntu 3.11/3.12 and Windows 3.11/3.12 passed; each reported 1,549 passed, 1 skipped and 2 warnings.
-- The two \`macos-latest\` jobs in that run remained queued without assigned runners.
-- To validate macOS without TinyFish, a separate branch was created from the Stage 107 SHA and changed only the CI matrix label to \`macos-15-intel\`; the Python versions remained 3.11 and 3.12.
+- The two `macos-latest` jobs in that run remained queued without assigned runners.
+- To validate macOS without TinyFish, a separate branch was created from the Stage 107 SHA and changed only the CI matrix label to `macos-15-intel`; the Python versions remained 3.11 and 3.12.
 - Supplemental workflow run [47420024950](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47420024950) passed both macOS Intel jobs. Each reported 1,549 passed, 1 skipped and 2 warnings.
-- The supplemental run is macOS Intel evidence. It is not evidence that the original \`macos-latest\` jobs (Apple Silicon) eventually ran.
+- The supplemental run is macOS Intel evidence. It is not evidence that the original `macos-latest` jobs (Apple Silicon) eventually ran.
 
 No Stage 107 source file changed in the supplemental CI branch.
 
 ## Implemented
 
-Add \`LocalPatchBundleMaterializer\` in \`src/ai_company/agent_patch_workspace.py\`.
+Add `LocalPatchBundleMaterializer` in `src/ai_company/agent_patch_workspace.py`.
 
-- Requires a structurally valid Stage 107 bundle, a matching \`awaiting_review\` run, and an exact same-run manifest. It fails closed if owner approval, execution, or live patch-application flags are not in the required non-authorizing state.
-- Reconstructs the immutable development task and rechecks the Stage 103 write allowlist using \`DevelopmentTask\`, \`ProposedFileChange\`, and \`validate_patch_manifest\`.
+- Requires a structurally valid Stage 107 bundle, a matching `awaiting_review` run, and an exact same-run manifest. It fails closed if owner approval, execution, or live patch-application flags are not in the required non-authorizing state.
+- Reconstructs the immutable development task and rechecks the Stage 103 write allowlist using `DevelopmentTask`, `ProposedFileChange`, and `validate_patch_manifest`.
 - Rechecks each candidate file's exact path, operation, UTF-8 byte count, and SHA-256 digest against the manifest even after the Stage 107 validator has returned a valid report.
 - Reads source bytes from the exact Git commit object, not from the mutable working tree. It uses the existing bounded Git runner and its isolated environment; it does not invoke a shell.
-- Permits \`modify\` only for an existing regular tracked blob. Permits \`create\` only when that path and its descendants do not exist. It rejects source path case aliases, non-file parent collisions, symlink blobs, submodules, non-UTF-8 source files, and oversized source files.
+- Permits `modify` only for an existing regular tracked blob. Permits `create` only when that path and its descendants do not exist. It rejects source path case aliases, non-file parent collisions, symlink blobs, submodules, non-UTF-8 source files, and oversized source files.
 - Requires the dedicated workspace root to exist and be disjoint from the source repository. It writes only to a run-and-bundle-specific directory under that root.
-- Produces a sparse review snapshot with \`before/\` copies for modified files, \`after/\` candidate files, and a metadata-only \`receipt.json\` containing source provenance, hashes, sizes, and non-authorizing flags. It does not copy the complete repository.
+- Produces a sparse review snapshot with `before/` copies for modified files, `after/` candidate files, and a metadata-only `receipt.json` containing source provenance, hashes, sizes, and non-authorizing flags. It does not copy the complete repository.
 - Creates directories privately, creates files exclusively, refuses overwrites, rejects symbolic links and Windows reparse points, flushes file writes, and verifies exact bytes on idempotent replay.
 - A replay returns the same workspace only if the complete expected file set, receipt, and all file bytes still match. A modified or partial prior workspace fails closed.
 
@@ -57,13 +57,13 @@ Stage 109 should separately design a complete disposable project checkout and an
 
 ## Tests added
 
-\`tests/test_agent_patch_workspace.py\` adds 14 focused tests for sparse before/after creation, source immutability, pinned-Git reads despite dirty working files, idempotent replay, tamper detection, symlink rejection, invalid validation flags, write-scope mismatch, create/modify source conflicts, non-UTF-8 source files, digest rechecking, and source-binding mismatch.
+`tests/test_agent_patch_workspace.py` adds 14 focused tests for sparse before/after creation, source immutability, pinned-Git reads despite dirty working files, idempotent replay, tamper detection, symlink rejection, invalid validation flags, write-scope mismatch, create/modify source conflicts, non-UTF-8 source files, digest rechecking, and source-binding mismatch.
 
 Tests have not yet been run on this Stage 108 branch. Exact-head CI is the next acceptance gate.
 
 ## Delivery status
 
 - Stage 107 source and supplemental macOS Intel CI: validated as described above.
-- Stage 108 implementation and focused tests: committed on \`feat/stage-108-isolated-patch-workspace-2026-12-05\`; exact-head CI pending.
+- Stage 108 implementation and focused tests: committed on `feat/stage-108-isolated-patch-workspace-2026-12-05`; exact-head CI pending.
 - No PR was opened, avoiding a new public Cloudflare Pages preview.
 - No merge, deployment, production operation, customer contact, spending, sale, or revenue is claimed.
