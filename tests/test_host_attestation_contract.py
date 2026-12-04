@@ -250,7 +250,9 @@ def test_rejects_evidence_not_bound_to_challenge(field: str) -> None:
 def test_rejects_evidence_manifest_digest_mismatch() -> None:
     challenge = _challenge()
     payload = _evidence_payload(challenge)
-    payload["host_id"] = "host-mutated"
+    claims = payload["claims"]
+    assert isinstance(claims, list)
+    claims[0]["artifact_ids"][0] = _uuid(999)
 
     with pytest.raises(HostAttestationContractError, match="manifest digest"):
         parse_host_attestation_evidence(json.dumps(payload), challenge=challenge)
