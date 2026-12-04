@@ -221,8 +221,8 @@ class AgentReviewClient:
     ) -> list[dict[str, Any]]:
         """Validate metadata-only proposal reports against the exact reviewed run."""
         value = packet.get("proposal_validations", [])
-        if not isinstance(value, list) or len(value) > 100:
-            raise AgentReviewClientError("Review packet contains an invalid proposal-validation list.")
+        if not isinstance(value, list) or len(value) > 4:
+            raise AgentReviewClientError("Review packet exceeds the four-proposal review capacity.")
 
         validated: list[dict[str, Any]] = []
         seen: set[str] = set()
@@ -271,11 +271,11 @@ class AgentReviewClient:
             report_findings = report.get("findings")
             if (
                 not isinstance(report_findings, list)
-                or not 1 <= len(report_findings) <= 40
+                or not 1 <= len(report_findings) <= 5
                 or any(
                     not isinstance(finding, str)
                     or not finding.strip()
-                    or len(finding) > 400
+                    or len(finding) > 160
                     or any(ord(char) < 32 or ord(char) == 127 for char in finding)
                     for finding in report_findings
                 )
