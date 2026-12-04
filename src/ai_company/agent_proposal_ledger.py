@@ -203,10 +203,26 @@ def _actor(value: Any) -> str:
     return value
 
 
+def _is_json_value(value: Any) -> bool:
+    """Return whether a value is composed only of strict JSON-native types."""
+    if value is None or type(value) in (str, bool, int, float):
+        return True
+    if type(value) is list:
+        return all(_is_json_value(item) for item in value)
+    if type(value) is dict:
+        return all(
+            type(key) is str and _is_json_value(item)
+            for key, item in value.items()
+        )
+    return False
+
+
 def _canonical_proposal(value: Any) -> bytes:
-    if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
+    if not isinstance(value, dict):
         raise AgentProposalError("proposal must be a JSON object with string keys.")
     try:
+        if not _is_json_value(value):
+            raise AgentProposalError("proposal must contain only valid JSON values.")
         encoded = json.dumps(
             value,
             ensure_ascii=False,
