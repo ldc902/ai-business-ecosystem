@@ -1505,3 +1505,33 @@ Fetch the live Stage 109B.3 branch head, dispatch `ci.yml` from the owner's auth
 - No PR, merge, public preview, deployment, infrastructure spending, paid provider dispatch, generated-code execution, Linux/KVM host, TPM enrollment, sandbox, guest, buyer contact or money movement was created or enabled.
 - Cloudflare Pages Preview suppression remains unconfirmed; keep the branch unmerged and without a PR.
 - The green six-job CI is software validation only. It does not establish an operational AI ecosystem or a production-secure host.
+
+
+## 47. Stage 109B.4 trust-anchor lifecycle design and repository-fit review — 5 December 2026
+
+### Design artifact
+
+- Added [Stage 109B.4 verifier trust-anchor lifecycle design](STAGE_109B4_VERIFIER_TRUST_ANCHOR_LIFECYCLE_DESIGN_2026-12-05.md).
+- It specifies authenticated trust-bundle structure, immutable verifier/key identities, PENDING/ACTIVE/RETIRING/RETIRED/REVOKED states, owner-controlled enrollment, bounded rotation overlap, immediate revocation, trusted-time requirements, anti-rollback and audit semantics, fail-closed resolution, and adversarial test requirements.
+- The design keeps signature verification, trust authorization, evidence appraisal and host admission as separate decisions.
+- This is a design document only. It does not create keys, configure a trust bundle, authenticate an owner, sign a bundle, persist trust state or authorize host execution.
+
+### Repository-fit findings
+
+- Existing credential_store.py is specifically for provider API secrets in approved OS keyring backends. It is not an owner-authenticated trust-bundle authority and must not be reused as one.
+- Existing approvals.py explicitly records an approval assertion but does not authenticate the human approver; a separate owner-authenticated interface is required. An approval row alone cannot authorize key enrollment.
+- Existing approval/governance events live in mutable SQLite storage. A local hash chain in the same database cannot independently prevent database-snapshot rollback.
+- database.py notes that production remains SQLite-only until durable stores migrate and pass PostgreSQL concurrency testing. No independent remote monotonic authority or hardware counter was found in the inspected components.
+- Therefore, the next code slice is restricted to a typed bounded trust-bundle schema/parser and pure lifecycle-transition validation. It must not load provider credentials, sign bundles, write approvals, persist generations, or make network calls.
+
+### Next dependency
+
+- Before protected trust-bundle authentication or anti-rollback implementation, identify and separately approve an owner-controlled signing authority, protected deployment root, authenticated approval interface, and external monotonic persistence mechanism.
+- Keep challenge issuance/replay prevention, TPM quote verification, event-log appraisal and host admission as separate later stages.
+
+### Boundaries unchanged
+
+- Stage 109B.3 source/tests remain validated by exact-head run #2534 on SHA de5bc98d57e5e3443acf18471beb8677b64e34be (6/6 jobs; 9,784 passed / 8 skipped / 12 warnings).
+- The new Stage 109B.4 design is not executable code and has no CI claim.
+- No trust root/key was generated or enrolled; no PR, merge, public preview, deployment, infrastructure spend, paid provider dispatch, TPM access, guest execution or money movement was enabled.
+- Cloudflare Pages Preview suppression remains unconfirmed; keep the branch unmerged and without a PR.
