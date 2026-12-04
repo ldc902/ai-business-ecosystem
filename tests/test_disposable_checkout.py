@@ -35,6 +35,7 @@ def _make_scenario(
     tmp_path: Path,
     *,
     include_symlink: bool = False,
+    receipt_path: str | None = None,
 ) -> tuple[DisposableProjectCheckoutBuilder, object, Path, Path]:
     repository = tmp_path / "source-repository"
     patch_root = tmp_path / "patch-workspaces"
@@ -52,6 +53,8 @@ def _make_scenario(
         "app/source/untouched.py": b"preserve me\n",
         "assets/reference.bin": b"\x00\xffbinary\x10payload",
     }
+    if receipt_path is not None:
+        source_files[receipt_path] = b"reserved namespace collision\n"
     for relative_path, content in source_files.items():
         destination = repository / relative_path
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -240,6 +243,16 @@ def test_builder_creates_complete_disposable_checkout_and_applies_validated_patc
     assert result.receipt_sha256 == hashlib.sha256(receipt_bytes).hexdigest()
     if os.name != "nt":
         assert (checkout / "scripts/run.sh").stat().st_mode & 0o111
+
+
+@pytest.mark.parametrize("receipt_path", ["receipt.json", "receipt.json/child.py"])
+def test_builder_rejects_source_path_in_reserved_receipt_namespace(
+    tmp_path, receipt_path
+):
+    builder, patch, _, _ = _make_scenario(tmp_path, receipt_path=receipt_path)
+
+    with pytest.raises(DisposableCheckoutConflict, match="reserved checkout receipt"):
+        builder.materialize(patch)
 
 
 def test_builder_replay_is_idempotent_and_reverifies_every_file(tmp_path):
