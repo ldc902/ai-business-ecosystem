@@ -7,7 +7,7 @@
 ## Current source of truth
 
 - Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
-- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 40.
+- Detailed checkpoint: `docs/PROJECT_STATE.md`, latest addendum 41.
 - Parent Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
 - Active branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, dependent on the Stage 109B handoff checkpoint `6f43debcdf2ad098e8f23ba9fa0e5b0303549d2d`.
 - Authenticated host-attestation design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
@@ -25,12 +25,13 @@
 - Branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`.
 - Design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
 - Module: `src/ai_company/host_attestation_contract.py`.
-- Tests: `tests/test_host_attestation_contract.py`, 28 parameter-expanded cases across 25 test functions.
+- Tests: `tests/test_host_attestation_contract.py`, currently 28 test functions / 31 parameter-expanded cases.
 - Three strict v1 schemas: verifier challenge, host evidence envelope and verifier appraisal result.
 - Structural controls: bounded UTF-8 JSON, duplicate-key rejection, bounded depth/node/string sizes, non-finite number rejection, exact required fields, canonical UUID/base64url/SHA-256 fields, manifest digest, required claim/evidence links, artifact size limits and challenge/result cross-binding.
 - Result parser checks the Ed25519 signature *encoding and length only*. It does not verify that signature, authenticate the verifier, check TPM/AK/EK/PCR/event logs, inspect evidence bytes or authorize a host. The parsed result's `cryptographically_verified` property always returns `false`.
 - Source and test files have no lines over 100 characters. No new dependency or CLI command was added.
-- **No CI has run yet on the Stage 109B.2 branch.** Tests are written, not yet reported passed. Fetch the current live branch SHA immediately before dispatch.
+- Initial exact-head CI [run #2530](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47443356215) ran on SHA `a8ec3239e817311dcacbbb68c5e21c92a494764f`. Its Ubuntu 3.11 and 3.12 jobs both failed with 23 tests failing, 1,587 passing and 1 skipped because the timestamp regex was over-escaped. Four Windows/macOS jobs were still running at the last observation; fetch their eventual results separately.
+- Fixed the regex in `a5509549f19adf031d61c0470136f015a908fd31`; added tests for fractional UTC timestamps, impossible calendar dates and timezone-offset rejection in `8cd33aed34353e37f20a613077b5f6ff8a994b10`. Current corrected source/test head has not passed CI. Fetch the live branch SHA immediately before a new exact-head run.
 
 ## Required next action — exact-head CI
 
@@ -44,7 +45,7 @@ $branch = "feat/stage-109b2-attestation-envelope-contract-2026-12-05"
 & $gh workflow run ci.yml --repo $repo --ref $branch
 ```
 
-Record the returned workflow URL/ID. Verify the run's `head_sha` equals the live branch SHA fetched immediately before dispatch. Inspect all six jobs, all pytest totals and any warnings/failures. Do not rerun blindly or reuse Stage 109B run #2529.
+Record the returned workflow URL/ID. Verify the run's `head_sha` equals the live branch SHA fetched immediately before dispatch. Inspect all six jobs, all pytest totals and any warnings/failures. Do not reuse failed run #2530 as validation for the corrected commit, and do not rerun blindly.
 
 ## Stage 109B.2 implementation boundaries
 
