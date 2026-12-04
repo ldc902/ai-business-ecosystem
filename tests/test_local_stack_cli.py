@@ -52,6 +52,7 @@ def _patch_runner(monkeypatch, tmp_path, child_returncodes=(0, 0)):
         "ready": None,
         "queue_worker": None,
         "model_checks": [],
+        "preflight": None,
     }
 
     monkeypatch.setattr(
@@ -79,6 +80,12 @@ def _patch_runner(monkeypatch, tmp_path, child_returncodes=(0, 0)):
         return "a" * 64 if model == "qwen3:4b" else "b" * 64
 
     monkeypatch.setattr(local_stack_cli, "_check_model_installed", check_model)
+
+    def preflight(root, branch, source_sha, paths):
+        observed["preflight"] = (root, branch, source_sha, list(paths))
+        return [{"path": paths[0], "size_bytes": 12}]
+
+    monkeypatch.setattr(local_stack_cli, "_preflight_source_scope", preflight)
     monkeypatch.setattr(local_stack_cli, "_select_loopback_port", lambda _requested: 54321)
     monkeypatch.setattr(local_stack_cli, "_run_bootstrap", lambda **_kwargs: _bootstrap_output())
     monkeypatch.setattr(
@@ -184,6 +191,9 @@ def test_local_stack_runs_one_agent_and_one_reviewer_then_stops_api(monkeypatch,
     assert result == 0
     assert len(observed["calls"]) == 2
     assert observed["queue_worker"] is not None
+    assert observed["preflight"] == (
+        tmp_path, "feature/local", SOURCE_SHA, ["README.md"]
+    )
     assert "--task-type agent_run_no_provider" in observed["queue_worker"][0]
     assert "Durable goal queue: succeeded (agent_run_no_provider)" in output
     assert observed["port"] == 54321
@@ -864,3 +874,42 @@ def test_repository_identity_ignores_inherited_git_environment(tmp_path, monkeyp
         assert environment["GIT_NO_REPLACE_OBJECTS"] == "1"
         assert environment["GIT_NO_LAZY_FETCH"] == "1"
 
+
+
+def test_local_stack_accepts_bounded_line_range_selectors_and_rejects_duplicate_source_paths():
+    assert local_stack_cli._validate_paths(
+        ["src/module.py#L10-L30", "tests/test_module.py#L1-L40"]
+    ) == ["src/module.py#L10-L30", "tests/test_module.py#L1-L40"]
+
+    try:
+        local_stack_cli._validate_paths(["src/module.py#L10-L30", "src/module.py#L31-L50"])
+    except ValueError as exc:
+        assert "unique source file or directory" in str(exc)
+    else:
+        raise AssertionError("Duplicate source paths with different ranges must be rejected.")
+
+
+def test_local_stack_source_preflight_fails_before_database_model_or_bootstrap(
+    monkeypatch, tmp_path, capsys
+):
+    process, observed = _patch_runner(monkeypatch, tmp_path)
+
+    def fail_preflight(_root, _branch, _sha, _paths):
+        raise local_stack_cli.WorkspaceReaderError("selected source excerpt exceeds the 8 KiB per-file limit.")
+
+    monkeypatch.setattr(local_stack_cli, "_preflight_source_scope", fail_preflight)
+
+    result = local_stack_cli.main([
+        "--model", "qwen3:4b",
+        "--path", "src/large_module.py#L1-L200",
+    ])
+    output = capsys.readouterr().err
+
+    assert result == 1
+    assert "Source-scope preflight failed safely" in output
+    assert "8 KiB per-file limit" in output
+    assert observed["database"] is None
+    assert observed["model_checks"] == []
+    assert observed["calls"] == []
+    assert observed["queue_worker"] is None
+    assert process.terminated is False
