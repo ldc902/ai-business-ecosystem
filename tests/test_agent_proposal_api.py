@@ -444,6 +444,7 @@ def submit_patch_bundle(
     content="verified patch content",
     key="patch-bundle-api-v1",
     token=None,
+    path="docs/README.md",
 ):
     return client.post(
         f"/v1/agent/runs/{run['run_id']}/patch-bundles",
@@ -451,7 +452,7 @@ def submit_patch_bundle(
             "manifest_proposal_id": manifest_id,
             "changes": [
                 {
-                    "path": "docs/README.md",
+                    "path": path,
                     "operation": "modify",
                     "content": content,
                 }
@@ -687,6 +688,117 @@ def test_reviewer_rejects_patch_bundle_when_content_hash_or_byte_count_differs(
     ]
     assert report["execution_authorized"] is False
     assert report["patch_application_enabled"] is False
+
+
+def test_reviewer_rejects_patch_bundle_path_not_declared_by_manifest(
+    monkeypatch, tmp_path
+):
+    context = setup_proposal_api(monkeypatch, tmp_path)
+    content = "content in manifest"
+    with TestClient(api.app) as client:
+        run = create_running_implementer_run(client, context)
+        manifest = create_patch_manifest(client, context, run, content)
+        assert manifest.status_code == 201, manifest.text
+        manifest_id = manifest.json()["proposal"]["proposal_id"]
+        submitted = submit_patch_bundle(
+            client,
+            context,
+            run,
+            manifest_id,
+            content=content,
+            path="docs/OTHER.md",
+        )
+        assert submitted.status_code == 201, submitted.text
+        task_result = client.post(
+            "/v1/agent/messages",
+            json={
+                "recipient_agent_id": "reviewer",
+                "message_type": "task_result",
+                "correlation_id": run["correlation_id"],
+                "task_id": "bounded_change",
+                "payload": {
+                    "summary": "SIMULATED: no implementation or test execution occurred.",
+                    "artifact_refs": [],
+                },
+                "idempotency_key": "stage107-path-mismatch-result-v1",
+            },
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert task_result.status_code == 201, task_result.text
+        requested = client.post(
+            f"/v1/agent/runs/{run['run_id']}/request-review",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert requested.status_code == 200, requested.text
+        reviewer_inbox = client.post(
+            "/v1/agent/reviews/inbox",
+            json={"run_id": run["run_id"]},
+            headers=agent_headers(context["tokens"]["reviewer"]),
+        )
+
+    assert reviewer_inbox.status_code == 200, reviewer_inbox.text
+    report = reviewer_inbox.json()["reviews"][0]["patch_bundle_validations"][0]["validation"]
+    assert report["status"] == "rejected"
+    assert report["findings"] == ["patch_bundle_paths_do_not_match_manifest"]
+    assert report["execution_authorized"] is False
+
+
+def test_reviewer_fails_closed_when_patch_bundle_audit_metadata_is_tampered(
+    monkeypatch, tmp_path
+):
+    context = setup_proposal_api(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        run = create_running_implementer_run(client, context)
+        content = "content in manifest"
+        manifest = create_patch_manifest(client, context, run, content)
+        assert manifest.status_code == 201, manifest.text
+        manifest_id = manifest.json()["proposal"]["proposal_id"]
+        submitted = submit_patch_bundle(
+            client, context, run, manifest_id, content=content
+        )
+        assert submitted.status_code == 201, submitted.text
+        task_result = client.post(
+            "/v1/agent/messages",
+            json={
+                "recipient_agent_id": "reviewer",
+                "message_type": "task_result",
+                "correlation_id": run["correlation_id"],
+                "task_id": "bounded_change",
+                "payload": {
+                    "summary": "SIMULATED: no implementation or test execution occurred.",
+                    "artifact_refs": [],
+                },
+                "idempotency_key": "stage107-tampered-bundle-audit-result-v1",
+            },
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert task_result.status_code == 201, task_result.text
+        requested = client.post(
+            f"/v1/agent/runs/{run['run_id']}/request-review",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert requested.status_code == 200, requested.text
+
+        original_list_events = context["runs"].list_events
+
+        def mismatched_bundle_event(run_id, *, limit=200):
+            events = original_list_events(run_id, limit=limit)
+            for event in events:
+                if event["event_type"] == "patch_bundle_stored":
+                    event["details"]["manifest_proposal_id"] = (
+                        "00000000-0000-4000-8000-000000000000"
+                    )
+            return events
+
+        monkeypatch.setattr(context["runs"], "list_events", mismatched_bundle_event)
+        reviewer_inbox = client.post(
+            "/v1/agent/reviews/inbox",
+            json={"run_id": run["run_id"]},
+            headers=agent_headers(context["tokens"]["reviewer"]),
+        )
+
+    assert reviewer_inbox.status_code == 503
+    assert "no review packet was issued" in reviewer_inbox.json()["detail"]
 
 
 def test_reviewer_fails_closed_when_patch_bundle_audit_event_is_missing(
