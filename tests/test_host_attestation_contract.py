@@ -412,6 +412,35 @@ def test_validates_host_challenge_manifest_and_claim_digest_binding() -> None:
     )
 
 
+def test_rejects_result_expiring_after_challenge() -> None:
+    challenge = _challenge()
+    evidence = _evidence(challenge)
+    payload = _result_payload(evidence)
+    payload["expires_at"] = "2026-12-05T00:06:00Z"
+    result = parse_host_attestation_result(json.dumps(payload))
+
+    with pytest.raises(HostAttestationContractError, match="expiry exceeds"):
+        validate_attestation_binding(
+            challenge=challenge,
+            evidence=evidence,
+            result=result,
+        )
+
+
+def test_accepts_result_expiry_equal_to_challenge_deadline() -> None:
+    challenge = _challenge()
+    evidence = _evidence(challenge)
+    payload = _result_payload(evidence)
+    payload["expires_at"] = challenge.expires_at
+    result = parse_host_attestation_result(json.dumps(payload))
+
+    validate_attestation_binding(
+        challenge=challenge,
+        evidence=evidence,
+        result=result,
+    )
+
+
 def test_rejects_result_from_unexpected_verifier() -> None:
     challenge = _challenge()
     evidence = _evidence(challenge)
