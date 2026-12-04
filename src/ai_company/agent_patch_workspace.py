@@ -632,12 +632,14 @@ class LocalPatchBundleMaterializer:
     ) -> PatchWorkspaceReference:
         _ensure_directory(workspace, create=False)
         actual_files: set[str] = set()
+        actual_directories: set[str] = set()
         for current, directories, filenames in os.walk(workspace, followlinks=False):
             current_path = Path(current)
             for name in directories:
                 item = current_path / name
                 if _is_link_or_reparse_point(item) or not item.is_dir():
                     raise PatchWorkspaceConflict("An existing workspace contains a linked directory.")
+                actual_directories.add(item.relative_to(workspace).as_posix())
             for name in filenames:
                 item = current_path / name
                 if _is_link_or_reparse_point(item) or not item.is_file():
@@ -645,7 +647,12 @@ class LocalPatchBundleMaterializer:
                 actual_files.add(item.relative_to(workspace).as_posix())
 
         expected_files = set(payloads) | {"receipt.json"}
-        if actual_files != expected_files:
+        expected_directories = {"before", "after"}
+        for relative_path in payloads:
+            parent_parts = relative_path.split("/")[:-1]
+            for index in range(1, len(parent_parts) + 1):
+                expected_directories.add("/".join(parent_parts[:index]))
+        if actual_files != expected_files or actual_directories != expected_directories:
             raise PatchWorkspaceConflict("An existing workspace has missing or unexpected files.")
         for relative_path, expected in payloads.items():
             actual = _regular_file_bytes(workspace / relative_path, maximum=max(len(expected), 1))
@@ -698,8 +705,17 @@ class LocalPatchBundleMaterializer:
 
         workspace_created = False
         try:
-            _ensure_directory(workspace, create=True)
-            workspace_created = True
+            workspace_created = _ensure_directory(workspace, create=True)
+            if not workspace_created:
+                return self._verify_existing(
+                    workspace,
+                    payloads=payloads,
+                    receipt_bytes=receipt_bytes,
+                    run=run,
+                    stored=stored,
+                    manifest=manifest,
+                    candidate_total=candidate_total,
+                )
             _ensure_directory(workspace / "before", create=True)
             _ensure_directory(workspace / "after", create=True)
             for relative_path, content in sorted(payloads.items()):
