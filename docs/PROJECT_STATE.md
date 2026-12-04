@@ -1246,3 +1246,41 @@ Ask the owner to dispatch `ci.yml` with `workflow_dispatch` on branch `fix/stage
 ### Next action — exactly one
 
 Dispatch ci.yml with workflow_dispatch on the current exact head of feat/stage-109b-host-qualification-2026-12-05; verify the run SHA matches the live branch head, inspect all six job logs and conclusions, and correct only evidence-backed failures. Do not enable a guest or proceed to the privileged launcher until this increment passes and an actual Linux/KVM host plus authenticated host-attestation contract exists.
+
+## 39. Stage 109B CI validated; authenticated host-attestation contract designed — 5 December 2026
+
+### Exact-head CI evidence
+
+- Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
+- CI run [#2529](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47440241499), workflow run ID `47440241499`, event `workflow_dispatch`, attempt 1, completed with overall conclusion `success`.
+- Exact run SHA: `0ac4f3245313b6e8f7c327e6a87d209392e91da7`; the live branch head was re-fetched and matched that exact SHA when the run completed.
+- All six jobs succeeded, including their `Compile source` and `Run tests` steps:
+  - Ubuntu Python 3.11: 1,582 passed / 1 skipped / 2 warnings.
+  - Ubuntu Python 3.12: 1,582 passed / 1 skipped / 2 warnings.
+  - macOS Intel Python 3.11: 1,582 passed / 1 skipped / 2 warnings.
+  - macOS Intel Python 3.12: 1,582 passed / 1 skipped / 2 warnings.
+  - Windows Python 3.11: 1,581 passed / 2 skipped / 2 warnings.
+  - Windows Python 3.12: 1,581 passed / 2 skipped / 2 warnings.
+- Aggregate: 9,490 passed, 8 skipped, 12 warnings across the six full-suite runs; zero failed tests and zero failed jobs.
+- Warning identities were consistent: Starlette's AnyIO `BlockingPortal` deprecation and `Unknown feature 'webp_anim'` in `tests/test_creative_motion_mockup.py`. These were not suppressed or misreported as failures.
+- The Stage 109B source/test files were validated on SHA `0ac4f324...`. Subsequent commits on this branch only add/update documentation; source and tests are unchanged from the exact tested SHA.
+
+### Authenticated host-attestation design
+
+- Added `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
+- The design uses a verifier-centred RATS model: enrolled host identity, verifier-issued one-time nonce, TPM Attestation Key/quote, nonce-bound qualifying data, event-log replay against signed PCR values, protected reference values, separate runtime-control evidence and a short-lived signed verifier appraisal.
+- It explicitly distinguishes measured boot from dynamic controls such as effective firewall egress denial, per-VM cgroups, read-only storage and watchdog behaviour. A TPM boot quote alone is not proof of these live controls.
+- Existing GitHub artifact attestation, GitHub Actions metadata verification, claim ledger and source/artifact evidence modules have distinct trust semantics; none is treated as proof that a runtime host is secure.
+- Primary references recorded: IETF RFC 9334 (RATS architecture/freshness) and Linux kernel TPM event-log documentation.
+
+### Current limits and external-action gates
+
+- This result validates a source/test increment only. It does not qualify a Linux/KVM host, authenticate a physical host, verify a TPM quote, establish runtime firewall/cgroup enforcement, or create a sandbox.
+- No dedicated Linux/KVM host is identified or approved; no TPM AK/EK identity is enrolled; no host attestation verifier, Firecracker/Jailer or broker has been installed or run.
+- Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`. Stage 109A/109B remain unmerged.
+- Cloudflare Pages Preview suppression remains unconfirmed saved. No PR is opened for the Stage 109B branch; retain it without triggering a potentially public preview.
+- Generated-code execution, paid provider dispatch, paid infrastructure, production deployment, public publishing, buyer contact, customer activity and money movement remain disabled or separately owner-gated. No sale, payout or revenue is evidenced.
+
+### Next action — exactly one
+
+Create a dependent Stage 109B.2 implementation branch from the latest documentation checkpoint and implement only a bounded, strict, versioned attestation-envelope/challenge/result parser with fail-closed structural validation and adversarial unit tests. Do not implement TPM cryptography by hand, provision a host, store private keys, accept self-asserted security booleans as attested facts, or enable execution. The cryptographic TPM verifier must use a maintained implementation and remain a separate gated increment.
