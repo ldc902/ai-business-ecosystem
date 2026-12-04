@@ -286,6 +286,40 @@ def test_semantic_assessor_rejects_non_loopback_or_ambiguous_urls(url):
         LocalOllamaSemanticAssessor(FakeHttpClient({}, base_url=url), model_name="llama3.1:8b")
 
 
+
+
+@pytest.mark.parametrize("status", ["claim_only", "external_verification_required"])
+def test_semantic_assessor_accepts_empty_excerpt_for_non_evidence_statuses(status):
+    run, contract, artifact = context()
+    payload = output_payload()
+    payload["assessments"][0].update(
+        status=status,
+        evidence_excerpt="",
+        reason="The available artifact text does not provide inspectable support for this criterion.",
+    )
+    http = FakeHttpClient(fake_response(content=json.dumps(payload)))
+    assessor = LocalOllamaSemanticAssessor(http, model_name="llama3.1:8b")
+
+    result = asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+
+    assert result.assessments[0].status == status
+    assert result.assessments[0].evidence_excerpt == ""
+
+
+def test_semantic_assessor_still_verifies_optional_claim_only_excerpt():
+    run, contract, artifact = context()
+    payload = output_payload()
+    payload["assessments"][0].update(
+        status="claim_only",
+        evidence_excerpt="fabricated assertion not found in the artifact",
+    )
+    http = FakeHttpClient(fake_response(content=json.dumps(payload)))
+    assessor = LocalOllamaSemanticAssessor(http, model_name="llama3.1:8b")
+
+    with pytest.raises(SemanticAcceptanceError, match="verbatim"):
+        asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+
+
 def test_semantic_assessor_rejects_invalid_model_configuration():
     with pytest.raises(ValueError, match="model name"):
         LocalOllamaSemanticAssessor(FakeHttpClient({}), model_name="bad model tag")
