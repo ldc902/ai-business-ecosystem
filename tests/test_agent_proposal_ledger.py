@@ -454,6 +454,26 @@ def test_keyring_provider_accepts_native_vault_and_rejects_alternate_backends(tm
         provider.set_key(b"z" * 32)
     assert provider.get_key() == key
 
+    class DBusKeyring:
+        __module__ = "keyring.backends.kwallet"
+        priority = 1
+
+        def __init__(self):
+            self.values = {}
+
+        def get_password(self, service, username):
+            return self.values.get((service, username))
+
+        def set_password(self, service, username, password):
+            self.values[(service, username)] = password
+
+    kwallet_backend = DBusKeyring()
+    kwallet_provider = SystemKeyringProposalKeyProvider(
+        str(tmp_path / "kwallet-provider.sqlite3"), backend=kwallet_backend
+    )
+    kwallet_provider.set_key(key)
+    assert kwallet_provider.get_key() == key
+
     with pytest.raises(AgentProposalKeyUnavailable, match="not an approved"):
         SystemKeyringProposalKeyProvider(
             str(tmp_path / "unsafe-keyring.sqlite3"), backend=PlaintextKeyring()
