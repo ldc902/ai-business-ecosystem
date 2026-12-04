@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import uuid
 from pathlib import Path
@@ -43,6 +44,8 @@ def _make_materializer(
     workspace_root = tmp_path / "isolated-workspaces"
     repository.mkdir()
     workspace_root.mkdir()
+    if os.name != "nt":
+        workspace_root.chmod(0o700)
 
     initial_files = source_files or {"app/source/current.py": b"old source\n"}
     for relative_path, content in initial_files.items():
@@ -368,3 +371,19 @@ def test_materializer_rejects_symlinked_candidate_file_on_replay(tmp_path):
 
     with pytest.raises(PatchWorkspaceConflict):
         materializer.materialize(ids["bundle_id"])
+
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX mode bits are not Windows ACLs.")
+def test_materializer_rejects_group_or_world_accessible_workspace_root(tmp_path):
+    materializer, _, repository, workspace_root, _ = _make_materializer(tmp_path)
+    workspace_root.chmod(0o755)
+
+    with pytest.raises(ValueError, match="private to the current user"):
+        LocalPatchBundleMaterializer(
+            repository,
+            workspace_root,
+            run_ledger=materializer.run_ledger,
+            proposal_ledger=materializer.proposal_ledger,
+            validator=materializer.validator,
+        )
