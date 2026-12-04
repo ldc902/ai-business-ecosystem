@@ -81,7 +81,7 @@ _UUID_RE = re.compile(
 )
 _IDENTIFIER_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,95}$")
 _TIMESTAMP_RE = re.compile(
-    r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z$"
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$"
 )
 _NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 _SIGNATURE_RE = re.compile(r"^[A-Za-z0-9_-]{86}$")
