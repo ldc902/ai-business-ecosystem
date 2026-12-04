@@ -17,7 +17,7 @@
 - Stage 108 source `dcbd1c9249bb136c4aeb5885189b40189ce569bc` passed six Ubuntu/macOS Intel/Windows × Python 3.11/3.12 jobs.
 - Original Stage 109A commit `4e62e5348b619d5a81ebfe69de84c6a6a60d715c` passed exact-head CI [#2527](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47432484021), 6/6. Counts: Ubuntu and macOS Intel each 1,572 passed / 1 skipped; Windows each 1,571 passed / 2 skipped. Each job had 2 warnings.
 - Stage 109A reconstructs the pinned complete Git source tree, verifies archive bytes against Git blob IDs, overlays only the validated Stage 108 patch, and writes a disposable tree with a provenance receipt. It does not execute code, run tests inside the checkout, modify the source repository, or create a sandbox.
-- A source review found that a top-level `receipt.json` file/directory could collide with the generated receipt. This has been corrected on branch `fix/stage-109a-reserved-receipt-path-2026-12-05`, current head `a0ea677ea79dd7480c16c1c96d7acc111da18cdf`. Two regression cases reject both a root file and a root directory namespace collision. The correction has not yet been CI-validated.
+- A source review found that a top-level `receipt.json` file/directory could collide with the generated receipt. This has been corrected on branch `fix/stage-109a-reserved-receipt-path-2026-12-05` (code/test correction commit `5b5d2470c18347770ca21a9dff8f963be5075474`). Two regression cases reject both a root file and a root directory namespace collision. Later commits on that branch only refresh documentation. The current branch head must be fetched live before dispatch; the correction has not yet been CI-validated.
 
 ## One next action
 
@@ -31,7 +31,7 @@ $branch = "fix/stage-109a-reserved-receipt-path-2026-12-05"
 & $gh workflow run ci.yml --repo $repo --ref $branch
 ```
 
-Then verify the resulting run directly in GitHub. Its expected head must be exactly `a0ea677ea79dd7480c16c1c96d7acc111da18cdf`; all six matrix jobs must conclude successfully before the corrected Stage 109A is accepted. This workflow is manually dispatched for feature/fix branches; pushes alone do not run it.
+Then verify the resulting run directly in GitHub. Its head SHA must exactly match the branch head fetched immediately before dispatch; all six matrix jobs must conclude successfully before the corrected Stage 109A is accepted. This workflow is manually dispatched for feature/fix branches; pushes alone do not run it.
 
 ## Stage 109B direction — design only
 
