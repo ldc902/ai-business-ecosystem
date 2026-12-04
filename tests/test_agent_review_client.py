@@ -177,7 +177,8 @@ def test_reviewer_verifies_artifact_bytes_but_keeps_semantic_verdict_blocked(tmp
     repository.mkdir()
     receipt = LocalAgentArtifactWriter(repository).write(request, content)
     packet["task_result"]["payload"] = {
-        "summary": content,
+        # The persisted message ledger normalizes its summary with .strip().
+        "summary": content.strip(),
         "artifact_refs": [receipt.reference],
     }
 
