@@ -574,7 +574,7 @@ def parse_host_attestation_evidence(
 
 
 def parse_host_attestation_result(raw: str | bytes) -> ParsedHostAttestationResult:
-    """Parse verifier-result structure only; this never verifies a signature or authorizes a host."""
+    """Parse result structure; never verify signatures or authorize a host."""
     payload = _load_json(raw, maximum_bytes=_MAX_RESULT_BYTES)
     _require_keys(
         payload,
