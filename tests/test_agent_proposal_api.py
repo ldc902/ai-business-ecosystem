@@ -237,6 +237,141 @@ def test_proposal_submission_rejects_unknown_fields_and_malformed_json_values(
     assert unsupported_type.status_code == 422
     assert context["proposal_ledger"].list_proposals(run["run_id"]) == []
 
+
+def test_proposal_submission_after_review_allows_only_idempotent_replay(monkeypatch, tmp_path):
+    context = setup_proposal_api(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        run = create_running_implementer_run(client, context)
+        submitted = submit_proposal(client, context, run)
+        assert submitted.status_code == 201, submitted.text
+
+        task_result = client.post(
+            "/v1/agent/messages",
+            json={
+                "recipient_agent_id": "reviewer",
+                "message_type": "task_result",
+                "correlation_id": run["correlation_id"],
+                "task_id": "bounded_change",
+                "payload": {
+                    "summary": "SIMULATED: no implementation or test execution occurred.",
+                    "artifact_refs": [],
+                },
+                "idempotency_key": "stage106-review-boundary-task-result-v1",
+            },
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert task_result.status_code == 201, task_result.text
+        requested = client.post(
+            f"/v1/agent/runs/{run['run_id']}/request-review",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert requested.status_code == 200, requested.text
+
+        replay = submit_proposal(client, context, run)
+        late_new = submit_proposal(
+            client, context, run, key="proposal-after-review-v1"
+        )
+
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["created"] is False
+    assert replay.json()["proposal"]["proposal_id"] == submitted.json()["proposal"]["proposal_id"]
+    assert late_new.status_code == 422
+    assert len(context["proposal_ledger"].list_proposals(run["run_id"])) == 1
+    events = context["runs"].list_events(run["run_id"], limit=500)
+    assert sum(event["event_type"] == "proposal_stored" for event in events) == 1
+
+
+def test_reviewer_inbox_fails_closed_when_event_history_hits_scan_limit(monkeypatch, tmp_path):
+    context = setup_proposal_api(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        run = create_running_implementer_run(client, context)
+        task_result = client.post(
+            "/v1/agent/messages",
+            json={
+                "recipient_agent_id": "reviewer",
+                "message_type": "task_result",
+                "correlation_id": run["correlation_id"],
+                "task_id": "bounded_change",
+                "payload": {
+                    "summary": "SIMULATED: no implementation or test execution occurred.",
+                    "artifact_refs": [],
+                },
+                "idempotency_key": "stage106-truncated-history-task-result-v1",
+            },
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert task_result.status_code == 201, task_result.text
+        requested = client.post(
+            f"/v1/agent/runs/{run['run_id']}/request-review",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert requested.status_code == 200, requested.text
+
+        def truncated_events(_run_id, *, limit=200):
+            assert limit == 500
+            return [{"event_type": "status_changed"} for _ in range(500)]
+
+        monkeypatch.setattr(context["runs"], "list_events", truncated_events)
+        reviewer_inbox = client.post(
+            "/v1/agent/reviews/inbox",
+            json={"run_id": run["run_id"]},
+            headers=agent_headers(context["tokens"]["reviewer"]),
+        )
+
+    assert reviewer_inbox.status_code == 503
+    assert "no review packet was issued" in reviewer_inbox.json()["detail"]
+
+
+def test_reviewer_inbox_fails_closed_when_proposal_audit_identity_does_not_match(
+    monkeypatch, tmp_path
+):
+    context = setup_proposal_api(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        run = create_running_implementer_run(client, context)
+        submitted = submit_proposal(client, context, run)
+        assert submitted.status_code == 201, submitted.text
+        task_result = client.post(
+            "/v1/agent/messages",
+            json={
+                "recipient_agent_id": "reviewer",
+                "message_type": "task_result",
+                "correlation_id": run["correlation_id"],
+                "task_id": "bounded_change",
+                "payload": {
+                    "summary": "SIMULATED: no implementation or test execution occurred.",
+                    "artifact_refs": [],
+                },
+                "idempotency_key": "stage106-audit-identity-task-result-v1",
+            },
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert task_result.status_code == 201, task_result.text
+        requested = client.post(
+            f"/v1/agent/runs/{run['run_id']}/request-review",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert requested.status_code == 200, requested.text
+
+        original_list_events = context["runs"].list_events
+
+        def mismatched_events(run_id, *, limit=200):
+            events = original_list_events(run_id, limit=limit)
+            for event in events:
+                if event["event_type"] == "proposal_stored":
+                    event["details"]["proposal_id"] = "00000000-0000-4000-8000-000000000000"
+            return events
+
+        monkeypatch.setattr(context["runs"], "list_events", mismatched_events)
+        reviewer_inbox = client.post(
+            "/v1/agent/reviews/inbox",
+            json={"run_id": run["run_id"]},
+            headers=agent_headers(context["tokens"]["reviewer"]),
+        )
+
+    assert reviewer_inbox.status_code == 503
+    assert "no review packet was issued" in reviewer_inbox.json()["detail"]
+
+
 def test_reviewer_inbox_without_proposals_does_not_initialize_os_keyring(
     monkeypatch, tmp_path
 ):
