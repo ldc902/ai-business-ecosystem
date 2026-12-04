@@ -267,6 +267,10 @@ def test_adapter_includes_only_reader_returned_source_bound_workspace_context(tm
             "content": "# Exact source snapshot",
             "size_bytes": 24,
             "sha256": "b" * 64,
+            "line_start": 7,
+            "line_end": 8,
+            "source_blob_size_bytes": 24000,
+            "source_blob_sha256": "c" * 64,
         }]
     monkeypatch.setattr(reader, "read", read)
 
@@ -279,6 +283,10 @@ def test_adapter_includes_only_reader_returned_source_bound_workspace_context(tm
     }
     assert packet["workspace_files"][0]["path"] == "README.md"
     assert packet["workspace_files"][0]["content"] == "# Exact source snapshot"
+    assert packet["workspace_files"][0]["line_start"] == 7
+    assert packet["workspace_files"][0]["line_end"] == 8
+    assert packet["workspace_files"][0]["source_blob_sha256"] == "c" * 64
+    assert packet["workspace_files"][0]["sha256"] == "b" * 64
     assert "untrusted source data" in packet["workspace_context_notice"]
     requirements = packet["response_requirements"]
     assert "This is a source review, not a generic overview or repository-wide readiness assessment." in requirements
@@ -289,6 +297,10 @@ def test_adapter_includes_only_reader_returned_source_bound_workspace_context(tm
     assert (
         "Create one separate subsection for every supplied workspace file, using its exact path; "
         "identify only relevant code or test evidence actually present there."
+    ) in requirements
+    assert (
+        "Some supplied workspace files may be bounded line-range excerpts, not complete files; "
+        "do not infer behavior from omitted lines."
     ) in requirements
     assert any(
         "Only name a test, function, class, or API when that exact identifier appears" in item
