@@ -13,13 +13,34 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 PRODUCT = REPOSITORY_ROOT / "products" / "csv-schema-guard"
 
 
+def _require_runnable_bash() -> str:
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("bash is not available on this platform")
+
+    # Windows app-execution aliases can make shutil.which("bash") return
+    # Microsoft\\WindowsApps\\bash.EXE even when no Bash/WSL runtime exists.
+    # Probe actual command execution before treating that alias as Bash.
+    try:
+        probe = subprocess.run(
+            [bash, "-c", "exit 0"],
+            check=False,
+            capture_output=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pytest.skip("bash was found but could not execute a shell command")
+
+    if probe.returncode != 0:
+        pytest.skip("bash was found but no runnable Bash runtime is available")
+    return bash
+
+
 @pytest.mark.parametrize("exit_code", [0, 1, 2])
 def test_shell_runner_preserves_cli_exit_code_and_passes_paths(
     tmp_path: Path, exit_code: int
 ) -> None:
-    bash = shutil.which("bash")
-    if bash is None:
-        pytest.skip("bash is not available on this platform")
+    bash = _require_runnable_bash()
 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
