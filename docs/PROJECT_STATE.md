@@ -1145,3 +1145,27 @@ This addendum supersedes earlier Stage 108 “CI pending” statements above. It
 ### Next action — exactly one
 
 Run `ci.yml` by `workflow_dispatch` on the exact current Stage 109A branch head `6fa2d0fcfb84c2600dfcb633de30a9238b0e6109` using the owner's authenticated GitHub CLI. Inspect all six exact-head jobs and correct only evidence-backed failures. Do not open a PR or enable execution while preview/deployment behavior and sandbox acceptance gates remain unresolved.
+
+
+## 36. FastAPI dependency repair validated; Stage 109A CI handoff — 5 December 2026
+
+### Dependency repair validation
+
+- Repair branch: `fix/fastapi-telemetry-compatible-range-2026-12-05`.
+- Exact commit: `0ce1ab510e46fd99cb9ab76c2a84e13cc3f08179`.
+- Workflow [47429742454](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47429742454) completed successfully on that exact commit: all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
+- Every job reported **1,409 passed, 1 skipped, 2 warnings**, and installed FastAPI 0.115.14 / Starlette 0.46.2.
+- This validates the isolated one-line dependency change on its feature branch. It does **not** change `main`; main remains at `614b7ecaf3a63a17768d11a74437cbf4b18ada26` until eligible integration and its post-merge checks.
+- Do not merge the branch while the known Cloudflare Pages production-deployment side effect is still subject to the separate owner approval gate.
+
+### Stage 109A current implementation checkpoint
+
+- Source branch: `feat/stage-109a-disposable-project-checkout-2026-12-05`.
+- The implementation commit is `6fa2d0fcfb84c2600dfcb633de30a9238b0e6109`; it contains the complete-checkout builder, focused tests, and documentation. The subsequent checkpoint-only update is `e26d2fd6bf85717beb7836768eaf667c1c498122`.
+- The implementation file `src/ai_company/disposable_checkout.py` has 893 lines and no line exceeds the configured 100-character Ruff line limit. `tests/test_disposable_checkout.py` has 8 focused tests and no line exceeds 100 characters.
+- Stage 109A remains **unvalidated** until CI completes on the branch's latest commit, including the checkpoint-only commit.
+- No execution sandbox or generated-code execution has been implemented. The full checkout is materialized data only.
+
+### Next action — exactly one
+
+Re-fetch the live Stage 109A branch head and dispatch `ci.yml` with `workflow_dispatch` against that exact head using the owner's authenticated GitHub CLI. Verify the six job conclusions and exact SHA. If any job fails, inspect its logs and correct only a demonstrated defect; do not create a PR or enable execution.
