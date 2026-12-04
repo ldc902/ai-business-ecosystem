@@ -431,10 +431,9 @@ def test_proposal_keyring_database_identity_is_stable_but_database_specific(tmp_
     assert first.username != other.username
 
 
-class _FakeVault:
+class Keyring:
     __module__ = "keyring.backends.SecretService"
     priority = 1
-    __name__ = "Keyring"
 
     def get_password(self, service, username):
         return None
