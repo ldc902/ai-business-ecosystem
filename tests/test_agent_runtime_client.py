@@ -14,6 +14,7 @@ from ai_company.agent_registry import AgentRegistry
 from ai_company.agent_run_ledger import AgentRunLedger
 from ai_company.agent_runtime import AgentModelAdapterRegistry, MockAgentModelAdapter
 from ai_company.agent_runtime_client import AgentRuntimeClient, AgentRuntimeClientError
+from ai_company.ollama_adapter import OllamaAdapterError
 from ai_company.owner_goal_ledger import OwnerGoalLedger
 from ai_company.portfolio_registry import PortfolioRegistry
 
@@ -208,6 +209,78 @@ def make_client(http_client, token, registry, *, target_run_id=None):
         adapter_registry=registry,
         review_agent_id="reviewer",
         target_run_id=target_run_id,
+    )
+
+
+def test_ollama_inference_failure_marks_run_failed_and_cancels_work(monkeypatch, tmp_path):
+    context = setup_runtime(monkeypatch, tmp_path)
+    context["registry"].transition_agent(
+        "implementer",
+        new_status="paused",
+        actor=ACTOR,
+        reason="Pause before configuring the real local inference adapter.",
+    )
+    context["registry"].configure_agent(
+        "implementer",
+        display_name="Implementer Runtime Specialist",
+        role="implementer",
+        provider="ollama_local",
+        model="qwen3:1.7b",
+        adapter_version="ollama-http-v1",
+        modalities=["text"],
+        capabilities=["bounded_task_work", "local_model_inference"],
+        declared_scopes=["task:read", "message:send", "message:receive", "artifact:propose"],
+        actor=ACTOR,
+        reason="Configure a source-bound Ollama inference failure test identity.",
+    )
+    context["registry"].transition_agent(
+        "implementer",
+        new_status="enabled",
+        actor=ACTOR,
+        reason="Enable the exact Ollama inference failure test identity.",
+    )
+    token = context["credentials"].issue_credential(
+        agent_id="implementer",
+        actor=ACTOR,
+        require_enabled_agent=True,
+    )["credential"]
+
+    class FailingOllamaAdapter:
+        provider_name = "ollama_local"
+        adapter_version = "ollama-http-v1"
+
+        async def complete(self, request):
+            raise OllamaAdapterError("synthetic bounded inference failure")
+
+    adapter_registry = AgentModelAdapterRegistry()
+    adapter_registry.register(FailingOllamaAdapter())
+    transport = httpx.ASGITransport(app=api.app)
+
+    async def scenario():
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://127.0.0.1"
+        ) as http_client:
+            created = await create_run(http_client, context)
+            runtime = make_client(
+                http_client,
+                token,
+                adapter_registry,
+                target_run_id=created["run_id"],
+            )
+            with pytest.raises(
+                AgentRuntimeClientError,
+                match="marked failed and its work item cancelled",
+            ):
+                await runtime.process_once()
+        return created
+
+    created = asyncio.run(scenario())
+
+    assert context["runs"].get_run(created["run_id"])["status"] == "failed"
+    assert context["portfolio"].get_work_item(context["work"]["work_item_id"])["status"] == "cancelled"
+    assert not any(
+        message["message_type"] == "task_result"
+        for message in context["runs"].list_messages(created["run_id"])
     )
 
 
