@@ -5,7 +5,7 @@ import json
 import sqlite3
 import uuid
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -637,6 +637,63 @@ def test_invalidated_round_records_a_stale_immutable_decision(tmp_path):
     assert decision["decision"] == "stale"
     assert decision["reasons"] == ["round_invalidated"]
     assert ledger.get_round_status(envelope.round_id) == "stale"
+
+
+def test_final_decision_marks_stale_source_check_and_policy_evidence_as_stale(tmp_path):
+    now = datetime.now(timezone.utc)
+    old = (now - timedelta(minutes=10)).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    envelope, source, checks, policy = build_inputs(now=old)
+    evidence = combine_verified_council_evidence(
+        envelope,
+        source=source,
+        checks=checks,
+        policy=policy,
+        verified_at=old,
+    )
+    ledger = CouncilReviewLedger(str(tmp_path / "stale-evidence.sqlite3"))
+    ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
+
+    for role in ("architect", "reviewer", "test_engineer"):
+        assignment = add_assignment(ledger, envelope, role)
+        receipt = add_verified_receipt(ledger, envelope, assignment)
+        ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=(),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="authenticated-agent-api",
+        )
+
+    decision = ledger.record_decision(
+        envelope.round_id,
+        envelope=envelope,
+        evidence=evidence,
+        decided_by="council-decision-service",
+        decided_at=timestamp(),
+    )
+    assert decision["decision"] == "stale"
+    assert decision["reasons"] == [
+        "fresh_evidence_required:checks,combined,policy,source"
+    ]
+    assert ledger.get_round_status(envelope.round_id) == "stale"
+
+
+def test_final_decision_rejects_a_future_timestamp(tmp_path):
+    ledger, envelope, evidence = create_open_round_with_evidence(tmp_path)
+    future = (
+        datetime.now(timezone.utc) + timedelta(seconds=30)
+    ).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    with pytest.raises(CouncilReviewConflict):
+        ledger.record_decision(
+            envelope.round_id,
+            envelope=envelope,
+            evidence=evidence,
+            decided_by="council-decision-service",
+            decided_at=future,
+        )
+    assert ledger.get_decision(envelope.round_id, missing_ok=True) is None
 
 
 def test_two_different_model_lineages_are_required_before_evaluation(tmp_path):
