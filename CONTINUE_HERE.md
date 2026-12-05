@@ -46,7 +46,7 @@ Do not reopen a closed branch or merge old stacked ancestry wholesale. Compare t
 
 ## One next action
 
-Continue the no-source bootstrap investigation in Issue #204 using [the external-review bootstrap assessment](docs/EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md). External review bots remain advisory absent independently authenticated role identities and per-review execution receipts. Railway exposes one Anthropic model in its model catalog, but no automation/task exists and agent launch incurs normal costs; no agent was started or paid action authorized. Keep source-code changes blocked until three distinct authenticated reviewer identities, two verified provider/model execution lineages, immutable receipts and exact-source unanimous approval exist.
+Continue the no-source bootstrap investigation using the 6 December GitHub-hosted local-model candidate in [the external-review assessment](docs/EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md#9-6-december-2026--github-hosted-local-model-council-bootstrap-candidate). Public GitHub runners, reusable-workflow OIDC claims and the existing signed build-attestation workflow may support role identities and signed local-inference receipts without paid API tokens. This remains a design candidate: no inference benchmark ran, OIDC/attestation alone do not prove model execution, and the first workflow's trust is not bootstrapped. Keep source/workflow changes blocked until a non-self-authorizing trust method is independently verifiable.
 
 ## Do not repeat
 
