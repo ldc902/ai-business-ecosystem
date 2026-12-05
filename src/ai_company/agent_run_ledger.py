@@ -14,7 +14,7 @@ from .agent_message_ledger import AgentMessageError, AgentMessageLedger
 from .agent_registry import AgentRegistry
 from .config import ensure_database_directory
 from .owner_goal_ledger import OwnerGoalLedger
-from .portfolio_registry import PortfolioRegistry
+from .portfolio_registry import PortfolioError, PortfolioRegistry
 
 
 _RUN_STATES = frozenset({
@@ -549,6 +549,99 @@ class AgentRunLedger:
             raise
         finally:
             conn.close()
+
+    def fail_assigned_run_with_work_item(
+        self, run_id: str, *, agent_id: str
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Atomically fail an assigned run and cancel its linked work item."""
+        clean_id = _uuid(run_id, "run_id")
+        clean_actor = _actor(agent_id)
+        if clean_actor not in AGENT_IDS:
+            raise AgentRunNotFound("Assigned agent run was not found.")
+
+        now = _now()
+        conn = self._connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            run_row = conn.execute(
+                "SELECT * FROM agent_runs WHERE run_id=?", (clean_id,)
+            ).fetchone()
+            if run_row is None or run_row["agent_id"] != clean_actor:
+                raise AgentRunNotFound("Assigned agent run was not found.")
+            work_id = run_row["work_item_id"]
+            work_row = conn.execute(
+                "SELECT * FROM portfolio_work_items WHERE work_item_id=?", (work_id,)
+            ).fetchone()
+            if work_row is None:
+                raise AgentRunNotFound("Assigned run work item was not found.")
+
+            run_status = run_row["status"]
+            work_status = work_row["status"]
+            if run_status not in {"running", "failed"}:
+                raise AgentRunError(
+                    "Only a running or already failed run can use this failure transition."
+                )
+            if work_status not in {"queued", "planning", "cancelled"}:
+                raise AgentRunError(
+                    "The assigned work item is not eligible for failure closure."
+                )
+
+            if work_status != "cancelled":
+                conn.execute(
+                    "UPDATE portfolio_work_items SET status=?, updated_at=? WHERE work_item_id=?",
+                    ("cancelled", now, work_id),
+                )
+                self.portfolio._record_event(
+                    conn,
+                    entity_type="work_item",
+                    entity_id=work_id,
+                    event_type="status_changed",
+                    actor=clean_actor,
+                    details={
+                        "from": work_status,
+                        "to": "cancelled",
+                        "reason": "Assigned local agent stopped after a bounded inference failure.",
+                    },
+                )
+
+            if run_status != "failed":
+                if "failed" not in _TRANSITIONS[run_status]:
+                    raise AgentRunError(
+                        f"Agent-run transition {run_status} -> failed is not allowed."
+                    )
+                conn.execute(
+                    "UPDATE agent_runs SET status=?, updated_at=? WHERE run_id=?",
+                    ("failed", now, clean_id),
+                )
+                self._event(
+                    conn,
+                    run_id=clean_id,
+                    event_type="status_changed",
+                    actor=clean_actor,
+                    details={
+                        "from": run_status,
+                        "to": "failed",
+                        "reason": "Assigned agent stopped after local inference or result validation failed.",
+                    },
+                    created_at=now,
+                )
+
+            updated_run_row = conn.execute(
+                "SELECT * FROM agent_runs WHERE run_id=?", (clean_id,)
+            ).fetchone()
+            conn.commit()
+            run_record = _run_from_row(updated_run_row)
+        except Exception:
+            if conn.in_transaction:
+                conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+        work_record = self.portfolio.get_work_item(work_id)
+        if run_record is None or work_record is None:
+            raise AgentRunError("The failed run closure could not be re-read after commit.")
+        return run_record, work_record
 
     def start_assigned_run(self, run_id: str, *, agent_id: str) -> dict[str, Any]:
         clean_id = _uuid(run_id, "run_id")

@@ -348,6 +348,48 @@ def test_only_assigned_agent_can_fail_its_run_and_cancel_linked_work(monkeypatch
     )
 
 
+def test_failure_closure_rolls_back_both_ledgers_on_audit_failure(monkeypatch, tmp_path):
+    context = setup_api(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        created = client.post(
+            "/v1/owner/agent-runs",
+            json=run_payload(context),
+            headers=owner_headers(),
+        )
+        run_id = created.json()["run_id"]
+        started = client.post(
+            f"/v1/agent/runs/{run_id}/start",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        original_event = context["runs"]._event
+
+        def fail_run_audit(*_args, **_kwargs):
+            raise AgentRunError("synthetic run-audit failure")
+
+        monkeypatch.setattr(context["runs"], "_event", fail_run_audit)
+        failed = client.post(
+            f"/v1/agent/runs/{run_id}/fail",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        assert failed.status_code == 409
+        assert context["runs"].get_run(run_id)["status"] == "running"
+        assert context["portfolio"].get_work_item(
+            context["work"]["work_item_id"]
+        )["status"] == "queued"
+
+        monkeypatch.setattr(context["runs"], "_event", original_event)
+        recovered = client.post(
+            f"/v1/agent/runs/{run_id}/fail",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+
+    assert created.status_code == 201
+    assert started.status_code == 200
+    assert recovered.status_code == 200
+    assert recovered.json()["status"] == "failed"
+    assert recovered.json()["work_item_status"] == "cancelled"
+
+
 def test_run_start_fails_closed_after_assigned_agent_identity_changes(monkeypatch, tmp_path):
     context = setup_api(monkeypatch, tmp_path)
     with TestClient(api.app) as client:

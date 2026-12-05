@@ -24,11 +24,11 @@ Separately, a local inference or adapter-result validation exception could stop 
 
 - Added authenticated `POST /v1/agent/runs/{run_id}/fail`.
 - The endpoint verifies the assigned agent owns the run, accepts only a `running` or already `failed` run, and closes only an associated work item in `queued`, `planning` or already `cancelled`.
-- Work-item cancellation and run failure use their existing ledger transition APIs, each of which records an audit event. The endpoint is repeat-safe after reaching the failed/cancelled terminal state.
+- Work-item cancellation and run failure are committed in one SQLite transaction. Both append-only audit events commit together; an error in either transition rolls both state changes back. The endpoint is repeat-safe after reaching the failed/cancelled terminal state.
 - The runtime client invokes the endpoint after local Ollama inference or adapter-result validation fails and requires an explicit failed/cancelled receipt before returning its sanitized failure.
 - The route does not retry the task, submit a result, request review, approve work, enable provider dispatch, or execute generated code.
 
-The two ledger transitions commit independently. If a process stops between them, the endpoint can be called again by the same assigned agent to complete the remaining transition. This is a recovery path, not a claim of a cross-ledger atomic transaction.
+The run and work-item rows and their audit events are changed under one `BEGIN IMMEDIATE` transaction on the shared SQLite database. A simulated failure in the run audit write proves the work-item cancellation also rolls back. This closes the partial-transition crash window for this operation.
 
 ## Regression coverage
 
@@ -37,6 +37,7 @@ The two ledger transitions commit independently. If a process stops between them
 - Continue rejecting disallowed control characters.
 - Verify only the assigned agent can fail its run.
 - Verify failure closure cancels the linked work item, remains idempotent, and does not permit provider dispatch or code execution.
+- Inject an audit-write error and verify both ledger states roll back together.
 - Verify a local Ollama adapter exception leaves a failed run and cancelled work item and produces no task-result message.
 
 ## Safety and evidence boundaries
