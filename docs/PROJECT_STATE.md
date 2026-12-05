@@ -1670,3 +1670,12 @@ Fetch the live Stage 109B.3 branch head, dispatch `ci.yml` from the owner's auth
 ### One next action
 
 - Complete static review of B4B source/tests/docs, fetch exact current branch HEAD, then run a full six-job exact-head CI. Fix any test or implementation failures before proceeding to another dependency.
+
+
+## 53. Stage 109B.4B test hardening — 5 December 2026
+
+- Strengthened `tests/test_trust_bundle_signature_verifier.py` so signature-tampering coverage changes both the signature text and decoded bytes, reparses the resulting canonical bundle, and requires Ed25519 verification to reject it. This exercises a correctly structured but cryptographically invalid signature, rather than only a detached dataclass inconsistency.
+- Updated test blob: `ed6f68a7b64b7a08204c6c03bc58efc918291794`.
+- Test module currently has 9 test functions / 15 parameter-expanded cases. Both source/test files were re-fetched from GitHub and have no lines over 100 characters.
+- The B4B code and tests remain unvalidated by CI. Current branch head must be fetched after documentation commits, then a complete six-job exact-head run is required.
+- This is still signature-level verification against a caller-supplied key. It does not authenticate the provenance of that key, authorize bundle entries, establish anti-rollback, or grant execution permission.
