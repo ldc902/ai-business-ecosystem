@@ -578,7 +578,7 @@ class CouncilReviewLedger:
                     consumed_by TEXT NOT NULL,
                     UNIQUE(workflow_run_id, workflow_run_attempt, role),
                     CHECK(agent_id = role),
-                    CHECK(credential_id = 'gha-' || token_jti_sha256)
+                    CHECK(credential_id = 'gha-' || run_id)
                 );
 
                 CREATE INDEX IF NOT EXISTS council_review_oidc_jti_round_idx
