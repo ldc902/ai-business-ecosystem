@@ -2014,3 +2014,32 @@ Verify post-merge main CI/CodeQL on `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`. 
 
 ### One next action
 Verify CI/CodeQL on this consolidated checkpoint head. Then complete the secure OpenAI project-key setup in its interactive widget (never paste the key into chat/GitHub) and separately authorize the first narrowly budgeted model-review calls through the existing approval path; otherwise source-code council implementation stays blocked. Preserve the product-run `AgentRunLedger.create_run()` source invariant and keep PR #202/#203 Draft until a real council can review their exact heads.
+
+
+## 64. Exact checkpoint validation and governance gaps — 5 December 2026
+
+### Verified baseline and exact-head evidence
+- Re-fetched the live `main` branch immediately before this documentation refresh: parent SHA `e8d287ad6bcf7e554829a05b7b0954e13b2a1a0e`.
+- Main CI [47524872065](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47524872065) completed successfully: all six Ubuntu/macOS/Windows × Python 3.11/3.12 matrix jobs passed.
+- Main CodeQL [47524871187](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47524871187) completed successfully: Python, JavaScript/TypeScript and GitHub Actions analyzers passed (3/3).
+- Signed Build Attestation [47525380675](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47525380675) completed successfully; `build-wheel` and `attest-wheel` both passed.
+- A documentation-only checkpoint commit follows the verified parent. Re-fetch its resulting `main` SHA and verify its own workflow runs before calling that new SHA fully validated.
+
+### Current open source PRs
+- PR #202 remains open Draft at head `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`; live review listing returned zero submissions.
+- PR #203 remains open Draft at head `8c443db7846958664421785394229a198c12e560`; live review listing returned zero submissions.
+- Neither PR has a genuine source-bound AI-council vote. CI, CodeQL, static review by this assistant and the Stage 98 protocol are not substitutes for those votes.
+
+### Repository governance and provider availability
+- GitHub branch metadata explicitly reports `protected: false` for `main`.
+- Repository rulesets endpoint returned an empty list. No branch-protection write capability is exposed in the connected GitHub tool; the repository owner must configure suitable branch rules through GitHub Settings.
+- A fresh plugin-directory search found no direct model-inference connector for OpenAI, Anthropic, Gemini, DeepSeek or Groq. The installed OpenAI Developers app provides developer documentation, not model inference.
+- The OpenAI Platform key-setup widget was opened in the preceding session, but no key creation/storage completion is verified. No key was read, no provider request or paid/local inference was run, and no VND reservation or one-shot approval was created.
+
+### Safety and operational status
+- Stage 98 remains a design-only protocol merged through documentation PR #205; it does not grant source-change authority.
+- The existing five-role business council still does not create PR/diff-bound review records or connect to the governed provider-dispatch path. Do not claim it is the source-code approval council.
+- No always-on cloud worker/API, production deployment, publication, buyer contact, sale, payout or revenue is verified.
+
+### One next action
+Complete the secure OpenAI project-key setup in the provider UI and separately authorize a narrowly scoped source-review inference round with exact model/price, one-shot approval and VND reservation. Until independent reviewer identities and source-bound execution receipts are available, keep PR #202/#203 Draft and the source-change gate closed. Separately, the repository owner must configure `main` branch protection/rules because the connected GitHub integration cannot write those settings.
