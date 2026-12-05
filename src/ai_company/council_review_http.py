@@ -74,10 +74,17 @@ async def _read_json_object(request: Request, *, maximum: int) -> Mapping[str, A
         if int(content_length) > maximum:
             raise HTTPException(status_code=413, detail="Request body exceeds the configured limit.")
 
-    raw = await request.body()
-    if not raw or len(raw) > maximum:
-        status = 413 if len(raw) > maximum else 400
-        raise HTTPException(status_code=status, detail="Request body is empty or exceeds the configured limit.")
+    chunks: list[bytes] = []
+    received = 0
+    async for chunk in request.stream():
+        received += len(chunk)
+        if received > maximum:
+            raise HTTPException(status_code=413, detail="Request body exceeds the configured limit.")
+        if chunk:
+            chunks.append(chunk)
+    raw = b"".join(chunks)
+    if not raw:
+        raise HTTPException(status_code=400, detail="Request body is empty or exceeds the configured limit.")
     try:
         value = json.loads(
             raw.decode("utf-8", "strict"),
@@ -153,7 +160,7 @@ class _NoStoreRoute(APIRoute):
             except HTTPException as exc:
                 response = JSONResponse(
                     status_code=exc.status_code,
-                    content={"detail": exc.detail},
+                    content={"detail": "Request denied by council access policy."},
                     headers=exc.headers,
                 )
             response.headers.update(_NO_STORE_HEADERS)
@@ -344,9 +351,15 @@ def create_council_review_router(
         _transport: Any = Depends(transport_security_dependency),
     ) -> JSONResponse:
         round_id = _canonical_round_id(round_id)
-        body = await request.body()
-        if body:
-            raise HTTPException(status_code=400, detail="Reviewer admission accepts no request body.")
+        content_length = request.headers.get("content-length")
+        if content_length is not None:
+            if not _CONTENT_LENGTH_RE.fullmatch(content_length):
+                raise HTTPException(status_code=400, detail="Content-Length is malformed.")
+            if int(content_length) > 0:
+                raise HTTPException(status_code=400, detail="Reviewer admission accepts no request body.")
+        async for chunk in request.stream():
+            if chunk:
+                raise HTTPException(status_code=400, detail="Reviewer admission accepts no request body.")
         authorizations = request.headers.getlist("authorization")
         if len(authorizations) != 1:
             raise HTTPException(status_code=401, detail="One GitHub Actions bearer identity token is required.")
@@ -356,6 +369,7 @@ def create_council_review_router(
             or parts[0].lower() != "bearer"
             or not parts[1]
             or len(parts[1]) > _MAX_ADMISSION_TOKEN_BYTES
+            or not parts[1].isascii()
             or any(char.isspace() for char in parts[1])
         ):
             raise HTTPException(status_code=401, detail="GitHub Actions bearer identity token is malformed.")
