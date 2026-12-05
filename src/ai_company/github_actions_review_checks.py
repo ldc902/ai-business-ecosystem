@@ -245,6 +245,7 @@ def canonical_check_inventory_bytes(
         "schema_version": 1,
         "repository": {
             "full_name": envelope.repository_full_name,
+            "repository_id": ci_run.repository_id,
             "node_id": envelope.repository_node_id,
         },
         "pull_request": {
@@ -508,10 +509,16 @@ class GitHubActionsCheckInventoryVerifier:
                 if not isinstance(raw_step, Mapping):
                     _fail(f"{label} job {name} contains a malformed step.")
                 step_name = _text(raw_step.get("name"), f"{label} step name", maximum=256)
+                step_status = _text(raw_step.get("status"), f"{label} step status", maximum=32)
+                step_conclusion = _text(raw_step.get("conclusion"), f"{label} step conclusion", maximum=32)
+                if step_status != "completed" or step_conclusion not in {"success", "skipped", "neutral"}:
+                    raise GitHubCheckInventoryUnavailable(
+                        f"{label} job {name} contains a failed, cancelled or incomplete step: {step_name}."
+                    )
                 step = VerifiedWorkflowStep(
                     name=step_name,
-                    status=_text(raw_step.get("status"), f"{label} step status", maximum=32),
-                    conclusion=_text(raw_step.get("conclusion"), f"{label} step conclusion", maximum=32),
+                    status=step_status,
+                    conclusion=step_conclusion,
                 )
                 by_name.setdefault(step_name, []).append(step)
             selected: list[VerifiedWorkflowStep] = []

@@ -57,9 +57,9 @@ CI_STEPS = (
     "Run tests",
 )
 CODEQL_STEPS = ("Perform CodeQL Analysis",)
-CREATED = "2026-12-06T01:00:00Z"
-UPDATED = "2026-12-06T01:10:00Z"
-COMPLETED = "2026-12-06T01:09:00Z"
+CREATED = "2026-12-06T01:00:00.000000Z"
+UPDATED = "2026-12-06T01:10:00.000000Z"
+COMPLETED = "2026-12-06T01:09:00.000000Z"
 
 
 def make_envelope(check_sha: str = "0" * 64) -> CouncilReviewEnvelope:
@@ -502,4 +502,39 @@ def test_dynamic_codeql_rejects_a_supplied_mismatched_pr_association():
     data["runs"][CODEQL_RUN_ID]["pull_requests"] = [pr_association()]
     data["runs"][CODEQL_RUN_ID]["pull_requests"][0]["number"] = 999
     with pytest.raises(GitHubCheckInventoryError):
+        make_verifier(data).verify(valid_envelope())
+
+
+def test_any_other_failed_step_blocks_a_successful_job():
+    data = fixture_data()
+    data["jobs"][CI_RUN_ID]["jobs"][0]["steps"].append({
+        "name": "Optional validation",
+        "status": "completed",
+        "conclusion": "failure",
+    })
+    with pytest.raises(GitHubCheckInventoryUnavailable):
+        make_verifier(data).verify(valid_envelope())
+
+
+def test_forked_run_repository_is_rejected():
+    data = fixture_data()
+    data["runs"][CI_RUN_ID]["head_repository"].update(
+        id=999,
+        node_id="R_fork",
+        full_name="attacker/fork",
+        name="fork",
+    )
+    with pytest.raises(GitHubCheckInventoryError):
+        make_verifier(data).verify(valid_envelope())
+
+
+def test_run_attempt_is_captured_and_bound_to_each_job():
+    data = fixture_data()
+    data["runs"][CI_RUN_ID]["run_attempt"] = 2
+    data["jobs"][CI_RUN_ID]["jobs"] = [
+        {**job, "run_attempt": 2} for job in data["jobs"][CI_RUN_ID]["jobs"]
+    ]
+    with pytest.raises(GitHubCheckInventoryError):
+        # The immutable envelope digest was prepared for attempt 1 and must not
+        # silently accept a rerun under the same run ID.
         make_verifier(data).verify(valid_envelope())
