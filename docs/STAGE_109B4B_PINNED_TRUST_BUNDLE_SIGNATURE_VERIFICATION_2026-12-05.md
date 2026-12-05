@@ -4,7 +4,8 @@
 **Repository:** ldc902/ai-business-ecosystem  
 **Parent:** Stage 109B.4A corrected parser, exact-head CI run #2537  
 **Implementation branch:** feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05  
-**Scope:** verify the canonical trust-bundle signature against one caller-supplied Ed25519 public key and exact caller-supplied authority identifiers.
+**Scope:** verify the canonical trust-bundle signature against one caller-supplied Ed25519 public key and exact caller-supplied authority identifiers.  
+**Current integration status:** selectively recovered and merged through PR #199 at `34ec683f29417a986e936d417a335bb9195f3a1a`; exact-head CI [47505356315](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47505356315) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs (1,492 passed / 1 skipped / 3 warnings per job).
 
 ## 1. Dependency and rationale
 
@@ -97,4 +98,4 @@ No private key is stored in source, fixtures, logs or CI artifacts. The test bun
 
 ## 7. Next dependency
 
-After this signature primitive is tested, review how a real pinned root public key could be supplied by a separately authenticated installation/deployment authority. No such authority is currently configured. Until one exists, do not implement production trust resolution, enrollment, durable accepted-generation state, anti-rollback, TPM appraisal or host admission.
+The signature primitive is merged and validated, but only verifies against the single public key explicitly supplied by the caller. Review how a real pinned root public key could be supplied by a separately authenticated installation/deployment authority. No such authority is currently configured. Until one exists, do not implement production trust resolution, enrollment, durable accepted-generation state, anti-rollback, TPM appraisal or host admission.
