@@ -255,7 +255,7 @@ def test_diff_manifest_is_sorted_canonical_and_deduplicates_blob_bytes():
     assert result.head_sha == HEAD_SHA
     assert document["source"] == {"base_sha": BASE_SHA, "head_sha": HEAD_SHA}
     assert result.sha256 == hashlib.sha256(result.canonical_bytes).hexdigest()
-    another_revision = make_manifest(
+    another_revision = build_diff_manifest(
         items, base_sha=BASE_SHA, head_sha="c" * 40
     )
     assert another_revision.sha256 != result.sha256
@@ -475,6 +475,23 @@ def test_envelope_wire_schema_carries_author_and_head_repository_identity():
     assert document["source"]["head_repository_full_name"] == "ldc902/ai-business-ecosystem"
     assert document["diff"]["manifest_base_sha"] == BASE_SHA
     assert document["diff"]["manifest_head_sha"] == HEAD_SHA
+
+
+
+
+def test_repository_path_and_canonical_json_have_hard_resource_bounds():
+    with pytest.raises(CouncilReviewEnvelopeError):
+        normalize_repository_path("a" * 4097)
+    with pytest.raises(CouncilReviewEnvelopeError):
+        canonical_json_bytes("x" * (8 * 1024 * 1024 + 1))
+    with pytest.raises(CouncilReviewEnvelopeError):
+        parse_canonical_json(b"x" * (8 * 1024 * 1024 + 1))
+
+
+def test_author_login_rejects_leading_and_trailing_hyphens():
+    for login in ("-owner", "owner-", "bad login"):
+        with pytest.raises(CouncilReviewEnvelopeError):
+            make_envelope(pull_request_author_login=login)
 
 
 def test_envelope_ids_and_refs_are_bound_to_registered_repository_and_pr():

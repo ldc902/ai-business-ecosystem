@@ -23,6 +23,8 @@ _CHANGE_TYPES = frozenset({"added", "modified", "deleted", "renamed"})
 _CLASSIFICATIONS = frozenset({"text", "binary", "symlink", "lfs", "submodule"})
 _MAX_FILES = 500
 _MAX_TOTAL_BLOB_BYTES = 50 * 1024 * 1024
+_MAX_CANONICAL_JSON_BYTES = 8 * 1024 * 1024
+_MAX_PATH_UTF8_BYTES = 4096
 _WINDOWS_RESERVED = frozenset(
     {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 )
@@ -58,18 +60,23 @@ def _json_value(value: Any, *, path: str = "$") -> None:
 
 
 def canonical_json_bytes(value: Any) -> bytes:
-    """Encode strict canonical UTF-8 JSON: sorted keys, compact separators, no newline."""
-    _json_value(value)
+    """Encode bounded strict canonical UTF-8 JSON with sorted keys and no newline."""
     try:
-        return json.dumps(
+        _json_value(value)
+        encoded = json.dumps(
             value,
             ensure_ascii=False,
             sort_keys=True,
             separators=(",", ":"),
             allow_nan=False,
         ).encode("utf-8", "strict")
-    except (TypeError, ValueError, UnicodeEncodeError):
+    except CouncilReviewEnvelopeError:
+        raise
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError):
         raise CouncilReviewEnvelopeError("The value cannot be represented as canonical JSON.") from None
+    if len(encoded) > _MAX_CANONICAL_JSON_BYTES:
+        _fail("Canonical JSON exceeds the configured byte limit.")
+    return encoded
 
 
 def _reject_duplicate_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -85,6 +92,8 @@ def parse_canonical_json(payload: bytes) -> Any:
     """Parse JSON only when its original bytes are already in the canonical form."""
     if not isinstance(payload, bytes) or not payload:
         _fail("Canonical JSON payload must be non-empty bytes.")
+    if len(payload) > _MAX_CANONICAL_JSON_BYTES:
+        _fail("Canonical JSON payload exceeds the configured byte limit.")
     try:
         text = payload.decode("utf-8", "strict")
         value = json.loads(
@@ -94,7 +103,7 @@ def parse_canonical_json(payload: bytes) -> Any:
         )
     except CouncilReviewEnvelopeError:
         raise
-    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, RecursionError):
         raise CouncilReviewEnvelopeError("Payload is not valid UTF-8 JSON.") from None
     if canonical_json_bytes(value) != payload:
         _fail("JSON payload is valid but is not in canonical byte form.")
@@ -142,6 +151,12 @@ def normalize_repository_path(value: Any) -> str:
     if not isinstance(value, str) or not value or value.startswith("/") or "\\" in value:
         _fail("Repository paths must be non-empty relative POSIX paths.")
     normalized = unicodedata.normalize("NFC", value)
+    try:
+        path_size = len(normalized.encode("utf-8", "strict"))
+    except UnicodeEncodeError:
+        _fail("Repository paths must be valid UTF-8.")
+    if path_size > _MAX_PATH_UTF8_BYTES:
+        _fail("Repository path exceeds the configured UTF-8 byte limit.")
     if ":" in normalized:
         _fail("Repository paths cannot contain drive or alternate-stream separators.")
     if normalized.startswith("/") or normalized.endswith("/"):
@@ -470,7 +485,7 @@ class CouncilReviewEnvelope:
             _fail("pull_request_is_draft must be a boolean.")
         _text(self.pull_request_author_node_id, "pull_request_author_node_id", maximum=128)
         _text(self.pull_request_author_login, "pull_request_author_login", maximum=39)
-        if not re.fullmatch(r"[A-Za-z0-9-]{1,39}", self.pull_request_author_login):
+        if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", self.pull_request_author_login):
             _fail("pull_request_author_login must be a GitHub login.")
         _text(self.base_ref, "base_ref", maximum=255)
         _text(self.head_ref, "head_ref", maximum=255)
