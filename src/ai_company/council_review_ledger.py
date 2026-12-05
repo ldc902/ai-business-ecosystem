@@ -19,6 +19,8 @@ from .council_review_envelope import (
     canonical_json_bytes,
     normalize_repository_path,
 )
+from .github_actions_oidc import VerifiedReviewerWorkflowIdentity
+from .github_actions_reviewer_run import VerifiedReviewerRunPRBinding
 
 
 _REVIEW_ROLES = frozenset({"architect", "reviewer", "test_engineer"})
@@ -68,6 +70,8 @@ _ADAPTER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
 _TIMESTAMP_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$"
 )
+_OIDC_RUN_NAMESPACE = uuid.UUID("7b1d74d8-e1f8-4c3d-83b8-1b91fc4d9f18")
+_OIDC_CORRELATION_NAMESPACE = uuid.UUID("31b330a5-1e5e-4c0e-84dc-7c30a31e6b8d")
 _MAX_FINDINGS = 50
 _MAX_FINDING_TITLE = 200
 _MAX_FINDING_DESCRIPTION = 2_000
@@ -541,6 +545,44 @@ class CouncilReviewLedger:
                     UNIQUE(round_id, sequence)
                 );
 
+                -- GitHub Actions OIDC token IDs are globally single-use across all rounds.
+                -- Only their SHA-256 digest and verified claim/run bindings are persisted.
+                CREATE TABLE IF NOT EXISTS council_review_oidc_jti_uses (
+                    token_jti_sha256 TEXT PRIMARY KEY CHECK(length(token_jti_sha256)=64),
+                    round_id TEXT NOT NULL REFERENCES council_review_rounds(round_id) ON DELETE RESTRICT,
+                    assignment_id TEXT NOT NULL UNIQUE
+                        REFERENCES council_review_assignments(assignment_id) ON DELETE RESTRICT,
+                    role TEXT NOT NULL CHECK(role IN ('architect','reviewer','test_engineer')),
+                    agent_id TEXT NOT NULL,
+                    credential_id TEXT NOT NULL UNIQUE,
+                    run_id TEXT NOT NULL UNIQUE,
+                    workflow_run_id INTEGER NOT NULL CHECK(workflow_run_id > 0),
+                    workflow_run_attempt INTEGER NOT NULL CHECK(workflow_run_attempt > 0),
+                    repository_full_name TEXT NOT NULL,
+                    repository_id TEXT NOT NULL,
+                    pull_request_number INTEGER NOT NULL CHECK(pull_request_number > 0),
+                    base_ref TEXT NOT NULL,
+                    base_sha TEXT NOT NULL,
+                    head_ref TEXT NOT NULL,
+                    head_sha TEXT NOT NULL,
+                    caller_sha TEXT NOT NULL,
+                    workflow_sha TEXT NOT NULL,
+                    caller_workflow_ref TEXT NOT NULL,
+                    job_workflow_ref TEXT NOT NULL,
+                    claims_sha256 TEXT NOT NULL CHECK(length(claims_sha256)=64),
+                    run_evidence_sha256 TEXT NOT NULL CHECK(length(run_evidence_sha256)=64),
+                    verified_at TEXT NOT NULL,
+                    run_verified_at TEXT NOT NULL,
+                    consumed_at TEXT NOT NULL,
+                    consumed_by TEXT NOT NULL,
+                    UNIQUE(workflow_run_id, workflow_run_attempt, role),
+                    CHECK(agent_id = role),
+                    CHECK(credential_id = 'gha-' || token_jti_sha256)
+                );
+
+                CREATE INDEX IF NOT EXISTS council_review_oidc_jti_round_idx
+                    ON council_review_oidc_jti_uses(round_id, role);
+
                 CREATE INDEX IF NOT EXISTS council_review_assignments_round_idx
                     ON council_review_assignments(round_id, role);
                 CREATE INDEX IF NOT EXISTS council_review_votes_round_idx
@@ -623,6 +665,17 @@ class CouncilReviewLedger:
                 BEFORE DELETE ON council_review_events
                 BEGIN
                     SELECT RAISE(ABORT, 'council review events are append-only');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS council_review_oidc_jti_uses_no_update
+                BEFORE UPDATE ON council_review_oidc_jti_uses
+                BEGIN
+                    SELECT RAISE(ABORT, 'OIDC JTI consumption records are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS council_review_oidc_jti_uses_no_delete
+                BEFORE DELETE ON council_review_oidc_jti_uses
+                BEGIN
+                    SELECT RAISE(ABORT, 'OIDC JTI consumption records cannot be deleted');
                 END;
                 """
             )
@@ -807,6 +860,231 @@ class CouncilReviewLedger:
                 created_at=assignment.assigned_at,
             )
         return self.get_assignment(assignment.assignment_id)
+
+    def consume_reviewer_oidc_identity(
+        self,
+        identity: VerifiedReviewerWorkflowIdentity,
+        run_binding: VerifiedReviewerRunPRBinding,
+        envelope: CouncilReviewEnvelope,
+        *,
+        assignment_id: str,
+        consumed_by: str,
+        consumed_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Consume one verified reviewer JTI globally after exact run/PR binding.
+
+        This method is a durable replay barrier, not an OIDC verifier or a vote.
+        Callers must first verify the JWT signature/workflow identity, GitHub Actions
+        run association and current PR/source/check/policy/deployment evidence. Only
+        the opaque JTI digest and bounded identity/evidence metadata are persisted.
+        """
+        if not isinstance(identity, VerifiedReviewerWorkflowIdentity):
+            raise CouncilReviewForbidden("A verified GitHub Actions OIDC identity is required.")
+        if not isinstance(run_binding, VerifiedReviewerRunPRBinding):
+            raise CouncilReviewForbidden("A verified GitHub Actions run/PR binding is required.")
+        if not isinstance(envelope, CouncilReviewEnvelope):
+            _fail("A validated CouncilReviewEnvelope is required.")
+        _uuid(assignment_id, "assignment_id")
+        if not isinstance(consumed_by, str) or not _ACTOR_RE.fullmatch(consumed_by):
+            _fail("consumed_by is malformed.")
+
+        _sha256(identity.token_jti_sha256, "token_jti_sha256")
+        _sha256(identity.claims_sha256, "claims_sha256")
+        _sha256(run_binding.evidence_sha256, "run evidence SHA-256")
+        for field, value in (
+            ("identity.role", identity.role),
+            ("identity.agent_id", identity.agent_id),
+            ("identity.credential_id", identity.credential_id),
+            ("identity.repository_full_name", identity.repository_full_name),
+            ("identity.base_ref", identity.base_ref),
+            ("identity.head_ref", identity.head_ref),
+            ("identity.ref", identity.ref),
+            ("identity.caller_workflow_ref", identity.caller_workflow_ref),
+            ("identity.job_workflow_ref", identity.job_workflow_ref),
+            ("run_binding.repository_full_name", run_binding.repository_full_name),
+            ("run_binding.source_repository_full_name", run_binding.source_repository_full_name),
+            ("run_binding.workflow_path", run_binding.workflow_path),
+            ("run_binding.workflow_name", run_binding.workflow_name),
+            ("run_binding.event", run_binding.event),
+            ("run_binding.status", run_binding.status),
+            ("run_binding.base_ref", run_binding.base_ref),
+            ("run_binding.head_ref", run_binding.head_ref),
+        ):
+            _text(value, field, maximum=512)
+        _positive_int(identity.pull_request_number, "identity.pull_request_number")
+        _positive_int(identity.workflow_run_id, "identity.workflow_run_id")
+        _positive_int(identity.workflow_run_attempt, "identity.workflow_run_attempt")
+        _positive_int(run_binding.pull_request_number, "run_binding.pull_request_number")
+        _positive_int(run_binding.workflow_run_id, "run_binding.workflow_run_id")
+        _positive_int(run_binding.workflow_run_attempt, "run_binding.workflow_run_attempt")
+        _positive_int(run_binding.workflow_id, "run_binding.workflow_id")
+        if identity.credential_id != f"gha-{identity.token_jti_sha256}":
+            raise CouncilReviewForbidden("OIDC credential ID is not derived from the verified JTI digest.")
+        expected_run_id = str(
+            uuid.uuid5(
+                _OIDC_RUN_NAMESPACE,
+                f"{identity.repository_id}:{identity.workflow_run_id}:{identity.workflow_run_attempt}:{identity.role}",
+            )
+        )
+        expected_correlation_id = str(
+            uuid.uuid5(_OIDC_CORRELATION_NAMESPACE, identity.token_jti_sha256)
+        )
+        if identity.run_id != expected_run_id or identity.correlation_id != expected_correlation_id:
+            raise CouncilReviewForbidden("OIDC run/correlation IDs do not match their deterministic verifier derivation.")
+        if (
+            not isinstance(identity.repository_id, str)
+            or not identity.repository_id.isascii()
+            or not identity.repository_id.isdigit()
+            or int(identity.repository_id) < 1
+            or not isinstance(identity.repository_owner_id, str)
+            or not identity.repository_owner_id.isascii()
+            or not identity.repository_owner_id.isdigit()
+            or int(identity.repository_owner_id) < 1
+        ):
+            _fail("OIDC repository or owner ID is malformed.")
+        for field, value in (
+            ("caller_sha", identity.caller_sha),
+            ("workflow_sha", identity.workflow_sha),
+            ("base_sha", run_binding.base_sha),
+            ("head_sha", run_binding.head_sha),
+        ):
+            if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}", value):
+                _fail(f"{field} must be a full lowercase Git SHA-1 object ID.")
+        _uuid(identity.run_id, "identity run_id")
+        _uuid(identity.correlation_id, "identity correlation_id")
+        role = identity.role
+        if role not in _REVIEW_ROLES or identity.agent_id != role:
+            raise CouncilReviewForbidden("OIDC identity does not identify one mandatory reviewer role.")
+        if identity.ref != f"refs/pull/{identity.pull_request_number}/merge":
+            raise CouncilReviewForbidden("OIDC identity ref is not the exact pull-request merge ref.")
+        expected_caller_ref = (
+            f"{identity.repository_full_name}/.github/workflows/council-review-dispatch.yml@{identity.ref}"
+        )
+        if identity.caller_workflow_ref != expected_caller_ref:
+            raise CouncilReviewForbidden("OIDC identity did not originate from the pinned review dispatcher.")
+        expected_job_prefix = (
+            f"{identity.repository_full_name}/.github/workflows/council-review-{role}.yml@"
+        )
+        if not isinstance(identity.job_workflow_ref, str) or not identity.job_workflow_ref.startswith(expected_job_prefix):
+            raise CouncilReviewForbidden("OIDC identity did not originate from the role-specific reusable workflow.")
+        job_workflow_sha = identity.job_workflow_ref.rsplit("@", 1)[-1]
+        if not re.fullmatch(r"[0-9a-f]{40}", job_workflow_sha):
+            _fail("OIDC reusable workflow ref must end in a full lowercase commit SHA.")
+
+        if (
+            identity.repository_full_name.casefold() != envelope.repository_full_name.casefold()
+            or identity.pull_request_number != envelope.pull_request_number
+            or identity.base_ref != envelope.base_ref
+            or identity.head_ref != envelope.head_ref
+        ):
+            raise CouncilReviewForbidden("OIDC identity is not bound to this immutable review envelope.")
+        if (
+            run_binding.repository_full_name.casefold() != envelope.repository_full_name.casefold()
+            or run_binding.repository_id != identity.repository_id
+            or run_binding.pull_request_number != envelope.pull_request_number
+            or run_binding.workflow_run_id != identity.workflow_run_id
+            or run_binding.workflow_run_attempt != identity.workflow_run_attempt
+            or run_binding.event != "pull_request"
+            or run_binding.status != "in_progress"
+            or run_binding.workflow_path != ".github/workflows/council-review-dispatch.yml"
+            or run_binding.workflow_name != "Council Review Dispatcher"
+            or run_binding.caller_sha != identity.caller_sha
+            or run_binding.base_ref != envelope.base_ref
+            or run_binding.base_sha != envelope.base_sha
+            or run_binding.head_ref != envelope.head_ref
+            or run_binding.head_sha != envelope.head_sha
+            or run_binding.source_repository_full_name.casefold() != envelope.repository_full_name.casefold()
+            or run_binding.source_repository_id != identity.repository_id
+            or run_binding.envelope_sha256 != envelope.sha256
+        ):
+            raise CouncilReviewForbidden("Verified Actions run binding is stale or does not match this review envelope.")
+
+        identity_verified_at = _timestamp(identity.verified_at, "identity.verified_at")
+        run_verified_at = _timestamp(run_binding.verified_at, "run_binding.verified_at")
+        at = _timestamp(consumed_at or _now(), "consumed_at")
+        now = _now()
+        identity_time = datetime.fromisoformat(identity_verified_at.replace("Z", "+00:00"))
+        run_time = datetime.fromisoformat(run_verified_at.replace("Z", "+00:00"))
+        consumed_time = datetime.fromisoformat(at.replace("Z", "+00:00"))
+        now_time = datetime.fromisoformat(now.replace("Z", "+00:00"))
+        if identity_time > run_time or run_time > consumed_time or consumed_time > now_time:
+            raise CouncilReviewConflict("OIDC identity/run verification and JTI consumption timestamps are out of order.")
+        if (now_time - identity_time).total_seconds() > 600:
+            raise CouncilReviewConflict("Verified OIDC identity is too old to consume.")
+
+        with self._transaction() as connection:
+            round_row = self._round_row(connection, envelope.round_id)
+            self._ensure_active(connection, round_row, now)
+            if (
+                round_row["envelope_sha256"] != envelope.sha256
+                or round_row["repository_full_name"].casefold() != envelope.repository_full_name.casefold()
+                or round_row["pull_request_number"] != envelope.pull_request_number
+                or round_row["base_sha"] != envelope.base_sha
+                or round_row["head_sha"] != envelope.head_sha
+            ):
+                raise CouncilReviewForbidden("Review envelope no longer matches its immutable ledger round.")
+            assignment = connection.execute(
+                "SELECT * FROM council_review_assignments WHERE assignment_id=? AND round_id=?",
+                (assignment_id, envelope.round_id),
+            ).fetchone()
+            if assignment is None:
+                raise CouncilReviewNotFound("OIDC reviewer assignment does not exist in this round.")
+            if (
+                identity.agent_id != assignment["agent_id"]
+                or identity.role != assignment["role"]
+                or identity.credential_id != assignment["credential_id"]
+                or identity.run_id != assignment["run_id"]
+                or identity.correlation_id != assignment["correlation_id"]
+            ):
+                raise CouncilReviewForbidden("OIDC identity/run/credential does not match the immutable assignment.")
+            assigned_at = datetime.fromisoformat(assignment["assigned_at"].replace("Z", "+00:00"))
+            expires_at = datetime.fromisoformat(assignment["expires_at"].replace("Z", "+00:00"))
+            round_expires_at = datetime.fromisoformat(round_row["expires_at"].replace("Z", "+00:00"))
+            if (
+                identity_time < assigned_at
+                or run_time < assigned_at
+                or consumed_time < assigned_at
+                or identity_time >= expires_at
+                or run_time >= expires_at
+                or consumed_time >= expires_at
+                or consumed_time >= round_expires_at
+            ):
+                raise CouncilReviewConflict("OIDC identity consumption is outside the assignment/round window.")
+
+            try:
+                connection.execute(
+                    """
+                    INSERT INTO council_review_oidc_jti_uses(
+                        token_jti_sha256, round_id, assignment_id, role, agent_id,
+                        credential_id, run_id, workflow_run_id, workflow_run_attempt,
+                        repository_full_name, repository_id, pull_request_number,
+                        base_ref, base_sha, head_ref, head_sha, caller_sha, workflow_sha,
+                        caller_workflow_ref, job_workflow_ref, claims_sha256,
+                        run_evidence_sha256, verified_at, run_verified_at, consumed_at, consumed_by
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        identity.token_jti_sha256, envelope.round_id, assignment_id, role,
+                        identity.agent_id, identity.credential_id, identity.run_id,
+                        identity.workflow_run_id, identity.workflow_run_attempt,
+                        identity.repository_full_name, identity.repository_id,
+                        identity.pull_request_number, identity.base_ref, envelope.base_sha,
+                        identity.head_ref, envelope.head_sha, identity.caller_sha,
+                        identity.workflow_sha, identity.caller_workflow_ref,
+                        identity.job_workflow_ref, identity.claims_sha256,
+                        run_binding.evidence_sha256, identity_verified_at, run_verified_at,
+                        at, consumed_by,
+                    ),
+                )
+            except sqlite3.IntegrityError:
+                raise CouncilReviewConflict("OIDC JTI, reviewer assignment or workflow run was already consumed.") from None
+            row = connection.execute(
+                "SELECT * FROM council_review_oidc_jti_uses WHERE token_jti_sha256=?",
+                (identity.token_jti_sha256,),
+            ).fetchone()
+            if row is None:
+                raise CouncilReviewLedgerError("Consumed OIDC JTI record was not persisted.")
+            return dict(row)
 
     def record_execution_receipt(
         self,

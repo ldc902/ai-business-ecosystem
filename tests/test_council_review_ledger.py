@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 import pytest
 
 from ai_company.council_review_envelope import CouncilReviewEnvelope, CouncilReviewEnvelopeError
+from ai_company.github_actions_oidc import VerifiedReviewerWorkflowIdentity
+from ai_company.github_actions_reviewer_run import VerifiedReviewerRunPRBinding
 from ai_company.council_review_ledger import (
     AuthenticatedReviewerContext,
     CouncilExecutionReceipt,
@@ -157,6 +159,119 @@ def create_open_round(tmp_path):
     envelope = make_envelope()
     ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
     return ledger, envelope
+
+
+def make_oidc_identity_and_run_binding(
+    envelope: CouncilReviewEnvelope,
+    assignment: CouncilReviewAssignment,
+    *,
+    jti_value: str = "one-time-gha-jti",
+    workflow_run_id: int = 7001,
+    workflow_run_attempt: int = 1,
+    verified_at: str | None = None,
+) -> tuple[VerifiedReviewerWorkflowIdentity, VerifiedReviewerRunPRBinding]:
+    at = verified_at or timestamp()
+    jti_sha256 = digest(jti_value)
+    caller_sha = "c" * 40
+    workflow_sha = "d" * 40
+    reusable_sha = "e" * 40
+    dispatcher_path = ".github/workflows/council-review-dispatch.yml"
+    role_path = f".github/workflows/council-review-{assignment.role}.yml"
+    merge_ref = f"refs/pull/{envelope.pull_request_number}/merge"
+    run_identity = str(
+        uuid.uuid5(
+            uuid.UUID("7b1d74d8-e1f8-4c3d-83b8-1b91fc4d9f18"),
+            f"1474456259:{workflow_run_id}:{workflow_run_attempt}:{assignment.role}",
+        )
+    )
+    correlation_identity = str(
+        uuid.uuid5(
+            uuid.UUID("31b330a5-1e5e-4c0e-84dc-7c30a31e6b8d"),
+            jti_sha256,
+        )
+    )
+    identity = VerifiedReviewerWorkflowIdentity(
+        role=assignment.role,
+        agent_id=assignment.agent_id,
+        credential_id=f"gha-{jti_sha256}",
+        run_id=run_identity,
+        correlation_id=correlation_identity,
+        repository_full_name=envelope.repository_full_name,
+        repository_id="1474456259",
+        repository_owner_id="296272906",
+        workflow_run_id=workflow_run_id,
+        workflow_run_attempt=workflow_run_attempt,
+        pull_request_number=envelope.pull_request_number,
+        head_ref=envelope.head_ref,
+        base_ref=envelope.base_ref,
+        ref=merge_ref,
+        caller_sha=caller_sha,
+        workflow_sha=workflow_sha,
+        caller_workflow_ref=f"{envelope.repository_full_name}/{dispatcher_path}@{merge_ref}",
+        job_workflow_ref=f"{envelope.repository_full_name}/{role_path}@{reusable_sha}",
+        token_jti_sha256=jti_sha256,
+        claims_sha256=digest("claims-" + jti_value),
+        verified_at=at,
+    )
+    binding = VerifiedReviewerRunPRBinding(
+        repository_full_name=envelope.repository_full_name,
+        repository_id=identity.repository_id,
+        pull_request_number=envelope.pull_request_number,
+        pull_request_url=envelope.pull_request_url,
+        workflow_run_id=workflow_run_id,
+        workflow_run_attempt=workflow_run_attempt,
+        workflow_run_url=f"https://github.com/{envelope.repository_full_name}/actions/runs/{workflow_run_id}",
+        workflow_id=9001,
+        workflow_path=dispatcher_path,
+        workflow_name="Council Review Dispatcher",
+        event="pull_request",
+        status="in_progress",
+        caller_sha=caller_sha,
+        base_ref=envelope.base_ref,
+        base_sha=envelope.base_sha,
+        head_ref=envelope.head_ref,
+        head_sha=envelope.head_sha,
+        source_repository_full_name=envelope.repository_full_name,
+        source_repository_id=identity.repository_id,
+        envelope_sha256=envelope.sha256,
+        verified_at=at,
+        evidence_sha256=digest("run-binding-" + jti_value),
+    )
+    return identity, binding
+
+
+def add_oidc_assignment(
+    ledger: CouncilReviewLedger,
+    envelope: CouncilReviewEnvelope,
+    role_name: str,
+    *,
+    jti_value: str = "one-time-gha-jti",
+    workflow_run_id: int = 7001,
+    workflow_run_attempt: int = 1,
+    **changes,
+) -> CouncilReviewAssignment:
+    jti_sha256 = digest(jti_value)
+    run_identity = str(
+        uuid.uuid5(
+            uuid.UUID("7b1d74d8-e1f8-4c3d-83b8-1b91fc4d9f18"),
+            f"1474456259:{workflow_run_id}:{workflow_run_attempt}:{role_name}",
+        )
+    )
+    correlation_identity = str(
+        uuid.uuid5(
+            uuid.UUID("31b330a5-1e5e-4c0e-84dc-7c30a31e6b8d"),
+            jti_sha256,
+        )
+    )
+    return add_assignment(
+        ledger,
+        envelope,
+        role_name,
+        credential_id=f"gha-{jti_sha256}",
+        run_id=run_identity,
+        correlation_id=correlation_identity,
+        **changes,
+    )
 
 
 def add_assignment(ledger, envelope, role, **kwargs):
@@ -699,3 +814,181 @@ def test_status_does_not_claim_council_approval(tmp_path):
     status = ledger.get_round_status(envelope.round_id)
     assert status == "ready_for_evaluation"
     assert status not in {"approved_for_merge_consideration", "merged", "deployed"}
+
+
+def test_verified_oidc_identity_consumes_global_jti_and_binds_current_run_and_pr(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    jti_value = "signed-token-jti-alpha"
+    assignment = add_oidc_assignment(ledger, envelope, "architect", jti_value=jti_value)
+    identity, binding = make_oidc_identity_and_run_binding(
+        envelope, assignment, jti_value=jti_value
+    )
+    record = ledger.consume_reviewer_oidc_identity(
+        identity,
+        binding,
+        envelope,
+        assignment_id=assignment.assignment_id,
+        consumed_by="council-oidc-authenticator",
+    )
+    assert record["token_jti_sha256"] == digest(jti_value)
+    assert record["assignment_id"] == assignment.assignment_id
+    assert record["workflow_run_id"] == 7001
+    assert record["workflow_run_attempt"] == 1
+    assert record["head_sha"] == envelope.head_sha
+    assert jti_value not in str(record)
+
+
+def test_oidc_jti_cannot_be_reused_for_another_round(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    jti_value = "globally-single-use-token-jti"
+    first_assignment = add_oidc_assignment(ledger, envelope, "architect", jti_value=jti_value)
+    identity, binding = make_oidc_identity_and_run_binding(
+        envelope, first_assignment, jti_value=jti_value
+    )
+    ledger.consume_reviewer_oidc_identity(
+        identity, binding, envelope,
+        assignment_id=first_assignment.assignment_id,
+        consumed_by="council-oidc-authenticator",
+    )
+    with pytest.raises(CouncilReviewConflict):
+        ledger.consume_reviewer_oidc_identity(
+            identity, binding, envelope,
+            assignment_id=first_assignment.assignment_id,
+            consumed_by="council-oidc-authenticator",
+        )
+
+    next_envelope = make_envelope()
+    ledger.create_round(next_envelope, policy_version="stage98/1", created_by="bootstrap-service")
+    with pytest.raises(CouncilReviewConflict):
+        add_oidc_assignment(
+            ledger,
+            next_envelope,
+            "architect",
+            jti_value=jti_value,
+            workflow_run_id=7002,
+        )
+
+
+def test_oidc_run_and_correlation_ids_must_match_verifier_derivation(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    jti_value = "deterministic-identity-derivation"
+    assignment = add_oidc_assignment(ledger, envelope, "architect", jti_value=jti_value)
+    identity, binding = make_oidc_identity_and_run_binding(
+        envelope, assignment, jti_value=jti_value
+    )
+    with pytest.raises(CouncilReviewForbidden):
+        ledger.consume_reviewer_oidc_identity(
+            replace_identity_run_id(identity, new_id()),
+            binding,
+            envelope,
+            assignment_id=assignment.assignment_id,
+            consumed_by="council-oidc-authenticator",
+        )
+
+
+def replace_identity_run_id(identity, value):
+    from dataclasses import replace
+    return replace(identity, run_id=value)
+
+
+def test_oidc_jti_consumption_requires_matching_assignment_and_verified_run_binding(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    jti_value = "bound-to-assignment"
+    assignment = add_oidc_assignment(ledger, envelope, "reviewer", jti_value=jti_value)
+    identity, binding = make_oidc_identity_and_run_binding(
+        envelope, assignment, jti_value=jti_value
+    )
+    with pytest.raises(CouncilReviewForbidden):
+        ledger.consume_reviewer_oidc_identity(
+            identity,
+            replace(binding, head_sha="f" * 40),
+            envelope,
+            assignment_id=assignment.assignment_id,
+            consumed_by="council-oidc-authenticator",
+        )
+    with pytest.raises(CouncilReviewForbidden):
+        ledger.consume_reviewer_oidc_identity(
+            replace(identity, run_id=new_id()),
+            binding,
+            envelope,
+            assignment_id=assignment.assignment_id,
+            consumed_by="council-oidc-authenticator",
+        )
+
+
+def test_oidc_jti_cannot_be_consumed_before_assignment_or_after_expiry(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    jti_value = "out-of-time-window"
+    assignment = add_oidc_assignment(ledger, envelope, "test_engineer", jti_value=jti_value)
+    identity, binding = make_oidc_identity_and_run_binding(
+        envelope, assignment, jti_value=jti_value,
+        verified_at="2020-01-01T00:00:00Z",
+    )
+    with pytest.raises(CouncilReviewConflict):
+        ledger.consume_reviewer_oidc_identity(
+            identity,
+            binding,
+            envelope,
+            assignment_id=assignment.assignment_id,
+            consumed_by="council-oidc-authenticator",
+            consumed_at="2020-01-01T00:00:01Z",
+        )
+
+
+def test_one_workflow_run_attempt_cannot_consume_multiple_role_tokens(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    first_jti = "single-run-token-one"
+    first_assignment = add_oidc_assignment(
+        ledger, envelope, "architect", jti_value=first_jti, workflow_run_id=7100
+    )
+    identity, binding = make_oidc_identity_and_run_binding(
+        envelope, first_assignment, jti_value=first_jti, workflow_run_id=7100
+    )
+    ledger.consume_reviewer_oidc_identity(
+        identity, binding, envelope,
+        assignment_id=first_assignment.assignment_id,
+        consumed_by="council-oidc-authenticator",
+    )
+
+    next_envelope = make_envelope()
+    ledger.create_round(next_envelope, policy_version="stage98/1", created_by="bootstrap-service")
+    second_jti = "single-run-token-two"
+    second_assignment = add_oidc_assignment(
+        ledger, next_envelope, "reviewer", jti_value=second_jti, workflow_run_id=7100
+    )
+    second_identity, second_binding = make_oidc_identity_and_run_binding(
+        next_envelope, second_assignment, jti_value=second_jti, workflow_run_id=7100
+    )
+    with pytest.raises(CouncilReviewConflict):
+        ledger.consume_reviewer_oidc_identity(
+            second_identity, second_binding, next_envelope,
+            assignment_id=second_assignment.assignment_id,
+            consumed_by="council-oidc-authenticator",
+        )
+
+
+def test_oidc_jti_consumption_records_are_immutable(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    jti_value = "immutable-oidc-jti"
+    assignment = add_oidc_assignment(ledger, envelope, "architect", jti_value=jti_value)
+    identity, binding = make_oidc_identity_and_run_binding(
+        envelope, assignment, jti_value=jti_value
+    )
+    record = ledger.consume_reviewer_oidc_identity(
+        identity,
+        binding,
+        envelope,
+        assignment_id=assignment.assignment_id,
+        consumed_by="council-oidc-authenticator",
+    )
+    with sqlite3.connect(ledger.database_path) as connection:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "UPDATE council_review_oidc_jti_uses SET consumed_by='forged' WHERE token_jti_sha256=?",
+                (record["token_jti_sha256"],),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "DELETE FROM council_review_oidc_jti_uses WHERE token_jti_sha256=?",
+                (record["token_jti_sha256"],),
+            )
