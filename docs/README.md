@@ -213,6 +213,11 @@ Stage reports are intentionally kept separate because each captures a different 
 - [RELEASE_NOTES_0.3.1.md](RELEASE_NOTES_0.3.1.md)
 - [SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md](SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md)
 
+## Governance and independent review research
+
+- [EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md](EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md) — dated assessment of Sourcery/CodeRabbit advisory review, GitHub App identity and webhook provenance, per-review model attestation requirements, and why external bot feedback does not satisfy the Stage 98 source-council quorum.
+- [SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md](SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md) — research-only provider/model and cost candidate; not a live price schedule or spending approval.
+
 ## Templates and structured records
 
 The templates are reusable empty/example assets; the root reports and examples must stay synthetic.
