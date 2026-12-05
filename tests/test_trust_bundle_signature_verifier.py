@@ -76,6 +76,17 @@ def _signed_bundle() -> tuple[ParsedVerifierTrustBundle, bytes]:
     return parse_verifier_trust_bundle(_serialize(document)), public_key
 
 
+def _with_signature(
+    bundle: ParsedVerifierTrustBundle,
+    signature: bytes,
+) -> ParsedVerifierTrustBundle:
+    context = b"AI-COMPANY-VERIFIER-TRUST-BUNDLE-V1" + bytes([0])
+    unsigned = json.loads(bundle.signed_payload[len(context):].decode("ascii"))
+    document = dict(unsigned)
+    document["signature"] = {"algorithm": "Ed25519", "value": _b64(signature)}
+    return parse_verifier_trust_bundle(_serialize(document))
+
+
 def test_verifies_bundle_with_the_exact_caller_pinned_key() -> None:
     bundle, public_key = _signed_bundle()
 
@@ -151,17 +162,13 @@ def test_rejects_a_signature_from_another_key() -> None:
         )
 
 
-def test_rejects_modified_signature_bytes() -> None:
+def test_rejects_modified_but_canonical_signature_bytes() -> None:
     bundle, public_key = _signed_bundle()
-    modified = replace(
-        bundle,
-        signature=replace(
-            bundle.signature,
-            decoded_bytes=bytes([1]) + bundle.signature.decoded_bytes[1:],
-        ),
-    )
+    changed = bytes([bundle.signature.decoded_bytes[0] ^ 1])
+    changed += bundle.signature.decoded_bytes[1:]
+    modified = _with_signature(bundle, changed)
 
-    with pytest.raises(TrustBundleSignatureVerificationError, match="noncanonical"):
+    with pytest.raises(TrustBundleSignatureVerificationError, match="does not verify"):
         verify_trust_bundle_signature(
             bundle=modified,
             trusted_authority_id="owner-policy-authority",
