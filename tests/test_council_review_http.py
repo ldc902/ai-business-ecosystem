@@ -233,6 +233,7 @@ def test_reviewer_admission_accepts_only_bearer_header_and_empty_body(tmp_path):
         "Bearer token with spaces",
         "Bearer " + ("x" * 33_000),
     ],
+    ids=["missing", "basic-scheme", "empty-bearer", "bearer-with-spaces", "oversized-bearer-token"],
 )
 def test_reviewer_admission_rejects_invalid_authorization(tmp_path, authorization):
     from uuid import uuid4
