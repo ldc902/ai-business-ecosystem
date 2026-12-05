@@ -197,14 +197,14 @@ def test_policy_retrieval_failure_does_not_persist_a_partial_round(tmp_path):
     service, ledger, envelope, source, checks, policy_factory = make_service(tmp_path)
     policy_factory.result = RuntimeError("private provider response must not leak")
 
-    with pytest.raises(CouncilReviewRoundRegistrationUnavailable, match="RuntimeError"):
+    with pytest.raises(CouncilReviewRoundRegistrationUnavailable, match="RuntimeError") as error:
         service.register(envelope, read_token=READ_TOKEN)
 
+    assert READ_TOKEN not in str(error.value)
     assert source.calls
     assert checks.calls
     assert policy_factory.tokens == [READ_TOKEN]
     assert round_count(ledger) == 0
-    assert READ_TOKEN not in str(ledger.get_snapshot(envelope.round_id)) if round_count(ledger) else True
 
 
 def test_duplicate_immutable_round_id_is_rejected(tmp_path):
