@@ -88,6 +88,9 @@ Research files under `docs/` are hypotheses and dated evidence. Interview guides
 
 ## 7. Pull-request policy and current queue
 
+- PR #206 is this documentation-only consolidation pass. It touches 20 root/docs paths only; it contains no `src/`, `tests/`, product implementation or workflow changes. It remains Draft while exact-head CI and CodeQL run.
+- PR #202 (Stage 96) and PR #203 (Stage 97) remain Draft and lack genuine source-council decisions. Do not merge them.
+
 Keep only focused, reviewable work surfaces. Before reopening or recovering any historical branch, compare it with live `main`, identify the exact incremental files, check dependency order, and create one new PR on current main. Never merge stale stacked ancestry wholesale.
 
 The source-code gate remains closed until Issue #204 provides a genuine independent source-review path. CI, CodeQL, static inspection, proposal validation, and this checkpoint are not AI-council votes. Draft PRs without that decision are not merge-ready.
