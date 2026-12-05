@@ -18,6 +18,10 @@ from ai_company.council_review_envelope import (
 )
 
 
+BASE_SHA = "a" * 40
+HEAD_SHA = "b" * 40
+
+
 def digest(char: str) -> str:
     return hashlib.sha256(char.encode("ascii")).hexdigest()
 
@@ -53,11 +57,16 @@ def make_envelope(**changes) -> CouncilReviewEnvelope:
         "pull_request_url": "https://github.com/ldc902/ai-business-ecosystem/pull/208",
         "pull_request_state": "open",
         "pull_request_is_draft": True,
+        "pull_request_author_node_id": "U_kgDOEajECg",
+        "pull_request_author_login": "ldc902",
         "base_ref": "main",
-        "base_sha": "a" * 40,
+        "base_sha": BASE_SHA,
         "head_ref": "feat/council",
-        "head_sha": "b" * 40,
-        "merge_base_sha": "a" * 40,
+        "head_sha": HEAD_SHA,
+        "merge_base_sha": BASE_SHA,
+        "head_repository_node_id": "R_kgDOV-Jqww",
+        "head_repository_full_name": "ldc902/ai-business-ecosystem",
+        "head_repository_url": "https://github.com/ldc902/ai-business-ecosystem",
         "diff_manifest_sha256": digest("d"),
         "diff_manifest_schema_version": 1,
         "diff_file_count": 2,
@@ -71,6 +80,10 @@ def make_envelope(**changes) -> CouncilReviewEnvelope:
     }
     fields.update(changes)
     return CouncilReviewEnvelope(**fields)
+
+
+def make_manifest(files, **kwargs):
+    return build_diff_manifest(files, base_sha=BASE_SHA, head_sha=HEAD_SHA, **kwargs)
 
 
 def test_canonical_json_is_sorted_compact_utf8_and_has_no_newline():
@@ -127,6 +140,9 @@ def test_repository_path_normalizes_unicode_and_rejects_unsafe_paths():
         "src/trailing./x",
         "src/trailing /x",
         "src/NUL.txt",
+        "src/drive:C/x.py",
+        "src/name?.py",
+        "src/format\u200bchar.py",
         "src/\x00evil.py",
     ):
         with pytest.raises(CouncilReviewEnvelopeError):
@@ -233,7 +249,14 @@ def test_diff_manifest_is_sorted_canonical_and_deduplicates_blob_bytes():
     assert [entry["path"] for entry in document["files"]] == ["a.py", "z.py"]
     assert result.file_count == 2
     assert result.total_blob_bytes == 30
+    assert result.base_sha == BASE_SHA
+    assert result.head_sha == HEAD_SHA
+    assert document["source"] == {"base_sha": BASE_SHA, "head_sha": HEAD_SHA}
     assert result.sha256 == hashlib.sha256(result.canonical_bytes).hexdigest()
+    another_revision = build_diff_manifest(
+        items, base_sha=BASE_SHA, head_sha="c" * 40
+    )
+    assert another_revision.sha256 != result.sha256
 
 
 @pytest.mark.parametrize(
@@ -339,6 +362,9 @@ def test_envelope_is_canonical_round_trippable_and_hash_bound():
     [
         ("repository_url", "https://evil.example/ldc902/ai-business-ecosystem"),
         ("pull_request_url", "https://github.com/other/repo/pull/208"),
+        ("pull_request_author_login", ""),
+        ("head_repository_full_name", "attacker/fork"),
+        ("head_repository_url", "https://github.com/attacker/fork"),
         ("pull_request_state", "closed"),
         ("base_sha", "A" * 40),
         ("head_sha", "not-a-sha"),
@@ -351,6 +377,9 @@ def test_envelope_is_canonical_round_trippable_and_hash_bound():
         ("required_codeql_run_ids", ()),
         ("created_at", "2026-12-06T00:00:00"),
         ("expires_at", "2026-12-05T23:59:59Z"),
+        ("verified_at", "2026-12-06 00:00:01Z"),
+        ("created_at", "2026-12-06t00:00:00Z"),
+        ("expires_at", "2026-12-06T00:00:00.1234567Z"),
     ],
 )
 def test_envelope_rejects_invalid_source_identity_and_evidence(field, value):
@@ -396,13 +425,36 @@ def test_envelope_wire_parser_rejects_boolean_schema_version():
         envelope_from_dict(document)
 
 
-def test_envelope_rejects_whitespace_source_refs_and_oversized_diff():
-    with pytest.raises(CouncilReviewEnvelopeError):
-        make_envelope(head_ref="feature branch")
+def test_envelope_rejects_git_invalid_source_refs_and_oversized_diff():
+    for invalid_ref in (
+        "feature branch", "feature..branch", "feature@{1}", "/leading",
+        "trailing/", "refs//heads/main", "refs/.hidden/name",
+        "refs/heads/topic.lock", "refs/heads/name?",
+    ):
+        with pytest.raises(CouncilReviewEnvelopeError):
+            make_envelope(head_ref=invalid_ref)
     with pytest.raises(CouncilReviewEnvelopeError):
         make_envelope(diff_file_count=501)
     with pytest.raises(CouncilReviewEnvelopeError):
         make_envelope(diff_total_blob_bytes=50 * 1024 * 1024 + 1)
+
+
+def test_manifest_requires_distinct_valid_source_shas():
+    items = [
+        DiffFile(
+            path="a.bin",
+            change_type="added",
+            base=None,
+            head=blob("f" * 40, classification="binary"),
+        )
+    ]
+    for base_sha, head_sha in (
+        ("bad", HEAD_SHA),
+        (BASE_SHA, "BAD"),
+        (BASE_SHA, BASE_SHA),
+    ):
+        with pytest.raises(CouncilReviewEnvelopeError):
+            build_diff_manifest(items, base_sha=base_sha, head_sha=head_sha)
 
 
 def test_envelope_ids_and_refs_are_bound_to_registered_repository_and_pr():

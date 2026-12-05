@@ -15,7 +15,10 @@ from typing import Any, Literal
 _GIT_OID_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}$")
-_REF_RE = re.compile(r"^[^\x00-\x20\x7f]{1,255}$")
+_REF_RE = re.compile(r"^[^\x00-\x20\x7f~^:?*\\\[] {0,254}$".replace("] {0,254}","]{0,254}"))
+_RFC3339_RE = re.compile(
+    r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-]\\d{2}:\\d{2})$"
+)
 _CHANGE_TYPES = frozenset({"added", "modified", "deleted", "renamed"})
 _CLASSIFICATIONS = frozenset({"text", "binary", "symlink", "lfs", "submodule"})
 _MAX_FILES = 500
@@ -139,6 +142,8 @@ def normalize_repository_path(value: Any) -> str:
     if not isinstance(value, str) or not value or value.startswith("/") or "\\" in value:
         _fail("Repository paths must be non-empty relative POSIX paths.")
     normalized = unicodedata.normalize("NFC", value)
+    if ":" in normalized:
+        _fail("Repository paths cannot contain drive or alternate-stream separators.")
     if normalized.startswith("/") or normalized.endswith("/"):
         _fail("Repository paths cannot be absolute or end with a separator.")
     parts = normalized.split("/")
@@ -147,17 +152,32 @@ def normalize_repository_path(value: Any) -> str:
     for part in parts:
         if part.endswith((".", " ")):
             _fail("Repository path components cannot end with a dot or space.")
-        if any(unicodedata.category(char) in {"Cc", "Cs"} for char in part):
-            _fail("Repository paths cannot contain control or surrogate characters.")
+        if any(
+            unicodedata.category(char) in {"Cc", "Cf", "Cs"}
+            or char in '<>:"|?*'
+            for char in part
+        ):
+            _fail("Repository paths cannot contain control, format or Windows-invalid characters.")
         stem = part.split(".", 1)[0].upper()
-        if stem in _WINDOWS_RESERVED:
+        if stem in _WINDOWS_RESERVED or stem in {"COM¹", "COM²", "COM³", "LPT¹", "LPT²", "LPT³"}:
             _fail("Repository path contains a reserved cross-platform filename.")
     return normalized
 
 
+def _valid_git_ref(value: str) -> bool:
+    if not _REF_RE.fullmatch(value) or value == "@" or ".." in value or "@{" in value:
+        return False
+    if value.startswith("/") or value.endswith(("/", ".")) or "//" in value:
+        return False
+    for component in value.split("/"):
+        if component.startswith(".") or component.endswith(".lock"):
+            return False
+    return True
+
+
 def _utc_timestamp(value: Any, field: str) -> str:
-    if not isinstance(value, str) or not value or value != value.strip():
-        _fail(f"{field} must be an RFC 3339 timestamp.")
+    if not isinstance(value, str) or not _RFC3339_RE.fullmatch(value):
+        _fail(f"{field} must be a strict RFC 3339 timestamp.")
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except (ValueError, TypeError):
@@ -282,6 +302,8 @@ class DiffFile:
 class DiffManifest:
     """Canonical immutable diff-manifest bytes and their content digest."""
 
+    base_sha: str
+    head_sha: str
     canonical_bytes: bytes
     sha256: str
     file_count: int
@@ -291,6 +313,8 @@ class DiffManifest:
 def build_diff_manifest(
     files: Sequence[DiffFile],
     *,
+    base_sha: str,
+    head_sha: str,
     max_files: int = _MAX_FILES,
     max_total_blob_bytes: int = _MAX_TOTAL_BLOB_BYTES,
 ) -> DiffManifest:
@@ -299,6 +323,10 @@ def build_diff_manifest(
     This pure function does not retrieve GitHub data. Its caller must obtain every
     entry by immutable tree/blob object ID at the envelope's exact base and head SHAs.
     """
+    _git_oid(base_sha, "Diff manifest base SHA")
+    _git_oid(head_sha, "Diff manifest head SHA")
+    if base_sha == head_sha:
+        _fail("Diff manifest base and head SHAs must be different.")
     if isinstance(files, (str, bytes)) or not isinstance(files, Sequence):
         _fail("Diff manifest files must be a sequence.")
     if isinstance(max_files, bool) or not isinstance(max_files, int) or max_files < 1:
@@ -366,12 +394,15 @@ def build_diff_manifest(
     ordered = sorted(files, key=lambda item: item.path.encode("utf-8"))
     document = {
         "schema_version": 1,
+        "source": {"base_sha": base_sha, "head_sha": head_sha},
         "files": [item.to_dict() for item in ordered],
         "file_count": len(ordered),
         "total_blob_bytes": total_blob_bytes,
     }
     encoded = canonical_json_bytes(document)
     return DiffManifest(
+        base_sha=base_sha,
+        head_sha=head_sha,
         canonical_bytes=encoded,
         sha256=hashlib.sha256(encoded).hexdigest(),
         file_count=len(ordered),
@@ -391,11 +422,16 @@ class CouncilReviewEnvelope:
     pull_request_url: str
     pull_request_state: Literal["open"]
     pull_request_is_draft: bool
+    pull_request_author_node_id: str
+    pull_request_author_login: str
     base_ref: str
     base_sha: str
     head_ref: str
     head_sha: str
     merge_base_sha: str
+    head_repository_node_id: str
+    head_repository_full_name: str
+    head_repository_url: str
     diff_manifest_sha256: str
     diff_manifest_schema_version: int
     diff_file_count: int
@@ -430,13 +466,27 @@ class CouncilReviewEnvelope:
             _fail("Only an open pull request can be placed in a review envelope.")
         if not isinstance(self.pull_request_is_draft, bool):
             _fail("pull_request_is_draft must be a boolean.")
+        _text(self.pull_request_author_node_id, "pull_request_author_node_id", maximum=128)
+        _text(self.pull_request_author_login, "pull_request_author_login", maximum=39)
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,39}", self.pull_request_author_login):
+            _fail("pull_request_author_login must be a GitHub login.")
         _text(self.base_ref, "base_ref", maximum=255)
         _text(self.head_ref, "head_ref", maximum=255)
-        if not _REF_RE.fullmatch(self.base_ref) or not _REF_RE.fullmatch(self.head_ref):
-            _fail("Source refs cannot contain whitespace or Git-forbidden control characters.")
+        if not _valid_git_ref(self.base_ref) or not _valid_git_ref(self.head_ref):
+            _fail("Source refs do not satisfy Git check-ref-format rules.")
         _git_oid(self.base_sha, "base_sha")
         _git_oid(self.head_sha, "head_sha")
         _git_oid(self.merge_base_sha, "merge_base_sha")
+        _text(self.head_repository_node_id, "head_repository_node_id", maximum=128)
+        _text(self.head_repository_full_name, "head_repository_full_name", maximum=140)
+        if not _REPOSITORY_RE.fullmatch(self.head_repository_full_name):
+            _fail("head_repository_full_name is malformed.")
+        if (
+            self.head_repository_node_id != self.repository_node_id
+            or self.head_repository_full_name != self.repository_full_name
+            or self.head_repository_url != self.repository_url
+        ):
+            _fail("Pull-request source repository must match the registered target repository; forks are blocked.")
         _sha256(self.diff_manifest_sha256, "diff_manifest_sha256")
         if (
             isinstance(self.diff_manifest_schema_version, bool)
@@ -486,6 +536,8 @@ class CouncilReviewEnvelope:
                 "html_url": self.pull_request_url,
                 "state": self.pull_request_state,
                 "is_draft": self.pull_request_is_draft,
+                "author_node_id": self.pull_request_author_node_id,
+                "author_login": self.pull_request_author_login,
             },
             "source": {
                 "base_ref": self.base_ref,
@@ -493,6 +545,9 @@ class CouncilReviewEnvelope:
                 "head_ref": self.head_ref,
                 "head_sha": self.head_sha,
                 "merge_base_sha": self.merge_base_sha,
+                "head_repository_node_id": self.head_repository_node_id,
+                "head_repository_full_name": self.head_repository_full_name,
+                "head_repository_url": self.head_repository_url,
             },
             "diff": {
                 "manifest_schema_version": self.diff_manifest_schema_version,
@@ -537,8 +592,13 @@ def envelope_from_dict(value: Any) -> CouncilReviewEnvelope:
         _fail("Unsupported council review protocol version.")
     nested_fields = {
         "repository": {"node_id", "full_name", "html_url"},
-        "pull_request": {"number", "html_url", "state", "is_draft"},
-        "source": {"base_ref", "base_sha", "head_ref", "head_sha", "merge_base_sha"},
+        "pull_request": {
+            "number", "html_url", "state", "is_draft", "author_node_id", "author_login"
+        },
+        "source": {
+            "base_ref", "base_sha", "head_ref", "head_sha", "merge_base_sha",
+            "head_repository_node_id", "head_repository_full_name", "head_repository_url",
+        },
         "diff": {"manifest_schema_version", "file_count", "total_blob_bytes", "manifest_sha256"},
         "checks": {"inventory_sha256", "required_ci_run_ids", "required_codeql_run_ids"},
     }
@@ -560,11 +620,16 @@ def envelope_from_dict(value: Any) -> CouncilReviewEnvelope:
         pull_request_url=pull_request["html_url"],
         pull_request_state=pull_request["state"],
         pull_request_is_draft=pull_request["is_draft"],
+        pull_request_author_node_id=pull_request["author_node_id"],
+        pull_request_author_login=pull_request["author_login"],
         base_ref=source["base_ref"],
         base_sha=source["base_sha"],
         head_ref=source["head_ref"],
         head_sha=source["head_sha"],
         merge_base_sha=source["merge_base_sha"],
+        head_repository_node_id=source["head_repository_node_id"],
+        head_repository_full_name=source["head_repository_full_name"],
+        head_repository_url=source["head_repository_url"],
         diff_manifest_sha256=diff["manifest_sha256"],
         diff_manifest_schema_version=diff["manifest_schema_version"],
         diff_file_count=diff["file_count"],
