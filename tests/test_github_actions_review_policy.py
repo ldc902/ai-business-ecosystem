@@ -200,7 +200,7 @@ def make_verifier(
     *,
     mutate=None,
     unavailable: dict[str, int] | None = None,
-    token: str | None = None,
+    token: str = "ghs_test_read_only_token",
 ):
     state = deepcopy(data)
     unavailable = unavailable or {}
@@ -369,6 +369,24 @@ def test_deployment_records_and_all_statuses_are_bound_to_snapshot():
     assert evidence.in_progress_production_deployments == ()
 
 
+def test_branch_name_match_without_exact_reviewed_sha_is_not_a_candidate_deployment():
+    data = fixture_data()
+    data["deployments"] = [
+        deployment(
+            58,
+            sha="c" * 40,
+            ref=HEAD_REF,
+            environment="preview",
+            production_environment=False,
+            transient_environment=True,
+        )
+    ]
+    data["statuses"][58] = [deployment_status(581, "success", environment="preview")]
+    verifier, _ = make_verifier(data)
+    evidence = verifier.verify(make_envelope())
+    assert evidence.candidate_head_deployments == ()
+
+
 def test_in_progress_production_deployment_is_explicitly_recorded():
     data = fixture_data()
     data["deployments"] = [deployment(56)]
@@ -419,9 +437,17 @@ def test_short_lived_authorization_header_is_not_persisted_or_returned():
     verifier, observed = make_verifier(fixture_data(), token=token)
     evidence = verifier.verify(make_envelope())
     assert observed and all(value == f"Bearer {token}" for value in observed)
+    assert verifier._authorization_token is None
     assert token not in evidence.canonical_bytes.decode("utf-8")
     assert token not in json.dumps(evidence.to_dict())
     assert token not in repr(evidence)
+
+
+def test_policy_verifier_is_single_use_after_clearing_broker_token():
+    verifier, _ = make_verifier(fixture_data())
+    verifier.verify(make_envelope())
+    with pytest.raises(GitHubPolicyEvidenceUnavailable):
+        verifier.verify(make_envelope())
 
 
 def test_invalid_timestamp_and_duplicate_rulesets_are_rejected():
@@ -444,6 +470,17 @@ def test_envelope_from_a_fork_is_rejected_before_policy_fetch():
     verifier, _ = make_verifier(fixture_data())
     with pytest.raises(GitHubPolicyEvidenceError):
         verifier.verify(env)
+
+
+def test_missing_or_invalid_broker_token_is_rejected():
+    with pytest.raises(ValueError):
+        GitHubRepositoryPolicyVerifier(
+            repository_full_name=REPOSITORY,
+            repository_id=REPOSITORY_ID,
+            repository_node_id=REPOSITORY_NODE_ID,
+            authorization_token=None,
+            transport=httpx.MockTransport(lambda _request: httpx.Response(404)),
+        )
 
 
 @pytest.mark.parametrize(

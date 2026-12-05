@@ -289,9 +289,10 @@ class GitHubRepositoryPolicyVerifier:
     unknown active rulesets, incomplete pages or deployments with no status are
     unavailable/blocked, never evidence of an empty deployment history.
 
-    An optional short-lived GitHub token may be supplied by the existing trusted
-    credential broker. It is held only in the HTTP client's Authorization header
-    and is never returned, hashed, persisted or included in error messages.
+    A short-lived GitHub read token from the trusted credential broker is mandatory.
+    It is held only until this verifier finishes its single verification attempt; the
+    HTTP client is closed and the in-memory token reference is cleared in all outcomes.
+    The token is never returned, hashed, persisted or included in error messages.
     """
 
     def __init__(
@@ -305,7 +306,7 @@ class GitHubRepositoryPolicyVerifier:
         expected_required_contexts: tuple[str, ...] = _EXPECTED_RULESET_REQUIRED_CONTEXTS,
         expected_integration_id: int = _EXPECTED_REQUIRED_CHECK_INTEGRATION,
         timeout_seconds: float = 8.0,
-        authorization_token: str | None = None,
+        authorization_token: str,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         if not isinstance(repository_full_name, str) or not _REPOSITORY_RE.fullmatch(repository_full_name):
@@ -329,13 +330,13 @@ class GitHubRepositoryPolicyVerifier:
             raise ValueError("expected_integration_id must be a positive integer.")
         if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not 1 <= float(timeout_seconds) <= 30:
             raise ValueError("timeout_seconds must be between 1 and 30 seconds.")
-        if authorization_token is not None and (
+        if (
             not isinstance(authorization_token, str)
             or not authorization_token
             or len(authorization_token) > 4096
             or any(char.isspace() for char in authorization_token)
         ):
-            raise ValueError("authorization_token must be a non-empty opaque token without whitespace.")
+            raise ValueError("authorization_token from the trusted credential broker is required and must be a non-empty opaque token.")
         self.repository_full_name = repository_full_name
         self.repository_id = str(repository_id)
         self.repository_node_id = repository_node_id
@@ -344,7 +345,7 @@ class GitHubRepositoryPolicyVerifier:
         self.expected_required_contexts = tuple(expected_required_contexts)
         self.expected_integration_id = expected_integration_id
         self.timeout_seconds = float(timeout_seconds)
-        self._authorization_token = authorization_token
+        self._authorization_token: str | None = authorization_token
         self._transport = transport
 
     def _client(self) -> httpx.Client:
@@ -353,8 +354,9 @@ class GitHubRepositoryPolicyVerifier:
             "X-GitHub-Api-Version": _API_VERSION,
             "User-Agent": "ai-business-ecosystem-repository-policy-verifier",
         }
-        if self._authorization_token is not None:
-            headers["Authorization"] = f"Bearer {self._authorization_token}"
+        if self._authorization_token is None:
+            raise GitHubPolicyEvidenceUnavailable("This policy verifier has already consumed its read token.")
+        headers["Authorization"] = f"Bearer {self._authorization_token}"
         return httpx.Client(
             timeout=self.timeout_seconds,
             follow_redirects=False,
@@ -733,6 +735,8 @@ class GitHubRepositoryPolicyVerifier:
             _fail("Review envelope repository identity does not match this policy verifier.")
         if envelope.head_repository_full_name.casefold() != self.repository_full_name.casefold():
             _fail("Fork-originated pull requests cannot be used for policy evidence.")
+        if self._authorization_token is None:
+            raise GitHubPolicyEvidenceUnavailable("This policy verifier has already consumed its read token.")
         try:
             with self._client() as client:
                 default_branch = self._repository_default_branch(client, envelope)
@@ -746,11 +750,15 @@ class GitHubRepositoryPolicyVerifier:
             raise GitHubPolicyEvidenceError(
                 "Repository policy or deployment evidence was malformed or internally inconsistent."
             ) from None
+        finally:
+            # The verifier is deliberately single-use: discard the broker token
+            # after a success or failure rather than retaining it on a long-lived object.
+            self._authorization_token = None
 
         candidate = tuple(
             item.deployment_id
             for item in deployments
-            if item.sha == envelope.head_sha or item.ref == envelope.head_ref
+            if item.sha == envelope.head_sha
         )
         in_progress_production = tuple(
             item.deployment_id
