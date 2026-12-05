@@ -4,6 +4,7 @@ import hashlib
 import ipaddress
 import json
 import re
+import unicodedata
 import uuid
 from typing import Any
 
@@ -28,7 +29,7 @@ def _safe_semantic_failure_detail(error: SemanticAcceptanceError) -> str:
     """Expose a bounded code-authored diagnostic, never raw model output or packet data."""
     diagnostic = " ".join(str(error).split())
     diagnostic = "".join(
-        char for char in diagnostic if ord(char) >= 32 and ord(char) != 127
+        char for char in diagnostic if unicodedata.category(char) != "Cc"
     )
     return diagnostic[:240] or "No safe diagnostic detail was available."
 
