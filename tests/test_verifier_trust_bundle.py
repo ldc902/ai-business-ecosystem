@@ -279,6 +279,23 @@ def test_rejects_non_string_lifecycle_state_values(
 
 
 @pytest.mark.parametrize(
+    ("current", "next_state"),
+    [
+        ("unknown", "active"),
+        ("active", "unknown"),
+        ("", "active"),
+        ("active", ""),
+    ],
+)
+def test_rejects_unsupported_string_lifecycle_state_values(
+    current: str,
+    next_state: str,
+) -> None:
+    with pytest.raises(TrustAnchorTransitionError):
+        validate_trust_anchor_state_transition(current, next_state)
+
+
+@pytest.mark.parametrize(
     "raw",
     [b"", b"x" * 65_537, b"\xff", b"[]"],
     ids=["empty", "oversized_document", "invalid_utf8", "non_object_root"],
