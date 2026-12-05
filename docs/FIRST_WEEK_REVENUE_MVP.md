@@ -1,8 +1,10 @@
 # First-Week Revenue MVP — owner review gate
 
-**Status:** preparation package only. This document is a test plan, not proof of a sale, a live seller account, a published listing, or guaranteed income.
+**Status:** historical preparation package only. The current owner priority is to complete the governed ecosystem core; this 28 November commercial plan is not the active project directive, launch authorization or proof of a sale, live seller account, published listing or guaranteed income. See [the current project checkpoint](PROJECT_STATE.md).
 
-## Decision
+## Historical decision — 28 November 2026
+
+The following was the commercial experiment proposal at the time; it is subordinate to the later ecosystem-first owner priority and is not an instruction to pause ecosystem engineering.
 
 Pause broad ecosystem expansion and test one narrow service first: a short-form product-ad creative package, with one optional local motion-graphics MP4 path from buyer-supplied still images. Deterministic template-based scripting, hooks and storyboard planning support the production; the current Workbench does not call an LLM; any generative-video footage is optional and must use a provider/account whose exact plan permits the intended commercial use.
 
