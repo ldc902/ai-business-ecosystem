@@ -95,6 +95,11 @@ def identity(**changes):
 
 def response_data(*, pr=None, run=None):
     repo = {"id": int(REPOSITORY_ID), "full_name": REPOSITORY}
+    run_repo = {
+        "id": int(REPOSITORY_ID),
+        "name": "ai-business-ecosystem",
+        "url": f"https://api.github.com/repos/{REPOSITORY}",
+    }
     base = {"ref": "main", "sha": BASE_SHA, "repo": repo}
     head = {
         "ref": "feat/stage-98-council-bootstrap-2026-12-06",
@@ -123,7 +128,13 @@ def response_data(*, pr=None, run=None):
         "repository": repo,
         "head_repository": repo,
         "html_url": f"https://github.com/{REPOSITORY}/actions/runs/{RUN_ID}",
-        "pull_requests": [{"number": PR_NUMBER, "head": head, "base": base}],
+        "pull_requests": [
+            {
+                "number": PR_NUMBER,
+                "head": {"ref": head["ref"], "sha": head["sha"], "repo": run_repo},
+                "base": {"ref": base["ref"], "sha": base["sha"], "repo": run_repo},
+            }
+        ],
     }
     if pr:
         pr_data.update(pr)

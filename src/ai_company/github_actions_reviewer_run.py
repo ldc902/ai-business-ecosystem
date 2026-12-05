@@ -89,6 +89,25 @@ def _repo_identity(value: Any, *, field: str, full_name: str, repository_id: str
     if name.casefold() != full_name.casefold():
         _fail(f"{field} repository name does not match the registered repository.")
 
+def _repo_reference_identity(
+    value: Any, *, field: str, full_name: str, repository_id: str
+) -> None:
+    """Validate the compact repository object embedded in Actions PR associations."""
+    if not isinstance(value, Mapping):
+        _fail(f"{field} repository identity is missing.")
+    repo_id = value.get("id")
+    if isinstance(repo_id, bool) or str(repo_id) != repository_id:
+        _fail(f"{field} repository ID does not match the registered repository.")
+    expected_name = full_name.rsplit("/", 1)[1]
+    name = _required_text(value.get("name"), f"{field}.name", maximum=100)
+    if name.casefold() != expected_name.casefold():
+        _fail(f"{field} repository name does not match the registered repository.")
+    api_url = value.get("url")
+    if api_url is not None:
+        expected_url = f"https://api.github.com/repos/{full_name}"
+        if api_url != expected_url:
+            _fail(f"{field} repository API URL does not match the registered repository.")
+
 
 def _validate_actions_run_url(value: Any, *, repository: str, run_id: int) -> str:
     url = _required_text(value, "workflow run html_url", maximum=512)
@@ -285,7 +304,12 @@ class GitHubActionsReviewerRunVerifier:
                 _fail(f"Workflow run is missing pull request {side} metadata.")
             if actual_side.get("ref") != expected_side.get("ref") or actual_side.get("sha") != expected_side.get("sha"):
                 _fail(f"Workflow run's pull request {side} metadata is stale or mismatched.")
-            _repo_identity(actual_side.get("repo"), field=f"workflow run pull request {side}", full_name=self.repository_full_name, repository_id=self.repository_id)
+            _repo_reference_identity(
+                actual_side.get("repo"),
+                field=f"workflow run pull request {side}",
+                full_name=self.repository_full_name,
+                repository_id=self.repository_id,
+            )
 
         observed = verified_at or datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
         _required_text(observed, "verified_at", maximum=64)
