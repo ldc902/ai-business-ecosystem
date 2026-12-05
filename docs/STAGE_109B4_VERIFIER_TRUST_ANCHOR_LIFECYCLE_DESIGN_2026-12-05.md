@@ -232,6 +232,12 @@ The first bounded code slice is now present on this feature branch:
 - The pure transition validator permits only PENDING to ACTIVE/REVOKED, ACTIVE to RETIRING/REVOKED, and RETIRING to RETIRED/REVOKED. RETIRED and REVOKED are terminal.
 - The module does not load a trust root, read provider keyring entries, sign bundles, authenticate owner approval, persist generations, call the network, access a TPM or authorize execution.
 - Source and test files were checked for the 100-character line limit; no over-limit lines remain.
-- These new source/tests have not yet been executed by CI. A fresh exact-head six-job run is required before claiming this slice validated.
+- The parser and pinned signature verifier were selectively recovered through PR #199, merged at `34ec683f29417a986e936d417a335bb9195f3a1a`; exact-head CI [47505356315](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47505356315) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs (1,492 passed / 1 skipped / 3 warnings per job).
 
 The next review must inspect parser edge cases and state invariants before any trust resolver is implemented. Bundle authentication and anti-rollback remain blocked on independently approved authorities.
+
+## 13. Current integration status — 5 December 2026
+
+The Stage 109B.4A structural parser/lifecycle checks and Stage 109B.4B pinned Ed25519 verifier were selectively recovered and merged through PR #199. The verifier is deliberately caller-pinned and signature-only. It does not establish an owner-authorized root, trusted key enrollment, current/revoked status, authenticated configuration storage, durable accepted-generation state, anti-rollback, trusted time, TPM appraisal or host admission. No production trust authority is configured.
+
+Do not implement those later gates by reusing provider API credentials or mutable SQLite approval records. A future authority must be independently authenticated and protected before trust can be granted.
