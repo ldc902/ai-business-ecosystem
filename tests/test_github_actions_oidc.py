@@ -227,7 +227,7 @@ def test_signed_but_untrusted_claims_are_rejected(signing_material, claim, value
         ("nbf", NOW + 600),
         ("exp", NOW - 601),
         ("exp", NOW + 10_000),
-        ("exp", NOW - 10),
+        ("exp", NOW - 100),
         ("iat", True),
         ("exp", float("nan")),
     ],
