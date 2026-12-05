@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import inspect
 import json
 import re
@@ -13,6 +14,13 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from .council_review_envelope import canonical_json_bytes
+from .council_review_http_idempotency import (
+    CouncilReviewHTTPIdempotencyStore,
+    CouncilReviewIdempotencyConflict,
+    CouncilReviewIdempotencyDecision,
+    CouncilReviewIdempotencyError,
+)
 from .council_review_ledger import (
     CouncilReviewLedger,
     CouncilReviewLedgerError,
@@ -98,6 +106,12 @@ async def _read_json_object(request: Request, *, maximum: int) -> Mapping[str, A
     return value
 
 
+def _request_fingerprint(payload: _CreateRoundRequest) -> str:
+    return hashlib.sha256(
+        canonical_json_bytes({"pull_request_number": payload.pull_request_number})
+    ).hexdigest()
+
+
 def _canonical_round_id(value: str) -> str:
     try:
         parsed = UUID(value)
@@ -106,6 +120,23 @@ def _canonical_round_id(value: str) -> str:
     if str(parsed) != value:
         raise HTTPException(status_code=404, detail="Council review round was not found.")
     return value
+
+
+def _recovered_registration(round_record: Mapping[str, Any]) -> dict[str, Any]:
+    """Rebuild a minimal success response if persistence preceded a process interruption."""
+    return {
+        "schema_version": 1,
+        "status": "registered",
+        "round_id": round_record.get("round_id"),
+        "envelope_sha256": round_record.get("envelope_sha256"),
+        "policy_version": round_record.get("policy_version"),
+        "registration_recovered_from_ledger": True,
+        "assignments_created": False,
+        "votes_created": False,
+        "model_execution_proven": False,
+        "merge_authorized": False,
+        "deployment_authorized": False,
+    }
 
 
 def _safe_round_summary(round_record: Mapping[str, Any], *, status: str,
@@ -174,6 +205,7 @@ def create_council_review_router(
     registration_service: CouncilReviewRoundRegistrationService,
     admission_service: CouncilReviewerAdmissionService,
     ledger: CouncilReviewLedger,
+    idempotency_store: CouncilReviewHTTPIdempotencyStore,
     owner_auth_dependency: Callable[..., Any],
     rate_limit_dependency: Callable[..., Any],
     transport_security_dependency: Callable[..., Any],
@@ -185,12 +217,14 @@ def create_council_review_router(
     the three role-specific reusable workflows have been merged and their immutable
     job_workflow_sha values are configured in the OIDC verifier. The injected owner,
     rate-limit, transport-security and read-token dependencies must be trusted server
-    components. No credential or verifier configuration is accepted from HTTP input.
+    components. The append-only idempotency store must share the council SQLite DB.
+    No credential or verifier configuration is accepted from HTTP input.
     """
     required = {
         "registration_service": (registration_service, "register_current_pull_request"),
         "admission_service": (admission_service, "admit"),
         "ledger": (ledger, "get_round"),
+        "idempotency_store": (idempotency_store, "begin"),
         "owner_auth_dependency": (owner_auth_dependency, None),
         "rate_limit_dependency": (rate_limit_dependency, None),
         "transport_security_dependency": (transport_security_dependency, None),
@@ -204,8 +238,55 @@ def create_council_review_router(
             raise CouncilReviewHTTPError(f"{name} must be a trusted callable dependency.")
     if not isinstance(ledger, CouncilReviewLedger):
         raise CouncilReviewHTTPError("ledger must be the immutable CouncilReviewLedger.")
+    if not isinstance(idempotency_store, CouncilReviewHTTPIdempotencyStore):
+        raise CouncilReviewHTTPError("idempotency_store must be a durable CouncilReviewHTTPIdempotencyStore.")
+    if idempotency_store.database_path != ledger.database_path:
+        raise CouncilReviewHTTPError(
+            "The HTTP idempotency store and council ledger must share the same SQLite database."
+        )
 
     router = APIRouter(route_class=_NoStoreRoute)
+
+    async def recover_existing_round(
+        claim: CouncilReviewIdempotencyDecision,
+    ) -> dict[str, Any] | None:
+        try:
+            record = await run_in_threadpool(ledger.get_round, claim.round_id)
+        except CouncilReviewNotFound:
+            return None
+        except CouncilReviewLedgerError:
+            raise HTTPException(
+                status_code=503,
+                detail="Council registration state is unavailable for idempotent recovery.",
+            ) from None
+        return _recovered_registration(record)
+
+    async def complete_idempotency(
+        claim: CouncilReviewIdempotencyDecision,
+        result: Mapping[str, Any],
+    ) -> JSONResponse:
+        try:
+            completed = await run_in_threadpool(
+                idempotency_store.complete,
+                claim,
+                status_code=201,
+                response=result,
+            )
+        except CouncilReviewIdempotencyConflict:
+            # A concurrent retry may already have committed the canonical response.
+            raise HTTPException(
+                status_code=409,
+                detail="The idempotent request was completed by another active attempt.",
+            ) from None
+        except CouncilReviewIdempotencyError:
+            raise HTTPException(
+                status_code=503,
+                detail="The durable idempotency result could not be stored.",
+            ) from None
+        return JSONResponse(
+            status_code=completed["status_code"],
+            content=completed["response"],
+        )
 
     @router.post("/v1/owner/council/review-rounds", status_code=201)
     async def create_review_round(
@@ -223,6 +304,38 @@ def create_council_review_router(
                 detail="Request body must contain only a positive pull_request_number.",
             ) from None
 
+        idempotency_headers = request.headers.getlist("idempotency-key")
+        if len(idempotency_headers) != 1:
+            raise HTTPException(status_code=400, detail="One Idempotency-Key header is required.")
+        try:
+            claim = await run_in_threadpool(
+                idempotency_store.begin,
+                idempotency_headers[0],
+                _request_fingerprint(payload),
+            )
+        except CouncilReviewIdempotencyConflict:
+            raise HTTPException(
+                status_code=409,
+                detail="Idempotency-Key is invalid or conflicts with different request content.",
+            ) from None
+        except CouncilReviewIdempotencyError:
+            raise HTTPException(
+                status_code=503,
+                detail="The durable idempotency ledger is unavailable.",
+            ) from None
+
+        if claim.state == "replay":
+            return JSONResponse(status_code=claim.status_code or 201, content=claim.response or {})
+        if claim.state == "in_progress":
+            recovered = await recover_existing_round(claim)
+            if recovered is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="An identical round-creation request is already in progress.",
+                )
+            return await complete_idempotency(claim, recovered)
+
+        supplied: str | None = None
         try:
             supplied = await run_in_threadpool(read_token_supplier)
             if inspect.isawaitable(supplied):
@@ -233,18 +346,30 @@ def create_council_review_router(
                 registration_service.register_current_pull_request,
                 payload.pull_request_number,
                 read_token=supplied,
+                round_id=claim.round_id,
             )
-        except CouncilReviewRoundRegistrationBlocked:
-            raise HTTPException(
-                status_code=409,
-                detail="The current pull request cannot be registered under the council review policy.",
-            ) from None
-        except CouncilReviewRoundRegistrationUnavailable:
+            return await complete_idempotency(claim, result)
+        except (CouncilReviewRoundRegistrationBlocked, CouncilReviewRoundRegistrationUnavailable) as exc:
+            recovered = await recover_existing_round(claim)
+            if recovered is not None:
+                return await complete_idempotency(claim, recovered)
+            await run_in_threadpool(idempotency_store.release, claim)
+            if isinstance(exc, CouncilReviewRoundRegistrationBlocked):
+                raise HTTPException(
+                    status_code=409,
+                    detail="The current pull request cannot be registered under the council review policy.",
+                ) from None
             raise HTTPException(
                 status_code=503,
                 detail="Required GitHub or repository-policy evidence is unavailable.",
             ) from None
+        except HTTPException:
+            raise
         except Exception:
+            recovered = await recover_existing_round(claim)
+            if recovered is not None:
+                return await complete_idempotency(claim, recovered)
+            await run_in_threadpool(idempotency_store.release, claim)
             raise HTTPException(
                 status_code=503,
                 detail="The trusted round-registration service is unavailable.",
@@ -253,7 +378,6 @@ def create_council_review_router(
             # The policy verifier owns one-use consumption and clearing of its token
             # reference; this adapter never places the token in a response or event.
             supplied = None
-        return JSONResponse(status_code=201, content=result)
 
     @router.get("/v1/owner/council/review-rounds/{round_id}")
     async def get_review_round(
@@ -306,6 +430,7 @@ def create_council_review_router(
                 "ledger_status": status,
                 "decision": decision,
                 "decision_is_advisory_only": True,
+                "live_freshness_verified": False,
                 "merge_authorized": False,
                 "deployment_authorized": False,
             }
