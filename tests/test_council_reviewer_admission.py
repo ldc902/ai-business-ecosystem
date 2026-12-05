@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import pytest
 
 from ai_company.agent_registry import AgentRegistry
-from ai_company.council_review_admission import (
+from ai_company.council_reviewer_admission import (
     CouncilReviewerAdmissionBlocked,
     CouncilReviewerAdmissionService,
 )
