@@ -8,7 +8,7 @@ from ai_company import api
 from ai_company.agent_credentials import AgentCredentialLedger
 from ai_company.agent_message_ledger import AgentMessageLedger
 from ai_company.agent_registry import AgentRegistry
-from ai_company.agent_run_ledger import AgentRunLedger
+from ai_company.agent_run_ledger import AgentRunError, AgentRunLedger
 from ai_company.owner_goal_ledger import OwnerGoalLedger
 from ai_company.portfolio_registry import PortfolioRegistry
 
@@ -362,6 +362,12 @@ def test_failure_closure_rolls_back_both_ledgers_on_audit_failure(monkeypatch, t
             headers=agent_headers(context["tokens"]["implementer"]),
         )
         original_event = context["runs"]._event
+        work_item_id = context["work"]["work_item_id"]
+        work_events_before = len(
+            context["portfolio"].list_events(
+                entity_type="work_item", entity_id=work_item_id
+            )
+        )
 
         def fail_run_audit(*_args, **_kwargs):
             raise AgentRunError("synthetic run-audit failure")
@@ -373,9 +379,12 @@ def test_failure_closure_rolls_back_both_ledgers_on_audit_failure(monkeypatch, t
         )
         assert failed.status_code == 409
         assert context["runs"].get_run(run_id)["status"] == "running"
-        assert context["portfolio"].get_work_item(
-            context["work"]["work_item_id"]
-        )["status"] == "queued"
+        assert context["portfolio"].get_work_item(work_item_id)["status"] == "queued"
+        assert len(
+            context["portfolio"].list_events(
+                entity_type="work_item", entity_id=work_item_id
+            )
+        ) == work_events_before
 
         monkeypatch.setattr(context["runs"], "_event", original_event)
         recovered = client.post(
@@ -388,6 +397,11 @@ def test_failure_closure_rolls_back_both_ledgers_on_audit_failure(monkeypatch, t
     assert recovered.status_code == 200
     assert recovered.json()["status"] == "failed"
     assert recovered.json()["work_item_status"] == "cancelled"
+    assert len(
+        context["portfolio"].list_events(
+            entity_type="work_item", entity_id=context["work"]["work_item_id"]
+        )
+    ) == work_events_before + 1
 
 
 def test_run_start_fails_closed_after_assigned_agent_identity_changes(monkeypatch, tmp_path):
