@@ -297,6 +297,12 @@ def test_list_endpoint_without_conditions_is_resolved_through_ruleset_detail():
         lambda d: d["details"][RULESET_ID]["rules"][3]["parameters"]["required_status_checks"][0].update(integration_id=1),
         lambda d: d["details"][RULESET_ID].update(bypass_actors=[{"actor_id": 1, "actor_type": "Team"}]),
         lambda d: d["details"][RULESET_ID].update(current_user_can_bypass="always"),
+        lambda d: d["details"][RULESET_ID]["rules"][2]["parameters"].update(require_code_owner_review=True),
+        lambda d: d["details"][RULESET_ID]["rules"][2]["parameters"].update(require_extra_approval_for_unattributed_changes=True),
+        lambda d: d["details"][RULESET_ID]["rules"][2]["parameters"].update(required_reviewers=[{"reviewer_id": 1}]),
+        lambda d: d["details"][RULESET_ID]["rules"][2]["parameters"].update(allowed_merge_methods=["merge"]),
+        lambda d: d["details"][RULESET_ID]["rules"][3]["parameters"].update(do_not_enforce_on_create=True),
+        lambda d: d["details"][RULESET_ID]["conditions"].update(repository_name={"include": [REPOSITORY]}),
         lambda d: d["details"][RULESET_ID]["rules"].append({"type": "unknown_rule"}),
     ],
 )
@@ -437,3 +443,18 @@ def test_envelope_from_a_fork_is_rejected_before_policy_fetch():
     verifier, _ = make_verifier(fixture_data())
     with pytest.raises(GitHubPolicyEvidenceError):
         verifier.verify(env)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda d: d["details"][RULESET_ID]["conditions"]["ref_name"].update(include=["~UNKNOWN_MACRO"]),
+        lambda d: d["details"][RULESET_ID]["conditions"]["ref_name"].update(exclude=["~UNKNOWN_MACRO"]),
+    ],
+)
+def test_unknown_ref_macro_is_unavailable_not_guessed(mutation):
+    data = fixture_data()
+    mutation(data)
+    verifier, _ = make_verifier(data)
+    with pytest.raises(GitHubPolicyEvidenceUnavailable):
+        verifier.verify(make_envelope())

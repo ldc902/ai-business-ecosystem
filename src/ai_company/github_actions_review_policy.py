@@ -143,9 +143,9 @@ def _ref_pattern_applies(patterns: Any, branch: str, *, field: str) -> bool:
         if item == "~DEFAULT_BRANCH":
             matched = True
         elif item.startswith("~"):
-            # Unknown GitHub ref macros are conservatively treated as applicable;
-            # a new rule-set language must not accidentally bypass review.
-            matched = True
+            raise GitHubPolicyEvidenceUnavailable(
+                "The ruleset uses an unsupported GitHub ref macro; applicability is ambiguous."
+            )
         elif fnmatchcase(branch, item):
             matched = True
     return matched
@@ -493,11 +493,11 @@ class GitHubRepositoryPolicyVerifier:
         if ruleset.get("source_type") != "Repository" or ruleset.get("source") != self.repository_full_name:
             _fail("The default-branch ruleset source identity changed.")
         conditions = ruleset.get("conditions")
-        if not isinstance(conditions, Mapping):
-            _fail("Ruleset conditions are missing.")
+        if not isinstance(conditions, Mapping) or set(conditions) != {"ref_name"}:
+            _fail("Ruleset contains missing or unsupported applicability conditions.")
         ref_name = conditions.get("ref_name")
-        if not isinstance(ref_name, Mapping):
-            _fail("Ruleset ref_name conditions are missing.")
+        if not isinstance(ref_name, Mapping) or set(ref_name) != {"include", "exclude"}:
+            _fail("Ruleset ref_name conditions are missing or contain unsupported fields.")
         include = ref_name.get("include")
         exclude = ref_name.get("exclude")
         if include != ["~DEFAULT_BRANCH"] or exclude != []:
@@ -542,6 +542,19 @@ class GitHubRepositoryPolicyVerifier:
         )
         if not stale or not last_push or not thread_resolution:
             _fail("Required review freshness/latest-push/thread-resolution protections changed.")
+        required_reviewers = pr_parameters.get("required_reviewers")
+        if required_reviewers != []:
+            _fail("The approved policy requires no additional fixed reviewer roster.")
+        if _bool(pr_parameters.get("require_code_owner_review"), "require code-owner review"):
+            _fail("The approved ruleset's code-owner-review setting changed.")
+        if _bool(
+            pr_parameters.get("require_extra_approval_for_unattributed_changes"),
+            "require extra approval for unattributed changes",
+        ):
+            _fail("The approved ruleset's unattributed-change approval setting changed.")
+        merge_methods = pr_parameters.get("allowed_merge_methods")
+        if merge_methods != ["merge", "squash", "rebase"]:
+            _fail("The allowed pull-request merge methods changed.")
 
         checks_parameters = rule_map["required_status_checks"].get("parameters")
         if not isinstance(checks_parameters, Mapping):
@@ -552,6 +565,11 @@ class GitHubRepositoryPolicyVerifier:
         )
         if not strict:
             _fail("The required status-check policy must remain strict.")
+        if _bool(
+            checks_parameters.get("do_not_enforce_on_create"),
+            "do not enforce required checks on creation",
+        ):
+            _fail("Required status checks must be enforced when the branch is created.")
         raw_checks = checks_parameters.get("required_status_checks")
         if not isinstance(raw_checks, list):
             _fail("Required status-check contexts must be an explicit list.")
