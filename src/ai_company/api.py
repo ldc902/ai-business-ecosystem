@@ -3541,9 +3541,15 @@ async def fail_assigned_agent_run(
     except AgentRunNotFound:
         raise HTTPException(status_code=404, detail="Assigned agent run was not found.") from None
     except (AgentRunError, PortfolioError):
-        raise HTTPException(status_code=409, detail="Assigned agent failure transition was rejected.") from None
+        raise HTTPException(
+            status_code=409,
+            detail="Assigned agent failure transition was rejected.",
+        ) from None
     except (OSError, sqlite3.Error):
-        raise HTTPException(status_code=503, detail="Assigned agent run storage is unavailable.") from None
+        raise HTTPException(
+            status_code=503,
+            detail="Assigned agent run storage is unavailable.",
+        ) from None
 
 
 @app.get("/v1/agent/runs/inbox")

@@ -622,7 +622,8 @@ class AgentRunLedger:
                         "from": run_status,
                         "to": "failed",
                         "reason": (
-                            "Assigned agent stopped after local inference or result validation failed."
+                            "Assigned agent stopped after local inference or result validation "
+                            "failed."
                         ),
                     },
                     created_at=now,
