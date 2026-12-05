@@ -88,7 +88,7 @@ Research files under `docs/` are hypotheses and dated evidence. Interview guides
 
 ## 7. Pull-request policy and current queue
 
-- PR #206 is this documentation-only consolidation pass. It touches 20 root/docs paths only; it contains no `src/`, `tests/`, product implementation or workflow changes. It remains Draft while exact-head CI and CodeQL run.
+- PR #206 is this documentation-only consolidation pass. It touches 20 root/docs paths only; it contains no `src/`, `tests/`, product implementation or workflow changes. Exact-head CI [47539620660](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47539620660) passed all six OS/Python jobs and CodeQL [47539612925](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47539612925) passed all three analyzers. It remains Draft/open/mergeable; the current branch head and checks must be re-fetched after this documentation update.
 - PR #202 (Stage 96) and PR #203 (Stage 97) remain Draft and lack genuine source-council decisions. Do not merge them.
 
 Keep only focused, reviewable work surfaces. Before reopening or recovering any historical branch, compare it with live `main`, identify the exact incremental files, check dependency order, and create one new PR on current main. Never merge stale stacked ancestry wholesale.
@@ -121,4 +121,4 @@ Never add a second "current status" report. Update this checkpoint and the root 
 
 ## 10. One next action
 
-Continue the no-source bootstrap work in Issue #204: establish a genuine, independently authenticated initial source-review route that binds a decision to the exact PR source and evidence. Until that prerequisite exists, restrict project changes to documentation, research and other non-source work; do not create another parallel source implementation.
+Continue the no-source bootstrap investigation in Issue #204 using [the external-review bootstrap assessment](EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md). Sourcery is a possible free advisory reviewer for public repositories, but its documented GitHub App has broad write permissions and exposes no per-review model execution attestation or three independent internal reviewer identities. CodeRabbit's published trust information also does not establish the required per-review lineage. Do not install either app, count a bot check as a council vote, or make source changes until an independently authenticated, exact-source review path satisfies every Stage 98 requirement.
