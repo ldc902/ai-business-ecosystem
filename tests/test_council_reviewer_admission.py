@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import datetime, timezone
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -236,4 +237,45 @@ def test_admission_rejects_a_second_consumption_of_the_same_jti(tmp_path):
         service.admit(envelope.round_id, "opaque-test-token")
 
     assert len(ledger.list_assignments(envelope.round_id)) == 1
+    assert ledger.list_votes(envelope.round_id) == []
+
+
+def test_invalid_round_id_is_refused_without_attempting_oidc_verification(tmp_path):
+    service, ledger, registry, envelope, identity, profile, oidc, run = make_service(tmp_path)
+
+    with pytest.raises(CouncilReviewerAdmissionBlocked, match="round or envelope is unavailable"):
+        service.admit("not-a-canonical-uuid", "opaque-test-token")
+
+    assert oidc.calls == []
+    assert run.calls == []
+    assert ledger.list_assignments(envelope.round_id) == []
+
+
+def test_stale_oidc_identity_is_rejected_before_assignment_creation(tmp_path):
+    service, ledger, registry, envelope, identity, profile, oidc, run = make_service(tmp_path)
+    oidc.identity = replace(
+        identity,
+        verified_at=(datetime.now(timezone.utc) - timedelta(minutes=11))
+        .isoformat(timespec="microseconds")
+        .replace("+00:00", "Z"),
+    )
+
+    with pytest.raises(CouncilReviewerAdmissionBlocked, match="older than its admission window"):
+        service.admit(envelope.round_id, "opaque-test-token")
+
+    assert run.calls
+    assert ledger.list_assignments(envelope.round_id) == []
+    assert ledger.list_votes(envelope.round_id) == []
+
+
+def test_untyped_oidc_verifier_result_is_rejected_before_run_verification(tmp_path):
+    service, ledger, registry, envelope, identity, profile, oidc, run = make_service(tmp_path)
+    oidc.identity = {"role": "architect", "agent_id": "architect"}
+
+    with pytest.raises(CouncilReviewerAdmissionBlocked, match="validated reviewer identity"):
+        service.admit(envelope.round_id, "opaque-test-token")
+
+    assert oidc.calls
+    assert run.calls == []
+    assert ledger.list_assignments(envelope.round_id) == []
     assert ledger.list_votes(envelope.round_id) == []
