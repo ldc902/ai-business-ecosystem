@@ -88,7 +88,7 @@ Research files under `docs/` are hypotheses and dated evidence. Interview guides
 
 ## 7. Pull-request policy and current queue
 
-- PR #206 is this documentation-only consolidation pass. It touches 20 root/docs paths only; it contains no `src/`, `tests/`, product implementation or workflow changes. Exact-head CI [47539620660](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47539620660) passed all six OS/Python jobs and CodeQL [47539612925](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47539612925) passed all three analyzers. It remains Draft/open/mergeable; the current branch head and checks must be re-fetched after this documentation update.
+- PR #206 is this documentation-only consolidation pass. It touches 21 root/docs paths only; it contains no `src/`, `tests/`, product implementation or workflow changes. Exact-head CI [47539620660](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47539620660) passed all six OS/Python jobs and CodeQL [47539612925](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47539612925) passed all three analyzers. It remains Draft/open/mergeable; the current branch head and checks must be re-fetched after this documentation update.
 - PR #202 (Stage 96) and PR #203 (Stage 97) remain Draft and lack genuine source-council decisions. Do not merge them.
 
 Keep only focused, reviewable work surfaces. Before reopening or recovering any historical branch, compare it with live `main`, identify the exact incremental files, check dependency order, and create one new PR on current main. Never merge stale stacked ancestry wholesale.
