@@ -1623,3 +1623,50 @@ Fetch the live Stage 109B.3 branch head, dispatch `ci.yml` from the owner's auth
 - No PR, merge, public preview, deployment, spend, paid provider dispatch, TPM access, guest execution, buyer contact or money movement occurred.
 - Cloudflare Pages Preview suppression remains unconfirmed; do not open a PR that could create an unapproved preview.
 - **Next action:** dispatch six-job CI on the exact current branch HEAD after the continuity files are updated; inspect all six pytest summaries and compile results.
+
+
+## 52. Stage 109B.4A validated; Stage 109B.4B pinned bundle-signature verifier started — 5 December 2026
+
+### Stage 109B.4A exact-head validation
+
+- Corrected parser/test branch: `fix/stage-109b4a-domain-separator-nul-2026-12-05`.
+- Exact tested and live branch HEAD: `ee5368e386e1d17d735bdc36bdc0f803d5085853`.
+- Workflow [#2537](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47451240892) completed with conclusion `success`; all six matrix jobs succeeded on that exact SHA.
+- Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11/3.12 each reported 1,681 passed / 1 skipped / 2 warnings.
+- Windows Python 3.11/3.12 each reported 1,680 passed / 2 skipped / 2 warnings.
+- Aggregate: **10,084 passed / 8 skipped / 12 warnings**, no failed tests.
+- Windows test-ID portability correction is included in this run. The 65,537-byte oversized-input case remains present and is now assigned the bounded pytest ID `oversized_document`.
+- Warnings were the repeated Starlette/AnyIO `BlockingPortal` deprecation and Pillow `webp_anim` feature warning.
+- This validates the corrected structural parser and pure lifecycle validator only. It does not authenticate a root, establish owner trust, provide anti-rollback, validate TPM evidence or admit a host.
+
+### Stage 109B.4B implementation
+
+- Created isolated branch `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05` from the exact Stage 109B.4A validated SHA above.
+- Added `src/ai_company/trust_bundle_signature_verifier.py` (blob `d34db04d774407545b47f46ae5bf637919c467b0`).
+- Added `tests/test_trust_bundle_signature_verifier.py` (blob `07d080b72125750f340870057b77cef32ca0534d`).
+- Added `docs/STAGE_109B4B_PINNED_TRUST_BUNDLE_SIGNATURE_VERIFICATION_2026-12-05.md`.
+- Verifier accepts a parsed bundle and exactly one caller-supplied Ed25519 raw public key plus explicit expected authority ID/key ID. It rejects mismatched IDs, invalid key/signature lengths, noncanonical signature encoding, invalid signatures and detached parsed fields.
+- It verifies the exact Stage 109B.4A domain-separated payload (fixed ASCII context plus an actual NUL byte) after reconstructing and reparsing the complete bundle to require exact dataclass equality.
+- Test fixtures generate ephemeral Ed25519 keys in-process; no private key is stored in the repository.
+- No new dependency, CLI, trust resolver, key loading, keyring access, owner approval, persistence, network request or execution path was added.
+- Source/test files were re-fetched and checked; neither contains lines over 100 characters.
+- Source/test CI has not yet run on this implementation. Do not claim the new tests pass until a complete exact-head six-job run is green.
+
+### Security boundary and next dependency
+
+- Signature success means only that the caller-supplied public key verifies the exact trust-bundle payload and the declared authority IDs match the caller's expected IDs.
+- It does not prove that the caller's public key is owner-authorized, independently protected or current. It does not provide anti-rollback, trusted-time, enrollment, TPM appraisal, runtime verification or host admission.
+- `ParsedVerifierTrustBundle.cryptographically_authenticated` remains hard-coded false. Do not change it and do not use the signature result as an admission or execution token.
+- No production trust root is provisioned. The existing provider keyring and SQLite approval ledger remain unsuitable as owner-authenticated trust authority/independent anti-rollback storage.
+- The next dependency after exact-head CI is a separately approved owner-controlled installation/deployment authority capable of supplying the pinned trust root and an external monotonic anti-rollback mechanism. Until those exist, do not implement production resolver/enrollment/persistence/admission.
+
+### Repository and operational boundaries
+
+- Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; Stage 109B.4A and 109B.4B are not merged.
+- No PR is open for the new B4B branch. Cloudflare Pages Preview suppression remains unconfirmed; do not open a PR while opening one could create an unapproved public preview.
+- No deployment, infrastructure spend, paid provider dispatch, account/KYC action, buyer contact, public product launch, payout or revenue was performed or verified.
+- Keep demo mode, provider dispatch, and generated-code execution disabled. Preserve all owner approval gates.
+
+### One next action
+
+- Complete static review of B4B source/tests/docs, fetch exact current branch HEAD, then run a full six-job exact-head CI. Fix any test or implementation failures before proceeding to another dependency.
