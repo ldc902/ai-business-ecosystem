@@ -64,3 +64,11 @@ Finish the Stage 98 documentation-only PR with exact-head CI/CodeQL and check/de
 3. Continue the first incomplete dependency in a single small increment. Preserve history and do not merge stale stacked PRs wholesale.
 4. Update `docs/PROJECT_STATE.md` and this handoff after each meaningful checkpoint.
 5. Stop at the actual paid-provider, credential, production deployment, publication, buyer-contact, KYC/legal and financial authorization boundaries.
+
+
+## Stage 98 review surface
+
+- Draft PR: [#205 — source-bound AI-council review protocol](https://github.com/ldc902/ai-business-ecosystem/pull/205).
+- Scope: documentation only (Stage 98 specification plus current state and handoff updates). No application source or workflow modifications.
+- Base: `ebbcdab776c0070305493575d02a25117e15a81b`. The state-update commit advances the PR head; fetch the latest head before treating any check as evidence.
+- Exact-head six-job CI, CodeQL 3/3, complete check inventory and deployment visibility remain to be verified. PR intentionally remains Draft.
