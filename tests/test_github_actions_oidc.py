@@ -21,12 +21,14 @@ from ai_company.github_actions_oidc import (
 REPOSITORY = "ldc902/ai-business-ecosystem"
 REPOSITORY_ID = "1474456259"
 OWNER_ID = "296272906"
-BASE_SHA = "a" * 40
+PR_NUMBER = 208
+HEAD_REF = "feat/stage-98-council-bootstrap-2026-12-06"
+BASE_REF = "main"
+PULL_REF = f"refs/pull/{PR_NUMBER}/merge"
+CALLER_PATH = ".github/workflows/council-review-dispatch.yml"
+CALLER_REF = f"{REPOSITORY}/{CALLER_PATH}@{PULL_REF}"
+CALLER_SHA = "c" * 40
 WORKFLOW_SHA = "b" * 40
-CALLER_REF = (
-    "ldc902/ai-business-ecosystem/"
-    ".github/workflows/council-review-dispatch.yml@refs/heads/main"
-)
 NOW = 1_797_000_000
 KID = "github-actions-test-key"
 
@@ -42,7 +44,6 @@ def bindings():
             agent_id=role,
             workflow_path=f".github/workflows/council-review-{role}.yml",
             workflow_sha=WORKFLOW_SHA,
-            caller_workflow_ref=CALLER_REF,
         )
         for role in ("architect", "reviewer", "test_engineer")
     )
@@ -91,10 +92,12 @@ def claims_for(role="architect", **overrides):
         "repository": REPOSITORY,
         "repository_id": REPOSITORY_ID,
         "repository_owner_id": OWNER_ID,
-        "event_name": "pull_request_target",
-        "ref": "refs/heads/main",
-        "sha": BASE_SHA,
-        "workflow_sha": BASE_SHA,
+        "event_name": "pull_request",
+        "ref": PULL_REF,
+        "base_ref": BASE_REF,
+        "head_ref": HEAD_REF,
+        "sha": CALLER_SHA,
+        "workflow_sha": "d" * 40,
         "workflow_ref": CALLER_REF,
         "job_workflow_ref": workflow.job_workflow_ref,
         "job_workflow_sha": WORKFLOW_SHA,
@@ -130,7 +133,9 @@ def encode_token(private_key, claims, *, header=None):
 def verify(verifier, token, **kwargs):
     return verifier.verify(
         token,
-        expected_base_sha=BASE_SHA,
+        expected_pull_request_number=PR_NUMBER,
+        expected_head_ref=HEAD_REF,
+        expected_base_ref=BASE_REF,
         expected_run_id=123456789,
         expected_run_attempt=2,
         now_unix=NOW,
@@ -151,7 +156,12 @@ def test_valid_oidc_token_maps_to_one_server_defined_reviewer_identity(signing_m
     assert identity.repository_id == REPOSITORY_ID
     assert identity.workflow_run_id == 123456789
     assert identity.workflow_run_attempt == 2
-    assert identity.base_sha == BASE_SHA
+    assert identity.pull_request_number == PR_NUMBER
+    assert identity.head_ref == HEAD_REF
+    assert identity.base_ref == BASE_REF
+    assert identity.ref == PULL_REF
+    assert identity.caller_sha == CALLER_SHA
+    assert identity.workflow_sha == "d" * 40
     assert identity.credential_id.startswith("gha-")
     assert len(identity.token_jti_sha256) == 64
     assert identity.run_id != identity.correlation_id
@@ -201,11 +211,15 @@ def test_role_is_derived_from_the_server_side_workflow_binding_not_a_payload(sig
         ("repository", "attacker/fork"),
         ("repository_id", "1474456258"),
         ("repository_owner_id", "296272907"),
-        ("event_name", "pull_request"),
-        ("ref", "refs/heads/feature"),
-        ("sha", "c" * 40),
-        ("workflow_sha", "c" * 40),
-        ("workflow_ref", "attacker/repo/.github/workflows/dispatch.yml@refs/heads/main"),
+        ("event_name", "pull_request_target"),
+        ("event_name", "push"),
+        ("ref", "refs/heads/main"),
+        ("ref", "refs/pull/209/merge"),
+        ("base_ref", "release"),
+        ("head_ref", "attacker-branch"),
+        ("sha", "not-a-full-sha"),
+        ("workflow_sha", "also-not-a-sha"),
+        ("workflow_ref", "attacker/repo/.github/workflows/dispatch.yml@refs/pull/208/merge"),
         ("job_workflow_ref", "attacker/repo/.github/workflows/attacker.yml@" + WORKFLOW_SHA),
         ("job_workflow_sha", "c" * 40),
         ("run_id", 123456788),
@@ -333,14 +347,16 @@ def test_verifier_rejects_incomplete_or_duplicate_role_bindings():
         )
 
 
-def test_expected_run_identity_and_base_sha_are_mandatory(signing_material):
+def test_expected_pull_request_identity_and_run_are_mandatory(signing_material):
     private_key, jwks = signing_material
     verifier = verifier_for(jwks)
     token = encode_token(private_key, claims_for())
     with pytest.raises(GitHubActionsOIDCError):
         verifier.verify(
             token,
-            expected_base_sha="c" * 40,
+            expected_pull_request_number=209,
+            expected_head_ref=HEAD_REF,
+            expected_base_ref=BASE_REF,
             expected_run_id=123456789,
             expected_run_attempt=2,
             now_unix=NOW,
@@ -348,7 +364,9 @@ def test_expected_run_identity_and_base_sha_are_mandatory(signing_material):
     with pytest.raises(GitHubActionsOIDCError):
         verifier.verify(
             token,
-            expected_base_sha=BASE_SHA,
+            expected_pull_request_number=PR_NUMBER,
+            expected_head_ref=HEAD_REF,
+            expected_base_ref=BASE_REF,
             expected_run_id=99,
             expected_run_attempt=2,
             now_unix=NOW,

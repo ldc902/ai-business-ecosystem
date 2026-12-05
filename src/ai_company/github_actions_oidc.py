@@ -135,8 +135,7 @@ class ReviewerWorkflowBinding:
     agent_id: str
     workflow_path: str
     workflow_sha: str
-    caller_workflow_ref: str
-    base_ref: str = "refs/heads/main"
+    caller_workflow_path: str = _CALLER_WORKFLOW_PATH
 
     def __post_init__(self) -> None:
         if not isinstance(self.role, str) or self.role not in _REVIEW_ROLES:
@@ -148,21 +147,12 @@ class ReviewerWorkflowBinding:
             _fail("Reviewer workflow path does not match the role-specific allowlist.")
         if not isinstance(self.workflow_sha, str) or not _SHA_RE.fullmatch(self.workflow_sha):
             _fail("Reviewer reusable-workflow SHA must be a full lowercase Git commit SHA.")
-        if not isinstance(self.caller_workflow_ref, str) or not self.caller_workflow_ref.startswith(
-            "ldc902/ai-business-ecosystem/.github/workflows/"
-        ):
-            _fail("Caller workflow ref is outside the registered repository.")
-        if not self.caller_workflow_ref.endswith("@refs/heads/main"):
-            _fail("Caller workflow must be loaded from the protected default branch.")
-        if self.base_ref != "refs/heads/main":
-            _fail("Reviewer workflows are restricted to the protected default branch.")
+        if self.caller_workflow_path != _CALLER_WORKFLOW_PATH:
+            _fail("Caller workflow path does not match the fixed dispatcher allowlist.")
 
     @property
-    def job_workflow_ref(self) -> str:
-        return (
-            f"ldc902/ai-business-ecosystem/{self.workflow_path}"
-            f"@{self.workflow_sha}"
-        )
+    def job_workflow_ref(self, repository_full_name: str) -> str:
+        return f"{repository_full_name}/{self.workflow_path}@{self.workflow_sha}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,10 +169,14 @@ class VerifiedReviewerWorkflowIdentity:
     repository_owner_id: str
     workflow_run_id: int
     workflow_run_attempt: int
+    pull_request_number: int
+    head_ref: str
+    base_ref: str
+    ref: str
+    caller_sha: str
+    workflow_sha: str
     caller_workflow_ref: str
     job_workflow_ref: str
-    base_ref: str
-    base_sha: str
     token_jti_sha256: str
     claims_sha256: str
     verified_at: str
@@ -237,12 +231,9 @@ class GitHubActionsOIDCVerifier:
         by_role = {binding.role: binding for binding in bindings}
         if set(by_role) != _REVIEW_ROLES or len(by_role) != len(bindings):
             raise ValueError("Bindings must cover architect, reviewer and test_engineer exactly once.")
-        refs = [binding.job_workflow_ref for binding in bindings]
+        refs = [binding.job_workflow_ref(repository_full_name) for binding in bindings]
         if len(set(refs)) != 3:
             raise ValueError("Each mandatory role must have a distinct immutable workflow ref.")
-        callers = {binding.caller_workflow_ref for binding in bindings}
-        if len(callers) != 1:
-            raise ValueError("All reviewer workflows must be called by the same trusted dispatcher.")
         self._bindings = by_role
 
     @staticmethod
@@ -368,20 +359,21 @@ class GitHubActionsOIDCVerifier:
         self,
         token: str,
         *,
-        expected_base_sha: str,
+        expected_pull_request_number: int,
+        expected_head_ref: str,
+        expected_base_ref: str,
         expected_run_id: int | None = None,
         expected_run_attempt: int | None = None,
         now_unix: int | float | None = None,
     ) -> VerifiedReviewerWorkflowIdentity:
-        """Verify one role workflow token against the immutable assignment envelope base.
+        """Verify a role token against PR refs freshly retrieved by the server.
 
-        expected_run_id/attempt should be supplied by the server after it identifies
-        the workflow run to which this token is being bound. A later verifier must
-        independently query the GitHub Actions run API and prove that the run belongs
-        to the exact PR number/head in the review envelope.
+        This validates JWT signature and workflow claims only. A separate REST adapter
+        must bind the run ID/attempt to GitHub's current PR and exact source SHAs.
         """
-        if not isinstance(expected_base_sha, str) or not _SHA_RE.fullmatch(expected_base_sha):
-            _fail("expected_base_sha must be a full lowercase commit SHA.")
+        pr_number = _positive_integer(expected_pull_request_number, "expected_pull_request_number")
+        head_ref_expected = _required_text(expected_head_ref, "expected_head_ref", maximum=255)
+        base_ref_expected = _required_text(expected_base_ref, "expected_base_ref", maximum=255)
         if expected_run_id is not None:
             _positive_integer(expected_run_id, "expected_run_id")
         if expected_run_attempt is not None:
@@ -412,22 +404,35 @@ class GitHubActionsOIDCVerifier:
             _fail("OIDC token owner ID does not match the registered repository owner.")
 
         event_name = claims.get("event_name")
-        if event_name != "pull_request_target":
-            _fail("Only the protected pull_request_target dispatcher may issue council identities.")
-        ref = claims.get("ref")
-        if ref != "refs/heads/main":
-            _fail("Reviewer identity token must originate from the protected default branch.")
-        if claims.get("sha") != expected_base_sha or claims.get("workflow_sha") != expected_base_sha:
-            _fail("OIDC token workflow/base SHA does not match the review envelope base SHA.")
+        if event_name != "pull_request":
+            _fail("Only the unprivileged pull_request dispatcher may issue council identities.")
+        expected_ref = f"refs/pull/{pr_number}/merge"
+        if claims.get("ref") != expected_ref:
+            _fail("OIDC token ref does not match the expected pull-request merge ref.")
+        if claims.get("base_ref") != base_ref_expected:
+            _fail("OIDC token base_ref does not match the freshly verified pull request.")
+        if claims.get("head_ref") != head_ref_expected:
+            _fail("OIDC token head_ref does not match the freshly verified pull request.")
 
         caller_ref = _required_text(claims.get("workflow_ref"), "workflow_ref", maximum=512)
+        expected_caller_ref = (
+            f"{self.repository_full_name}/{_CALLER_WORKFLOW_PATH}@{expected_ref}"
+        )
+        if caller_ref != expected_caller_ref:
+            _fail("OIDC token caller workflow is not the exact pull-request dispatcher.")
+        caller_sha = claims.get("sha")
+        workflow_sha = claims.get("workflow_sha")
+        if not isinstance(caller_sha, str) or not _SHA_RE.fullmatch(caller_sha):
+            _fail("OIDC caller SHA must be a full lowercase commit SHA.")
+        if not isinstance(workflow_sha, str) or not _SHA_RE.fullmatch(workflow_sha):
+            _fail("OIDC workflow SHA must be a full lowercase commit SHA.")
+
         job_ref = _required_text(claims.get("job_workflow_ref"), "job_workflow_ref", maximum=512)
         job_sha = claims.get("job_workflow_sha")
         matches = [
             binding
             for binding in self._bindings.values()
-            if binding.caller_workflow_ref == caller_ref
-            and binding.job_workflow_ref == job_ref
+            if binding.job_workflow_ref(self.repository_full_name) == job_ref
             and binding.workflow_sha == job_sha
         ]
         if len(matches) != 1:
@@ -477,9 +482,12 @@ class GitHubActionsOIDCVerifier:
             "repository_id": self.repository_id,
             "repository_owner_id": self.repository_owner_id,
             "event_name": event_name,
-            "ref": ref,
-            "sha": expected_base_sha,
-            "workflow_sha": expected_base_sha,
+            "pull_request_number": pr_number,
+            "ref": expected_ref,
+            "head_ref": head_ref_expected,
+            "base_ref": base_ref_expected,
+            "caller_sha": caller_sha,
+            "workflow_sha": workflow_sha,
             "workflow_ref": caller_ref,
             "job_workflow_ref": job_ref,
             "job_workflow_sha": job_sha,
@@ -512,10 +520,14 @@ class GitHubActionsOIDCVerifier:
             repository_owner_id=self.repository_owner_id,
             workflow_run_id=run_id,
             workflow_run_attempt=run_attempt,
+            pull_request_number=pr_number,
+            head_ref=head_ref_expected,
+            base_ref=base_ref_expected,
+            ref=expected_ref,
+            caller_sha=caller_sha,
+            workflow_sha=workflow_sha,
             caller_workflow_ref=caller_ref,
             job_workflow_ref=job_ref,
-            base_ref=binding.base_ref,
-            base_sha=expected_base_sha,
             token_jti_sha256=token_jti_sha256,
             claims_sha256=claims_sha256,
             verified_at=verified_at,
