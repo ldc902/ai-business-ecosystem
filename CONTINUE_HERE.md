@@ -46,7 +46,7 @@ Do not reopen a closed branch or merge old stacked ancestry wholesale. Compare t
 
 ## One next action
 
-Continue the no-source bootstrap investigation using the 6 December GitHub-hosted local-model candidate in [the external-review assessment](docs/EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md#9-6-december-2026--github-hosted-local-model-council-bootstrap-candidate). Public GitHub runners, reusable-workflow OIDC claims and the existing signed build-attestation workflow may support role identities and signed local-inference receipts without paid API tokens. This remains a design candidate: no inference benchmark ran, OIDC/attestation alone do not prove model execution, and the first workflow's trust is not bootstrapped. Keep source/workflow changes blocked until a non-self-authorizing trust method is independently verifiable.
+Continue the no-source bootstrap investigation. The 6 December assessment of Tinfoil's verifiable-reviewer project found useful DSSE/Rekor and enclave concepts, but the project's own README says reviews are not end-to-end verifiable; full enclave-report verification is incomplete, PR/check binding and distinct roles are absent, files can be omitted, two inference attempts are allowed, provider choices are only Tinfoil/OpenAI, and no license is detected. It is rejected for council approval in its current state. Do not install, copy, deploy or call it. The GitHub-hosted local-model candidate remains research-only until a non-self-authorizing trust anchor is available.
 
 ## Do not repeat
 
