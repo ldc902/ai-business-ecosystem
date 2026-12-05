@@ -821,7 +821,7 @@ def test_verified_oidc_identity_consumes_global_jti_and_binds_current_run_and_pr
     jti_value = "signed-token-jti-alpha"
     assignment = add_oidc_assignment(ledger, envelope, "architect")
     identity, binding = make_oidc_identity_and_run_binding(
-        envelope, assignment
+        envelope, assignment, jti_value=jti_value
     )
     record = ledger.consume_reviewer_oidc_identity(
         identity,
@@ -848,7 +848,7 @@ def test_oidc_jti_cannot_be_reused_for_another_round(tmp_path):
     jti_value = "globally-single-use-token-jti"
     first_assignment = add_oidc_assignment(ledger, envelope, "architect")
     identity, binding = make_oidc_identity_and_run_binding(
-        envelope, first_assignment
+        envelope, first_assignment, jti_value=jti_value
     )
     ledger.consume_reviewer_oidc_identity(
         identity, binding, envelope,
@@ -864,12 +864,25 @@ def test_oidc_jti_cannot_be_reused_for_another_round(tmp_path):
 
     next_envelope = make_envelope()
     ledger.create_round(next_envelope, policy_version="stage98/1", created_by="bootstrap-service")
+    next_assignment = add_oidc_assignment(
+        ledger,
+        next_envelope,
+        "architect",
+        workflow_run_id=7002,
+    )
+    replay_identity, replay_binding = make_oidc_identity_and_run_binding(
+        next_envelope,
+        next_assignment,
+        jti_value=jti_value,
+        workflow_run_id=7002,
+    )
     with pytest.raises(CouncilReviewConflict):
-        add_oidc_assignment(
-            ledger,
+        ledger.consume_reviewer_oidc_identity(
+            replay_identity,
+            replay_binding,
             next_envelope,
-            "architect",
-            workflow_run_id=7002,
+            assignment_id=next_assignment.assignment_id,
+            consumed_by="council-oidc-authenticator",
         )
 
 
@@ -878,7 +891,7 @@ def test_oidc_run_and_correlation_ids_must_match_verifier_derivation(tmp_path):
     jti_value = "deterministic-identity-derivation"
     assignment = add_oidc_assignment(ledger, envelope, "architect")
     identity, binding = make_oidc_identity_and_run_binding(
-        envelope, assignment
+        envelope, assignment, jti_value=jti_value
     )
     with pytest.raises(CouncilReviewForbidden):
         ledger.consume_reviewer_oidc_identity(
@@ -900,7 +913,7 @@ def test_oidc_jti_consumption_requires_matching_assignment_and_verified_run_bind
     jti_value = "bound-to-assignment"
     assignment = add_oidc_assignment(ledger, envelope, "reviewer")
     identity, binding = make_oidc_identity_and_run_binding(
-        envelope, assignment
+        envelope, assignment, jti_value=jti_value
     )
     with pytest.raises(CouncilReviewForbidden):
         ledger.consume_reviewer_oidc_identity(
@@ -926,6 +939,7 @@ def test_oidc_jti_cannot_be_consumed_before_assignment_or_after_expiry(tmp_path)
     assignment = add_oidc_assignment(ledger, envelope, "test_engineer")
     identity, binding = make_oidc_identity_and_run_binding(
         envelope, assignment,
+        jti_value=jti_value,
         verified_at="2020-01-01T00:00:00Z",
     )
     with pytest.raises(CouncilReviewConflict):
@@ -939,14 +953,14 @@ def test_oidc_jti_cannot_be_consumed_before_assignment_or_after_expiry(tmp_path)
         )
 
 
-def test_one_workflow_run_attempt_cannot_consume_multiple_role_tokens(tmp_path):
+def test_distinct_reviewer_roles_can_share_a_workflow_run_attempt(tmp_path):
     ledger, envelope = create_open_round(tmp_path)
     first_jti = "single-run-token-one"
     first_assignment = add_oidc_assignment(
         ledger, envelope, "architect", workflow_run_id=7100
     )
     identity, binding = make_oidc_identity_and_run_binding(
-        envelope, first_assignment, workflow_run_id=7100
+        envelope, first_assignment, jti_value=first_jti, workflow_run_id=7100
     )
     ledger.consume_reviewer_oidc_identity(
         identity, binding, envelope,
@@ -961,7 +975,7 @@ def test_one_workflow_run_attempt_cannot_consume_multiple_role_tokens(tmp_path):
         ledger, next_envelope, "reviewer", workflow_run_id=7100
     )
     second_identity, second_binding = make_oidc_identity_and_run_binding(
-        next_envelope, second_assignment, workflow_run_id=7100
+        next_envelope, second_assignment, jti_value=second_jti, workflow_run_id=7100
     )
     second_record = ledger.consume_reviewer_oidc_identity(
         second_identity, second_binding, next_envelope,
@@ -978,7 +992,7 @@ def test_oidc_jti_consumption_records_are_immutable(tmp_path):
     jti_value = "immutable-oidc-jti"
     assignment = add_oidc_assignment(ledger, envelope, "architect")
     identity, binding = make_oidc_identity_and_run_binding(
-        envelope, assignment
+        envelope, assignment, jti_value=jti_value
     )
     record = ledger.consume_reviewer_oidc_identity(
         identity,
