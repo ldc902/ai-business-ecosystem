@@ -124,6 +124,7 @@ def ruleset_detail(**changes) -> dict:
                     "required_review_thread_resolution": True,
                     "required_reviewers": [],
                     "require_code_owner_review": False,
+                    "require_extra_approval_for_unattributed_changes": False,
                     "allowed_merge_methods": ["merge", "squash", "rebase"],
                 },
             },
