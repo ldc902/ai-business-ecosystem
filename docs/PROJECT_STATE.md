@@ -1,10 +1,10 @@
 # AI Business Ecosystem — current project checkpoint
 
-**Checkpoint date:** 2026-12-03  
+**Checkpoint date:** 2026-12-05 (latest status: Addendum 65)  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Visibility:** Public. Treat all source, branches, PRs, workflow logs, and checkpoint material as public.  
-**Last verified main:** `c1fbf18c90ef1edf1545a3b9e320945b98ae829b` (PR #180 merge commit; re-verified 2026-12-03)
-**Current working objective:** Prove the merged Stage 94 local goal-to-queue-to-Ollama-runtime-to-reviewer path on the owner's machine, then onboard the first unfinished product repository with a pinned source SHA and narrow path allowlist. PR #180 is merged; do not recreate its queue, supervisor or ledgers. No real local inference or production/cloud operation is claimed.
+**Last verified main:** `ebbcdab776c0070305493575d02a25117e15a81b` (Stage 95 / PR #201 merge; re-verified 2026-12-05)
+**Current working objective:** Complete the governed multi-agent council/worker integration through existing source-bound run and spend controls. Stage 95 / PR #201 is merged; Stage 96 / PR #202 is open as Draft, with exact-head CI and CodeQL passing on `fe1bde8efe0b862b82707aabae77bcc58f01ee65`. Keep source changes blocked until a genuine AI-council approval path exists; no local inference, paid provider call or deployment is authorized by this checkpoint.
 
 This checkpoint supersedes stale status statements in earlier sections of this file. The latest authoritative addendum is at the end. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to spend or enable a provider.
 
@@ -2026,3 +2026,36 @@ Implement and validate the actual council/worker integration through the existin
 ### One next action
 
 Establish a genuine governed AI-council review/approval path that uses source-bound agent identities and the existing provider approval, reservation, credential, pricing and receipt controls; keep demo mode and paid dispatch disabled. Until the council review can actually execute and record independent decisions, keep PR #202 Draft and do not claim production readiness. Then return to issue #103's worker/council integration in dependency order.
+
+
+## 65. Live PR #202 audit, Stage 95 merge and deployment-state reconciliation — 5 December 2026
+
+### Verified repository state
+
+- Default branch `main` was re-fetched from GitHub at `ebbcdab776c0070305493575d02a25117e15a81b`.
+- PR [#201](https://github.com/ldc902/ai-business-ecosystem/pull/201), Stage 95, is closed as merged. Its merge commit is `2d3ffc24a81a18c593ded7dd23a6f7c4ace96e02`; the resulting current main commit is the SHA above.
+- Post-merge main CI [47510343568](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343568) completed successfully; the prior handoff records post-merge CodeQL [47510343443](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343443) as 3/3 successful.
+
+### Stage 96 / PR #202 exact-head audit
+
+- PR [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) remains open, Draft, mergeable and based on main `ebbcdab776c0070305493575d02a25117e15a81b`. At the time of this checkpoint update, its pre-documentation head was `fe1bde8efe0b862b82707aabae77bcc58f01ee65`.
+- Exact-head CI [47514584853](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47514584853) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. Each job reported 1,525 passed, 1 skipped and 3 warnings.
+- Exact-head CodeQL [47514580021](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47514580021) passed Python, GitHub Actions and JavaScript/TypeScript analyzers (3/3).
+- Static audit was posted as a PR conversation comment [#7437487136](https://github.com/ldc902/ai-business-ecosystem/pull/202#issuecomment-7437487136). It covers only the bounded semantic-failure diagnostic, sanitizer and focused tests; no concrete defect was identified in that limited scope. It explicitly is **not** an AI-council approval.
+- No submitted PR review or inline review thread exists. The workflow directory contains no dedicated AI-council decision/quorum workflow. The legacy council/worker continues to depend on the demo-only legacy gateway; non-demo readiness remains fail-closed as `governed_provider_dispatch_runtime_not_integrated`.
+- The owner-authorized Copilot review request was **not** submitted. No Copilot-specific POST action is exposed by the connected GitHub tools; the available browser route did not start because the TinyFish wallet balance was `-0.04 USD`. Do not guess a reviewer username or treat a normal reviewer request as the Copilot endpoint. A future Copilot comment review would be supplemental and would not satisfy the separate AI-council gate.
+- PR #202 remains Draft. Do not mark ready or merge by substituting static review, CI, CodeQL or a single Copilot comment for an actual multi-agent council decision.
+
+### Railway deployment truth — rechecked
+
+- Production environment `de061f35-5f61-4687-955e-3a23fb001f6a` has zero live services and zero live deployments.
+- The API service `ai-business-ecosystem-api` is `staged-create`; it is not deployed. The 500 MB volume `ai-business-ecosystem-state` is also `staged-create`.
+- Staged patch `132629c2-08a3-4416-808e-ff9f57cb6e7d` remains `STAGED` with 25 changes; environment health reports the patch as pending work and zero live services. No staged change was applied.
+- No production API, persistent worker, live provider request, publication, buyer contact, sale, payout or revenue is verified.
+
+### Governance and next action
+
+- No source code was changed by this audit. Only the durable checkpoint and handoff are being refreshed.
+- The next engineering dependency remains the genuine council/worker integration against the existing AgentRun, approval, reservation, credential, pricing, usage-receipt and audit controls. Do not create a parallel spend ledger or simulate council votes. Until independent role decisions and quorum are actually available, keep PR #202 Draft and keep demo/provider switches disabled.
+- The previous owner-machine local inference authorization remains consumed. This continuation does not authorize a new local Ollama inference or paid provider execution.
+- After this documentation-only commit, re-fetch the PR head and require fresh exact-head CI and CodeQL before using any previous check as current-head evidence.
