@@ -2,6 +2,12 @@
 
 **Status:** operating policy for the bootstrap system; not a claim that unattended production execution is already active.
 
+## Current verified operating state — 5 December 2026
+
+The code contains a bounded local agent runtime and a durable control plane, but no running always-on service or production worker is verified. The business-opportunity council remains demo-only; the individual-agent OpenAI/DeepSeek/Groq executor is default-off; the GitHub source-review council is not yet implemented. Railway resources are staged but unapplied. See [`PROJECT_STATE.md`](PROJECT_STATE.md) for exact current commit, checks, operational status and next dependency.
+
+This charter defines the intended operating policy. It does not grant paid model use, keyring access, deployment, publishing, buyer contact or financial authority.
+
 ## 1. Objective
 
 Build an AI-led business operating system that can independently discover opportunities, evaluate evidence, plan and execute low-risk internal work, measure outcomes, and improve its operating plan without requiring the owner to issue routine prompts.
@@ -59,7 +65,7 @@ A broad instruction to “operate autonomously” is not an approval for every f
 - Stop billable work when a configured per-task, daily, or monthly ceiling is reached.
 - Paid providers, paid infrastructure, advertising, refunds, and money movement require a specific owner-approved ceiling and purpose.
 
-## 7. Current bootstrap reality (28 November 2026)
+## 7. Historical bootstrap snapshot — 28 November 2026
 
 The system is not yet an unattended business. The current repository contains:
 - A five-role council and API starter with deterministic demo mode. Stage 04K adds primary and secondary research routed to separate provider IDs when configured, plus strategy, critic, and executive roles; it logs provider/model IDs, preserves disagreements, and marks provider lineage as unverified. No real API credentials are configured and demo mode remains on.
@@ -88,7 +94,7 @@ Outstanding prerequisites:
 
 Until those prerequisites pass, the system may autonomously prepare local artifacts and run deterministic tests, but must not claim it can operate continuously after this chat ends.
 
-## Current operating status update — 3 December 2026
+## Historical operating status update — 3 December 2026
 
 The historical 28 November bootstrap snapshot above is superseded by the verified repository state in `docs/PROJECT_STATE.md`. Stages 88–90 and the selective local runtime/evidence integration are in `main`; Stage 11A is merged. However, Railway has no deployed service or persistent volume, and no local Ollama inference on the operator's machine has been evidenced. The provider execution path remains default-off and no paid execution has occurred. A scheduled control-plane record or CI pass is not evidence of an active worker or autonomous business operation.
 
