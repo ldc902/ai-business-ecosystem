@@ -62,3 +62,12 @@ The bounded diagnostic follow-up has been selectively recovered onto a clean bra
 - Regression tests confirm the reviewer remains blocked, assesses zero criteria on semantic failure, preserves the safe diagnostic, and does not persist a deliberately attached raw model-response marker.
 - No local inference, task replay, reviewer-message replay, or new owner-machine run is performed. The previously recorded one-run authorization remains consumed.
 - Exact-head CI and CodeQL are required before merge; no owner acceptance or operational-readiness claim is implied.
+
+
+## Unicode diagnostic hardening — 5 December 2026
+
+Static review found that the initial sanitizer filtered ASCII control characters but did not explicitly remove all Unicode `Cc` controls. The helper now uses `unicodedata.category(char) != "Cc"`. The regression test supplies actual U+0081 and U+009F characters and verifies that they are removed. It also confirms newline normalization and the 240-character limit.
+
+Source/test commits: `8201ede74b452851f60f320e8a37c7efccd82c73`, `1e6942ea146a50824553eed03b2cd3b2765e4bc1`, and `6935777e5ffa146925d0f34f1fd7a66ea50bbe3c`.
+
+CodeQL [47512570309](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512570309) passed 3/3 on the code/test head. CI [47512572807](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512572807) remained pending with no jobs exposed by the Actions jobs endpoint at last inspection; predecessor-head CI is not evidence for this code.

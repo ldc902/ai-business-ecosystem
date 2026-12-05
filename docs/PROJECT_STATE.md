@@ -1938,3 +1938,39 @@ Fetch the actual latest PR #201 head after this checkpoint commit. Require six e
 ### Operational and governance boundary
 
 Stage 95 and Stage 96 are reliability/observability code changes, not production activation. The Railway service/volume remain staged, not deployed; no always-on worker/API has been verified. No paid provider usage, public deployment/publication, buyer contact, purchase, payout, or revenue is verified. Existing trust-root, anti-rollback, trusted-time, TPM/host-admission, multi-instance, and spend-enforcement gaps remain.
+
+
+## 62. Stage 96 Unicode diagnostic hardening and live integration blockers — 5 December 2026
+
+### Repository and PR baseline
+
+- Live main remains `ebbcdab776c0070305493575d02a25117e15a81b` (Stage 95 / PR #201 merge).
+- Stage 96 is open as Draft PR [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202), branch `feat/stage-96-semantic-review-diagnostics-recovery-2026-12-05`, based on the exact main SHA above.
+- Code/test checkpoint before this documentation synchronization: `6935777e5ffa146925d0f34f1fd7a66ea50bbe3c`. This documentation-only commit advances the PR head; re-fetch the live PR head and its exact checks afterward.
+
+### Additional static-review correction
+
+- Static review of `src/ai_company/agent_review_client.py` found that the earlier control filter removed ASCII C0/DEL but did not explicitly cover the full Unicode Control (`Cc`) category.
+- The helper now filters characters by `unicodedata.category(char) != "Cc"`, preserving whitespace normalization and the 240-character cap.
+- `tests/test_agent_review_client.py` now supplies actual U+0081 and U+009F control characters and verifies they do not survive into the diagnostic. The test also covers newline normalization and the character cap.
+- Correction commits: `8201ede74b452851f60f320e8a37c7efccd82c73` (source), `1e6942ea146a50824553eed03b2cd3b2765e4bc1` (initial regression test), and `6935777e5ffa146925d0f34f1fd7a66ea50bbe3c` (Python escape-literal correction so the test exercises actual controls).
+
+### Exact-head checks and review state
+
+- Predecessor PR head `0b5b706971eeb93e67194fc18e20a729b557386a` had six CI matrix jobs pass (1,525 passed / 1 skipped / 3 warnings per job) and CodeQL 3/3. These results do not apply to the later Unicode-hardening commits.
+- On code/test head `6935777e5ffa146925d0f34f1fd7a66ea50bbe3c`, CodeQL [47512570309](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512570309) passed all three analyzers.
+- Exact-head CI [47512572807](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512572807) remained `pending` with zero jobs returned by the Actions jobs endpoint at last inspection. No pytest result is claimed for this head.
+- PR #202 remains Draft and mergeable. No PR review/comment record was present at last inspection. No Cloudflare Pages check appeared in the observed head check-run list; recheck before merge.
+- This is a bounded diagnostic-quality change only. It does not make semantic review pass, credit criteria, approve a run, enable provider dispatch or execute generated code.
+
+### Operational blocker audit
+
+- The current README says the legacy multi-role council is demo-only and fails closed for non-demo startup with `governed_provider_dispatch_runtime_not_integrated`.
+- The separate OpenAI agent-authenticated execution path is integrated but default-off. Provider role configuration for DeepSeek/Groq is not proof of completed live dispatch.
+- The local Ollama runner remains operator-started. No persistent cloud worker or production API deployment is verified. Railway service/volume remain staged; SQLite remains a single-instance design.
+- Production trust-root authentication, independent anti-rollback, trusted time, TPM appraisal and host admission remain incomplete.
+- No paid provider use, public deployment/publication, buyer contact, sale, payout or revenue is verified.
+
+### Next action
+
+Re-fetch the final PR #202 head after this documentation commit. Require six completed exact-head CI jobs and CodeQL 3/3, inspect all checks for unexpected Pages activity, and finish static review before marking ready/merging. After post-merge verification, recover only Stage 97's prompt/response-contract increment from old PR #189 onto the new main; do not merge its stale parent chain.
