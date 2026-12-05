@@ -1,10 +1,10 @@
 # AI Business Ecosystem — current project checkpoint
 
-**Checkpoint date:** 2026-12-03  
+**Checkpoint date:** 2026-12-05 (latest status: Addendum 65)  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Visibility:** Public. Treat all source, branches, PRs, workflow logs, and checkpoint material as public.  
-**Last verified main:** `c1fbf18c90ef1edf1545a3b9e320945b98ae829b` (PR #180 merge commit; re-verified 2026-12-03)
-**Current working objective:** Prove the merged Stage 94 local goal-to-queue-to-Ollama-runtime-to-reviewer path on the owner's machine, then onboard the first unfinished product repository with a pinned source SHA and narrow path allowlist. PR #180 is merged; do not recreate its queue, supervisor or ledgers. No real local inference or production/cloud operation is claimed.
+**Last verified main:** `ebbcdab776c0070305493575d02a25117e15a81b` (Stage 95 / PR #201 merge; re-verified 2026-12-05)
+**Current working objective:** Complete the governed multi-agent council/worker integration through existing source-bound run and spend controls. Stage 95 / PR #201 is merged; Stage 96 / PR #202 is open as Draft, with exact-head CI and CodeQL passing on `fe1bde8efe0b862b82707aabae77bcc58f01ee65`. Keep source changes blocked until a genuine AI-council approval path exists; no local inference, paid provider call or deployment is authorized by this checkpoint.
 
 This checkpoint supersedes stale status statements in earlier sections of this file. The latest authoritative addendum is at the end. Re-read live GitHub state before any operation; this document is a continuity guide, not authority to spend or enable a provider.
 
@@ -1910,3 +1910,152 @@ Fetch the current PR #200 branch HEAD after this documentation update, then requ
 ### One next action
 
 Fetch the actual latest PR #201 head after this checkpoint commit. Require six exact-head CI jobs (Ubuntu/macOS/Windows × Python 3.11/3.12), successful compileall/pytest and CodeQL 3/3; inspect all PR checks for unexpected Cloudflare Pages activity; finish static review; then mark ready and merge only if all of those gates are satisfied. Once PR #201 is merged and post-merge checks pass, selectively recover the next incremental Stage 96 change from old PR #188 onto the new main.
+
+
+## 61. Stage 95 merged and post-merge verified; Stage 96 diagnostic recovery — 5 December 2026
+
+### Stage 95 merge and post-merge evidence
+
+- PR [#201](https://github.com/ldc902/ai-business-ecosystem/pull/201) merged successfully at `2026-12-05T10:37:37Z`.
+- Merge commit and current `main`: `ebbcdab776c0070305493575d02a25117e15a81b`.
+- The exact PR-head CI [47509725987](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47509725987) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; every matrix job reported 1,523 passed, 1 skipped, 3 warnings, with compileall success.
+- Exact PR-head CodeQL [47509721834](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47509721834) passed Python, GitHub Actions, and JavaScript/TypeScript (3/3).
+- Post-merge main CI [47510343568](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343568) passed all six jobs on the merge commit. Windows logs: Python 3.11 — 1,523 passed, 1 skipped, 3 warnings in 265.60 seconds; Python 3.12 — 1,523 passed, 1 skipped, 3 warnings in 256.79 seconds. Ubuntu/macOS each passed the same 1,523/1/3 summary.
+- Post-merge main CodeQL [47510343443](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343443) passed all three analyzers.
+- No Cloudflare Pages preview/deployment check appeared in PR #201.
+
+### Stage 96 selective recovery in progress
+
+- Old PR [#188](https://github.com/ldc902/ai-business-ecosystem/pull/188) remains based on the obsolete PR #187 head. It is not eligible for wholesale merge.
+- Created clean branch `feat/stage-96-semantic-review-diagnostics-recovery-2026-12-05` from the verified current main commit `ebbcdab776c0070305493575d02a25117e15a81b`.
+- The current main blobs for `src/ai_company/agent_review_client.py` and `tests/test_agent_review_client.py` were confirmed identical to PR #188's base blobs before applying only the Stage 96 incremental changes.
+- Stage 96 retains only a bounded, single-line `SemanticAcceptanceError` diagnostic in the reviewer finding. It normalizes whitespace, removes controls and truncates at 240 characters. The semantic assessor's exception messages are fixed code-authored validation diagnostics; raw model output and prompt/packet data are not included.
+- Tests verify the diagnostic is single-line and bounded, reviewer outcome stays `blocked`, no acceptance criterion is credited, and a deliberate raw-response marker attached to the exception is not persisted.
+- Two added source/test lines were wrapped to the 100-character style boundary.
+- The stage note documents the earlier owner-machine run as historical evidence only. That one-run authorization has already been consumed: do not replay its run, re-review its acknowledged message, or run local inference again without a separate authorization.
+- Exact-head CI and CodeQL for the Stage 96 branch/PR are pending; no owner acceptance, successful semantic review, generated-code execution, or deployment is implied.
+
+### Operational and governance boundary
+
+Stage 95 and Stage 96 are reliability/observability code changes, not production activation. The Railway service/volume remain staged, not deployed; no always-on worker/API has been verified. No paid provider usage, public deployment/publication, buyer contact, purchase, payout, or revenue is verified. Existing trust-root, anti-rollback, trusted-time, TPM/host-admission, multi-instance, and spend-enforcement gaps remain.
+
+
+## 62. Stage 96 Unicode diagnostic hardening and live integration blockers — 5 December 2026
+
+### Repository and PR baseline
+
+- Live main remains `ebbcdab776c0070305493575d02a25117e15a81b` (Stage 95 / PR #201 merge).
+- Stage 96 is open as Draft PR [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202), branch `feat/stage-96-semantic-review-diagnostics-recovery-2026-12-05`, based on the exact main SHA above.
+- Code/test checkpoint before this documentation synchronization: `6935777e5ffa146925d0f34f1fd7a66ea50bbe3c`. This documentation-only commit advances the PR head; re-fetch the live PR head and its exact checks afterward.
+
+### Additional static-review correction
+
+- Static review of `src/ai_company/agent_review_client.py` found that the earlier control filter removed ASCII C0/DEL but did not explicitly cover the full Unicode Control (`Cc`) category.
+- The helper now filters characters by `unicodedata.category(char) != "Cc"`, preserving whitespace normalization and the 240-character cap.
+- `tests/test_agent_review_client.py` now supplies actual U+0081 and U+009F control characters and verifies they do not survive into the diagnostic. The test also covers newline normalization and the character cap.
+- Correction commits: `8201ede74b452851f60f320e8a37c7efccd82c73` (source), `1e6942ea146a50824553eed03b2cd3b2765e4bc1` (initial regression test), and `6935777e5ffa146925d0f34f1fd7a66ea50bbe3c` (Python escape-literal correction so the test exercises actual controls).
+
+### Exact-head checks and review state
+
+- Predecessor PR head `0b5b706971eeb93e67194fc18e20a729b557386a` had six CI matrix jobs pass (1,525 passed / 1 skipped / 3 warnings per job) and CodeQL 3/3. These results do not apply to the later Unicode-hardening commits.
+- On code/test head `6935777e5ffa146925d0f34f1fd7a66ea50bbe3c`, CodeQL [47512570309](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512570309) passed all three analyzers.
+- Exact-head CI [47512572807](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512572807) remained `pending` with zero jobs returned by the Actions jobs endpoint at last inspection. No pytest result is claimed for this head.
+- PR #202 remains Draft and mergeable. No PR review/comment record was present at last inspection. No Cloudflare Pages check appeared in the observed head check-run list; recheck before merge.
+- This is a bounded diagnostic-quality change only. It does not make semantic review pass, credit criteria, approve a run, enable provider dispatch or execute generated code.
+
+### Operational blocker audit
+
+- The current README says the legacy multi-role council is demo-only and fails closed for non-demo startup with `governed_provider_dispatch_runtime_not_integrated`.
+- The separate OpenAI agent-authenticated execution path is integrated but default-off. Provider role configuration for DeepSeek/Groq is not proof of completed live dispatch.
+- The local Ollama runner remains operator-started. No persistent cloud worker or production API deployment is verified. Railway service/volume remain staged; SQLite remains a single-instance design.
+- Production trust-root authentication, independent anti-rollback, trusted time, TPM appraisal and host admission remain incomplete.
+- No paid provider use, public deployment/publication, buyer contact, sale, payout or revenue is verified.
+
+### Next action
+
+Re-fetch the final PR #202 head after this documentation commit. Require six completed exact-head CI jobs and CodeQL 3/3, inspect all checks for unexpected Pages activity, and finish static review before marking ready/merging. After post-merge verification, recover only Stage 97's prompt/response-contract increment from old PR #189 onto the new main; do not merge its stale parent chain.
+
+
+## 63. Stage 96 final CI/CodeQL evidence; merge remains blocked by AI-council integration — 5 December 2026
+
+### Final code/test head validation
+
+- Stage 96 PR [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) branch `feat/stage-96-semantic-review-diagnostics-recovery-2026-12-05` was validated on code/test head `906d39acfc14f3f3b64f55c1713f4abd62b7e182`, based on main `ebbcdab776c0070305493575d02a25117e15a81b`.
+- Exact-head CI [47512923883](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512923883) completed successfully: Ubuntu/macOS/Windows × Python 3.11/3.12 (6/6). Every matrix job reported 1,525 passed, 1 skipped, 3 warnings; `compileall` passed.
+- Exact-head CodeQL [47512920178](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512920178) passed all three analyzers: Python, GitHub Actions, and JavaScript/TypeScript. The aggregate CodeQL status was successful.
+- Exact PR check inventory contained six CI jobs and CodeQL only. No Cloudflare Pages or production deployment check appeared.
+- Final static review confirmed the sanitizer filters Unicode `Cc` controls using `unicodedata.category`, retains the 240-character limit and whitespace normalization, and preserves the blocked verdict/zero criteria on semantic failure. Tests use actual U+0081 and U+009F characters.
+- PR #202 remains Draft and GitHub reports mergeable. It has no review submissions and no review threads. This assistant's static review and automated CI/CodeQL are not an independent AI-council vote.
+
+### Governance blocker — do not bypass
+
+- The repository has no dedicated AI-council approval workflow in `.github/workflows`.
+- The legacy five-role council and `WorkerService` remain on the demo-only legacy `LLMGateway`. `DEMO_MODE=false` remains blocked by `governed_provider_dispatch_runtime_not_integrated`.
+- The controlling owner directive requires actual AI coordination/review mechanisms rather than simulated agreement. Therefore keep PR #202 Draft; do not mark ready or merge until a genuine governed AI-council review path can satisfy the owner requirement.
+- The historical owner-machine inference authorization is consumed. Do not replay it or treat this general continuation prompt as permission for a new local inference/paid provider request.
+
+### Operational status
+
+- Railway production still has only a staged-create API service and staged-create 500 MB volume; staged patch remains uncommitted. Zero live services and zero deployments were observed.
+- No always-on worker, production API, live provider request, paid usage, public publication/deployment, buyer contact, purchase, sale, payout or revenue is verified.
+- Remaining architectural gaps include multi-role council/worker integration with source-bound AgentRun and provider spend controls, production trust-root authentication, anti-rollback, trusted time, TPM/host admission, and multi-instance runtime.
+
+### Next action
+
+Implement and validate the actual council/worker integration through the existing run/approval/reservation/credential/pricing/audit controls. Preserve the current single active PR and do not bypass the council gate. After a real governed review path is operational and PR #202 becomes eligible, merge under the standing in-scope authorization, verify post-merge CI/CodeQL, then selectively recover Stage 97's three-file increment from old PR #189.
+
+
+## 64. Stage 96 final documentation-head matrix complete; AI-council approval still unavailable — 5 December 2026
+
+### Fresh exact-head validation
+
+- The documentation checkpoint `7f387d57019caa6f15f50f7da29ca62dc3843cbe` was validated by pull-request CI [47513666631](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47513666631), which completed successfully across all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs.
+- Each of the six jobs reported **1,525 passed, 1 skipped, 3 warnings**. Compileall, dependency installation and pytest succeeded.
+- CodeQL [47513662915](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47513662915) completed successfully: Python, GitHub Actions, and JavaScript/TypeScript (3/3).
+- The duplicate push-triggered run [47513662004](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47513662004) was cancelled by same-branch CI concurrency after the PR-triggered matrix started. It is not used as validation; the PR-triggered run above is the successful exact-head result.
+- PR #202's final check inventory on this head contained six passing CI jobs and CodeQL 3/3; no Pages/production-deployment check appeared.
+
+### Current PR and governance state
+
+- PR [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) remains Draft, open and mergeable. Its branch head at the time of this checkpoint is `7f387d57019caa6f15f50f7da29ca62dc3843cbe`.
+- There are no submitted PR reviews or review threads. No dedicated AI-council approval workflow exists in `.github/workflows`.
+- Issue [#103](https://github.com/ldc902/ai-business-ecosystem/issues/103) remains the canonical multi-provider council/worker integration blocker. The legacy `BusinessOrchestrator` / `CouncilReviewTaskHandler` / `WorkerService` path still uses the demo-only legacy `LLMGateway`; the source-bound provider reservation/execution path remains separate. `DEMO_MODE=false` continues to fail closed with `governed_provider_dispatch_runtime_not_integrated`.
+- Automated CI/CodeQL and this assistant's static review are not independent AI-council approval. Do not mark PR #202 ready or merge it by bypassing the owner's council requirement.
+- The prior owner-machine local inference authorization remains consumed. This continuation did not start another local model run or replay a task.
+
+### One next action
+
+Establish a genuine governed AI-council review/approval path that uses source-bound agent identities and the existing provider approval, reservation, credential, pricing and receipt controls; keep demo mode and paid dispatch disabled. Until the council review can actually execute and record independent decisions, keep PR #202 Draft and do not claim production readiness. Then return to issue #103's worker/council integration in dependency order.
+
+
+## 65. Live PR #202 audit, Stage 95 merge and deployment-state reconciliation — 5 December 2026
+
+### Verified repository state
+
+- Default branch `main` was re-fetched from GitHub at `ebbcdab776c0070305493575d02a25117e15a81b`.
+- PR [#201](https://github.com/ldc902/ai-business-ecosystem/pull/201), Stage 95, is closed as merged. Its merge commit is `2d3ffc24a81a18c593ded7dd23a6f7c4ace96e02`; the resulting current main commit is the SHA above.
+- Post-merge main CI [47510343568](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343568) completed successfully; the prior handoff records post-merge CodeQL [47510343443](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343443) as 3/3 successful.
+
+### Stage 96 / PR #202 exact-head audit
+
+- PR [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) remains open, Draft, mergeable and based on main `ebbcdab776c0070305493575d02a25117e15a81b`. At the time of this checkpoint update, its pre-documentation head was `fe1bde8efe0b862b82707aabae77bcc58f01ee65`.
+- Exact-head CI [47514584853](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47514584853) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. Each job reported 1,525 passed, 1 skipped and 3 warnings.
+- Exact-head CodeQL [47514580021](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47514580021) passed Python, GitHub Actions and JavaScript/TypeScript analyzers (3/3).
+- Static audit was posted as a PR conversation comment [#7437487136](https://github.com/ldc902/ai-business-ecosystem/pull/202#issuecomment-7437487136). It covers only the bounded semantic-failure diagnostic, sanitizer and focused tests; no concrete defect was identified in that limited scope. It explicitly is **not** an AI-council approval.
+- No submitted PR review or inline review thread exists. The workflow directory contains no dedicated AI-council decision/quorum workflow. The legacy council/worker continues to depend on the demo-only legacy gateway; non-demo readiness remains fail-closed as `governed_provider_dispatch_runtime_not_integrated`.
+- The owner-authorized Copilot review request was **not** submitted. No Copilot-specific POST action is exposed by the connected GitHub tools; the available browser route did not start because the TinyFish wallet balance was `-0.04 USD`. Do not guess a reviewer username or treat a normal reviewer request as the Copilot endpoint. A future Copilot comment review would be supplemental and would not satisfy the separate AI-council gate.
+- PR #202 remains Draft. Do not mark ready or merge by substituting static review, CI, CodeQL or a single Copilot comment for an actual multi-agent council decision.
+
+### Railway deployment truth — rechecked
+
+- Production environment `de061f35-5f61-4687-955e-3a23fb001f6a` has zero live services and zero live deployments.
+- The API service `ai-business-ecosystem-api` is `staged-create`; it is not deployed. The 500 MB volume `ai-business-ecosystem-state` is also `staged-create`.
+- Staged patch `132629c2-08a3-4416-808e-ff9f57cb6e7d` remains `STAGED` with 25 changes; environment health reports the patch as pending work and zero live services. No staged change was applied.
+- No production API, persistent worker, live provider request, publication, buyer contact, sale, payout or revenue is verified.
+
+### Governance and next action
+
+- No source code was changed by this audit. Only the durable checkpoint and handoff are being refreshed.
+- The next engineering dependency remains the genuine council/worker integration against the existing AgentRun, approval, reservation, credential, pricing, usage-receipt and audit controls. Do not create a parallel spend ledger or simulate council votes. Until independent role decisions and quorum are actually available, keep PR #202 Draft and keep demo/provider switches disabled.
+- The previous owner-machine local inference authorization remains consumed. This continuation does not authorize a new local Ollama inference or paid provider execution.
+- After this documentation-only commit, re-fetch the PR head and require fresh exact-head CI and CodeQL before using any previous check as current-head evidence.

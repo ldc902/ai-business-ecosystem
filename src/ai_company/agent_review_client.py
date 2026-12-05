@@ -4,6 +4,7 @@ import hashlib
 import ipaddress
 import json
 import re
+import unicodedata
 import uuid
 from typing import Any
 
@@ -22,6 +23,15 @@ _SHA1_RE = re.compile(r"^[0-9a-f]{40}$")
 
 class AgentReviewClientError(RuntimeError):
     """A reviewer inbox packet or independent evidence-gate review failed safely."""
+
+
+def _safe_semantic_failure_detail(error: SemanticAcceptanceError) -> str:
+    """Expose a bounded code-authored diagnostic, never raw model output or packet data."""
+    diagnostic = " ".join(str(error).split())
+    diagnostic = "".join(
+        char for char in diagnostic if unicodedata.category(char) != "Cc"
+    )
+    return diagnostic[:240] or "No safe diagnostic detail was available."
 
 
 class AgentReviewClient:
@@ -261,8 +271,11 @@ class AgentReviewClient:
                     )
                 except SemanticAcceptanceError as exc:
                     semantic_assessment_status = "failed"
+                    diagnostic = _safe_semantic_failure_detail(exc)
                     findings.append(
-                        f"Semantic acceptance assessment failed safely ({type(exc).__name__}); no criterion is considered satisfied."
+                        "Semantic acceptance assessment failed safely "
+                        f"({type(exc).__name__}: {diagnostic}); "
+                        "no criterion is considered satisfied."
                     )
                 else:
                     semantic_assessment_status = "completed"
