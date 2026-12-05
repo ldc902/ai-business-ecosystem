@@ -34,6 +34,7 @@ def timestamp() -> str:
 
 
 def make_envelope(**changes) -> CouncilReviewEnvelope:
+    created = timestamp()
     fields = {
         "round_id": new_id(),
         "repository_node_id": "R_kgDOV-Jqww",
@@ -62,9 +63,9 @@ def make_envelope(**changes) -> CouncilReviewEnvelope:
         "check_inventory_sha256": digest("checks"),
         "required_ci_run_ids": (1001,),
         "required_codeql_run_ids": (1002,),
-        "created_at": "2026-12-06T00:00:00Z",
+        "created_at": created,
         "expires_at": "2099-01-01T00:00:00Z",
-        "verified_at": "2026-12-06T00:00:01Z",
+        "verified_at": created,
     }
     fields.update(changes)
     return CouncilReviewEnvelope(**fields)
@@ -72,7 +73,7 @@ def make_envelope(**changes) -> CouncilReviewEnvelope:
 
 def make_assignment(
     envelope: CouncilReviewEnvelope,
-    role: str,
+    role_name: str,
     *,
     provider: str | None = None,
     model: str | None = None,
@@ -90,14 +91,14 @@ def make_assignment(
     defaults = {
         "assignment_id": new_id(),
         "round_id": envelope.round_id,
-        "role": role,
-        "agent_id": role,
-        "credential_id": f"cred-{role}-{uuid.uuid4().hex}",
+        "role": role_name,
+        "agent_id": role_name,
+        "credential_id": f"cred-{role_name}-{uuid.uuid4().hex}",
         "run_id": new_id(),
         "correlation_id": new_id(),
         "registry_version": 1,
-        "provider_id": provider or {"architect": "openai", "reviewer": "deepseek", "test_engineer": "groq"}[role],
-        "model_id": model or {"architect": "gpt-4o-mini", "reviewer": "deepseek-chat", "test_engineer": "llama-3.3-70b"}[role],
+        "provider_id": provider or {"architect": "openai", "reviewer": "deepseek", "test_engineer": "groq"}[role_name],
+        "model_id": model or {"architect": "gpt-4o-mini", "reviewer": "deepseek-chat", "test_engineer": "llama-3.3-70b"}[role_name],
         "adapter_version": adapter,
         "task_contract_sha256": digest(role + "-contract"),
         "task_input_sha256": digest(role + "-input"),
@@ -583,12 +584,19 @@ def test_invalidation_is_append_only_and_makes_every_prior_vote_stale(tmp_path):
 
 
 def test_expired_round_rejects_new_assignment_and_reports_expired(tmp_path):
-    ledger, envelope = create_open_round(tmp_path)
-    assert ledger.get_round_status(
-        envelope.round_id, observed_at="2099-01-01T00:00:00Z"
-    ) == "expired"
+    ledger = CouncilReviewLedger(str(tmp_path / "expired.sqlite3"))
+    envelope = make_envelope(
+        created_at="2020-01-01T00:00:00Z",
+        expires_at="2021-01-01T00:00:00Z",
+        verified_at="2020-01-01T00:00:01Z",
+    )
+    ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
+    assert ledger.get_round_status(envelope.round_id) == "expired"
     assignment = make_assignment(
-        envelope, "architect", assigned_at="2099-01-01T00:00:00Z"
+        envelope,
+        "architect",
+        assigned_at="2020-01-02T00:00:00Z",
+        expires_at="2020-12-31T00:00:00Z",
     )
     with pytest.raises(CouncilReviewConflict):
         ledger.create_assignment(assignment, created_by="scheduler")
