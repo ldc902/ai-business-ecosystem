@@ -15,9 +15,9 @@ from typing import Any, Literal
 _GIT_OID_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}$")
-_REF_RE = re.compile(r"^[^\x00-\x20\x7f~^:?*\\\[] {0,254}$".replace("] {0,254}","]{0,254}"))
+_REF_RE = re.compile(r"^[^\x00-\x20\x7f~^:?*\\\[]{1,255}$")
 _RFC3339_RE = re.compile(
-    r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-]\\d{2}:\\d{2})$"
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$"
 )
 _CHANGE_TYPES = frozenset({"added", "modified", "deleted", "renamed"})
 _CLASSIFICATIONS = frozenset({"text", "binary", "symlink", "lfs", "submodule"})
@@ -433,6 +433,8 @@ class CouncilReviewEnvelope:
     head_repository_full_name: str
     head_repository_url: str
     diff_manifest_sha256: str
+    diff_manifest_base_sha: str
+    diff_manifest_head_sha: str
     diff_manifest_schema_version: int
     diff_file_count: int
     diff_total_blob_bytes: int
@@ -488,6 +490,13 @@ class CouncilReviewEnvelope:
         ):
             _fail("Pull-request source repository must match the registered target repository; forks are blocked.")
         _sha256(self.diff_manifest_sha256, "diff_manifest_sha256")
+        _git_oid(self.diff_manifest_base_sha, "diff_manifest_base_sha")
+        _git_oid(self.diff_manifest_head_sha, "diff_manifest_head_sha")
+        if (
+            self.diff_manifest_base_sha != self.base_sha
+            or self.diff_manifest_head_sha != self.head_sha
+        ):
+            _fail("Diff manifest base/head SHAs must match the envelope source SHAs.")
         if (
             isinstance(self.diff_manifest_schema_version, bool)
             or self.diff_manifest_schema_version != 1
@@ -550,6 +559,8 @@ class CouncilReviewEnvelope:
                 "head_repository_url": self.head_repository_url,
             },
             "diff": {
+                "manifest_base_sha": self.diff_manifest_base_sha,
+                "manifest_head_sha": self.diff_manifest_head_sha,
                 "manifest_schema_version": self.diff_manifest_schema_version,
                 "file_count": self.diff_file_count,
                 "total_blob_bytes": self.diff_total_blob_bytes,
@@ -599,7 +610,10 @@ def envelope_from_dict(value: Any) -> CouncilReviewEnvelope:
             "base_ref", "base_sha", "head_ref", "head_sha", "merge_base_sha",
             "head_repository_node_id", "head_repository_full_name", "head_repository_url",
         },
-        "diff": {"manifest_schema_version", "file_count", "total_blob_bytes", "manifest_sha256"},
+        "diff": {
+            "manifest_base_sha", "manifest_head_sha", "manifest_schema_version",
+            "file_count", "total_blob_bytes", "manifest_sha256",
+        },
         "checks": {"inventory_sha256", "required_ci_run_ids", "required_codeql_run_ids"},
     }
     for field, expected in nested_fields.items():
@@ -631,6 +645,8 @@ def envelope_from_dict(value: Any) -> CouncilReviewEnvelope:
         head_repository_full_name=source["head_repository_full_name"],
         head_repository_url=source["head_repository_url"],
         diff_manifest_sha256=diff["manifest_sha256"],
+        diff_manifest_base_sha=diff["manifest_base_sha"],
+        diff_manifest_head_sha=diff["manifest_head_sha"],
         diff_manifest_schema_version=diff["manifest_schema_version"],
         diff_file_count=diff["file_count"],
         diff_total_blob_bytes=diff["total_blob_bytes"],

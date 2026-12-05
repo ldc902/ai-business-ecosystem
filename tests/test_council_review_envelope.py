@@ -68,6 +68,8 @@ def make_envelope(**changes) -> CouncilReviewEnvelope:
         "head_repository_full_name": "ldc902/ai-business-ecosystem",
         "head_repository_url": "https://github.com/ldc902/ai-business-ecosystem",
         "diff_manifest_sha256": digest("d"),
+        "diff_manifest_base_sha": BASE_SHA,
+        "diff_manifest_head_sha": HEAD_SHA,
         "diff_manifest_schema_version": 1,
         "diff_file_count": 2,
         "diff_total_blob_bytes": 20,
@@ -205,13 +207,13 @@ def test_lfs_total_byte_bound_includes_pointer_and_referenced_object_once():
         lfs_size_bytes=4096,
     )
     item = DiffFile(path="asset.bin", change_type="added", base=None, head=lfs)
-    result = build_diff_manifest([item])
+    result = make_manifest([item])
     assert result.total_blob_bytes == 132 + 4096
 
 
 def test_manifest_rejects_repeated_source_path_references():
     with pytest.raises(CouncilReviewEnvelopeError):
-        build_diff_manifest(
+        make_manifest(
             [
                 DiffFile(path="old.py", change_type="deleted", base=blob("a" * 40), head=None, patch_sha256=digest("x")),
                 DiffFile(path="new.py", change_type="renamed", previous_path="old.py", base=blob("b" * 40), head=blob("c" * 40), patch_sha256=digest("y")),
@@ -244,7 +246,7 @@ def test_diff_manifest_is_sorted_canonical_and_deduplicates_blob_bytes():
             patch_sha256=digest("a"),
         ),
     ]
-    result = build_diff_manifest(items)
+    result = make_manifest(items)
     document = parse_canonical_json(result.canonical_bytes)
     assert [entry["path"] for entry in document["files"]] == ["a.py", "z.py"]
     assert result.file_count == 2
@@ -253,7 +255,7 @@ def test_diff_manifest_is_sorted_canonical_and_deduplicates_blob_bytes():
     assert result.head_sha == HEAD_SHA
     assert document["source"] == {"base_sha": BASE_SHA, "head_sha": HEAD_SHA}
     assert result.sha256 == hashlib.sha256(result.canonical_bytes).hexdigest()
-    another_revision = build_diff_manifest(
+    another_revision = make_manifest(
         items, base_sha=BASE_SHA, head_sha="c" * 40
     )
     assert another_revision.sha256 != result.sha256
@@ -291,7 +293,7 @@ def test_rename_records_both_source_and_destination_paths():
         head=blob("2" * 40),
         patch_sha256=digest("p"),
     )
-    result = build_diff_manifest([rename])
+    result = make_manifest([rename])
     record = parse_canonical_json(result.canonical_bytes)["files"][0]
     assert record["previous_path"] == "old.py"
     assert record["path"] == "new.py"
@@ -299,7 +301,7 @@ def test_rename_records_both_source_and_destination_paths():
 
 def test_manifest_rejects_casefold_and_unicode_normalization_collisions():
     with pytest.raises(CouncilReviewEnvelopeError):
-        build_diff_manifest(
+        make_manifest(
             [
                 DiffFile(path="Readme.md", change_type="added", base=None, head=blob("1" * 40), patch_sha256=digest("a")),
                 DiffFile(path="README.md", change_type="added", base=None, head=blob("2" * 40), patch_sha256=digest("b")),
@@ -308,7 +310,7 @@ def test_manifest_rejects_casefold_and_unicode_normalization_collisions():
     nfc = unicodedata.normalize("NFC", "cafe\u0301.txt")
     nfd = unicodedata.normalize("NFD", nfc)
     with pytest.raises(CouncilReviewEnvelopeError):
-        build_diff_manifest(
+        make_manifest(
             [
                 DiffFile(path=nfc, change_type="added", base=None, head=blob("3" * 40), patch_sha256=digest("a")),
                 DiffFile(path=nfd, change_type="added", base=None, head=blob("4" * 40), patch_sha256=digest("b")),
@@ -318,7 +320,7 @@ def test_manifest_rejects_casefold_and_unicode_normalization_collisions():
 
 def test_manifest_rejects_same_blob_id_with_conflicting_metadata():
     with pytest.raises(CouncilReviewEnvelopeError):
-        build_diff_manifest(
+        make_manifest(
             [
                 DiffFile(path="one.bin", change_type="added", base=None, head=blob("5" * 40, size=10, classification="binary")),
                 DiffFile(path="two.bin", change_type="added", base=None, head=blob("5" * 40, size=11, classification="binary")),
@@ -329,11 +331,11 @@ def test_manifest_rejects_same_blob_id_with_conflicting_metadata():
 def test_manifest_file_and_byte_limits_fail_closed():
     item = DiffFile(path="large.bin", change_type="added", base=None, head=blob("6" * 40, size=100, classification="binary"))
     with pytest.raises(CouncilReviewEnvelopeError):
-        build_diff_manifest([item], max_files=0)
+        make_manifest([item], max_files=0)
     with pytest.raises(CouncilReviewEnvelopeError):
-        build_diff_manifest([item], max_total_blob_bytes=99)
+        make_manifest([item], max_total_blob_bytes=99)
     with pytest.raises(CouncilReviewEnvelopeError):
-        build_diff_manifest([])
+        make_manifest([])
 
 
 def test_text_files_require_a_patch_digest_but_binary_files_may_omit_one():
@@ -455,6 +457,24 @@ def test_manifest_requires_distinct_valid_source_shas():
     ):
         with pytest.raises(CouncilReviewEnvelopeError):
             build_diff_manifest(items, base_sha=base_sha, head_sha=head_sha)
+
+
+
+
+def test_envelope_rejects_diff_manifest_bound_to_another_source_revision():
+    with pytest.raises(CouncilReviewEnvelopeError):
+        make_envelope(diff_manifest_head_sha="c" * 40)
+    with pytest.raises(CouncilReviewEnvelopeError):
+        make_envelope(diff_manifest_base_sha="d" * 40)
+
+
+def test_envelope_wire_schema_carries_author_and_head_repository_identity():
+    document = make_envelope().to_dict()
+    assert document["pull_request"]["author_node_id"] == "U_kgDOEajECg"
+    assert document["pull_request"]["author_login"] == "ldc902"
+    assert document["source"]["head_repository_full_name"] == "ldc902/ai-business-ecosystem"
+    assert document["diff"]["manifest_base_sha"] == BASE_SHA
+    assert document["diff"]["manifest_head_sha"] == HEAD_SHA
 
 
 def test_envelope_ids_and_refs_are_bound_to_registered_repository_and_pr():
