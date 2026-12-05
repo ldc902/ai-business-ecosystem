@@ -181,10 +181,13 @@ class VerifiedCouncilReviewEvidence:
     ci_run_attempt: int
     codeql_run_id: int
     codeql_run_attempt: int
+    ci_job_ids: tuple[int, ...]
+    codeql_job_ids: tuple[int, ...]
     ruleset_id: int
     ruleset_updated_at: str
     deployment_inventory_complete: bool
     candidate_head_deployment_ids: tuple[int, ...]
+    in_progress_production_deployments: tuple[int, ...]
     source_verified_at: str
     checks_verified_at: str
     policy_verified_at: str
@@ -212,10 +215,13 @@ class VerifiedCouncilReviewEvidence:
             "ci_run_attempt": self.ci_run_attempt,
             "codeql_run_id": self.codeql_run_id,
             "codeql_run_attempt": self.codeql_run_attempt,
+            "ci_job_ids": list(self.ci_job_ids),
+            "codeql_job_ids": list(self.codeql_job_ids),
             "ruleset_id": self.ruleset_id,
             "ruleset_updated_at": self.ruleset_updated_at,
             "deployment_inventory_complete": self.deployment_inventory_complete,
             "candidate_head_deployment_ids": list(self.candidate_head_deployment_ids),
+            "in_progress_production_deployments": list(self.in_progress_production_deployments),
             "source_verified_at": self.source_verified_at,
             "checks_verified_at": self.checks_verified_at,
             "policy_verified_at": self.policy_verified_at,
@@ -267,6 +273,19 @@ class VerifiedCouncilReviewEvidence:
             ("ruleset_id", self.ruleset_id),
         ):
             _positive_int(value, field)
+        for field, values in (
+            ("ci_job_ids", self.ci_job_ids),
+            ("codeql_job_ids", self.codeql_job_ids),
+            ("candidate_head_deployment_ids", self.candidate_head_deployment_ids),
+            ("in_progress_production_deployments", self.in_progress_production_deployments),
+        ):
+            if not isinstance(values, tuple):
+                _fail(f"{field} must be an immutable tuple.")
+            normalized = tuple(_positive_int(item, field) for item in values)
+            if normalized != tuple(sorted(set(normalized))):
+                _fail(f"{field} must contain unique ascending positive IDs.")
+        if self.in_progress_production_deployments:
+            _fail("In-progress production deployments block council evidence.")
         if self.deployment_inventory_complete is not True:
             _fail("A complete deployment inventory is required.")
         if not isinstance(self.canonical_bytes, bytes) or hashlib.sha256(self.canonical_bytes).hexdigest() != self.sha256:
@@ -630,10 +649,13 @@ def combine_verified_council_evidence(
         ci_run_attempt=checks.ci_run.run_attempt,
         codeql_run_id=checks.codeql_run.run_id,
         codeql_run_attempt=checks.codeql_run.run_attempt,
+        ci_job_ids=tuple(sorted(item.job_id for item in checks.ci_jobs)),
+        codeql_job_ids=tuple(sorted(item.job_id for item in checks.codeql_jobs)),
         ruleset_id=ruleset.ruleset_id,
         ruleset_updated_at=ruleset_updated_at,
         deployment_inventory_complete=True,
         candidate_head_deployment_ids=candidate_deployments,
+        in_progress_production_deployments=(),
         source_verified_at=source_at,
         checks_verified_at=checks_at,
         policy_verified_at=policy_at,
