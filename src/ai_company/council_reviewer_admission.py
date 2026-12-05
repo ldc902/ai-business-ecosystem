@@ -122,6 +122,15 @@ class CouncilReviewerAdmissionService:
         run_verifier: GitHubActionsReviewerRunVerifier,
         evidence_loader: EvidenceLoader,
     ) -> None:
+        if not isinstance(ledger, CouncilReviewLedger):
+            raise TypeError("ledger must be a CouncilReviewLedger.")
+        if not isinstance(agent_registry, AgentRegistry):
+            raise TypeError("agent_registry must be an AgentRegistry.")
+        if ledger.database_path != agent_registry.database_path:
+            raise ValueError(
+                "CouncilReviewLedger and AgentRegistry must share the same SQLite database "
+                "for atomic reviewer-registry/JTI admission checks."
+            )
         self._ledger = ledger
         self._agent_registry = agent_registry
         self._oidc_verifier = oidc_verifier
