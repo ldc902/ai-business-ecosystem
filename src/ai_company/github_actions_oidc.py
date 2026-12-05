@@ -22,6 +22,7 @@ _GITHUB_OIDC_JWKS_URL = (
     "https://token.actions.githubusercontent.com/.well-known/jwks"
 )
 _GITHUB_OIDC_AUDIENCE_DEFAULT = "ai-business-ecosystem-council"
+_CALLER_WORKFLOW_PATH = ".github/workflows/council-review-dispatch.yml"
 _REVIEW_ROLES = frozenset({"architect", "reviewer", "test_engineer"})
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
