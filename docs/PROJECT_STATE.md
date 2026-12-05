@@ -92,6 +92,7 @@ Research files under `docs/` are hypotheses and dated evidence. Interview guides
 
 - PR #206 — documentation consolidation — **merged** as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` from exact branch head `d722884cfaa22161e3ce36adb6ed963ae960e96f`. It changed 21 root/docs paths only. Exact-head CI [47542752681](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542752681) passed 6/6 and CodeQL [47542747526](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542747526) passed 3/3. This PR did not change application or infrastructure behavior.
 - PR #202 (Stage 96) and PR #203 (Stage 97) remain the two open source-code PRs; both remain Draft, have no submitted reviews, and lack genuine source-council decisions. Do not merge them.
+- PR #207 is the active documentation-only review surface on `docs/live-governance-checkpoint-2026-12-06`. It now includes the 6 December owner-directive addendum in `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`; the append itself was committed as `f209a13ce3513c90c8c9d7a8bb09fb017bbd818a`. The original 2 December text remains unchanged. Keep the PR Draft until exact-head checks and the independent review required by the active ruleset are satisfied.
 
 Keep only focused, reviewable work surfaces. Before reopening or recovering any historical branch, compare it with live `main`, identify the exact incremental files, check dependency order, and create one new PR on current main. Never merge stale stacked ancestry wholesale.
 
@@ -102,8 +103,10 @@ Branches and closed PR history are preserved; closing a stale PR is not permissi
 ## 8. Documentation authority and anti-duplication rules
 
 - `AGENTS.md`: repository-wide engineering and security rules.
+- `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`: original 2 December owner directive plus the 6 December owner-supplied addendum, appended verbatim without modifying the original text.
 - `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md`: current verbatim owner deployment directive and its operational interpretation.
 - `docs/PROJECT_CHARTER.md`: mission and approval boundaries.
+The 6 December addendum reinforces the ecosystem vision, AI-led routine work and the owner's preference to avoid routine intervention. Its aspirations do not establish that AI systems are human/conscious, do not prove autonomous operation or revenue, and do not supersede the approval, privacy, security, legal, provider-spend and deployment gates in `AGENTS.md`, `docs/PROJECT_CHARTER.md` and the deployment directive. The stated possible funding amount remains an offer to provide funds, not proof of transfer or blanket authority to spend.
 - `docs/PROJECT_STATE.md`: sole current operational checkpoint.
 - `CONTINUE_HERE.md`: concise resume pointer to this checkpoint.
 - `docs/README.md`: documentation catalogue, classifications and report navigation.
