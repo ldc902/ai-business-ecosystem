@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import unicodedata
 
 import pytest
@@ -178,6 +177,44 @@ def test_submodule_binds_gitlink_commit_without_blob_metadata():
     )
     assert item.to_dict()["object_type"] == "commit"
 
+def test_lfs_total_byte_bound_includes_pointer_and_referenced_object_once():
+    lfs = GitTreeObject(
+        mode="100644",
+        object_type="blob",
+        object_id="9" * 40,
+        classification="lfs",
+        size_bytes=132,
+        blob_sha256=digest("p"),
+        lfs_oid_sha256=digest("l"),
+        lfs_size_bytes=4096,
+    )
+    item = DiffFile(path="asset.bin", change_type="added", base=None, head=lfs)
+    result = build_diff_manifest([item])
+    assert result.total_blob_bytes == 132 + 4096
+
+
+def test_manifest_rejects_repeated_source_path_references():
+    with pytest.raises(CouncilReviewEnvelopeError):
+        build_diff_manifest(
+            [
+                DiffFile(path="old.py", change_type="deleted", base=blob("a" * 40), head=None, patch_sha256=digest("x")),
+                DiffFile(path="new.py", change_type="renamed", previous_path="old.py", base=blob("b" * 40), head=blob("c" * 40), patch_sha256=digest("y")),
+            ]
+        )
+
+
+def test_deleted_text_file_requires_patch_digest():
+    with pytest.raises(CouncilReviewEnvelopeError):
+        DiffFile(path="gone.py", change_type="deleted", base=blob("d" * 40), head=None)
+    deleted = DiffFile(
+        path="gone.py",
+        change_type="deleted",
+        base=blob("e" * 40),
+        head=None,
+        patch_sha256=digest("z"),
+    )
+    assert deleted.change_type == "deleted"
+
 
 def test_diff_manifest_is_sorted_canonical_and_deduplicates_blob_bytes():
     same = blob("1" * 40, size=10)
@@ -347,6 +384,25 @@ def test_envelope_wire_parser_rejects_unknown_and_missing_fields():
     del document["checks"]["required_ci_run_ids"]
     with pytest.raises(CouncilReviewEnvelopeError):
         envelope_from_dict(document)
+
+def test_envelope_wire_parser_rejects_boolean_schema_version():
+    document = make_envelope().to_dict()
+    document["schema_version"] = True
+    with pytest.raises(CouncilReviewEnvelopeError):
+        envelope_from_dict(document)
+    document = make_envelope().to_dict()
+    document["diff"]["manifest_schema_version"] = True
+    with pytest.raises(CouncilReviewEnvelopeError):
+        envelope_from_dict(document)
+
+
+def test_envelope_rejects_whitespace_source_refs_and_oversized_diff():
+    with pytest.raises(CouncilReviewEnvelopeError):
+        make_envelope(head_ref="feature branch")
+    with pytest.raises(CouncilReviewEnvelopeError):
+        make_envelope(diff_file_count=501)
+    with pytest.raises(CouncilReviewEnvelopeError):
+        make_envelope(diff_total_blob_bytes=50 * 1024 * 1024 + 1)
 
 
 def test_envelope_ids_and_refs_are_bound_to_registered_repository_and_pr():
