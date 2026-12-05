@@ -2203,3 +2203,42 @@ This addendum supersedes older statements in this file and Stage 98 handoff text
 - No keyring was read by ChatGPT; no Groq/Gemini account or credential was created, connected or retrieved.
 - No provider request, paid/free inference, source upload to an external provider, one-shot approval, VND reservation, code/config change, merge, deployment, publication, buyer contact or revenue event occurred in this audit.
 - Continue the no-source bootstrap analysis and exact integration design. Do not implement duplicate provider adapters, weaken the ledger, create synthetic votes or treat model/council design documents as approval. Resolve the actual bootstrap authority path before the first council-controlled source PR.
+
+
+## 70. Exact validation, staged council components and external reviewer bootstrap research — 5 December 2026
+
+This addendum supersedes earlier handoff/provider/README descriptions where they differ.
+
+### Live main exact-head verification
+- At this audit start, main was `cfd293d95088d976437cbad073f0331fb19b55f4`.
+- CI [47529701595](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47529701595) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs.
+- CodeQL [47529700800](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47529700800) passed Python, JavaScript/TypeScript and GitHub Actions (3/3).
+- Signed Build Attestation [47530295330](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47530295330) passed both `build-wheel` and `attest-wheel`.
+- No Cloudflare Pages check appeared on this main commit. GitHub still reports main unprotected; no repository rulesets are configured.
+
+### Staged source-council building blocks — verified live PR metadata and exact heads
+- PR #195 Stage 103, `43bf23bc638cddd9fa50c1eff4e152d99883b58f`, base `f41ab9e47a211de42d4bad2605eb21d41cab0a36`, five files/seven commits. It introduces guarded four-role dev task/patch contracts and tests. Current PR check list includes six successful exact-head tests and old duplicate cancelled runs; no review submissions.
+- PR #196 Stage 104, `c7b8d72243fbdd2e1ef36855ad0620a78bbefa5a`, base PR #195 head, four files/17 commits. It adds AES-GCM source-bound proposal storage using a native OS keyring, with fake backend tests; no review submissions.
+- PR #197 Stage 105, `9054ed61d398f6c678c730dfeabf0852d35a4bea`, base PR #196 head, three files/six commits. It adds read-only proposal/task contract validation; explicit `approved` verdicts are rejected and the validator retains `owner_approval_required=true`, `execution_authorized=false`, `patch_application_enabled=false`. No review submissions.
+- PR #198 Stage 106, `ef7772b3859c6f3e6e31055a00bbc287501b23f0`, base PR #197 head, eight files/20 commits. It adds authenticated proposal submissions and the dedicated reviewer inbox, with blocked/non-authorizing verdicts. It also includes a CI concurrency fix. Five of six current matrix checks succeeded while one macOS duplicate check was cancelled; an earlier separate duplicate run also had multiple cancellations. No review submissions.
+- All four PRs remain Draft and unmerged; no genuine council reviews exist. They form a stale dependency stack based on PR #194. Preserve them, do not merge wholesale or copy their source increments into main before genuine council approval.
+- Main `.github/workflows/ci.yml` still forms concurrency groups without `github.event_name`, so push/PR runs can still collide. The proposed Stage 106 fix remains only in Draft PR #198.
+- PR #202 Stage 96 remains Draft, head `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`, 9 ahead/9 behind main, five files, no reviews. PR #203 Stage 97 remains Draft, head `8c443db7846958664421785394229a198c12e560`, 12 ahead/9 behind main, seven files, no reviews.
+
+### External independent-review app research (not installed)
+- CodeRabbit's official documentation says code review is free for public repositories, with no application or credit card; its GitHub App must be installed. Public repository code/diffs are sent to the vendor for review. See https://www.coderabbit.ai/oss and https://github.com/marketplace/coderabbitai.
+- Sourcery's official pricing says review is free for public repositories. Its setup guide says the GitHub App requests write access to Actions, checks, code, commit statuses, issues, pull requests and workflows; install should be limited to this repository and the exact permissions should be checked. Sourcery says code passes through its servers and model providers (Azure OpenAI, Anthropic, OpenAI), that it does not retain code/messages, and its providers do not train on them. See https://www.sourcery.ai/pricing and https://docs.sourcery.ai/start/quickstart-github/.
+- Greptile Starter lists 50 free credits/month, one active developer, unlimited repositories, one credit per standard review and three per TREX review. Its GitHub Marketplace free Starter description says there is no free-tier overage. The separate OSS programme requires qualified non-commercial use and MIT/Apache license; repository metadata has `license: null`, so no such eligibility is claimed. See https://www.greptile.com/pricing and https://github.com/marketplace/greptile-apps.
+- GitHub Copilot code review is not in Copilot Free. Pro is currently listed at $10/user/month; it is not recommended as default under budget constraints. See https://github.com/features/copilot/plans and https://docs.github.com/en/copilot/how-tos/copilot-on-github/use-copilot-agents/copilot-code-review.
+- None of these services is installed. No review has been requested and no repository content has been sent to them by this audit.
+- External vendor GitHub bot identity/review ID can evidence who submitted comments on a particular PR, but the vendor docs checked here do not disclose the exact per-review model/provider/adapter lineage. A `COMMENT` review is not an approve vote. Such feedback must remain advisory unless a future signed bootstrap protocol can prove exact PR/diff binding, distinct authenticated identities, explicit verdicts and required model/provider lineage.
+
+### Railway operational state
+- Railway project inventory at this audit showed one `ai-business-ecosystem-api` service (repo main branch) and one 500 MB `ai-business-ecosystem-state` volume, both `staged-create` within one unapplied 25-change production patch.
+- There are zero deployments, no live domain, no running service and no always-on worker verified. Do not accept/deploy this production patch as part of a generic “continue”.
+
+### Public README correction and non-actions
+- README previously misstated that DeepSeek/Groq were only configuration labels and that only OpenAI had a governed adapter. The current source has OpenAI Responses plus fixed-base DeepSeek/Groq Chat Completions adapters inside the common governed individual-agent executor; all switches default off. The business-opportunity council path remains a separate demo-only legacy gateway and is not a PR/diff council.
+- The README and handoff are being corrected to reflect this architecture and operational status.
+- No provider/third-party GitHub App was connected, no review requested, no secret read, no model inference, no spend/approval/reservation, no source change, merge, deployment or publication occurred during this audit.
+- Continue no-source bootstrap design until independent reviewer evidence can genuinely satisfy the Stage 98 identity, source binding, explicit verdict and lineage requirements.

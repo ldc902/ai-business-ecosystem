@@ -2,14 +2,16 @@
 
 A governed AI orchestration prototype with local agent execution, durable task/audit state, provider and owner-approval boundaries, and several local-first products. **It is not an autonomous company, is not an unattended service, and is not production-ready.**
 
-## Current status — 4 December 2026
+## Current status — 5 December 2026
 
 - Repository: public — source, Git history, issues, pull requests, workflow logs and workflow artifacts are readable by anyone with repository read access.
-- Live main SHA, completed integrations, open PRs and exact check status: see the [current project checkpoint](docs/PROJECT_STATE.md).
+- Live main SHA, completed integrations, open PRs and exact check status: see the [current project checkpoint](docs/PROJECT_STATE.md). The 5 December checkpoint at `cfd293d95088d976437cbad073f0331fb19b55f4` passed CI 6/6, CodeQL 3/3 and signed build/attestation.
 - Integrated stages: Stage 11A and Stages 88–90, plus selective local runtime/evidence integrations and the product recoveries listed below.
 - Current review/integration status is recorded in the [current project checkpoint](docs/PROJECT_STATE.md); this README deliberately avoids pinning a PR number or branch SHA.
-- Hosting: Railway's AI Business Ecosystem project has no deployed service or persistent volume. No always-on worker is verified.
+- Hosting: Railway has one API service and a 500 MB volume staged in an unapplied 25-change production patch; there are zero deployments, no live service/domain, and no always-on worker is verified. Do not treat staged configuration as deployed infrastructure.
 - Local inference: one owner-machine Ollama `qwen3:1.7b` cycle was recorded against PR #186 source `aa50fe072d027cc6ed6336a19ac3c172d40ff037`. Result/manifest byte integrity and provenance matched, but the independent reviewer returned `blocked` (no semantic model or validation evidence was supplied); owner acceptance was not granted. PR #186 adds reviewer-input wiring and remains unmerged. This is not production deployment or accepted task completion.
+- The source-bound engineering council is still a design, not an operational PR approval system. The business-opportunity council is separate and remains on a demo-only legacy gateway. PRs #195–#198 and #202–#203 are Draft and have no genuine council reviews.
+- OpenAI, DeepSeek and Groq have individual-agent adapters in the governed execution code, but dispatch defaults remain off; no real provider call or paid usage is verified. Anthropic and Gemini adapters are not implemented.
 - Paid provider execution, external publication, buyer contact and financial actions remain disabled or require their separate owner approval.
 
 See [the current project checkpoint](docs/PROJECT_STATE.md) for live commit, PR, CI and operational evidence. Historical stage documents are snapshots, not current-state authority.
@@ -33,21 +35,23 @@ Current code includes:
 - SQLite-backed task queue, agent registry, source-bound run ledger, message/audit records, idempotency, bounded retries, leases and stale-worker fencing.
 - Owner-scoped action approvals, VND budget reservations, append-only adjudication/completion records and provenance checks.
 - Local Ollama agent adapter, Git-object workspace reader, fixed-path artifact writer/verifier and independent reviewer.
-- A narrowly scoped OpenAI Responses execution path behind one-shot approval, budget, pricing and credential controls.
+- A shared one-attempt provider executor, with an OpenAI Responses adapter and fixed-base-URL DeepSeek/Groq Chat Completions adapters, behind source-bound agent identity, one-shot owner approval, VND budget reservation, immutable price binding, credential broker and usage receipts.
+- A five-role business-opportunity council and separate source-bound proposal/reviewer primitives. These are not yet connected into a genuine GitHub PR/diff council that can issue a unanimous source-bound decision.
 
 These are code capabilities, not proof that a production service or all providers are currently executing. The current local data model is SQLite and must be treated as **single-instance**. PostgreSQL/shared-queue migration is required before horizontal scaling or independent API/worker replicas.
 
 ## Provider support and execution reality
 
-Provider configuration recognizes OpenAI, DeepSeek and Groq role names. That does not mean all three have a fully wired live execution path:
+The current source has two distinct provider/council paths. Do not conflate them:
 
-- The legacy multi-role council remains demo-only; non-demo startup fails closed with `governed_provider_dispatch_runtime_not_integrated`.
-- The separate agent-authenticated OpenAI execution path and worker handoff are integrated but default-off. Tests use fake provider execution; no real API key retrieval, live request or credit spend is claimed.
-- DeepSeek and Groq routing/credential configuration is present, but a complete governed live adapter path is not established here.
-- Anthropic and Gemini adapters are not implemented.
-- Ollama is the local inference path for the bounded operator-started agent workflow; it does not enable cloud-provider dispatch.
+- **Business-opportunity council:** the legacy five-role research/strategy/critic/executive flow still uses the demo-only `LLMGateway`. Non-demo startup fails closed with `governed_provider_dispatch_runtime_not_integrated`. It does not review GitHub PR diffs.
+- **Individual-agent provider execution:** `ProviderDispatchExecutionService` is a shared one-attempt executor. It supports the OpenAI Responses adapter plus fixed-base-URL DeepSeek and Groq Chat Completions adapters. These are wired through the same authenticated run, exact owner approval, VND reservation, immutable price binding, credential broker and usage-receipt controls.
+- **Default-off:** `DEMO_MODE=true`; `OPENAI_AGENT_DISPATCH_ENABLED=false`, `DEEPSEEK_AGENT_DISPATCH_ENABLED=false`, `GROQ_AGENT_DISPATCH_ENABLED=false`; live billing-limit and data-sharing attestations are false by default. These adapters exist in source, not as proof of working provider accounts, enabled dispatch, a credential accessible to a remote worker, or a successful network call.
+- **Engineering source-review council:** Stage 98 is a documentation protocol only. The business-opportunity handler and the individual-agent provider API are not wired to a typed GitHub PR/diff review round, authenticated reviewer assignment, immutable vote ledger and unanimous aggregate decision. This is the current blocker for source changes.
+- Anthropic and Gemini adapters are not implemented in the governed executor.
+- Ollama remains a bounded operator-started local inference path. A previous local review authorization was consumed; do not replay it or assume a new run is permitted.
 
-Keep `DEMO_MODE=true`, `OPENAI_AGENT_DISPATCH_ENABLED=false`, `LIVE_PROVIDER_BILLING_LIMITS_CONFIRMED=false`, and `LIVE_DATA_SHARING_REVIEW_CONFIRMED=false` unless all documented prerequisites and action-specific owner approvals have been met. Provider model names, configured credentials and a green CI run are not evidence of a successful live provider call.
+Keep `DEMO_MODE=true`, all three provider dispatch switches false, and both live billing/data-sharing attestations false until the relevant policies, exact immutable price/FX snapshot, budgets, one-shot approval/reservation, provider credentials and council/runtime integration are actually configured and verified. A local OpenAI keyring status, registry label, model name or green CI run is not evidence of a live provider call.
 
 ## Run locally — API/demo mode
 
