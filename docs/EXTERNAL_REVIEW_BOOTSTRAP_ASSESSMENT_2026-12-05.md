@@ -310,3 +310,51 @@ A fresh plugin-directory search in this session for Anthropic/Claude, Gemini, De
 ### Primary source
 
 - [GitHub Docs — GitHub Models (retired 30 July 2026)](https://docs.github.com/en/github-models)
+
+
+## 13. 6 December 2026 — CPU-only local council runner feasibility
+
+After ruling out the retired hosted GitHub Models API and finding no direct provider-inference connector in the connected app directory, the remaining no-inference-spend candidate is to run pinned open-weight models locally on standard GitHub-hosted public-repository runners. This section evaluates only hardware fit; it does not authorize or implement a workflow.
+
+### 13.1 Verified runner envelope
+
+GitHub's current runner reference lists standard public-repository Linux runners (`ubuntu-latest`, `ubuntu-24.04`, `ubuntu-26.04`) as fresh x64 VMs with **4 CPUs, 16 GB RAM and 14 GB SSD**. Standard hosted runners are stated to be free and unlimited for public repositories. The reference does not list a GPU for this standard runner class. The repository is public, so this is a plausible $0 compute candidate, subject to GitHub service terms, availability and workflow runtime limits.
+
+### 13.2 Small quantized model candidates
+
+Current model-card / GGUF metadata surfaced these candidate weight files:
+
+| Upstream model family | Candidate quantization | Approximate weight file | License evidence | Potential role |
+|---|---|---:|---|---|
+| Qwen / Alibaba | Qwen3-8B Q4_K_M | 5.03 GB | Original model card lists Apache-2.0 | Architecture/design review |
+| Microsoft | Phi-4-mini-instruct Q4_K_M | 2.49 GB | Quantized model card identifies the Microsoft base model and MIT license | Test strategy / test review |
+| Mistral AI | Mistral-7B-Instruct-v0.3 Q4_K_M | 4.37 GB | Model/quantized repository metadata lists Apache-2.0 | Independent security/correctness review |
+
+The file sizes are model weights only, not full resident memory. Runtime, tokenizer, context/KV cache, Python/process overhead and test checkout consume additional RAM/disk. They are therefore **plausible candidates**, not proof that the models fit or perform acceptably under the actual review workload. The three families offer different model origins, but when executed through one local runtime they do not automatically establish three external provider identities or two distinct provider services. Stage 98 must retain its provider/model/adapter/receipt definition and explicitly resolve whether such model diversity is enough for the required lineage policy; do not silently count upstream brand names as live provider execution.
+
+### 13.3 Safeguards and measurement plan — not yet run
+
+A future approved experiment would need to:
+1. Use three separate, role-specific reusable workflow identities pinned to a trusted protected commit; derive the role from verified GitHub OIDC claims including `job_workflow_ref`, `job_workflow_sha`, repository, event, source ref and check/run ID—not caller input.
+2. Fetch read-only exact PR/base/head/diff evidence. Never execute, install from or consume artifacts from the untrusted PR revision; never use `pull_request_target` to run PR code.
+3. Pin the runtime commit, model repository revision, exact artifact SHA-256, tokenizer/chat template and license/usage terms. Reject unpinned branches, missing hashes, model swaps, malformed files and context truncation.
+4. Run each role in an isolated fresh VM with bounded context and output, read-only checkout, no shell/patch/push/merge/deploy capability, no secrets and no outbound destinations except explicitly allowlisted artifact/model retrieval.
+5. Produce a canonical receipt that binds role workflow identity, runner/run/check IDs, source-envelope hash, model artifact digest, runtime digest, exact input digest, output/finding digest, exit status and timestamps. Sign/attest the receipt with a separately trusted key; GitHub OIDC/artifact attestation proves workflow/receipt provenance, not the correctness of the model's review.
+6. Measure cold-start/download time, peak RSS, inference time, tokens/second, context truncation, structured-output validity, reproducibility and review quality on a fixed public benchmark set. Include adversarial tests and compare reviewer findings against known injected defects and false-positive controls.
+7. Preserve the three distinct authenticated internal agent identities, author exclusion, unanimous quorum, append-only ledger, exact six-job CI + CodeQL evidence, full deployment inventory and staleness invalidation. Local model outputs are never votes until identity, execution and receipt verification is operational.
+
+### 13.4 Circularity remains the hard stop
+
+The three trusted reusable workflows, model digests, verifier and receipt collector would themselves be new source/workflow changes. The existing Stage 98 council cannot approve them because it does not yet exist. OIDC tokens and artifact attestations do not authorize the first trust root by themselves. Thus this model-fit review does **not** authorize a workflow change, a source branch, a model download/run, or a vote. A legitimate externally or independently governed genesis trust path is still required before any implementation or inference experiment.
+
+### 13.5 Non-actions and primary sources
+
+No model was downloaded or run; no workflow or application source was changed; no GitHub Actions workflow was dispatched for inference; no credentials were read; no provider request, spend or VND reservation occurred; no deployment or publication occurred.
+
+Primary references checked on 6 December 2026:
+- [GitHub-hosted runner hardware and public-repository pricing](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+- [GitHub OIDC token claims, including reusable-workflow identity](https://docs.github.com/en/actions/reference/security/oidc)
+- [Qwen3-8B model card and Apache-2.0 license](https://huggingface.co/Qwen/Qwen3-8B)
+- [Qwen3-8B Q4_K_M GGUF file-size metadata](https://huggingface.co/tensorblock/Qwen_Qwen3-8B-GGUF)
+- [Phi-4-mini-instruct Q4_K_M artifact digest, conversion provenance and MIT license](https://huggingface.co/GainPublications/Phi-4-mini-instruct-GGUF)
+- [Mistral-7B-Instruct-v0.3 Q4_K_M GGUF file-size and Apache-2.0 metadata](https://huggingface.co/DuoNeural/Mistral-7B-Instruct-v0.3-GGUF)
