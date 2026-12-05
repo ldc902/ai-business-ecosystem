@@ -3,7 +3,7 @@
 **Date:** 3 December 2026  
 **Repository:** `ldc902/ai-business-ecosystem`  
 **Baseline:** PR #176 checkpoint merge `b8c87f38c85e1ba850b6c495f6445bb745baa0da`  
-**Status:** Merged via PR #180 at `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`. Exact PR-head CI passed 6/6 OS/Python jobs, CodeQL passed 3/3 analyzers, and the Cloudflare Pages preview passed. Post-merge main CI/CodeQL verification was still pending at checkpoint creation.
+**Status:** Merged via PR #180 at `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`. The post-merge baseline was subsequently superseded by later mainline integrations; Stage 95 failure closure was selectively recovered and merged via PR #201. Current exact-main validation is recorded in `docs/PROJECT_STATE.md`.
 
 ## Objective
 
@@ -117,3 +117,7 @@ ai-ecosystem-local-run --model <implementer-model> --semantic-model <different-i
 ```
 
 Both options are optional and are passed only to the reviewer. The semantic model's result remains advisory; the validation bundle is unsigned and cannot prove who executed tests; the reviewer verdict remains blocked and owner acceptance remains a separate explicit gate. Paid provider dispatch and generated-code execution remain disabled.
+
+## Current status clarification — 5 December 2026
+
+The Stage 94 code remains an operator-started, one-task local path, not an always-on worker. The historical owner-machine run recorded in this document was not accepted: the independent semantic review returned `blocked`. Its one-run authorization is consumed and must not be replayed. Stage 95 is now merged via PR #201; see `docs/STAGE_95_OLLAMA_RESULT_BOUNDS_AND_FAILURE_CLOSURE_2026-12-05.md`. No current-main local inference or production operation is claimed.
