@@ -3514,6 +3514,44 @@ async def start_assigned_agent_run(
         raise HTTPException(status_code=503, detail="Agent-run storage is unavailable.") from None
 
 
+@app.post("/v1/agent/runs/{run_id}/fail")
+async def fail_assigned_agent_run(
+    run_id: str,
+    response: Response,
+    identity: dict[str, Any] = Depends(require_agent_identity),
+) -> dict[str, Any]:
+    """Let only the assigned agent atomically fail its run and cancel linked work."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    agent_id = identity["agent_id"]
+    try:
+        run, work = agent_run_ledger.fail_assigned_run_with_work_item(
+            run_id, agent_id=agent_id
+        )
+        return {
+            **run,
+            "work_item_status": work["status"],
+            "provider_dispatch_enabled": False,
+            "execution_enabled": False,
+            "note": (
+                "The failed run and linked work item were closed atomically; "
+                "no retry or external action was performed."
+            ),
+        }
+    except AgentRunNotFound:
+        raise HTTPException(status_code=404, detail="Assigned agent run was not found.") from None
+    except (AgentRunError, PortfolioError):
+        raise HTTPException(
+            status_code=409,
+            detail="Assigned agent failure transition was rejected.",
+        ) from None
+    except (OSError, sqlite3.Error):
+        raise HTTPException(
+            status_code=503,
+            detail="Assigned agent run storage is unavailable.",
+        ) from None
+
+
 @app.get("/v1/agent/runs/inbox")
 async def get_assigned_agent_run_inbox(
     response: Response,

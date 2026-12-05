@@ -7,6 +7,7 @@ from typing import Any
 
 from .agent_catalog import AGENT_IDS
 from .agent_artifact_writer import AgentArtifactWriterError, LocalAgentArtifactWriter
+from .ollama_adapter import OllamaAdapterError
 from .agent_runtime import (
     AgentModelAdapterRegistry,
     AgentModelContractError,
@@ -336,9 +337,27 @@ class AgentRuntimeClient:
                 request.provider_name,
                 request.adapter_version,
             )
-            result = await adapter.complete(request)
+            try:
+                result = await adapter.complete(request)
+                result = validate_adapter_result(request, result)
+            except (OllamaAdapterError, AgentModelContractError):
+                failure = await self._post_json(f"/v1/agent/runs/{run_id}/fail")
+                if (
+                    failure.get("run_id") != run_id
+                    or failure.get("status") != "failed"
+                    or failure.get("work_item_status") != "cancelled"
+                ):
+                    raise AgentRuntimeClientError(
+                        "Local Ollama inference failed; the assigned run failure "
+                        "was not durably confirmed."
+                    ) from None
+                raise AgentRuntimeClientError(
+                    "Local Ollama inference failed safely; the assigned run was "
+                    "marked failed and its work item cancelled."
+                ) from None
 
-        result = validate_adapter_result(request, result)
+        if is_reserved_provider:
+            result = validate_adapter_result(request, result)
         artifact_refs: list[str] = []
         if self.artifact_writer is not None:
             try:

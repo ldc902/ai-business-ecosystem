@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 from .agent_runtime import AgentModelRequest, AgentModelResult
 from .workspace_reader import GitWorkspaceReader
 
+_MAX_OUTPUT_BYTES = 64_000
+
 
 _SYSTEM_PROMPT = (
     "You are a specialist agent in a local, governed AI ecosystem. "
@@ -194,12 +196,18 @@ class OllamaChatAdapter:
         # Agent-message envelopes reject control characters. Flatten model formatting
         # into one bounded text field rather than passing raw newlines or tabs onward.
         output = " ".join(raw_output.split())
-        if (
-            not output
-            or len(output) > 1_900
-            or any(ord(char) < 32 or ord(char) == 127 for char in output)
-        ):
-            raise OllamaAdapterError("Ollama output is empty or exceeds the task-result size limit.")
+        if not output:
+            raise OllamaAdapterError("Ollama returned an empty assistant response.")
+        if any(ord(char) < 32 or ord(char) == 127 for char in output):
+            raise OllamaAdapterError("Ollama output contains disallowed control characters.")
+        try:
+            output_bytes = output.encode("utf-8", "strict")
+        except UnicodeEncodeError:
+            raise OllamaAdapterError("Ollama output is not valid UTF-8 text.") from None
+        if len(output_bytes) > _MAX_OUTPUT_BYTES:
+            raise OllamaAdapterError(
+                "Ollama output exceeds the 64000-byte task-result limit."
+            )
         return AgentModelResult(
             text=output,
             provider_name=self.provider_name,
