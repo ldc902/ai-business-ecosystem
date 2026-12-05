@@ -92,6 +92,7 @@ def make_assignment(
         "round_id": envelope.round_id,
         "role": role,
         "agent_id": role,
+        "credential_id": f"cred-{role}-{uuid.uuid4().hex}",
         "run_id": new_id(),
         "correlation_id": new_id(),
         "registry_version": 1,
@@ -112,6 +113,7 @@ def make_context(assignment: CouncilReviewAssignment, **changes) -> Authenticate
     values = {
         "agent_id": assignment.agent_id,
         "role": assignment.role,
+        "credential_id": assignment.credential_id,
         "run_id": assignment.run_id,
         "correlation_id": assignment.correlation_id,
         "registry_version": assignment.registry_version,
@@ -218,6 +220,9 @@ def test_assignments_are_limited_to_three_distinct_mandatory_roles_and_read_scop
         for row in ledger.list_assignments(envelope.round_id)
     )
     assert architect.agent_id != reviewer.agent_id != test_engineer.agent_id
+    assert len({
+        architect.credential_id, reviewer.credential_id, test_engineer.credential_id
+    }) == 3
 
 
 @pytest.mark.parametrize(
@@ -263,6 +268,18 @@ def test_one_identity_cannot_be_assigned_to_two_mandatory_roles(tmp_path):
     # The in-memory contract correctly refuses role/identity aliasing; SQL also
     # protects uniqueness in case a future caller bypasses the dataclass.
     with pytest.raises(CouncilReviewLedgerError):
+        ledger.create_assignment(second, created_by="council-scheduler")
+
+
+
+
+def test_credential_id_cannot_be_reused_across_review_roles(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    first = add_assignment(ledger, envelope, "architect")
+    second = make_assignment(
+        envelope, "reviewer", credential_id=first.credential_id
+    )
+    with pytest.raises(CouncilReviewConflict):
         ledger.create_assignment(second, created_by="council-scheduler")
 
 

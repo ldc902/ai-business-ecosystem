@@ -163,6 +163,7 @@ class AuthenticatedReviewerContext:
 
     agent_id: str
     role: str
+    credential_id: str
     run_id: str
     correlation_id: str
     registry_version: int
@@ -179,6 +180,10 @@ class AuthenticatedReviewerContext:
             _fail("Authenticated reviewer is not a mandatory technical council identity.")
         if not isinstance(self.role, str) or self.role not in _REVIEW_ROLES or self.agent_id != self.role:
             _fail("Authenticated reviewer identity and mandatory role do not match.")
+        if not isinstance(self.credential_id, str) or not _IDENTIFIER_RE.fullmatch(self.credential_id):
+            _fail("credential_id is malformed.")
+        if not isinstance(self.credential_id, str) or not _IDENTIFIER_RE.fullmatch(self.credential_id):
+            _fail("credential_id is malformed.")
         _uuid(self.run_id, "run_id")
         _uuid(self.correlation_id, "correlation_id")
         _positive_int(self.registry_version, "registry_version")
@@ -198,6 +203,7 @@ class CouncilReviewAssignment:
     round_id: str
     role: str
     agent_id: str
+    credential_id: str
     run_id: str
     correlation_id: str
     registry_version: int
@@ -261,6 +267,7 @@ class CouncilReviewAssignment:
             "round_id": self.round_id,
             "role": self.role,
             "agent_id": self.agent_id,
+            "credential_id": self.credential_id,
             "run_id": self.run_id,
             "correlation_id": self.correlation_id,
             "registry_version": self.registry_version,
@@ -430,6 +437,7 @@ class CouncilReviewLedger:
                     round_id TEXT NOT NULL REFERENCES council_review_rounds(round_id) ON DELETE RESTRICT,
                     role TEXT NOT NULL CHECK(role IN ('architect','reviewer','test_engineer')),
                     agent_id TEXT NOT NULL,
+                    credential_id TEXT NOT NULL UNIQUE,
                     run_id TEXT NOT NULL UNIQUE,
                     correlation_id TEXT NOT NULL UNIQUE,
                     registry_version INTEGER NOT NULL CHECK(registry_version > 0),
@@ -443,6 +451,7 @@ class CouncilReviewLedger:
                     expires_at TEXT NOT NULL,
                     UNIQUE(round_id, role),
                     UNIQUE(round_id, agent_id),
+                    UNIQUE(round_id, credential_id),
                     CHECK(agent_id = role)
                 );
 
@@ -482,6 +491,7 @@ class CouncilReviewLedger:
                         REFERENCES council_review_assignments(assignment_id) ON DELETE RESTRICT,
                     envelope_sha256 TEXT NOT NULL CHECK(length(envelope_sha256)=64),
                     agent_id TEXT NOT NULL,
+                    credential_id TEXT NOT NULL,
                     role TEXT NOT NULL CHECK(role IN ('architect','reviewer','test_engineer')),
                     run_id TEXT NOT NULL UNIQUE,
                     registry_version INTEGER NOT NULL CHECK(registry_version > 0),
@@ -493,6 +503,7 @@ class CouncilReviewLedger:
                         REFERENCES council_review_receipts(receipt_id) ON DELETE RESTRICT,
                     created_at TEXT NOT NULL,
                     UNIQUE(round_id, agent_id),
+                    UNIQUE(round_id, credential_id),
                     CHECK(agent_id = role)
                 );
 
@@ -754,15 +765,16 @@ class CouncilReviewLedger:
                 connection.execute(
                     """
                     INSERT INTO council_review_assignments(
-                        assignment_id, round_id, role, agent_id, run_id, correlation_id,
+                        assignment_id, round_id, role, agent_id, credential_id, run_id, correlation_id,
                         registry_version, provider_id, model_id, adapter_version,
                         task_contract_sha256, task_input_sha256, read_only_scopes_json,
                         assigned_at, expires_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         assignment.assignment_id, assignment.round_id, assignment.role,
-                        assignment.agent_id, assignment.run_id, assignment.correlation_id,
+                        assignment.agent_id, assignment.credential_id, assignment.run_id,
+                        assignment.correlation_id,
                         assignment.registry_version, assignment.provider_id, assignment.model_id,
                         assignment.adapter_version, assignment.task_contract_sha256,
                         assignment.task_input_sha256,
@@ -1015,6 +1027,7 @@ class CouncilReviewLedger:
             expected_identity = (
                 assignment["agent_id"],
                 assignment["role"],
+                assignment["credential_id"],
                 assignment["run_id"],
                 assignment["correlation_id"],
                 assignment["registry_version"],
@@ -1025,6 +1038,7 @@ class CouncilReviewLedger:
             supplied_identity = (
                 identity.agent_id,
                 identity.role,
+                identity.credential_id,
                 identity.run_id,
                 identity.correlation_id,
                 identity.registry_version,
@@ -1074,14 +1088,15 @@ class CouncilReviewLedger:
                 connection.execute(
                     """
                     INSERT INTO council_review_votes(
-                        vote_id, round_id, assignment_id, envelope_sha256, agent_id, role,
+                        vote_id, round_id, assignment_id, envelope_sha256, agent_id, credential_id, role,
                         run_id, registry_version, outcome, findings_json, findings_sha256,
                         artifact_sha256s_json, receipt_id, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         vote_id, round_id, assignment["assignment_id"], round_row["envelope_sha256"],
-                        identity.agent_id, identity.role, identity.run_id, identity.registry_version,
+                        identity.agent_id, identity.credential_id, identity.role,
+                        identity.run_id, identity.registry_version,
                         outcome, findings_json, findings_sha256, artifacts_json,
                         execution_receipt_id, at,
                     ),
