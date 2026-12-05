@@ -194,6 +194,7 @@ class VerifiedCouncilReviewEvidence:
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            "schema_version": 1,
             "envelope_sha256": self.envelope_sha256,
             "repository_full_name": self.repository_full_name,
             "repository_id": self.repository_id,
