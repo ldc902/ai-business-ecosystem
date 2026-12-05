@@ -71,3 +71,13 @@ Static review found that the initial sanitizer filtered ASCII control characters
 Source/test commits: `8201ede74b452851f60f320e8a37c7efccd82c73`, `1e6942ea146a50824553eed03b2cd3b2765e4bc1`, and `6935777e5ffa146925d0f34f1fd7a66ea50bbe3c`.
 
 CodeQL [47512570309](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512570309) passed 3/3 on the code/test head. CI [47512572807](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512572807) remained pending with no jobs exposed by the Actions jobs endpoint at last inspection; predecessor-head CI is not evidence for this code.
+
+
+## Final exact-head validation and council merge gate — 5 December 2026
+
+- Final source/test head before this documentation-only synchronization: `906d39acfc14f3f3b64f55c1713f4abd62b7e182`.
+- CI [47512923883](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512923883) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. Each reported 1,525 passed, 1 skipped and 3 warnings; compileall passed.
+- CodeQL [47512920178](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512920178) passed Python, Actions and JavaScript/TypeScript (3/3).
+- No Pages/deployment check appeared in the PR check inventory. PR #202 has no review submissions or threads.
+- The repo has no dedicated AI-council workflow; the legacy multi-role council is demo-only and non-demo readiness fails closed. Automated CI and this assistant's static review are not an independent AI-council vote. PR #202 therefore remains Draft and must not be merged around this governance requirement.
+- The previously recorded owner-machine inference authorization is consumed. No local inference, task replay, provider call, generated-code execution, deployment or external action was initiated.

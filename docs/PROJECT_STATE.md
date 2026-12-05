@@ -1974,3 +1974,32 @@ Stage 95 and Stage 96 are reliability/observability code changes, not production
 ### Next action
 
 Re-fetch the final PR #202 head after this documentation commit. Require six completed exact-head CI jobs and CodeQL 3/3, inspect all checks for unexpected Pages activity, and finish static review before marking ready/merging. After post-merge verification, recover only Stage 97's prompt/response-contract increment from old PR #189 onto the new main; do not merge its stale parent chain.
+
+
+## 63. Stage 96 final CI/CodeQL evidence; merge remains blocked by AI-council integration — 5 December 2026
+
+### Final code/test head validation
+
+- Stage 96 PR [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) branch `feat/stage-96-semantic-review-diagnostics-recovery-2026-12-05` was validated on code/test head `906d39acfc14f3f3b64f55c1713f4abd62b7e182`, based on main `ebbcdab776c0070305493575d02a25117e15a81b`.
+- Exact-head CI [47512923883](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512923883) completed successfully: Ubuntu/macOS/Windows × Python 3.11/3.12 (6/6). Every matrix job reported 1,525 passed, 1 skipped, 3 warnings; `compileall` passed.
+- Exact-head CodeQL [47512920178](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47512920178) passed all three analyzers: Python, GitHub Actions, and JavaScript/TypeScript. The aggregate CodeQL status was successful.
+- Exact PR check inventory contained six CI jobs and CodeQL only. No Cloudflare Pages or production deployment check appeared.
+- Final static review confirmed the sanitizer filters Unicode `Cc` controls using `unicodedata.category`, retains the 240-character limit and whitespace normalization, and preserves the blocked verdict/zero criteria on semantic failure. Tests use actual U+0081 and U+009F characters.
+- PR #202 remains Draft and GitHub reports mergeable. It has no review submissions and no review threads. This assistant's static review and automated CI/CodeQL are not an independent AI-council vote.
+
+### Governance blocker — do not bypass
+
+- The repository has no dedicated AI-council approval workflow in `.github/workflows`.
+- The legacy five-role council and `WorkerService` remain on the demo-only legacy `LLMGateway`. `DEMO_MODE=false` remains blocked by `governed_provider_dispatch_runtime_not_integrated`.
+- The controlling owner directive requires actual AI coordination/review mechanisms rather than simulated agreement. Therefore keep PR #202 Draft; do not mark ready or merge until a genuine governed AI-council review path can satisfy the owner requirement.
+- The historical owner-machine inference authorization is consumed. Do not replay it or treat this general continuation prompt as permission for a new local inference/paid provider request.
+
+### Operational status
+
+- Railway production still has only a staged-create API service and staged-create 500 MB volume; staged patch remains uncommitted. Zero live services and zero deployments were observed.
+- No always-on worker, production API, live provider request, paid usage, public publication/deployment, buyer contact, purchase, sale, payout or revenue is verified.
+- Remaining architectural gaps include multi-role council/worker integration with source-bound AgentRun and provider spend controls, production trust-root authentication, anti-rollback, trusted time, TPM/host admission, and multi-instance runtime.
+
+### Next action
+
+Implement and validate the actual council/worker integration through the existing run/approval/reservation/credential/pricing/audit controls. Preserve the current single active PR and do not bypass the council gate. After a real governed review path is operational and PR #202 becomes eligible, merge under the standing in-scope authorization, verify post-merge CI/CodeQL, then selectively recover Stage 97's three-file increment from old PR #189.
