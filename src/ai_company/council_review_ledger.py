@@ -1601,7 +1601,7 @@ class CouncilReviewLedger:
                 reasons = ["council_requirements_blocked"]
             elif status == "ready_for_evaluation":
                 decision = "blocked"
-                reasons = list(_UNAVAILABLE_DECISION_BLOCKERS)
+                reasons = sorted(_UNAVAILABLE_DECISION_BLOCKERS)
             else:
                 raise CouncilReviewConflict(
                     "A final council decision cannot be recorded before the round reaches a terminal review state."
