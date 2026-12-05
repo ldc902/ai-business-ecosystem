@@ -465,15 +465,21 @@ class GitHubActionsOIDCVerifier:
             _fail("OIDC token has expired.")
 
         token_jti_sha256 = hashlib.sha256(jti.encode("utf-8")).hexdigest()
-        credential_id = f"gha-{token_jti_sha256}"
         run_identity = str(
             uuid.uuid5(
                 _RUN_NAMESPACE,
                 f"{self.repository_id}:{run_id}:{run_attempt}:{binding.role}",
             )
         )
+        # Assignment identifiers must be derivable once the GitHub run starts,
+        # before its short-lived OIDC token/JTI is presented to the receiver.
+        # The JTI remains a separate hash-only, globally single-use replay key.
+        credential_id = f"gha-{run_identity}"
         correlation_id = str(
-            uuid.uuid5(_CORRELATION_NAMESPACE, token_jti_sha256)
+            uuid.uuid5(
+                _CORRELATION_NAMESPACE,
+                f"{self.repository_id}:{run_id}:{run_attempt}:{binding.role}",
+            )
         )
         selected_claims = {
             "iss": _GITHUB_OIDC_ISSUER,

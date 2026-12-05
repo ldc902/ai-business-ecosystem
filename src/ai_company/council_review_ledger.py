@@ -918,8 +918,8 @@ class CouncilReviewLedger:
         _positive_int(run_binding.workflow_run_id, "run_binding.workflow_run_id")
         _positive_int(run_binding.workflow_run_attempt, "run_binding.workflow_run_attempt")
         _positive_int(run_binding.workflow_id, "run_binding.workflow_id")
-        if identity.credential_id != f"gha-{identity.token_jti_sha256}":
-            raise CouncilReviewForbidden("OIDC credential ID is not derived from the verified JTI digest.")
+        if identity.credential_id != f"gha-{identity.run_id}":
+            raise CouncilReviewForbidden("OIDC credential ID is not derived from the verified run identity.")
         expected_run_id = str(
             uuid.uuid5(
                 _OIDC_RUN_NAMESPACE,
@@ -927,7 +927,10 @@ class CouncilReviewLedger:
             )
         )
         expected_correlation_id = str(
-            uuid.uuid5(_OIDC_CORRELATION_NAMESPACE, identity.token_jti_sha256)
+            uuid.uuid5(
+                _OIDC_CORRELATION_NAMESPACE,
+                f"{identity.repository_id}:{identity.workflow_run_id}:{identity.workflow_run_attempt}:{identity.role}",
+            )
         )
         if identity.run_id != expected_run_id or identity.correlation_id != expected_correlation_id:
             raise CouncilReviewForbidden("OIDC run/correlation IDs do not match their deterministic verifier derivation.")

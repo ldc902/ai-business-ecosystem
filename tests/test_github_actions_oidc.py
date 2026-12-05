@@ -178,6 +178,19 @@ def test_each_mandatory_role_has_a_distinct_pinned_workflow(signing_material, ro
     assert identity.agent_id == role
 
 
+def test_jti_is_independent_of_preassignable_workflow_identity(signing_material):
+    private_key, jwks = signing_material
+    claims = claims_for("reviewer")
+    first = verify(verifier_for(jwks), encode_token(private_key, claims))
+    changed_jti = dict(claims)
+    changed_jti["jti"] = "a-different-token-id-for-the-same-run"
+    second = verify(verifier_for(jwks), encode_token(private_key, changed_jti))
+    assert first.credential_id == second.credential_id
+    assert first.run_id == second.run_id
+    assert first.correlation_id == second.correlation_id
+    assert first.token_jti_sha256 != second.token_jti_sha256
+
+
 def test_same_token_produces_stable_redacted_identity_hashes(signing_material):
     private_key, jwks = signing_material
     verifier = verifier_for(jwks)
