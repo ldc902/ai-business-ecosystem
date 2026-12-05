@@ -21,6 +21,7 @@ from .council_review_envelope import (
 )
 from .github_actions_oidc import VerifiedReviewerWorkflowIdentity
 from .github_actions_reviewer_run import VerifiedReviewerRunPRBinding
+from .council_review_evidence import CouncilReviewEvidenceError, VerifiedCouncilReviewEvidence
 
 
 _REVIEW_ROLES = frozenset({"architect", "reviewer", "test_engineer"})
@@ -572,6 +573,22 @@ class CouncilReviewLedger:
                     job_workflow_ref TEXT NOT NULL,
                     claims_sha256 TEXT NOT NULL CHECK(length(claims_sha256)=64),
                     run_evidence_sha256 TEXT NOT NULL CHECK(length(run_evidence_sha256)=64),
+                    source_evidence_sha256 TEXT NOT NULL CHECK(length(source_evidence_sha256)=64),
+                    check_inventory_sha256 TEXT NOT NULL CHECK(length(check_inventory_sha256)=64),
+                    policy_evidence_sha256 TEXT NOT NULL CHECK(length(policy_evidence_sha256)=64),
+                    admission_evidence_sha256 TEXT NOT NULL CHECK(length(admission_evidence_sha256)=64),
+                    ci_run_id INTEGER NOT NULL CHECK(ci_run_id > 0),
+                    ci_run_attempt INTEGER NOT NULL CHECK(ci_run_attempt > 0),
+                    codeql_run_id INTEGER NOT NULL CHECK(codeql_run_id > 0),
+                    codeql_run_attempt INTEGER NOT NULL CHECK(codeql_run_attempt > 0),
+                    ruleset_id INTEGER NOT NULL CHECK(ruleset_id > 0),
+                    ruleset_updated_at TEXT NOT NULL,
+                    deployment_inventory_complete INTEGER NOT NULL CHECK(deployment_inventory_complete=1),
+                    candidate_head_deployment_ids_json TEXT NOT NULL,
+                    source_verified_at TEXT NOT NULL,
+                    checks_verified_at TEXT NOT NULL,
+                    policy_verified_at TEXT NOT NULL,
+                    evidence_verified_at TEXT NOT NULL,
                     verified_at TEXT NOT NULL,
                     run_verified_at TEXT NOT NULL,
                     consumed_at TEXT NOT NULL,
@@ -867,6 +884,7 @@ class CouncilReviewLedger:
         identity: VerifiedReviewerWorkflowIdentity,
         run_binding: VerifiedReviewerRunPRBinding,
         envelope: CouncilReviewEnvelope,
+        evidence: VerifiedCouncilReviewEvidence,
         *,
         assignment_id: str,
         consumed_by: str,
@@ -885,6 +903,12 @@ class CouncilReviewLedger:
             raise CouncilReviewForbidden("A verified GitHub Actions run/PR binding is required.")
         if not isinstance(envelope, CouncilReviewEnvelope):
             _fail("A validated CouncilReviewEnvelope is required.")
+        if not isinstance(evidence, VerifiedCouncilReviewEvidence):
+            raise CouncilReviewForbidden("Fresh verified source, CI/CodeQL and policy evidence is required.")
+        try:
+            evidence.assert_matches(envelope)
+        except CouncilReviewEvidenceError:
+            raise CouncilReviewForbidden("Verified council evidence does not match this immutable review envelope.") from None
         _uuid(assignment_id, "assignment_id")
         if not isinstance(consumed_by, str) or not _ACTOR_RE.fullmatch(consumed_by):
             _fail("consumed_by is malformed.")
@@ -892,6 +916,10 @@ class CouncilReviewLedger:
         _sha256(identity.token_jti_sha256, "token_jti_sha256")
         _sha256(identity.claims_sha256, "claims_sha256")
         _sha256(run_binding.evidence_sha256, "run evidence SHA-256")
+        _sha256(evidence.source_evidence_sha256, "source evidence SHA-256")
+        _sha256(evidence.check_inventory_sha256, "check inventory SHA-256")
+        _sha256(evidence.policy_evidence_sha256, "policy evidence SHA-256")
+        _sha256(evidence.sha256, "combined admission evidence SHA-256")
         for field, value in (
             ("identity.role", identity.role),
             ("identity.agent_id", identity.agent_id),
@@ -1005,16 +1033,46 @@ class CouncilReviewLedger:
 
         identity_verified_at = _timestamp(identity.verified_at, "identity.verified_at")
         run_verified_at = _timestamp(run_binding.verified_at, "run_binding.verified_at")
+        source_verified_at = _timestamp(evidence.source_verified_at, "source_verified_at")
+        checks_verified_at = _timestamp(evidence.checks_verified_at, "checks_verified_at")
+        policy_verified_at = _timestamp(evidence.policy_verified_at, "policy_verified_at")
+        evidence_verified_at = _timestamp(evidence.verified_at, "evidence.verified_at")
         at = _timestamp(consumed_at or _now(), "consumed_at")
         now = _now()
         identity_time = datetime.fromisoformat(identity_verified_at.replace("Z", "+00:00"))
         run_time = datetime.fromisoformat(run_verified_at.replace("Z", "+00:00"))
+        source_time = datetime.fromisoformat(source_verified_at.replace("Z", "+00:00"))
+        checks_time = datetime.fromisoformat(checks_verified_at.replace("Z", "+00:00"))
+        policy_time = datetime.fromisoformat(policy_verified_at.replace("Z", "+00:00"))
+        evidence_time = datetime.fromisoformat(evidence_verified_at.replace("Z", "+00:00"))
         consumed_time = datetime.fromisoformat(at.replace("Z", "+00:00"))
         now_time = datetime.fromisoformat(now.replace("Z", "+00:00"))
-        if identity_time > run_time or run_time > consumed_time or consumed_time > now_time:
-            raise CouncilReviewConflict("OIDC identity/run verification and JTI consumption timestamps are out of order.")
+        if (
+            identity_time > consumed_time
+            or run_time > consumed_time
+            or source_time > evidence_time
+            or checks_time > evidence_time
+            or policy_time > evidence_time
+            or evidence_time > consumed_time
+            or consumed_time > now_time
+        ):
+            raise CouncilReviewConflict("OIDC, run and current source/check/policy evidence timestamps are out of order.")
         if (now_time - identity_time).total_seconds() > 600:
             raise CouncilReviewConflict("Verified OIDC identity is too old to consume.")
+        if (now_time - run_time).total_seconds() > 300:
+            raise CouncilReviewConflict("Verified GitHub reviewer run binding is older than the five-minute admission window.")
+        if (now_time - evidence_time).total_seconds() > 300:
+            raise CouncilReviewConflict("Verified source/check/policy evidence is older than the five-minute admission window.")
+        if any(
+            (evidence_time - observed).total_seconds() > 300
+            for observed in (source_time, checks_time, policy_time)
+        ):
+            raise CouncilReviewConflict("One of the source/check/policy evidence components is stale.")
+        if (
+            evidence.repository_id != identity.repository_id
+            or evidence.repository_full_name.casefold() != identity.repository_full_name.casefold()
+        ):
+            raise CouncilReviewForbidden("Verified source/check/policy evidence repository identity does not match the OIDC identity.")
 
         with self._transaction() as connection:
             round_row = self._round_row(connection, envelope.round_id)
@@ -1064,8 +1122,13 @@ class CouncilReviewLedger:
                         repository_full_name, repository_id, pull_request_number,
                         base_ref, base_sha, head_ref, head_sha, caller_sha, workflow_sha,
                         caller_workflow_ref, job_workflow_ref, claims_sha256,
-                        run_evidence_sha256, verified_at, run_verified_at, consumed_at, consumed_by
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        run_evidence_sha256, source_evidence_sha256, check_inventory_sha256,
+                        policy_evidence_sha256, admission_evidence_sha256, ci_run_id, ci_run_attempt,
+                        codeql_run_id, codeql_run_attempt, ruleset_id, ruleset_updated_at,
+                        deployment_inventory_complete, candidate_head_deployment_ids_json,
+                        source_verified_at, checks_verified_at, policy_verified_at, evidence_verified_at,
+                        verified_at, run_verified_at, consumed_at, consumed_by
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         identity.token_jti_sha256, envelope.round_id, assignment_id, role,
@@ -1076,8 +1139,14 @@ class CouncilReviewLedger:
                         identity.head_ref, envelope.head_sha, identity.caller_sha,
                         identity.workflow_sha, identity.caller_workflow_ref,
                         identity.job_workflow_ref, identity.claims_sha256,
-                        run_binding.evidence_sha256, identity_verified_at, run_verified_at,
-                        at, consumed_by,
+                        run_binding.evidence_sha256, evidence.source_evidence_sha256,
+                        evidence.check_inventory_sha256, evidence.policy_evidence_sha256,
+                        evidence.sha256, evidence.ci_run_id, evidence.ci_run_attempt,
+                        evidence.codeql_run_id, evidence.codeql_run_attempt,
+                        evidence.ruleset_id, evidence.ruleset_updated_at,
+                        1, canonical_json_bytes(list(evidence.candidate_head_deployment_ids)).decode("utf-8"),
+                        source_verified_at, checks_verified_at, policy_verified_at, evidence_verified_at,
+                        identity_verified_at, run_verified_at, at, consumed_by,
                     ),
                 )
             except sqlite3.IntegrityError:
@@ -1103,6 +1172,17 @@ class CouncilReviewLedger:
                     "workflow_run_attempt": identity.workflow_run_attempt,
                     "claims_sha256": identity.claims_sha256,
                     "run_evidence_sha256": run_binding.evidence_sha256,
+                    "source_evidence_sha256": evidence.source_evidence_sha256,
+                    "check_inventory_sha256": evidence.check_inventory_sha256,
+                    "policy_evidence_sha256": evidence.policy_evidence_sha256,
+                    "admission_evidence_sha256": evidence.sha256,
+                    "ci_run_id": evidence.ci_run_id,
+                    "ci_run_attempt": evidence.ci_run_attempt,
+                    "codeql_run_id": evidence.codeql_run_id,
+                    "codeql_run_attempt": evidence.codeql_run_attempt,
+                    "ruleset_id": evidence.ruleset_id,
+                    "deployment_inventory_complete": evidence.deployment_inventory_complete,
+                    "candidate_head_deployment_ids": list(evidence.candidate_head_deployment_ids),
                     "envelope_sha256": envelope.sha256,
                 },
                 created_at=at,
