@@ -1,8 +1,9 @@
 # Continue the AI Business Ecosystem project
 
-**Checkpoint date:** 6 December 2026 (Asia/Ho_Chi_Minh; live audit at 00:21)  
+**Checkpoint date:** 6 December 2026 (Asia/Ho_Chi_Minh; live audit at 01:50)  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Verified main tip:** `4e8c85ccfc6ffbac602fe9ecf6c7e5591e28d9c5` (documentation-only checkpoint; parent is PR #206 merge `a6a5a4d1018b994fe929a638dc6caf3944fe7e12`).  
+**Verified main tip:** `4e8c85ccfc6ffbac602fe9ecf6c7e5591e28d9c5` (documentation-only checkpoint; parent is PR #206 merge `a6a5a4d1018b994fe929a638dc6caf3944fe7e12`).    
+**Active documentation branch:** PR [#207](https://github.com/ldc902/ai-business-ecosystem/pull/207), head `2ab1d9f1521c7040622cb1c7c3dbdd997537c7ba`; the 6 December replacement directive is on this branch. `main` remains at the earlier 2 December wording until PR #207 is approved and merged.  
 **Canonical status:** [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md)  
 **Documentation map:** [`docs/README.md`](docs/README.md)
 
@@ -42,7 +43,7 @@ Ruleset [#28823231](https://github.com/ldc902/ai-business-ecosystem/rules/288232
 
 ## Current PR queue
 
-Open PRs are [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) and [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203). Both are Draft, lack genuine council decisions and must not be merged. Documentation PR [#207](https://github.com/ldc902/ai-business-ecosystem/pull/207) remains Draft and now contains only the verbatim 6 December replacement owner directive; the prior 2 December directive has been removed from that file. Documentation PR #206 has been merged as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` after exact-head CI 6/6 and CodeQL 3/3 passed. PR #186 and PRs #189–#198 were closed as stale review surfaces with individual explanations; their source branches and commit histories remain preserved for possible selective recovery.
+Open PRs are [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) and [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203). Both are Draft, lack genuine council decisions and must not be merged. Documentation PR [#207](https://github.com/ldc902/ai-business-ecosystem/pull/207) remains Draft/unmerged at head `2ab1d9f1521c7040622cb1c7c3dbdd997537c7ba`; it contains only the verbatim 6 December replacement owner directive. The prior 2 December directive is removed on the PR branch, but still exists on `main` until that PR merges. Its exact-head CI run [47556232519](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47556232519) and CodeQL run [47556226779](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47556226779) were in progress at last read; no independent review has been submitted. Documentation PR #206 has been merged as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` after exact-head CI 6/6 and CodeQL 3/3 passed. PR #186 and PRs #189–#198 were closed as stale review surfaces with individual explanations; their source branches and commit histories remain preserved for possible selective recovery.
 
 Do not reopen a closed branch or merge old stacked ancestry wholesale. Compare the exact incremental diff against current main first.
 
