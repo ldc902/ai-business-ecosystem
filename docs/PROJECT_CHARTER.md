@@ -31,7 +31,9 @@ The approximately 10 million VND mentioned by the owner is a possible ceiling, n
 
 - Live `main` is `72729c87854bd7dc46f0cf41c712d9bb9ed18851`. Current exact-head CI passed six OS/Python jobs, CodeQL passed all three analyzers, and signed wheel build/attestation passed; exact run links are in `docs/PROJECT_STATE.md`.
 - Stage 11A and the provider dispatch, pricing and billing foundations (including OpenAI, DeepSeek and Groq individual-agent adapters) are integrated. Do not recreate these paths.
-- Stage 94's bounded local goal-to-queue-to-runtime/reviewer handoff is merged. Stage 95 failure closure was selectively recovered and merged through PR #201. The historical owner-machine inference ended blocked; it was not accepted and its one-run authorization is consumed.
+- Stage 94's bounded local goal-to-queue-to-runtime/reviewer handoff is merged, with additional safeguards selectively recovered through PR #200. Stage 95 failure closure was selectively recovered and merged through PR #201. The historical owner-machine inference ended blocked; it was not accepted and its one-run authorization is consumed.
+- Stage 109B.4/B trust-bundle parsing and caller-pinned signature verification were selectively recovered through PR #199; this is signature-level verification only, not an authenticated owner trust root or anti-rollback system.
+- Stage 98's source-bound council protocol was merged through PR #205 as documentation only. Issue #204 remains the implementation blocker.
 - The business-opportunity council still uses a demo-only legacy gateway. The separate GitHub source-review council is not operational. Issue #204 is the critical bootstrap dependency; do not treat CI or static inspection as an AI-council decision.
 - Only PRs #202 and #203 remain open; both are Draft without genuine council decisions. PR #186 and the stale #189–#198 stack were closed with individual recovery notes; branches and commits are preserved.
 - The repository is public. Main branch protection is disabled and no rulesets were found in the last verified audit. Source, history, branches, workflow logs and artifacts must be treated as public.
