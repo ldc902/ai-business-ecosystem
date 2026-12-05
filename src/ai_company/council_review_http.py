@@ -194,6 +194,11 @@ class _NoStoreRoute(APIRoute):
                     content={"detail": "Request denied by council access policy."},
                     headers=exc.headers,
                 )
+            except Exception:
+                response = JSONResponse(
+                    status_code=500,
+                    content={"detail": "The council HTTP service could not complete the request."},
+                )
             response.headers.update(_NO_STORE_HEADERS)
             return response
 
