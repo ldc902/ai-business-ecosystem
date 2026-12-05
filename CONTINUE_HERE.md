@@ -2,7 +2,7 @@
 
 **Checkpoint date:** 5 December 2026 (Asia/Ho_Chi_Minh)  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Verified main:** `72729c87854bd7dc46f0cf41c712d9bb9ed18851`  
+**Verified main before this checkpoint update:** `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` (PR #206 documentation merge); re-fetch the current tip before further writes.  
 **Canonical status:** [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md)  
 **Documentation map:** [`docs/README.md`](docs/README.md)
 
@@ -14,13 +14,13 @@ Never claim conscious/human status, unattended operation, live provider calls, p
 
 Source-code changes require genuine, independent, exact-source AI-council approval. CI, CodeQL, static inspection, model consensus, proposal validation or bot comments do not substitute for that decision.
 
-## Verified main baseline
+## Verified documentation merge baseline
 
-- Main: `72729c87854bd7dc46f0cf41c712d9bb9ed18851`.
-- CI [47530667166](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47530667166): six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
-- CodeQL [47530666595](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47530666595): 3/3 analyzers passed.
-- Signed Build Attestation [47531361025](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47531361025): wheel build and attestation verification passed.
-- No Cloudflare Pages check appeared on this main revision. No production deployment is claimed.
+- PR #206 merged as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` from exact head `d722884cfaa22161e3ce36adb6ed963ae960e96f`.
+- PR-head CI [47542752681](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542752681): 6/6 matrix jobs passed.
+- PR-head CodeQL [47542747526](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542747526): 3/3 analyzers passed.
+- Post-merge main CI [47543448112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47543448112) was queued and CodeQL [47543447898](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47543447898) was running on merge commit `a6a5a4d...` at the first post-merge read; re-fetch the latest main run state.
+- The PR changed 21 root/docs paths only. No Cloudflare Pages check appeared for its head; the owner reported disabling Preview and automatic production deployment. No manual deployment was triggered.
 
 ## Current architecture truth
 
@@ -36,13 +36,13 @@ Source-code changes require genuine, independent, exact-source AI-council approv
 
 ## Current PR queue
 
-Open PRs are [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202), [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203) and [#206](https://github.com/ldc902/ai-business-ecosystem/pull/206). PRs #202 and #203 are Draft, lack genuine council decisions and must not be merged. PR #206 is a documentation-only consolidation pass, Draft/open/mergeable. Before the latest documentation update, exact-head CI [47539620660](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47539620660) passed 6/6 and CodeQL [47539612925](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47539612925) passed 3/3; re-fetch the new exact head and rerun checks after the latest update. PR #186 and PRs #189–#198 were closed as stale review surfaces with individual explanations; their source branches and commit histories remain preserved for possible selective recovery.
+Open PRs are [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) and [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203). Both are Draft, lack genuine council decisions and must not be merged. Documentation PR #206 has been merged as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` after exact-head CI 6/6 and CodeQL 3/3 passed. PR #186 and PRs #189–#198 were closed as stale review surfaces with individual explanations; their source branches and commit histories remain preserved for possible selective recovery.
 
 Do not reopen a closed branch or merge old stacked ancestry wholesale. Compare the exact incremental diff against current main first.
 
 ## One next action
 
-Continue the no-source bootstrap work in Issue #204 using [the external-review bootstrap assessment](docs/EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md). An external bot can provide advisory findings but currently cannot prove three separate internal reviewer identities and signed per-review model receipts. Until those Stage 98 requirements are met, keep source-code changes blocked.
+Continue the no-source bootstrap investigation in Issue #204 using [the external-review bootstrap assessment](docs/EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md). Current plugin discovery found no direct model-inference connector beyond documentation-only OpenAI Developers. External review bots remain advisory unless they can furnish independently authenticated role identities and signed, exact-source model execution receipts. Keep source-code changes blocked until every Stage 98 requirement is met.
 
 ## Do not repeat
 

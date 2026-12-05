@@ -2,7 +2,7 @@
 
 **Checkpoint date:** 5 December 2026 (Asia/Ho_Chi_Minh)  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Default branch verified:** `main` at `72729c87854bd7dc46f0cf41c712d9bb9ed18851`  
+**Verified code baseline:** `main` at documentation consolidation merge `a6a5a4d1018b994fe929a638dc6caf3944fe7e12`; a checkpoint-only commit follows this merge, so re-fetch the exact tip before future writes.  
 **Checkpoint rule:** This is the only current-state handoff. Stage reports and older audit documents are historical evidence, not competing status sources.
 
 ## 1. Executive status
@@ -21,14 +21,14 @@ The repository contains a governed AI orchestration prototype and six local-firs
 
 ## 2. Exact latest validation on current `main`
 
-Verified commit: `72729c87854bd7dc46f0cf41c712d9bb9ed18851`.
+Documentation consolidation PR #206 merged as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` from exact head `d722884cfaa22161e3ce36adb6ed963ae960e96f`. The 21-file diff contains only root README/handoff and `docs/` paths.
 
-- CI [47530667166](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47530667166): all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
-- CodeQL [47530666595](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47530666595): Python, JavaScript/TypeScript and GitHub Actions passed (3/3).
-- Signed Build Attestation [47531361025](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47531361025): wheel build and attestation verification passed (2/2).
-- The exact main-commit inventory contained those 11 checks. No Cloudflare Pages check appeared; this is not evidence of a production deployment.
+- Exact-head PR CI [47542752681](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542752681): six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed (6/6).
+- Exact-head PR CodeQL [47542747526](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542747526): Python, JavaScript/TypeScript and GitHub Actions passed (3/3).
+- Post-merge main CI [47543448112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47543448112) was queued and CodeQL [47543447898](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47543447898) was in progress when first checked on merge commit `a6a5a4d...`; re-fetch current-main runs before relying on post-merge validation.
+- No Cloudflare Pages check appeared in the PR-head workflow/check inventory. The owner reported disabling the Preview branch and automatic production deployment. No manual deployment was triggered. Railway still reports only staged resources and zero live deployments.
 
-These results apply to this exact main SHA only. Do not reuse predecessor PR results as validation for a later commit.
+The passing PR-head checks apply to `d722884...`, not to any later checkpoint commit. Post-merge runs must be verified separately.
 
 ## 3. Integrated architecture — reuse, do not rebuild
 
@@ -88,8 +88,8 @@ Research files under `docs/` are hypotheses and dated evidence. Interview guides
 
 ## 7. Pull-request policy and current queue
 
-- PR #206 is this documentation-only consolidation pass. It touches 21 root/docs paths only; it contains no `src/`, `tests/`, product implementation or workflow changes. Exact-head CI [47539620660](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47539620660) passed all six OS/Python jobs and CodeQL [47539612925](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47539612925) passed all three analyzers. It remains Draft/open/mergeable; the current branch head and checks must be re-fetched after this documentation update.
-- PR #202 (Stage 96) and PR #203 (Stage 97) remain Draft and lack genuine source-council decisions. Do not merge them.
+- PR #206 — documentation consolidation — **merged** as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` from exact branch head `d722884cfaa22161e3ce36adb6ed963ae960e96f`. It changed 21 root/docs paths only. Exact-head CI [47542752681](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542752681) passed 6/6 and CodeQL [47542747526](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542747526) passed 3/3. This PR did not change application or infrastructure behavior.
+- PR #202 (Stage 96) and PR #203 (Stage 97) are the two remaining open PRs; both remain Draft and lack genuine source-council decisions. Do not merge them.
 
 Keep only focused, reviewable work surfaces. Before reopening or recovering any historical branch, compare it with live `main`, identify the exact incremental files, check dependency order, and create one new PR on current main. Never merge stale stacked ancestry wholesale.
 
@@ -121,4 +121,4 @@ Never add a second "current status" report. Update this checkpoint and the root 
 
 ## 10. One next action
 
-Continue the no-source bootstrap investigation in Issue #204 using [the external-review bootstrap assessment](EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md). Sourcery is a possible free advisory reviewer for public repositories, but its documented GitHub App has broad write permissions and exposes no per-review model execution attestation or three independent internal reviewer identities. CodeRabbit's published trust information also does not establish the required per-review lineage. Do not install either app, count a bot check as a council vote, or make source changes until an independently authenticated, exact-source review path satisfies every Stage 98 requirement.
+Continue the no-source bootstrap investigation in Issue #204 using [the external-review bootstrap assessment](EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md). Sourcery and CodeRabbit remain advisory-only candidates: the published materials do not establish three independently authenticated internal reviewer identities or signed per-review provider/model execution receipts. A fresh connected-plugin search found no direct multi-provider inference connector; the installed OpenAI Developers app is documentation-only. This search is not proof that no provider exists anywhere, but no additional connected inference route is available in this environment. Do not install a broad-permission review app, count bot feedback as a council vote, create/read credentials, spend on inference, or make source changes until every Stage 98 requirement can be satisfied with real, independently verifiable evidence.
