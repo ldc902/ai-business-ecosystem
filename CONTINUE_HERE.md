@@ -11,7 +11,7 @@
 - Parent Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
 - Stage 109B.2 parent branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`, parser head `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
 - Stage 109B.3 validated branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, source/test SHA `de5bc98d57e5e3443acf18471beb8677b64e34be`, exact-head CI run #2534 green.
-- Active implementation branch: `fix/stage-109b4a-domain-separator-nul-2026-12-05`; latest test portability correction commit `ce7acaffd78b9928d5ddac1146248bfa1ffcc85c` (test blob `9771d73034e8063c32cb960b132cdadfa1630297`). Fetch the live HEAD before dispatch.
+- Active implementation branch: `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05`, created from exact Stage 109B.4A validated SHA `ee5368e386e1d17d735bdc36bdc0f803d5085853`. Fetch its live HEAD before CI dispatch.
 - Authenticated host-attestation design: `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
 
 ## Stage 109B — source/test CI passed
@@ -65,25 +65,36 @@
 - Do not reuse provider API keyring or SQLite approval records as a cryptographic trust authority. Protected bundle authentication and anti-rollback remain blocked on separately approved owner authority and external monotonic persistence.
 
 
-## Stage 109B.4A — bounded trust-bundle parser (Windows test-ID fix; CI pending)
+## Stage 109B.4A — bounded trust-bundle parser (validated)
 
 - Design: `docs/STAGE_109B4_VERIFIER_TRUST_ANCHOR_LIFECYCLE_DESIGN_2026-12-05.md`.
-- Module: `src/ai_company/verifier_trust_bundle.py`.
-- Tests: `tests/test_verifier_trust_bundle.py`, 20 functions / 50 parameter-expanded cases.
-- Corrected parser uses a real NUL domain-separator byte: fixed ASCII context plus `bytes([0])`. Source blob: `fd15ab6a3151f478397a9cf9d912cfe4d6dc68ee`.
-- Exact-head CI run [#2536](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47449990893) on SHA `549b20c21035d1e128f43a5e2c5b5d41e2570f04` failed only on Windows jobs. Ubuntu and macOS Intel each passed 1,681 / skipped 1 / 2 warnings on Python 3.11 and 3.12. Each Windows job reported 1,679 passed / 2 skipped / 2 warnings / 2 errors.
-- Windows errors were caused by the oversized-input pytest parameter being expanded into a huge node ID, exceeding Windows' 32,767-character environment-variable limit. The large-input parser rejection test is retained.
-- Corrected the test with explicit bounded IDs: `empty`, `oversized_document`, `invalid_utf8`, `non_object_root`. Commit `ce7acaffd78b9928d5ddac1146248bfa1ffcc85c`; updated test blob `9771d73034e8063c32cb960b132cdadfa1630297`.
-- New test-only correction still requires a complete six-job exact-head CI run. Do not claim Stage 109B.4A validated until it completes green.
-- Parsed bundle always reports `cryptographically_authenticated=False`; no trust anchor is accepted, loaded, persisted or enrolled.
-- Do not implement a trust resolver, root signature verification, owner enrollment, persistence or anti-rollback until separately approved trust authority and external monotonic storage exist.
-- No PR, merge, public preview or deployment. Cloudflare Pages Preview suppression remains unconfirmed; do not open a PR while that blocker stands.
+- Module: `src/ai_company/verifier_trust_bundle.py`; tests: `tests/test_verifier_trust_bundle.py` (20 functions / 50 parameter-expanded cases).
+- Corrected source blob: `fd15ab6a3151f478397a9cf9d912cfe4d6dc68ee`; bounded pytest-ID test blob: `9771d73034e8063c32cb960b132cdadfa1630297`.
+- Exact-head workflow [#2537](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47451240892) completed successfully on SHA `ee5368e386e1d17d735bdc36bdc0f803d5085853`, all six jobs successful.
+- Ubuntu and macOS Intel Python 3.11/3.12 each: 1,681 passed / 1 skipped / 2 warnings. Windows Python 3.11/3.12 each: 1,680 passed / 2 skipped / 2 warnings. Aggregate: **10,084 passed / 8 skipped / 12 warnings**.
+- Windows pytest ID failure from #2536 was fixed without removing the 65,537-byte oversized-input case. Warnings were Starlette/AnyIO `BlockingPortal` deprecation and Pillow `webp_anim` feature warning.
+- This validates structural parsing and pure lifecycle transitions only. `cryptographically_authenticated` stays false; no trust root or key is authenticated/enrolled.
+
+## Stage 109B.4B — pinned trust-bundle signature verifier (implementation added; CI pending)
+
+- Design: `docs/STAGE_109B4B_PINNED_TRUST_BUNDLE_SIGNATURE_VERIFICATION_2026-12-05.md`.
+- Branch: `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05`, created from the exact validated B4A SHA above.
+- Module: `src/ai_company/trust_bundle_signature_verifier.py`, blob `d34db04d774407545b47f46ae5bf637919c467b0`.
+- Tests: `tests/test_trust_bundle_signature_verifier.py`, blob `07d080b72125750f340870057b77cef32ca0534d`.
+- New verifier requires one caller-supplied raw Ed25519 key and explicit expected authority ID/key ID. It verifies only the exact canonical NUL-domain-separated bundle payload.
+- It reconstructs and reparses the complete bundle to reject detached in-memory fields, and checks canonical signature encoding and exact raw-key/signature lengths.
+- Tests use ephemeral signing keys generated in-process. No private key is written to the repository.
+- No new dependency, key loader, default root, resolver, persistence, keyring access, owner approval, network operation or execution path was added.
+- Source and test files were re-fetched and checked; neither has lines over 100 characters.
+- This code has **not** yet run in CI. Do not claim its tests pass until a complete exact-head six-job run succeeds.
+- Signature verification does not prove the supplied caller key is an owner-authorized root. It does not implement anti-rollback, trusted time, enrollment, revocation lookup, TPM appraisal, host admission or execution permission.
+
 ## Next actions — in order
 
-1. Stage 109B.2 remains validated on exact SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d` by run #2532 (6/6 jobs; 9,688 passed / 8 skipped / 12 warnings).
-2. Stage 109B.3 source/tests, including canonical-payload hardening, are validated on exact SHA `de5bc98d57e5e3443acf18471beb8677b64e34be` by run #2534 (6/6 jobs; 9,784 passed / 8 skipped / 12 warnings).
-3. Stage 109B.4A corrected parser/test slice is implemented but await a fresh six-job exact-head CI after the Windows pytest-ID portability fix.
-4. Keep authenticated challenge issuance and durable one-time replay prevention separate. Do not add TPM parsing, host admission or guest execution before the trust and evidence chain is designed and independently reviewed.
+1. Complete static review of Stage 109B.4B source, tests and design against the Stage 109B.4A parser contract.
+2. Fetch the live B4B branch HEAD and validate it with all six CI jobs; inspect each pytest summary.
+3. Only after B4B CI, identify what independently authenticated owner-controlled installation/deployment authority could supply the pinned root public key. No such authority is currently configured.
+4. Do not implement production trust resolution, owner enrollment, durable accepted-generation state, anti-rollback, TPM appraisal or host admission without the required separately approved authority and monotonic store.
 
 Do not open a PR while Cloudflare Pages Preview suppression is unconfirmed.
 
