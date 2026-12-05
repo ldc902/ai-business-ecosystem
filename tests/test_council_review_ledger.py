@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 import uuid
 from dataclasses import replace
@@ -835,6 +836,11 @@ def test_verified_oidc_identity_consumes_global_jti_and_binds_current_run_and_pr
     assert record["workflow_run_attempt"] == 1
     assert record["head_sha"] == envelope.head_sha
     assert jti_value not in str(record)
+    event = ledger.list_events(envelope.round_id)[-1]
+    assert event["event_type"] == "reviewer_oidc_identity_consumed"
+    payload = json.loads(event["payload_json"])
+    assert payload["token_jti_sha256"] == digest(jti_value)
+    assert jti_value not in event["payload_json"]
 
 
 def test_oidc_jti_cannot_be_reused_for_another_round(tmp_path):

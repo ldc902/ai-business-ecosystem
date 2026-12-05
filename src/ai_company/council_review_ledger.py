@@ -535,6 +535,7 @@ class CouncilReviewLedger:
                         'execution_receipt_verified',
                         'execution_receipt_rejected',
                         'vote_recorded',
+                        'reviewer_oidc_identity_consumed',
                         'round_invalidated',
                         'round_decision_recorded'
                     )),
@@ -1087,6 +1088,25 @@ class CouncilReviewLedger:
             ).fetchone()
             if row is None:
                 raise CouncilReviewLedgerError("Consumed OIDC JTI record was not persisted.")
+            self._append_event(
+                connection,
+                round_id=envelope.round_id,
+                event_type="reviewer_oidc_identity_consumed",
+                actor=consumed_by,
+                payload={
+                    "token_jti_sha256": identity.token_jti_sha256,
+                    "assignment_id": assignment_id,
+                    "role": identity.role,
+                    "agent_id": identity.agent_id,
+                    "credential_id": identity.credential_id,
+                    "workflow_run_id": identity.workflow_run_id,
+                    "workflow_run_attempt": identity.workflow_run_attempt,
+                    "claims_sha256": identity.claims_sha256,
+                    "run_evidence_sha256": run_binding.evidence_sha256,
+                    "envelope_sha256": envelope.sha256,
+                },
+                created_at=at,
+            )
             return dict(row)
 
     def record_execution_receipt(
