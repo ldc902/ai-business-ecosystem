@@ -1,0 +1,642 @@
+from __future__ import annotations
+
+import hashlib
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+
+import pytest
+
+from ai_company.council_review_envelope import CouncilReviewEnvelope, CouncilReviewEnvelopeError
+from ai_company.council_review_ledger import (
+    AuthenticatedReviewerContext,
+    CouncilExecutionReceipt,
+    CouncilFinding,
+    CouncilReviewAssignment,
+    CouncilReviewConflict,
+    CouncilReviewForbidden,
+    CouncilReviewLedger,
+    CouncilReviewLedgerError,
+    CouncilReviewNotFound,
+)
+
+
+def new_id() -> str:
+    return str(uuid.uuid4())
+
+
+def digest(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def timestamp() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def make_envelope(**changes) -> CouncilReviewEnvelope:
+    fields = {
+        "round_id": new_id(),
+        "repository_node_id": "R_kgDOV-Jqww",
+        "repository_full_name": "ldc902/ai-business-ecosystem",
+        "repository_url": "https://github.com/ldc902/ai-business-ecosystem",
+        "pull_request_number": 208,
+        "pull_request_url": "https://github.com/ldc902/ai-business-ecosystem/pull/208",
+        "pull_request_state": "open",
+        "pull_request_is_draft": True,
+        "pull_request_author_node_id": "U_kgDOEajECg",
+        "pull_request_author_login": "ldc902",
+        "base_ref": "main",
+        "base_sha": "a" * 40,
+        "head_ref": "feat/stage-98",
+        "head_sha": "b" * 40,
+        "merge_base_sha": "a" * 40,
+        "head_repository_node_id": "R_kgDOV-Jqww",
+        "head_repository_full_name": "ldc902/ai-business-ecosystem",
+        "head_repository_url": "https://github.com/ldc902/ai-business-ecosystem",
+        "diff_manifest_sha256": digest("diff"),
+        "diff_manifest_base_sha": "a" * 40,
+        "diff_manifest_head_sha": "b" * 40,
+        "diff_manifest_schema_version": 1,
+        "diff_file_count": 2,
+        "diff_total_blob_bytes": 120,
+        "check_inventory_sha256": digest("checks"),
+        "required_ci_run_ids": (1001,),
+        "required_codeql_run_ids": (1002,),
+        "created_at": "2026-12-06T00:00:00Z",
+        "expires_at": "2099-01-01T00:00:00Z",
+        "verified_at": "2026-12-06T00:00:01Z",
+    }
+    fields.update(changes)
+    return CouncilReviewEnvelope(**fields)
+
+
+def make_assignment(
+    envelope: CouncilReviewEnvelope,
+    role: str,
+    *,
+    provider: str | None = None,
+    model: str | None = None,
+    adapter: str = "adapter-v1",
+    scopes: tuple[str, ...] = (
+        "pull_requests:read",
+        "contents:read",
+        "checks:read",
+        "code_scanning:read",
+        "deployments:read",
+    ),
+    **changes,
+) -> CouncilReviewAssignment:
+    defaults = {
+        "assignment_id": new_id(),
+        "round_id": envelope.round_id,
+        "role": role,
+        "agent_id": role,
+        "run_id": new_id(),
+        "correlation_id": new_id(),
+        "registry_version": 1,
+        "provider_id": provider or {"architect": "openai", "reviewer": "deepseek", "test_engineer": "groq"}[role],
+        "model_id": model or {"architect": "gpt-4o-mini", "reviewer": "deepseek-chat", "test_engineer": "llama-3.3-70b"}[role],
+        "adapter_version": adapter,
+        "task_contract_sha256": digest(role + "-contract"),
+        "task_input_sha256": digest(role + "-input"),
+        "read_only_scopes": scopes,
+        "assigned_at": timestamp(),
+        "expires_at": "2098-12-31T00:00:00Z",
+    }
+    defaults.update(changes)
+    return CouncilReviewAssignment(**defaults)
+
+
+def make_context(assignment: CouncilReviewAssignment, **changes) -> AuthenticatedReviewerContext:
+    values = {
+        "agent_id": assignment.agent_id,
+        "role": assignment.role,
+        "run_id": assignment.run_id,
+        "correlation_id": assignment.correlation_id,
+        "registry_version": assignment.registry_version,
+        "provider_id": assignment.provider_id,
+        "model_id": assignment.model_id,
+        "adapter_version": assignment.adapter_version,
+    }
+    values.update(changes)
+    return AuthenticatedReviewerContext(**values)
+
+
+def make_receipt(
+    envelope: CouncilReviewEnvelope,
+    assignment: CouncilReviewAssignment,
+    *,
+    receipt_id: str | None = None,
+    provider_id: str | None = None,
+    **changes,
+) -> CouncilExecutionReceipt:
+    values = {
+        "receipt_id": receipt_id or f"receipt-{assignment.role}-{uuid.uuid4().hex}",
+        "assignment_id": assignment.assignment_id,
+        "round_id": envelope.round_id,
+        "envelope_sha256": envelope.sha256,
+        "task_input_sha256": assignment.task_input_sha256,
+        "provider_id": provider_id or assignment.provider_id,
+        "model_id": assignment.model_id,
+        "adapter_version": assignment.adapter_version,
+        "receipt_sha256": digest("receipt-" + assignment.role),
+        "output_sha256": digest("output-" + assignment.role),
+        "runtime_sha256": None,
+        "issued_at": timestamp(),
+    }
+    values.update(changes)
+    return CouncilExecutionReceipt(**values)
+
+
+def create_open_round(tmp_path):
+    ledger = CouncilReviewLedger(str(tmp_path / "council.sqlite3"))
+    envelope = make_envelope()
+    ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
+    return ledger, envelope
+
+
+def add_assignment(ledger, envelope, role, **kwargs):
+    assignment = make_assignment(envelope, role, **kwargs)
+    ledger.create_assignment(assignment, created_by="council-scheduler")
+    return assignment
+
+
+def add_verified_receipt(ledger, envelope, assignment, **kwargs):
+    receipt = make_receipt(envelope, assignment, **kwargs)
+    ledger.record_execution_receipt(receipt, recorded_by="receipt-ingress")
+    ledger.record_receipt_verification(
+        receipt.receipt_id,
+        verification_status="verified",
+        verifier_version="receipt-verifier/1",
+        evidence_sha256=digest("verified-" + assignment.role),
+        verified_by="trusted-receipt-verifier",
+    )
+    return receipt
+
+
+def test_round_creation_persists_exact_envelope_hash_and_creation_event(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    round_record = ledger.get_round(envelope.round_id)
+    assert round_record["envelope"] == envelope.to_dict()
+    assert round_record["envelope_sha256"] == envelope.sha256
+    assert round_record["policy_version"] == "stage98/1"
+    assert round_record["status"] == "awaiting_assignments"
+    events = ledger.list_events(envelope.round_id)
+    assert len(events) == 1
+    assert events[0]["event_type"] == "round_created"
+    assert events[0]["payload_sha256"] == digest(events[0]["payload_json"])
+
+
+def test_round_id_cannot_be_reused_even_with_identical_content(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    with pytest.raises(CouncilReviewConflict):
+        ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
+
+
+def test_round_requires_validated_envelope_and_safe_actor(tmp_path):
+    ledger = CouncilReviewLedger(str(tmp_path / "council.sqlite3"))
+    with pytest.raises(CouncilReviewLedgerError):
+        ledger.create_round({}, policy_version="stage98/1", created_by="bootstrap")
+    with pytest.raises(CouncilReviewLedgerError):
+        ledger.create_round(make_envelope(), policy_version="stage98/1", created_by="bad actor")
+
+
+def test_assignments_are_limited_to_three_distinct_mandatory_roles_and_read_scopes(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    architect = add_assignment(ledger, envelope, "architect")
+    reviewer = add_assignment(ledger, envelope, "reviewer")
+    test_engineer = add_assignment(ledger, envelope, "test_engineer")
+    assert {row["role"] for row in ledger.list_assignments(envelope.round_id)} == {
+        "architect", "reviewer", "test_engineer"
+    }
+    assert all(
+        set(row["read_only_scopes"]) <= {
+            "pull_requests:read", "contents:read", "checks:read",
+            "code_scanning:read", "deployments:read", "commit_statuses:read",
+        }
+        for row in ledger.list_assignments(envelope.round_id)
+    )
+    assert architect.agent_id != reviewer.agent_id != test_engineer.agent_id
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"role": "implementer", "agent_id": "implementer"},
+        {"agent_id": "critic"},
+        {"read_only_scopes": ("contents:write",)},
+        {"read_only_scopes": ("pull_requests:read", "pull_requests:read")},
+        {"registry_version": 0},
+    ],
+)
+def test_assignment_rejects_wrong_role_identity_scope_or_registry(changes, tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    with pytest.raises(CouncilReviewLedgerError):
+        assignment = make_assignment(envelope, "architect", **changes)
+        ledger.create_assignment(assignment, created_by="council-scheduler")
+
+
+def test_one_identity_cannot_be_assigned_to_two_mandatory_roles(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    first = make_assignment(envelope, "architect")
+    ledger.create_assignment(first, created_by="council-scheduler")
+    second = make_assignment(
+        envelope,
+        "reviewer",
+        agent_id="architect",
+        role="architect",
+    )
+    # The in-memory contract correctly refuses role/identity aliasing; SQL also
+    # protects uniqueness in case a future caller bypasses the dataclass.
+    with pytest.raises(CouncilReviewLedgerError):
+        ledger.create_assignment(second, created_by="council-scheduler")
+
+
+def test_assignment_cannot_outlive_round_expiry(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = make_assignment(
+        envelope,
+        "architect",
+        expires_at="2099-01-02T00:00:00Z",
+    )
+    with pytest.raises(CouncilReviewLedgerError):
+        ledger.create_assignment(assignment, created_by="scheduler")
+
+
+def test_receipt_is_bound_to_exact_assignment_envelope_model_and_input(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(ledger, envelope, "architect")
+    wrong_input = make_receipt(
+        envelope,
+        assignment,
+        task_input_sha256=digest("wrong-input"),
+    )
+    with pytest.raises(CouncilReviewForbidden):
+        ledger.record_execution_receipt(wrong_input, recorded_by="receipt-ingress")
+    wrong_model = make_receipt(
+        envelope,
+        assignment,
+        model_id="different-model",
+    )
+    with pytest.raises(CouncilReviewForbidden):
+        ledger.record_execution_receipt(wrong_model, recorded_by="receipt-ingress")
+    receipt = make_receipt(envelope, assignment)
+    stored = ledger.record_execution_receipt(receipt, recorded_by="receipt-ingress")
+    assert stored["receipt_sha256"] == receipt.receipt_sha256
+    assert stored["verification_status"] is None
+
+
+def test_receipt_id_and_assignment_can_only_be_used_once(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(ledger, envelope, "architect")
+    receipt = make_receipt(envelope, assignment)
+    ledger.record_execution_receipt(receipt, recorded_by="receipt-ingress")
+    with pytest.raises(CouncilReviewConflict):
+        ledger.record_execution_receipt(receipt, recorded_by="receipt-ingress")
+
+
+def test_local_receipts_must_bind_runtime_digest(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(
+        ledger, envelope, "architect", provider="ollama_local", model="qwen3:8b"
+    )
+    with pytest.raises(CouncilReviewLedgerError):
+        make_receipt(envelope, assignment)
+    receipt = make_receipt(
+        envelope,
+        assignment,
+        runtime_sha256=digest("local-runtime"),
+    )
+    assert receipt.runtime_sha256 == digest("local-runtime")
+
+
+def test_unverified_or_rejected_receipt_cannot_be_used_for_a_vote(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(ledger, envelope, "architect")
+    receipt = make_receipt(envelope, assignment)
+    ledger.record_execution_receipt(receipt, recorded_by="receipt-ingress")
+    with pytest.raises(CouncilReviewForbidden):
+        ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=(),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="agent-api",
+        )
+
+
+def test_vote_requires_exact_authenticated_identity_run_registry_and_model_snapshot(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(ledger, envelope, "architect")
+    receipt = add_verified_receipt(ledger, envelope, assignment)
+    wrong_identity = make_context(assignment, run_id=new_id())
+    with pytest.raises(CouncilReviewForbidden):
+        ledger.record_vote(
+            envelope.round_id,
+            identity=wrong_identity,
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=(),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="agent-api",
+        )
+
+
+def test_three_verified_votes_reach_only_ready_for_evaluation_not_approval(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    for role in ("architect", "reviewer", "test_engineer"):
+        assignment = add_assignment(ledger, envelope, role)
+        receipt = add_verified_receipt(ledger, envelope, assignment)
+        vote = ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=(digest("artifact-" + role),),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="authenticated-agent-api",
+        )
+        assert vote["outcome"] == "approve"
+    assert ledger.get_round_status(envelope.round_id) == "ready_for_evaluation"
+    assert ledger.get_round_status(envelope.round_id) != "approved_for_merge_consideration"
+    assert len(ledger.list_votes(envelope.round_id)) == 3
+    snapshot = ledger.get_snapshot(envelope.round_id)
+    assert len(snapshot["events"]) == 13
+
+
+def test_two_different_model_lineages_are_required_before_evaluation(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    for role in ("architect", "reviewer", "test_engineer"):
+        assignment = add_assignment(
+            ledger, envelope, role, provider="ollama_local", model="qwen3:8b"
+        )
+        receipt = make_receipt(
+            envelope,
+            assignment,
+            runtime_sha256=digest("runtime"),
+        )
+        ledger.record_execution_receipt(receipt, recorded_by="receipt-ingress")
+        ledger.record_receipt_verification(
+            receipt.receipt_id,
+            verification_status="verified",
+            verifier_version="receipt-verifier/1",
+            evidence_sha256=digest("verify-" + role),
+            verified_by="trusted-receipt-verifier",
+        )
+        ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=(),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="agent-api",
+        )
+    assert ledger.get_round_status(envelope.round_id) == "blocked"
+
+
+def test_high_or_critical_finding_prevents_ready_status_even_with_approve_votes(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    for role in ("architect", "reviewer", "test_engineer"):
+        assignment = add_assignment(ledger, envelope, role)
+        receipt = add_verified_receipt(ledger, envelope, assignment)
+        findings = ()
+        if role == "reviewer":
+            findings = (
+                CouncilFinding(
+                    finding_id="SEC-1",
+                    severity="high",
+                    title="Untrusted identity accepted",
+                    description="A forged identity can cross the reviewer authorization boundary.",
+                    path="src/ai_company/api.py",
+                    line_start=100,
+                    line_end=105,
+                ),
+            )
+        ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=findings,
+            artifact_sha256s=(),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="agent-api",
+        )
+    assert ledger.get_round_status(envelope.round_id) == "blocked"
+
+
+def test_blocked_and_changes_requested_votes_are_not_overridden_by_other_approvals(tmp_path):
+    for outcome, expected in (("blocked", "blocked"), ("changes_requested", "changes_requested")):
+        ledger, envelope = create_open_round(tmp_path)
+        for role in ("architect", "reviewer", "test_engineer"):
+            assignment = add_assignment(ledger, envelope, role)
+            receipt = add_verified_receipt(ledger, envelope, assignment)
+            ledger.record_vote(
+                envelope.round_id,
+                identity=make_context(assignment),
+                outcome=outcome if role == "reviewer" else "approve",
+                findings=(),
+                artifact_sha256s=(),
+                execution_receipt_id=receipt.receipt_id,
+                submitted_by="agent-api",
+            )
+        assert ledger.get_round_status(envelope.round_id) == expected
+
+
+def test_rejected_receipt_blocks_round_and_cannot_be_reverified(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(ledger, envelope, "architect")
+    receipt = make_receipt(envelope, assignment)
+    ledger.record_execution_receipt(receipt, recorded_by="receipt-ingress")
+    ledger.record_receipt_verification(
+        receipt.receipt_id,
+        verification_status="rejected",
+        verifier_version="receipt-verifier/1",
+        evidence_sha256=digest("rejected"),
+        verified_by="trusted-receipt-verifier",
+    )
+    assert ledger.get_round_status(envelope.round_id) == "blocked"
+    with pytest.raises(CouncilReviewConflict):
+        ledger.record_receipt_verification(
+            receipt.receipt_id,
+            verification_status="verified",
+            verifier_version="receipt-verifier/1",
+            evidence_sha256=digest("later"),
+            verified_by="trusted-receipt-verifier",
+        )
+
+
+def test_duplicate_vote_is_rejected_and_receipt_cannot_be_replayed(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(ledger, envelope, "architect")
+    receipt = add_verified_receipt(ledger, envelope, assignment)
+    arguments = {
+        "identity": make_context(assignment),
+        "outcome": "approve",
+        "findings": (),
+        "artifact_sha256s": (),
+        "execution_receipt_id": receipt.receipt_id,
+        "submitted_by": "agent-api",
+    }
+    ledger.record_vote(envelope.round_id, **arguments)
+    with pytest.raises(CouncilReviewConflict):
+        ledger.record_vote(envelope.round_id, **arguments)
+
+
+def test_finding_and_artifact_payloads_are_bounded_and_path_safe(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(ledger, envelope, "architect")
+    receipt = add_verified_receipt(ledger, envelope, assignment)
+    with pytest.raises(CouncilReviewLedgerError):
+        CouncilFinding(
+            finding_id="BAD",
+            severity="high",
+            title="Unsafe",
+            description="Description",
+            path="../secret",
+        )
+    with pytest.raises(CouncilReviewLedgerError):
+        CouncilFinding(
+            finding_id="BAD2",
+            severity="high",
+            title="Unsafe",
+            description="Description",
+            line_start=3,
+            line_end=2,
+        )
+    with pytest.raises(CouncilReviewLedgerError):
+        ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=("not-a-digest",),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="agent-api",
+        )
+
+
+def test_invalidation_is_append_only_and_makes_every_prior_vote_stale(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    ledger.invalidate_round(
+        envelope.round_id,
+        reason_code="source_changed",
+        evidence_sha256=digest("new-source"),
+        invalidated_by="github-evidence-verifier",
+    )
+    assert ledger.get_round_status(envelope.round_id) == "stale"
+    with pytest.raises(CouncilReviewConflict):
+        add_assignment(ledger, envelope, "architect")
+
+
+def test_expired_round_rejects_new_assignment_and_reports_expired(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assert ledger.get_round_status(
+        envelope.round_id, observed_at="2099-01-01T00:00:00Z"
+    ) == "expired"
+    assignment = make_assignment(
+        envelope, "architect", assigned_at="2099-01-01T00:00:00Z"
+    )
+    with pytest.raises(CouncilReviewConflict):
+        ledger.create_assignment(assignment, created_by="scheduler")
+
+
+def test_sqlite_immutable_triggers_block_updates_and_deletes(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(ledger, envelope, "architect")
+    receipt = add_verified_receipt(ledger, envelope, assignment)
+    ledger.record_vote(
+        envelope.round_id,
+        identity=make_context(assignment),
+        outcome="approve",
+        findings=(),
+        artifact_sha256s=(),
+        execution_receipt_id=receipt.receipt_id,
+        submitted_by="agent-api",
+    )
+    connection = sqlite3.connect(ledger.database_path)
+    try:
+        for table in (
+            "council_review_rounds",
+            "council_review_assignments",
+            "council_review_receipts",
+            "council_review_receipt_verifications",
+            "council_review_votes",
+            "council_review_events",
+        ):
+            with pytest.raises(sqlite3.IntegrityError):
+                connection.execute(f"UPDATE {table} SET created_at=created_at")
+            with pytest.raises(sqlite3.IntegrityError):
+                connection.execute(f"DELETE FROM {table}")
+    finally:
+        connection.close()
+
+
+def test_round_and_event_commit_atomically_when_event_insert_fails(tmp_path):
+    ledger = CouncilReviewLedger(str(tmp_path / "atomic.sqlite3"))
+    connection = sqlite3.connect(ledger.database_path)
+    try:
+        connection.execute(
+            """
+            CREATE TRIGGER reject_council_event
+            BEFORE INSERT ON council_review_events
+            BEGIN SELECT RAISE(ABORT, 'injected failure'); END
+            """
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    envelope = make_envelope()
+    with pytest.raises(sqlite3.IntegrityError):
+        ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap")
+    connection = sqlite3.connect(ledger.database_path)
+    try:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM council_review_rounds WHERE round_id=?",
+            (envelope.round_id,),
+        ).fetchone()[0] == 0
+    finally:
+        connection.close()
+
+
+def test_assignment_and_event_commit_atomically_when_event_insert_fails(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    connection = sqlite3.connect(ledger.database_path)
+    try:
+        connection.execute(
+            """
+            CREATE TRIGGER reject_assignment_event
+            BEFORE INSERT ON council_review_events
+            WHEN NEW.event_type='assignment_created'
+            BEGIN SELECT RAISE(ABORT, 'injected failure'); END
+            """
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    assignment = make_assignment(envelope, "architect")
+    with pytest.raises(sqlite3.IntegrityError):
+        ledger.create_assignment(assignment, created_by="scheduler")
+    with pytest.raises(CouncilReviewNotFound):
+        ledger.get_assignment(assignment.assignment_id)
+
+
+def test_status_does_not_claim_council_approval(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    for role in ("architect", "reviewer", "test_engineer"):
+        assignment = add_assignment(ledger, envelope, role)
+        receipt = add_verified_receipt(ledger, envelope, assignment)
+        ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=(),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="agent-api",
+        )
+    status = ledger.get_round_status(envelope.round_id)
+    assert status == "ready_for_evaluation"
+    assert status not in {"approved_for_merge_consideration", "merged", "deployed"}
