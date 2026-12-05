@@ -64,10 +64,13 @@ class StubCandidateBuilder:
         self.result = result
         self.calls = []
 
-    def build(self, pull_request_number):
+    def build(self, pull_request_number, *, round_id=None):
         self.calls.append(pull_request_number)
+        self.round_ids = getattr(self, "round_ids", []) + [round_id]
         if isinstance(self.result, Exception):
             raise self.result
+        if round_id is not None:
+            return replace(self.result, round_id=round_id)
         return self.result
 
 
