@@ -10,7 +10,7 @@ from dataclasses import replace
 import hashlib
 
 from ai_company.council_review_envelope import canonical_json_bytes
-from ai_company.council_review_http import create_council_review_router
+from ai_company.council_review_http import CouncilReviewHTTPError, create_council_review_router
 from ai_company.council_review_http_idempotency import CouncilReviewHTTPIdempotencyStore
 from ai_company.council_review_ledger import CouncilReviewLedger
 from council_review_evidence_fixtures import build_inputs
@@ -389,4 +389,57 @@ def test_owner_round_creation_recovers_when_round_persisted_before_response(tmp_
     assert response.json()["merge_authorized"] is False
     assert registration.calls == []
     assert supplier_calls == []
+    assert_no_store(response)
+
+
+
+def test_owner_round_creation_rejects_duplicate_idempotency_headers(tmp_path):
+    client, registration, _admission, _ledger, supplier_calls = make_client(tmp_path)
+
+    response = client.post(
+        "/v1/owner/council/review-rounds",
+        json={"pull_request_number": 208},
+        headers=[
+            ("Idempotency-Key", "owner-create-duplicate-header-001"),
+            ("Idempotency-Key", "owner-create-duplicate-header-002"),
+        ],
+    )
+
+    assert response.status_code == 400
+    assert registration.calls == []
+    assert supplier_calls == []
+    assert_no_store(response)
+
+
+def test_router_requires_idempotency_store_to_share_council_database(tmp_path):
+    ledger = CouncilReviewLedger(str(tmp_path / "council.sqlite3"))
+    separate_store = CouncilReviewHTTPIdempotencyStore(str(tmp_path / "other.sqlite3"))
+
+    with pytest.raises(CouncilReviewHTTPError, match="same SQLite database"):
+        create_council_review_router(
+            registration_service=StubRegistrationService(),
+            admission_service=StubAdmissionService(),
+            ledger=ledger,
+            idempotency_store=separate_store,
+            owner_auth_dependency=allow_owner,
+            rate_limit_dependency=allow_rate_limit,
+            transport_security_dependency=allow_transport,
+            read_token_supplier=lambda: "not-used",
+        )
+
+
+def test_unexpected_dependency_failure_still_gets_no_store_headers(tmp_path):
+    client, _registration, _admission, _ledger, _supplier_calls = make_client(tmp_path)
+
+    async def broken_transport():
+        raise RuntimeError("internal transport detail")
+
+    client.app.dependency_overrides[allow_transport] = broken_transport
+    safe_client = TestClient(client.app, raise_server_exceptions=False)
+    response = safe_client.get(
+        "/v1/owner/council/review-rounds/0aa0d7de-2e8b-4f3a-a2c1-0eb391d4b4a0"
+    )
+
+    assert response.status_code == 500
+    assert "internal transport detail" not in response.text
     assert_no_store(response)
