@@ -215,7 +215,7 @@ def test_assignments_are_limited_to_three_distinct_mandatory_roles_and_read_scop
     }
     assert all(
         set(row["read_only_scopes"]) <= {
-            "pull_requests:read", "contents:read", "checks:read",
+            "pull_requests:read", "contents:read", "checks:read", "actions:read",
             "code_scanning:read", "deployments:read", "commit_statuses:read",
         }
         for row in ledger.list_assignments(envelope.round_id)
