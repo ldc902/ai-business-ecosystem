@@ -216,9 +216,13 @@ class CouncilReviewCandidateBuilder:
                     base_sha=base_sha,
                     head_sha=head_sha,
                 )
-            except (GitHubSourceEvidenceError, GitHubSourceEvidenceUnavailable) as exc:
+            except GitHubSourceEvidenceUnavailable as exc:
                 raise CouncilReviewCandidateBuildUnavailable(
-                    f"GitHub source discovery failed: {type(exc).__name__}."
+                    f"GitHub source discovery is unavailable: {type(exc).__name__}."
+                ) from None
+            except GitHubSourceEvidenceError as exc:
+                raise CouncilReviewCandidateBuildBlocked(
+                    f"GitHub source identity or immutable-object evidence was rejected: {type(exc).__name__}."
                 ) from None
             except CouncilReviewCandidateBuildError:
                 raise
@@ -395,20 +399,25 @@ class CouncilReviewCandidateBuilder:
             ):
                 continue
             # Validate repository identity before considering a run for selection.
-            _repo_object(
-                raw.get("repository"),
-                field=f"{label} run",
-                full_name=self._checks.repository_full_name,
-                repository_id=self._checks.repository_id,
-                node_id=self._checks.repository_node_id,
-            )
-            _repo_object(
-                raw.get("head_repository"),
-                field=f"{label} head",
-                full_name=self._checks.repository_full_name,
-                repository_id=self._checks.repository_id,
-                node_id=self._checks.repository_node_id,
-            )
+            try:
+                _repo_object(
+                    raw.get("repository"),
+                    field=f"{label} run",
+                    full_name=self._checks.repository_full_name,
+                    repository_id=self._checks.repository_id,
+                    node_id=self._checks.repository_node_id,
+                )
+                _repo_object(
+                    raw.get("head_repository"),
+                    field=f"{label} head",
+                    full_name=self._checks.repository_full_name,
+                    repository_id=self._checks.repository_id,
+                    node_id=self._checks.repository_node_id,
+                )
+            except GitHubSourceEvidenceError:
+                raise CouncilReviewCandidateBuildBlocked(
+                    f"{label} run repository identity does not match the configured repository."
+                ) from None
             candidates.append((run_number, raw_id, raw))
 
         if not candidates:
