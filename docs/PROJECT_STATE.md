@@ -1777,3 +1777,39 @@ Re-fetch the new recovery branch HEAD and inspect its exact-head six-job CI run,
 ### One next action
 
 Verify or decouple the Cloudflare Pages PR-preview side effect through an authorized Cloudflare project control before opening the focused review PR. Until that external gate is resolved, preserve this validated branch and continue only non-publishing, reversible work.
+
+
+## 57. Cloudflare Pages publication gate made actionable — 5 December 2026
+
+### Current finding
+
+- The repository's Cloudflare Pages Git integration has historically returned commit-specific preview URLs. A Pages project connected to GitHub automatically creates a unique preview URL for new pull requests from the same repository.
+- Cloudflare's official documentation states that preview deployments are public by default unless an Access policy is enabled:
+  - Git integration: https://developers.cloudflare.com/pages/configuration/git-integration/
+  - Preview deployments: https://developers.cloudflare.com/pages/configuration/preview-deployments/
+  - Branch deployment controls: https://developers.cloudflare.com/pages/configuration/branch-build-controls/
+- Plugin discovery did not surface a Cloudflare account-control integration. No Cloudflare account credential or authorized Pages API access is available through the connected tools. Do not ask the owner to paste an API token or secret into chat.
+
+### Exact Cloudflare-side gate
+
+The historical GitHub Pages check identified a project named `seller-screening-research`; an account owner must verify that this is still the Pages project connected to this repository before changing it.
+
+In Cloudflare Dashboard:
+1. Open **Workers & Pages** and select the verified Pages project.
+2. Open **Settings → Builds & deployments → Branch control** (the dashboard may expose separate production and preview controls).
+3. Set **Preview branch** to **None** to disable automatic builds/deployments for all preview branches, then save.
+4. Inspect the configured **Production branch**. If it is `main`, keep **Enable automatic production branch deployments** disabled until a separately approved production publication is intended. Production and preview controls are independent.
+5. Confirm the saved values by re-opening the settings page. Do not infer that saving succeeded merely from a button click.
+
+The Cloudflare API's corresponding project fields are `preview_deployment_setting: "none"` and, when production deployment must remain paused, `production_deployments_enabled: false`. Use only an authorized Cloudflare control plane; no API token belongs in chat, Git or repository files.
+
+### PR release gate after configuration
+
+- Keep the recovery branch unmerged and do not open a PR before the Cloudflare account owner confirms the saved configuration.
+- After that confirmation, open the focused PR and inspect the actual GitHub checks. Acceptance requires the normal code checks to run while no Cloudflare Pages Preview URL or deployment is created.
+- This does not authorize a production deployment, public release, paid provider call or financial action.
+- If the Pages setting cannot be changed, keep the validated branch without a PR and continue only reversible non-publishing work.
+
+### One next action
+
+Have the Cloudflare account owner set Preview branch to **None**, verify whether `main` is the production branch and keep production auto-deployment paused pending separate release approval, then confirm the saved configuration. No repository-side tool can safely substitute for this account-level control.

@@ -14,11 +14,11 @@ Do not expose secrets or customer data. Keep paid provider calls, external publi
 
 - Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
 - Active selective recovery branch: `feat/stage-109b4b-selective-mainline-recovery-2026-12-05`.
-- Recovery head: `76432347072c124e9aedeac52814a654a59cf849` (one commit ahead, zero behind main).
-- Exact-head CI: [run 47502499973](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47502499973), 6/6 jobs successful, 8,844 passed / 6 skipped / 18 warnings aggregate; compileall passed in every job.
-- Detailed history and exact evidence: `docs/PROJECT_STATE.md`, addenda 1–56.
-- The original B4B branch was 330 commits ahead / 1 behind main; only its missing main commit deletes an obsolete commercial prompt. No wholesale merge/rebase was performed.
-- Only the parser, verifier, their focused tests, two stage documents and the direct `cryptography>=44,<52` dependency were selectively recovered. Main's FastAPI pin and unrelated code were preserved.
+- Last source/test-validated commit: `76432347072c124e9aedeac52814a654a59cf849`.
+- Exact-head CI on that source commit: run [47502499973](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47502499973), 6/6 jobs successful, 8,844 passed / 6 skipped / 18 warnings; compileall passed in every job.
+- Detailed chronology and exact evidence: `docs/PROJECT_STATE.md`, addenda 1–57.
+- A later documentation-only checkpoint commit is on the same branch; re-fetch its head and any docs-triggered workflow before relying on its current status.
+- Only the parser, verifier, their focused tests, two stage documents and direct `cryptography>=44,<52` dependency were selectively recovered. No wholesale history merge/rebase.
 
 ## Security truth
 
@@ -26,16 +26,18 @@ The trust-bundle parser is structural and always reports `cryptographically_auth
 
 There is no authenticated owner root, enrollment/revocation authority, protected installation root, independent monotonic anti-rollback store, trusted-time source, TPM appraisal, approved Linux/KVM host, guest admission or generated-code execution. Do not implement production trust resolution or host admission by substituting provider credentials or mutable SQLite approval rows.
 
-## Integration and publication gate
+## Cloudflare Pages publication gate
 
-- The recovery branch is validated but not merged and has no PR.
-- Cloudflare Pages automatic PR preview/publication remains unverified. Plugin discovery did not surface a Cloudflare control integration. Do not create a PR or merge while doing so may publish an unapproved public preview.
-- Current main is unchanged. No public deployment, paid provider request, spending, buyer contact, sale, payout or revenue is verified.
-- Keep demo mode, paid provider dispatch and generated-code execution disabled.
+- Historical Pages checks identified project `seller-screening-research`; verify that it remains the connected project.
+- Official docs: [Branch deployment controls](https://developers.cloudflare.com/pages/configuration/branch-build-controls/) and [Preview deployments](https://developers.cloudflare.com/pages/configuration/preview-deployments/).
+- In Cloudflare Dashboard: **Workers & Pages → verified project → Settings → Builds & deployments → Branch control → Preview branch: None → Save**.
+- Separately inspect the Production branch. If it is `main`, keep **Enable automatic production branch deployments** off until a production release is specifically approved.
+- Re-open settings to verify saved values. Cloudflare preview and production controls are independent; a PR can otherwise create a public preview.
+- No Cloudflare account-control integration or authorized API access is available here. Never paste API tokens into chat.
 
 ## One next action
 
-Verify or decouple the Cloudflare Pages PR-preview side effect through an authorized Cloudflare project control. Until that is independently confirmed, preserve the validated branch and continue only reversible, non-publishing work.
+Have the Cloudflare account owner disable automatic preview deployments by setting **Preview branch** to **None**, verify the production branch and keep production auto-deploy paused if it is `main`, then confirm the saved settings. Until that happens, keep the validated branch without a PR and continue only reversible non-publishing work.
 
 ## Resume procedure
 
