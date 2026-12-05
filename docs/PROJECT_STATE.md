@@ -1,8 +1,8 @@
 # AI Business Ecosystem — current project checkpoint
 
-**Checkpoint date:** 5 December 2026 (Asia/Ho_Chi_Minh)  
+**Checkpoint date:** 6 December 2026 (Asia/Ho_Chi_Minh; live audit at 00:21)  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Verified code baseline:** `main` at documentation consolidation merge `a6a5a4d1018b994fe929a638dc6caf3944fe7e12`; a checkpoint-only commit follows this merge, so re-fetch the exact tip before future writes.  
+**Verified main tip:** [`4e8c85ccfc6ffbac602fe9ecf6c7e5591e28d9c5`](https://github.com/ldc902/ai-business-ecosystem/commit/4e8c85ccfc6ffbac602fe9ecf6c7e5591e28d9c5), parent `a6a5a4d1018b994fe929a638dc6caf3944fe7e12`; the tip changes only `CONTINUE_HERE.md` and `docs/PROJECT_STATE.md`.  
 **Checkpoint rule:** This is the only current-state handoff. Stage reports and older audit documents are historical evidence, not competing status sources.
 
 ## 1. Executive status
@@ -15,20 +15,22 @@ The repository contains a governed AI orchestration prototype and six local-firs
 | Business-opportunity council | Five-role workflow exists, but its legacy provider gateway remains demo-only |
 | Individual-agent provider execution | OpenAI, DeepSeek and Groq adapters exist behind common controls; all dispatch remains disabled |
 | GitHub source-review council | Not implemented; Issue #204 is the controlling blocker |
+| GitHub `main` protection | Active repository ruleset #28823231 targets `~DEFAULT_BRANCH`; see §4 for exact rules |
 | Local Ollama runtime | Bounded operator-started path exists; prior local review ended blocked and was not accepted |
 | Cloud hosting | Railway resources are staged only; no live deployment or running worker verified |
 | Products | Local packages/workbenches and draft commercial materials exist; no verified customer revenue |
 
 ## 2. Exact latest validation on current `main`
 
-Documentation consolidation PR #206 merged as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` from exact head `d722884cfaa22161e3ce36adb6ed963ae960e96f`. The 21-file diff contains only root README/handoff and `docs/` paths.
+The latest verified `main` tip is `4e8c85ccfc6ffbac602fe9ecf6c7e5591e28d9c5`, a documentation-only checkpoint commit whose parent is the documentation consolidation merge `a6a5a4d1018b994fe929a638dc6caf3944fe7e12`. Its changed paths are `CONTINUE_HERE.md` and `docs/PROJECT_STATE.md`.
 
-- Exact-head PR CI [47542752681](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542752681): six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed (6/6).
-- Exact-head PR CodeQL [47542747526](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542747526): Python, JavaScript/TypeScript and GitHub Actions passed (3/3).
-- Post-merge main CI [47543448112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47543448112) was queued and CodeQL [47543447898](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47543447898) was in progress when first checked on merge commit `a6a5a4d...`; re-fetch current-main runs before relying on post-merge validation.
-- No Cloudflare Pages check appeared in the PR-head workflow/check inventory. The owner reported disabling the Preview branch and automatic production deployment. No manual deployment was triggered. Railway still reports only staged resources and zero live deployments.
+- Main CI [47543651955](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47543651955): all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed (6/6) on exact SHA `4e8c85c...`.
+- Main CodeQL [47543651842](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47543651842): Python, JavaScript/TypeScript and GitHub Actions analyzers passed (3/3) on exact SHA `4e8c85c...`.
+- Signed Build Attestation [47544255817](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47544255817): `build-wheel` and `attest-wheel` both passed (2/2) on exact SHA `4e8c85c...`.
+- PR #206 documentation merge `a6a5a4d...` passed exact-head CI 6/6 and CodeQL 3/3 before merge. It changed documentation only and did not change application or infrastructure behavior.
+- The owner previously disabled Cloudflare Preview and automatic production deployment. No production deployment was manually triggered. Railway still has no live deployment; see §4.
 
-The passing PR-head checks apply to `d722884...`, not to any later checkpoint commit. Post-merge runs must be verified separately.
+These checks are current-main evidence, not proof that the ecosystem is deployed, that live provider inference works, or that the business council is operational.
 
 ## 3. Integrated architecture — reuse, do not rebuild
 
@@ -61,7 +63,7 @@ Important separation:
 - The historical owner-machine Ollama run used an earlier PR source. Artifact bytes/provenance were checked, but semantic review returned `blocked`; no owner acceptance was recorded. That one-run authorization is consumed. Do not replay it.
 - Railway has one API service and one 500 MB volume staged in an unapplied 25-change production patch. There are zero verified deployments, no live domain and no running always-on worker. Do not apply the patch or inspect secret values under a generic continuation instruction.
 - SQLite is single-instance. Do not add API/worker replicas until the complete shared-state migration and concurrency plan are implemented and verified.
-- The repository is public. Source, branches, PRs, issues, logs and workflow artifacts must be treated as public. Main branch protection is disabled and no rulesets were present in the last verified audit.
+- The repository is public. Source, branches, PRs, issues, logs and workflow artifacts must be treated as public. GitHub repository ruleset #28823231 (name `main`) is now `active` and explicitly targets `~DEFAULT_BRANCH`. It requires one approving PR review, approval of the latest push, dismissal of stale approvals, resolution of review threads, all nine required CI/CodeQL checks, up-to-date branches, and blocks deletion/non-fast-forward updates. Bypass actors are empty and the connected account's `current_user_can_bypass` is `never`. GitHub's branch object reports `protected: true`. The separate classic branch-protection block still reports `enabled: false`; the active ruleset is the enforcement mechanism. This baseline GitHub review is not a substitute for the Stage 98 AI-council decision.
 
 ## 5. Product and commercial status
 
@@ -89,7 +91,7 @@ Research files under `docs/` are hypotheses and dated evidence. Interview guides
 ## 7. Pull-request policy and current queue
 
 - PR #206 — documentation consolidation — **merged** as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` from exact branch head `d722884cfaa22161e3ce36adb6ed963ae960e96f`. It changed 21 root/docs paths only. Exact-head CI [47542752681](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542752681) passed 6/6 and CodeQL [47542747526](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542747526) passed 3/3. This PR did not change application or infrastructure behavior.
-- PR #202 (Stage 96) and PR #203 (Stage 97) are the two remaining open PRs; both remain Draft and lack genuine source-council decisions. Do not merge them.
+- PR #202 (Stage 96) and PR #203 (Stage 97) remain the two open source-code PRs; both remain Draft, have no submitted reviews, and lack genuine source-council decisions. Do not merge them.
 
 Keep only focused, reviewable work surfaces. Before reopening or recovering any historical branch, compare it with live `main`, identify the exact incremental files, check dependency order, and create one new PR on current main. Never merge stale stacked ancestry wholesale.
 
@@ -121,4 +123,4 @@ Never add a second "current status" report. Update this checkpoint and the root 
 
 ## 10. One next action
 
-Continue the no-source bootstrap investigation in Issue #204 using [the external-review bootstrap assessment](EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md). Sourcery and CodeRabbit remain advisory-only candidates: the published materials do not establish three independently authenticated internal reviewer identities or signed per-review provider/model execution receipts. A fresh connected-plugin search found no direct multi-provider inference connector; the installed OpenAI Developers app is documentation-only. This search is not proof that no provider exists anywhere, but no additional connected inference route is available in this environment. Do not install a broad-permission review app, count bot feedback as a council vote, create/read credentials, spend on inference, or make source changes until every Stage 98 requirement can be satisfied with real, independently verifiable evidence.
+Continue the no-source bootstrap investigation in Issue #204. The external-review assessment remains controlling: Sourcery/CodeRabbit are advisory only absent independently authenticated reviewer identities and per-review execution receipts. A new read-only Railway model-catalog check returned one cloud-agent model, `claude-sonnet-5-5` (provider `anthropic`), but Railway currently has zero automations and zero cloud-agent tasks in this environment. The connected action surface exposes model discovery and automation launch; `run_automation` starts a fresh agent and incurs normal agent costs. No task or automation was started because generic continuation is not approval for paid agent execution. This model listing is availability metadata only, not an execution receipt or council vote, and it gives only one provider lineage. Keep source-code changes blocked until three distinct authenticated reviewer identities, at least two real provider/model execution lineages, immutable receipts and exact-source unanimous approval can be independently verified. Do not install broad-permission review apps, count bot feedback as a vote, create/read credentials, spend on inference, or bypass Stage 98.
