@@ -358,3 +358,15 @@ Primary references checked on 6 December 2026:
 - [Qwen3-8B Q4_K_M GGUF file-size metadata](https://huggingface.co/tensorblock/Qwen_Qwen3-8B-GGUF)
 - [Phi-4-mini-instruct Q4_K_M artifact digest, conversion provenance and MIT license](https://huggingface.co/GainPublications/Phi-4-mini-instruct-GGUF)
 - [Mistral-7B-Instruct-v0.3 Q4_K_M GGUF file-size and Apache-2.0 metadata](https://huggingface.co/DuoNeural/Mistral-7B-Instruct-v0.3-GGUF)
+
+
+### 13.6 Stage 98 lineage-policy clarification
+
+The current Stage 98 specification's exact wording is important: a lineage is the tuple **(provider, model, adapter version, immutable execution receipt)**. It requires at least two independently evidenced tuples across the three reviewers. It says different provider IDs are required only **if policy requires distinct providers**. The current specification does not itself impose a different-provider-ID condition.
+
+Consequently, a first source-review council could potentially use three independently executed local models under a shared `local` provider, provided that each vote is tied to a distinct pinned model identity/digest, a distinct adapter/runtime version where appropriate, a separate execution receipt and a distinct authenticated reviewer/run/workflow identity. Two different model IDs with no execution receipt, or three persona prompts to one model call, do not count as independent lineages. Shared runtime infrastructure must not be mistaken for separate model execution evidence.
+
+This is a narrower requirement for the initial source-review council, not a claim that the wider ecosystem has achieved the owner's multi-provider architecture. OpenAI, Anthropic, Google, DeepSeek, Groq, Meta and other intended provider integrations remain separate capability work; each requires actual adapters, credentials/consent, price/budget controls and verifiable per-call receipts.
+
+The three local model candidates in §13 are therefore **not rejected merely because they share a local provider ID**. They remain untested and unauthorised. Their eligibility depends on exact artifact pins, distinct model identities, separate source-bound executions, separate authenticated reviewer identities, trusted OIDC workflow bindings, signed receipts, and measured ability to inspect the complete diff without truncation. The bootstrap circularity remains unresolved because the trusted workflows and verifier would themselves be source/workflow changes. No model download, inference or implementation is authorized by this clarification.
+
