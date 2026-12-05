@@ -7,7 +7,6 @@ import pytest
 from ai_company.council_review_http_idempotency import (
     CouncilReviewHTTPIdempotencyStore,
     CouncilReviewIdempotencyConflict,
-    CouncilReviewIdempotencyError,
 )
 
 
@@ -30,7 +29,8 @@ def test_begin_creates_hashed_claim_and_stable_round_id(tmp_path):
     assert second.state == "in_progress"
     assert first.round_id == second.round_id
     assert first.attempt_id == second.attempt_id
-    assert first.round_id.startswith("")
+    from uuid import UUID
+    assert str(UUID(first.round_id)) == first.round_id
 
     with sqlite3.connect(path) as connection:
         claim_rows = connection.execute(
