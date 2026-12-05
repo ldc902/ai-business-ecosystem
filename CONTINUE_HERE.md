@@ -2,71 +2,77 @@
 
 **Checkpoint date:** 5 December 2026  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Verified application/documentation baseline immediately before this handoff refresh:** `e30f71a7813bb0ec6d19412a3fbff8a2f47d424f`  
-**Important:** this refresh is a documentation-only child of that baseline. Re-fetch live `main` and its exact-head checks before any subsequent write.
+**Verified main before this documentation-only refresh:** `96e499050ee890e19dfaa8ff21949e1923b3cea0`  
+**Latest exact-head validation on that SHA:** CI 6/6, CodeQL 3/3, signed build and attestation passed.  
+**This commit changes only the two canonical handoff files. Re-fetch current main and its own checks before further writes.**
 
 ## Mission and controlling rules
 
 Follow `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`, `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md`, and `docs/PROJECT_CHARTER.md`.
 
-AIs own routine engineering, research, implementation planning, testing, internal review and GitHub record keeping. Do not ask the owner to review ordinary technical diffs or repeat completed setup. Do not claim live provider execution, background operation, deployment, sales or revenue without evidence.
+AIs own routine research, architecture, engineering, testing, internal review and GitHub record keeping. Do not ask the owner to review routine technical diffs or repeat completed setup. Do not claim consciousness, autonomous background work, live provider execution, production deployment, publication, sales or revenue without evidence.
 
-Never expose or retrieve secrets through chat/GitHub. A generic “continue” does not authorize paid inference, keyring access, purchases, buyer contact, publishing, deployment or financial actions. Source-code changes remain subject to genuine source-bound AI-council approval; CI and this assistant's review are not substitutes.
+No secrets in chat or GitHub. Paid provider calls require exact one-shot owner approval, confirmed pricing/FX, VND reservation and audited credential brokering. A generic “continue” does not authorize provider spending, OS keyring reads, local inference with consumed authorization, publication, deployments, purchases, buyer contact or financial actions.
 
-## Latest verified baseline and checks
+Original source-code changes require genuine AI-council approval for the exact source revision. CI, CodeQL, static code inspection and this assistant's analysis are not council votes. Do not bypass or simulate this gate.
 
-- Live `main` at the audit: `e30f71a7813bb0ec6d19412a3fbff8a2f47d424f`, commit message `docs: record bounded council inference cost candidate`, parent `0ea66bed607f9f06ec26f32a851afbfcbfabd84b`.
-- That commit changed only `CONTINUE_HERE.md`, `docs/PROJECT_STATE.md`, and `docs/SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md`.
-- CI [47527844153](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47527844153): all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
-- CodeQL [47527843413](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47527843413): Python, JavaScript/TypeScript and GitHub Actions passed 3/3.
-- Signed Build Attestation [47528390023](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47528390023): `build-wheel` and `attest-wheel` both passed.
-- The exact-head check inventory contained those six test jobs, three CodeQL analyzers and the two signed-build jobs. No Cloudflare Pages check appeared. No production deployment is verified; the owner previously reported disabling the Pages preview branch and automatic production deployment.
+## Latest validated baseline
 
-## Owner-confirmed local credential status
+- Main at audit: `96e499050ee890e19dfaa8ff21949e1923b3cea0`.
+- CI [47528896913](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47528896913): all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
+- CodeQL [47528896694](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47528896694): Python, JavaScript/TypeScript and Actions passed 3/3.
+- Signed build [47529441028](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47529441028): `build-wheel` and `attest-wheel` passed.
+- Exact check list had six test jobs, three CodeQL analyzers and the two attestation jobs. No Cloudflare Pages check was present; this does not prove deployment state.
+- GitHub still reports `main.protected=false`; repository rulesets were empty at the last verified read, and the connected GitHub integration cannot write branch protection.
 
-The owner ran `ai-ecosystem-provider-credential status` in the local Windows environment and supplied this non-secret result:
+## Local OpenAI credential setup is complete
 
-- Backend: `keyring.backends.Windows.WinVaultKeyring`
-- OpenAI: `configured`
-- Anthropic, DeepSeek, Google Gemini, Groq and Meta: `not configured`
+The owner supplied local Windows CLI status:
+- Backend `keyring.backends.Windows.WinVaultKeyring`
+- OpenAI `configured`
+- Anthropic, DeepSeek, Google Gemini, Groq and Meta `not configured`
 
-The local Windows keyring setup is complete; do not ask the owner to repeat it unless a later status check reports missing credentials. The secret was not provided to ChatGPT, was not read, and is not available to cloud workers/Railway by default. The exact OpenAI project/key association has not been independently inspected. A configured key does not authorize or execute inference.
+Do not ask the owner to repeat key setup. The key was not exposed to ChatGPT and remains local to that Windows account; it is not available to remote workers by default. Account model entitlement, API billing/credits, data-sharing settings and the key's project association remain unverified. This local credential status is not permission to make a model call.
 
-## Research-only source-review model and pricing candidate
+## Corrected provider integration map
 
-See [`docs/SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md`](docs/SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md).
+Existing implementation has more than one adapter:
+- OpenAI Responses adapter.
+- DeepSeek and Groq Chat Completions adapters using fixed base URLs through `OpenAICompatibleChatCompletionsAdapter`.
+- All three are supported through the shared `ProviderDispatchExecutionService`/authenticated reserved agent API route. DeepSeek/Groq adapters are registered only when their switches are explicitly enabled.
+- All relevant switches default off; `DEMO_MODE=true`, both live billing/data-sharing confirmations false. Execution also requires authenticated agent assignment, exact owner approval, a positive VND reservation, immutable owner-confirmed pricing and the one-time broker/usage receipt path.
 
-- Candidate roles: architect on `gpt-6.1-terra`; reviewer and test_engineer on `gpt-6-luna`; three separate authenticated agent identities, runs and immutable execution receipts.
-- Official OpenAI model documentation confirms both model IDs, their Responses API support and Standard input/output pricing. Both model pages list the Free API tier as unsupported: [Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra), [Luna](https://developers.openai.com/api/docs/models/gpt-6-luna), [pricing](https://developers.openai.com/api/docs/pricing).
-- The illustrative ceiling is `$0.096 USD` / `2,522 VND` for the assumed 24,000 input + 4,000 output tokens per reviewer and a 5 December VietinBank USD transfer selling rate of 26,270 VND/USD. This arithmetic is a research estimate only, not a verified account quote, owner-confirmed rate card/FX snapshot, budget, reservation or spend approval.
-- The three reviewer roles would use two OpenAI model IDs, not two providers. Any stricter cross-provider diversity requirement remains unmet.
-- OpenAI account model eligibility, API billing tier/credits, billing/data-sharing settings and actual project spending limits remain unverified.
+Do not rebuild DeepSeek/Groq adapters. Their presence in code does not mean accounts are connected or API calls are possible.
 
-## Source-review council status and open PRs
+**Actual gap:** the business-opportunity council's `CouncilReviewTaskHandler` and `WorkerService` still use the demo-only legacy `LLMGateway`. That worker flow has no typed GitHub PR/diff input, source-review round/run ledger, independent technical votes, or connection to the governed provider executor. The API's existing individual-agent execution endpoint is not a council.
 
-- [Issue #204](https://github.com/ldc902/ai-business-ecosystem/issues/204) is the canonical source-bound council bootstrap blocker and design/implementation record.
-- The existing five-role business-opportunity council is not the source-code PR approval council. The legacy council handler still routes through the demo-only gateway, not the governed provider executor.
-- Stage 98 is a merged documentation-only source-bound council protocol. It is not an implementation and is not a council vote.
-- [PR #202](https://github.com/ldc902/ai-business-ecosystem/pull/202) remains Draft at `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`: 9 commits ahead / 8 behind `main`, merge base `ebbcdab776c0070305493575d02a25117e15a81b`, 5 changed files. Its live review listing is empty.
-- [PR #203](https://github.com/ldc902/ai-business-ecosystem/pull/203) remains Draft at `8c443db7846958664421785394229a198c12e560`: 12 commits ahead / 8 behind `main`, same merge base, 7 changed files. Its live review listing is empty.
-- Their recorded CI/CodeQL results apply only to their old heads. Preserve both branches; selectively recover only desired commits on top of current main after a genuine council path exists. Do not merge either stale stack wholesale.
-- No authentic source-bound council vote exists for either PR. Keep the source-change gate closed.
+Detailed correction and source trace are in [Issue #204](https://github.com/ldc902/ai-business-ecosystem/issues/204), especially comment [7439429986](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7439429986).
 
-## Repository governance and operational truth
+## Low-cost provider findings — research only
 
-- GitHub reports `main.protected=false`; the repository rulesets endpoint returned `[]`. The connected GitHub integration exposes read-only settings access and no branch-protection/ruleset write action. The existing owner setup guide documents the GitHub UI path.
-- No always-on cloud worker/API, provider inference, production deployment, public publication, customer sale, payout or revenue is verified.
-- The Windows keyring status does not make that credential available to this ChatGPT/GitHub session or any cloud worker.
-- No paid API call, local Ollama call, keyring read by ChatGPT, VND reservation or one-shot spend approval occurred in this audit.
+- Groq docs expose Free Plan Limits separately from Developer Plan Limits, but actual quotas depend on the account; this audit could not prove a specific free model quota for this owner. Groq says inference inputs/outputs are not retained by default, but may be temporarily logged for reliability/abuse up to 30 days. All customers may enable Zero Data Retention; the owner's ZDR setting is unknown. See [Groq rate limits](https://console.groq.com/docs/rate-limits) and [Groq data controls](https://console.groq.com/docs/your-data).
+- Gemini's Free tier offers limited model access and free input/output, but Google says Free-tier content is used to improve its products. The current pricing page shows `gemini-3.6-flash`; do not rely on the earlier `gemini-3.8-flash` name. Gemini has no adapter in the current governed executor. See [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing).
+- The existing VND reservation ledger requires a positive amount and owner-confirmed immutable price; a provider being labelled free does not bypass this requirement.
+- GitHub Models was retired on 30 July 2026. It is not a provider fallback.
+- Plugin search did not find direct Groq/Gemini inference connectors. OpenAI Developers is documentation, not model inference.
+
+No new provider account/key was created or read; no model call was made.
+
+## Source PRs and council status
+
+- [PR #202](https://github.com/ldc902/ai-business-ecosystem/pull/202): Draft, head `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`, 9 ahead / 9 behind main, five changed files, zero reviews.
+- [PR #203](https://github.com/ldc902/ai-business-ecosystem/pull/203): Draft, head `8c443db7846958664421785394229a198c12e560`, 12 ahead / 9 behind main, seven changed files, zero reviews.
+- Both share merge base `ebbcdab776c0070305493575d02a25117e15a81b`. Their CI results are only for old heads. Preserve the branches and selectively recover desired work after a genuine source-review council exists.
+- Stage 98 is a docs-only design. The five-role business-opportunity council is not the source-review council. No authentic PR-bound council vote exists.
 
 ## One next action
 
-Continue no-cost council bootstrap design and exact-source evidence work. Do not make source-code changes until an authentic, independently authenticated, source-bound council can issue the required decision. Do not run paid inference until account eligibility, billing/data policy, exact immutable pricing/FX, VND budgets and a one-shot approval/reservation are all in place.
+Continue no-cost source-review bootstrap analysis. Identify a legitimate independent initial review path that does not treat the implementer as a voter, bypass owner spend consent, read local credentials outside the broker, or weaken the product-bound `AgentRunLedger`. Until that bootstrap authority is genuinely available, keep source code, provider switches, credentials and budget configuration unchanged and keep PR #202/#203 Draft.
 
 ## Resume procedure
 
-1. Read `AGENTS.md`, this handoff, all of `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md`, the controlling owner directives and the relevant stage-specific design.
-2. Re-fetch the current main SHA, PR heads/bases/reviews, exact-head CI/CodeQL, check/deployment inventory and repository governance.
-3. Resume the first incomplete dependency; do not repeat local keyring setup or rely on stale PR ancestry.
-4. Update this handoff and `docs/PROJECT_STATE.md` together at meaningful milestones, preserving exact SHAs, check IDs and blockers.
-5. Keep all provider spend, credentials, deployments, publishing, buyer contact, KYC/legal and financial gates intact.
+1. Read `AGENTS.md`, this handoff, all of `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md`, the controlling directives and the Stage 98 protocol.
+2. Re-fetch the live main SHA, open PR heads/bases/reviews, exact-head CI/CodeQL/build checks, check/deployment inventory and main protection.
+3. Continue the first incomplete dependency; do not redo the local keyring setup, merge stale PRs, or rebuild existing DeepSeek/Groq adapters.
+4. Update both canonical handoff files together when a milestone or blocker changes.
+5. Keep all provider spend, keyring access, deployment, publication, buyer contact, purchases, KYC and financial actions behind their separate gates.

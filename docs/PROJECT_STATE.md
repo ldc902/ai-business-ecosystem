@@ -2157,3 +2157,49 @@ This addendum supersedes stale current-main, PR-divergence, credential-setup and
 - Continue no-cost council bootstrap design/evidence work. Source implementation remains blocked until independent authenticated reviewer identities can generate real source-bound receipts and a unanimous council decision.
 - No provider request, keyring read by ChatGPT, paid/local inference, spend approval, VND reservation, deployment, publication, buyer contact, purchase, sale, payout or revenue occurred.
 - This verification/handoff refresh is documentation-only; it does not authorize inference or source changes.
+
+
+## 69. Governed provider-path correction and second-provider recheck — 5 December 2026
+
+This addendum supersedes older statements in this file and Stage 98 handoff text that said only OpenAI had an adapter in the modern provider execution service. It also reconciles the latest exact-head checks and the provider research comment on Issue #204.
+
+### Exact current-main validation before this docs-only checkpoint
+- Main at audit start: `96e499050ee890e19dfaa8ff21949e1923b3cea0`.
+- CI [47528896913](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47528896913) completed successfully: all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
+- CodeQL [47528896694](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47528896694) completed successfully: Python, JavaScript/TypeScript and GitHub Actions passed 3/3.
+- Signed build [47529441028](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47529441028) completed successfully: `build-wheel` and `attest-wheel` both passed.
+- The exact check inventory had the six matrix tests, three CodeQL analyzers, and two build/attestation jobs. No Cloudflare Pages check appeared. No production deployment is claimed.
+
+### Corrected implementation map — existing adapters must be reused
+- `src/ai_company/openai_responses_adapter.py::ProviderDispatchExecutionService` is the shared one-attempt executor. It takes an OpenAI Responses adapter plus optional additional provider adapters.
+- `src/ai_company/openai_compatible_chat_adapter.py::OpenAICompatibleChatCompletionsAdapter` already provides fixed-base-URL, one-shot, no-retry adapters for DeepSeek and Groq.
+- `src/ai_company/api.py::_build_openai_provider_execution_service()` registers DeepSeek/Groq adapters only when their specific switches are enabled; OpenAI network use is separately switch-gated.
+- The authenticated reserved execution route blocks while `DEMO_MODE=true`; it also requires a provider-specific dispatch switch, both billing/data-sharing attestations, authenticated assigned-agent identity, a valid active owner-approved reservation and an owner-confirmed immutable price binding. It then uses the shared credential broker and one-attempt executor.
+- `src/ai_company/provider_dispatch_intent.py` pins adapter IDs: `openai-adapter-v1`, `deepseek-chat-v1`, and `groq-chat-v1`.
+- `src/ai_company/config.py` keeps the defaults fail-closed: `DEMO_MODE=true`; OpenAI, DeepSeek and Groq agent-dispatch switches false; billing-limit and data-sharing confirmations false.
+- Therefore the correct status is: **OpenAI, DeepSeek and Groq have governed individual-agent adapters in code, all disabled by default.** Do not build duplicate DeepSeek/Groq adapters or interpret this as live, account-connected provider operation.
+
+### Remaining source-review council integration gap
+- `WorkerService` still constructs `CouncilReviewTaskHandler` with the legacy `LLMGateway`/ `BusinessOrchestrator` for `business_opportunity_review`.
+- That business-opportunity handler does not accept a GitHub PR/diff source, create a typed source-review assignment, call `ProviderDispatchCoordinator`, or issue an append-only source-bound council vote/decision.
+- The individual-agent provider API cannot be treated as the council. The next architecture needs a typed GitHub-review source/round/run ledger and authenticated reviewer assignment linked to the existing shared executor, preserving all source/approval/price/reservation/credential/receipt checks and the product-bound `AgentRunLedger` invariant.
+- This creates a bootstrap circularity: current source code cannot be changed until the council is real, but the council's first typed review/ledger integration itself requires source changes. No exception is inferred. Keep the source gate closed and use only non-source research/design until a genuinely independent initial review path is available.
+
+### Second-provider and data-handling research
+- Groq rate-limit docs expose distinct Free Plan Limits and Developer Plan Limits, but say exact limits are organization-specific. The current documentation scrape does not expose enough to assert a specific model/number is free for this owner's account: https://console.groq.com/docs/rate-limits
+- Groq says inference inputs/outputs are not retained by default, but may be temporarily logged for reliability or abuse investigations for up to 30 days; all customers may enable Zero Data Retention (ZDR): https://console.groq.com/docs/your-data. The owner's account, actual free quota and ZDR setting are unknown.
+- A free-tier entitlement is not yet integrated as a zero-cost reservation: the existing provider reservation ledger requires a positive VND exposure reservation and immutable owner-confirmed price binding. Do not bypass this by writing a zero-cost row, or enable an adapter from a generic `continue`.
+- The current Gemini pricing page says its Free tier offers limited model access and free input/output, but free-tier content is used to improve Google products; the paid tier says not used for that purpose: https://ai.google.dev/gemini-api/docs/pricing. The current page displayed `gemini-3.6-flash`; do not rely on the earlier comment's `gemini-3.8-flash` name.
+- No Gemini adapter is registered in the current governed executor. GitHub Models was retired on 30 July 2026 and is not a viable fallback.
+- Plugin discovery found no direct Groq or Gemini inference connector; the installed OpenAI Developers integration is documentation rather than inference.
+
+### Issue and PR state
+- Issue [#204](https://github.com/ldc902/ai-business-ecosystem/issues/204) received a provider integration correction and the Groq/Gemini policy research in comment [7439429986](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7439429986), superseding the less precise prior provider-path description.
+- PR #202 remains Draft at `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`, 9 commits ahead / 9 behind current main, merge base `ebbcdab776c0070305493575d02a25117e15a81b`, five changed files, zero review submissions.
+- PR #203 remains Draft at `8c443db7846958664421785394229a198c12e560`, 12 commits ahead / 9 behind current main, same merge base, seven changed files, zero review submissions.
+- Preserve both stale branches; selectively recover increments only after genuine council review and rebind all evidence to the exact new heads.
+
+### Non-actions and next dependency
+- No keyring was read by ChatGPT; no Groq/Gemini account or credential was created, connected or retrieved.
+- No provider request, paid/free inference, source upload to an external provider, one-shot approval, VND reservation, code/config change, merge, deployment, publication, buyer contact or revenue event occurred in this audit.
+- Continue the no-source bootstrap analysis and exact integration design. Do not implement duplicate provider adapters, weaken the ledger, create synthetic votes or treat model/council design documents as approval. Resolve the actual bootstrap authority path before the first council-controlled source PR.
