@@ -75,28 +75,28 @@
 - Windows pytest ID failure from #2536 was fixed without removing the 65,537-byte oversized-input case. Warnings were Starlette/AnyIO `BlockingPortal` deprecation and Pillow `webp_anim` feature warning.
 - This validates structural parsing and pure lifecycle transitions only. `cryptographically_authenticated` stays false; no trust root or key is authenticated/enrolled.
 
-## Stage 109B.4B — pinned trust-bundle signature verifier (implementation added; CI pending)
+## Stage 109B.4B — pinned trust-bundle signature verifier (validated; not integrated)
 
 - Design: `docs/STAGE_109B4B_PINNED_TRUST_BUNDLE_SIGNATURE_VERIFICATION_2026-12-05.md`.
-- Branch: `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05`, created from the exact validated B4A SHA above.
+- Branch: `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05`.
+- Exact branch HEAD and CI-tested SHA: `7f1c7479ac50bb569319cf333d289564497152fc`.
 - Module: `src/ai_company/trust_bundle_signature_verifier.py`, blob `d34db04d774407545b47f46ae5bf637919c467b0`.
-- Tests: `tests/test_trust_bundle_signature_verifier.py`, blob `ed6f68a7b64b7a08204c6c03bc58efc918291794`.
-- New verifier requires one caller-supplied raw Ed25519 key and explicit expected authority ID/key ID. It verifies only the exact canonical NUL-domain-separated bundle payload.
-- It reconstructs and reparses the complete bundle to reject detached in-memory fields, and checks canonical signature encoding and exact raw-key/signature lengths.
-- Tests use ephemeral signing keys generated in-process. No private key is written to the repository. Nine test functions / 15 parameter-expanded cases now include a correctly structured but cryptographically modified signature.
-- No new dependency, key loader, default root, resolver, persistence, keyring access, owner approval, network operation or execution path was added.
-- Source and test files were re-fetched and checked; neither has lines over 100 characters.
-- This code has **not** yet run in CI. Do not claim its tests pass until a complete exact-head six-job run succeeds.
-- Signature verification does not prove the supplied caller key is an owner-authorized root. It does not implement anti-rollback, trusted time, enrollment, revocation lookup, TPM appraisal, host admission or execution permission.
+- Tests: `tests/test_trust_bundle_signature_verifier.py`, blob `ed6f68a7b64b7a08204c6c03bc58efc918291794` (9 functions / 15 parameter-expanded cases).
+- Exact-head workflow [#2538](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47452489358) completed with conclusion `success`; all six jobs succeeded on the exact SHA above.
+- Pytest totals: Ubuntu/macOS Intel Python 3.11/3.12 each 1,696 passed / 1 skipped; Windows Python 3.11/3.12 each 1,695 passed / 2 skipped. Aggregate: **10,174 passed / 8 skipped / 12 warnings**, no failed tests. Every job also passed `python -m compileall -q src tests`.
+- Warnings: Starlette/AnyIO `BlockingPortal` deprecation and Pillow `webp_anim` feature warning (two per job).
+- Verifier requires one caller-supplied raw Ed25519 key and explicit expected authority ID/key ID. It verifies the exact canonical NUL-domain-separated bundle payload and reparses the complete document to reject detached fields.
+- Tests use ephemeral signing keys generated in-process. No private key is stored in the repository.
+- Signature verification does not prove the caller key is owner-authorized. No root provisioning, trust resolution, anti-rollback, trusted time, authenticated enrollment/revocation, TPM appraisal, host admission or execution permission exists.
+- No PR is open for B4B. Cloudflare Pages Preview suppression remains unconfirmed; do not open a PR until that public-preview gate is resolved.
 
-## Next actions — in order
+## Current integration divergence and next action
 
-1. Complete static review of Stage 109B.4B source, tests and design against the Stage 109B.4A parser contract.
-2. Fetch the live B4B branch HEAD and validate it with all six CI jobs; inspect each pytest summary.
-3. Only after B4B CI, identify what independently authenticated owner-controlled installation/deployment authority could supply the pinned root public key. No such authority is currently configured.
-4. Do not implement production trust resolution, owner enrollment, durable accepted-generation state, anti-rollback, TPM appraisal or host admission without the required separately approved authority and monotonic store.
-
-Do not open a PR while Cloudflare Pages Preview suppression is unconfirmed.
+- Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- B4B branch: `7f1c7479ac50bb569319cf333d289564497152fc`.
+- GitHub compare reports `diverged`, 328 commits ahead / 1 behind, merge base `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`. Do not merge the entire branch or blindly rebase it; inspect the single missing main commit and recover only the intended changes in focused branches.
+- One active next action: inspect the exact main-side commit missing from B4B and determine whether it affects B4B dependencies before any integration change.
+- Keep demo mode, paid provider dispatch, and generated-code execution disabled. Do not provision trust roots or anti-rollback state without separately authenticated owner authority and external monotonic storage.
 
 ## Stage 109B.2 implementation boundaries
 
