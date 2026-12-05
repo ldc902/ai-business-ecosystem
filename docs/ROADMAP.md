@@ -2,11 +2,19 @@
 
 The project advances through evidence gates. A later phase must not be started merely because the earlier software was built; it starts when the earlier phase passes its acceptance criteria. Historical stages below describe the state when each stage was completed; use `docs/PROJECT_STATE.md` for the current integrated baseline, live deployment status and next action.
 
-## Current integration and operation checkpoint — 3 December 2026
+## Current execution checkpoint — 5 December 2026
 
-Stages 11A and 88–90 are merged. PRs #173–#179 and the corrected checkpoint PR #176 are integrated into `main`; PR #175 adds governed OpenAI/DeepSeek/Groq dispatch, PR #177 corrects Groq's `max_completion_tokens` field, PR #178 adds full mocked Groq broker-to-VND-settlement coverage, and PR #179 connects owner goal-plan assignments to the existing durable queue through a source-bound no-provider worker. Stage 94 was merged through PR #180 as `c1fbf18c90ef1edf1545a3b9e320945b98ae829b`: it connects the existing goal planner → task-filtered durable queue worker → exact-run local Ollama runtime → exact-run independent reviewer, without a parallel queue or ledger. The exact PR head passed all six OS/Python CI jobs, all three CodeQL analyses and the Cloudflare Pages preview. Post-merge main CI and CodeQL are being verified; the main Pages check succeeded. A real Ollama run on the owner's machine is still required before product onboarding or any claim of local operational readiness. The queue receipt is distinct from agent-run success; owner adjudication is still required. All provider switches remain default-off, `DEMO_MODE=true` blocks provider network execution, and live-mode readiness remains locked because the council's existing provider flow is not integrated. Railway has only a staged service/volume patch; no Railway service or verified always-on production worker is deployed. No owner-machine Ollama task, paid provider call, customer sale or payout is claimed. The current main SHA and exact validation status are recorded in `docs/PROJECT_STATE.md`.
+The current integrated baseline, exact checks, deployment truth, active issues and single next action live in [`docs/PROJECT_STATE.md`](PROJECT_STATE.md). Do not use the dated status text in later stage reports as current state without re-verifying it.
 
-This repository is public. GitHub Actions workflow artifacts are downloadable by anyone with repository read access; they are temporary build outputs, not private storage. Never upload customer data or private execution evidence.
+- Main: `72729c87854bd7dc46f0cf41c712d9bb9ed18851`; current main CI 6/6, CodeQL 3/3, signed wheel build/attestation 2/2.
+- Stage 11A and Stages 88–94 are integrated; Stage 94 local-runtime safeguards were selectively recovered via PR #200; Stage 95 failure-closure was selectively recovered and merged via PR #201. Stage 109B.4/B's structural trust-bundle parser and caller-pinned signature verifier were selectively recovered via PR #199. Stage 98 is merged as a documentation-only protocol via PR #205. Existing queue, goal/run/message ledgers, provider executor, keyring/budget controls and artifact/evidence verifiers must be reused.
+- OpenAI Responses and DeepSeek/Groq adapters are implemented for individual-agent runs but remain default-off. The five-role business-opportunity council still uses the demo-only legacy gateway.
+- The GitHub source-review council is not implemented. Issue #204 is the first dependency; do not start parallel source-code stages until genuine, independent exact-source approval is possible.
+- PRs #202 and #203 remain Draft and unapproved; documentation-only PR #206 is Draft pending exact-head CI/CodeQL. PR #186 and stale stacked PRs #189–#198 were closed with recovery notes; all branches/commits are preserved for selective recovery.
+- Railway resources are staged only: one API service and one 500 MB volume in an unapplied patch; no deployment, live domain or always-on worker is verified. SQLite remains single-instance.
+- No paid provider execution, customer sale, buyer contact, public publishing or payout is evidenced.
+
+The stage entries below are historical implementation reports, not an active task list. Keep one next action in the current checkpoint and update the roadmap summary only when the dependency order changes.
 
 ## Stage 09A — Interactive owner command console
 

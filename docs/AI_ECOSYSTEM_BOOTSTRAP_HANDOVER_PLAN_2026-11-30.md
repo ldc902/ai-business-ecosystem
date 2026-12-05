@@ -1,6 +1,6 @@
 # AI Ecosystem bootstrap and product handover — 30 November 2026
 
-Status: active implementation directive. This replaces the earlier product-first pause. The immediate goal is a minimum governed ecosystem that can take ownership of the existing product backlog, then continue its development. It is not a claim that the system is already deployed or earning revenue.
+> **Status: historical implementation plan (30 November 2026).** It records the ecosystem/product handover proposal at that date. Later owner directives and [the current checkpoint](PROJECT_STATE.md) take precedence. It is not a claim that the system is deployed or earning revenue.
 
 ## Current repository assets to reuse
 

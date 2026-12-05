@@ -1,5 +1,7 @@
 # Repository consolidation audit — 3 December 2026
 
+> **Historical snapshot.** This report records the repository state seen on 3 December 2026. Its branch, PR, CI and deployment statuses are not current. Use [`docs/PROJECT_STATE.md`](PROJECT_STATE.md) for current truth and [`docs/README.md`](README.md) for the documentation map. The 5 December maintenance audit is [here](DOCUMENTATION_MAINTENANCE_AUDIT_2026-12-05.md).
+
 ## Executive decision
 
 The repository has accumulated several overlapping generations of implementation. The safest path is to integrate validated stacks once, preserve old branches for traceability, and recover useful files into small PRs based on the current `main` rather than merging stale monolithic branches.

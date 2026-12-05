@@ -1,5 +1,8 @@
 # Deployment checklist
 
+> **Current deployment state — 5 December 2026:** Railway has one API service and one 500 MB volume staged in an unapplied 25-change production patch. There are zero verified deployments, no live domain and no running always-on worker. Treat the patch as a proposal only. Keep provider dispatch and external actions disabled. The deployment checklist below describes prerequisites and historical implementation decisions; the current status is in [`PROJECT_STATE.md`](PROJECT_STATE.md).
+
+
 ## GitHub
 
 - The repository `ldc902/ai-business-ecosystem` is public. Keep the application files at the repository root on `main`; assume source, history, logs and workflow artifacts are publicly readable.
@@ -16,7 +19,7 @@ This repository is public. Anyone with repository read access can download workf
 - Deploy from the repository root. The root `Dockerfile` provides the container build and start command.
 - The image creates a dedicated `ai-ecosystem` identity (UID/GID 10001). Railway mounts volumes as root, so the deployment sets `RAILWAY_RUN_UID=0` for a restricted bootstrap step. It validates the fixed `/app/data` path, changes ownership only for that directory and the SQLite database plus its own journal/WAL sidecars, clears supplementary groups, then drops to UID/GID 10001 before `exec`-starting Uvicorn. It never recursively changes ownership of the volume. Do not add a Docker `USER` directive unless the platform's volume ownership contract changes and is re-tested.
 - The dedicated `Container Runtime` workflow builds the production image, verifies that PID 1 runs as UID/GID 10001, checks production bearer authentication and demo-mode capabilities, runs SQLite integrity checks as the app user, and restarts the container against the same mounted directory to prove persistence. This is synthetic CI container evidence; it does not provision or deploy Railway resources.
-- `.railway/railway.ts` describes one API service, one 500 MB persistent volume at `/app/data`, one Singapore replica, and the embedded worker enabled in demo mode. This is unapplied source configuration; the Railway project currently has no deployed services or volumes. This project deliberately avoids the legacy `railway.json` / `railway.toml` config-as-code mechanism.
+- `.railway/railway.ts` describes one API service, one 500 MB persistent volume at `/app/data`, one Singapore replica, and the embedded worker enabled in demo mode. This is unapplied source configuration; one matching API service and volume are staged in an unapplied Railway patch, but no deployment or running service is verified. This project deliberately avoids the legacy `railway.json` / `railway.toml` config-as-code mechanism.
 - Set `APP_ENV=production` and keep `DEMO_MODE=true`. Production startup requires a strong `APP_API_KEY` (at least 32 non-whitespace characters) even in demo mode; configure it as a Railway secret before the first deployment. The IaC does not include provider keys, an application API key, owner-admin credentials, or a public domain.
 - `LLM_TIMEOUT_SECONDS` is bounded to 5–120 seconds; `MAX_OUTPUT_TOKENS_PER_AGENT` is capped at 4096; `MAX_CONCURRENT_REVIEWS` is capped at four (default: one). Automatic SDK retries are disabled to avoid unplanned duplicate requests. Invalid `DEMO_MODE` values fail startup rather than silently enabling live calls.
 - Generate a strong unique bearer key locally and set `APP_API_KEY` as a Railway secret variable before deploying. The FastAPI lifespan refuses to start in production when the key is missing, shorter than 32 characters, or contains whitespace/control characters; this remains true with `DEMO_MODE=true`. `/health` and `/ready` are public only after the service has passed startup authentication.
@@ -43,9 +46,16 @@ The default SQLite path is `./data/ai_company.sqlite3`, which resolves under `/a
 
 ## Governed live-provider runtime status
 
-**Live provider inference is currently disabled.** Keep `DEMO_MODE=true` in development and production. Setting `DEMO_MODE=false` fails API and standalone-worker startup with `governed_provider_dispatch_runtime_not_integrated`. The legacy `LLMGateway` also refuses direct non-demo calls, even when model IDs or environment credentials are present.
+**No live provider inference is enabled.** Keep `DEMO_MODE=true`, all individual-agent provider dispatch switches false, and live billing-limit/data-sharing confirmations false by default.
 
-The default `.env.example` contains model IDs and role routing only; provider API keys are no longer loaded from `.env`. The local credential CLI stores API keys only in an approved operating-system keyring:
+There are two distinct execution paths:
+
+- **Individual-agent execution:** the shared `ProviderDispatchExecutionService` supports the OpenAI Responses adapter plus fixed-base DeepSeek and Groq Chat Completions adapters. Requests are gated by authenticated source-bound agent/run identity, exact one-shot owner approval, a positive VND reservation, immutable owner-confirmed price binding, the OS-keyring credential broker and one-attempt usage receipt/settlement controls. The provider switches are default-off. Adapter presence and mocked contract tests do not prove live account access or an actual provider request.
+- **Business-opportunity council:** the five-role research/strategy/critic/executive workflow still uses the legacy `LLMGateway`, which is demo-only. Its queued handler is not wired to the individual-agent reserved executor or to a source-bound GitHub PR/diff council. Non-demo readiness remains fail-closed with `governed_provider_dispatch_runtime_not_integrated`.
+
+Anthropic and Gemini governed adapters are not implemented. Do not recreate the existing OpenAI, DeepSeek or Groq adapters.
+
+The default `.env.example` contains model IDs and role routing only; provider API keys are not loaded from `.env`. The local credential CLI stores API keys only in an approved operating-system keyring:
 
 - Windows Credential Locker
 - macOS Keychain
@@ -58,9 +68,9 @@ The application rejects null, plaintext, unapproved third-party and unapproved f
 
 The one-time credential broker revalidates the running agent, source-bound task, current registry snapshot, privacy classification, exact one-shot owner approval and active VND budget before retrieving a credential. It marks the reservation's one-time credential handoff before returning the key in local process memory. It does not create an SDK client or send a network request. If the process stops after the handoff marker, the same reservation cannot retrieve the key again and must be reconciled by an owner. The FastAPI execution builder constructs `KeyringSecretStore` inside the API process, so the credential must exist in that API host's approved OS keyring. A Railway container cannot read the owner's desktop Credential Locker/Keychain; no cloud-secret-manager adapter is currently implemented. Do not add plaintext/environment fallback or assume the local keyring is shared with Railway. Cloud provider execution requires a separately reviewed cloud secret-store integration or a local API/executor deployment.
 
-Groq's Chat Completions adapter uses the documented `max_completion_tokens` field; DeepSeek's Chat Completions adapter uses `max_tokens`. This distinction is bound into the exact owner-approved request fingerprint and checked immediately before SDK invocation. PR #178 also adds and passes a full deterministic Groq reservation → one-time keyring broker → one provider request → usage receipt → VND settlement integration test (fake credentials/client only); DeepSeek and Groq therefore both have full mocked settlement-path coverage. This is code-level evidence only, not a live provider-account or invoice reconciliation.
+Groq's Chat Completions adapter uses the documented `max_completion_tokens` field; DeepSeek's Chat Completions adapter uses `max_tokens`. This distinction is bound into the exact owner-approved request fingerprint and checked immediately before SDK invocation. Mocked integration tests cover the reservation → one-time keyring broker → one provider request → usage receipt → VND settlement path; this is code-level evidence only, not a live provider-account or invoice reconciliation.
 
-The source-bound approval and VND reservation stages, local keyring storage, one-time credential broker, immutable price-binding ledger, durable usage receipt and one-attempt settlement service are implemented. PR #175 now wires OpenAI Responses plus fixed-endpoint DeepSeek/Groq Chat Completions adapters into the authenticated FastAPI agent-reservation/execution routes and the local `AgentRuntimeClient`. Every adapter uses a one-time broker-issued lease; DeepSeek/Groq switches are default-off, OpenAI remains default-off, and the API rejects all provider network calls whenever `DEMO_MODE=true`. Exact request bodies are approval-fingerprint-bound, retries and tools are disabled, and uncertain outcomes retain the reservation for owner reconciliation. The standalone `WorkerService`, `CouncilReviewTaskHandler` and `BusinessOrchestrator` are not yet integrated with these source-bound agent runs; they continue to use the intentionally demo-only legacy `LLMGateway`. Consequently `validate_live_mode_readiness()` still blocks every `DEMO_MODE=false` startup with `governed_provider_dispatch_runtime_not_integrated`. The versioned price ledger supports text input/cached-input/cache-write/output categories and immutable owner-confirmed USD/VND snapshots, but no production price schedule is seeded or bound. No provider-side hard caps have been verified in real accounts and no invoice reconciliation pilot has been completed. Keep `DEMO_MODE=true`, all provider switches false, and do not enter real provider credentials or perform connectivity/billing tests until the council/worker integration, exact model price cards, account hard caps, owner approval and global readiness checks have been completed.
+The source-bound approval and VND reservation stages, local keyring storage, one-time credential broker, immutable price-binding ledger, durable usage receipt and one-attempt settlement service are implemented. The provider execution service is wired only for assigned individual-agent runs; it does not make the legacy business council live. Production price schedules and provider-side hard caps have not been verified in real accounts. Keep provider switches disabled until the council/worker integration, exact model price cards, account hard caps, owner approval and global readiness checks are satisfied.
 
 ## Release gates
 
@@ -82,7 +92,7 @@ The source-bound approval and VND reservation stages, local keyring storage, one
 - Do not deploy file-upload or cross-border personal-data processing until Vietnamese privacy and e-commerce compliance has been reviewed.
 
 
-## Current operation boundary — Stage 93 (3 December 2026)
+## Historical operation boundary — Stage 93 (3 December 2026)
 
 Main now contains PR #179 (`e0bebf86957e926e727a320844175acc0c81e9b4`). The goal planner can assign exact persisted plan tasks to enabled specialists and enqueue them on the durable queue. The worker validates source-bound message/task context and writes status receipts only. It does not implement a product, execute generated code, call an AI provider or mark work complete.
 

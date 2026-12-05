@@ -1,8 +1,8 @@
 # Stage 98 — Source-bound AI-council review and decision protocol
 
 **Date:** 5 December 2026  
-**Status:** Design specification; not implemented; not a council decision  
-**Repository baseline:** `main` at `ebbcdab776c0070305493575d02a25117e15a81b`  
+**Status:** Design specification only; merged documentation-only through PR #205 at `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`; not implemented and not a council decision  
+**Repository baseline when drafted:** `main` at `ebbcdab776c0070305493575d02a25117e15a81b`. Current main is tracked in `docs/PROJECT_STATE.md`.  
 **Tracking issue:** [#204 — Design and implement source-bound AI-council approval](https://github.com/ldc902/ai-business-ecosystem/issues/204)  
 **Related open drafts:** [PR #202](https://github.com/ldc902/ai-business-ecosystem/pull/202) (Stage 96), [PR #203](https://github.com/ldc902/ai-business-ecosystem/pull/203) (Stage 97)
 
@@ -307,7 +307,7 @@ Therefore this is a **design-only specification**. It prepares the next source i
 - PR #202 head `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`: latest pull-request CI run [47516759578](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47516759578) passed all six OS/Python jobs. The separate exact-head CodeQL record is described in the PR body. The PR is still Draft and has no council review.
 - PR #203 head `8c443db7846958664421785394229a198c12e560`: pull-request CI [47521212279](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47521212279) passed all six jobs; CodeQL [47521209072](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47521209072) passed Python, JavaScript/TypeScript and Actions analyzers. Its check-run inventory also contains the six cancelled duplicate push-run checks from concurrency collision; preserve them in the record. The check-run inventory contained no Cloudflare Pages check, but the deployment-list endpoint was not accessible through the connected GitHub tool, so the full deployment inventory remains unverified. PR #203 is still Draft and has no council review.
 - Issue #204 contains the preceding architecture and source-level integration reviews.
-- No source code or workflow was changed by this design artifact.
+- No source code or workflow was changed by this design artifact. PR #205 merged this protocol as documentation only; the source-review council remains unimplemented and Issue #204 remains open.
 
 ---
 

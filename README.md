@@ -5,12 +5,12 @@ A governed AI orchestration prototype with local agent execution, durable task/a
 ## Current status — 5 December 2026
 
 - Repository: public — source, Git history, issues, pull requests, workflow logs and workflow artifacts are readable by anyone with repository read access.
-- Live main SHA, completed integrations, open PRs and exact check status: see the [current project checkpoint](docs/PROJECT_STATE.md). The 5 December checkpoint at `cfd293d95088d976437cbad073f0331fb19b55f4` passed CI 6/6, CodeQL 3/3 and signed build/attestation.
+- Live main SHA, completed integrations, open PRs and exact check status: see the [current project checkpoint](docs/PROJECT_STATE.md). The current checkpoint at `72729c87854bd7dc46f0cf41c712d9bb9ed18851` passed CI 6/6, CodeQL 3/3 and signed build/attestation.
 - Integrated stages: Stage 11A and Stages 88–90, plus selective local runtime/evidence integrations and the product recoveries listed below.
 - Current review/integration status is recorded in the [current project checkpoint](docs/PROJECT_STATE.md); this README deliberately avoids pinning a PR number or branch SHA.
 - Hosting: Railway has one API service and a 500 MB volume staged in an unapplied 25-change production patch; there are zero deployments, no live service/domain, and no always-on worker is verified. Do not treat staged configuration as deployed infrastructure.
-- Local inference: one owner-machine Ollama `qwen3:1.7b` cycle was recorded against PR #186 source `aa50fe072d027cc6ed6336a19ac3c172d40ff037`. Result/manifest byte integrity and provenance matched, but the independent reviewer returned `blocked` (no semantic model or validation evidence was supplied); owner acceptance was not granted. PR #186 adds reviewer-input wiring and remains unmerged. This is not production deployment or accepted task completion.
-- The source-bound engineering council is still a design, not an operational PR approval system. The business-opportunity council is separate and remains on a demo-only legacy gateway. PRs #195–#198 and #202–#203 are Draft and have no genuine council reviews.
+- Local inference: a historical owner-machine Ollama `qwen3:1.7b` cycle was recorded against an earlier PR #186 source. Artifact integrity/provenance matched, but the reviewer returned `blocked`; owner acceptance was not granted and the one-run authorization is consumed. PR #186 is now closed as a stale review surface; its branch is preserved. No current-main local run or accepted task completion is claimed.
+- The source-bound engineering council is not operational. The business-opportunity council is separate and remains on a demo-only legacy gateway. PRs #202 and #203 remain Draft without genuine council decisions; documentation-only PR #206 is Draft pending exact-head validation; PRs #186 and #189–#198 were closed with individual recovery notes and their branches preserved.
 - OpenAI, DeepSeek and Groq have individual-agent adapters in the governed execution code, but dispatch defaults remain off; no real provider call or paid usage is verified. Anthropic and Gemini adapters are not implemented.
 - Paid provider execution, external publication, buyer contact and financial actions remain disabled or require their separate owner approval.
 
@@ -22,7 +22,8 @@ See [the current project checkpoint](docs/PROJECT_STATE.md) for live commit, PR,
 - **CSV Schema Guard** — local-only comparison of recurring CSV exports with a saved schema baseline; see `products/csv-schema-guard/`.
 - **Finance Operations Exception Auditor** — local-only invoice/payment CSV exception review with JSON/XLSX output; see `products/finance-ops-exception-auditor/`.
 - **Bank & Ledger Reconciliation** — local-only conservative CSV matching; exact unique reference matches can be accepted, while ambiguous amount/date candidates remain review-only; see `products/bank-ledger-reconciliation/`.
-- **Creative Pack** — deterministic local brief-to-creative-pack preparation and synthetic motion-graphics mockup rendering; it is not a generative video/voice/music service.
+- **Creative Pack Workbench** — deterministic local brief-to-creative-pack preparation and silent procedural motion-graphics mockup rendering; it is not a generative video/voice/music service.
+- **Short-form Ad Studio collateral** — draft offer, listing, fulfillment and proposal materials under `products/ai-shortform-ad-studio/`; not a live generative-media service, published offer or evidence of a buyer.
 - **Commercial research assets** — cross-sector opportunity review, unit-economics calculator, product briefs and historical buyer-discovery materials. These are research hypotheses and internal tools, not evidence of current demand, a live offer or revenue.
 
 Build workflows may create temporary wheel/ZIP artifacts for these products. Those artifacts are **not private storage** in this public repository. They contain only synthetic/public release materials; never include customer exports, confidential evidence, credentials or personal data.
@@ -35,7 +36,8 @@ Current code includes:
 - SQLite-backed task queue, agent registry, source-bound run ledger, message/audit records, idempotency, bounded retries, leases and stale-worker fencing.
 - Owner-scoped action approvals, VND budget reservations, append-only adjudication/completion records and provenance checks.
 - Local Ollama agent adapter, Git-object workspace reader, fixed-path artifact writer/verifier and independent reviewer.
-- A shared one-attempt provider executor, with an OpenAI Responses adapter and fixed-base-URL DeepSeek/Groq Chat Completions adapters, behind source-bound agent identity, one-shot owner approval, VND budget reservation, immutable price binding, credential broker and usage receipts.
+- A shared one-attempt provider executor, with OpenAI Responses and fixed-base-URL DeepSeek/Groq Chat Completions adapters, behind source-bound agent identity, one-shot owner approval, VND budget reservation, immutable price binding, credential broker and usage receipts.
+- A bounded verifier trust-bundle parser and caller-pinned Ed25519 signature verifier (Stage 109B.4/B). It verifies only against an explicitly supplied public key; it does not provide owner-root enrollment, trusted key custody, anti-rollback or host admission.
 - A five-role business-opportunity council and separate source-bound proposal/reviewer primitives. These are not yet connected into a genuine GitHub PR/diff council that can issue a unanimous source-bound decision.
 
 These are code capabilities, not proof that a production service or all providers are currently executing. The current local data model is SQLite and must be treated as **single-instance**. PostgreSQL/shared-queue migration is required before horizontal scaling or independent API/worker replicas.
@@ -103,6 +105,7 @@ Public read-only research and reversible local work may proceed within the tool 
 - [Deployment checklist](docs/DEPLOYMENT.md)
 - [Consolidation audit](docs/REPOSITORY_CONSOLIDATION_AUDIT_2026-12-03.md)
 - [Current project checkpoint](docs/PROJECT_STATE.md)
+- [Documentation map](docs/README.md)
 - [Continuity handoff](CONTINUE_HERE.md)
 
 A generated artifact, drafted offer, impression, proposal or model consensus is not a sale. Record revenue only when independently supported by a real payment and, when relevant, settlement evidence.
