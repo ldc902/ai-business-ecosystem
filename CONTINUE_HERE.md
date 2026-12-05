@@ -47,6 +47,10 @@ Verified code path:
 - Step-by-step, Windows-specific instructions for secure OpenAI key storage and GitHub `main` branch protection are in [docs/OWNER_SETUP_GUIDE_2026-12-05.md](docs/OWNER_SETUP_GUIDE_2026-12-05.md).
 - The ChatGPT encrypted API-key setup panel has been reopened in the current conversation; no key has been created or stored yet.
 
+## Candidate source-review models and pricing
+
+- Current research-only model/price estimate is saved in [docs/SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md](docs/SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md). It proposes Terra + Luna model identities and a conservative 2,522 VND ceiling per exact-PR review round; this is **not** owner-confirmation or spend authorization.
+
 ## Owner-confirmed local credential setup — 5 December 2026
 
 - The owner ran `ai-ecosystem-provider-credential status` in the local Windows project environment and reported: `Credential backend: keyring.backends.Windows.WinVaultKeyring`; `openai: configured`; Anthropic, DeepSeek, Google Gemini, Groq and Meta: not configured.
@@ -67,7 +71,7 @@ No always-on cloud worker/API, production deployment, public publication, sale, 
 
 ## One next action
 
-Continue no-cost implementation planning and integration verification for the governed council. Before any OpenAI call, the ecosystem still needs an enabled exact-model provider policy with owner billing/data-sharing attestations, an owner-confirmed immutable model price and USD/VND snapshot, existing daily/monthly VND budgets, an exact one-shot approval/reservation and a supervised runtime connection to the adapter. The key is already reported configured locally; do not ask the owner to repeat key setup. Keep PR #202/#203 Draft until independent source-bound council receipts exist. The repository owner may separately enable `main` protection using the setup guide; the connected tool cannot change repository admin settings.
+Continue no-cost integration verification. Use the saved model/price candidate only as a basis for an owner decision; do not set owner-confirmed pricing or send a provider request. Required before inference: account model/billing eligibility, explicit billing/data-sharing attestation, enabled exact-model provider policy, owner-confirmed immutable price + FX, daily/monthly VND budgets, exact one-shot approval/reservation, supervised runtime wiring, and three independent identities with two verified lineages. Keep PR #202/#203 Draft; both are diverged from main and require selective recovery. The repository owner may separately enable `main` protection using the setup guide; the connected tool cannot change repository admin settings.
 
 ## Resume procedure
 
@@ -99,3 +103,10 @@ Continue no-cost implementation planning and integration verification for the go
 ### Owner-confirmed credential status — 5 December 2026
 
 The owner reported local command output from `ai-ecosystem-provider-credential status`: backend `keyring.backends.Windows.WinVaultKeyring`; OpenAI `configured`; Anthropic, DeepSeek, Google Gemini, Groq and Meta `not configured`. This confirms only the local keyring metadata. No secret value was supplied or read by ChatGPT, and the key is not shared with remote workers. The new checkpoint keeps the paid-inference gate closed.
+
+
+### Source-review model/pricing candidate research — 5 December 2026
+
+- Saved `docs/SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md` with an OpenAI-only two-model lineage proposal (`gpt-6.1-terra` + `gpt-6-luna`) for three separate reviewer identities, 24k input/4k output caps per call, and an illustrative conservative ceiling of 2,522 VND per exact-PR round.
+- This is not owner-confirmed pricing/FX, not policy enablement, not a reservation and not spend approval. The OpenAI account's model eligibility, API billing tier/credit and billing/data-sharing settings remain unverified.
+- PR #202 and #203 both diverge from current main by six commits from merge base `ebbcdab...`; preserve the branches and recover increments selectively. Do not review/merge stale branch history as current main.

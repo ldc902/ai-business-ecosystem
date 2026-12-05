@@ -2094,3 +2094,31 @@ Have the owner complete the secure setup panel and the local hidden-input keyrin
 
 ### One next action
 Continue no-cost integration and governance work; do not make a provider request yet. The local OpenAI keyring setup is complete, but model policy, price/FX confirmation, VND budgets, an exact one-shot owner approval, supervised runtime wiring and independent source-review council execution remain mandatory before any inference. Keep PR #202/#203 Draft.
+
+
+## 67. Research-only OpenAI council model and price candidate — 5 December 2026
+
+### Candidate reviewer lineup
+- Added `docs/SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md` as research-only design evidence.
+- Candidate roles: architect on `gpt-6.1-terra`, reviewer and test_engineer on `gpt-6-luna`, each with a separate authenticated identity, credential, run and immutable execution receipt. This creates two model/provider/adapter lineages under the current Stage 98 minimum, but all calls remain on OpenAI and do not satisfy any stricter cross-provider rule.
+- Official model docs list both model IDs and the Responses endpoint. Official standard pricing sources are linked in the candidate document.
+
+### Illustrative conservative price ceiling
+- Per reviewer: 24,000 input tokens and 4,000 output tokens; one attempt; no tools/background/web/file operations.
+- For the estimate, price every input token at the highest 12-hour cache-write rate and every output token at the standard output rate. Two Luna calls plus one Terra call total `$0.096 USD`.
+- VietinBank's 5 December 2026 05:30 USD transfer selling rate was `26,270 VND/USD`; rounded upward, the estimate is `2,522 VND` for one exact-PR three-reviewer round.
+- Neither pricing nor FX is owner-confirmed. The Stage 65 ledger prohibits setting owner-confirmed schedules without explicit owner confirmation. This is not a quote, an existing daily/monthly budget, a VND reservation or authorization to spend.
+
+### Current PR ancestry and diff size
+- PR #202 head `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41` is 9 commits ahead / 6 behind current main, merge base `ebbcdab776c0070305493575d02a25117e15a81b`; 5 changed files, approximately 47,951 patch characters.
+- PR #203 head `8c443db7846958664421785394229a198c12e560` is 12 commits ahead / 6 behind current main, same merge base; 7 changed files, approximately 42,048 patch characters.
+- Both remain Draft, have no reviews and diverged. Preserve them; any future work must selectively recover intended increments onto current main before binding new review envelopes.
+
+### Remaining hard gates
+- Owner-reported local OpenAI credential status is configured in Windows Credential Locker, but the raw key has not been accessed by ChatGPT and is not available to remote workers by default.
+- OpenAI model access, API billing tier/credits, actual billing/data settings remain unverified. The model docs list the Free API tier as unsupported.
+- Provider policy, public-data consent, billing attestation, exact model price schedules, FX snapshot, daily/monthly VND budgets, one-shot approval/reservation, supervised runtime wiring and actual independent review decision ledger/evaluator are not ready.
+- No model call, keyring read, provider request, VND reservation, or paid inference occurred.
+
+### One next action
+Continue no-cost provider/runtime integration review. Do not configure owner-confirmed pricing or dispatch until exact model availability, billing/data settings and a bounded one-shot approval are explicitly confirmed. Keep source-change gate closed until the independent source-bound council produces real receipts and a unanimous decision.
