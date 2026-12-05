@@ -85,7 +85,7 @@ The source-bound approval and VND reservation stages, local keyring storage, one
 - Do not deploy file-upload or cross-border personal-data processing until Vietnamese privacy and e-commerce compliance has been reviewed.
 
 
-## Current operation boundary — Stage 93 (3 December 2026)
+## Historical operation boundary — Stage 93 (3 December 2026)
 
 Main now contains PR #179 (`e0bebf86957e926e727a320844175acc0c81e9b4`). The goal planner can assign exact persisted plan tasks to enabled specialists and enqueue them on the durable queue. The worker validates source-bound message/task context and writes status receipts only. It does not implement a product, execute generated code, call an AI provider or mark work complete.
 
