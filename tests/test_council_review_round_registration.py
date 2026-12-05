@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from ai_company.council_review_candidate_builder import CouncilReviewCandidateBuildUnavailable
 from ai_company.council_review_ledger import CouncilReviewLedger
 from ai_company.council_review_round_registration import (
     CouncilReviewRoundRegistrationBlocked,
@@ -58,6 +59,18 @@ class StubPolicyVerifier:
         return self.result
 
 
+class StubCandidateBuilder:
+    def __init__(self, result):
+        self.result = result
+        self.calls = []
+
+    def build(self, pull_request_number):
+        self.calls.append(pull_request_number)
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
 class StubPolicyFactory:
     def __init__(self, result):
         self.result = result
@@ -71,7 +84,7 @@ class StubPolicyFactory:
         return verifier
 
 
-def make_service(tmp_path, *, envelope=None, source=None, checks=None, policy=None):
+def make_service(tmp_path, *, envelope=None, source=None, checks=None, policy=None, candidate_builder=None):
     if envelope is None or source is None or checks is None or policy is None:
         built_envelope, built_source, built_checks, built_policy = build_inputs()
         envelope = envelope or built_envelope
@@ -88,6 +101,7 @@ def make_service(tmp_path, *, envelope=None, source=None, checks=None, policy=No
         source_verifier=source_verifier,
         check_verifier=check_verifier,
         policy_verifier_factory=policy_factory,
+        candidate_builder=candidate_builder,
     )
     return service, ledger, envelope, source_verifier, check_verifier, policy_factory
 
@@ -218,3 +232,74 @@ def test_duplicate_immutable_round_id_is_rejected(tmp_path):
     assert len(ledger.list_events(envelope.round_id)) == 1
     assert ledger.list_assignments(envelope.round_id) == []
     assert ledger.list_votes(envelope.round_id) == []
+
+
+
+def test_register_current_pull_request_builds_envelope_then_reverifies_all_evidence(tmp_path):
+    built_envelope, built_source, built_checks, built_policy = build_inputs()
+    candidate_builder = StubCandidateBuilder(built_envelope)
+    service, ledger, envelope, source, checks, policy_factory = make_service(
+        tmp_path,
+        envelope=built_envelope,
+        source=built_source,
+        checks=built_checks,
+        policy=built_policy,
+        candidate_builder=candidate_builder,
+    )
+
+    result = service.register_current_pull_request(208, read_token=READ_TOKEN)
+
+    assert candidate_builder.calls == [208]
+    assert result["status"] == "registered"
+    assert result["round_id"] == envelope.round_id
+    assert len(source.calls) == len(checks.calls) == 1
+    assert policy_factory.tokens == [READ_TOKEN]
+    assert round_count(ledger) == 1
+    assert ledger.list_assignments(envelope.round_id) == []
+    assert ledger.list_votes(envelope.round_id) == []
+
+
+def test_candidate_preparation_failure_does_not_call_verifiers_or_persist(tmp_path):
+    built_envelope, built_source, built_checks, built_policy = build_inputs()
+    candidate_builder = StubCandidateBuilder(
+        CouncilReviewCandidateBuildUnavailable("unavailable details must not leak")
+    )
+    service, ledger, _envelope, source, checks, policy_factory = make_service(
+        tmp_path,
+        envelope=built_envelope,
+        source=built_source,
+        checks=built_checks,
+        policy=built_policy,
+        candidate_builder=candidate_builder,
+    )
+
+    with pytest.raises(CouncilReviewRoundRegistrationUnavailable, match="candidate preparation"):
+        service.register_current_pull_request(208, read_token=READ_TOKEN)
+
+    assert candidate_builder.calls == [208]
+    assert source.calls == []
+    assert checks.calls == []
+    assert policy_factory.tokens == []
+    assert round_count(ledger) == 0
+
+
+def test_invalid_token_is_rejected_before_candidate_preparation(tmp_path):
+    built_envelope, built_source, built_checks, built_policy = build_inputs()
+    candidate_builder = StubCandidateBuilder(built_envelope)
+    service, ledger, _envelope, source, checks, policy_factory = make_service(
+        tmp_path,
+        envelope=built_envelope,
+        source=built_source,
+        checks=built_checks,
+        policy=built_policy,
+        candidate_builder=candidate_builder,
+    )
+
+    with pytest.raises(CouncilReviewRoundRegistrationBlocked, match="short-lived GitHub read token"):
+        service.register_current_pull_request(208, read_token="bad token")
+
+    assert candidate_builder.calls == []
+    assert source.calls == []
+    assert checks.calls == []
+    assert policy_factory.tokens == []
+    assert round_count(ledger) == 0
