@@ -1052,3 +1052,792 @@ Re-fetch exact-head post-merge main CI run [47162071430](https://github.com/ldc9
 After PR #183's exact-head checks pass and it merges, have the owner fast-forward the existing clean checkout to live `origin/main`. Verify the resulting full HEAD SHA and clean tracked worktree, then run `ai-ecosystem-local-run` **once** with model `qwen3:1.7b` and `--path "CONTINUE_HERE.md"`. If the tracked worktree is not clean, stop before pulling; preserve ignored database files. On any runtime failure, stop after this single attempt and inspect its complete credential-redacted output; do not blindly retry.
 
 Keep `DEMO_MODE=true`, paid provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. A queue receipt is not inference or reviewer proof. Require the exact run ID, model result, task-result artifact/digest, independent reviewer verdict and process exit code before moving on to product onboarding.
+
+
+## 34. Ecosystem-wide objective and Stage 107/108 checkpoint — 5 December 2026
+
+This addendum supersedes older “next action” notes above where they conflict with the live Stage 107/108 state. The controlling objective remains the full AI business ecosystem, not software development alone.
+
+### Mission scope
+
+The ecosystem is intended to coordinate research and opportunity discovery, strategic planning, product and service creation, software and non-software production, content and media creation, marketing and distribution, approved business operations, cost and budget control, revenue experimentation, measurement, and continuous improvement. Autonomous software engineering is one enabling capability within that broader organization. No capability is operational merely because an individual module or workflow has been implemented; each requires end-to-end evidence.
+
+### Stage 107 validation evidence
+
+- Stage 107 source SHA:  fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71.
+- Run https://github.com/ldc902/ai-business-ecosystem/actions/runs/47416966540 used that exact branch and SHA. Ubuntu 3.11/3.12 and Windows 3.11/3.12 completed successfully; each job reported **1,549 passed, 1 skipped, 2 warnings**.
+- The two macos-latest jobs on that run remained queued and never received runners.
+- A separate verification branch was created from the exact Stage 107 SHA and changed only the CI matrix label from macos-latest to macos-15-intel. The application source and tests were not changed.
+- Supplemental run https://github.com/ldc902/ai-business-ecosystem/actions/runs/47420024950 passed macOS Intel Python 3.11 and 3.12; each reported **1,549 passed, 1 skipped, 2 warnings**.
+- Therefore Stage 107 source has passing evidence across Ubuntu, Windows and macOS Intel, both supported Python versions. This does **not** establish that the original Apple Silicon macos-latest jobs ran.
+
+### Stage 108 — current branch and implementation
+
+- Branch: feat/stage-108-isolated-patch-workspace-2026-12-05.
+- Current branch head after the first CI-driven corrections and documentation updates: 3167b71809bc754f78b8dd518026fa8b14e74296.
+- Base: Stage 107 source SHA fb2e7edd6352b0a9fd56c0735f47a5cb0b3b0b71. The branch has 20 commits ahead and 0 behind at this checkpoint.
+- Changed files: .github/workflows/ci.yml, docs/STAGE_108_ISOLATED_PATCH_REVIEW_WORKSPACE_2026-12-05.md, src/ai_company/agent_patch_workspace.py, and tests/test_agent_patch_workspace.py.
+- The CI matrix on this branch uses ubuntu-latest, macos-15-intel, and windows-latest, each with Python 3.11 and 3.12. The only workflow change is the macOS runner label, chosen because the original macOS runner queue remained unassigned while the Intel runner completed both jobs.
+- The new LocalPatchBundleMaterializer creates a sparse before/after review snapshot for only the changed files. It reads original bytes from the exact pinned Git commit, validates the Stage 107 bundle and Stage 103 allowlist again, writes outside the source repository, records a metadata-only receipt, and verifies exact bytes on idempotent replay.
+- The component is deliberately not a full project checkout. It does not execute code, run tests, invoke a shell, modify the live repository, grant approval, create a PR, merge, or deploy. There is no API or worker integration yet.
+- Fifteen focused tests have been added. First exact-head run [47422788714](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47422788714) used the earlier SHA cfc2926bdbd97812f9b9eab0c1571c3b6f5a5757. Both Ubuntu jobs failed with 10 test failures caused by fixtures using the disallowed recursive allowlist `app/**` and an overlap test whose workspace directory did not exist; the first error is expected under Stage 103's narrow-write-scope contract. The fixtures were corrected to use `app/source/*` and to create the overlap directory. A POSIX-only private-workspace-root check and regression test were also added. These corrections are now in the current branch and require a fresh exact-SHA CI run. The four other jobs in the first run were still executing at the time of this checkpoint; they do not validate the corrected head.
+
+### Merge and external-action status
+
+- No Stage 108 PR has been opened. This avoids triggering another public Cloudflare Pages preview. The repository's Cloudflare integration must be treated as a public deployment path on merges to main until explicitly decoupled or separately approved.
+- PRs #197 and #198 remain Draft/Open/Unmerged at the last live verification.
+- No production AI worker, unattended business operation, paid provider call, public product launch, customer contact, sale, payout, or revenue is claimed.
+- Owner-only identity, legal, account, publication, customer-contact, purchase, paid-provider, financial, and public-deployment boundaries remain in force. Routine agent research, planning, coding, tests, documentation, and evidence collection remain ecosystem responsibilities.
+
+### Next action
+
+Dispatch ci.yml against the corrected Stage 108 tree using its current exact SHA and verify all six jobs. The earlier run #2521 is on the superseded SHA and shares the feature-branch concurrency group; use a separate verification branch pointing to the corrected commit if it is still running, so a new dispatch does not cancel the older run. On failure, inspect the exact job logs and correct the narrow cause; do not create a PR. Only after exact-head CI passes should Stage 108 be considered validated and the next isolated test-execution/sandbox stage be designed.
+
+
+## 35. Stage 108 verified; dependency repair and Stage 109A in progress — 5 December 2026
+
+This addendum supersedes earlier Stage 108 “CI pending” statements above. It is an evidence checkpoint, not a claim that the ecosystem is production-operational.
+
+### Live repository baseline and owner directive
+
+- Live `main` verified at `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- The controlling owner directive is `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`. The mission is a multi-provider AI ecosystem for research, planning, products/services, media/content, approved business operations, finance/budget control, distribution, revenue experiments and continuous improvement. Software development is one enabling capability, not the whole objective.
+- Human-only and action-specific approval boundaries remain in force for identity/KYC/legal commitments, account connections, paid provider use, spending, publishing, buyer/customer contact, purchases, deployment, money movement and payout changes. The 10 million VND ceiling is not spending authority.
+- The repository is public. Do not store secrets, customer data or private execution evidence.
+
+### Stage 108 — exact-head validation complete
+
+- Source branch: `feat/stage-108-isolated-patch-workspace-2026-12-05`.
+- Exact source SHA: `dcbd1c9249bb136c4aeb5885189b40189ce569bc`.
+- Verification run [47423676136](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47423676136) used that exact SHA and completed all six Ubuntu, Windows and macOS Intel × Python 3.11/3.12 jobs successfully.
+- Ubuntu and macOS Intel each reported 1,564 passed, 1 skipped and 2 warnings per Python version. Windows each reported 1,563 passed, 2 skipped and 2 warnings.
+- This validates the sparse before/after patch-review workspace only. It is not a full disposable checkout, code-execution sandbox, production worker or live business operation.
+- No Stage 108 PR has been opened. Do not bypass the deployment/publication gate by creating a PR while the Cloudflare Preview branch setting has not been confirmed saved.
+
+### Main CI regression and isolated dependency repair
+
+- Main CI run [47426771012](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47426771012) on `614b7ecaf3a63a17768d11a74437cbf4b18ada26` concluded failure. The inspected logs show FastAPI `0.165.1` and Starlette `1.10.0` caused a FastAPI telemetry `get_logger()` signature TypeError, producing broad test failures.
+- A one-file repair branch was created from that exact main SHA: `fix/fastapi-telemetry-compatible-range-2026-12-05`.
+- Repair commit: `0ce1ab510e46fd99cb9ab76c2a84e13cc3f08179`. Only `pyproject.toml` changed, constraining FastAPI to `>=0.115,<0.116`, matching the tested Stage 108 dependency range.
+- Exact repair workflow run [47429742454](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47429742454) uses that repair SHA. At this checkpoint, five of six jobs have completed successfully; each completed job reports 1,409 passed, 1 skipped and 2 warnings, installing FastAPI 0.115.14 / Starlette 0.46.2. Windows Python 3.12 is still in progress. Do not mark the repair fully validated until that last job completes successfully.
+- The fix is not merged into main. The main CI failure remains the current default-branch condition until the isolated fix is eligible for integration and post-merge checks pass.
+
+### Stage 109A — full disposable project checkout
+
+- Branch: `feat/stage-109a-disposable-project-checkout-2026-12-05`.
+- Base: exact validated Stage 108 source `dcbd1c9249bb136c4aeb5885189b40189ce569bc`.
+- Current branch head at checkpoint: `6fa2d0fcfb84c2600dfcb633de30a9238b0e6109`.
+- Added `src/ai_company/disposable_checkout.py` with `DisposableProjectCheckoutBuilder`, `tests/test_disposable_checkout.py`, and `docs/STAGE_109A_DISPOSABLE_PROJECT_CHECKOUT_2026-12-05.md`.
+- The builder verifies the Stage 108 sparse workspace receipt and bytes, reads the exact pinned Git tree and archive through bounded Git commands, rejects links/submodules/unsupported paths and file-mode/path collisions, compares archived file bytes with Git blob IDs, overlays only validated patch candidates, and builds a complete disposable project tree outside the original repository.
+- The checkout contains no `.git` directory. It is an untrusted candidate filesystem snapshot with a metadata-only receipt, not an execution environment. POSIX roots are private; Windows workspace roots must inherit an owner-controlled NTFS ACL.
+- Bounded v1 limits: 20,000 source files; 16 MiB Git tree listing; 192 MiB Git archive; 32 MiB per file; 128 MiB total checkout bytes; 8 MiB receipt; 180 seconds total, 10 seconds per Git command.
+- Focused tests cover complete checkout, create/modify patch overlay, untouched text and binary preservation, executable file mode preservation, source immutability, absence of `.git`, idempotent replay, tamper detection, rejection of symlinks, disjoint-root requirements and Stage 108 receipt/path binding.
+- **CI is pending for the Stage 109A current head.** No workflow run for `6fa2d0f...` was visible at checkpoint time. No local test is claimed.
+- No Stage 109A PR, merge, public deployment, code execution or worker integration has been performed.
+
+### Current integration and operational truth
+
+- PRs #195–#198 remain stacked and unmerged; additional earlier draft PRs remain open in dependency order. Re-fetch live PRs and their exact heads/checks before any integration.
+- Cloudflare Pages Preview branch control was shown set to `None` while Production branch `main` and automatic production deployments remained enabled, but the owner had not confirmed saving it at this checkpoint. Treat preview suppression as unconfirmed; do not create PRs or trigger deployments until confirmed.
+- No production/always-on AI worker, paid model request, external publishing, buyer contact, sale, payout or revenue is established.
+- Keep `DEMO_MODE=true`, paid provider switches disabled and generated-code execution disabled. Railway remains staged/unapplied.
+
+### Next action — exactly one
+
+Run `ci.yml` by `workflow_dispatch` on the exact current Stage 109A branch head `6fa2d0fcfb84c2600dfcb633de30a9238b0e6109` using the owner's authenticated GitHub CLI. Inspect all six exact-head jobs and correct only evidence-backed failures. Do not open a PR or enable execution while preview/deployment behavior and sandbox acceptance gates remain unresolved.
+
+
+## 36. FastAPI dependency repair validated; Stage 109A CI handoff — 5 December 2026
+
+### Dependency repair validation
+
+- Repair branch: `fix/fastapi-telemetry-compatible-range-2026-12-05`.
+- Exact commit: `0ce1ab510e46fd99cb9ab76c2a84e13cc3f08179`.
+- Workflow [47429742454](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47429742454) completed successfully on that exact commit: all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
+- Every job reported **1,409 passed, 1 skipped, 2 warnings**, and installed FastAPI 0.115.14 / Starlette 0.46.2.
+- This validates the isolated one-line dependency change on its feature branch. It does **not** change `main`; main remains at `614b7ecaf3a63a17768d11a74437cbf4b18ada26` until eligible integration and its post-merge checks.
+- Do not merge the branch while the known Cloudflare Pages production-deployment side effect is still subject to the separate owner approval gate.
+
+### Stage 109A current implementation checkpoint
+
+- Source branch: `feat/stage-109a-disposable-project-checkout-2026-12-05`.
+- The implementation commit is `6fa2d0fcfb84c2600dfcb633de30a9238b0e6109`; it contains the complete-checkout builder, focused tests, and documentation. The subsequent checkpoint-only update is `e26d2fd6bf85717beb7836768eaf667c1c498122`.
+- The implementation file `src/ai_company/disposable_checkout.py` has 893 lines and no line exceeds the configured 100-character Ruff line limit. `tests/test_disposable_checkout.py` has 8 focused tests and no line exceeds 100 characters.
+- Stage 109A remains **unvalidated** until CI completes on the branch's latest commit, including the checkpoint-only commit.
+- No execution sandbox or generated-code execution has been implemented. The full checkout is materialized data only.
+
+### Next action — exactly one
+
+Re-fetch the live Stage 109A branch head and dispatch `ci.yml` with `workflow_dispatch` against that exact head using the owner's authenticated GitHub CLI. Verify the six job conclusions and exact SHA. If any job fails, inspect its logs and correct only a demonstrated defect; do not create a PR or enable execution.
+
+
+## 37. Stage 109A baseline CI passed; receipt-path correction queued — 5 December 2026
+
+### Verified baseline and live branch state
+
+- Live default branch remains `main` at `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- Stage 108 exact source SHA `dcbd1c9249bb136c4aeb5885189b40189ce569bc` passed all six Ubuntu, macOS Intel and Windows × Python 3.11/3.12 jobs in run [#2522](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47423676136).
+- Original Stage 109A source branch `feat/stage-109a-disposable-project-checkout-2026-12-05`, exact SHA `4e62e5348b619d5a81ebfe69de84c6a6a60d715c`, passed workflow run [#2527](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47432484021). The run was `workflow_dispatch`, branch and SHA matched exactly, status completed, conclusion success, six of six jobs successful.
+- Run #2527 per-job test summaries: Ubuntu 3.11 = 1,572 passed / 1 skipped; Ubuntu 3.12 = 1,572 / 1; macOS Intel 3.11 = 1,572 / 1; macOS Intel 3.12 = 1,572 / 1; Windows 3.11 = 1,571 / 2; Windows 3.12 = 1,571 / 2. Every job reported two warnings.
+- Stage 109A therefore validated the full disposable checkout on that exact source SHA. It still only materializes data and provenance; it is not an execution sandbox, code runner, worker or production operation.
+
+### Post-CI source-review correction
+
+- Additional code review identified a real edge case: a tracked source path whose first component is `receipt.json` could collide with the Stage 109A metadata receipt written at the checkout root. A top-level file could be replaced by metadata, while a directory of that name could make materialization fail.
+- A narrow child branch was created without changing the validated branch: `fix/stage-109a-reserved-receipt-path-2026-12-05`.
+- Code/test correction commit: `5b5d2470c18347770ca21a9dff8f963be5075474`. The branch has subsequent handoff/checkpoint-only commits; fetch the live branch head immediately before dispatch.
+- The correction adds four lines to `src/ai_company/disposable_checkout.py`, reserving the root `receipt.json` namespace case-insensitively, and two parametrized regression cases in `tests/test_disposable_checkout.py` for both a root file and a directory namespace.
+- The code/test correction itself consists of two commits after the validated Stage 109A SHA and changes only `src/ai_company/disposable_checkout.py` and `tests/test_disposable_checkout.py`; later commits update documentation only. No test or workflow evidence has yet been recorded on any corrected-head commit. Run #2527 must not be reused as its validation.
+- The original run #2527's Windows 3.11 job spent additional time in the setup-python post-job cleanup after the tests succeeded; it ultimately completed success. The final job logs show all six successful conclusions.
+
+### Integration and external-action boundary
+
+- Current compare of the corrected branch against live `main` is 216 commits ahead and 1 behind; do not open it directly against `main` as a huge review surface.
+- Open PRs rechecked: #184, #186, and stacked #187–#198 remain open; #194–#198 form a dependency chain. Re-fetch exact PR heads, base branches, checks and mergeability before any integration. Stage 109A itself has no PR.
+- Cloudflare Pages preview suppression has not been confirmed saved. Cloudflare merge-to-main production publication remains a separately gated external action. Do not open a PR that could trigger public preview or merge a branch that triggers production publication until the relevant configuration is verified or the deployment integration is decoupled.
+- Main remains on the FastAPI compatibility regression. The isolated repair `0ce1ab510e46fd99cb9ab76c2a84e13cc3f08179` passed its six-job CI run [#2525](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47429742454), but is not merged and does not change live main.
+
+### Next action — exactly one
+
+Ask the owner to dispatch `ci.yml` with `workflow_dispatch` on branch `fix/stage-109a-reserved-receipt-path-2026-12-05`. Fetch the branch head immediately before dispatch; the direct workflow run must report that exact SHA. Inspect all six job conclusions and log summaries. Only if all six pass should the corrected Stage 109A be considered validated and Stage 109B host qualification/design begin. No execution, PR, merge, deployment, provider call or business operation is authorized by these test results.
+
+### Stage 109B security research baseline
+
+- Firecracker relies on KVM and host processor virtualization; its production guidance requires keeping host/guest kernels and host microcode patched, using default restrictive seccomp, running through its matching Jailer (or an equal-or-stronger boundary), dedicated non-privileged identities, cgroup/resource constraints, bounded logs and host-level network egress filtering. Official sources: [Firecracker production host setup](https://github.com/firecracker-microvm/firecracker/blob/main/docs/prod-host-setup.md), [Jailer](https://github.com/firecracker-microvm/firecracker/blob/main/docs/jailer.md), and [Seccomp](https://github.com/firecracker-microvm/firecracker/blob/main/docs/seccomp.md).
+- gVisor offers a separate sandbox/runtime model, but its security guidance says resource exhaustion still depends on host cgroups and network policy should be enforced at the container layer. Official source: [gVisor security model](https://gvisor.dev/docs/architecture_guide/security/).
+- No dedicated Linux/KVM host, deployed runtime, or execution sandbox has been verified or provisioned. Stage 109B must qualify a host before code execution is even considered.
+
+## 38. Stage 109A correction validated; Stage 109B host qualification started — 5 December 2026
+
+### Stage 109A — exact-head correction validated
+
+- Corrective branch: fix/stage-109a-reserved-receipt-path-2026-12-05.
+- Exact current branch SHA: 66f508d00d169f715c7fa28c66b7f1e84c2393b5.
+- Workflow [#2528](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47436255629) was dispatched on that exact branch/SHA and completed with conclusion success. All six Ubuntu, Windows and macOS Intel × Python 3.11/3.12 jobs concluded success; the live branch ref still matched the workflow SHA at verification.
+- Per-job test logs: Ubuntu 3.11 = 1,574 passed / 1 skipped; Ubuntu 3.12 = 1,574 / 1; macOS Intel 3.11 = 1,574 / 1; macOS Intel 3.12 = 1,574 / 1; Windows 3.11 = 1,573 / 2; Windows 3.12 = 1,573 / 2. Each job reported two warnings.
+- This confirms the receipt.json reserved-namespace correction on the exact SHA. Stage 109A remains a data/provenance materializer only; no generated code execution or sandbox is implemented.
+
+### Stage 109B — first host qualification increment
+
+- Dependent branch: feat/stage-109b-host-qualification-2026-12-05.
+- The branch was created directly from the validated Stage 109A correction SHA 66f508d00d169f715c7fa28c66b7f1e84c2393b5. It remains a dependent branch and does not change main.
+- Added docs/STAGE_109B_HOST_QUALIFICATION_2026-12-05.md: Firecracker-first decision, proposed trust boundaries, mandatory host requirements, acceptance criteria, official technical references and explicit non-goals.
+- Added src/ai_company/sandbox_host_qualification.py and the console command ai-ecosystem-sandbox-host-check [--json]. It performs read-only inspection of Linux/architecture, non-root identity, KVM device, cgroup v2 controllers, seccomp actions and namespace handles.
+- Added tests/test_sandbox_host_qualification.py with eight tests for strict evaluation, unknown security evidence, unsupported hosts, missing primitives, bounded procfs reads, read-only collection and sanitized JSON.
+- The latest source/test correction is commit 5eb7030db6b2120fbdb51e73f6bdb92328e7a80f; it ensures the JSON CLI test marks all nine required security attestations unknown rather than accidentally inheriting true fixture values. The live branch ref at this checkpoint is this exact commit; this checkpoint/handoff refresh will add documentation-only commits afterward.
+- Added the console entry point in pyproject.toml. The source and test files were checked for the 100-character Ruff line limit; no over-limit lines remain.
+- The probe deliberately leaves nine controls unknown: Firecracker/Jailer pairing; unique non-root UID/GID and resource scope per VM; actual default Firecracker seccomp policy; kernel/microcode patch status; host egress policy; immutable guest-image digests; read-only input/output-only storage boundary; enforced resource limits; and independent watchdog/monitoring. Therefore the real CLI must remain unqualified and exit non-zero until authenticated host evidence is implemented. The KVM check now uses lstat so a device symlink does not pass as the required device node. No host is marked qualified by this code increment.
+- Stage 109B exact-head CI has not yet run. Do not describe this branch implementation as tested or complete.
+
+### Security decision and host status
+
+- Firecracker microVM is the primary execution-isolation candidate, subject to a real dedicated Linux/KVM host passing qualification. Official source references are linked in the Stage 109B design document.
+- gVisor remains a separately evaluated alternative; it is not a drop-in assertion of equivalent isolation. Its own security guidance still relies on host cgroups and external container-level network policy.
+- No dedicated Linux/KVM host has been identified or verified. No Firecracker/Jailer binary was installed or executed. No host provisioning, paid compute, deployment, guest creation, network mutation or code execution occurred.
+- Keep generated-code execution disabled, provider dispatch in demo/off mode and all external publication/customer/payment actions behind their existing owner-approval gates.
+
+### Integration / external publication
+
+- Live main remains 614b7ecaf3a63a17768d11a74437cbf4b18ada26; neither the Stage 109A correction nor Stage 109B branch is merged.
+- Cloudflare Pages Preview suppression remains unconfirmed saved. Do not open a PR that could trigger a public Preview until that setting is verified or the integration is safely decoupled. The Stage 109B feature branch is therefore retained without a PR for now; preserve its history.
+- The isolated FastAPI dependency repair remains unmerged and main's existing CI regression is not fixed by these branches.
+- No hosted AI worker/API, actual local Ollama success, live provider call, public product launch, buyer contact, sale, payout or revenue is evidenced. No paid infrastructure/provider spend was initiated in this increment; GitHub Actions account charges/remaining quota were not inspected.
+
+### Next action — exactly one
+
+Dispatch ci.yml with workflow_dispatch on the current exact head of feat/stage-109b-host-qualification-2026-12-05; verify the run SHA matches the live branch head, inspect all six job logs and conclusions, and correct only evidence-backed failures. Do not enable a guest or proceed to the privileged launcher until this increment passes and an actual Linux/KVM host plus authenticated host-attestation contract exists.
+
+## 39. Stage 109B CI validated; authenticated host-attestation contract designed — 5 December 2026
+
+### Exact-head CI evidence
+
+- Stage 109B branch: `feat/stage-109b-host-qualification-2026-12-05`.
+- CI run [#2529](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47440241499), workflow run ID `47440241499`, event `workflow_dispatch`, attempt 1, completed with overall conclusion `success`.
+- Exact run SHA: `0ac4f3245313b6e8f7c327e6a87d209392e91da7`; the live branch head was re-fetched and matched that exact SHA when the run completed.
+- All six jobs succeeded, including their `Compile source` and `Run tests` steps:
+  - Ubuntu Python 3.11: 1,582 passed / 1 skipped / 2 warnings.
+  - Ubuntu Python 3.12: 1,582 passed / 1 skipped / 2 warnings.
+  - macOS Intel Python 3.11: 1,582 passed / 1 skipped / 2 warnings.
+  - macOS Intel Python 3.12: 1,582 passed / 1 skipped / 2 warnings.
+  - Windows Python 3.11: 1,581 passed / 2 skipped / 2 warnings.
+  - Windows Python 3.12: 1,581 passed / 2 skipped / 2 warnings.
+- Aggregate: 9,490 passed, 8 skipped, 12 warnings across the six full-suite runs; zero failed tests and zero failed jobs.
+- Warning identities were consistent: Starlette's AnyIO `BlockingPortal` deprecation and `Unknown feature 'webp_anim'` in `tests/test_creative_motion_mockup.py`. These were not suppressed or misreported as failures.
+- The Stage 109B source/test files were validated on SHA `0ac4f324...`. Subsequent commits on this branch only add/update documentation; source and tests are unchanged from the exact tested SHA.
+
+### Authenticated host-attestation design
+
+- Added `docs/STAGE_109B2_AUTHENTICATED_HOST_ATTESTATION_2026-12-05.md`.
+- The design uses a verifier-centred RATS model: enrolled host identity, verifier-issued one-time nonce, TPM Attestation Key/quote, nonce-bound qualifying data, event-log replay against signed PCR values, protected reference values, separate runtime-control evidence and a short-lived signed verifier appraisal.
+- It explicitly distinguishes measured boot from dynamic controls such as effective firewall egress denial, per-VM cgroups, read-only storage and watchdog behaviour. A TPM boot quote alone is not proof of these live controls.
+- Existing GitHub artifact attestation, GitHub Actions metadata verification, claim ledger and source/artifact evidence modules have distinct trust semantics; none is treated as proof that a runtime host is secure.
+- Primary references recorded: IETF RFC 9334 (RATS architecture/freshness) and Linux kernel TPM event-log documentation.
+
+### Current limits and external-action gates
+
+- This result validates a source/test increment only. It does not qualify a Linux/KVM host, authenticate a physical host, verify a TPM quote, establish runtime firewall/cgroup enforcement, or create a sandbox.
+- No dedicated Linux/KVM host is identified or approved; no TPM AK/EK identity is enrolled; no host attestation verifier, Firecracker/Jailer or broker has been installed or run.
+- Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`. Stage 109A/109B remain unmerged.
+- Cloudflare Pages Preview suppression remains unconfirmed saved. No PR is opened for the Stage 109B branch; retain it without triggering a potentially public preview.
+- Generated-code execution, paid provider dispatch, paid infrastructure, production deployment, public publishing, buyer contact, customer activity and money movement remain disabled or separately owner-gated. No sale, payout or revenue is evidenced.
+
+### Next action — exactly one
+
+Create a dependent Stage 109B.2 implementation branch from the latest documentation checkpoint and implement only a bounded, strict, versioned attestation-envelope/challenge/result parser with fail-closed structural validation and adversarial unit tests. Do not implement TPM cryptography by hand, provision a host, store private keys, accept self-asserted security booleans as attested facts, or enable execution. The cryptographic TPM verifier must use a maintained implementation and remain a separate gated increment.
+
+## 40. Stage 109B.2 structural host-attestation parser implemented; exact-head CI pending — 5 December 2026
+
+### Parent Stage 109B validation remains established
+
+- Stage 109B source/test SHA `0ac4f3245313b6e8f7c327e6a87d209392e91da7` passed exact-head workflow [#2529](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47440241499), six of six Ubuntu/macOS Intel/Windows × Python 3.11/3.12 jobs.
+- Per-job totals: Ubuntu and macOS each 1,582 passed / 1 skipped; Windows each 1,581 passed / 2 skipped. Aggregate 9,490 passed / 8 skipped / 12 warnings; no failed job or test. Each job's two warnings were the Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning.
+- The Stage 109B feature branch was subsequently updated with documentation-only commits. Do not misrepresent the later docs-only head as the exact CI-tested source SHA.
+
+### Stage 109B.2 implementation branch
+
+- New dependent branch: `feat/stage-109b2-attestation-envelope-contract-2026-12-05`.
+- Base: the Stage 109B documentation checkpoint at `6f43debcdf2ad098e8f23ba9fa0e5b0303549d2d`.
+- Added `src/ai_company/host_attestation_contract.py` and `tests/test_host_attestation_contract.py`.
+- The source implements strict v1 structural parsing for verifier challenge, host evidence envelope and verifier appraisal result. The tests contain 28 parameter-expanded cases across 25 test functions.
+- Defensive parsing: UTF-8 and per-document byte bounds; duplicate-key rejection; bounded JSON nesting/node count/string length; non-finite numeric rejection; strict schemas that reject unknown/missing fields; canonical UUID, base64url nonce/signature and SHA-256 validation.
+- Challenge binding: exact host ID, challenge ID, 32-byte nonce, policy digest, verifier ID, required-claim set and UTC challenge validity window.
+- Evidence envelope: canonical manifest digest; explicit TPM quote/event-log/AK-chain artifact references; all nine mandatory host claims; claim-specific artifact-kind requirements; duplicate/orphan artifact rejection; 48-artifact maximum, 32 MB per artifact and 128 MB aggregate descriptor limit.
+- Result structure: nine per-claim appraisal outcomes; consistent approved/rejected/indeterminate decision; Ed25519 algorithm and 64-byte signature encoding checks; canonical signed payload for a future verifier; exact binding to host/challenge/verifier/policy/manifest and per-claim evidence digests.
+- `ParsedHostAttestationResult.cryptographically_verified` is always `false`. The parser does not authenticate the challenge issuer or verify the Ed25519 signature, AK/EK certificate chain, TPM quote, PCRs, event log, reference values, actual evidence blob bytes, runtime controls, current-time expiry or revocation. Parsing an `approved` result is not authorization and cannot enable a guest.
+- The source and test files were statically checked for the 100-character line limit; no over-limit lines remain. The parser uses only the Python standard library and introduces no new dependency or CLI command.
+- The Stage 109B.2 exact-head six-job CI has **not** yet been dispatched or run. The 28 test cases are added but must not be reported as executed/passing until CI returns evidence for the exact branch SHA.
+
+### Host and integration boundaries
+
+- No Linux/KVM host, TPM identity, hardware enrollment, cryptographic attestation verifier, host agent, Firecracker/Jailer, constrained launcher or guest is provisioned or running.
+- No generated-code execution, paid provider dispatch, paid infrastructure, production deployment, buyer contact, publication, sale, payout or revenue is authorized or evidenced.
+- Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; this work remains on a feature branch.
+- Cloudflare Pages Preview suppression remains unconfirmed saved. Do not create a PR while an unapproved public Preview could be triggered.
+
+### Next action — exactly one
+
+Fetch the live head of `feat/stage-109b2-attestation-envelope-contract-2026-12-05` and dispatch `ci.yml` using `workflow_dispatch` on that exact branch. Verify that the resulting run reports the same SHA, inspect all six job logs and pytest summaries, and fix only demonstrated failures. Do not open a PR or implement TPM binary cryptography in this increment.
+
+## 41. Stage 109B.2 CI found shared UTC timestamp-regex defect; correction committed — 5 December 2026
+
+### Initial exact-head CI outcome
+
+- Workflow run [#2530](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47443356215), run ID `47443356215`, was manually dispatched on the then-current branch SHA `a8ec3239e817311dcacbbb68c5e21c92a494764f`. The run's branch and head SHA matched the branch ref at dispatch.
+- Ubuntu Python 3.11 and Ubuntu Python 3.12 completed with failure in `Run tests`; compile passed in both jobs.
+- Both Ubuntu summaries were identical: 1,587 passed, 1 skipped, 23 failed, 2 warnings. All 23 failures were under `tests/test_host_attestation_contract.py`.
+- Root cause: `_TIMESTAMP_RE` used a raw-string pattern with over-escaped digit/dot metacharacters (literal backslash rather than regex digit/wildcard syntax). Valid UTC timestamps such as `2026-12-05T00:00:00Z` were rejected as malformed. This also masked the intended expiry-order and claim-order assertions.
+- At the last observation, the four Windows/macOS jobs were still in progress; the overall workflow had not completed. Their result must be fetched from GitHub rather than inferred from the Ubuntu failure.
+
+### Evidence-backed correction
+
+- Source correction: `a5509549f19adf031d61c0470136f015a908fd31`; changed the UTC timestamp pattern to use the correct regex digit/dot escapes.
+- Added timestamp regression cases in `8cd33aed34353e37f20a613077b5f6ff8a994b10`: valid fractional UTC timestamps, impossible calendar dates and timezone-offset rejection.
+- The corrected source timestamp pattern was fetched from the live branch and confirmed as `r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?Z$"` in the Python source representation (one regex escape per metacharacter).
+- The current Stage 109B.2 branch contains this code/test correction plus documentation. The code and test files were rechecked against the 100-character line limit; no over-limit lines remain.
+- The current suite has 28 test functions (31 parameter-expanded cases). The corrected source/test SHA has not yet been validated by CI. The failed Ubuntu results from run #2530 belong only to the older SHA and must not be reused as validation for the correction.
+
+### Current status and next action
+
+- Stage 109B.2 remains unvalidated; the initial attempt found a real code defect and was not a passing CI run.
+- Re-fetch the live branch head, dispatch a fresh six-job `ci.yml` `workflow_dispatch` run on that exact branch, and verify the run SHA matches. If the old run is still in progress, record its eventual Windows/macOS outcomes separately; do not conflate those with the corrected SHA.
+- Do not open a PR or start TPM cryptographic verification until corrected exact-head CI passes. The parser remains structural only; no key, TPM identity, Linux/KVM host, attester, verifier or sandbox is deployed.
+- Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`. Cloudflare Pages preview suppression is unconfirmed; keep this branch unmerged and without a PR.
+
+
+## 42. Stage 109B.2 appraisal lifetime bounded by challenge; exact-head CI follow-up required — 5 December 2026
+
+### Independent protocol review and fix
+
+- A focused cross-document review found a lifetime gap in `validate_attestation_binding()`: it required the verifier result's `issued_at` to fall inside the challenge validity window, but did not ensure the result's `expires_at` was at or before the challenge's `expires_at`.
+- A result issued just before challenge expiry could therefore carry a longer validity period than the challenge that authorized its appraisal. This was inconsistent with the challenge-bounded freshness contract.
+- Source fix: commit `a0154007223006a240a18c351856a8e04b825cdc`. Binding validation now rejects a result whose expiry exceeds the challenge deadline, while allowing equality at the boundary.
+- Regression coverage: commit `6bccea5da3d03def0ef0b116c1f81fe02086d1a1` adds two tests: expiry beyond the challenge is rejected, and expiry exactly equal to the challenge deadline is accepted.
+- Updated parser suite size: 30 test functions / 33 parameter-expanded cases. No new dependencies, provider calls, external services or host operations were introduced.
+- Design checkpoint updated in commit `15a686903858bd56ea640c6e88bb0a043df0c256`.
+
+### Exact-head CI evidence and limitation
+
+- Follow-up CI run [#2531](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47444128654) ID `47444128654` targeted SHA `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`, which predates the expiry-boundary fix.
+- The run completed successfully: all six Ubuntu/macOS Intel/Windows × Python 3.11/3.12 jobs passed.
+- Per-job totals: Ubuntu and macOS Intel on Python 3.11/3.12 each reported 1,613 passed / 1 skipped / 2 warnings; Windows on Python 3.11/3.12 each reported 1,612 passed / 2 skipped / 2 warnings. Aggregate: 9,676 passed / 8 skipped / 12 warnings.
+- Warnings in each job remained the Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning.
+- The successful run validates the timestamp correction and earlier parser code only. It does not validate the added challenge-expiry bound or its two tests because the run's immutable head SHA is `1437311fcf8c4db742074e01479c8ab1ee5cc7d0`.
+- A fresh `ci.yml` workflow-dispatch run is required on the latest live branch SHA after the new source, tests and docs commits. Verify exact branch/SHA and all six job summaries before calling Stage 109B.2 CI-validated.
+
+### Boundaries unchanged
+
+- Stage 109B.2 remains a structural parser and binding validator only. It does not authenticate verifier identity, verify Ed25519 signatures, validate AK/EK chains, parse TPM quotes, replay PCR event logs, verify hardware measurements or prove runtime controls.
+- `cryptographically_verified` remains unconditionally false. A parsed `approved` decision is not admission authorization and cannot start a guest.
+- No Linux/KVM host, TPM enrollment, Firecracker/Jailer pair, broker, guest, sandbox, paid infrastructure, provider dispatch, generated-code execution, public PR or deployment was created.
+- `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; Cloudflare Pages Preview suppression is still unconfirmed. Keep this feature branch unmerged and without a PR.
+
+
+## 43. Stage 109B.3 pinned Ed25519 appraisal-result signature check implemented; exact-head CI pending — 5 December 2026
+
+### Dependent implementation slice
+
+- New branch: `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`.
+- Base: Stage 109B.2 parser branch head `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
+- Stage 109B.3 source/test implementation checkpoint: `d535fcb1bb56daa66145e1de563c06529d06f3bd`; later documentation-only commits advance the branch. Fetch the live branch HEAD before CI dispatch.
+- Added `src/ai_company/host_attestation_signature_verifier.py` and `tests/test_host_attestation_signature_verifier.py`; design note is `docs/STAGE_109B3_ED25519_RESULT_SIGNATURE_VERIFICATION_2026-12-05.md`.
+- Reuses the existing required `cryptography>=44,<52` dependency. No new dependency, CLI command, network access, key-file loader, host operation or subprocess was introduced.
+- The verifier accepts an explicit verifier ID, key ID and 32-byte raw Ed25519 public key from its caller. It never selects a trust anchor from the untrusted result envelope.
+- It checks canonical 64-byte signature encoding, reparses the canonical signed payload plus signature through the Stage 109B.2 parser, requires exact equality with the supplied parsed dataclass (preventing detached in-memory decision/host fields), and verifies the signature using the maintained Ed25519 implementation.
+- It returns signature-level evidence only. It does not authenticate the challenge, load/rotate/revoke trust anchors, validate certificates, inspect TPM evidence, perform PCR/event-log appraisal, compare result expiry to current time, assess runtime host controls or authorize execution.
+- The new test file has 11 test functions / 14 parameter-expanded cases. Source and test files were checked for the 100-character line limit; no over-limit lines remain. These tests have not yet been executed by this environment or validated by CI.
+- No PR was opened because Cloudflare Pages Preview suppression remains unconfirmed.
+
+### Stage 109B.2 exact-head CI status at this checkpoint
+
+- Run [#2532](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47445547827), ID `47445547827`, targets the exact Stage 109B.2 branch SHA `9a1ede6a39f2e3b687170ff94c4a14c9aa51386d`.
+- Run #2532 completed successfully on the exact target SHA: all six Ubuntu/macOS Intel/Windows × Python 3.11/3.12 jobs succeeded.
+- Per-job pytest summaries: Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11/3.12 each reported 1,615 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each reported 1,614 passed / 2 skipped / 2 warnings. Aggregate: 9,688 passed / 8 skipped / 12 warnings.
+- The 12 warnings are two per job: Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning. No job or test failed.
+- This validates the Stage 109B.2 structural parser/binding implementation on its exact branch head. It is not evidence of a configured verifier, authenticated host, TPM quote validation or sandbox runtime.
+- The separate Stage 109B.3 branch is based on that exact Stage 109B.2 SHA; its signature-verifier source/tests need a separate exact-head six-job CI run.
+
+### Next actions — in order
+
+1. Stage 109B.2 exact-head CI is now validated by run #2532 (6/6 success, 9,688 passed / 8 skipped / 12 warnings). Preserve the exact SHA/run pairing; do not transfer this CI result to the dependent Stage 109B.3 branch.
+2. Fetch the live Stage 109B.3 branch head (the source/test implementation checkpoint is `d535fcb1bb56daa66145e1de563c06529d06f3bd`; subsequent commits are documentation-only), then dispatch `ci.yml` on that branch with the owner's authenticated GitHub CLI and verify the run's immutable SHA matches.
+3. Inspect all six jobs and pytest summaries. Fix only demonstrated defects.
+4. Keep challenge authentication, owner-managed key custody/rotation/revocation and TPM/AK/EK/quote/event-log appraisal as distinct gated increments.
+
+### Boundaries unchanged
+
+- The signed-result signature check is not a host-attestation verdict or an admission capability.
+- No Linux/KVM host, TPM enrollment, attestation service, Firecracker/Jailer, broker, guest, sandbox, paid infrastructure, provider dispatch, generated-code execution, public PR or deployment was created.
+- Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; Cloudflare Pages Preview suppression remains unconfirmed. Keep both Stage 109B.2 and Stage 109B.3 feature branches unmerged and without a PR.
+
+
+## 44. Stage 109B.3 canonical signed-payload hardening committed; newer exact-head CI required — 5 December 2026
+
+### Review correction
+
+- Independent review identified that parsing signed JSON and comparing the resulting object was not sufficient by itself: the signature verifier should also require the exact byte sequence to be the canonical JSON representation defined by Stage 109B.2.
+- Source fix: commit `caa5a94ef3c852199bdc93c69a5a9a903be6e75e` re-serializes the unsigned signed-payload object using sorted keys, ASCII escaping, compact separators and non-finite-number rejection, then requires exact byte equality before reconstructing/parsing the complete result and verifying Ed25519.
+- Regression tests: commit `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1` adds a noncanonical-payload rejection test and a duplicate-key signed-payload rejection test.
+- Updated suite size: 13 test functions / 16 parameter-expanded cases. Source/test files remain within the 100-character line limit. No new dependency, CLI, network call or host side effect was added.
+- The canonical byte comparison also ensures duplicate JSON object keys cannot be silently normalized by the JSON decoder and then accepted under a signature over ambiguous bytes.
+
+### Run #2533 is bound to the earlier implementation
+
+- Run [#2533](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47446643638), ID `47446643638`, was dispatched on SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`. That immutable SHA predates both canonical-payload commits above.
+- At the latest recorded observation, five of six jobs had succeeded; only macOS Intel Python 3.11 remained in `Run tests`.
+- Completed pytest summaries: Ubuntu Python 3.11/3.12 and macOS Intel Python 3.12 each 1,629 passed / 1 skipped / 2 warnings; Windows Python 3.11/3.12 each 1,628 passed / 2 skipped / 2 warnings. These results validate only the initial 11-function/14-case Stage 109B.3 slice on SHA `768f4af...`.
+- Do not transfer run #2533's evidence to the newer branch head. The new canonical-payload source and tests need a fresh exact-head six-job CI run.
+
+### Next actions
+
+1. Fetch the final status and pytest summary for macOS Intel Python 3.11 in run #2533. Record its exact SHA and overall conclusion without inferring success from other jobs.
+2. Fetch the live Stage 109B.3 branch HEAD after the documentation updates and dispatch CI on that exact SHA. Verify exact SHA equality, then inspect all six jobs and test summaries.
+3. Keep Stage 109B.3 as signature-level verification only. Trust-anchor custody, challenge authenticity/replay storage, certificate/TPM appraisal and host admission remain separate increments.
+
+### Boundaries unchanged
+
+- No real verifier trust anchor is configured; tests use ephemeral keys only.
+- No TPM quote, AK/EK chain, PCR/event-log replay, reference-value validation, revocation check, runtime-control appraisal or current-time expiry enforcement is implemented.
+- A verified signature is not proof of secure host state and cannot authorize a guest.
+- No PR, public preview, deployment, Linux/KVM host, sandbox, paid infrastructure, provider dispatch, generated-code execution or money movement was created or enabled.
+
+
+## 45. Stage 109B.3 initial six-platform CI completed green; canonical hardening still awaits exact-head CI — 5 December 2026
+
+### Run #2533 final result
+
+- Workflow run [#2533](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47446643638), ID `47446643638`, completed with conclusion `success`, all six jobs successful, on immutable SHA `768f4afdd3c2296a46fda5e0b34c95e0bedaf448`.
+- Per-job pytest totals:
+  - Ubuntu Python 3.11 and 3.12: 1,629 passed / 1 skipped / 2 warnings each.
+  - macOS Intel Python 3.11 and 3.12: 1,629 passed / 1 skipped / 2 warnings each.
+  - Windows Python 3.11 and 3.12: 1,628 passed / 2 skipped / 2 warnings each.
+- Aggregate: 9,772 passed / 8 skipped / 12 warnings. No test or job failed.
+- The 12 warnings are two per job: Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning.
+- This run validates the initial Stage 109B.3 signature-verification implementation on SHA `768f4af...` only. It does **not** validate later canonical-payload hardening commits.
+
+### Newer implementation that is not covered by #2533
+
+- Source commit `caa5a94ef3c852199bdc93c69a5a9a903be6e75e` requires the unsigned signed-payload bytes to equal the canonical JSON serialization exactly before reparsing the complete envelope and verifying Ed25519.
+- Test commit `d54f78c43ee2630d4dc3568a80b6e3a216f9d9f1` adds explicit rejection tests for noncanonical bytes and duplicate JSON keys.
+- Updated signature-verifier suite: 13 test functions / 16 parameter-expanded cases. Both implementation files were rechecked for the 100-character line limit; no over-limit lines remain.
+- The current branch head at the previous check was `89cbd76d31b4a7f3c43dca2424c021b791e99e93`; this contains those source/test changes plus documentation commits. Fetch the live branch SHA before dispatch.
+- A fresh exact-head six-job CI run is required. Do not transfer #2533's successful CI evidence to the canonical-hardening commits.
+
+### Next action
+
+Fetch the live Stage 109B.3 branch head, dispatch `ci.yml` from the owner's authenticated GitHub CLI on that exact branch and verify the workflow's immutable `head_sha` matches. Inspect all six job logs and pytest summaries.
+
+### Boundaries unchanged
+
+- This remains signature-level verification with an explicitly supplied public key, not a production verifier or host-admission service.
+- No owner-managed public-key trust anchor, authenticated challenge store, TPM quote/AK/EK verifier, PCR/event-log appraisal, reference-value policy, revocation, runtime-control verifier or current-time expiry check is configured.
+- No host execution, guest admission, Linux/KVM host, sandbox, paid infrastructure, provider dispatch, public PR or production deployment was enabled.
+
+
+
+## 46. Stage 109B.3 canonical-payload implementation validated by exact-head six-platform CI — 5 December 2026
+
+### Run #2534 exact-head result
+
+- Workflow run [#2534](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47448071340), ID `47448071340`, completed with conclusion `success` and all six matrix jobs successful.
+- Immutable run SHA and branch HEAD at dispatch: `de5bc98d57e5e3443acf18471beb8677b64e34be`, branch `feat/stage-109b3-ed25519-result-signature-verifier-2026-12-05`, event `workflow_dispatch`.
+- Per-job pytest summaries from each job log:
+  - Ubuntu Python 3.11 and 3.12: 1,631 passed / 1 skipped / 2 warnings each.
+  - macOS Intel Python 3.11 and 3.12: 1,631 passed / 1 skipped / 2 warnings each.
+  - Windows Python 3.11 and 3.12: 1,630 passed / 2 skipped / 2 warnings each.
+- Aggregate: **9,784 passed / 8 skipped / 12 warnings**. No test or job failed.
+- Warnings remain two per job: Starlette/AnyIO `BlockingPortal` deprecation and the creative-motion `webp_anim` feature warning.
+- This exact-head run validates the canonical JSON byte equality enforcement and explicit noncanonical-payload/duplicate-key regression tests added after #2533. It validates the branch's source/test suite on the immutable SHA above, not a production verifier or host admission service.
+
+### Stage 109B.3 state
+
+- The pinned Ed25519 result-signature verifier and its 13 test functions / 16 parameter-expanded cases are now validated by exact-head CI.
+- The verifier still accepts a caller-supplied raw public key; no owner-managed trust-anchor store, enrollment, rotation, expiry, revocation or authenticated key distribution is implemented.
+- A valid result signature proves only that the corresponding private key signed the exact canonical payload. It does not authenticate challenge issuance, prove TPM/AK/EK/PCR/event-log evidence, appraise live runtime controls, check current-time expiry or authorize host/guest execution.
+- Documentation updated on this feature branch after run #2534. The new documentation commit does not alter source/tests and is not part of the #2534 tested SHA.
+
+### Next bounded increment
+
+- Design and test a trust-anchor lifecycle contract before implementing key storage or runtime integration. It must define owner-controlled enrollment, immutable key identity/version, activation/expiry, revocation, rotation with overlap semantics, audit events, configuration provenance and fail-closed behavior. No default, self-enrolling or result-supplied trust.
+- Keep authenticated challenge issuance/one-time replay prevention as a separate subsequent stage. Do not proceed to TPM binary parsing, guest admission or execution integration without the relevant maintained verifier, protected reference-value policy and approved host.
+
+### Boundaries unchanged
+
+- No PR, merge, public preview, deployment, infrastructure spending, paid provider dispatch, generated-code execution, Linux/KVM host, TPM enrollment, sandbox, guest, buyer contact or money movement was created or enabled.
+- Cloudflare Pages Preview suppression remains unconfirmed; keep the branch unmerged and without a PR.
+- The green six-job CI is software validation only. It does not establish an operational AI ecosystem or a production-secure host.
+
+
+## 47. Stage 109B.4 trust-anchor lifecycle design and repository-fit review — 5 December 2026
+
+### Design artifact
+
+- Added [Stage 109B.4 verifier trust-anchor lifecycle design](STAGE_109B4_VERIFIER_TRUST_ANCHOR_LIFECYCLE_DESIGN_2026-12-05.md).
+- It specifies authenticated trust-bundle structure, immutable verifier/key identities, PENDING/ACTIVE/RETIRING/RETIRED/REVOKED states, owner-controlled enrollment, bounded rotation overlap, immediate revocation, trusted-time requirements, anti-rollback and audit semantics, fail-closed resolution, and adversarial test requirements.
+- The design keeps signature verification, trust authorization, evidence appraisal and host admission as separate decisions.
+- This is a design document only. It does not create keys, configure a trust bundle, authenticate an owner, sign a bundle, persist trust state or authorize host execution.
+
+### Repository-fit findings
+
+- Existing credential_store.py is specifically for provider API secrets in approved OS keyring backends. It is not an owner-authenticated trust-bundle authority and must not be reused as one.
+- Existing approvals.py explicitly records an approval assertion but does not authenticate the human approver; a separate owner-authenticated interface is required. An approval row alone cannot authorize key enrollment.
+- Existing approval/governance events live in mutable SQLite storage. A local hash chain in the same database cannot independently prevent database-snapshot rollback.
+- database.py notes that production remains SQLite-only until durable stores migrate and pass PostgreSQL concurrency testing. No independent remote monotonic authority or hardware counter was found in the inspected components.
+- Therefore, the next code slice is restricted to a typed bounded trust-bundle schema/parser and pure lifecycle-transition validation. It must not load provider credentials, sign bundles, write approvals, persist generations, or make network calls.
+
+### Next dependency
+
+- Before protected trust-bundle authentication or anti-rollback implementation, identify and separately approve an owner-controlled signing authority, protected deployment root, authenticated approval interface, and external monotonic persistence mechanism.
+- Keep challenge issuance/replay prevention, TPM quote verification, event-log appraisal and host admission as separate later stages.
+
+### Boundaries unchanged
+
+- Stage 109B.3 source/tests remain validated by exact-head run #2534 on SHA de5bc98d57e5e3443acf18471beb8677b64e34be (6/6 jobs; 9,784 passed / 8 skipped / 12 warnings).
+- The new Stage 109B.4 design is not executable code and has no CI claim.
+- No trust root/key was generated or enrolled; no PR, merge, public preview, deployment, infrastructure spend, paid provider dispatch, TPM access, guest execution or money movement was enabled.
+- Cloudflare Pages Preview suppression remains unconfirmed; keep the branch unmerged and without a PR.
+
+
+## 48. Stage 109B.4A bounded trust-bundle parser and lifecycle validator added — 5 December 2026
+
+### Implementation
+
+- Added src/ai_company/verifier_trust_bundle.py.
+- Added tests/test_verifier_trust_bundle.py with 20 test functions / 50 parameter-expanded cases.
+- Parser controls include bounded UTF-8 JSON, duplicate-key rejection, exact schema fields, canonical whole-document bytes, strict UTC timestamps, exact Ed25519 raw key/signature lengths, canonical base64url, SHA-256 public-key fingerprint matching, unique key IDs/fingerprints, environment/purpose binding and retirement-cutoff consistency.
+- Exposes a domain-separated canonical unsigned payload using the fixed context AI-COMPANY-VERIFIER-TRUST-BUNDLE-V1 plus NUL before the canonical JSON bytes.
+- ParsedVerifierTrustBundle.cryptographically_authenticated is always false. This is intentionally structural parsing only; no owner root signature is checked and no parsed key becomes trusted.
+- Pure lifecycle validation allows PENDING -> ACTIVE/REVOKED, ACTIVE -> RETIRING/REVOKED, and RETIRING -> RETIRED/REVOKED. RETIRED and REVOKED are terminal.
+- No new dependency, CLI, network operation, keyring access, owner approval, persistence, TPM access or execution path was added.
+- Source and test files have no lines over 100 characters.
+
+### Validation status
+
+- The new Stage 109B.4A source and tests have not yet been run by CI. Do not claim these 50 parameter-expanded cases passed until a six-job exact-head workflow run completes.
+- Existing Stage 109B.3 exact-head CI evidence remains run #2534 on SHA de5bc98d57e5e3443acf18471beb8677b64e34be; it does not cover this new parser.
+
+### Next action and boundaries
+
+- Review the new parser/state machine and dispatch a fresh six-job CI run on the exact current branch HEAD; inspect all job logs and pytest summaries.
+- Do not implement a trust resolver, root signature verification, owner enrollment, persistence or anti-rollback until an owner-controlled authority and external monotonic mechanism are separately identified and approved.
+- No trust root/key was generated or enrolled; no PR, merge, public preview, deployment, infrastructure spend, provider dispatch, TPM access, guest execution or money movement was enabled.
+
+
+## 49. Stage 109B.4A isolated on a dedicated feature branch — 5 December 2026
+
+- Created branch feat/stage-109b4a-verifier-trust-bundle-parser-2026-12-05 from exact commit 4ae4d59d9ed7fab704dd0ad8c3823e1e02190056, preserving the Stage 109B.3 parent and the new parser/tests.
+- Stage 109B.4A source/test files are unchanged from the reviewed blobs: source cbc2c297486fcf495fd524e108f270b69239d17f and tests 235b35864bfbd419e030dda432ff857ed44306c0.
+- The dedicated branch is the active target for the first Stage 109B.4A exact-head CI run. Fetch its live HEAD immediately before dispatch; documentation commits may follow the source/test checkpoint.
+- No PR was opened, no merge or deployment occurred, and Cloudflare Pages Preview suppression remains unconfirmed.
+
+
+## 50. Stage 109B.4A domain-separator correctness follow-up — 5 December 2026
+
+### Static review finding
+
+- A second static review found that the initial Stage 109B.4A source encoded the domain-separator suffix as the two-character text sequence `\\x00`, rather than an actual NUL byte. The initial test repeated that same spelling, so its equality assertion was not an independent check of the required NUL separator.
+- This is a semantic defect in the signed-payload format even though the initial parser can structurally parse the bundle. It must be corrected before the trust-bundle format is treated as conforming to the design.
+
+### Correction
+
+- Created follow-up branch `fix/stage-109b4a-domain-separator-nul-2026-12-05` from the exact Stage 109B.4A checkpoint `0662010ecb9706ac60ee1e4504988bde0435f620`.
+- `src/ai_company/verifier_trust_bundle.py` now builds the fixed context as the literal ASCII prefix plus `bytes([0])`, ensuring the final context byte is an actual NUL byte.
+- `tests/test_verifier_trust_bundle.py` independently constructs the expected signed payload using the ASCII prefix plus `bytes([0])`; it no longer mirrors the previous escaped-string spelling.
+- Corrected source blob: `fd15ab6a3151f478397a9cf9d912cfe4d6dc68ee`.
+- Corrected test blob: `02e24dfd5efe0310fd8b1eacdca60191f256c631`.
+- Follow-up code/test checkpoint before continuity documentation: `d6ebfe68536d9ac8e6850d70fe37b78af2a8635f`.
+- Both corrected files were re-fetched from GitHub and checked: no source/test line exceeds 100 characters.
+
+### CI separation
+
+- Initial Stage 109B.4A run #2535 was dispatched on the parent checkpoint `0662010ecb9706ac60ee1e4504988bde0435f620`; it does not include the correction above.
+- Run #2535 must not be cited as validation of the corrected NUL domain separator. The corrected branch requires its own six-job exact-head CI run.
+- Do not treat the parser as trust authentication: `cryptographically_authenticated` remains hard-coded false. No trust root was provisioned, no bundle signature is verified, no keys are enrolled, and no resolver/anti-rollback/persistence/host admission is enabled.
+- No PR, merge, preview, deployment, spend, TPM access, guest execution, paid provider dispatch or money movement was performed.
+
+
+
+## 51. Stage 109B.4A Windows CI failure and bounded pytest IDs — 5 December 2026
+
+### Exact-head CI result
+
+- Corrected domain-separator branch HEAD tested by workflow run [#2536](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47449990893): `549b20c21035d1e128f43a5e2c5b5d41e2570f04`.
+- Run #2536 completed with conclusion `failure`, not green.
+- Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11/3.12 all succeeded. Each reported 1,681 passed / 1 skipped / 2 warnings.
+- Windows Python 3.11/3.12 both failed during pytest setup for the large-input parameterized test. Each reported 1,679 passed / 2 skipped / 2 warnings / 2 errors.
+- Both Windows logs report `ValueError: the environment variable is longer than 32767 characters`. The oversize payload was being expanded into an enormous pytest parameter ID; on Windows, pytest's per-test environment marker exceeded the operating-system environment-variable limit. This is a test-harness portability failure, not evidence of a parser assertion failure.
+- The actual oversized-input rejection remains a required parser test; do not remove or shrink the 65,537-byte payload merely to avoid the platform limit.
+
+### Correction committed
+
+- Updated `tests/test_verifier_trust_bundle.py` to assign bounded explicit IDs to the four invalid-root/document-size parameters: `empty`, `oversized_document`, `invalid_utf8`, and `non_object_root`.
+- This preserves the 65,537-byte oversized-input case while preventing pytest from embedding its full byte representation into the test node ID.
+- Correction commit: `ce7acaffd78b9928d5ddac1146248bfa1ffcc85c`.
+- Updated test blob: `9771d73034e8063c32cb960b132cdadfa1630297`.
+- This test-only correction has not yet been run by CI. Fetch the live branch HEAD and run the complete six-job matrix before treating Stage 109B.4A as validated.
+
+### Boundaries and next action
+
+- Keep the corrected NUL domain separator: source blob `fd15ab6a3151f478397a9cf9d912cfe4d6dc68ee`; no change to source semantics was required by #2536.
+- `cryptographically_authenticated` remains hard-coded false. No bundle signer is authenticated, no trust root/key is provisioned or enrolled, and no trust resolver/anti-rollback persistence/host admission/guest execution is enabled.
+- Do not remove adversarial oversized-input coverage. Keep pytest IDs short and deterministic across operating systems.
+- No PR, merge, public preview, deployment, spend, paid provider dispatch, TPM access, guest execution, buyer contact or money movement occurred.
+- Cloudflare Pages Preview suppression remains unconfirmed; do not open a PR that could create an unapproved preview.
+- **Next action:** dispatch six-job CI on the exact current branch HEAD after the continuity files are updated; inspect all six pytest summaries and compile results.
+
+
+## 52. Stage 109B.4A validated; Stage 109B.4B pinned bundle-signature verifier started — 5 December 2026
+
+### Stage 109B.4A exact-head validation
+
+- Corrected parser/test branch: `fix/stage-109b4a-domain-separator-nul-2026-12-05`.
+- Exact tested and live branch HEAD: `ee5368e386e1d17d735bdc36bdc0f803d5085853`.
+- Workflow [#2537](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47451240892) completed with conclusion `success`; all six matrix jobs succeeded on that exact SHA.
+- Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11/3.12 each reported 1,681 passed / 1 skipped / 2 warnings.
+- Windows Python 3.11/3.12 each reported 1,680 passed / 2 skipped / 2 warnings.
+- Aggregate: **10,084 passed / 8 skipped / 12 warnings**, no failed tests.
+- Windows test-ID portability correction is included in this run. The 65,537-byte oversized-input case remains present and is now assigned the bounded pytest ID `oversized_document`.
+- Warnings were the repeated Starlette/AnyIO `BlockingPortal` deprecation and Pillow `webp_anim` feature warning.
+- This validates the corrected structural parser and pure lifecycle validator only. It does not authenticate a root, establish owner trust, provide anti-rollback, validate TPM evidence or admit a host.
+
+### Stage 109B.4B implementation
+
+- Created isolated branch `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05` from the exact Stage 109B.4A validated SHA above.
+- Added `src/ai_company/trust_bundle_signature_verifier.py` (blob `d34db04d774407545b47f46ae5bf637919c467b0`).
+- Added `tests/test_trust_bundle_signature_verifier.py` (blob `07d080b72125750f340870057b77cef32ca0534d`).
+- Added `docs/STAGE_109B4B_PINNED_TRUST_BUNDLE_SIGNATURE_VERIFICATION_2026-12-05.md`.
+- Verifier accepts a parsed bundle and exactly one caller-supplied Ed25519 raw public key plus explicit expected authority ID/key ID. It rejects mismatched IDs, invalid key/signature lengths, noncanonical signature encoding, invalid signatures and detached parsed fields.
+- It verifies the exact Stage 109B.4A domain-separated payload (fixed ASCII context plus an actual NUL byte) after reconstructing and reparsing the complete bundle to require exact dataclass equality.
+- Test fixtures generate ephemeral Ed25519 keys in-process; no private key is stored in the repository.
+- No new dependency, CLI, trust resolver, key loading, keyring access, owner approval, persistence, network request or execution path was added.
+- Source/test files were re-fetched and checked; neither contains lines over 100 characters.
+- Source/test CI has not yet run on this implementation. Do not claim the new tests pass until a complete exact-head six-job run is green.
+
+### Security boundary and next dependency
+
+- Signature success means only that the caller-supplied public key verifies the exact trust-bundle payload and the declared authority IDs match the caller's expected IDs.
+- It does not prove that the caller's public key is owner-authorized, independently protected or current. It does not provide anti-rollback, trusted-time, enrollment, TPM appraisal, runtime verification or host admission.
+- `ParsedVerifierTrustBundle.cryptographically_authenticated` remains hard-coded false. Do not change it and do not use the signature result as an admission or execution token.
+- No production trust root is provisioned. The existing provider keyring and SQLite approval ledger remain unsuitable as owner-authenticated trust authority/independent anti-rollback storage.
+- The next dependency after exact-head CI is a separately approved owner-controlled installation/deployment authority capable of supplying the pinned trust root and an external monotonic anti-rollback mechanism. Until those exist, do not implement production resolver/enrollment/persistence/admission.
+
+### Repository and operational boundaries
+
+- Live `main` remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; Stage 109B.4A and 109B.4B are not merged.
+- No PR is open for the new B4B branch. Cloudflare Pages Preview suppression remains unconfirmed; do not open a PR while opening one could create an unapproved public preview.
+- No deployment, infrastructure spend, paid provider dispatch, account/KYC action, buyer contact, public product launch, payout or revenue was performed or verified.
+- Keep demo mode, provider dispatch, and generated-code execution disabled. Preserve all owner approval gates.
+
+### One next action
+
+- Complete static review of B4B source/tests/docs, fetch exact current branch HEAD, then run a full six-job exact-head CI. Fix any test or implementation failures before proceeding to another dependency.
+
+
+## 53. Stage 109B.4B test hardening — 5 December 2026
+
+- Strengthened `tests/test_trust_bundle_signature_verifier.py` so signature-tampering coverage changes both the signature text and decoded bytes, reparses the resulting canonical bundle, and requires Ed25519 verification to reject it. This exercises a correctly structured but cryptographically invalid signature, rather than only a detached dataclass inconsistency.
+- Updated test blob: `ed6f68a7b64b7a08204c6c03bc58efc918291794`.
+- Test module currently has 9 test functions / 15 parameter-expanded cases. Both source/test files were re-fetched from GitHub and have no lines over 100 characters.
+- The B4B code and tests remain unvalidated by CI. Current branch head must be fetched after documentation commits, then a complete six-job exact-head run is required.
+- This is still signature-level verification against a caller-supplied key. It does not authenticate the provenance of that key, authorize bundle entries, establish anti-rollback, or grant execution permission.
+
+
+
+## 54. Stage 109B.4B exact-head CI validated; integration divergence recorded — 5 December 2026
+
+### Exact-head verification
+
+- Live branch `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05` HEAD and tested SHA: `7f1c7479ac50bb569319cf333d289564497152fc`.
+- Workflow [#2538](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47452489358) completed with conclusion `success`; all six jobs completed successfully on that exact SHA.
+- Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11/3.12 each: 1,696 passed / 1 skipped / 2 warnings.
+- Windows Python 3.11/3.12 each: 1,695 passed / 2 skipped / 2 warnings.
+- Aggregate: **10,174 passed / 8 skipped / 12 warnings**, zero failed tests. All six jobs passed `python -m compileall -q src tests`.
+- The two warnings repeated per job: Starlette/AnyIO `BlockingPortal` deprecation and Pillow `webp_anim` feature warning.
+- Source blob `d34db04d774407545b47f46ae5bf637919c467b0`; test blob `ed6f68a7b64b7a08204c6c03bc58efc918291794`; design blob `2db2e821ea07de123110cb6113bb270cf77d6a1b`.
+- This validates the B4B signature-verification code/tests only. It does not authenticate the provenance of the caller-supplied root key, provision an owner root, implement anti-rollback, trusted time, enrollment/revocation, TPM appraisal, host admission or generated-code execution.
+
+### Integration divergence discovered
+
+- Live `main` at verification: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- B4B branch: `7f1c7479ac50bb569319cf333d289564497152fc`.
+- GitHub compare `main...B4B`: status `diverged`, 328 commits ahead / 1 behind, merge base `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+- No B4B PR is open. Do not merge the 328-commit branch wholesale or blindly rebase. Identify the single main-side commit and determine whether it affects B4B dependencies; use focused recovery after review.
+- Cloudflare Pages Preview suppression remains unconfirmed; no PR is opened.
+
+### Checkpoint correction
+
+- Earlier sections 52/53 and the previous CONTINUE_HERE entry stated B4B CI was pending. This addendum supersedes those status statements; preserve the historical entries as chronology.
+- No deployment, spend, paid provider call, public publication, buyer contact, sale, payout or revenue was performed or verified.
+- One next action: inspect the exact single commit by which `main` is ahead of B4B and reconcile dependency impact before any integration change.
+
+
+## 55. Stage 109B.4B selective recovery onto current main — 5 December 2026
+
+### Reconciliation completed
+
+- Re-fetched live default branch `main` at `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- Compared the original B4B branch `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05` against main: GitHub reported `diverged`, 330 commits ahead / 1 behind, merge base `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+- Inspected the exact missing main-side commit `614b7ecaf3a63a17768d11a74437cbf4b18ada26`: it deletes only `docs/OWNER_PROMPT_COMMERCIAL_EXECUTION_2026-11-30.txt`. No source, dependency or B4B trust-bundle prerequisite is changed by that commit.
+- No wholesale merge, rebase, force-push or history rewrite was performed.
+
+### Selective recovery branch
+
+- Created clean branch `feat/stage-109b4b-selective-mainline-recovery-2026-12-05` directly from live main `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- Ported only:
+  - `src/ai_company/verifier_trust_bundle.py`
+  - `tests/test_verifier_trust_bundle.py`
+  - `src/ai_company/trust_bundle_signature_verifier.py`
+  - `tests/test_trust_bundle_signature_verifier.py`
+  - Stage 109B.4 lifecycle design and Stage 109B.4B implementation notes
+  - Direct dependency `cryptography>=44,<52` in root `pyproject.toml`
+- Preserved the current main FastAPI dependency range and all unrelated main code.
+- Pre-commit static check confirmed all four source/test files have no lines over 100 characters.
+- The previous branch's source/test blobs are unchanged; previous exact-head CI #2538 validated those same source/test blobs, but **does not validate the new recovery commit or its compatibility with current main**.
+
+### CI and integration boundary
+
+- New recovery branch exact-head CI: pending verification; do not claim success until the new run identifies the exact branch SHA and all six jobs pass.
+- No PR opened. Cloudflare Pages automatic PR preview/publication remains unverified and is a stop gate for PR creation.
+- Current main remains unchanged. No merge, production deployment, publishing, spend, paid provider request, credential retrieval, buyer contact, sale, payout or revenue occurred.
+- Trust remains non-operational: no authenticated owner root, enrollment/revocation authority, external monotonic anti-rollback store, trusted time, TPM appraisal or host admission exists.
+
+### One next action
+
+Re-fetch the new recovery branch HEAD and inspect its exact-head six-job CI run, including pytest totals and `compileall` status, then update this checkpoint with the immutable result.
+
+
+## 56. Stage 109B.4B selective recovery exact-head validation and security review — 5 December 2026
+
+### Exact-head CI result
+
+- Recovery branch: `feat/stage-109b4b-selective-mainline-recovery-2026-12-05`.
+- Exact branch head and tested commit: `76432347072c124e9aedeac52814a654a59cf849`, one commit ahead and zero behind live main `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- Workflow run [47502499973](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47502499973) completed with conclusion `success`; all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs completed successfully on the exact SHA.
+- Every job passed `python -m compileall -q src tests`.
+- Every job reported **1,474 passed / 1 skipped / 3 warnings**. Aggregate: **8,844 passed / 6 skipped / 18 warnings**, zero failures.
+- The three warnings repeated per job: FastAPI/OpenTelemetry deprecation, Starlette test-client/httpx deprecation, and existing Pillow `webp_anim` feature warning. No warning is a test failure.
+- This is full repository source/test validation on the selective recovery commit. It is not deployment, operational-host, trust-root, anti-rollback or runtime-admission evidence.
+
+### Independent implementation review
+
+- Reviewed the bounded parser, Ed25519 verifier, tests, dependency change and stage design notes on the recovery branch.
+- Parser boundaries remain explicit: bounded UTF-8 JSON, duplicate-key rejection, exact schemas, canonical byte serialization, actual NUL domain separator, strict UTC timestamps, canonical base64url, Ed25519 key/signature lengths, fingerprints, environment/purpose binding and bounded lifecycle transitions.
+- Signature verifier accepts one explicit caller-supplied raw public key and expected authority identifiers; it reconstructs and reparses the complete canonical bundle, requires exact parsed-object equality, and verifies the exact signed payload with the maintained `cryptography` implementation.
+- Test fixtures generate ephemeral signing keys. No production private key, owner credential, secret, network call or persistence path is added.
+- No concrete correctness defect was identified within the declared Stage 109B.4B scope. The absence of owner-root authentication, authenticated enrollment/revocation, trusted time, external anti-rollback, TPM appraisal and host admission is an intentional and documented security boundary—not a capability to imply or bypass.
+
+### Integration and external side-effect gate
+
+- Live main remains `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; recovery remains an isolated one-commit feature branch.
+- The historical Stage 109B.4B source branch and its exact-head run #2538 remain historical evidence; the newly recovered exact-head evidence is run 47502499973.
+- No PR was opened. Plugin discovery did not find an available Cloudflare Pages control integration. Cloudflare automatic PR preview suppression/configuration therefore remains unverified and cannot be safely changed from the currently available connected tools.
+- Do not create a PR, merge, or trigger a public Pages preview until an authorized Cloudflare-side decoupling or suppression is independently verified.
+- No deployment, provider spend, paid API request, credential retrieval, buyer contact, publication, purchase, sale, payout or revenue occurred.
+- Trust remains non-operational: no authenticated owner root, authenticated installation authority, independent monotonic store, trusted time, approved TPM-backed host or guest admission exists.
+
+### One next action
+
+Verify or decouple the Cloudflare Pages PR-preview side effect through an authorized Cloudflare project control before opening the focused review PR. Until that external gate is resolved, preserve this validated branch and continue only non-publishing, reversible work.
+
+
+## 57. Cloudflare Pages publication gate made actionable — 5 December 2026
+
+### Current finding
+
+- The repository's Cloudflare Pages Git integration has historically returned commit-specific preview URLs. A Pages project connected to GitHub automatically creates a unique preview URL for new pull requests from the same repository.
+- Cloudflare's official documentation states that preview deployments are public by default unless an Access policy is enabled:
+  - Git integration: https://developers.cloudflare.com/pages/configuration/git-integration/
+  - Preview deployments: https://developers.cloudflare.com/pages/configuration/preview-deployments/
+  - Branch deployment controls: https://developers.cloudflare.com/pages/configuration/branch-build-controls/
+- Plugin discovery did not surface a Cloudflare account-control integration. No Cloudflare account credential or authorized Pages API access is available through the connected tools. Do not ask the owner to paste an API token or secret into chat.
+
+### Exact Cloudflare-side gate
+
+The historical GitHub Pages check identified a project named `seller-screening-research`; an account owner must verify that this is still the Pages project connected to this repository before changing it.
+
+In Cloudflare Dashboard:
+1. Open **Workers & Pages** and select the verified Pages project.
+2. Open **Settings → Builds & deployments → Branch control** (the dashboard may expose separate production and preview controls).
+3. Set **Preview branch** to **None** to disable automatic builds/deployments for all preview branches, then save.
+4. Inspect the configured **Production branch**. If it is `main`, keep **Enable automatic production branch deployments** disabled until a separately approved production publication is intended. Production and preview controls are independent.
+5. Confirm the saved values by re-opening the settings page. Do not infer that saving succeeded merely from a button click.
+
+The Cloudflare API's corresponding project fields are `preview_deployment_setting: "none"` and, when production deployment must remain paused, `production_deployments_enabled: false`. Use only an authorized Cloudflare control plane; no API token belongs in chat, Git or repository files.
+
+### PR release gate after configuration
+
+- Keep the recovery branch unmerged and do not open a PR before the Cloudflare account owner confirms the saved configuration.
+- After that confirmation, open the focused PR and inspect the actual GitHub checks. Acceptance requires the normal code checks to run while no Cloudflare Pages Preview URL or deployment is created.
+- This does not authorize a production deployment, public release, paid provider call or financial action.
+- If the Pages setting cannot be changed, keep the validated branch without a PR and continue only reversible non-publishing work.
+
+### One next action
+
+Have the Cloudflare account owner set Preview branch to **None**, verify whether `main` is the production branch and keep production auto-deployment paused pending separate release approval, then confirm the saved configuration. No repository-side tool can safely substitute for this account-level control.
+
+
+## 58. Trust-anchor lifecycle transition tests hardened — 5 December 2026
+
+### Test changes
+
+- Commit `24d8436e81262af89d8139477bfaefcad69ebe1c` replaced the partial allowed-transition list with a full 5 × 5 matrix over PENDING, ACTIVE, RETIRING, RETIRED and REVOKED. The test independently declares the permitted edges and requires every other pair to raise `TrustAnchorTransitionError`.
+- Static review found that the matrix did not explicitly cover unsupported string values. Commit `5edf8f9793343e24b4012256985a88f75acda726` adds four negative cases: unknown and empty values in both the current-state and next-state positions.
+- Only `tests/test_verifier_trust_bundle.py` changed in these two commits; the lifecycle implementation and production source remain unchanged. The updated test file has 325 lines and a maximum line length of 83 characters.
+
+### Exact-head validation
+
+- Current recovery branch: `feat/stage-109b4b-selective-mainline-recovery-2026-12-05`.
+- Exact tested HEAD: `5edf8f9793343e24b4012256985a88f75acda726`; branch comparison against live main `614b7ecaf3a63a17768d11a74437cbf4b18ada26` is five commits ahead / zero behind.
+- Workflow [47504717295](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47504717295) is currently in progress. Five of six matrix jobs have completed successfully; all six have passed `python -m compileall -q src tests`.
+- The five completed jobs (Ubuntu 3.11/3.12, macOS 3.11/3.12, Windows 3.12) each report **1,492 passed / 1 skipped / 3 warnings**. The Windows Python 3.11 pytest step is still in progress; do not claim six-job completion until its result is recorded.
+- The three repeated warnings are FastAPI/OpenTelemetry deprecation, Starlette/httpx test-client deprecation and Pillow's existing `webp_anim` feature warning.
+
+### Security and integration boundaries
+
+- This is additional coverage for the existing pure, in-memory lifecycle validator. It does not add bundle persistence, enrollment, signer authentication, owner-root authorization, trusted time, external monotonic anti-rollback, TPM appraisal, host admission or generated-code execution.
+- Live `main` remains unchanged. No PR was opened for this branch, no merge or public preview was triggered, and no production deployment, paid provider use, buyer contact, purchase, sale, payout or revenue occurred.
+- The Cloudflare Pages preview gate remains unresolved. Open PR #198 records an automatically generated public preview; do not open another PR until the account owner verifies Preview branch = None and confirms production auto-deployment remains paused where required.
+
+### One next action
+
+Fetch the final result and pytest summary for the remaining Windows Python 3.11 job in workflow 47504717295, then update this checkpoint with the exact six-job outcome before advancing.
+
