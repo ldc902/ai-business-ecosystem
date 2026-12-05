@@ -53,6 +53,7 @@ _CODEQL_REQUIRED_STEPS = frozenset({"Perform CodeQL Analysis"})
 _REQUIRED_CHECK_CONTEXTS = _CI_JOB_NAMES | _CODEQL_JOB_NAMES
 _MAX_EVIDENCE_AGE_SECONDS = 300
 _EXPECTED_ACTIONS_INTEGRATION_ID = 15368
+_MAX_CANONICAL_JSON_BYTES = 2 * 1024 * 1024
 
 
 class CouncilReviewEvidenceError(ValueError):
@@ -61,6 +62,34 @@ class CouncilReviewEvidenceError(ValueError):
 
 def _fail(message: str) -> None:
     raise CouncilReviewEvidenceError(message)
+
+
+def _parse_canonical_json(raw: bytes) -> Any:
+    if not isinstance(raw, bytes) or not raw or len(raw) > _MAX_CANONICAL_JSON_BYTES:
+        _fail("Canonical JSON evidence is empty or exceeds its configured size limit.")
+
+    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        parsed: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in parsed:
+                _fail("Canonical JSON evidence contains a duplicate object key.")
+            parsed[key] = value
+        return parsed
+
+    try:
+        parsed = json.loads(
+            raw.decode("utf-8", "strict"),
+            object_pairs_hook=reject_duplicates,
+            parse_constant=lambda _value: _fail("Canonical JSON evidence contains a non-finite number."),
+        )
+        canonical = canonical_json_bytes(parsed)
+    except CouncilReviewEvidenceError:
+        raise
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, RecursionError):
+        _fail("Canonical JSON evidence is malformed.")
+    if canonical != raw:
+        _fail("Evidence JSON is valid but not in the canonical byte representation.")
+    return parsed
 
 
 def _timestamp(value: Any, field: str) -> str:
@@ -241,7 +270,7 @@ class VerifiedCouncilReviewEvidence:
             _fail("A complete deployment inventory is required.")
         if not isinstance(self.canonical_bytes, bytes) or hashlib.sha256(self.canonical_bytes).hexdigest() != self.sha256:
             _fail("Combined council evidence canonical digest is invalid.")
-        canonical_document = parse_canonical_json(self.canonical_bytes)
+        canonical_document = _parse_canonical_json(self.canonical_bytes)
         expected_document = self.to_dict()
         expected_document.pop("sha256")
         if canonical_document != expected_document:
@@ -293,7 +322,7 @@ def combine_verified_council_evidence(
     _sha(source.evidence_sha256, "source evidence SHA-256")
     if source.diff_manifest.sha256 != hashlib.sha256(source.diff_manifest.canonical_bytes).hexdigest():
         _fail("Canonical diff manifest bytes do not match their SHA-256.")
-    parse_canonical_json(source.diff_manifest.canonical_bytes)
+    _parse_canonical_json(source.diff_manifest.canonical_bytes)
     source_document = {
         "schema_version": 1,
         "repository_full_name": source.repository_full_name,
@@ -492,7 +521,7 @@ def combine_verified_council_evidence(
         _fail("Live repository policy/deployment evidence does not meet the approved merge-safety policy.")
     if hashlib.sha256(policy.canonical_bytes).hexdigest() != policy.sha256:
         _fail("Repository policy canonical bytes do not match their evidence digest.")
-    policy_document = parse_canonical_json(policy.canonical_bytes)
+    policy_document = _parse_canonical_json(policy.canonical_bytes)
     expected_policy_keys = {
         "schema_version",
         "repository_full_name",
