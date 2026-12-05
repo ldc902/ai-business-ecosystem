@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from ai_company.agent_registry import AgentRegistry
 from ai_company.council_review_envelope import CouncilReviewEnvelope, CouncilReviewEnvelopeError
 from ai_company.github_actions_oidc import VerifiedReviewerWorkflowIdentity
 from ai_company.github_actions_reviewer_run import VerifiedReviewerRunPRBinding
@@ -173,7 +174,34 @@ def create_open_round_with_evidence(tmp_path):
         checks=checks,
         policy=policy,
     )
-    ledger = CouncilReviewLedger(str(tmp_path / "council-with-evidence.sqlite3"))
+    database_path = str(tmp_path / "council-with-evidence.sqlite3")
+    ledger = CouncilReviewLedger(database_path)
+    registry = AgentRegistry(database_path)
+    profiles = (
+        ("architect", "openai", "gpt-4o-mini", "openai-adapter-v1"),
+        ("reviewer", "deepseek", "deepseek-chat", "deepseek-adapter-v1"),
+        ("test_engineer", "groq", "llama-3.3-70b", "groq-adapter-v1"),
+    )
+    for role, provider, model, adapter in profiles:
+        registry.configure_agent(
+            role,
+            display_name=f"{role.replace('_', ' ').title()} Reviewer",
+            role=role,
+            provider=provider,
+            model=model,
+            adapter_version=adapter,
+            modalities=["text"],
+            capabilities=["code_review"],
+            declared_scopes=["read_only_review"],
+            actor="test-owner",
+            reason="Configure a dedicated source review identity",
+        )
+        registry.transition_agent(
+            role,
+            new_status="enabled",
+            actor="test-owner",
+            reason="Enable a configured source review identity",
+        )
     ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
     return ledger, envelope, evidence
 
@@ -278,6 +306,13 @@ def add_oidc_assignment(
             f"1474456259:{workflow_run_id}:{workflow_run_attempt}:{role_name}",
         )
     )
+    profile = AgentRegistry(ledger.database_path).get_agent(role_name)
+    if not isinstance(profile, dict) or profile.get("status") != "enabled":
+        raise AssertionError("OIDC ledger tests require an enabled reviewer registry profile.")
+    changes.setdefault("registry_version", profile["version"])
+    changes.setdefault("provider", profile["provider"])
+    changes.setdefault("model", profile["model"])
+    changes.setdefault("adapter", profile["adapter_version"])
     return add_assignment(
         ledger,
         envelope,
@@ -1214,6 +1249,58 @@ def test_oidc_consumption_rejects_untyped_or_missing_verified_evidence(tmp_path)
             assignment_id=assignment.assignment_id,
             consumed_by="council-oidc-authenticator",
         )
+
+
+def test_oidc_consumption_rejects_registry_profile_changed_after_assignment(tmp_path):
+    ledger, envelope, evidence = create_open_round_with_evidence(tmp_path)
+    assignment = add_oidc_assignment(ledger, envelope, "architect")
+    identity, binding = make_oidc_identity_and_run_binding(
+        envelope,
+        assignment,
+        jti_value="registry-profile-race",
+    )
+
+    registry = AgentRegistry(ledger.database_path)
+    registry.transition_agent(
+        "architect",
+        new_status="paused",
+        actor="test-owner",
+        reason="Pause before the admission transaction",
+    )
+    registry.configure_agent(
+        "architect",
+        display_name="Reconfigured Architect",
+        role="architect",
+        provider="openai",
+        model="gpt-4.1-mini",
+        adapter_version="openai-adapter-v2",
+        modalities=["text"],
+        capabilities=["code_review"],
+        declared_scopes=["read_only_review"],
+        actor="test-owner",
+        reason="Change the immutable reviewer model snapshot",
+    )
+    registry.transition_agent(
+        "architect",
+        new_status="enabled",
+        actor="test-owner",
+        reason="Re-enable after model snapshot change",
+    )
+
+    with pytest.raises(CouncilReviewForbidden, match="registry state"):
+        ledger.consume_reviewer_oidc_identity(
+            identity,
+            binding,
+            envelope,
+            evidence,
+            assignment_id=assignment.assignment_id,
+            consumed_by="council-oidc-authenticator",
+        )
+
+    assert all(
+        event["event_type"] != "reviewer_oidc_identity_consumed"
+        for event in ledger.list_events(envelope.round_id)
+    )
 
 
 def test_oidc_jti_consumption_records_are_immutable(tmp_path):
