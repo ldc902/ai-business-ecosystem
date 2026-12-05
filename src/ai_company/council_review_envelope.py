@@ -261,7 +261,10 @@ class DiffFile:
             object.__setattr__(self, "previous_path", previous)
         if self.patch_sha256 is not None:
             _sha256(self.patch_sha256, "Patch SHA-256")
-        if self.head is not None and self.head.classification == "text" and self.patch_sha256 is None:
+        if any(
+            tree_object is not None and tree_object.classification == "text"
+            for tree_object in (self.base, self.head)
+        ) and self.patch_sha256 is None:
             _fail("Textual changed files require a deterministic patch digest.")
 
     def to_dict(self) -> dict[str, Any]:
@@ -311,34 +314,52 @@ def build_diff_manifest(
     if not all(isinstance(item, DiffFile) for item in files):
         _fail("Diff manifest entries must be validated DiffFile objects.")
 
-    normalized_names: dict[str, str] = {}
+    referenced_paths: dict[str, str] = {}
     destinations: set[str] = set()
     for item in files:
-        for path in (item.path, item.previous_path):
-            if path is None:
+        for path_value in (item.path, item.previous_path):
+            if path_value is None:
                 continue
-            collision_key = path.casefold()
-            previous_spelling = normalized_names.get(collision_key)
-            if previous_spelling is not None and previous_spelling != path:
-                _fail("Diff manifest contains a Unicode/case-normalization path collision.")
-            normalized_names[collision_key] = path
+            collision_key = path_value.casefold()
+            previous_spelling = referenced_paths.get(collision_key)
+            if previous_spelling is not None:
+                if previous_spelling != path_value:
+                    _fail("Diff manifest contains a Unicode/case-normalization path collision.")
+                _fail("Diff manifest references the same path more than once.")
+            referenced_paths[collision_key] = path_value
         if item.path in destinations:
             _fail("Diff manifest contains duplicate destination paths.")
         destinations.add(item.path)
 
-    unique_blobs: dict[str, tuple[int, str]] = {}
+    unique_blobs: dict[str, tuple[int, str, str, str | None, int | None]] = {}
+    unique_lfs_objects: dict[str, int] = {}
     for item in files:
         for tree_object in (item.base, item.head):
             if tree_object is None or tree_object.object_type != "blob":
                 continue
             assert tree_object.size_bytes is not None
             assert tree_object.blob_sha256 is not None
-            current = (tree_object.size_bytes, tree_object.blob_sha256)
+            current = (
+                tree_object.size_bytes,
+                tree_object.blob_sha256,
+                tree_object.classification,
+                tree_object.lfs_oid_sha256,
+                tree_object.lfs_size_bytes,
+            )
             previous = unique_blobs.get(tree_object.object_id)
             if previous is not None and previous != current:
                 _fail("The same Git blob object ID has conflicting content metadata.")
             unique_blobs[tree_object.object_id] = current
-    total_blob_bytes = sum(size for size, _digest in unique_blobs.values())
+            if tree_object.classification == "lfs":
+                assert tree_object.lfs_oid_sha256 is not None
+                assert tree_object.lfs_size_bytes is not None
+                prior_lfs_size = unique_lfs_objects.get(tree_object.lfs_oid_sha256)
+                if prior_lfs_size is not None and prior_lfs_size != tree_object.lfs_size_bytes:
+                    _fail("The same LFS object ID has conflicting size metadata.")
+                unique_lfs_objects[tree_object.lfs_oid_sha256] = tree_object.lfs_size_bytes
+    total_blob_bytes = sum(item[0] for item in unique_blobs.values()) + sum(
+        unique_lfs_objects.values()
+    )
     if total_blob_bytes > max_total_blob_bytes:
         _fail("Diff manifest exceeds the total unique blob-byte limit.")
 
@@ -411,14 +432,23 @@ class CouncilReviewEnvelope:
             _fail("pull_request_is_draft must be a boolean.")
         _text(self.base_ref, "base_ref", maximum=255)
         _text(self.head_ref, "head_ref", maximum=255)
+        if not _REF_RE.fullmatch(self.base_ref) or not _REF_RE.fullmatch(self.head_ref):
+            _fail("Source refs cannot contain whitespace or Git-forbidden control characters.")
         _git_oid(self.base_sha, "base_sha")
         _git_oid(self.head_sha, "head_sha")
         _git_oid(self.merge_base_sha, "merge_base_sha")
         _sha256(self.diff_manifest_sha256, "diff_manifest_sha256")
-        if self.diff_manifest_schema_version != 1:
+        if (
+            isinstance(self.diff_manifest_schema_version, bool)
+            or self.diff_manifest_schema_version != 1
+        ):
             _fail("Unsupported diff manifest schema version.")
         _positive_int(self.diff_file_count, "diff_file_count")
+        if self.diff_file_count > _MAX_FILES:
+            _fail("Envelope diff file count exceeds the configured maximum.")
         _non_negative_int(self.diff_total_blob_bytes, "diff_total_blob_bytes")
+        if self.diff_total_blob_bytes > _MAX_TOTAL_BLOB_BYTES:
+            _fail("Envelope diff byte count exceeds the configured maximum.")
         _sha256(self.check_inventory_sha256, "check_inventory_sha256")
         for field, value in (
             ("required_ci_run_ids", self.required_ci_run_ids),
@@ -497,7 +527,11 @@ def envelope_from_dict(value: Any) -> CouncilReviewEnvelope:
         "schema_version", "protocol_version", "round_id", "repository", "pull_request",
         "source", "diff", "checks", "created_at", "expires_at", "verified_at",
     }
-    if set(value) != expected_root or value.get("schema_version") != 1:
+    if (
+        set(value) != expected_root
+        or isinstance(value.get("schema_version"), bool)
+        or value.get("schema_version") != 1
+    ):
         _fail("Council review envelope has missing, unknown or unsupported root fields.")
     if value.get("protocol_version") != "council-pr-review/1":
         _fail("Unsupported council review protocol version.")
