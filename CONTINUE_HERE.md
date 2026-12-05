@@ -1,60 +1,51 @@
 # Continue the AI Business Ecosystem project
 
-**Checkpoint date:** 4 December 2026  
+**Checkpoint:** 5 December 2026  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Current code integration commit:** `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398` (PR #182 merge; re-fetch live `main` before acting).
+**Verified live main at recovery start:** `614b7ecaf3a63a17768d11a74437cbf4b18ada26`
 
-## Current objective
+## Mission and controlling instructions
 
-Prove one real, provider-free owner-machine local Ollama inference and independent-review cycle for Stage 94. Do not onboard the unfinished product repositories until that cycle is evidenced.
+Build the real, governed, multi-provider AI ecosystem described in:
+- `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`
+- `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md`
+- `docs/PROJECT_CHARTER.md`
 
-## Completed
+The AIs own routine research, architecture, planning, implementation, tests, internal review, recovery, documentation and repository work. Do not transfer routine engineering decisions to the owner. Stop only at genuine owner-identity, consent, legal, financial, paid-use, external-publication or production-deployment gates. Never claim consciousness, background execution, live provider use, production operation, customer activity or revenue without direct evidence.
 
-- PR [#182](https://github.com/ldc902/ai-business-ecosystem/pull/182) is merged as `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
-- The bootstrap now passes the exact newly-created portfolio work-item ID to GoalRunPlanner, validates it against the persisted task, and retains ambiguity rejection for callers without an explicit ID.
-- Exact PR-head CI run [47160361193](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47160361193) passed 6/6 OS/Python jobs. Both macOS logs report 1,409 passed, 1 skipped and 2 warnings.
-- Exact PR-head CodeQL run [47160345867](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47160345867) passed all 3 analyzers with no new alerts.
-- Cloudflare Pages reported a successful commit-specific **Preview URL** for the merge commit: https://3cf8c46e.seller-screening-research.pages.dev. This is not evidence of an AI API/worker deployment, and the production alias state is not verified.
+## Current integration checkpoint
 
-## Current post-merge checks
+- Live default branch at this recovery start: `main` / `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- Stage 109B.4A/B were developed and validated on the historical branch `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05`.
+- The original Stage 109B.4B branch is 330 commits ahead and 1 behind current main. The only missing main-side commit deletes the obsolete `docs/OWNER_PROMPT_COMMERCIAL_EXECUTION_2026-11-30.txt`; review confirmed that it does not affect the trust-bundle implementation.
+- Do not merge, rebase or cherry-pick the 330-commit branch wholesale.
+- A clean selective-recovery branch was created from current main: `feat/stage-109b4b-selective-mainline-recovery-2026-12-05`.
+- This branch ports only the standalone trust-bundle parser, signature verifier, their focused tests, two design notes and the direct `cryptography>=44,<52` runtime dependency. Existing main dependency constraints are otherwise preserved.
+- The original B4B branch's exact-head CI run [#2538](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47452489358) passed 6/6 on `7f1c7479ac50bb569319cf333d289564497152fc` (10,174 passed / 8 skipped / 12 warnings aggregate). This is historical validation of the source/test blobs being selectively ported; the clean recovery branch requires its own exact-head CI.
 
-- Main commit: `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
-- Main push CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) passed all 6/6 Ubuntu/macOS/Windows × Python 3.11/3.12 jobs on merge commit `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`.
-- Main CodeQL run [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) passed all 3/3 analyzers.
-- Main wheel build and attestation checks passed; Cloudflare Pages returned a commit-specific Preview URL. This is not an AI API/worker deployment.
+## Security boundary
+
+The parser remains structural and always reports `cryptographically_authenticated=false`. The verifier proves only that one explicitly caller-supplied Ed25519 key signed the exact canonical bundle and the declared IDs match the caller's expected IDs.
+
+No authenticated owner root, root enrollment, key rotation/revocation authority, external monotonic anti-rollback store, trusted-time source, TPM appraisal, approved Linux/KVM host, guest admission or generated-code execution is configured. Do not implement trust resolution or host admission until their independent authorities and prerequisites exist. Do not reuse provider-keyring entries or the mutable SQLite approval ledger as a root of trust.
+
+## External side-effect gate
+
+Cloudflare Pages PR-preview suppression has not been verified. Do not open a PR, merge, publish, deploy, spend money, dispatch a paid provider request, contact a buyer, perform KYC or move money until the required action-specific gate is satisfied. A GitHub feature branch and CI run are not a public release.
+
+## Operational truth
+
+No continuously running worker, hosted production API, approved sandbox host, live provider request, public product listing, buyer sale, payout or revenue is verified. Re-check Railway and other deployment state before any future deployment plan. Keep demo mode, paid dispatch and generated-code execution disabled.
 
 ## One next action
 
-Post-merge main CI is now 6/6 green. After this documentation checkpoint PR is merged, ask the owner to update the existing clean checkout and run the local command once:
+Re-fetch the exact head of `feat/stage-109b4b-selective-mainline-recovery-2026-12-05`, inspect the newly triggered full six-job CI run and its pytest/compile summaries. After that, complete internal review and update `docs/PROJECT_STATE.md`. Do not open a PR until the Cloudflare preview side effect is independently resolved.
 
-```powershell
-git status --short --branch
-git pull --ff-only origin main
-git rev-parse HEAD
+## Required resume sequence
 
-ai-ecosystem-local-run `
-  --model "qwen3:1.7b" `
-  --path "CONTINUE_HERE.md" `
-  --criterion "Use only the pinned source. Separate verified facts from assumptions. Identify the smallest safe next implementation step. Do not claim unverified tests, deployments, sales, or external actions."
-```
+1. Read this file, `AGENTS.md`, `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md`, and the active stage design note.
+2. Re-verify live main, this branch, all relevant PR heads, workflows and deployment integrations.
+3. Continue the first incomplete dependency in small, testable increments. Keep exactly one active next action.
+4. Record commits, exact-head CI evidence, decisions, costs and blockers in GitHub before stopping.
 
-The updated `CONTINUE_HERE.md` is intentionally kept below the local workspace reader's 8,192-byte per-file limit. Do not use `README.md` (previously 9,443 bytes) or the Stage 94 detail document (now 10,025 bytes) as the local-run input. If `git status` shows source changes, stop before pulling and report them; preserve ignored SQLite data.
-
-Run the local command only once. If it fails, stop and preserve the database/audit records; share the complete stdout/stderr with credentials redacted. Do not blindly retry.
-
-## Safety and evidence boundaries
-
-- Preserve the existing local SQLite database and audit history.
-- Keep `DEMO_MODE=true`; paid provider dispatch and generated-code execution remain disabled.
-- Do not retrieve or expose credentials, spend money, publish products, contact buyers, perform KYC, move funds, or trigger an unapproved production deployment.
-- Railway remains staged/unapplied.
-- A queue receipt is handoff validation, not proof of model-task success. Require the exact run ID, task-result artifact/digest, independent reviewer result and process exit code before calling Stage 94 locally proven.
-
-## Resume procedure
-
-1. Read this file, `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md` and `AGENTS.md`.
-2. Re-verify live `main`, open PRs, exact-head checks and deployment state.
-3. Continue only the single next action in `docs/PROJECT_STATE.md`.
-4. Update the checkpoint after meaningful progress and before stopping.
-
-**Never treat chat history or an old workflow run as proof of current repository state.**
+**Never treat chat history or historical workflow runs as proof of current repository state.**

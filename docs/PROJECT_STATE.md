@@ -1052,3 +1052,38 @@ Re-fetch exact-head post-merge main CI run [47162071430](https://github.com/ldc9
 After PR #183's exact-head checks pass and it merges, have the owner fast-forward the existing clean checkout to live `origin/main`. Verify the resulting full HEAD SHA and clean tracked worktree, then run `ai-ecosystem-local-run` **once** with model `qwen3:1.7b` and `--path "CONTINUE_HERE.md"`. If the tracked worktree is not clean, stop before pulling; preserve ignored database files. On any runtime failure, stop after this single attempt and inspect its complete credential-redacted output; do not blindly retry.
 
 Keep `DEMO_MODE=true`, paid provider dispatch disabled, generated-code execution disabled, and Railway staged/unapplied. A queue receipt is not inference or reviewer proof. Require the exact run ID, model result, task-result artifact/digest, independent reviewer verdict and process exit code before moving on to product onboarding.
+
+
+## 55. Stage 109B.4B selective recovery onto current main — 5 December 2026
+
+### Reconciliation completed
+
+- Re-fetched live default branch `main` at `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- Compared the original B4B branch `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05` against main: GitHub reported `diverged`, 330 commits ahead / 1 behind, merge base `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+- Inspected the exact missing main-side commit `614b7ecaf3a63a17768d11a74437cbf4b18ada26`: it deletes only `docs/OWNER_PROMPT_COMMERCIAL_EXECUTION_2026-11-30.txt`. No source, dependency or B4B trust-bundle prerequisite is changed by that commit.
+- No wholesale merge, rebase, force-push or history rewrite was performed.
+
+### Selective recovery branch
+
+- Created clean branch `feat/stage-109b4b-selective-mainline-recovery-2026-12-05` directly from live main `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- Ported only:
+  - `src/ai_company/verifier_trust_bundle.py`
+  - `tests/test_verifier_trust_bundle.py`
+  - `src/ai_company/trust_bundle_signature_verifier.py`
+  - `tests/test_trust_bundle_signature_verifier.py`
+  - Stage 109B.4 lifecycle design and Stage 109B.4B implementation notes
+  - Direct dependency `cryptography>=44,<52` in root `pyproject.toml`
+- Preserved the current main FastAPI dependency range and all unrelated main code.
+- Pre-commit static check confirmed all four source/test files have no lines over 100 characters.
+- The previous branch's source/test blobs are unchanged; previous exact-head CI #2538 validated those same source/test blobs, but **does not validate this new recovery commit or its compatibility with current main**.
+
+### CI and integration boundary
+
+- New recovery branch exact-head CI: pending verification; do not claim success until the new run identifies the exact branch SHA and all six jobs pass.
+- No PR opened. Cloudflare Pages automatic PR preview/publication remains unverified and is a stop gate for PR creation.
+- Current main remains unchanged. No merge, production deployment, publishing, spend, paid provider request, credential retrieval, buyer contact, sale, payout or revenue occurred.
+- Trust remains non-operational: no authenticated owner root, enrollment/revocation authority, external monotonic anti-rollback store, trusted time, TPM appraisal or host admission exists.
+
+### One next action
+
+Re-fetch the new recovery branch HEAD and inspect its exact-head six-job CI run, including pytest totals and `compileall` status, then update this checkpoint with the immutable result.
