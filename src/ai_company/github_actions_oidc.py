@@ -151,7 +151,6 @@ class ReviewerWorkflowBinding:
         if self.caller_workflow_path != _CALLER_WORKFLOW_PATH:
             _fail("Caller workflow path does not match the fixed dispatcher allowlist.")
 
-    @property
     def job_workflow_ref(self, repository_full_name: str) -> str:
         return f"{repository_full_name}/{self.workflow_path}@{self.workflow_sha}"
 
