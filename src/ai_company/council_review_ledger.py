@@ -9,7 +9,6 @@ from collections.abc import Mapping, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Iterator, Literal
 
 from .agent_catalog import AGENT_IDS
@@ -161,9 +160,13 @@ class AuthenticatedReviewerContext:
     adapter_version: str
 
     def __post_init__(self) -> None:
-        if self.agent_id not in AGENT_IDS or self.agent_id not in _REVIEW_ROLES:
+        if (
+            not isinstance(self.agent_id, str)
+            or self.agent_id not in AGENT_IDS
+            or self.agent_id not in _REVIEW_ROLES
+        ):
             _fail("Authenticated reviewer is not a mandatory technical council identity.")
-        if self.role not in _REVIEW_ROLES or self.agent_id != self.role:
+        if not isinstance(self.role, str) or self.role not in _REVIEW_ROLES or self.agent_id != self.role:
             _fail("Authenticated reviewer identity and mandatory role do not match.")
         _uuid(self.run_id, "run_id")
         _uuid(self.correlation_id, "correlation_id")
@@ -199,7 +202,13 @@ class CouncilReviewAssignment:
     def __post_init__(self) -> None:
         _uuid(self.assignment_id, "assignment_id")
         _uuid(self.round_id, "round_id")
-        if self.role not in _REVIEW_ROLES or self.agent_id != self.role or self.agent_id not in AGENT_IDS:
+        if (
+            not isinstance(self.role, str)
+            or not isinstance(self.agent_id, str)
+            or self.role not in _REVIEW_ROLES
+            or self.agent_id != self.role
+            or self.agent_id not in AGENT_IDS
+        ):
             _fail("Assignment must map one distinct built-in reviewer identity to its mandatory role.")
         _uuid(self.run_id, "run_id")
         _uuid(self.correlation_id, "correlation_id")
@@ -310,7 +319,7 @@ class CouncilFinding:
     def __post_init__(self) -> None:
         if not isinstance(self.finding_id, str) or not _IDENTIFIER_RE.fullmatch(self.finding_id):
             _fail("finding_id is malformed.")
-        if self.severity not in _FINDING_SEVERITIES:
+        if not isinstance(self.severity, str) or self.severity not in _FINDING_SEVERITIES:
             _fail("Finding severity is unsupported.")
         _text(self.title, "finding title", maximum=_MAX_FINDING_TITLE)
         _text(self.description, "finding description", maximum=_MAX_FINDING_DESCRIPTION)
@@ -376,7 +385,7 @@ class CouncilReviewLedger:
             connection.execute("BEGIN IMMEDIATE")
             yield connection
             connection.commit()
-        except Exception:
+        except BaseException:
             connection.rollback()
             raise
         finally:
@@ -716,7 +725,14 @@ class CouncilReviewLedger:
             _fail("created_by is malformed.")
         with self._transaction() as connection:
             round_row = self._round_row(connection, assignment.round_id)
-            self._ensure_active(connection, round_row, assignment.assigned_at)
+            now = _now()
+            self._ensure_active(connection, round_row, now)
+            if datetime.fromisoformat(assignment.assigned_at.replace("Z", "+00:00")) < datetime.fromisoformat(
+                round_row["created_at"].replace("Z", "+00:00")
+            ) or datetime.fromisoformat(assignment.assigned_at.replace("Z", "+00:00")) > datetime.fromisoformat(
+                now.replace("Z", "+00:00")
+            ):
+                raise CouncilReviewConflict("Assignment timestamp must fall between round creation and now.")
             if datetime.fromisoformat(assignment.expires_at.replace("Z", "+00:00")) > datetime.fromisoformat(
                 round_row["expires_at"].replace("Z", "+00:00")
             ):
@@ -779,13 +795,20 @@ class CouncilReviewLedger:
             _fail("recorded_by is malformed.")
         with self._transaction() as connection:
             round_row = self._round_row(connection, receipt.round_id)
-            self._ensure_active(connection, round_row, receipt.issued_at)
+            now = _now()
+            self._ensure_active(connection, round_row, now)
             assignment = connection.execute(
                 "SELECT * FROM council_review_assignments WHERE assignment_id=? AND round_id=?",
                 (receipt.assignment_id, receipt.round_id),
             ).fetchone()
             if assignment is None:
                 raise CouncilReviewNotFound("Receipt assignment does not exist in this round.")
+            if datetime.fromisoformat(receipt.issued_at.replace("Z", "+00:00")) < datetime.fromisoformat(
+                assignment["assigned_at"].replace("Z", "+00:00")
+            ) or datetime.fromisoformat(receipt.issued_at.replace("Z", "+00:00")) > datetime.fromisoformat(
+                now.replace("Z", "+00:00")
+            ):
+                raise CouncilReviewConflict("Receipt timestamp must fall between assignment and now.")
             if (
                 receipt.envelope_sha256 != round_row["envelope_sha256"]
                 or receipt.task_input_sha256 != assignment["task_input_sha256"]
@@ -845,7 +868,7 @@ class CouncilReviewLedger:
         """Persist the future verifier's signed decision; this method is not a verifier."""
         if not isinstance(receipt_id, str) or not _IDENTIFIER_RE.fullmatch(receipt_id):
             _fail("receipt_id is malformed.")
-        if verification_status not in {"verified", "rejected"}:
+        if not isinstance(verification_status, str) or verification_status not in {"verified", "rejected"}:
             _fail("verification_status must be verified or rejected.")
         _text(verifier_version, "verifier_version", maximum=64)
         _sha256(evidence_sha256, "evidence_sha256")
@@ -860,7 +883,16 @@ class CouncilReviewLedger:
             if receipt is None:
                 raise CouncilReviewNotFound("Execution receipt does not exist.")
             round_row = self._round_row(connection, receipt["round_id"])
-            self._ensure_active(connection, round_row, at)
+            now = _now()
+            self._ensure_active(connection, round_row, now)
+            if datetime.fromisoformat(at.replace("Z", "+00:00")) > datetime.fromisoformat(
+                now.replace("Z", "+00:00")
+            ):
+                raise CouncilReviewConflict("Receipt verification timestamp cannot be in the future.")
+            if datetime.fromisoformat(at.replace("Z", "+00:00")) < datetime.fromisoformat(
+                receipt["issued_at"].replace("Z", "+00:00")
+            ):
+                raise CouncilReviewConflict("Receipt verification cannot predate the receipt.")
             try:
                 verification_id = str(uuid.uuid4())
                 connection.execute(
@@ -946,7 +978,7 @@ class CouncilReviewLedger:
         _uuid(round_id, "round_id")
         if not isinstance(identity, AuthenticatedReviewerContext):
             raise CouncilReviewForbidden("Vote requires server-derived authenticated reviewer context.")
-        if outcome not in _VOTE_OUTCOMES:
+        if not isinstance(outcome, str) or outcome not in _VOTE_OUTCOMES:
             _fail("Vote outcome is unsupported.")
         if not isinstance(submitted_by, str) or not _ACTOR_RE.fullmatch(submitted_by):
             _fail("submitted_by is malformed.")
@@ -959,7 +991,8 @@ class CouncilReviewLedger:
 
         with self._transaction() as connection:
             round_row = self._round_row(connection, round_id)
-            self._ensure_active(connection, round_row, at)
+            now = _now()
+            self._ensure_active(connection, round_row, now)
             assignment = connection.execute(
                 "SELECT * FROM council_review_assignments WHERE round_id=? AND role=?",
                 (round_id, identity.role),
@@ -990,10 +1023,18 @@ class CouncilReviewLedger:
                 raise CouncilReviewForbidden(
                     "Authenticated identity/run/registry/provider snapshot does not match the assignment."
                 )
-            if datetime.fromisoformat(at.replace("Z", "+00:00")) >= datetime.fromisoformat(
-                assignment["expires_at"].replace("Z", "+00:00")
+            if (
+                datetime.fromisoformat(at.replace("Z", "+00:00")) < datetime.fromisoformat(
+                    assignment["assigned_at"].replace("Z", "+00:00")
+                )
+                or datetime.fromisoformat(at.replace("Z", "+00:00")) > datetime.fromisoformat(
+                    now.replace("Z", "+00:00")
+                )
+                or datetime.fromisoformat(at.replace("Z", "+00:00")) >= datetime.fromisoformat(
+                    assignment["expires_at"].replace("Z", "+00:00")
+                )
             ):
-                raise CouncilReviewConflict("Reviewer assignment has expired.")
+                raise CouncilReviewConflict("Vote timestamp is outside the active assignment window.")
             receipt = connection.execute(
                 """
                 SELECT r.*, v.verification_status, v.verifier_version, v.evidence_sha256
@@ -1067,7 +1108,7 @@ class CouncilReviewLedger:
         invalidated_at: str | None = None,
     ) -> dict[str, Any]:
         _uuid(round_id, "round_id")
-        if reason_code not in _INVALIDATION_REASONS:
+        if not isinstance(reason_code, str) or reason_code not in _INVALIDATION_REASONS:
             _fail("reason_code is not an allowed invalidation code.")
         _sha256(evidence_sha256, "evidence_sha256")
         if not isinstance(invalidated_by, str) or not _ACTOR_RE.fullmatch(invalidated_by):

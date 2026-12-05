@@ -567,7 +567,7 @@ def test_sqlite_immutable_triggers_block_updates_and_deletes(tmp_path):
             "council_review_events",
         ):
             with pytest.raises(sqlite3.IntegrityError):
-                connection.execute(f"UPDATE {table} SET created_at=created_at")
+                connection.execute(f"UPDATE {table} SET rowid=rowid")
             with pytest.raises(sqlite3.IntegrityError):
                 connection.execute(f"DELETE FROM {table}")
     finally:
