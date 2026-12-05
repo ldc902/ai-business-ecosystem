@@ -23,7 +23,7 @@ Never claim unattended/background operation, real provider calls, production dep
 - Draft PR: https://github.com/ldc902/ai-business-ecosystem/pull/201
 - Branch: `feat/stage-95-ollama-failure-closure-recovery-2026-12-05`
 - Base: `9d4b5cad05da4cb4b9450bfa0502d2020fd7a2b6`
-- Latest source/test head before this checkpoint-only update: `a0add3e25eb79e5f92a265cff21a8a7524ce4132`. This documentation commit advances the PR head; re-fetch it before using any CI or CodeQL result.
+- Latest source/test head before this checkpoint-only update: `f2ea11b6a2546188f12ad83a93317cebe7620fd6`. The rollback regression imports `AgentRunError` and checks that both work-item state and audit history roll back, then that the successful retry appends one event. This documentation commit advances the PR head; re-fetch it before using any CI or CodeQL result.
 - Recovered only the incremental Stage 95 change from old PR #187. Do not merge #187 or its old stacked ancestry.
 - Stage 95 aligns local Ollama responses with the downstream 64,000-byte UTF-8 result contract and closes assigned local runs when inference/result validation fails.
 - Run failure, linked work-item cancellation and their append-only audit events now commit in one SQLite `BEGIN IMMEDIATE` transaction. Regression coverage injects an audit failure and proves both status changes roll back.
