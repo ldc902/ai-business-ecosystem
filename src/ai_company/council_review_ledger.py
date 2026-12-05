@@ -1,0 +1,1263 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sqlite3
+import uuid
+from collections.abc import Mapping, Sequence
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator, Literal
+
+from .agent_catalog import AGENT_IDS
+from .config import ensure_database_directory
+from .council_review_envelope import (
+    CouncilReviewEnvelope,
+    CouncilReviewEnvelopeError,
+    canonical_json_bytes,
+    normalize_repository_path,
+)
+
+
+_REVIEW_ROLES = frozenset({"architect", "reviewer", "test_engineer"})
+_READ_ONLY_SCOPES = frozenset(
+    {
+        "pull_requests:read",
+        "contents:read",
+        "checks:read",
+        "code_scanning:read",
+        "deployments:read",
+        "commit_statuses:read",
+    }
+)
+_VOTE_OUTCOMES = frozenset({"approve", "changes_requested", "blocked"})
+_FINDING_SEVERITIES = frozenset({"info", "low", "medium", "high", "critical"})
+_INVALIDATION_REASONS = frozenset(
+    {
+        "source_changed",
+        "checks_changed",
+        "policy_changed",
+        "deployment_changed",
+        "reviewer_revoked",
+        "execution_receipt_invalidated",
+        "administrative",
+    }
+)
+_UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+)
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,191}$")
+_ACTOR_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_PROVIDER_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+_ADAPTER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
+_TIMESTAMP_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$"
+)
+_MAX_FINDINGS = 50
+_MAX_FINDING_TITLE = 200
+_MAX_FINDING_DESCRIPTION = 2_000
+_MAX_ARTIFACTS = 100
+_MAX_EVENT_BYTES = 64 * 1024
+_MAX_FINDINGS_BYTES = 64 * 1024
+
+
+class CouncilReviewLedgerError(RuntimeError):
+    """A source-bound council ledger operation failed validation or persistence."""
+
+
+class CouncilReviewNotFound(CouncilReviewLedgerError):
+    """A council review round, assignment or receipt does not exist."""
+
+
+class CouncilReviewConflict(CouncilReviewLedgerError):
+    """An immutable council identity or one-time record already exists."""
+
+
+class CouncilReviewForbidden(CouncilReviewLedgerError):
+    """An authenticated reviewer does not match the immutable assignment."""
+
+
+def _fail(message: str) -> None:
+    raise CouncilReviewLedgerError(message)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def _timestamp(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not _TIMESTAMP_RE.fullmatch(value):
+        _fail(f"{field} must be a strict RFC 3339 timestamp.")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        _fail(f"{field} is not a valid timestamp.")
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        _fail(f"{field} must include a UTC offset.")
+    return parsed.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def _uuid(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not _UUID_RE.fullmatch(value):
+        _fail(f"{field} must be a canonical lowercase UUID.")
+    try:
+        if str(uuid.UUID(value)) != value:
+            raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        _fail(f"{field} must be a canonical lowercase UUID.")
+    return value
+
+
+def _sha256(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):
+        _fail(f"{field} must be a lowercase SHA-256 digest.")
+    return value
+
+
+def _text(value: Any, field: str, *, maximum: int = 512) -> str:
+    if (
+        not isinstance(value, str)
+        or not value
+        or value != value.strip()
+        or len(value) > maximum
+        or any(ord(char) < 32 or ord(char) == 127 for char in value)
+    ):
+        _fail(f"{field} must be bounded, non-empty text without control characters.")
+    return value
+
+
+def _positive_int(value: Any, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        _fail(f"{field} must be a positive integer.")
+    return value
+
+
+def _canonical_json(value: Any, field: str, *, maximum: int) -> tuple[str, str]:
+    try:
+        encoded = canonical_json_bytes(value)
+    except CouncilReviewEnvelopeError as exc:
+        raise CouncilReviewLedgerError(f"{field} is not canonical JSON: {exc}") from None
+    if len(encoded) > maximum:
+        _fail(f"{field} exceeds its configured byte limit.")
+    return encoded.decode("utf-8"), hashlib.sha256(encoded).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class AuthenticatedReviewerContext:
+    """Server-derived identity after credential and registry authentication."""
+
+    agent_id: str
+    role: str
+    run_id: str
+    correlation_id: str
+    registry_version: int
+    provider_id: str
+    model_id: str
+    adapter_version: str
+
+    def __post_init__(self) -> None:
+        if self.agent_id not in AGENT_IDS or self.agent_id not in _REVIEW_ROLES:
+            _fail("Authenticated reviewer is not a mandatory technical council identity.")
+        if self.role not in _REVIEW_ROLES or self.agent_id != self.role:
+            _fail("Authenticated reviewer identity and mandatory role do not match.")
+        _uuid(self.run_id, "run_id")
+        _uuid(self.correlation_id, "correlation_id")
+        _positive_int(self.registry_version, "registry_version")
+        if not isinstance(self.provider_id, str) or not _PROVIDER_RE.fullmatch(self.provider_id):
+            _fail("provider_id is malformed.")
+        if not isinstance(self.model_id, str) or not _MODEL_RE.fullmatch(self.model_id):
+            _fail("model_id is malformed.")
+        if not isinstance(self.adapter_version, str) or not _ADAPTER_RE.fullmatch(self.adapter_version):
+            _fail("adapter_version is malformed.")
+
+
+@dataclass(frozen=True, slots=True)
+class CouncilReviewAssignment:
+    """Immutable server-created binding between a round and one reviewer execution."""
+
+    assignment_id: str
+    round_id: str
+    role: str
+    agent_id: str
+    run_id: str
+    correlation_id: str
+    registry_version: int
+    provider_id: str
+    model_id: str
+    adapter_version: str
+    task_contract_sha256: str
+    task_input_sha256: str
+    read_only_scopes: tuple[str, ...]
+    assigned_at: str
+    expires_at: str
+
+    def __post_init__(self) -> None:
+        _uuid(self.assignment_id, "assignment_id")
+        _uuid(self.round_id, "round_id")
+        if self.role not in _REVIEW_ROLES or self.agent_id != self.role or self.agent_id not in AGENT_IDS:
+            _fail("Assignment must map one distinct built-in reviewer identity to its mandatory role.")
+        _uuid(self.run_id, "run_id")
+        _uuid(self.correlation_id, "correlation_id")
+        _positive_int(self.registry_version, "registry_version")
+        if not isinstance(self.provider_id, str) or not _PROVIDER_RE.fullmatch(self.provider_id):
+            _fail("provider_id is malformed.")
+        if not isinstance(self.model_id, str) or not _MODEL_RE.fullmatch(self.model_id):
+            _fail("model_id is malformed.")
+        if not isinstance(self.adapter_version, str) or not _ADAPTER_RE.fullmatch(self.adapter_version):
+            _fail("adapter_version is malformed.")
+        _sha256(self.task_contract_sha256, "task_contract_sha256")
+        _sha256(self.task_input_sha256, "task_input_sha256")
+        if (
+            isinstance(self.read_only_scopes, (str, bytes))
+            or not isinstance(self.read_only_scopes, Sequence)
+            or not self.read_only_scopes
+        ):
+            _fail("read_only_scopes must be a non-empty sequence.")
+        scopes = tuple(self.read_only_scopes)
+        if any(not isinstance(scope, str) or scope not in _READ_ONLY_SCOPES for scope in scopes):
+            _fail("Assignment contains a scope outside the explicit read-only allowlist.")
+        if len(scopes) != len(set(scopes)):
+            _fail("read_only_scopes cannot contain duplicates.")
+        object.__setattr__(self, "read_only_scopes", tuple(sorted(scopes)))
+        assigned = _timestamp(self.assigned_at, "assigned_at")
+        expires = _timestamp(self.expires_at, "expires_at")
+        if datetime.fromisoformat(expires.replace("Z", "+00:00")) <= datetime.fromisoformat(
+            assigned.replace("Z", "+00:00")
+        ):
+            _fail("Assignment expiry must be later than assignment time.")
+        object.__setattr__(self, "assigned_at", assigned)
+        object.__setattr__(self, "expires_at", expires)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "assignment_id": self.assignment_id,
+            "round_id": self.round_id,
+            "role": self.role,
+            "agent_id": self.agent_id,
+            "run_id": self.run_id,
+            "correlation_id": self.correlation_id,
+            "registry_version": self.registry_version,
+            "provider_id": self.provider_id,
+            "model_id": self.model_id,
+            "adapter_version": self.adapter_version,
+            "task_contract_sha256": self.task_contract_sha256,
+            "task_input_sha256": self.task_input_sha256,
+            "read_only_scopes": list(self.read_only_scopes),
+            "assigned_at": self.assigned_at,
+            "expires_at": self.expires_at,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class CouncilExecutionReceipt:
+    """Immutable receipt metadata; it is not trusted until separately verified."""
+
+    receipt_id: str
+    assignment_id: str
+    round_id: str
+    envelope_sha256: str
+    task_input_sha256: str
+    provider_id: str
+    model_id: str
+    adapter_version: str
+    receipt_sha256: str
+    output_sha256: str
+    runtime_sha256: str | None
+    issued_at: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.receipt_id, str) or not _IDENTIFIER_RE.fullmatch(self.receipt_id):
+            _fail("receipt_id is malformed.")
+        _uuid(self.assignment_id, "assignment_id")
+        _uuid(self.round_id, "round_id")
+        for field, value in (
+            ("envelope_sha256", self.envelope_sha256),
+            ("task_input_sha256", self.task_input_sha256),
+            ("receipt_sha256", self.receipt_sha256),
+            ("output_sha256", self.output_sha256),
+        ):
+            _sha256(value, field)
+        if not isinstance(self.provider_id, str) or not _PROVIDER_RE.fullmatch(self.provider_id):
+            _fail("provider_id is malformed.")
+        if not isinstance(self.model_id, str) or not _MODEL_RE.fullmatch(self.model_id):
+            _fail("model_id is malformed.")
+        if not isinstance(self.adapter_version, str) or not _ADAPTER_RE.fullmatch(self.adapter_version):
+            _fail("adapter_version is malformed.")
+        if self.runtime_sha256 is not None:
+            _sha256(self.runtime_sha256, "runtime_sha256")
+        if self.provider_id == "ollama_local" and self.runtime_sha256 is None:
+            _fail("Local inference receipts must bind a runtime digest.")
+        object.__setattr__(self, "issued_at", _timestamp(self.issued_at, "issued_at"))
+
+
+@dataclass(frozen=True, slots=True)
+class CouncilFinding:
+    """Bounded, structured reviewer finding; raw prompts and model output are excluded."""
+
+    finding_id: str
+    severity: str
+    title: str
+    description: str
+    path: str | None = None
+    line_start: int | None = None
+    line_end: int | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.finding_id, str) or not _IDENTIFIER_RE.fullmatch(self.finding_id):
+            _fail("finding_id is malformed.")
+        if self.severity not in _FINDING_SEVERITIES:
+            _fail("Finding severity is unsupported.")
+        _text(self.title, "finding title", maximum=_MAX_FINDING_TITLE)
+        _text(self.description, "finding description", maximum=_MAX_FINDING_DESCRIPTION)
+        if self.path is not None:
+            try:
+                normalized = normalize_repository_path(self.path)
+            except CouncilReviewEnvelopeError as exc:
+                raise CouncilReviewLedgerError(f"Finding path is unsafe: {exc}") from None
+            object.__setattr__(self, "path", normalized)
+        if self.line_start is not None:
+            _positive_int(self.line_start, "line_start")
+        if self.line_end is not None:
+            _positive_int(self.line_end, "line_end")
+        if (
+            self.line_start is not None
+            and self.line_end is not None
+            and self.line_end < self.line_start
+        ):
+            _fail("Finding line_end cannot precede line_start.")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "finding_id": self.finding_id,
+            "severity": self.severity,
+            "title": self.title,
+            "description": self.description,
+            "path": self.path,
+            "line_start": self.line_start,
+            "line_end": self.line_end,
+        }
+
+
+class CouncilReviewLedger:
+    """Append-only persistence for exact-source rounds, assignments, receipts and votes.
+
+    This layer stores immutable facts only. It is deliberately not a GitHub evidence
+    verifier, cryptographic receipt verifier, quorum evaluator or merge authority.
+    Receipt verification records must be written only by the future trusted verifier
+    service; a ledger record never proves that a model actually executed.
+    """
+
+    def __init__(self, database_path: str) -> None:
+        if not isinstance(database_path, str) or not database_path.strip():
+            raise ValueError("database_path must be a non-empty string.")
+        self.database_path = database_path
+        ensure_database_directory(database_path)
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(
+            self.database_path,
+            timeout=10.0,
+            isolation_level=None,
+        )
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
+        return connection
+
+    @contextmanager
+    def _transaction(self) -> Iterator[sqlite3.Connection]:
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def _initialize(self) -> None:
+        with closing(self._connect()) as connection:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS council_review_rounds (
+                    round_id TEXT PRIMARY KEY,
+                    envelope_json TEXT NOT NULL,
+                    envelope_sha256 TEXT NOT NULL CHECK(length(envelope_sha256)=64),
+                    repository_node_id TEXT NOT NULL,
+                    repository_full_name TEXT NOT NULL,
+                    pull_request_number INTEGER NOT NULL CHECK(pull_request_number > 0),
+                    base_sha TEXT NOT NULL,
+                    head_sha TEXT NOT NULL,
+                    check_inventory_sha256 TEXT NOT NULL CHECK(length(check_inventory_sha256)=64),
+                    policy_version TEXT NOT NULL,
+                    created_by TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS council_review_assignments (
+                    assignment_id TEXT PRIMARY KEY,
+                    round_id TEXT NOT NULL REFERENCES council_review_rounds(round_id) ON DELETE RESTRICT,
+                    role TEXT NOT NULL CHECK(role IN ('architect','reviewer','test_engineer')),
+                    agent_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL UNIQUE,
+                    correlation_id TEXT NOT NULL UNIQUE,
+                    registry_version INTEGER NOT NULL CHECK(registry_version > 0),
+                    provider_id TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
+                    adapter_version TEXT NOT NULL,
+                    task_contract_sha256 TEXT NOT NULL CHECK(length(task_contract_sha256)=64),
+                    task_input_sha256 TEXT NOT NULL CHECK(length(task_input_sha256)=64),
+                    read_only_scopes_json TEXT NOT NULL,
+                    assigned_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    UNIQUE(round_id, role),
+                    UNIQUE(round_id, agent_id),
+                    CHECK(agent_id = role)
+                );
+
+                CREATE TABLE IF NOT EXISTS council_review_receipts (
+                    receipt_id TEXT PRIMARY KEY,
+                    round_id TEXT NOT NULL REFERENCES council_review_rounds(round_id) ON DELETE RESTRICT,
+                    assignment_id TEXT NOT NULL UNIQUE
+                        REFERENCES council_review_assignments(assignment_id) ON DELETE RESTRICT,
+                    envelope_sha256 TEXT NOT NULL CHECK(length(envelope_sha256)=64),
+                    task_input_sha256 TEXT NOT NULL CHECK(length(task_input_sha256)=64),
+                    provider_id TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
+                    adapter_version TEXT NOT NULL,
+                    receipt_sha256 TEXT NOT NULL CHECK(length(receipt_sha256)=64),
+                    output_sha256 TEXT NOT NULL CHECK(length(output_sha256)=64),
+                    runtime_sha256 TEXT,
+                    issued_at TEXT NOT NULL,
+                    CHECK(runtime_sha256 IS NULL OR length(runtime_sha256)=64)
+                );
+
+                CREATE TABLE IF NOT EXISTS council_review_receipt_verifications (
+                    verification_id TEXT PRIMARY KEY,
+                    receipt_id TEXT NOT NULL UNIQUE
+                        REFERENCES council_review_receipts(receipt_id) ON DELETE RESTRICT,
+                    verification_status TEXT NOT NULL
+                        CHECK(verification_status IN ('verified','rejected')),
+                    verifier_version TEXT NOT NULL,
+                    evidence_sha256 TEXT NOT NULL CHECK(length(evidence_sha256)=64),
+                    verified_by TEXT NOT NULL,
+                    verified_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS council_review_votes (
+                    vote_id TEXT PRIMARY KEY,
+                    round_id TEXT NOT NULL REFERENCES council_review_rounds(round_id) ON DELETE RESTRICT,
+                    assignment_id TEXT NOT NULL UNIQUE
+                        REFERENCES council_review_assignments(assignment_id) ON DELETE RESTRICT,
+                    envelope_sha256 TEXT NOT NULL CHECK(length(envelope_sha256)=64),
+                    agent_id TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('architect','reviewer','test_engineer')),
+                    run_id TEXT NOT NULL UNIQUE,
+                    registry_version INTEGER NOT NULL CHECK(registry_version > 0),
+                    outcome TEXT NOT NULL CHECK(outcome IN ('approve','changes_requested','blocked')),
+                    findings_json TEXT NOT NULL,
+                    findings_sha256 TEXT NOT NULL CHECK(length(findings_sha256)=64),
+                    artifact_sha256s_json TEXT NOT NULL,
+                    receipt_id TEXT NOT NULL UNIQUE
+                        REFERENCES council_review_receipts(receipt_id) ON DELETE RESTRICT,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(round_id, agent_id),
+                    CHECK(agent_id = role)
+                );
+
+                CREATE TABLE IF NOT EXISTS council_review_decisions (
+                    decision_id TEXT PRIMARY KEY,
+                    round_id TEXT NOT NULL UNIQUE REFERENCES council_review_rounds(round_id) ON DELETE RESTRICT,
+                    envelope_sha256 TEXT NOT NULL CHECK(length(envelope_sha256)=64),
+                    policy_version TEXT NOT NULL,
+                    decision TEXT NOT NULL CHECK(
+                        decision IN ('approved_for_merge_consideration','changes_requested','blocked','stale')
+                    ),
+                    reasons_json TEXT NOT NULL,
+                    evidence_sha256 TEXT NOT NULL CHECK(length(evidence_sha256)=64),
+                    decided_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS council_review_events (
+                    event_id TEXT PRIMARY KEY,
+                    round_id TEXT NOT NULL REFERENCES council_review_rounds(round_id) ON DELETE RESTRICT,
+                    sequence INTEGER NOT NULL CHECK(sequence >= 1),
+                    event_type TEXT NOT NULL CHECK(event_type IN (
+                        'round_created',
+                        'assignment_created',
+                        'execution_receipt_recorded',
+                        'execution_receipt_verified',
+                        'execution_receipt_rejected',
+                        'vote_recorded',
+                        'round_invalidated',
+                        'round_decision_recorded'
+                    )),
+                    actor TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    payload_sha256 TEXT NOT NULL CHECK(length(payload_sha256)=64),
+                    created_at TEXT NOT NULL,
+                    UNIQUE(round_id, sequence)
+                );
+
+                CREATE INDEX IF NOT EXISTS council_review_assignments_round_idx
+                    ON council_review_assignments(round_id, role);
+                CREATE INDEX IF NOT EXISTS council_review_votes_round_idx
+                    ON council_review_votes(round_id, created_at);
+                CREATE INDEX IF NOT EXISTS council_review_events_round_idx
+                    ON council_review_events(round_id, sequence);
+
+                CREATE TRIGGER IF NOT EXISTS council_review_rounds_no_update
+                BEFORE UPDATE ON council_review_rounds
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review rounds are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS council_review_rounds_no_delete
+                BEFORE DELETE ON council_review_rounds
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review rounds cannot be deleted');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS council_review_assignments_no_update
+                BEFORE UPDATE ON council_review_assignments
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review assignments are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS council_review_assignments_no_delete
+                BEFORE DELETE ON council_review_assignments
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review assignments cannot be deleted');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS council_review_receipts_no_update
+                BEFORE UPDATE ON council_review_receipts
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review receipts are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS council_review_receipts_no_delete
+                BEFORE DELETE ON council_review_receipts
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review receipts cannot be deleted');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS council_review_receipt_verifications_no_update
+                BEFORE UPDATE ON council_review_receipt_verifications
+                BEGIN
+                    SELECT RAISE(ABORT, 'receipt verification records are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS council_review_receipt_verifications_no_delete
+                BEFORE DELETE ON council_review_receipt_verifications
+                BEGIN
+                    SELECT RAISE(ABORT, 'receipt verification records cannot be deleted');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS council_review_votes_no_update
+                BEFORE UPDATE ON council_review_votes
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review votes are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS council_review_votes_no_delete
+                BEFORE DELETE ON council_review_votes
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review votes cannot be deleted');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS council_review_decisions_no_update
+                BEFORE UPDATE ON council_review_decisions
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review decisions are immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS council_review_decisions_no_delete
+                BEFORE DELETE ON council_review_decisions
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review decisions cannot be deleted');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS council_review_events_no_update
+                BEFORE UPDATE ON council_review_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review events are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS council_review_events_no_delete
+                BEFORE DELETE ON council_review_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'council review events are append-only');
+                END;
+                """
+            )
+
+    @staticmethod
+    def _append_event(
+        connection: sqlite3.Connection,
+        *,
+        round_id: str,
+        event_type: str,
+        actor: str,
+        payload: Mapping[str, Any],
+        created_at: str,
+    ) -> None:
+        if not isinstance(actor, str) or not _ACTOR_RE.fullmatch(actor):
+            _fail("Event actor is malformed.")
+        payload_json, payload_sha256 = _canonical_json(
+            dict(payload), "event payload", maximum=_MAX_EVENT_BYTES
+        )
+        sequence = connection.execute(
+            "SELECT COALESCE(MAX(sequence), 0) + 1 AS next_sequence "
+            "FROM council_review_events WHERE round_id=?",
+            (round_id,),
+        ).fetchone()["next_sequence"]
+        connection.execute(
+            """
+            INSERT INTO council_review_events(
+                event_id, round_id, sequence, event_type, actor,
+                payload_json, payload_sha256, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid.uuid4()), round_id, sequence, event_type, actor,
+                payload_json, payload_sha256, created_at,
+            ),
+        )
+
+    @staticmethod
+    def _round_row(connection: sqlite3.Connection, round_id: str) -> sqlite3.Row:
+        row = connection.execute(
+            "SELECT * FROM council_review_rounds WHERE round_id=?",
+            (round_id,),
+        ).fetchone()
+        if row is None:
+            raise CouncilReviewNotFound("Council review round does not exist.")
+        return row
+
+    @staticmethod
+    def _ensure_active(connection: sqlite3.Connection, round_row: sqlite3.Row, now: str) -> None:
+        invalidated = connection.execute(
+            """
+            SELECT 1 FROM council_review_events
+            WHERE round_id=? AND event_type='round_invalidated' LIMIT 1
+            """,
+            (round_row["round_id"],),
+        ).fetchone()
+        if invalidated is not None:
+            raise CouncilReviewConflict("Council review round is already invalidated.")
+        if datetime.fromisoformat(now.replace("Z", "+00:00")) >= datetime.fromisoformat(
+            round_row["expires_at"].replace("Z", "+00:00")
+        ):
+            raise CouncilReviewConflict("Council review round has expired.")
+
+    def create_round(
+        self,
+        envelope: CouncilReviewEnvelope,
+        *,
+        policy_version: str,
+        created_by: str,
+    ) -> dict[str, Any]:
+        if not isinstance(envelope, CouncilReviewEnvelope):
+            _fail("A validated CouncilReviewEnvelope is required.")
+        _text(policy_version, "policy_version", maximum=64)
+        if not isinstance(created_by, str) or not _ACTOR_RE.fullmatch(created_by):
+            _fail("created_by is malformed.")
+        envelope_json = envelope.canonical_bytes.decode("utf-8")
+        envelope_sha256 = envelope.sha256
+        with self._transaction() as connection:
+            try:
+                connection.execute(
+                    """
+                    INSERT INTO council_review_rounds(
+                        round_id, envelope_json, envelope_sha256, repository_node_id,
+                        repository_full_name, pull_request_number, base_sha, head_sha,
+                        check_inventory_sha256, policy_version, created_by, created_at, expires_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        envelope.round_id, envelope_json, envelope_sha256,
+                        envelope.repository_node_id, envelope.repository_full_name,
+                        envelope.pull_request_number, envelope.base_sha, envelope.head_sha,
+                        envelope.check_inventory_sha256, policy_version, created_by,
+                        envelope.created_at, envelope.expires_at,
+                    ),
+                )
+            except sqlite3.IntegrityError:
+                raise CouncilReviewConflict("Round ID already exists; create a new immutable round.") from None
+            self._append_event(
+                connection,
+                round_id=envelope.round_id,
+                event_type="round_created",
+                actor=created_by,
+                payload={
+                    "envelope_sha256": envelope_sha256,
+                    "policy_version": policy_version,
+                    "repository": envelope.repository_full_name,
+                    "pull_request_number": envelope.pull_request_number,
+                    "base_sha": envelope.base_sha,
+                    "head_sha": envelope.head_sha,
+                },
+                created_at=envelope.created_at,
+            )
+        return self.get_round(envelope.round_id)
+
+    def create_assignment(
+        self,
+        assignment: CouncilReviewAssignment,
+        *,
+        created_by: str,
+    ) -> dict[str, Any]:
+        if not isinstance(assignment, CouncilReviewAssignment):
+            _fail("A validated CouncilReviewAssignment is required.")
+        if not isinstance(created_by, str) or not _ACTOR_RE.fullmatch(created_by):
+            _fail("created_by is malformed.")
+        with self._transaction() as connection:
+            round_row = self._round_row(connection, assignment.round_id)
+            self._ensure_active(connection, round_row, assignment.assigned_at)
+            if datetime.fromisoformat(assignment.expires_at.replace("Z", "+00:00")) > datetime.fromisoformat(
+                round_row["expires_at"].replace("Z", "+00:00")
+            ):
+                _fail("Assignment cannot outlive its review round.")
+            try:
+                connection.execute(
+                    """
+                    INSERT INTO council_review_assignments(
+                        assignment_id, round_id, role, agent_id, run_id, correlation_id,
+                        registry_version, provider_id, model_id, adapter_version,
+                        task_contract_sha256, task_input_sha256, read_only_scopes_json,
+                        assigned_at, expires_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        assignment.assignment_id, assignment.round_id, assignment.role,
+                        assignment.agent_id, assignment.run_id, assignment.correlation_id,
+                        assignment.registry_version, assignment.provider_id, assignment.model_id,
+                        assignment.adapter_version, assignment.task_contract_sha256,
+                        assignment.task_input_sha256,
+                        canonical_json_bytes(list(assignment.read_only_scopes)).decode("utf-8"),
+                        assignment.assigned_at, assignment.expires_at,
+                    ),
+                )
+            except sqlite3.IntegrityError:
+                raise CouncilReviewConflict(
+                    "Reviewer role, identity, run, correlation or assignment already exists in an immutable round."
+                ) from None
+            self._append_event(
+                connection,
+                round_id=assignment.round_id,
+                event_type="assignment_created",
+                actor=created_by,
+                payload={
+                    "assignment_id": assignment.assignment_id,
+                    "role": assignment.role,
+                    "agent_id": assignment.agent_id,
+                    "run_id": assignment.run_id,
+                    "registry_version": assignment.registry_version,
+                    "provider_id": assignment.provider_id,
+                    "model_id": assignment.model_id,
+                    "adapter_version": assignment.adapter_version,
+                    "task_contract_sha256": assignment.task_contract_sha256,
+                    "task_input_sha256": assignment.task_input_sha256,
+                    "read_only_scopes": list(assignment.read_only_scopes),
+                },
+                created_at=assignment.assigned_at,
+            )
+        return self.get_assignment(assignment.assignment_id)
+
+    def record_execution_receipt(
+        self,
+        receipt: CouncilExecutionReceipt,
+        *,
+        recorded_by: str,
+    ) -> dict[str, Any]:
+        if not isinstance(receipt, CouncilExecutionReceipt):
+            _fail("A validated CouncilExecutionReceipt is required.")
+        if not isinstance(recorded_by, str) or not _ACTOR_RE.fullmatch(recorded_by):
+            _fail("recorded_by is malformed.")
+        with self._transaction() as connection:
+            round_row = self._round_row(connection, receipt.round_id)
+            self._ensure_active(connection, round_row, receipt.issued_at)
+            assignment = connection.execute(
+                "SELECT * FROM council_review_assignments WHERE assignment_id=? AND round_id=?",
+                (receipt.assignment_id, receipt.round_id),
+            ).fetchone()
+            if assignment is None:
+                raise CouncilReviewNotFound("Receipt assignment does not exist in this round.")
+            if (
+                receipt.envelope_sha256 != round_row["envelope_sha256"]
+                or receipt.task_input_sha256 != assignment["task_input_sha256"]
+                or receipt.provider_id != assignment["provider_id"]
+                or receipt.model_id != assignment["model_id"]
+                or receipt.adapter_version != assignment["adapter_version"]
+            ):
+                raise CouncilReviewForbidden("Execution receipt does not match the immutable assignment.")
+            try:
+                connection.execute(
+                    """
+                    INSERT INTO council_review_receipts(
+                        receipt_id, round_id, assignment_id, envelope_sha256, task_input_sha256,
+                        provider_id, model_id, adapter_version, receipt_sha256, output_sha256,
+                        runtime_sha256, issued_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        receipt.receipt_id, receipt.round_id, receipt.assignment_id,
+                        receipt.envelope_sha256, receipt.task_input_sha256, receipt.provider_id,
+                        receipt.model_id, receipt.adapter_version, receipt.receipt_sha256,
+                        receipt.output_sha256, receipt.runtime_sha256, receipt.issued_at,
+                    ),
+                )
+            except sqlite3.IntegrityError:
+                raise CouncilReviewConflict("Execution receipt ID or assignment already exists.") from None
+            self._append_event(
+                connection,
+                round_id=receipt.round_id,
+                event_type="execution_receipt_recorded",
+                actor=recorded_by,
+                payload={
+                    "receipt_id": receipt.receipt_id,
+                    "assignment_id": receipt.assignment_id,
+                    "receipt_sha256": receipt.receipt_sha256,
+                    "output_sha256": receipt.output_sha256,
+                    "envelope_sha256": receipt.envelope_sha256,
+                    "task_input_sha256": receipt.task_input_sha256,
+                    "provider_id": receipt.provider_id,
+                    "model_id": receipt.model_id,
+                    "adapter_version": receipt.adapter_version,
+                },
+                created_at=receipt.issued_at,
+            )
+        return self.get_receipt(receipt.receipt_id)
+
+    def record_receipt_verification(
+        self,
+        receipt_id: str,
+        *,
+        verification_status: Literal["verified", "rejected"],
+        verifier_version: str,
+        evidence_sha256: str,
+        verified_by: str,
+        verified_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist the future verifier's signed decision; this method is not a verifier."""
+        if not isinstance(receipt_id, str) or not _IDENTIFIER_RE.fullmatch(receipt_id):
+            _fail("receipt_id is malformed.")
+        if verification_status not in {"verified", "rejected"}:
+            _fail("verification_status must be verified or rejected.")
+        _text(verifier_version, "verifier_version", maximum=64)
+        _sha256(evidence_sha256, "evidence_sha256")
+        if not isinstance(verified_by, str) or not _ACTOR_RE.fullmatch(verified_by):
+            _fail("verified_by is malformed.")
+        at = _timestamp(verified_at or _now(), "verified_at")
+        with self._transaction() as connection:
+            receipt = connection.execute(
+                "SELECT * FROM council_review_receipts WHERE receipt_id=?",
+                (receipt_id,),
+            ).fetchone()
+            if receipt is None:
+                raise CouncilReviewNotFound("Execution receipt does not exist.")
+            round_row = self._round_row(connection, receipt["round_id"])
+            self._ensure_active(connection, round_row, at)
+            try:
+                verification_id = str(uuid.uuid4())
+                connection.execute(
+                    """
+                    INSERT INTO council_review_receipt_verifications(
+                        verification_id, receipt_id, verification_status, verifier_version,
+                        evidence_sha256, verified_by, verified_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        verification_id, receipt_id, verification_status, verifier_version,
+                        evidence_sha256, verified_by, at,
+                    ),
+                )
+            except sqlite3.IntegrityError:
+                raise CouncilReviewConflict("Execution receipt was already verified or rejected.") from None
+            self._append_event(
+                connection,
+                round_id=receipt["round_id"],
+                event_type=(
+                    "execution_receipt_verified"
+                    if verification_status == "verified"
+                    else "execution_receipt_rejected"
+                ),
+                actor=verified_by,
+                payload={
+                    "receipt_id": receipt_id,
+                    "verification_id": verification_id,
+                    "verification_status": verification_status,
+                    "verifier_version": verifier_version,
+                    "evidence_sha256": evidence_sha256,
+                },
+                created_at=at,
+            )
+        return self.get_receipt(receipt_id)
+
+    @staticmethod
+    def _validated_findings(
+        findings: Sequence[CouncilFinding],
+    ) -> tuple[str, str, tuple[CouncilFinding, ...]]:
+        if isinstance(findings, (str, bytes)) or not isinstance(findings, Sequence):
+            _fail("findings must be a sequence of CouncilFinding values.")
+        if len(findings) > _MAX_FINDINGS:
+            _fail("Vote exceeds the maximum finding count.")
+        if any(not isinstance(item, CouncilFinding) for item in findings):
+            _fail("findings may contain only validated CouncilFinding values.")
+        ids = [item.finding_id for item in findings]
+        if len(ids) != len(set(ids)):
+            _fail("finding_id values must be unique within one vote.")
+        canonical, digest = _canonical_json(
+            [item.to_dict() for item in findings],
+            "vote findings",
+            maximum=_MAX_FINDINGS_BYTES,
+        )
+        return canonical, digest, tuple(findings)
+
+    @staticmethod
+    def _validated_artifacts(artifact_sha256s: Sequence[str]) -> tuple[str, ...]:
+        if (
+            isinstance(artifact_sha256s, (str, bytes))
+            or not isinstance(artifact_sha256s, Sequence)
+            or len(artifact_sha256s) > _MAX_ARTIFACTS
+        ):
+            _fail("artifact_sha256s must be a bounded sequence.")
+        artifacts = tuple(_sha256(item, "artifact SHA-256") for item in artifact_sha256s)
+        if len(artifacts) != len(set(artifacts)):
+            _fail("artifact SHA-256 references cannot be duplicated.")
+        return tuple(sorted(artifacts))
+
+    def record_vote(
+        self,
+        round_id: str,
+        *,
+        identity: AuthenticatedReviewerContext,
+        outcome: Literal["approve", "changes_requested", "blocked"],
+        findings: Sequence[CouncilFinding],
+        artifact_sha256s: Sequence[str],
+        execution_receipt_id: str,
+        submitted_by: str,
+        created_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Record one vote only after server-side auth and receipt verification."""
+        _uuid(round_id, "round_id")
+        if not isinstance(identity, AuthenticatedReviewerContext):
+            raise CouncilReviewForbidden("Vote requires server-derived authenticated reviewer context.")
+        if outcome not in _VOTE_OUTCOMES:
+            _fail("Vote outcome is unsupported.")
+        if not isinstance(submitted_by, str) or not _ACTOR_RE.fullmatch(submitted_by):
+            _fail("submitted_by is malformed.")
+        if not isinstance(execution_receipt_id, str) or not _IDENTIFIER_RE.fullmatch(execution_receipt_id):
+            _fail("execution_receipt_id is malformed.")
+        findings_json, findings_sha256, normalized_findings = self._validated_findings(findings)
+        artifacts = self._validated_artifacts(artifact_sha256s)
+        artifacts_json = canonical_json_bytes(list(artifacts)).decode("utf-8")
+        at = _timestamp(created_at or _now(), "created_at")
+
+        with self._transaction() as connection:
+            round_row = self._round_row(connection, round_id)
+            self._ensure_active(connection, round_row, at)
+            assignment = connection.execute(
+                "SELECT * FROM council_review_assignments WHERE round_id=? AND role=?",
+                (round_id, identity.role),
+            ).fetchone()
+            if assignment is None:
+                raise CouncilReviewNotFound("Authenticated reviewer has no assignment in this round.")
+            expected_identity = (
+                assignment["agent_id"],
+                assignment["role"],
+                assignment["run_id"],
+                assignment["correlation_id"],
+                assignment["registry_version"],
+                assignment["provider_id"],
+                assignment["model_id"],
+                assignment["adapter_version"],
+            )
+            supplied_identity = (
+                identity.agent_id,
+                identity.role,
+                identity.run_id,
+                identity.correlation_id,
+                identity.registry_version,
+                identity.provider_id,
+                identity.model_id,
+                identity.adapter_version,
+            )
+            if supplied_identity != expected_identity:
+                raise CouncilReviewForbidden(
+                    "Authenticated identity/run/registry/provider snapshot does not match the assignment."
+                )
+            if datetime.fromisoformat(at.replace("Z", "+00:00")) >= datetime.fromisoformat(
+                assignment["expires_at"].replace("Z", "+00:00")
+            ):
+                raise CouncilReviewConflict("Reviewer assignment has expired.")
+            receipt = connection.execute(
+                """
+                SELECT r.*, v.verification_status, v.verifier_version, v.evidence_sha256
+                FROM council_review_receipts r
+                LEFT JOIN council_review_receipt_verifications v ON v.receipt_id=r.receipt_id
+                WHERE r.receipt_id=? AND r.assignment_id=? AND r.round_id=?
+                """,
+                (execution_receipt_id, assignment["assignment_id"], round_id),
+            ).fetchone()
+            if receipt is None:
+                raise CouncilReviewNotFound("Execution receipt is not bound to this assignment.")
+            if receipt["verification_status"] != "verified":
+                raise CouncilReviewForbidden("Execution receipt has not passed the trusted verifier.")
+            if (
+                receipt["envelope_sha256"] != round_row["envelope_sha256"]
+                or receipt["task_input_sha256"] != assignment["task_input_sha256"]
+                or receipt["provider_id"] != assignment["provider_id"]
+                or receipt["model_id"] != assignment["model_id"]
+                or receipt["adapter_version"] != assignment["adapter_version"]
+            ):
+                raise CouncilReviewForbidden("Verified receipt is stale or mismatched to the assignment.")
+            vote_id = str(uuid.uuid4())
+            try:
+                connection.execute(
+                    """
+                    INSERT INTO council_review_votes(
+                        vote_id, round_id, assignment_id, envelope_sha256, agent_id, role,
+                        run_id, registry_version, outcome, findings_json, findings_sha256,
+                        artifact_sha256s_json, receipt_id, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        vote_id, round_id, assignment["assignment_id"], round_row["envelope_sha256"],
+                        identity.agent_id, identity.role, identity.run_id, identity.registry_version,
+                        outcome, findings_json, findings_sha256, artifacts_json,
+                        execution_receipt_id, at,
+                    ),
+                )
+            except sqlite3.IntegrityError:
+                raise CouncilReviewConflict("Reviewer, assignment, run or execution receipt already voted.") from None
+            self._append_event(
+                connection,
+                round_id=round_id,
+                event_type="vote_recorded",
+                actor=submitted_by,
+                payload={
+                    "vote_id": vote_id,
+                    "assignment_id": assignment["assignment_id"],
+                    "agent_id": identity.agent_id,
+                    "role": identity.role,
+                    "run_id": identity.run_id,
+                    "registry_version": identity.registry_version,
+                    "outcome": outcome,
+                    "findings_sha256": findings_sha256,
+                    "artifact_sha256s": list(artifacts),
+                    "execution_receipt_id": execution_receipt_id,
+                    "receipt_sha256": receipt["receipt_sha256"],
+                    "receipt_verification_sha256": receipt["evidence_sha256"],
+                },
+                created_at=at,
+            )
+        return self.get_vote(vote_id)
+
+    def invalidate_round(
+        self,
+        round_id: str,
+        *,
+        reason_code: str,
+        evidence_sha256: str,
+        invalidated_by: str,
+        invalidated_at: str | None = None,
+    ) -> dict[str, Any]:
+        _uuid(round_id, "round_id")
+        if reason_code not in _INVALIDATION_REASONS:
+            _fail("reason_code is not an allowed invalidation code.")
+        _sha256(evidence_sha256, "evidence_sha256")
+        if not isinstance(invalidated_by, str) or not _ACTOR_RE.fullmatch(invalidated_by):
+            _fail("invalidated_by is malformed.")
+        at = _timestamp(invalidated_at or _now(), "invalidated_at")
+        with self._transaction() as connection:
+            self._round_row(connection, round_id)
+            exists = connection.execute(
+                "SELECT 1 FROM council_review_events WHERE round_id=? AND event_type='round_invalidated'",
+                (round_id,),
+            ).fetchone()
+            if exists is not None:
+                raise CouncilReviewConflict("Round invalidation is append-once; create a new round.")
+            self._append_event(
+                connection,
+                round_id=round_id,
+                event_type="round_invalidated",
+                actor=invalidated_by,
+                payload={"reason_code": reason_code, "evidence_sha256": evidence_sha256},
+                created_at=at,
+            )
+        return self.get_round(round_id)
+
+    def get_round(self, round_id: str) -> dict[str, Any]:
+        _uuid(round_id, "round_id")
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM council_review_rounds WHERE round_id=?",
+                (round_id,),
+            ).fetchone()
+        if row is None:
+            raise CouncilReviewNotFound("Council review round does not exist.")
+        result = dict(row)
+        result["envelope"] = json.loads(result.pop("envelope_json"))
+        result["status"] = self.get_round_status(round_id)
+        return result
+
+    def get_assignment(self, assignment_id: str) -> dict[str, Any]:
+        _uuid(assignment_id, "assignment_id")
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM council_review_assignments WHERE assignment_id=?",
+                (assignment_id,),
+            ).fetchone()
+        if row is None:
+            raise CouncilReviewNotFound("Council review assignment does not exist.")
+        result = dict(row)
+        result["read_only_scopes"] = json.loads(result.pop("read_only_scopes_json"))
+        return result
+
+    def get_receipt(self, receipt_id: str) -> dict[str, Any]:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                """
+                SELECT r.*, v.verification_status, v.verifier_version,
+                       v.evidence_sha256 AS verification_evidence_sha256,
+                       v.verified_by, v.verified_at
+                FROM council_review_receipts r
+                LEFT JOIN council_review_receipt_verifications v ON v.receipt_id=r.receipt_id
+                WHERE r.receipt_id=?
+                """,
+                (receipt_id,),
+            ).fetchone()
+        if row is None:
+            raise CouncilReviewNotFound("Council execution receipt does not exist.")
+        return dict(row)
+
+    def get_vote(self, vote_id: str) -> dict[str, Any]:
+        _uuid(vote_id, "vote_id")
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM council_review_votes WHERE vote_id=?",
+                (vote_id,),
+            ).fetchone()
+        if row is None:
+            raise CouncilReviewNotFound("Council review vote does not exist.")
+        result = dict(row)
+        result["findings"] = json.loads(result.pop("findings_json"))
+        result["artifact_sha256s"] = json.loads(result.pop("artifact_sha256s_json"))
+        return result
+
+    def list_assignments(self, round_id: str) -> list[dict[str, Any]]:
+        _uuid(round_id, "round_id")
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT assignment_id FROM council_review_assignments WHERE round_id=? ORDER BY role",
+                (round_id,),
+            ).fetchall()
+        return [self.get_assignment(row["assignment_id"]) for row in rows]
+
+    def list_votes(self, round_id: str) -> list[dict[str, Any]]:
+        _uuid(round_id, "round_id")
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT vote_id FROM council_review_votes WHERE round_id=? ORDER BY role",
+                (round_id,),
+            ).fetchall()
+        return [self.get_vote(row["vote_id"]) for row in rows]
+
+    def list_events(self, round_id: str) -> list[dict[str, Any]]:
+        _uuid(round_id, "round_id")
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM council_review_events
+                WHERE round_id=? ORDER BY sequence
+                """,
+                (round_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_round_status(self, round_id: str, *, observed_at: str | None = None) -> str:
+        _uuid(round_id, "round_id")
+        at = _timestamp(observed_at or _now(), "observed_at")
+        with closing(self._connect()) as connection:
+            round_row = self._round_row(connection, round_id)
+            invalidated = connection.execute(
+                """
+                SELECT 1 FROM council_review_events
+                WHERE round_id=? AND event_type='round_invalidated' LIMIT 1
+                """,
+                (round_id,),
+            ).fetchone()
+            if invalidated is not None:
+                return "stale"
+            if datetime.fromisoformat(at.replace("Z", "+00:00")) >= datetime.fromisoformat(
+                round_row["expires_at"].replace("Z", "+00:00")
+            ):
+                return "expired"
+            receipt_rejected = connection.execute(
+                """
+                SELECT 1 FROM council_review_receipt_verifications v
+                JOIN council_review_receipts r ON r.receipt_id=v.receipt_id
+                WHERE r.round_id=? AND v.verification_status='rejected' LIMIT 1
+                """,
+                (round_id,),
+            ).fetchone()
+            if receipt_rejected is not None:
+                return "blocked"
+            assignments = connection.execute(
+                "SELECT * FROM council_review_assignments WHERE round_id=?",
+                (round_id,),
+            ).fetchall()
+            votes = connection.execute(
+                "SELECT * FROM council_review_votes WHERE round_id=?",
+                (round_id,),
+            ).fetchall()
+            if {row["role"] for row in assignments} != _REVIEW_ROLES:
+                return "awaiting_assignments"
+            if len(votes) != 3:
+                if any(row["outcome"] == "blocked" for row in votes):
+                    return "blocked"
+                if any(row["outcome"] == "changes_requested" for row in votes):
+                    return "changes_requested"
+                return "awaiting_votes"
+            if any(row["outcome"] == "blocked" for row in votes):
+                return "blocked"
+            if any(row["outcome"] == "changes_requested" for row in votes):
+                return "changes_requested"
+            if any(
+                finding["severity"] in {"high", "critical"}
+                for vote in votes
+                for finding in json.loads(vote["findings_json"])
+            ):
+                return "blocked"
+            receipts = connection.execute(
+                """
+                SELECT r.provider_id, r.model_id, r.adapter_version,
+                       v.verification_status
+                FROM council_review_receipts r
+                JOIN council_review_receipt_verifications v ON v.receipt_id=r.receipt_id
+                WHERE r.round_id=? AND v.verification_status='verified'
+                """,
+                (round_id,),
+            ).fetchall()
+            if len(receipts) != 3:
+                return "blocked"
+            lineages = {
+                (row["provider_id"], row["model_id"], row["adapter_version"])
+                for row in receipts
+            }
+            if len(lineages) < 2:
+                return "blocked"
+            return "ready_for_evaluation"
+
+    def get_snapshot(self, round_id: str) -> dict[str, Any]:
+        _uuid(round_id, "round_id")
+        return {
+            "round": self.get_round(round_id),
+            "assignments": self.list_assignments(round_id),
+            "votes": self.list_votes(round_id),
+            "events": self.list_events(round_id),
+        }
