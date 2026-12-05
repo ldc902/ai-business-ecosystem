@@ -1910,3 +1910,44 @@ Fetch the current PR #200 branch HEAD after this documentation update, then requ
 ### One next action
 
 Fetch the actual latest PR #201 head after this checkpoint commit. Require six exact-head CI jobs (Ubuntu/macOS/Windows × Python 3.11/3.12), successful compileall/pytest and CodeQL 3/3; inspect all PR checks for unexpected Cloudflare Pages activity; finish static review; then mark ready and merge only if all of those gates are satisfied. Once PR #201 is merged and post-merge checks pass, selectively recover the next incremental Stage 96 change from old PR #188 onto the new main.
+
+
+## 61. Live repository reconciliation and Stage 98 council protocol design — 5 December 2026
+
+### Verified repository baseline
+
+- Live `main`: `ebbcdab776c0070305493575d02a25117e15a81b`, confirmed from the GitHub main-branch commit endpoint. This is the Stage 95 merge baseline. Some older handoff text above is historical and must not override the live SHA.
+- The current controlling owner instructions are `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`, `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md` and `docs/PROJECT_CHARTER.md`. Routine engineering belongs to the ecosystem; actual AI-council review of source changes, paid calls, external publishing/deployment, buyer contact, KYC, purchases and financial actions retain their respective governance gates.
+- PR #202: open Draft, base `main`, head `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`. Latest pull-request CI run `47516759578` passed all six OS × Python jobs. No PR review submissions were found. No genuine AI-council decision exists.
+- PR #203: open Draft, base `main`, head `8c443db7846958664421785394229a198c12e560`. Pull-request CI `47521212279` passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. CodeQL `47521209072` passed Python, JavaScript/TypeScript and GitHub Actions analyzers (3/3). The exact-head check inventory has six successful CI checks, three successful CodeQL analyzer checks plus aggregate, and six cancelled duplicate push-run check records caused by event-concurrency collision. No Cloudflare Pages check was in the check-run inventory; the GitHub deployment-list endpoint was unavailable through the connected tool, so complete deployment state remains unverified. No PR review submissions were found. Keep Draft; CI/CodeQL are not council approval.
+- Issue [#204](https://github.com/ldc902/ai-business-ecosystem/issues/204) tracks the source-bound council review/decision protocol and contains the initial architecture review, CI collision note and code-level integration review.
+
+### Stage 98 — design-only branch
+
+- Created branch `docs/stage-98-source-bound-council-design-2026-12-05` from the exact main SHA above.
+- Added `docs/STAGE_98_SOURCE_BOUND_AI_COUNCIL_REVIEW_PROTOCOL_2026-12-05.md`, first commit `da37e51fab9017bc7e3d1bef62328e1dc310e8c5`.
+- The specification defines the immutable PR/diff envelope, exact six-job CI and CodeQL evidence, complete check/deployment inventory, authenticated voter identities, a unanimous architect/reviewer/test-engineer quorum, provider/model execution lineage, append-only ledger, API boundary, staleness/replay/race handling, adversarial tests and staged implementation sequence.
+- Key implementation constraint: retain `AgentRunLedger.create_run()` product branch/SHA invariants. Council review is a separate GitHub source object; add a typed source-bound review assignment path rather than mutating a product pointer or weakening an existing invariant.
+- The existing `GitHubActionsRunVerifier` is not reusable unchanged: it expects two Python jobs rather than the real six-job OS × Python matrix and does not bind PR/base/diff/CodeQL/full deployment inventory.
+- **This branch is design/documentation only.** No application source, CI workflow, secrets, provider keys, ledgers or runtime configuration were changed. No model call, local Ollama run, credential read, VND reservation, patch execution or external action occurred.
+
+### Current blockers and non-claims
+
+- The five-role business council remains on the demo-only legacy gateway; live source-bound provider execution is not connected to that council.
+- The previous local Ollama review authorization is consumed; no new local inference is authorized or performed.
+- Paid provider flags/credentials/rate cards are not verified as enabled. A generic `continue` is not paid-inference authorization.
+- PRs #202 and #203 have no genuine AI-council decisions and remain Draft. The Stage 98 specification is not a council decision and does not approve source code.
+- Branch-protection and deployment inventory reads through the connected GitHub integration are incomplete (branch-protection read returned 403; deployments endpoint unavailable). Any merge-eligibility process must block if those evidence sources are required but inaccessible.
+- No continuously running cloud worker/API, public production deployment, sale, payout or revenue is verified.
+
+### One next action
+
+Finish the Stage 98 documentation-only Draft PR with exact-head CI/CodeQL and check/deployment inventory inspection. Do not start the first application-source implementation until a genuine independently authenticated AI-council bootstrap route (distinct enabled reviewer identities plus source-bound model/local execution receipts) is available. Preserve PR #202/#203 as Draft until that council can review their exact revisions.
+
+
+### Stage 98 documentation PR created
+
+- Opened [Draft PR #205](https://github.com/ldc902/ai-business-ecosystem/pull/205), branch `docs/stage-98-source-bound-council-design-2026-12-05`, base `main` at `ebbcdab776c0070305493575d02a25117e15a81b`.
+- PR creation head was `68cce7f61e1ad0d446223ffa593572f7ac12c760`; the final checkpoint commit below advances the head, so re-fetch the PR before using workflow results.
+- PR scope is three documentation paths only: `CONTINUE_HERE.md`, `docs/PROJECT_STATE.md`, and `docs/STAGE_98_SOURCE_BOUND_AI_COUNCIL_REVIEW_PROTOCOL_2026-12-05.md`. No application source or workflow was modified.
+- PR #205 is deliberately Draft. Recheck the complete check-run/deployment inventory and exact-head CI/CodeQL after the final docs checkpoint. Do not mark ready or merge based on prior-head results.
