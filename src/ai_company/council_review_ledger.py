@@ -74,6 +74,7 @@ _TIMESTAMP_RE = re.compile(
 _OIDC_RUN_NAMESPACE = uuid.UUID("7b1d74d8-e1f8-4c3d-83b8-1b91fc4d9f18")
 _OIDC_CORRELATION_NAMESPACE = uuid.UUID("31b330a5-1e5e-4c0e-84dc-7c30a31e6b8d")
 _DECISION_NAMESPACE = uuid.UUID("b41d1e9a-7e54-4f42-83a1-fd5f9c5a3d91")
+_MAX_FINAL_DECISION_EVIDENCE_AGE_SECONDS = 300
 _UNAVAILABLE_DECISION_BLOCKERS = (
     "pinned_role_workflows_not_integrated",
     "trusted_server_side_oidc_receiver_not_integrated",
@@ -1558,11 +1559,22 @@ class CouncilReviewLedger:
         if not isinstance(decided_by, str) or not _ACTOR_RE.fullmatch(decided_by):
             _fail("decided_by is malformed.")
         at = _timestamp(decided_at or _now(), "decided_at")
-        verified_at = _timestamp(evidence.verified_at, "evidence.verified_at")
-        if datetime.fromisoformat(verified_at.replace("Z", "+00:00")) > datetime.fromisoformat(
-            at.replace("Z", "+00:00")
-        ):
-            raise CouncilReviewConflict("Decision time cannot precede the verified evidence snapshot.")
+        decision_time = datetime.fromisoformat(at.replace("Z", "+00:00"))
+        now_time = datetime.fromisoformat(_now().replace("Z", "+00:00"))
+        if decision_time > now_time:
+            raise CouncilReviewConflict("Decision timestamp cannot be in the future.")
+        freshness_fields = (
+            ("source", evidence.source_verified_at),
+            ("checks", evidence.checks_verified_at),
+            ("policy", evidence.policy_verified_at),
+            ("combined", evidence.verified_at),
+        )
+        stale_evidence_fields: list[str] = []
+        for label, value in freshness_fields:
+            observed = datetime.fromisoformat(_timestamp(value, f"evidence.{label}_verified_at").replace("Z", "+00:00"))
+            age_seconds = (decision_time - observed).total_seconds()
+            if age_seconds < 0 or age_seconds > _MAX_FINAL_DECISION_EVIDENCE_AGE_SECONDS:
+                stale_evidence_fields.append(label)
 
         with self._transaction() as connection:
             round_row = self._round_row(connection, round_id)
@@ -1587,7 +1599,10 @@ class CouncilReviewLedger:
                 )
 
             status = self._round_status_in_connection(connection, round_row, at)
-            if status == "stale":
+            if stale_evidence_fields:
+                decision = "stale"
+                reasons = ["fresh_evidence_required:" + ",".join(sorted(stale_evidence_fields))]
+            elif status == "stale":
                 decision = "stale"
                 reasons = ["round_invalidated"]
             elif status == "expired":
