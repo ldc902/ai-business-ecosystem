@@ -10,7 +10,7 @@ The current integrated baseline, exact checks, deployment truth, active issues a
 - Stage 11A and Stages 88–94 are integrated; Stage 94 local-runtime safeguards were selectively recovered via PR #200; Stage 95 failure-closure was selectively recovered and merged via PR #201. Stage 109B.4/B's structural trust-bundle parser and caller-pinned signature verifier were selectively recovered via PR #199. Stage 98 is merged as a documentation-only protocol via PR #205. Existing queue, goal/run/message ledgers, provider executor, keyring/budget controls and artifact/evidence verifiers must be reused.
 - OpenAI Responses and DeepSeek/Groq adapters are implemented for individual-agent runs but remain default-off. The five-role business-opportunity council still uses the demo-only legacy gateway.
 - The GitHub source-review council is not implemented. Issue #204 is the first dependency; do not start parallel source-code stages until genuine, independent exact-source approval is possible.
-- PRs #202 and #203 remain Draft and unapproved. PR #186 and stale stacked PRs #189–#198 were closed with recovery notes; all branches/commits are preserved for selective recovery.
+- PRs #202 and #203 remain Draft and unapproved; documentation-only PR #206 is Draft pending exact-head CI/CodeQL. PR #186 and stale stacked PRs #189–#198 were closed with recovery notes; all branches/commits are preserved for selective recovery.
 - Railway resources are staged only: one API service and one 500 MB volume in an unapplied patch; no deployment, live domain or always-on worker is verified. SQLite remains single-instance.
 - No paid provider execution, customer sale, buyer contact, public publishing or payout is evidenced.
 
