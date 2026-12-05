@@ -10,7 +10,7 @@
 
 Build the governed AI ecosystem itself. Agents own routine research, planning, engineering, tests, internal review, GitHub maintenance and durable records. Do not ask the owner to repeat completed setup or manage routine technical work.
 
-The owner supplied an additional directive on 6 December 2026. It has been appended verbatim to `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`; the original 2 December wording is preserved unchanged. The addendum is mission direction, not evidence of consciousness, live autonomy, revenue or transferred funds, and it does not bypass the project's existing security, privacy, spending, credential, publication, deployment, legal or financial approval gates.
+The owner supplied a replacement directive on 6 December 2026. It now fully replaces the prior 2 December directive in `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`; the file contains only the 6 December wording. The directive is mission direction, not evidence of consciousness, live autonomy, revenue or transferred funds, and it does not bypass the project's existing security, privacy, spending, credential, publication, deployment, legal or financial approval gates.
 
 Never claim conscious/human status, unattended operation, live provider calls, production deployment, publication, customer contact, sales, payouts or revenue without direct evidence. Never put secrets or customer/private data in this public repository. Paid inference, credential retrieval, purchases, KYC/legal actions, buyer contact, publication, production deployment and financial actions require their specific owner approval.
 
@@ -42,7 +42,7 @@ Ruleset [#28823231](https://github.com/ldc902/ai-business-ecosystem/rules/288232
 
 ## Current PR queue
 
-Open PRs are [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) and [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203). Both are Draft, lack genuine council decisions and must not be merged. Documentation PR [#207](https://github.com/ldc902/ai-business-ecosystem/pull/207) remains Draft and now includes the verbatim 6 December owner-directive addendum; its original 2 December directive was preserved. Documentation PR #206 has been merged as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` after exact-head CI 6/6 and CodeQL 3/3 passed. PR #186 and PRs #189–#198 were closed as stale review surfaces with individual explanations; their source branches and commit histories remain preserved for possible selective recovery.
+Open PRs are [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) and [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203). Both are Draft, lack genuine council decisions and must not be merged. Documentation PR [#207](https://github.com/ldc902/ai-business-ecosystem/pull/207) remains Draft and now contains only the verbatim 6 December replacement owner directive; the prior 2 December directive has been removed from that file. Documentation PR #206 has been merged as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` after exact-head CI 6/6 and CodeQL 3/3 passed. PR #186 and PRs #189–#198 were closed as stale review surfaces with individual explanations; their source branches and commit histories remain preserved for possible selective recovery.
 
 Do not reopen a closed branch or merge old stacked ancestry wholesale. Compare the exact incremental diff against current main first.
 
