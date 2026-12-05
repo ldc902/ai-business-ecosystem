@@ -81,6 +81,7 @@ def make_assignment(
         "pull_requests:read",
         "contents:read",
         "checks:read",
+        "actions:read",
         "code_scanning:read",
         "deployments:read",
     ),
@@ -234,6 +235,19 @@ def test_assignment_rejects_wrong_role_identity_scope_or_registry(changes, tmp_p
     with pytest.raises(CouncilReviewLedgerError):
         assignment = make_assignment(envelope, "architect", **changes)
         ledger.create_assignment(assignment, created_by="council-scheduler")
+
+
+
+
+def test_assignment_requires_full_read_only_evidence_scope_set(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    with pytest.raises(CouncilReviewLedgerError):
+        add_assignment(
+            ledger,
+            envelope,
+            "architect",
+            scopes=("pull_requests:read", "contents:read"),
+        )
 
 
 def test_one_identity_cannot_be_assigned_to_two_mandatory_roles(tmp_path):

@@ -27,9 +27,20 @@ _READ_ONLY_SCOPES = frozenset(
         "pull_requests:read",
         "contents:read",
         "checks:read",
+        "actions:read",
         "code_scanning:read",
         "deployments:read",
         "commit_statuses:read",
+    }
+)
+_REQUIRED_REVIEW_SCOPES = frozenset(
+    {
+        "pull_requests:read",
+        "contents:read",
+        "checks:read",
+        "actions:read",
+        "code_scanning:read",
+        "deployments:read",
     }
 )
 _VOTE_OUTCOMES = frozenset({"approve", "changes_requested", "blocked"})
@@ -232,6 +243,8 @@ class CouncilReviewAssignment:
             _fail("Assignment contains a scope outside the explicit read-only allowlist.")
         if len(scopes) != len(set(scopes)):
             _fail("read_only_scopes cannot contain duplicates.")
+        if not _REQUIRED_REVIEW_SCOPES.issubset(scopes):
+            _fail("Assignment is missing mandatory source, PR, CI, CodeQL or deployment read scopes.")
         object.__setattr__(self, "read_only_scopes", tuple(sorted(scopes)))
         assigned = _timestamp(self.assigned_at, "assigned_at")
         expires = _timestamp(self.expires_at, "expires_at")
