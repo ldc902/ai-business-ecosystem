@@ -22,7 +22,10 @@ from .council_review_ledger import (
     CouncilReviewLedger,
     CouncilReviewNotFound,
 )
-from .github_actions_oidc import GitHubActionsOIDCVerifier
+from .github_actions_oidc import (
+    GitHubActionsOIDCVerifier,
+    VerifiedReviewerWorkflowIdentity,
+)
 from .github_actions_reviewer_run import (
     GitHubActionsReviewerRunVerifier,
     VerifiedReviewerRunPRBinding,
@@ -90,11 +93,11 @@ def _assert_freshness(identity: Any, run_binding: VerifiedReviewerRunPRBinding,
         raise CouncilReviewerAdmissionBlocked("The GitHub reviewer run binding is stale.")
     if (now - evidence_at).total_seconds() > _ADMISSION_TTL_SECONDS:
         raise CouncilReviewerAdmissionBlocked("The combined source/check/policy evidence is stale.")
+    if any(observed > evidence_at for observed in (source_at, checks_at, policy_at)):
+        raise CouncilReviewerAdmissionBlocked("A source/check/policy evidence timestamp is later than the combined evidence.")
     if any((evidence_at - observed).total_seconds() > _ADMISSION_TTL_SECONDS
            for observed in (source_at, checks_at, policy_at)):
         raise CouncilReviewerAdmissionBlocked("A source/check/policy evidence component is stale.")
-    if identity_at > now or run_at > now or evidence_at > now:
-        raise CouncilReviewerAdmissionBlocked("Reviewer admission evidence timestamps are out of order.")
 
 
 class CouncilReviewerAdmissionService:
@@ -162,6 +165,10 @@ class CouncilReviewerAdmissionService:
                 f"GitHub Actions OIDC identity verification failed: {type(exc).__name__}."
             ) from None
 
+        if not isinstance(identity, VerifiedReviewerWorkflowIdentity):
+            raise CouncilReviewerAdmissionBlocked(
+                "The OIDC verifier did not return a validated reviewer identity."
+            )
         if identity.role not in _REVIEW_ROLES or identity.agent_id != identity.role:
             raise CouncilReviewerAdmissionBlocked(
                 "The verified workflow is not one of the three mandatory reviewer roles."
@@ -242,6 +249,21 @@ class CouncilReviewerAdmissionService:
         )
 
         # Registry profiles are owner-managed and can be paused/reconfigured concurrently.
+        # Re-read immediately before the durable replay barrier to reject a stale snapshot.
+        current_profile = self._agent_registry.get_agent(identity.agent_id)
+        if not isinstance(current_profile, dict) or any(
+            current_profile.get(field) != profile.get(field)
+            for field in (
+                "status", "agent_id", "role", "provider", "model",
+                "adapter_version", "version", "runtime_routing_enabled",
+                "effective_permissions_managed_elsewhere",
+            )
+        ):
+            raise CouncilReviewerAdmissionBlocked(
+                "The reviewer registry changed during admission; create a fresh review round."
+            )
+
+        # Registry profiles are owner-managed and may be paused or reconfigured concurrently.
         # Re-read immediately before the durable replay barrier to reject a stale snapshot.
         current_profile = self._agent_registry.get_agent(identity.agent_id)
         if not isinstance(current_profile, dict) or any(
