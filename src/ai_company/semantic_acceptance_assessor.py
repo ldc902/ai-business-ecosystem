@@ -130,7 +130,8 @@ class LocalOllamaSemanticAssessor:
             payload = response.json()
         except Exception as exc:
             raise SemanticAcceptanceError(
-                f"Local Ollama model identities could not be verified safely ({type(exc).__name__})."
+                "Local Ollama model identities could not be verified safely "
+                f"({type(exc).__name__})."
             ) from None
 
         models = payload.get("models") if isinstance(payload, dict) else None
@@ -164,7 +165,8 @@ class LocalOllamaSemanticAssessor:
             implementer_digest = resolve_digest(implementer_model)
             if implementer_digest == semantic_digest:
                 raise SemanticAcceptanceError(
-                    "Semantic assessor model resolves to the same Ollama content digest as the implementer."
+                    "Semantic assessor model resolves to the same Ollama content "
+                    "digest as the implementer."
                 )
 
     @staticmethod
@@ -281,7 +283,9 @@ class LocalOllamaSemanticAssessor:
             raise SemanticAcceptanceError("The source run does not pin an implementer model.")
         provider_snapshot = run.get("provider_snapshot")
         if not isinstance(provider_snapshot, str) or not provider_snapshot:
-            raise SemanticAcceptanceError("The source run does not pin an immutable provider snapshot.")
+            raise SemanticAcceptanceError(
+                "The source run does not pin an immutable provider snapshot."
+            )
         if provider_snapshot == "ollama_local" and self.model_name == run_model:
             raise SemanticAcceptanceError(
                 "Semantic assessor must use a different model tag from the implementer model."

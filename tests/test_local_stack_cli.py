@@ -524,7 +524,9 @@ def test_local_stack_rejects_model_metadata_without_a_valid_digest(monkeypatch):
     except local_stack_cli.LocalStackError as exc:
         assert "no valid content digest" in str(exc)
     else:
-        raise AssertionError("A model without a valid digest cannot establish reviewer independence.")
+        raise AssertionError(
+            "A model without a valid digest cannot establish reviewer independence."
+        )
 
 
 def test_local_stack_uses_ephemeral_loopback_port():

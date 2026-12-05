@@ -52,7 +52,9 @@ class GitWorkspaceReader:
         try:
             return run_bounded_git(root, args, max_output=max_output, timeout=timeout)
         except GitOutputLimitError:
-            raise WorkspaceReaderError("Git workspace output exceeded the configured byte limit.") from None
+            raise WorkspaceReaderError(
+                "Git workspace output exceeded the configured byte limit."
+            ) from None
         except GitCommandTimeoutError:
             raise WorkspaceReaderError("A bounded Git command exceeded its time limit.") from None
         except BoundedGitCommandError:
@@ -153,7 +155,9 @@ class GitWorkspaceReader:
                 if len(content) > _MAX_FILE_BYTES:
                     raise WorkspaceReaderError("An allowlisted source file exceeds the per-file byte limit.")
                 if b"\x00" in content:
-                    raise WorkspaceReaderError("NUL-containing data is not included in model context.")
+                    raise WorkspaceReaderError(
+                        "NUL-containing data is not included in model context."
+                    )
                 try:
                     decoded = content.decode("utf-8", "strict")
                 except UnicodeDecodeError:

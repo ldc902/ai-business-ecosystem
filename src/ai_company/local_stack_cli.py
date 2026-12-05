@@ -55,7 +55,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--validation-run-id",
-        help="Optional UUID from ai-ecosystem-validation-evidence for exact-source supplementary test evidence.",
+        help=(
+            "Optional UUID from ai-ecosystem-validation-evidence for exact-source "
+            "supplementary test evidence."
+        ),
     )
     parser.add_argument(
         "--database-path",
@@ -198,7 +201,8 @@ def _check_model_installed(model: str, ollama_url: str) -> str:
         digest = item.get("digest")
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise LocalStackError(
-                f"Required Ollama model '{model}' has no valid content digest; independence cannot be verified."
+                f"Required Ollama model '{model}' has no valid content digest; "
+                "independence cannot be verified."
             )
         return digest
     raise LocalStackError(
@@ -589,14 +593,16 @@ def main(argv: list[str] | None = None) -> int:
                 )
             except (ValidationEvidenceVerificationError, ValueError):
                 raise ValueError(
-                    "--validation-run-id must reference a locally consistent validation evidence bundle."
+                    "--validation-run-id must reference a locally consistent "
+                    "validation evidence bundle."
                 ) from None
             if (
                 validation_evidence.source_branch != branch
                 or validation_evidence.source_sha != source_sha
             ):
                 raise ValueError(
-                    "--validation-run-id must match the exact current checkout branch and commit SHA."
+                    "--validation-run-id must match the exact current checkout "
+                    "branch and commit SHA."
                 )
         settings = get_settings()
         configured_path = args.database_path or settings.database_path
