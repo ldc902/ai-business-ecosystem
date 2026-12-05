@@ -288,7 +288,11 @@ def test_credential_id_cannot_be_reused_across_review_roles(tmp_path):
 def test_same_credential_may_be_reused_in_a_later_review_round(tmp_path):
     ledger, envelope = create_open_round(tmp_path)
     assignment = add_assignment(ledger, envelope, "architect")
-    second_envelope = make_envelope(round_id=new_id(), pull_request_number=209)
+    second_envelope = make_envelope(
+        round_id=new_id(),
+        pull_request_number=209,
+        pull_request_url="https://github.com/ldc902/ai-business-ecosystem/pull/209",
+    )
     ledger.create_round(second_envelope, policy_version="stage98/1", created_by="bootstrap-service")
     next_assignment = make_assignment(
         second_envelope,
