@@ -1877,3 +1877,36 @@ Fetch the final result and pytest summary for the remaining Windows Python 3.11 
 ### One next action
 
 Fetch the current PR #200 branch HEAD after this documentation update, then require a fresh exact-head six-job Ubuntu/macOS/Windows × Python 3.11/3.12 CI pass, fresh CodeQL 3/3, a static final diff review and no unexpected Cloudflare Pages check/preview. Only then mark PR #200 ready and merge it. After merge, recover PR #187's incremental changes onto current main rather than touching its stale parent history.
+
+
+## 60. Stage 94 post-merge verification and Stage 95 transactional recovery — 5 December 2026
+
+### Current main verified after Stage 94 merge
+
+- PR [#200](https://github.com/ldc902/ai-business-ecosystem/pull/200) merged as `9d4b5cad05da4cb4b9450bfa0502d2020fd7a2b6`.
+- Post-merge main CI [47508255897](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47508255897) completed successfully on that exact SHA. All six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed compileall and pytest.
+- Post-merge main CodeQL [47508256600](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47508256600) completed successfully; Python, GitHub Actions and JavaScript/TypeScript analysis passed (3/3).
+- Stage 94 is merged. The earlier Stage 94 owner-machine inference/reviewer result remains historical and blocked; no new real local inference was run and no owner-machine database was changed.
+
+### Stage 95 selectively recovered into PR #201
+
+- The next dependency was the incremental Stage 95 change from old PR #187. That PR is based on pre-recovery PR #186 head `28d6b4e9d2cb7a40329ec365372cb4dc503d8074`; it is not eligible for a wholesale merge.
+- Created clean branch `feat/stage-95-ollama-failure-closure-recovery-2026-12-05` from current main `9d4b5cad05da4cb4b9450bfa0502d2020fd7a2b6` and opened draft PR [#201](https://github.com/ldc902/ai-business-ecosystem/pull/201). Only the Stage 95 increment was selectively ported; no stale parent history was merged.
+- Stage 95 changes the Ollama output limit from 1,900 characters to a strict 64,000-byte UTF-8 boundary aligned with the existing downstream task-result contract; preserves final-content-only response handling and the existing output/model/tool/usage/loopback checks.
+- Adds an authenticated assigned-agent failure operation and makes the local runtime use it when local Ollama inference or adapter-result validation fails. The runtime requires an explicit failed/cancelled receipt and does not submit a task-result message after the failure.
+- **Safety hardening during review:** the run failure and work-item cancellation originally used separate ledger transactions. A crash between commits could have left a cancelled work item paired with a running assignment. The current implementation adds `AgentRunLedger.fail_assigned_run_with_work_item`, which validates ownership and both states, then updates the run, work item and their append-only audit events inside one `BEGIN IMMEDIATE` transaction on the shared SQLite database. Any exception rolls both state changes and the audit write back together.
+- Regression tests cover assigned-agent-only access, repeat-safe failure closure, no provider dispatch or code execution, Ollama failure with no task-result message, ASCII and multibyte UTF-8 size limits, control characters, and a synthetic audit-write error proving both states roll back.
+- Current source/test commit before this checkpoint-only documentation update: `a0add3e25eb79e5f92a265cff21a8a7524ce4132` (parent `d8e03baddf77b5b88ca553e40a368e261dfdc2a4`). Commit `d8e03baddf77b5b88ca553e40a368e261dfdc2a4` introduced the atomic cross-ledger transition and rollback regression; `a0add3e25eb79e5f92a265cff21a8a7524ce4132` only wrapped a newly introduced long line. The branch head will advance again with this checkpoint update; re-fetch the actual PR head before evaluating workflows.
+- PR #201 is open as a draft. Its previous exact-head checks do not apply after a new branch commit. Fresh exact-head CI and CodeQL must complete successfully before marking it ready or merging. Inspect the actual PR check list and verify no Cloudflare Pages deployment/preview check appears.
+- The code has not been run against a real owner-machine Ollama service. Local model presence/digest, actual inference, reviewer acceptance, owner-machine SQLite recovery and complete Windows local operation remain unverified.
+
+### Current operational boundaries
+
+- Main is a validated code baseline, not a live production ecosystem. No always-on worker/API is verified, and the Railway API/volume resource previously observed is staged rather than deployed.
+- No owner-authenticated trust root, independently anchored anti-rollback store, trusted-time source, TPM appraisal, host admission or generated-code execution authority exists.
+- No paid provider request, production deployment, public publication, buyer contact, purchase, payout, sale or revenue occurred or was verified.
+- Preserve the user's owner-action boundaries. Routine code engineering and eligible merges are the ecosystem's responsibility; do not ask the owner to review ordinary diffs. Do not cross paid-provider, deployment, legal/identity, publication, buyer-contact or financial gates without the corresponding specific authorization.
+
+### One next action
+
+Fetch the actual latest PR #201 head after this checkpoint commit. Require six exact-head CI jobs (Ubuntu/macOS/Windows × Python 3.11/3.12), successful compileall/pytest and CodeQL 3/3; inspect all PR checks for unexpected Cloudflare Pages activity; finish static review; then mark ready and merge only if all of those gates are satisfied. Once PR #201 is merged and post-merge checks pass, selectively recover the next incremental Stage 96 change from old PR #188 onto the new main.
