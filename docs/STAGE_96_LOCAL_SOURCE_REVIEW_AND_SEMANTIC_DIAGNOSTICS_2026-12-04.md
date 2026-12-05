@@ -1,0 +1,64 @@
+# Stage 96 — Local source-review result and semantic diagnostic follow-up
+
+**Date:** 4 December 2026  
+**Reviewed run:** `256fb2f6-d529-42b2-aee3-cd26b4d0364c`  
+**Source:** `fix/ollama-result-bound-run-failure-2026-12-04` @ `d04c23cdca90e7cd95ded7a5b0c971c99cb5d939`  
+**Validation evidence:** `20114a8b-9f2e-4e33-be74-861e0ac93e60` — locally consistent; 1,440 total, 1,439 passed, 0 failed, 0 errors, 1 skipped  
+**Reviewer message:** `e0e25438-2988-411b-87d1-209213f28331`  
+**Status:** Real local inference completed; artifact integrity verified; semantic review failed; no owner acceptance.
+
+## Run outcome
+
+The one authorized local task cycle completed:
+- Qwen3 implementer model: `qwen3:1.7b`.
+- Semantic reviewer model: `gemma3:4b`.
+- Run ID: `256fb2f6-d529-42b2-aee3-cd26b4d0364c`.
+- Artifact: `.agent-artifacts/256fb2f6-d529-42b2-aee3-cd26b4d0364c/result.md`, 1,745 bytes.
+- Artifact SHA-256: `1feaf49b85ffe4be17d417558ba0389234c14e79a717d0de7d1047e7510e9f18`.
+- Manifest records the exact provider/model, run ID, source branch/SHA and task-contract digest.
+- Artifact byte and provenance verification succeeded.
+- The local validation bundle matched the run's exact source and was recorded as supplementary unsigned evidence.
+- Semantic assessment failed; zero of six criteria were assessed.
+- Reviewer verdict remained blocked. Approval and code execution remained disabled.
+
+The one-run authorization is consumed. Do not replay this run, re-review its acknowledged message, or start another inference without separate authorization.
+
+## Artifact quality assessment
+
+The implementer artifact is a broad summary, not a criterion-by-criterion source review. It omits the exact branch/SHA gate, path/tree-mode validation, file/byte limits, NUL/UTF-8 policy, detailed output/deadline mechanics, and the shared deadline.
+
+It also refers to `test_bounded_git_does_not_kill_process_when_no_timeout()`, which is not present in the supplied `tests/test_bounded_git.py`. The actual success-path test is `test_bounded_git_closes_stdout_after_success()`. This is a concrete unsupported test-name assertion.
+
+The source files themselves contain the relevant controls:
+- `GitWorkspaceReader.read()`: exact HEAD/branch pinning, literal pathspec, returned-path checks, regular blob modes, 12-file/8,192-byte per-file/24,576-byte aggregate caps, NUL and strict UTF-8 rejection, 5-second command and 30-second shared monotonic deadline.
+- `run_bounded_git()`: shell-free subprocess, isolated `GIT_*` environment, stdout cap, termination on overflow/timeout and pipe cleanup.
+- The selected tests cover bounded subprocess success/timeout/environment behavior and reader deadline/late-result handling.
+
+This was only a four-file review. No whole-project or deployment-readiness claim is made.
+
+## Semantic failure observability gap
+
+`AgentReviewClient.process_once()` caught `SemanticAcceptanceError` but recorded only its exception class, discarding the assessor's code-authored diagnostic message. Therefore the terminal output cannot distinguish invalid JSON, incomplete criterion coverage, unsupported status, non-verbatim excerpt, model mismatch, or other bounded validation errors. The raw model response was not retained, which remains the desired privacy boundary.
+
+A small follow-up change preserves only the bounded, single-line exception diagnostic (up to 240 characters) in the review finding. It does not persist raw model output or prompt data, change the blocked verdict, approve work, change the run lifecycle, or invoke another model.
+
+## Safety and operational status
+
+- This run does not constitute a successful semantic review or owner acceptance.
+- The task-result and review records must remain preserved.
+- No source changes were made by the agent run.
+- No provider dispatch, generated-code execution, deployment, publication, buyer contact, purchase, or payout occurred.
+- The local runner was one-shot with a temporary loopback API; this does not prove a persistent worker is deployed.
+- A future inference attempt requires separate owner authorization after the diagnostic change is validated.
+
+
+## Follow-up implementation checkpoint — 5 December 2026
+
+The bounded diagnostic follow-up has been selectively recovered onto a clean branch based on current main commit `ebbcdab776c0070305493575d02a25117e15a81b`, rather than merging the stale PR #188 ancestry.
+
+- Branch: `feat/stage-96-semantic-review-diagnostics-recovery-2026-12-05`
+- Preserved only the semantic diagnostic helper, reviewer finding addition, focused regression tests, and this stage note.
+- The helper collapses whitespace, removes control characters, and truncates the fixed code-authored `SemanticAcceptanceError` diagnostic to 240 characters.
+- Regression tests confirm the reviewer remains blocked, assesses zero criteria on semantic failure, preserves the safe diagnostic, and does not persist a deliberately attached raw model-response marker.
+- No local inference, task replay, reviewer-message replay, or new owner-machine run is performed. The previously recorded one-run authorization remains consumed.
+- Exact-head CI and CodeQL are required before merge; no owner acceptance or operational-readiness claim is implied.

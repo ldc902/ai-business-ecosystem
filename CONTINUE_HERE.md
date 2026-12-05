@@ -12,30 +12,30 @@ Never claim unattended/background operation, real provider calls, production dep
 
 ## Verified main
 
-- `main`: `9d4b5cad05da4cb4b9450bfa0502d2020fd7a2b6` (PR #200 Stage 94 selective recovery merge).
-- Post-merge CI [47508255897](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47508255897) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; compileall and pytest succeeded.
-- Post-merge CodeQL [47508256600](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47508256600) passed all three analyzers.
-- Stage 94's source-pinned local runtime and workspace hardening is merged. Actual local Ollama inference and reviewer acceptance remain unverified.
-- Detailed chronology and evidence: `docs/PROJECT_STATE.md`, addendum 60 and earlier evidence.
+- `main`: `ebbcdab776c0070305493575d02a25117e15a81b` (PR #201 Stage 95 merge).
+- PR #201 exact-head CI [47509725987](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47509725987): six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed; each run reported 1,523 passed, 1 skipped, 3 warnings.
+- PR #201 exact-head CodeQL [47509721834](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47509721834): all three analyzers passed.
+- Post-merge main CI [47510343568](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343568): all six jobs passed on `ebbcdab776c0070305493575d02a25117e15a81b`; same pytest summary on all jobs.
+- Post-merge CodeQL [47510343443](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343443): all three analyzers passed.
+- PR #201 had no Cloudflare Pages preview/deployment check.
+- Stage 95's bounded Ollama result contract and transactional assigned-run failure closure are merged. Real owner-machine Ollama inference/reviewer acceptance remains separate and unverified.
 
-## Active change — Stage 95 / PR #201
+## Active engineering branch — Stage 96
 
-- Draft PR: https://github.com/ldc902/ai-business-ecosystem/pull/201
-- Branch: `feat/stage-95-ollama-failure-closure-recovery-2026-12-05`
-- Base: `9d4b5cad05da4cb4b9450bfa0502d2020fd7a2b6`
-- Latest source/test head before this checkpoint-only update: `f5b5454642307cf1beb9e719f69a74692833fc6a`. The rollback regression imports `AgentRunError`, verifies state and work-item audit rollback, then verifies a successful retry appends one audit event; new production code lines also meet the 100-character boundary. This documentation commit advances the PR head; re-fetch it before using any CI or CodeQL result.
-- Recovered only the incremental Stage 95 change from old PR #187. Do not merge #187 or its old stacked ancestry.
-- Stage 95 aligns local Ollama responses with the downstream 64,000-byte UTF-8 result contract and closes assigned local runs when inference/result validation fails.
-- Run failure, linked work-item cancellation and their append-only audit events now commit in one SQLite `BEGIN IMMEDIATE` transaction. Regression coverage injects an audit failure and proves both status changes roll back.
-- Tests also cover assigned-agent authorization, repeat-safe closure, no task-result message after local inference failure, output bounds and control-character handling.
-- Exact-head CI and CodeQL must be re-run and pass after the latest documentation update. Do not mark ready or merge based on predecessor commit checks.
-- No real owner-machine Ollama call or reviewer acceptance has been performed.
+- Branch: `feat/stage-96-semantic-review-diagnostics-recovery-2026-12-05`
+- Base: `ebbcdab776c0070305493575d02a25117e15a81b`
+- Next PR number will be assigned by GitHub; no Stage 96 PR has been opened yet.
+- Only the Stage 96 increment from stale PR #188 is being recovered: bounded/single-line semantic failure diagnostics in `AgentReviewClient`, focused no-raw-output/blocking regression tests, and stage/handoff documentation.
+- The old PR #188 ancestry is stale; do not merge it wholesale.
+- Semantic failure diagnostics are drawn from code-authored validation errors, normalized, control-filtered and limited to 240 characters. Raw model output, prompts and review packets are not persisted.
+- The earlier owner-machine run recorded in the Stage 96 historical note must not be replayed; its one-run authorization is consumed.
+- Run exact-head CI and CodeQL after opening the PR; do not mark ready or merge until all six CI jobs and all three analyzers pass and no unexpected deployment/preview check appears.
 
 ## Remaining dependency order
 
-- PR #186 is stale and superseded by merged PR #200.
-- PR #187 is stale and superseded by the current Stage 95 recovery PR #201.
-- PRs #188–#198 remain stacked on the old dependency chain. Recover one increment at a time onto current main after its predecessor merges; never merge the old stack wholesale.
+- PR #186 superseded by merged Stage 94 PR #200.
+- PR #187 superseded by merged Stage 95 PR #201.
+- PRs #188–#198 remain stacked on the obsolete chain. Recover one increment at a time onto current main after its predecessor merges; never merge the old stack wholesale.
 - Stage 109B.5 TUF adoption remains deferred until the runtime dependency chain is reconciled.
 
 ## Security and operational truth
@@ -44,12 +44,12 @@ Never claim unattended/background operation, real provider calls, production dep
 - SQLite is single-instance; no multi-replica worker/API topology is verified.
 - No continuously running cloud worker or production API has been verified. The Railway service and volume previously observed were staged, not deployed.
 - No paid provider request, public deployment/publication, customer sale, payout or revenue is verified.
-- Owner confirmed Cloudflare Pages Preview branch = None and automatic production deployment disabled. Re-check actual PR checks for each new PR; absence of a Pages check on earlier PRs does not prove the full Cloudflare inventory.
+- Owner confirmed Cloudflare Pages Preview branch = None and automatic production deployment disabled. Re-check actual PR checks for every new PR.
 - Main branch protection was previously reported disabled; re-check before relying on it.
 
 ## One next action
 
-Fetch PR #201's latest exact head after this documentation commit; inspect all six CI jobs and three CodeQL analyzers, confirm no unexpected Cloudflare Pages deployment/preview check, complete final review, then mark ready and merge if all required checks pass. After post-merge verification, selectively recover the Stage 96 increment from old PR #188 onto current main.
+Finish exact-head CI and CodeQL for Stage 96 PR after its creation, inspect its final diff/check inventory, mark it ready and merge only if all required gates pass. Verify post-merge main again, then selectively recover the Stage 97 increment from old PR #189 onto the new main.
 
 ## Resume procedure
 

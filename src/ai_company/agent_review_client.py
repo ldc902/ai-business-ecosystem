@@ -24,6 +24,15 @@ class AgentReviewClientError(RuntimeError):
     """A reviewer inbox packet or independent evidence-gate review failed safely."""
 
 
+def _safe_semantic_failure_detail(error: SemanticAcceptanceError) -> str:
+    """Expose a bounded code-authored diagnostic, never raw model output or packet data."""
+    diagnostic = " ".join(str(error).split())
+    diagnostic = "".join(
+        char for char in diagnostic if ord(char) >= 32 and ord(char) != 127
+    )
+    return diagnostic[:240] or "No safe diagnostic detail was available."
+
+
 class AgentReviewClient:
     """Deterministic reviewer that fails closed when artifact bytes cannot be verified.
 
@@ -261,8 +270,11 @@ class AgentReviewClient:
                     )
                 except SemanticAcceptanceError as exc:
                     semantic_assessment_status = "failed"
+                    diagnostic = _safe_semantic_failure_detail(exc)
                     findings.append(
-                        f"Semantic acceptance assessment failed safely ({type(exc).__name__}); no criterion is considered satisfied."
+                        "Semantic acceptance assessment failed safely "
+                        f"({type(exc).__name__}: {diagnostic}); "
+                        "no criterion is considered satisfied."
                     )
                 else:
                     semantic_assessment_status = "completed"

@@ -1910,3 +1910,31 @@ Fetch the current PR #200 branch HEAD after this documentation update, then requ
 ### One next action
 
 Fetch the actual latest PR #201 head after this checkpoint commit. Require six exact-head CI jobs (Ubuntu/macOS/Windows × Python 3.11/3.12), successful compileall/pytest and CodeQL 3/3; inspect all PR checks for unexpected Cloudflare Pages activity; finish static review; then mark ready and merge only if all of those gates are satisfied. Once PR #201 is merged and post-merge checks pass, selectively recover the next incremental Stage 96 change from old PR #188 onto the new main.
+
+
+## 61. Stage 95 merged and post-merge verified; Stage 96 diagnostic recovery — 5 December 2026
+
+### Stage 95 merge and post-merge evidence
+
+- PR [#201](https://github.com/ldc902/ai-business-ecosystem/pull/201) merged successfully at `2026-12-05T10:37:37Z`.
+- Merge commit and current `main`: `ebbcdab776c0070305493575d02a25117e15a81b`.
+- The exact PR-head CI [47509725987](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47509725987) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; every matrix job reported 1,523 passed, 1 skipped, 3 warnings, with compileall success.
+- Exact PR-head CodeQL [47509721834](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47509721834) passed Python, GitHub Actions, and JavaScript/TypeScript (3/3).
+- Post-merge main CI [47510343568](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343568) passed all six jobs on the merge commit. Windows logs: Python 3.11 — 1,523 passed, 1 skipped, 3 warnings in 265.60 seconds; Python 3.12 — 1,523 passed, 1 skipped, 3 warnings in 256.79 seconds. Ubuntu/macOS each passed the same 1,523/1/3 summary.
+- Post-merge main CodeQL [47510343443](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343443) passed all three analyzers.
+- No Cloudflare Pages preview/deployment check appeared in PR #201.
+
+### Stage 96 selective recovery in progress
+
+- Old PR [#188](https://github.com/ldc902/ai-business-ecosystem/pull/188) remains based on the obsolete PR #187 head. It is not eligible for wholesale merge.
+- Created clean branch `feat/stage-96-semantic-review-diagnostics-recovery-2026-12-05` from the verified current main commit `ebbcdab776c0070305493575d02a25117e15a81b`.
+- The current main blobs for `src/ai_company/agent_review_client.py` and `tests/test_agent_review_client.py` were confirmed identical to PR #188's base blobs before applying only the Stage 96 incremental changes.
+- Stage 96 retains only a bounded, single-line `SemanticAcceptanceError` diagnostic in the reviewer finding. It normalizes whitespace, removes controls and truncates at 240 characters. The semantic assessor's exception messages are fixed code-authored validation diagnostics; raw model output and prompt/packet data are not included.
+- Tests verify the diagnostic is single-line and bounded, reviewer outcome stays `blocked`, no acceptance criterion is credited, and a deliberate raw-response marker attached to the exception is not persisted.
+- Two added source/test lines were wrapped to the 100-character style boundary.
+- The stage note documents the earlier owner-machine run as historical evidence only. That one-run authorization has already been consumed: do not replay its run, re-review its acknowledged message, or run local inference again without a separate authorization.
+- Exact-head CI and CodeQL for the Stage 96 branch/PR are pending; no owner acceptance, successful semantic review, generated-code execution, or deployment is implied.
+
+### Operational and governance boundary
+
+Stage 95 and Stage 96 are reliability/observability code changes, not production activation. The Railway service/volume remain staged, not deployed; no always-on worker/API has been verified. No paid provider usage, public deployment/publication, buyer contact, purchase, payout, or revenue is verified. Existing trust-root, anti-rollback, trusted-time, TPM/host-admission, multi-instance, and spend-enforcement gaps remain.
