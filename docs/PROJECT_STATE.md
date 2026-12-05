@@ -1813,3 +1813,31 @@ The Cloudflare API's corresponding project fields are `preview_deployment_settin
 ### One next action
 
 Have the Cloudflare account owner set Preview branch to **None**, verify whether `main` is the production branch and keep production auto-deployment paused pending separate release approval, then confirm the saved configuration. No repository-side tool can safely substitute for this account-level control.
+
+
+## 58. Trust-anchor lifecycle transition tests hardened — 5 December 2026
+
+### Test changes
+
+- Commit `24d8436e81262af89d8139477bfaefcad69ebe1c` replaced the partial allowed-transition list with a full 5 × 5 matrix over PENDING, ACTIVE, RETIRING, RETIRED and REVOKED. The test independently declares the permitted edges and requires every other pair to raise `TrustAnchorTransitionError`.
+- Static review found that the matrix did not explicitly cover unsupported string values. Commit `5edf8f9793343e24b4012256985a88f75acda726` adds four negative cases: unknown and empty values in both the current-state and next-state positions.
+- Only `tests/test_verifier_trust_bundle.py` changed in these two commits; the lifecycle implementation and production source remain unchanged. The updated test file has 325 lines and a maximum line length of 83 characters.
+
+### Exact-head validation
+
+- Current recovery branch: `feat/stage-109b4b-selective-mainline-recovery-2026-12-05`.
+- Exact tested HEAD: `5edf8f9793343e24b4012256985a88f75acda726`; branch comparison against live main `614b7ecaf3a63a17768d11a74437cbf4b18ada26` is five commits ahead / zero behind.
+- Workflow [47504717295](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47504717295) is currently in progress. Five of six matrix jobs have completed successfully; all six have passed `python -m compileall -q src tests`.
+- The five completed jobs (Ubuntu 3.11/3.12, macOS 3.11/3.12, Windows 3.12) each report **1,492 passed / 1 skipped / 3 warnings**. The Windows Python 3.11 pytest step is still in progress; do not claim six-job completion until its result is recorded.
+- The three repeated warnings are FastAPI/OpenTelemetry deprecation, Starlette/httpx test-client deprecation and Pillow's existing `webp_anim` feature warning.
+
+### Security and integration boundaries
+
+- This is additional coverage for the existing pure, in-memory lifecycle validator. It does not add bundle persistence, enrollment, signer authentication, owner-root authorization, trusted time, external monotonic anti-rollback, TPM appraisal, host admission or generated-code execution.
+- Live `main` remains unchanged. No PR was opened for this branch, no merge or public preview was triggered, and no production deployment, paid provider use, buyer contact, purchase, sale, payout or revenue occurred.
+- The Cloudflare Pages preview gate remains unresolved. Open PR #198 records an automatically generated public preview; do not open another PR until the account owner verifies Preview branch = None and confirms production auto-deployment remains paused where required.
+
+### One next action
+
+Fetch the final result and pytest summary for the remaining Windows Python 3.11 job in workflow 47504717295, then update this checkpoint with the exact six-job outcome before advancing.
+

@@ -14,10 +14,11 @@ Do not expose secrets or customer data. Keep paid provider calls, external publi
 
 - Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
 - Active selective recovery branch: `feat/stage-109b4b-selective-mainline-recovery-2026-12-05`.
-- Last source/test-validated commit: `76432347072c124e9aedeac52814a654a59cf849`.
-- Exact-head CI on that source commit: run [47502499973](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47502499973), 6/6 jobs successful, 8,844 passed / 6 skipped / 18 warnings; compileall passed in every job.
-- Detailed chronology and exact evidence: `docs/PROJECT_STATE.md`, addenda 1–57.
-- A later documentation-only checkpoint commit is on the same branch; re-fetch its head and any docs-triggered workflow before relying on its current status.
+- Last fully validated code/test commit before the latest test-only hardening: `24d8436e81262af89d8139477bfaefcad69ebe1c`; CI run [47504207379](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47504207379), 6/6 successful, 8,928 passed / 6 skipped / 18 warnings.
+- Current branch HEAD: `5edf8f9793343e24b4012256985a88f75acda726`; this adds four negative lifecycle-state test cases only.
+- Exact-head CI for the current HEAD: run [47504717295](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47504717295); five of six jobs have completed successfully, with 1,492 passed / 1 skipped / 3 warnings each; all six compileall steps passed. Windows Python 3.11 pytest is still in progress.
+- Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; current recovery branch is five commits ahead / zero behind.
+- Detailed chronology and exact evidence: `docs/PROJECT_STATE.md`, addenda 1–58.
 - Only the parser, verifier, their focused tests, two stage documents and direct `cryptography>=44,<52` dependency were selectively recovered. No wholesale history merge/rebase.
 
 ## Security truth
@@ -37,7 +38,7 @@ There is no authenticated owner root, enrollment/revocation authority, protected
 
 ## One next action
 
-Have the Cloudflare account owner disable automatic preview deployments by setting **Preview branch** to **None**, verify the production branch and keep production auto-deploy paused if it is `main`, then confirm the saved settings. Until that happens, keep the validated branch without a PR and continue only reversible non-publishing work.
+Fetch the final result for workflow [47504717295](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47504717295), which is testing the current five-commit recovery branch. After recording the exact six-job result, the next external gate is for the Cloudflare account owner to set **Preview branch** to **None**, inspect the production branch and confirm saved settings. Until then, keep this branch without a PR.
 
 ## Resume procedure
 
