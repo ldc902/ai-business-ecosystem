@@ -35,7 +35,7 @@ The approximately 10 million VND mentioned by the owner is a possible ceiling, n
 - Stage 109B.4/B trust-bundle parsing and caller-pinned signature verification were selectively recovered through PR #199; this is signature-level verification only, not an authenticated owner trust root or anti-rollback system.
 - Stage 98's source-bound council protocol was merged through PR #205 as documentation only. Issue #204 remains the implementation blocker.
 - The business-opportunity council still uses a demo-only legacy gateway. The separate GitHub source-review council is not operational. Issue #204 is the critical bootstrap dependency; do not treat CI or static inspection as an AI-council decision.
-- Only PRs #202 and #203 remain open; both are Draft without genuine council decisions. PR #186 and the stale #189–#198 stack were closed with individual recovery notes; branches and commits are preserved.
+- PRs #202 and #203 remain Draft without genuine council decisions; documentation-only PR #206 is Draft pending exact-head CI/CodeQL. PR #186 and the stale #189–#198 stack were closed with individual recovery notes; branches and commits are preserved.
 - The repository is public. Main branch protection is disabled and no rulesets were found in the last verified audit. Source, history, branches, workflow logs and artifacts must be treated as public.
 - Railway has one API service and one 500 MB volume staged in an unapplied 25-change patch. No deployment, public domain or always-on worker is verified.
 - `DEMO_MODE=true`, OpenAI/DeepSeek/Groq dispatch switches false, and live billing/data-sharing attestations false remain the defaults. No paid provider call, customer sale or payout is verified.
