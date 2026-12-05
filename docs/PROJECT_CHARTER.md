@@ -27,26 +27,23 @@ The first-week revenue path should be selected and executed by the ecosystem as 
 
 The approximately 10 million VND mentioned by the owner is a possible ceiling, not an available balance or spending authorization. The ecosystem may recommend upgrades or reinvestment only from verified cleared proceeds and only after the owner approves the relevant expense. Never assume provider accounts, Pro subscriptions, payment instruments, or API credits are available.
 
-## CURRENT VERIFIED BASELINE — 3 DECEMBER 2026
+## CURRENT VERIFIED BASELINE — 5 DECEMBER 2026
 
-- Live `main` is `929fb9ffd7dc8883da5c200394d28475d48a59af`, the merge commit for PR #167.
-- Stage 11A is merged via PR #92. Stages 88–90 are merged; PR #127 remains the canonical provider-dispatch, pricing and billing foundation and must not be duplicated.
-- PR #167 merged the bounded one-command local runner, environment/dotenv isolation, version consistency, Docker build-context allowlist, CI concurrency/timeout controls and public-repository disclosure corrections. Its exact PR CI, CodeQL, product packaging checks, post-merge main CI/CodeQL, and signed wheel attestation all passed; see `docs/PROJECT_STATE.md` for exact run IDs.
-- The local Ollama agent runtime, source-bound run ledger, artifact writer/verifier, reviewer, owner adjudication/completion and GitHub Actions provenance checks exist in code. The one-command runner is a bounded operator-started cycle, not an always-on service; no actual Ollama run on the owner's computer is recorded.
-- PR #168 is the only active draft PR. It corrects production API startup so a minimum-length `APP_API_KEY` is mandatory even when `DEMO_MODE=true`, scopes that requirement to the FastAPI process (not standalone worker-only readiness), and sets the Docker default environment to production. The latest exact-head CI/CodeQL status is in `docs/PROJECT_STATE.md`. The Cloudflare GitHub App automatically deploys on PR merges, and PR #167's main commit produced a successful Pages deployment check; PR #168 must not be merged until that publication side effect receives separate owner approval or is decoupled by an authorized administrator.
-- The repository is public. Main branch protection is disabled (`protected: false`) and no rulesets are configured. Source, logs, branches, PRs and workflow artifacts must be treated as public.
-- Railway production has zero services, volumes, buckets and deployments. No hosted API or persistent worker is deployed.
-- Demo mode remains on; embedded worker defaults off; OpenAI agent dispatch and live billing/data-sharing attestations remain off. No provider credentials were retrieved, no paid model request was sent, and no sale or payout is evidenced.
-- The former 15-PR stacked draft queue (#130, #131 and #137–#147, #149–#150) is closed with individual supersession/deferment comments; branches and history are preserved. Do not reopen/merge those stacks wholesale.
-- The canonical current handoff is `docs/PROJECT_STATE.md`; re-read it and live GitHub before acting.
+- Live `main` is `72729c87854bd7dc46f0cf41c712d9bb9ed18851`. Current exact-head CI passed six OS/Python jobs, CodeQL passed all three analyzers, and signed wheel build/attestation passed; exact run links are in `docs/PROJECT_STATE.md`.
+- Stage 11A and the provider dispatch, pricing and billing foundations (including OpenAI, DeepSeek and Groq individual-agent adapters) are integrated. Do not recreate these paths.
+- Stage 94's bounded local goal-to-queue-to-runtime/reviewer handoff is merged. Stage 95 failure closure was selectively recovered and merged through PR #201. The historical owner-machine inference ended blocked; it was not accepted and its one-run authorization is consumed.
+- The business-opportunity council still uses a demo-only legacy gateway. The separate GitHub source-review council is not operational. Issue #204 is the critical bootstrap dependency; do not treat CI or static inspection as an AI-council decision.
+- Only PRs #202 and #203 remain open; both are Draft without genuine council decisions. PR #186 and the stale #189–#198 stack were closed with individual recovery notes; branches and commits are preserved.
+- The repository is public. Main branch protection is disabled and no rulesets were found in the last verified audit. Source, history, branches, workflow logs and artifacts must be treated as public.
+- Railway has one API service and one 500 MB volume staged in an unapplied 25-change patch. No deployment, public domain or always-on worker is verified.
+- `DEMO_MODE=true`, OpenAI/DeepSeek/Groq dispatch switches false, and live billing/data-sharing attestations false remain the defaults. No paid provider call, customer sale or payout is verified.
 
 ## NEXT WORK
 
-1. Finish PR #168's latest exact-head six-platform CI and security checks, review the final diff and merge only when all required checks are green.
-2. After any separately approved merge, verify the exact main SHA, post-merge CI/CodeQL, and signed build evidence. The Cloudflare Pages merge-trigger deployment is a public publication action and requires its own action-specific owner approval; do not assume the code-merge authorization covers it.
-3. Demonstrate the bounded local cycle on the operator's computer using an installed Ollama model. Record the exact source SHA, run ID, artifact digest and blocked reviewer outcome. Do not claim local operation without that evidence.
-4. Only after local operation is demonstrated, prepare hosting readiness: secure secret injection, persistent storage, single-replica SQLite constraints, backup/restore, TLS, monitoring, volume ownership and deployment behavior. No billable infrastructure or public release without its own explicit action approval.
-5. Keep #103 and #109 as live-provider safety blockers in dependency order. The legacy council remains demo-only; OpenAI agent dispatch remains disabled. Keep provider integration work on one canonical provider-neutral path.
+1. Resolve Issue #204 with a genuine, independently authenticated initial source-review path that binds decisions to exact source and evidence. Until then, make no source-code changes requiring council approval.
+2. After that gate exists, compare the preserved recovery branches with live `main`; selectively recover only demonstrably missing increments, in dependency order, with fresh exact-head tests and security evidence.
+3. Keep deployment, provider execution, publishing, buyer contact, account/KYC, purchases and financial actions behind their separate action-specific approvals.
+4. Keep the first commercial experiment as a hypothesis until the ecosystem can safely own the workflow and real demand/payment evidence exists.
 
 ## PER-RUN REPORT
 
