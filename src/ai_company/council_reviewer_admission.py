@@ -20,7 +20,7 @@ from .council_review_ledger import (
     CouncilReviewAssignment,
     CouncilReviewConflict,
     CouncilReviewLedger,
-    CouncilReviewNotFound,
+    CouncilReviewLedgerError,
 )
 from .github_actions_oidc import (
     GitHubActionsOIDCVerifier,
@@ -138,12 +138,17 @@ class CouncilReviewerAdmissionService:
         try:
             review_round = self._ledger.get_round(round_id)
             envelope = envelope_from_dict(review_round["envelope"])
-        except (CouncilReviewNotFound, CouncilReviewEnvelopeError, KeyError, TypeError):
+        except (CouncilReviewLedgerError, CouncilReviewEnvelopeError, KeyError, TypeError):
             raise CouncilReviewerAdmissionBlocked(
                 "The requested immutable review round or envelope is unavailable."
             ) from None
 
-        round_status = self._ledger.get_round_status(round_id)
+        try:
+            round_status = self._ledger.get_round_status(round_id)
+        except CouncilReviewLedgerError:
+            raise CouncilReviewerAdmissionBlocked(
+                "The requested immutable review round cannot be inspected safely."
+            ) from None
         if round_status not in {"awaiting_assignments", "awaiting_votes"}:
             raise CouncilReviewerAdmissionBlocked(
                 "The review round is not accepting additional reviewer admissions."
@@ -249,21 +254,6 @@ class CouncilReviewerAdmissionService:
         )
 
         # Registry profiles are owner-managed and can be paused/reconfigured concurrently.
-        # Re-read immediately before the durable replay barrier to reject a stale snapshot.
-        current_profile = self._agent_registry.get_agent(identity.agent_id)
-        if not isinstance(current_profile, dict) or any(
-            current_profile.get(field) != profile.get(field)
-            for field in (
-                "status", "agent_id", "role", "provider", "model",
-                "adapter_version", "version", "runtime_routing_enabled",
-                "effective_permissions_managed_elsewhere",
-            )
-        ):
-            raise CouncilReviewerAdmissionBlocked(
-                "The reviewer registry changed during admission; create a fresh review round."
-            )
-
-        # Registry profiles are owner-managed and may be paused or reconfigured concurrently.
         # Re-read immediately before the durable replay barrier to reject a stale snapshot.
         current_profile = self._agent_registry.get_agent(identity.agent_id)
         if not isinstance(current_profile, dict) or any(
