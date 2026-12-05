@@ -2043,3 +2043,27 @@ Verify CI/CodeQL on this consolidated checkpoint head. Then complete the secure 
 
 ### One next action
 Complete the secure OpenAI project-key setup in the provider UI and separately authorize a narrowly scoped source-review inference round with exact model/price, one-shot approval and VND reservation. Until independent reviewer identities and source-bound execution receipts are available, keep PR #202/#203 Draft and the source-change gate closed. Separately, the repository owner must configure `main` branch protection/rules because the connected GitHub integration cannot write those settings.
+
+
+## 65. Owner setup made actionable and checkpoint CI green — 5 December 2026
+
+### Exact verified baseline
+- Live main before this documentation-only update: `30a7d836d8251b540ea32983eb5436340458031d`.
+- CI [47525693567](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47525693567) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 matrix jobs.
+- CodeQL [47525693442](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47525693442) passed Python, JavaScript/TypeScript and GitHub Actions analyzers (3/3).
+- Signed build attestation [47526347826](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47526347826) passed both `build-wheel` and `attest-wheel`.
+
+### Owner setup guide
+- Added `docs/OWNER_SETUP_GUIDE_2026-12-05.md` with step-by-step instructions for the secure OpenAI key setup widget, local Windows OS-keyring storage through `ai-ecosystem-provider-credential set openai`, non-secret status verification, and GitHub `main` branch-protection configuration.
+- Reopened the ChatGPT encrypted OpenAI API-key setup panel in this conversation. This only displays the guided secure setup UI; it does not confirm key creation, download, or local storage.
+- The existing credential CLI prompts for the key twice with hidden terminal input and stores it in the Windows OS keyring. It does not use `.env`, source files or SQLite. If the keyring backend is unavailable it fails closed.
+- The key is local to the owner's Windows user account and is not automatically available to Railway or another host. Key storage alone is not paid-inference approval.
+
+### Governance and current blocker
+- GitHub reports `main.protected=false` and no repository rulesets were present at the prior read. The connected GitHub integration provides read-only settings access; it cannot write branch protection. The guide lists the exact nine PR check names to require.
+- Source PRs #202/#203 remain Draft with no council reviews. The source-bound council gate remains unimplemented; technical CI/CodeQL alone never authorizes source changes.
+- No credential was read, no provider request or local/paid inference occurred, and no VND reservation or one-shot spend approval was created.
+- No production deployment, public publication, buyer contact, purchase, sale, payout or revenue is verified.
+
+### One next action
+Have the owner complete the secure setup panel and the local hidden-input keyring command, then verify only `ai-ecosystem-provider-credential status`; separately save the documented `main` branch protection rule. Continue source-council implementation only after genuine independent reviewer execution can be authorized and evidenced. Keep PR #202/#203 Draft until that gate exists.

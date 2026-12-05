@@ -42,6 +42,11 @@ Verified code path:
 - `ProviderDispatchCoordinator` handles only source-bound, already-running `AgentRunLedger` runs, with authenticated agent/registry/task bindings and the shared one-shot owner approval, VND reservation, credential broker, provider execution and usage receipt path.
 - A PR/diff council review needs a distinct typed GitHub source object/run/ledger; do not weaken the product-run `AgentRunLedger.create_run()` branch/SHA invariants.
 
+## Owner setup guide
+
+- Step-by-step, Windows-specific instructions for secure OpenAI key storage and GitHub `main` branch protection are in [docs/OWNER_SETUP_GUIDE_2026-12-05.md](docs/OWNER_SETUP_GUIDE_2026-12-05.md).
+- The ChatGPT encrypted API-key setup panel has been reopened in the current conversation; no key has been created or stored yet.
+
 ## Provider connection discovery and setup
 
 - Plugin search did not reveal direct inference connectors for Anthropic, Gemini, DeepSeek or Groq. The installed OpenAI Developers connection is documentation, not inference.
@@ -56,7 +61,7 @@ No always-on cloud worker/API, production deployment, public publication, sale, 
 
 ## One next action
 
-Complete secure OpenAI project-key setup in the provider UI and separately authorize a narrowly budgeted, exact-model source-review round through the existing one-shot approval, price-binding, VND-reservation and credential-broker path. A key alone is not spend authorization. Until independent reviewer identities and genuine source-bound execution receipts exist, keep PR #202/#203 Draft and do not implement or approve source changes by simulated votes. Separately, the repository owner must enable suitable `main` branch protection/rules; the connected GitHub tool cannot change these settings.
+Guide the owner through the secure key panel and local Windows keyring command in [the setup guide](docs/OWNER_SETUP_GUIDE_2026-12-05.md); then verify non-secret keyring status only. A key alone is not spend authorization. The owner must also save the documented GitHub `main` protection rule because the connected tool cannot write repository administration settings. Until independent reviewer identities and genuine source-bound receipts exist, keep PR #202/#203 Draft.
 
 ## Resume procedure
 
@@ -74,3 +79,12 @@ Complete secure OpenAI project-key setup in the provider UI and separately autho
 - Confirmed PR #202 and #203 still Draft with zero review submissions each.
 - Branch metadata says `protected: false`; repository rulesets API returned `[]`.
 - Connector search did not surface a direct LLM inference integration. No secret read, provider request, paid inference, local inference, deployment or production action occurred.
+
+
+### Latest exact-head validation — 5 December 2026
+
+- Current main at the time of this note: `30a7d836d8251b540ea32983eb5436340458031d`.
+- CI [47525693567](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47525693567) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs.
+- CodeQL [47525693442](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47525693442) passed all three analyzers.
+- Signed build attestation [47526347826](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47526347826) passed `build-wheel` and `attest-wheel`.
+- The secure OpenAI key panel was opened again, but no key creation or local keyring storage is confirmed.
