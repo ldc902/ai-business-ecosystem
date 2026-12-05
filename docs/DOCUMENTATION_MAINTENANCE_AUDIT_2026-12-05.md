@@ -32,7 +32,8 @@ The repository was public throughout this audit. No customer files, credentials,
 - Added `docs/README.md` as the documentation catalogue and classification guide. It separates current authority, historical stage reports, research hypotheses, drafts, templates and archive materials.
 - Added this dated maintenance report to explain why files are retained and how to avoid duplicating completed work.
 - Closed the obsolete review surfaces #186 and #189–#198 with individual explanations. Their branches and commits are preserved. The already-closed #184, #187 and #188 also remain preserved.
-- Retained Draft PRs #202 and #203 as the only current open PR surfaces. Both remain subject to the source-council requirement and must not be treated as merge-ready merely because CI/CodeQL passed.
+- Retained Draft PRs #202 and #203; both remain subject to the source-council requirement and must not be treated as merge-ready merely because CI/CodeQL passed.
+- Opened Draft PR #206 for this documentation-only maintenance pass; it changes only README/handoff and `docs/` paths and is awaiting exact-head CI/CodeQL.
 - No application source, tests, provider switches, secrets, infrastructure, customer-facing product behavior or deployment configuration were changed.
 
 ## Documentation overlap review
