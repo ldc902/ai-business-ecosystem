@@ -16,7 +16,12 @@ from uuid import UUID
 import httpx
 
 from .agent_runtime_cli import _validate_loopback_url
+from .bounded_git import isolated_git_environment
 from .config import ensure_database_directory, get_settings
+from .validation_evidence_verifier import (
+    LocalValidationEvidenceVerifier,
+    ValidationEvidenceVerificationError,
+)
 
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -43,6 +48,14 @@ def _parser() -> argparse.ArgumentParser:
         "--ollama-url",
         default="http://127.0.0.1:11434",
         help="Loopback Ollama URL only (default: http://127.0.0.1:11434).",
+    )
+    parser.add_argument(
+        "--semantic-model",
+        help="Optional distinct installed Ollama model for advisory per-criterion semantic review.",
+    )
+    parser.add_argument(
+        "--validation-run-id",
+        help="Optional UUID from ai-ecosystem-validation-evidence for exact-source supplementary test evidence.",
     )
     parser.add_argument(
         "--database-path",
@@ -74,6 +87,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _repository_identity(start: Path) -> tuple[Path, str, str]:
+    environment = isolated_git_environment()
     try:
         top = subprocess.run(
             ["git", "rev-parse", "--show-toplevel"],
@@ -85,6 +99,7 @@ def _repository_identity(start: Path) -> tuple[Path, str, str]:
             timeout=5,
             check=True,
             shell=False,
+            env=environment,
         ).stdout.strip()
         root = Path(top).resolve(strict=True)
         branch = subprocess.run(
@@ -97,6 +112,7 @@ def _repository_identity(start: Path) -> tuple[Path, str, str]:
             timeout=5,
             check=True,
             shell=False,
+            env=environment,
         ).stdout.strip()
         sha = subprocess.run(
             ["git", "rev-parse", "--verify", "HEAD^{commit}"],
@@ -108,6 +124,7 @@ def _repository_identity(start: Path) -> tuple[Path, str, str]:
             timeout=5,
             check=True,
             shell=False,
+            env=environment,
         ).stdout.strip().lower()
     except (OSError, subprocess.SubprocessError):
         raise LocalStackError(
@@ -143,7 +160,7 @@ def _validate_paths(paths: list[str] | None) -> list[str]:
     return clean
 
 
-def _check_model_installed(model: str, ollama_url: str) -> None:
+def _check_model_installed(model: str, ollama_url: str) -> str:
     if (
         not isinstance(model, str)
         or not model
@@ -168,17 +185,25 @@ def _check_model_installed(model: str, ollama_url: str) -> None:
     models = payload.get("models") if isinstance(payload, dict) else None
     if not isinstance(models, list):
         raise LocalStackError("The loopback Ollama model list has an invalid response shape.")
-    installed: set[str] = set()
     for item in models:
         if not isinstance(item, dict):
             continue
-        name = item.get("name") or item.get("model")
-        if isinstance(name, str):
-            installed.add(name)
-    if model not in installed:
-        raise LocalStackError(
-            f"Required Ollama model '{model}' is not installed. Check ollama list before retrying."
-        )
+        names = {
+            value
+            for value in (item.get("name"), item.get("model"))
+            if isinstance(value, str)
+        }
+        if model not in names:
+            continue
+        digest = item.get("digest")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise LocalStackError(
+                f"Required Ollama model '{model}' has no valid content digest; independence cannot be verified."
+            )
+        return digest
+    raise LocalStackError(
+        f"Required Ollama model '{model}' is not installed. Check ollama list before retrying."
+    )
 
 
 def _select_loopback_port(requested: int) -> int:
@@ -521,6 +546,28 @@ def _parser_args_valid(args: argparse.Namespace) -> list[str]:
     criteria = args.criteria or []
     if len(criteria) > 10 or any(not item.strip() or len(item) > 1000 for item in criteria):
         raise ValueError("Supply at most 10 non-empty --criterion values (up to 1000 characters each).")
+    semantic_model = args.semantic_model
+    if semantic_model is not None:
+        if (
+            not isinstance(semantic_model, str)
+            or not semantic_model
+            or len(semantic_model) > 128
+            or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in semantic_model)
+        ):
+            raise ValueError("--semantic-model must be one exact, non-empty Ollama model tag.")
+        if semantic_model == args.model:
+            raise ValueError("--semantic-model must differ from the implementer --model.")
+    validation_run_id = args.validation_run_id
+    if validation_run_id is not None:
+        try:
+            if (
+                not isinstance(validation_run_id, str)
+                or str(UUID(validation_run_id)) != validation_run_id
+                or not _RUN_ID_RE.fullmatch(validation_run_id)
+            ):
+                raise ValueError
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError("--validation-run-id must be a canonical UUID.") from None
     return _validate_paths(args.paths)
 
 
@@ -535,6 +582,22 @@ def main(argv: list[str] | None = None) -> int:
             raise LocalStackError("The uvicorn server dependency is missing; reinstall the project.")
 
         root, branch, source_sha = _repository_identity(Path.cwd())
+        if args.validation_run_id:
+            try:
+                validation_evidence = LocalValidationEvidenceVerifier(root).verify(
+                    args.validation_run_id
+                )
+            except (ValidationEvidenceVerificationError, ValueError):
+                raise ValueError(
+                    "--validation-run-id must reference a locally consistent validation evidence bundle."
+                ) from None
+            if (
+                validation_evidence.source_branch != branch
+                or validation_evidence.source_sha != source_sha
+            ):
+                raise ValueError(
+                    "--validation-run-id must match the exact current checkout branch and commit SHA."
+                )
         settings = get_settings()
         configured_path = args.database_path or settings.database_path
         if not isinstance(configured_path, str) or not configured_path.strip():
@@ -544,10 +607,16 @@ def main(argv: list[str] | None = None) -> int:
             database_path = (root / database_path).resolve()
         else:
             database_path = database_path.resolve()
+        # Verify local model identities before creating the database directory or a run.
+        implementer_digest = _check_model_installed(args.model, args.ollama_url)
+        if args.semantic_model:
+            semantic_digest = _check_model_installed(args.semantic_model, args.ollama_url)
+            if semantic_digest == implementer_digest:
+                raise LocalStackError(
+                    "--semantic-model resolves to the same Ollama model digest as --model; "
+                    "choose a genuinely different local model."
+                )
         ensure_database_directory(str(database_path))
-
-        # Check the exact model tag before creating a database run or issuing credentials.
-        _check_model_installed(args.model, args.ollama_url)
         port = _select_loopback_port(args.api_port)
         env = _child_environment(database_path, port)
 
@@ -608,15 +677,21 @@ def main(argv: list[str] | None = None) -> int:
                 print(worker_error.rstrip(), file=sys.stderr)
             raise LocalStackError("The one-task implementer did not complete the required review handoff.")
 
+        reviewer_args = [
+            "--base-url", api_url,
+            "--run-id", run_id,
+            "--max-reviews", "1",
+            "--max-idle-polls", "1",
+            "--poll-interval-seconds", "0.1",
+        ]
+        if args.semantic_model:
+            reviewer_args.extend(["--semantic-model", args.semantic_model])
+        if args.validation_run_id:
+            reviewer_args.extend(["--validation-run-id", args.validation_run_id])
+
         reviewer = _run_credentialed_cli(
             "ai_company.agent_review_cli",
-            [
-                "--base-url", api_url,
-                "--run-id", run_id,
-                "--max-reviews", "1",
-                "--max-idle-polls", "1",
-                "--poll-interval-seconds", "0.1",
-            ],
+            reviewer_args,
             reviewer_token,
             root=root,
             env=env,
@@ -642,6 +717,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Source: {branch}@{source_sha}")
         print(f"Run: {run_id}")
         print(f"Ollama model: {args.model}")
+        print(f"Semantic review model: {args.semantic_model or 'not configured'}")
+        print(f"Validation evidence: {'supplied' if args.validation_run_id else 'not supplied'}")
         print(f"Durable goal queue: {queue_receipt['status']} ({queue_receipt['task_type']})")
         print(worker_output.rstrip())
         print(reviewer_output.rstrip())

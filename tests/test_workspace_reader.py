@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import threading
 
 import pytest
 
@@ -83,15 +84,61 @@ def test_reader_rejects_symlink_entries(tmp_path):
         )
 
 
-def test_reader_rejects_binary_and_oversized_files(tmp_path):
+def test_reader_rejects_nul_containing_files(tmp_path):
     root, _ = make_repo(tmp_path)
     (root / "src" / "binary.dat").write_bytes(b"\x00binary")
     git(root, "add", "src/binary.dat")
     git(root, "commit", "-m", "add binary")
     sha = git(root, "rev-parse", "HEAD")
-    with pytest.raises(WorkspaceReaderError, match="Binary files"):
+    with pytest.raises(WorkspaceReaderError, match="NUL-containing data"):
         GitWorkspaceReader(root).read(
             source_branch="main", source_sha=sha, path_allowlist=["src/binary.dat"]
+        )
+
+
+def test_reader_rejects_oversized_files(tmp_path):
+    root, _ = make_repo(tmp_path)
+    (root / "src" / "oversized.txt").write_text("x" * 8_193, encoding="utf-8")
+    git(root, "add", "src/oversized.txt")
+    git(root, "commit", "-m", "add oversized source file")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="per-file byte limit"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=["src/oversized.txt"]
+        )
+
+
+def test_reader_rejects_workspace_total_byte_limit(tmp_path):
+    root, _ = make_repo(tmp_path)
+    paths = []
+    for index in range(4):
+        relative = f"src/part-{index}.txt"
+        (root / relative).write_text("x" * 8_192, encoding="utf-8")
+        paths.append(relative)
+    git(root, "add", "src")
+    git(root, "commit", "-m", "add source files exceeding aggregate limit")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="total byte limit"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=paths
+        )
+
+
+def test_reader_rejects_workspace_file_count_limit(tmp_path):
+    root, _ = make_repo(tmp_path)
+    directory = root / "src" / "many"
+    directory.mkdir()
+    for index in range(13):
+        (directory / f"part-{index}.txt").write_text("x\\n", encoding="utf-8")
+    git(root, "add", "src/many")
+    git(root, "commit", "-m", "add more files than workspace allows")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="file-count limit"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=["src/many"]
         )
 
 
@@ -103,3 +150,69 @@ def test_reader_treats_git_pathspec_magic_as_literal_user_path(tmp_path):
             source_sha=sha,
             path_allowlist=[":(glob)**/*.py"],
         )
+
+def test_git_output_limit_is_enforced_while_streaming(tmp_path, monkeypatch):
+    class FakeStdout:
+        def __init__(self):
+            self.requested_sizes = []
+
+        def read(self, size):
+            self.requested_sizes.append(size)
+            return b"x" * size
+
+        def close(self):
+            return None
+
+    class FakeProcess:
+        def __init__(self):
+            self.stdout = FakeStdout()
+            self.returncode = None
+            self.killed = False
+            self.finished = threading.Event()
+
+        def kill(self):
+            self.killed = True
+            self.returncode = -9
+            self.finished.set()
+
+        def wait(self, timeout=None):
+            if not self.finished.wait(timeout):
+                raise subprocess.TimeoutExpired("git", timeout)
+            return self.returncode
+
+    process = FakeProcess()
+    monkeypatch.setattr(
+        "ai_company.bounded_git.subprocess.Popen",
+        lambda *args, **kwargs: process,
+    )
+
+    with pytest.raises(WorkspaceReaderError, match="configured byte limit"):
+        GitWorkspaceReader._run_git(tmp_path, "status", max_output=8)
+
+    assert process.killed is True
+    assert process.stdout.requested_sizes == [9]
+
+def test_reader_rejects_invalid_utf8_files(tmp_path):
+    root, _ = make_repo(tmp_path)
+    (root / "src" / "invalid.txt").write_bytes(b"\xff\xfe")
+    git(root, "add", "src/invalid.txt")
+    git(root, "commit", "-m", "add invalid UTF-8 source")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="Only UTF-8 source files"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=["src/invalid.txt"]
+        )
+
+
+def test_reader_rejects_submodule_entries(tmp_path):
+    root, base_sha = make_repo(tmp_path)
+    git(root, "update-index", "--add", "--cacheinfo", f"160000,{base_sha},src/submodule")
+    git(root, "commit", "-m", "add submodule gitlink")
+    sha = git(root, "rev-parse", "HEAD")
+
+    with pytest.raises(WorkspaceReaderError, match="symlinks and submodules"):
+        GitWorkspaceReader(root).read(
+            source_branch="main", source_sha=sha, path_allowlist=["src"]
+        )
+

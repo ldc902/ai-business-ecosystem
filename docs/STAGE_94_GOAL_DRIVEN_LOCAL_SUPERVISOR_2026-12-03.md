@@ -87,4 +87,33 @@ Important input correction: this detail document now measures 10,025 bytes, abov
 
 The post-merge main CI run [47162071430](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162071430) completed successfully on merge commit `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`: all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed. Main CodeQL [47162081112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47162081112) passed 3/3 analyzers; wheel build and attestation checks also passed.
 
-The owner-machine one-task local run is now the next acceptance gate, after the small documentation handoff PR merges. Use `CONTINUE_HERE.md` (4,181 bytes on the checkpoint branch) as the input file. This stage detail document remains above the 8,192-byte reader limit and must not be used as the local-run input. Do not run more than one attempt without first inspecting the result.
+The cited main CI and security runs above apply to main commit `793632a5e2273aa4a5bde4a30c9f15e7bb8b1398`; they are not checks for the later pinned local source `aa50fe072d027cc6ed6336a19ac3c172d40ff037`. The owner-machine run has since been executed once; see the result and limitations below. Do not repeat or replay it.
+
+The local run's declared input scope was only `CONTINUE_HERE.md`. The source-bound `GitWorkspaceReader` reads only explicitly allowlisted tracked Git files; it does not scan the repository. Limits are 12 files, 8,192 bytes per file, and 24,576 bytes total. Consequently the model received handoff instructions but no implementation source, then repeated a stale next-step instruction. Its output is not an operational-readiness or source-code analysis.
+
+A future separately authorized task must name actual source and test files as repeated `--path` arguments and require file-specific findings. At PR #186 head `5de0f6d4970d8c18bdf309a15e996acf24539424`, `src/ai_company/workspace_reader.py` (7,104 bytes) and `tests/test_workspace_reader.py` (3,928 bytes) form one bounded example scope within the reader limits. This would assess only the workspace reader, not whole-project readiness.
+
+## Owner-machine Qwen3 run and reviewer configuration — 4 December 2026
+
+A real Ollama run on the PR #186 source completed model inference, handed one task to the independent reviewer, and verified the result artifact bytes. The reviewer correctly remained `blocked`: the one-command supervisor invoked the reviewer without its optional `--semantic-model` or `--validation-run-id` parameters. Thus semantic assessment was `not_configured`, zero acceptance criteria were assessed, and operator validation evidence was `not_supplied`. The task-result was acknowledged by the reviewer; do not attempt to replay/re-review that same inbox message. Preserve the run and review records.
+
+The supervisor now accepts two optional reviewer inputs:
+- `--semantic-model <installed-distinct-model>`: a separate loopback Ollama model for advisory per-criterion assessment. It must differ from the implementer model and be installed locally. It does not grant acceptance.
+- `--validation-run-id <uuid>`: a UUID returned by `ai-ecosystem-validation-evidence`. The evidence must pin the exact same branch and full source SHA as the new run. It is unsigned, supplementary local evidence only.
+
+Example preparation on the exact intended checkout:
+
+```powershell
+git rev-parse --abbrev-ref HEAD
+git rev-parse HEAD
+ollama list
+ai-ecosystem-validation-evidence --expected-branch <exact-branch> --expected-sha <exact-40-character-sha>
+```
+
+Then pass the returned validation UUID and an installed *different* model tag to `ai-ecosystem-local-run`:
+
+```powershell
+ai-ecosystem-local-run --model <implementer-model> --semantic-model <different-installed-model> --validation-run-id <validation-run-uuid> --path CONTINUE_HERE.md
+```
+
+Both options are optional and are passed only to the reviewer. The semantic model's result remains advisory; the validation bundle is unsigned and cannot prove who executed tests; the reviewer verdict remains blocked and owner acceptance remains a separate explicit gate. Paid provider dispatch and generated-code execution remain disabled.

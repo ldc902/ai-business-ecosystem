@@ -23,10 +23,21 @@ class FakeResponse:
 
 
 class FakeHttpClient:
-    def __init__(self, payload, base_url="http://127.0.0.1:11434"):
+    def __init__(self, payload, base_url="http://127.0.0.1:11434", tags_payload=None):
         self.base_url = base_url
         self.payload = payload
+        self.tags_payload = tags_payload or {
+            "models": [
+                {"name": "qwen3:4b", "model": "qwen3:4b", "digest": "a" * 64},
+                {"name": "llama3.1:8b", "model": "llama3.1:8b", "digest": "b" * 64},
+            ]
+        }
+        self.get_calls = []
         self.calls = []
+
+    async def get(self, path):
+        self.get_calls.append(path)
+        return FakeResponse(self.tags_payload)
 
     async def post(self, path, *, json):
         self.calls.append((path, json))
@@ -55,6 +66,7 @@ def context():
     )()
     run = {
         "run_id": "00000000-0000-4000-8000-000000000123",
+        "provider_snapshot": "ollama_local",
         "model_snapshot": "qwen3:4b",
         "source_branch": "feature/demo",
         "source_sha": "a" * 40,
@@ -110,6 +122,7 @@ def test_semantic_assessor_sends_json_only_tool_free_request_to_local_distinct_m
     packet = json.loads(body["messages"][1]["content"])
     assert path == "/api/chat"
     assert body["model"] == "llama3.1:8b"
+    assert body["think"] is False
     assert body["format"] == "json"
     assert body["stream"] is False
     assert body["tools"] == []
@@ -148,6 +161,20 @@ def test_semantic_assessor_rejects_incomplete_or_unsupported_assessments(mutate)
         asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
 
 
+def test_semantic_assessor_never_promotes_separate_thinking_to_final_json():
+    run, contract, artifact = context()
+    payload = fake_response()
+    payload["message"]["content"] = ""
+    payload["message"]["thinking"] = json.dumps(output_payload())
+    http = FakeHttpClient(payload)
+    assessor = LocalOllamaSemanticAssessor(http, model_name="llama3.1:8b")
+
+    with pytest.raises(SemanticAcceptanceError, match="empty response"):
+        asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+
+    assert http.calls[0][1]["think"] is False
+
+
 def test_semantic_assessor_rejects_markdown_or_non_json_output():
     run, contract, artifact = context()
     http = FakeHttpClient(fake_response(content="FENCED JSON RESPONSE"))
@@ -179,6 +206,68 @@ def test_semantic_assessor_requires_distinct_implementer_model_and_never_calls_s
 
     with pytest.raises(SemanticAcceptanceError, match="different model"):
         asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+    assert http.calls == []
+
+
+def test_semantic_assessor_supports_distinct_local_reviewer_for_remote_provider_run():
+    run, contract, artifact = context()
+    run.update(provider_snapshot="openai", model_snapshot="gpt-4o-mini")
+    http = FakeHttpClient(fake_response())
+    assessor = LocalOllamaSemanticAssessor(http, model_name="llama3.1:8b")
+
+    result = asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+
+    assert len(result.assessments) == 3
+    assert http.get_calls == ["/api/tags"]
+    assert http.calls[0][0] == "/api/chat"
+
+
+def test_semantic_assessor_rejects_missing_provider_snapshot_before_model_access():
+    run, contract, artifact = context()
+    run.pop("provider_snapshot")
+    http = FakeHttpClient(fake_response())
+    assessor = LocalOllamaSemanticAssessor(http, model_name="llama3.1:8b")
+
+    with pytest.raises(SemanticAcceptanceError, match="immutable provider snapshot"):
+        asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+
+    assert http.get_calls == []
+    assert http.calls == []
+
+
+def test_semantic_assessor_rejects_different_tags_with_the_same_ollama_digest():
+    run, contract, artifact = context()
+    tags = {
+        "models": [
+            {"name": "qwen3:4b", "model": "qwen3:4b", "digest": "a" * 64},
+            {"name": "qwen3:latest", "model": "qwen3:latest", "digest": "a" * 64},
+        ]
+    }
+    http = FakeHttpClient(fake_response(), tags_payload=tags)
+    assessor = LocalOllamaSemanticAssessor(http, model_name="qwen3:latest")
+
+    with pytest.raises(SemanticAcceptanceError, match="same Ollama content digest"):
+        asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+
+    assert http.get_calls == ["/api/tags"]
+    assert http.calls == []
+
+
+def test_semantic_assessor_rejects_missing_model_digest_before_inference():
+    run, contract, artifact = context()
+    tags = {
+        "models": [
+            {"name": "qwen3:4b", "model": "qwen3:4b", "digest": "a" * 64},
+            {"name": "llama3.1:8b", "model": "llama3.1:8b"},
+        ]
+    }
+    http = FakeHttpClient(fake_response(), tags_payload=tags)
+    assessor = LocalOllamaSemanticAssessor(http, model_name="llama3.1:8b")
+
+    with pytest.raises(SemanticAcceptanceError, match="no valid content digest"):
+        asyncio.run(assessor.assess(run=run, task_contract=contract, artifact=artifact))
+
+    assert http.get_calls == ["/api/tags"]
     assert http.calls == []
 
 

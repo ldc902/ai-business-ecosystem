@@ -16,3 +16,11 @@ dist/
 
 # Local source-pinned validation reports and test logs (never commit)
 .agent-validation/
+
+# Owner-local runtime database and audit state (including SQLite WAL/SHM sidecars).
+# These files are never source inputs and must not be published.
+/data/
+*.sqlite3-*
+
+# Local Python build metadata from editable/package installs.
+*.egg-info/

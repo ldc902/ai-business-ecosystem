@@ -277,6 +277,16 @@ def test_reviewer_records_per_criterion_semantic_findings_but_keeps_verdict_bloc
 
         def __init__(self):
             self.calls = []
+            self.tags_calls = []
+
+        async def get(self, path):
+            self.tags_calls.append(path)
+            return Response({
+                "models": [
+                    {"name": "qwen3:4b", "model": "qwen3:4b", "digest": "a" * 64},
+                    {"name": "llama3.1:8b", "model": "llama3.1:8b", "digest": "b" * 64},
+                ]
+            })
 
         async def post(self, path, *, json):
             self.calls.append((path, json))
@@ -327,6 +337,7 @@ def test_reviewer_records_per_criterion_semantic_findings_but_keeps_verdict_bloc
     assert outcome["semantic_assessment_status"] == "completed"
     assert outcome["semantic_criteria_assessed"] == 1
     assert outcome["semantic_model_name"] == "llama3.1:8b"
+    assert semantic_http.tags_calls == ["/api/tags"]
     assert outcome["approval_enabled"] is False
     api_review = next(payload for path, payload in api_http.calls if path == "/v1/agent/messages")
     findings = api_review["payload"]["findings"]
