@@ -7,7 +7,7 @@ import sqlite3
 import uuid
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Iterator, Literal, Mapping
 from pathlib import Path
 
@@ -140,7 +140,7 @@ class CouncilReviewHTTPIdempotencyStore:
                     created_at TEXT NOT NULL,
                     PRIMARY KEY(key_sha256, sequence),
                     CHECK(
-                        (event_type='completed' AND status_code BETWEEN 200 AND 299 AND response_json IS NOT NULL)
+                        (event_type='completed' AND status_code IS NOT NULL AND status_code BETWEEN 200 AND 299 AND response_json IS NOT NULL)
                         OR
                         (event_type IN ('started','released') AND status_code IS NULL AND response_json IS NULL)
                     )
