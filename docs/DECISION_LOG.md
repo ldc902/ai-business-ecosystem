@@ -1,5 +1,7 @@
 # Architecture Decision Log
 
+> **Document class:** chronological architecture decision record. ADRs preserve the decisions and evidence known when they were written; they are not a current task list or automatic authorization. Current priorities and operating truth live in [`PROJECT_STATE.md`](PROJECT_STATE.md) and [`PROJECT_CHARTER.md`](PROJECT_CHARTER.md). Commercial ADRs (including ADR-049) remain hypotheses unless the current checkpoint records a validated buyer/payment outcome. Do not replay an older decision when a later owner instruction or verified integration has superseded it.
+
 ## ADR-001 — Begin with an orchestrated network, not an uncontrolled swarm
 
 **Decision:** A central orchestrator assigns bounded work to specialist agents. Independent tasks can run in parallel; a critic reviews proposals before an executive synthesizes a decision.
