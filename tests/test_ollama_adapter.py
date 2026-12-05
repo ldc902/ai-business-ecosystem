@@ -150,6 +150,56 @@ def test_adapter_does_not_use_separate_thinking_trace_as_final_content():
         asyncio.run(OllamaChatAdapter(http).complete(make_request()))
 
 
+def test_adapter_accepts_results_longer_than_1900_characters_within_byte_limit():
+    result_text = "x" * 1901
+    http = FakeHttpClient(
+        {
+            "model": "qwen3:4b",
+            "done": True,
+            "message": {"role": "assistant", "content": result_text},
+            "prompt_eval_count": 32,
+            "eval_count": 128,
+        }
+    )
+
+    result = asyncio.run(OllamaChatAdapter(http).complete(make_request()))
+
+    assert result.text == result_text
+    assert len(result.text) > 1900
+
+
+def test_adapter_rejects_result_over_64000_utf8_bytes_and_control_characters():
+    oversized = FakeHttpClient(
+        {
+            "model": "qwen3:4b",
+            "done": True,
+            "message": {"role": "assistant", "content": "x" * 64001},
+        }
+    )
+    with pytest.raises(OllamaAdapterError, match="64000-byte"):
+        asyncio.run(OllamaChatAdapter(oversized).complete(make_request()))
+
+    unicode_oversized = FakeHttpClient(
+        {
+            "model": "qwen3:4b",
+            "done": True,
+            "message": {"role": "assistant", "content": "é" * 32001},
+        }
+    )
+    with pytest.raises(OllamaAdapterError, match="64000-byte"):
+        asyncio.run(OllamaChatAdapter(unicode_oversized).complete(make_request()))
+
+    control_character = FakeHttpClient(
+        {
+            "model": "qwen3:4b",
+            "done": True,
+            "message": {"role": "assistant", "content": "valid" + chr(1) + "output"},
+        }
+    )
+    with pytest.raises(OllamaAdapterError, match="control characters"):
+        asyncio.run(OllamaChatAdapter(control_character).complete(make_request()))
+
+
 def test_adapter_rejects_tool_calls_oversized_output_and_invalid_usage():
     tool_call = FakeHttpClient(
         {
@@ -169,10 +219,10 @@ def test_adapter_rejects_tool_calls_oversized_output_and_invalid_usage():
         {
             "model": "qwen3:4b",
             "done": True,
-            "message": {"role": "assistant", "content": "x" * 1901},
+            "message": {"role": "assistant", "content": "x" * 64001},
         }
     )
-    with pytest.raises(OllamaAdapterError, match="size limit"):
+    with pytest.raises(OllamaAdapterError, match="64000-byte"):
         asyncio.run(OllamaChatAdapter(large_output).complete(make_request()))
 
     bad_usage = FakeHttpClient(

@@ -304,6 +304,50 @@ def test_only_the_assigned_credential_can_start_a_run(monkeypatch, tmp_path):
     assert "no model or code was executed" in assigned_agent.json()["note"]
 
 
+def test_only_assigned_agent_can_fail_its_run_and_cancel_linked_work(monkeypatch, tmp_path):
+    context = setup_api(monkeypatch, tmp_path)
+    with TestClient(api.app) as client:
+        created = client.post(
+            "/v1/owner/agent-runs",
+            json=run_payload(context),
+            headers=owner_headers(),
+        )
+        run_id = created.json()["run_id"]
+        started = client.post(
+            f"/v1/agent/runs/{run_id}/start",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        wrong_agent = client.post(
+            f"/v1/agent/runs/{run_id}/fail",
+            headers=agent_headers(context["tokens"]["critic"]),
+        )
+        failed = client.post(
+            f"/v1/agent/runs/{run_id}/fail",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+        repeated = client.post(
+            f"/v1/agent/runs/{run_id}/fail",
+            headers=agent_headers(context["tokens"]["implementer"]),
+        )
+
+    assert created.status_code == 201
+    assert started.status_code == 200
+    assert wrong_agent.status_code == 404
+    assert failed.status_code == 200
+    assert failed.headers["cache-control"] == "no-store, max-age=0"
+    assert failed.json()["status"] == "failed"
+    assert failed.json()["work_item_status"] == "cancelled"
+    assert failed.json()["provider_dispatch_enabled"] is False
+    assert failed.json()["execution_enabled"] is False
+    assert repeated.status_code == 200
+    assert repeated.json()["status"] == "failed"
+    assert context["runs"].get_run(run_id)["status"] == "failed"
+    assert (
+        context["portfolio"].get_work_item(context["work"]["work_item_id"])["status"]
+        == "cancelled"
+    )
+
+
 def test_run_start_fails_closed_after_assigned_agent_identity_changes(monkeypatch, tmp_path):
     context = setup_api(monkeypatch, tmp_path)
     with TestClient(api.app) as client:
