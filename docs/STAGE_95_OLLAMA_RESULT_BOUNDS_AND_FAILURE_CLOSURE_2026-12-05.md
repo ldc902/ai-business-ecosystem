@@ -3,7 +3,7 @@
 **Date:** 5 December 2026  
 **Base:** `9d4b5cad05da4cb4b9450bfa0502d2020fd7a2b6`  
 **Recovery source:** Incremental change from PR #187, head `d04c23cdca90e7cd95ded7a5b0c971c99cb5d939`  
-**Status:** Selectively ported onto current main; exact-head CI, CodeQL and owner-machine verification pending.
+**Status:** Merged into `main` through PR #201 at `ebbcdab776c0070305493575d02a25117e15a81b`. Exact-head CI [47509725987](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47509725987) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs (1,523 passed, 1 skipped per job); CodeQL [47509721834](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47509721834) passed all three analyzers. Owner-machine revalidation of the current-main revision remains separate and unverified.
 
 ## Problem
 
