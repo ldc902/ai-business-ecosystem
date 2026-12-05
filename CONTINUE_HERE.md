@@ -4,54 +4,62 @@
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Controlling directives:** `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`, `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md`, and `docs/PROJECT_CHARTER.md`.
 
-## Mission and operating boundaries
+## Mission and boundaries
 
-Build a real, governed multi-agent ecosystem. Agents own routine research, architecture, planning, implementation, tests, internal review, GitHub operations, product work and durable record-keeping. Do not ask the owner to review routine technical diffs.
+Build a real, governed multi-agent system. Agents own routine research, planning, architecture, implementation, testing, internal review, GitHub operations, product work and durable record-keeping. Do not ask the owner to review ordinary technical diffs. Never claim consciousness, background execution, live provider calls, production deployment, publication, sales, payout or revenue without evidence.
 
-Do not claim consciousness, unattended activity, live provider calls, production deployment, public publication, buyer contact, sales, payouts or revenue without direct evidence. Never put secrets in chat or GitHub. Paid provider calls, credential/keyring access, purchases, buyer contact, KYC/legal acts, public deployment/publication and financial actions retain their specific approval gates. Generated code stays non-executable by default.
+Never expose credentials in chat or GitHub. Paid provider calls, secret/keyring access, purchases, buyer contact, KYC/legal acts, public deployment/publication and financial actions retain their action-specific approval gates. A generic “continue” does not authorize a paid model call or local inference whose prior one-shot authorization is consumed.
 
-## Verified main
-- Live `main`: `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`, merged by Stage 98 documentation-only PR #205.
-- Exact PR #205 head `e3a3571c76536457830f4789a5f109754b3822e8` passed CI 6/6 and CodeQL 3/3 before merge.
-- Post-merge main CI [47524295111](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47524295111) and CodeQL [47524294538](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47524294538) were still in progress at the last read. Re-check them on the exact merge SHA.
-- Merged specification: `docs/STAGE_98_SOURCE_BOUND_AI_COUNCIL_REVIEW_PROTOCOL_2026-12-05.md`.
-- Detailed chronology and evidence are in `docs/PROJECT_STATE.md`, section 62 and earlier addenda.
+## Current main and validation
 
-## Stage 98 — completed design documentation
-[PR #205](https://github.com/ldc902/ai-business-ecosystem/pull/205) merged as `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`.
+- Parent main SHA before this checkpoint commit: `32d868558183f6fb0c28f5e98e41a1d6b8f0becd`. This commit updates both `docs/PROJECT_STATE.md` and `CONTINUE_HERE.md` together; re-fetch live main for its resulting SHA.
+- Stage 98 design is merged by [PR #205](https://github.com/ldc902/ai-business-ecosystem/pull/205) as `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`. Its exact PR head passed CI 6/6 and CodeQL 3/3.
+- On parent main `32d868558183f6fb0c28f5e98e41a1d6b8f0becd`, CI [47524426936](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47524426936) had 4/6 jobs passed and both Windows Python jobs still running. CodeQL [47524426754](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47524426754) passed 3/3. These are not complete main validation; verify the new checkpoint head again.
 
-The specification defines:
-- immutable PR/base/head/diff envelope;
-- complete CI six-job and CodeQL 3/3 evidence;
-- authenticated architect/reviewer/test_engineer identities and unanimous quorum;
-- actual provider/local execution lineage tied to existing spend/credential controls;
-- append-only review ledger, stale/replay/race handling, complete check/deployment inventory and adversarial tests.
+## Stage 98 — merged source-bound council protocol design
 
-This was documentation only, not a council vote or source approval. No application source, workflow, secrets, provider settings, runtime or database changed.
+File: `docs/STAGE_98_SOURCE_BOUND_AI_COUNCIL_REVIEW_PROTOCOL_2026-12-05.md`.
 
-## Open implementation PRs — keep Draft
-- [PR #202](https://github.com/ldc902/ai-business-ecosystem/pull/202), Stage 96 semantic review diagnostics. Head `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`; its recorded PR CI passed six OS × Python jobs. No genuine council vote.
-- [PR #203](https://github.com/ldc902/ai-business-ecosystem/pull/203), Stage 97 council runtime readiness diagnostics. Head `8c443db7846958664421785394229a198c12e560`; CI 6/6 and CodeQL 3/3 passed. Its check inventory retained six cancelled duplicate push-run records from the event-concurrency defect. No genuine council vote.
-- Neither PR has an actual council decision. Static review, assistant reasoning, CI and CodeQL do not substitute for AI-council approval of source changes.
+Defines immutable PR/base/head/diff envelope, complete six-job CI and CodeQL evidence, check/deployment inventory, authenticated architect/reviewer/test_engineer identities, unanimous quorum, source-bound execution lineage, append-only decision ledger, stale/replay/race handling and adversarial tests.
 
-## Issue #204
-[Source-bound AI-council decision implementation](https://github.com/ldc902/ai-business-ecosystem/issues/204) contains the architecture proposal, source-level integration map and CI concurrency analysis.
+Documentation only. It does not change source, grant execution authority, or constitute a council decision.
 
-## Current blockers
-- The five-role business council still uses the demo-only legacy gateway; it is not wired to the individual source-bound provider executor.
-- Prior local Ollama review authorization is consumed. No new local inference has been authorized or performed.
-- Paid provider flags, credentials and immutable price schedules are not verified as enabled. No paid provider request, keyring access or VND reservation occurred.
-- No independent provider/model execution receipts support source-review votes. Registry labels alone do not prove inference.
-- GitHub branch-protection read returned 403 and deployments-list retrieval was unavailable through the connected integration. Missing required evidence must fail closed.
-- No always-on cloud worker/API, production deployment, sale, payout or revenue is verified.
-- Owner previously disabled the Cloudflare Pages Preview branch and automatic production deployment; still inspect exact checks on future PRs and do not treat a missing check as proof of a complete deployment inventory.
+## Open source PRs — keep Draft
+
+- [PR #202](https://github.com/ldc902/ai-business-ecosystem/pull/202), Stage 96 semantic review diagnostics, head `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`. CI six OS/Python jobs passed on its recorded head. No real council vote.
+- [PR #203](https://github.com/ldc902/ai-business-ecosystem/pull/203), Stage 97 read-only council readiness, head `8c443db7846958664421785394229a198c12e560`. CI 6/6 and CodeQL 3/3 passed. Its checks preserve the six cancelled duplicate push-run records from CI event-concurrency collision. No real council vote.
+- No genuine independent AI-council review submissions exist. Do not equate static inspection, this assistant, CI or CodeQL with the required source approval.
+
+## Issue #204 — actual council bootstrap blocker
+
+[Source-bound AI-council approval design and implementation](https://github.com/ldc902/ai-business-ecosystem/issues/204).
+
+Verified code path:
+- `CouncilReviewTaskHandler` processes business-opportunity jobs through the legacy `LLMGateway` and `BusinessOrchestrator`. It is not a source-review council.
+- `WorkerService` registers that business workflow separately from the no-provider durable agent-run handler, and live mode fails closed.
+- `ProviderDispatchCoordinator` handles only source-bound, already-running `AgentRunLedger` runs, with authenticated agent/registry/task bindings and the shared one-shot owner approval, VND reservation, credential broker, provider execution and usage receipt path.
+- A PR/diff council review needs a distinct typed GitHub source object/run/ledger; do not weaken the product-run `AgentRunLedger.create_run()` branch/SHA invariants.
+
+## Provider connection discovery and setup
+
+- Plugin search did not reveal direct inference connectors for Anthropic, Gemini, DeepSeek or Groq. The installed OpenAI Developers connection is documentation, not inference.
+- The secure OpenAI Platform API-key setup widget was opened for `AI Business Ecosystem council runtime`. The tool confirms only that the interactive UI appeared. No key is confirmed created, retrieved or stored.
+- Do not paste an API key into chat or GitHub. Complete credential setup only in the secure provider UI and approved local secret store.
+- A key alone does not authorize inference. Paid calls still require exact model price binding, one-shot approval, VND reservation and usage receipt. The previous local Ollama review authorization is consumed; no new local run was authorized.
+- Current demo business council remains non-live; no provider execution, keyring access or paid usage occurred.
+
+## Operational truth
+
+No always-on cloud worker/API, production deployment, public publication, sale, payout or revenue is verified. The owner previously disabled Cloudflare Pages Preview branch and automatic production deployment; still inspect each exact PR check inventory and do not mistake a missing Pages check for a complete deployment inventory. Deployment-list endpoint access through the connected GitHub integration remains unavailable.
 
 ## One next action
-Verify post-merge main CI/CodeQL on `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`. Then identify a lawful, genuinely independent inference route already available and authorized, or record the exact owner setup requirement if none exists. Do not begin source-code council implementation until authentic reviewer execution evidence can be produced. Keep PRs #202/#203 Draft.
+
+Verify CI/CodeQL on this consolidated checkpoint head. Then complete the secure OpenAI API-key setup in the interactive widget (never expose the key in chat/GitHub) and separately authorize the first narrow, budget-limited source-review inference calls through the existing governance path. Until genuine source-bound reviewer receipts are available, keep PR #202/#203 Draft and do not implement or approve source changes by simulated council votes.
 
 ## Resume procedure
-1. Read `AGENTS.md`, this file, all of `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md`, controlling directives and the Stage 98 protocol.
-2. Re-fetch live `main`, open PRs/bases/heads/reviews, exact-head CI/CodeQL, check/deployment inventory and repository governance.
-3. Continue the first incomplete dependency, preserving history and avoiding stale stacked PR merges.
-4. Update `docs/PROJECT_STATE.md` and this handoff at milestones.
-5. Keep paid-provider, credential, deployment, publication, buyer-contact, KYC/legal and financial authorization gates intact.
+
+1. Read `AGENTS.md`, this handoff, all of `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md`, controlling directives and the Stage 98 protocol.
+2. Re-fetch the current main SHA, open PR bases/heads/reviews, CI/CodeQL, check/deployment inventory and repository governance.
+3. Continue the first incomplete dependency in one focused step; never use stale PR ancestry or prior-head checks.
+4. Update both canonical handoff files together at milestones.
+5. Preserve all paid-provider, credential, deployment, publication, buyer-contact, KYC/legal and financial gates.

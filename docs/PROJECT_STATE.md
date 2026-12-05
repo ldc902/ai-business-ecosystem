@@ -1982,3 +1982,35 @@ Finish the Stage 98 documentation-only Draft PR with exact-head CI/CodeQL and ch
 
 ### One next action
 Verify post-merge main CI/CodeQL on `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`. Then identify a lawful independent inference route already available and authorized, or record the exact owner setup requirement if none exists, before implementing the source-review council. Keep PR #202/#203 Draft until the real council can review their exact revisions.
+
+
+## 63. Provider bootstrap discovery and current council readiness — 5 December 2026
+
+### Live repository checkpoint inputs
+- Parent main SHA before this checkpoint: `32d868558183f6fb0c28f5e98e41a1d6b8f0becd`.
+- Stage 98 source-bound AI-council protocol is merged by PR #205 as `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`; its exact PR head passed six CI jobs and CodeQL 3/3.
+- Main CI run [47524426936](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47524426936) on parent `32d868558183f6fb0c28f5e98e41a1d6b8f0becd`: four of six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed at last inspection; Windows Python 3.11 and 3.12 tests were still in progress. CodeQL [47524426754](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47524426754) passed all three analyzers. This parent-head CI is not complete and must not be described as 6/6.
+- This checkpoint commit advances main again; re-fetch and verify the new exact head's workflow results.
+
+### Provider and independent inference route investigation
+- Searched the available plugin/integration directory for direct Anthropic, Google Gemini, DeepSeek, Groq and multi-provider LLM inference connectors. No direct text-model inference connector for those providers appeared in the returned results.
+- The installed OpenAI Developers connection is a developer-documentation integration, not a model-inference endpoint.
+- The OpenAI Platform connection exposes a secure API-key setup widget. The setup flow named `AI Business Ecosystem council runtime` was opened. Tool output confirms only that the interactive UI was displayed; it does **not** confirm a key was created, retrieved, downloaded, stored in the OS keyring or made available to the ecosystem.
+- No key or secret was viewed in chat/repository. No keyring was read. No provider request, paid inference, VND reservation or usage receipt was created. A completed key setup will not by itself authorize paid calls; each call still requires the existing exact one-shot approval, price binding, VND reservation, credential broker and receipt path.
+
+### Exact council implementation trace
+- The existing `CouncilReviewTaskHandler` handles `business_opportunity_review`: it constructs `BusinessOrchestrator(settings, gateway, store)` and calls `review_opportunity()`. This is the five-role business-opportunity workflow, not source-code/PR approval.
+- `WorkerService` builds the legacy `LLMGateway`, registers `business_opportunity_review`, separately registers `agent_run_no_provider`, and invokes `validate_live_mode_readiness()`. Live mode remains blocked by `governed_provider_dispatch_runtime_not_integrated`.
+- `ProviderDispatchCoordinator` operates on an already-running `AgentRunLedger` run and requires authenticated assigned-agent identity, exact registry version/role/provider/model/adapter, task-contract binding, public data classification and policy eligibility. Existing reviewed adapter identifiers are OpenAI, DeepSeek and Groq. It feeds the shared one-shot owner approval, VND reservation, keyring credential broker, one-attempt execution and usage-receipt path.
+- The business council handler does not create a GitHub PR/diff envelope or call this source-bound provider coordinator. It must not be described as a live source-review council.
+- Exact integration trace and safe design consequence are recorded in [Issue #204](https://github.com/ldc902/ai-business-ecosystem/issues/204).
+
+### Current governance state
+- Stage 98 protocol is merged documentation, not an AI-council vote.
+- PR #202 and PR #203 remain open Draft; neither has an authentic council review submission or source-bound independent execution receipts.
+- The prior local Ollama review authorization is consumed. No new local inference was authorized or run.
+- OpenAI key setup UI was opened, but no key-creation/storage completion is verified. Paid provider calls remain unauthorized.
+- No application source or workflow changed in this provider-discovery step. No deployment, sale, payout or revenue is verified.
+
+### One next action
+Verify CI/CodeQL on this consolidated checkpoint head. Then complete the secure OpenAI project-key setup in its interactive widget (never paste the key into chat/GitHub) and separately authorize the first narrowly budgeted model-review calls through the existing approval path; otherwise source-code council implementation stays blocked. Preserve the product-run `AgentRunLedger.create_run()` source invariant and keep PR #202/#203 Draft until a real council can review their exact heads.
