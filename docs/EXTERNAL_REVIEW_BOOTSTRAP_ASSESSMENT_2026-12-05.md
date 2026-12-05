@@ -119,3 +119,56 @@ Continue only the no-source bootstrap investigation: require a candidate provide
 - CodeRabbit [Trust Center](https://trust.coderabbit.ai/)
 - GitHub [Checks API overview](https://docs.github.com/en/rest/guides/using-the-rest-api-to-interact-with-checks)
 - GitHub [webhook delivery validation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)
+
+
+## 9. 6 December 2026 — GitHub-hosted local-model council bootstrap candidate
+
+**Status:** Feasibility candidate only. Not implemented, not exercised, and not accepted as a council bootstrap. The source-change gate remains closed.
+
+### 9.1 Newly verified building blocks
+
+A fresh read of the repository and current platform documentation found a possible no-provider-token route worth evaluating:
+
+- This repository is public. GitHub's current hosted-runner reference says standard runners for public repositories are free and unlimited; the Ubuntu x64 runner has 4 CPUs, 16 GB RAM and 14 GB SSD. See [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+- GitHub's OIDC token for a job that uses a reusable workflow contains the job_workflow_ref and job_workflow_sha claims, in addition to repository/event/ref and check-run claims. Three distinct, protected, role-specific reusable workflow files could therefore provide three separately verifiable workflow identities. A verifier would map the exact pinned workflow path/SHA to the server-side architect, reviewer and test_engineer identities; role and agent ID must never come from the vote body. See [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc) and [OIDC with reusable workflows](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows).
+- The repository already has a working pattern to study: .github/workflows/build-attestation.yml runs from workflow_run, builds from an exact source SHA, generates a GitHub artifact attestation using a pinned actions/attest action, verifies the attestation with gh attestation verify, and retains the verified bundle. Exact-main run [47544255817](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47544255817) passed both jobs (2/2). This currently attests a wheel build, **not** a model review or council vote.
+- Open-weight local inference appears plausible on the standard Ubuntu runner's resource envelope, but must be benchmarked. The official [Qwen2.5-Coder-7B-Instruct-GGUF repository](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF) declares Apache-2.0 and lists a Q4_K_M quantization around 4.68 GB. The [DeepSeek Coder 6.7B Instruct model card](https://huggingface.co/deepseek-ai/deepseek-coder-6.7b-instruct) states that its model license supports commercial use. These are candidates, not selected dependencies: exact quantized artifacts, publisher revisions, checksums and license terms must be pinned and reviewed before any use.
+
+### 9.2 Candidate architecture
+
+1. A trusted default-branch workflow receives completion of the existing PR CI workflow. It validates the triggering run's repository, event, PR number, open state and exact head SHA, then retrieves the PR/base/head/diff and check evidence through read-only GitHub API calls.
+2. It does not check out, build, install dependencies from, execute, or consume artifacts from the untrusted PR revision. Avoid pull_request_target: GitHub documents a default policy for public repositories and enforcement beginning 2 December 2026. A workflow_run handler itself is privileged and must be hardened; read only GitHub API metadata/source blobs and never execute untrusted artifacts. See [securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+3. It dispatches three independently defined reusable workflows pinned to an exact protected commit. Each role workflow obtains its own short-lived GitHub OIDC token. The server verifies the issuer, audience, repository identity, event/ref, job_workflow_ref, job_workflow_sha, run/check identifiers and exact review-envelope digest, then derives the role from the pinned workflow identity.
+4. Each role executes a pinned local inference runtime with a model artifact pinned by publisher revision and SHA-256. The structured receipt binds the exact review-envelope hash, model/revision/weight digest, runtime digest, task-input digest, output digest, exit status, workflow identity and timestamps. The raw prompt, response, credentials and secrets are not stored in public records.
+5. The receipt artifact is signed with GitHub artifact attestations and independently verified before it is accepted as evidence. The council ledger then applies the Stage 98 append-only vote and unanimous quorum rules; a signed artifact is evidence, not an approval by itself.
+
+### 9.3 What the evidence does and does not prove
+
+- OIDC can authenticate which GitHub workflow job requested a token and, when pinned and verified, which reusable workflow file/SHA was executing. It does not prove that a model produced a particular answer.
+- A GitHub artifact attestation can establish the provenance of the receipt artifact and the workflow identity that produced it. It does not, by itself, prove model quality, truthfulness or that the inference code was correctly implemented. The trusted workflow must be audited, pinned, and designed to emit a receipt only after a real local inference process exits successfully and its output is validated.
+- Two different model IDs/weight digests under one local runtime are two model lineages, but they are **not** proof of two external API providers. Whether that satisfies Stage 98's provider/model-diversity policy must be explicitly resolved; it must not be silently counted as OpenAI/DeepSeek/Groq provider diversity. The full ecosystem still needs the governed OpenAI, DeepSeek and Groq provider adapters integrated into its business-council and worker path.
+- A Q4 7B model's file size fitting within runner storage does not establish acceptable CPU inference latency, code-review quality, or reliable runtime behavior. No inference benchmark has been run.
+
+### 9.4 Bootstrap circularity and disposition
+
+This is a promising no-API-token route, but it does not yet solve the first-trust problem: adding the role workflows and verifier is itself a workflow/source-code change, while Stage 98 requires a real independent council before source changes. The existing build attestation authenticates the current wheel-build workflow; it does not automatically authorize a new reviewer workflow or act as three reviewer votes.
+
+Therefore:
+- Do not implement or enable these workflows as a way around Stage 98.
+- Do not count GitHub OIDC identities or artifact provenance as model votes without actual, pinned local inference receipts and the source-bound vote ledger.
+- Do not trigger Railway cloud-agent tasks, paid APIs, credential access, deployments or automations under a generic continuation instruction.
+- First resolve a non-self-authorizing trust method for the bootstrap workflow and test the proposed identity/receipt chain on a synthetic, non-sensitive review before using it to approve source changes.
+
+### 9.5 Actions taken in this assessment
+
+No model was downloaded or executed. No GitHub workflow was changed or dispatched. No external review app was installed. No provider credential or keyring was accessed. No API request, VND reservation, paid inference, Railway task, deployment, publication or buyer contact occurred.
+
+### Additional primary sources checked on 6 December 2026
+
+- [GitHub-hosted runners reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+- [GitHub OpenID Connect reference](https://docs.github.com/en/actions/reference/security/oidc)
+- [Using OIDC with reusable workflows](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows)
+- [GitHub artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations)
+- [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+- [Qwen2.5-Coder-7B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF)
+- [DeepSeek Coder 6.7B Instruct](https://huggingface.co/deepseek-ai/deepseek-coder-6.7b-instruct)
