@@ -387,3 +387,56 @@ The earlier OIDC candidate is incomplete as an integration design. GitHub reusab
 **Disposition:** Do not proceed from the runner-capacity candidate directly to model downloads, workflow creation or source implementation. First a non-self-authorizing genesis authority must establish and protect the mapping between trusted workflow identities, registered agent IDs/roles and the review protocol; the mapping must be verifiable independently of the workflow being reviewed and include revocation/anti-rollback behavior. The initial bridge must preserve the current agent-authentication boundary or explicitly replace it through a separately authorized and independently reviewed trust-root change. No such authority or mapping is configured or evidenced in the current repository. GitHub OIDC claims plus GitHub artifact attestations alone do not create it.
 
 **Next action:** resolve the genesis authority question. Until then, the three-local-model concept remains feasibility research only. Do not create a self-authorizing workflow, encode agent IDs or roles in untrusted vote bodies, store reusable agent bearer tokens in workflow secrets, loosen loopback restrictions, reuse product runs for PR review, or claim that a successful GitHub attestation is a council vote.
+
+
+## 14. 6 December 2026 — additional trust-technology assessment
+
+This read-only research does not change the owner directive or authorize source/workflow changes, inference, spend or deployment.
+
+### OpenGradient
+
+Its production LLM route is a TEE proxy to upstream providers. Its private-inference protocol binds request hash, output hash and timestamp to an enclave signing key, and the client checks the request/output hashes, TEE registry identity and RSA-PSS signature. This provides useful enclave and prompt/response integrity evidence, but the enclave forwards plaintext prompts to an upstream model API; it does not independently attest the upstream provider's actual model weights or exact execution revision.
+
+OpenGradient separately documents local GPU inference nodes using Model Hub models with TEE/ZKML options. But its ML inference SDK page warns that on-chain ML execution is alpha-testnet-only and uses ONNX model inference with a blockchain private key. The current docs do not demonstrate a supported production LLM-chat path through those local nodes that also furnishes independent Stage 98 reviewer identities and receipts.
+
+Settlement choices have important disclosure trade-offs: PRIVATE posts no hashes, INDIVIDUAL_FULL places complete inputs/outputs and metadata on-chain, and BATCH_HASHED uses batched Merkle hashes/signatures whose inclusion/retrieval semantics would need verification. Do not submit repository diffs or prompts on-chain without data-disclosure review.
+
+Sources:
+- https://docs.opengradient.ai/learn/onchain_inference/verifiable_execution
+- https://docs.opengradient.ai/learn/onchain_inference/private_inference.html
+- https://docs.opengradient.ai/learn/architecture/inference_nodes
+- https://docs.opengradient.ai/developers/sdk/ml_inference.html
+- https://docs.opengradient.ai/developers/sdk/llm
+
+Disposition: research candidate only; no SDK install, wallet, OPG purchase/approval or inference request.
+
+### Sigstore + GitHub OIDC
+
+Sigstore keyless signing uses OIDC-bound short-lived certificates, Rekor transparency logging and TUF-distributed trust-root metadata. GitHub OIDC exposes repository/workflow/run claims, including reusable-workflow reference and SHA, which could bind future receipts to pinned trusted workflows.
+
+This can be a post-bootstrap receipt-signing layer. It authenticates which workflow signed bytes; it does not prove model execution correctness, provider/model internals, reviewer identity registration or role assignment. The trusted mapping from workflow identity to agent ID/role still needs an independent root. Adding review workflows/verifier logic remains a source/workflow change subject to the existing gate.
+
+Sources:
+- https://docs.sigstore.dev/cosign/signing/overview/
+- https://docs.sigstore.dev/about/security/
+- https://docs.github.com/en/actions/reference/security/oidc
+- https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows
+
+Disposition: promising receipt infrastructure after genesis trust; not a genesis authority.
+
+### NVIDIA confidential computing
+
+NVIDIA's self-hosted reference design combines model-provider-signed guest images, encrypted model artifacts, fresh CPU/GPU/guest attestation with a verifier nonce, policy appraisal and KBS model-key release. This can bind model access to a measured workload. It requires confidential CPU/GPU hardware, measured images, an attestation verifier, KMS/KBS and ongoing key lifecycle operations. It is not a ready multi-agent council and supplies no Stage 98 identity registry, PR evidence envelope or unanimous decision ledger.
+
+Sources:
+- https://docs.nvidia.com/reference-architectures/deploying-proprietary-models-confidential-compute-self-hosted-vms/attestation-and-key-release-flow
+- https://docs.nvidia.com/reference-architectures/deploying-proprietary-models-confidential-compute-self-hosted-vms/required-capabilities
+- https://docs.nvidia.com/attestation/
+
+Disposition: future infrastructure reference, not a current low-friction bootstrap.
+
+### Decision
+
+None of these options establishes the initial trusted mapping of workflow identity → registered agent identity/role → permitted model/adapter. A possible post-bootstrap stack is GitHub OIDC-pinned workflows + Sigstore-signed/transparent receipts + an attested inference runtime binding model artifact/runtime/input/output digests + the Stage 98 immutable source envelope and quorum ledger. The workflow cannot authorize or rewrite the trust policy that grants its own authority. A legitimate genesis authority remains required.
+
+No source/workflow edit, credential/wallet/keyring access, model inference, provider request, token purchase/approval, paid spend, VND reservation, deployment or publication occurred. Full issue analysis: https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7443944363.
