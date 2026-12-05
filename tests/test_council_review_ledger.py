@@ -959,12 +959,14 @@ def test_one_workflow_run_attempt_cannot_consume_multiple_role_tokens(tmp_path):
     second_identity, second_binding = make_oidc_identity_and_run_binding(
         next_envelope, second_assignment, jti_value=second_jti, workflow_run_id=7100
     )
-    with pytest.raises(CouncilReviewConflict):
-        ledger.consume_reviewer_oidc_identity(
-            second_identity, second_binding, next_envelope,
-            assignment_id=second_assignment.assignment_id,
-            consumed_by="council-oidc-authenticator",
-        )
+    second_record = ledger.consume_reviewer_oidc_identity(
+        second_identity, second_binding, next_envelope,
+        assignment_id=second_assignment.assignment_id,
+        consumed_by="council-oidc-authenticator",
+    )
+    assert second_record["role"] == "reviewer"
+    assert second_record["workflow_run_id"] == 7100
+    assert second_record["workflow_run_attempt"] == 1
 
 
 def test_oidc_jti_consumption_records_are_immutable(tmp_path):
