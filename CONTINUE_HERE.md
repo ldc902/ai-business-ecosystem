@@ -46,7 +46,7 @@ Do not reopen a closed branch or merge old stacked ancestry wholesale. Compare t
 
 ## One next action
 
-Continue the no-source bootstrap investigation. The 6 December assessment of Tinfoil's verifiable-reviewer project found useful DSSE/Rekor and enclave concepts, but the project's own README says reviews are not end-to-end verifiable; full enclave-report verification is incomplete, PR/check binding and distinct roles are absent, files can be omitted, two inference attempts are allowed, provider choices are only Tinfoil/OpenAI, and no license is detected. It is rejected for council approval in its current state. Do not install, copy, deploy or call it. The GitHub-hosted local-model candidate remains research-only until a non-self-authorizing trust anchor is available.
+Continue the no-source council bootstrap investigation. Stamp 2.x is the strongest external design reference reviewed so far: it has server-signed prompt/diff-bound verdicts, trust-anchor separation and a pinned GitHub verifier. It still does not satisfy Stage 98: one server signer and one Anthropic model configuration serve the server-side personas; peer-agent reviews use distinct operator keys but are explicitly non-attesting/non-gating; local multi-provider mode is advisory only. It also needs a separate server, keys, credentials and trust administration. Treat Stamp as design inspiration only—do not install, deploy or copy it. Keep source/workflow changes blocked until the exact Stage 98 identities, provider lineages, evidence envelope, unanimous ledger and non-self-authorizing bootstrap can be proven.
 
 ## Do not repeat
 
