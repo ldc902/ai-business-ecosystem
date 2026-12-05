@@ -80,10 +80,10 @@
 - Design: `docs/STAGE_109B4B_PINNED_TRUST_BUNDLE_SIGNATURE_VERIFICATION_2026-12-05.md`.
 - Branch: `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05`, created from the exact validated B4A SHA above.
 - Module: `src/ai_company/trust_bundle_signature_verifier.py`, blob `d34db04d774407545b47f46ae5bf637919c467b0`.
-- Tests: `tests/test_trust_bundle_signature_verifier.py`, blob `07d080b72125750f340870057b77cef32ca0534d`.
+- Tests: `tests/test_trust_bundle_signature_verifier.py`, blob `ed6f68a7b64b7a08204c6c03bc58efc918291794`.
 - New verifier requires one caller-supplied raw Ed25519 key and explicit expected authority ID/key ID. It verifies only the exact canonical NUL-domain-separated bundle payload.
 - It reconstructs and reparses the complete bundle to reject detached in-memory fields, and checks canonical signature encoding and exact raw-key/signature lengths.
-- Tests use ephemeral signing keys generated in-process. No private key is written to the repository.
+- Tests use ephemeral signing keys generated in-process. No private key is written to the repository. Nine test functions / 15 parameter-expanded cases now include a correctly structured but cryptographically modified signature.
 - No new dependency, key loader, default root, resolver, persistence, keyring access, owner approval, network operation or execution path was added.
 - Source and test files were re-fetched and checked; neither has lines over 100 characters.
 - This code has **not** yet run in CI. Do not claim its tests pass until a complete exact-head six-job run succeeds.
