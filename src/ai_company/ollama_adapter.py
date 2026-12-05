@@ -157,6 +157,10 @@ class OllamaChatAdapter:
                 "/api/chat",
                 json={
                     "model": request.model_name,
+                    # This adapter consumes final answer content only. Thinking-capable
+                    # models such as Qwen3 otherwise may spend the output budget in the
+                    # separate thinking field and leave message.content empty.
+                    "think": False,
                     "messages": [
                         {"role": "system", "content": _SYSTEM_PROMPT},
                         {"role": "user", "content": packet},

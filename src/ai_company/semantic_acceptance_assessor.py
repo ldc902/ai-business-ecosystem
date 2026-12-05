@@ -80,8 +80,12 @@ class LocalOllamaSemanticAssessor:
         model_name: str,
         max_output_tokens: int = 2048,
     ) -> None:
-        if http_client is None or not callable(getattr(http_client, "post", None)):
-            raise TypeError("http_client must provide an async post() method.")
+        if (
+            http_client is None
+            or not callable(getattr(http_client, "get", None))
+            or not callable(getattr(http_client, "post", None))
+        ):
+            raise TypeError("http_client must provide async get() and post() methods.")
         base_url = getattr(http_client, "base_url", None)
         value = str(base_url) if base_url is not None else ""
         try:
@@ -118,6 +122,52 @@ class LocalOllamaSemanticAssessor:
         self.http_client = http_client
         self.model_name = model_name
         self.max_output_tokens = max_output_tokens
+
+    async def _verify_model_digests(self, implementer_model: str | None) -> None:
+        try:
+            response = await self.http_client.get("/api/tags")
+            response.raise_for_status()
+            payload = response.json()
+        except Exception as exc:
+            raise SemanticAcceptanceError(
+                "Local Ollama model identities could not be verified safely "
+                f"({type(exc).__name__})."
+            ) from None
+
+        models = payload.get("models") if isinstance(payload, dict) else None
+        if not isinstance(models, list):
+            raise SemanticAcceptanceError("Ollama returned an invalid installed-model list.")
+
+        def resolve_digest(model_name: str) -> str:
+            matches = [
+                item
+                for item in models
+                if isinstance(item, dict)
+                and model_name in {
+                    value
+                    for value in (item.get("name"), item.get("model"))
+                    if isinstance(value, str)
+                }
+            ]
+            if len(matches) != 1:
+                raise SemanticAcceptanceError(
+                    f"The installed Ollama model '{model_name}' is missing or ambiguous."
+                )
+            digest = matches[0].get("digest")
+            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise SemanticAcceptanceError(
+                    f"The installed Ollama model '{model_name}' has no valid content digest."
+                )
+            return digest
+
+        semantic_digest = resolve_digest(self.model_name)
+        if implementer_model is not None:
+            implementer_digest = resolve_digest(implementer_model)
+            if implementer_digest == semantic_digest:
+                raise SemanticAcceptanceError(
+                    "Semantic assessor model resolves to the same Ollama content "
+                    "digest as the implementer."
+                )
 
     @staticmethod
     def _clean_text(value: Any, field: str, *, maximum: int) -> str:
@@ -231,10 +281,18 @@ class LocalOllamaSemanticAssessor:
         run_model = run.get("model_snapshot")
         if not isinstance(run_model, str) or not run_model:
             raise SemanticAcceptanceError("The source run does not pin an implementer model.")
-        if self.model_name == run_model:
+        provider_snapshot = run.get("provider_snapshot")
+        if not isinstance(provider_snapshot, str) or not provider_snapshot:
+            raise SemanticAcceptanceError(
+                "The source run does not pin an immutable provider snapshot."
+            )
+        if provider_snapshot == "ollama_local" and self.model_name == run_model:
             raise SemanticAcceptanceError(
                 "Semantic assessor must use a different model tag from the implementer model."
             )
+        await self._verify_model_digests(
+            run_model if provider_snapshot == "ollama_local" else None
+        )
 
         packet = {
             "run_id": run.get("run_id"),
@@ -276,6 +334,9 @@ class LocalOllamaSemanticAssessor:
                 "/api/chat",
                 json={
                     "model": self.model_name,
+                    # The semantic assessor also consumes only final JSON content.
+                    # Suppress separate thinking output for compatible thinking models.
+                    "think": False,
                     "format": "json",
                     "messages": [
                         {"role": "system", "content": _SYSTEM_PROMPT},

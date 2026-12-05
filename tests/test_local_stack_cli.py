@@ -51,6 +51,7 @@ def _patch_runner(monkeypatch, tmp_path, child_returncodes=(0, 0)):
         "database": None,
         "ready": None,
         "queue_worker": None,
+        "model_checks": [],
     }
 
     monkeypatch.setattr(
@@ -73,7 +74,11 @@ def _patch_runner(monkeypatch, tmp_path, child_returncodes=(0, 0)):
         "find_spec",
         lambda _name: object(),
     )
-    monkeypatch.setattr(local_stack_cli, "_check_model_installed", lambda *_args: None)
+    def check_model(model, url):
+        observed["model_checks"].append((model, url))
+        return "a" * 64 if model == "qwen3:4b" else "b" * 64
+
+    monkeypatch.setattr(local_stack_cli, "_check_model_installed", check_model)
     monkeypatch.setattr(local_stack_cli, "_select_loopback_port", lambda _requested: 54321)
     monkeypatch.setattr(local_stack_cli, "_run_bootstrap", lambda **_kwargs: _bootstrap_output())
     monkeypatch.setattr(
@@ -203,6 +208,162 @@ def test_local_stack_runs_one_agent_and_one_reviewer_then_stops_api(monkeypatch,
     assert not process.killed
 
 
+def test_local_stack_rejects_different_tags_with_same_model_digest_before_side_effects(
+    monkeypatch, tmp_path, capsys
+):
+    process, observed = _patch_runner(monkeypatch, tmp_path)
+
+    def aliased_model_digest(model, url):
+        observed["model_checks"].append((model, url))
+        return "c" * 64
+
+    monkeypatch.setattr(local_stack_cli, "_check_model_installed", aliased_model_digest)
+    result = local_stack_cli.main(
+        ["--model", "qwen3:4b", "--semantic-model", "qwen3:latest"]
+    )
+    output = capsys.readouterr().err
+
+    assert result == 1
+    assert "same Ollama model digest" in output
+    assert observed["model_checks"] == [
+        ("qwen3:4b", "http://127.0.0.1:11434"),
+        ("qwen3:latest", "http://127.0.0.1:11434"),
+    ]
+    assert observed["database"] is None
+    assert observed["calls"] == []
+    assert process.terminated is False
+
+
+def test_local_stack_passes_optional_semantic_model_and_validation_evidence_to_reviewer(
+    monkeypatch, tmp_path, capsys
+):
+    process, observed = _patch_runner(monkeypatch, tmp_path)
+    validation_run_id = "12345678-1234-4234-8234-123456789abc"
+
+    class MatchingValidationEvidenceVerifier:
+        def __init__(self, repository_root):
+            assert repository_root == tmp_path
+
+        def verify(self, run_id):
+            assert run_id == validation_run_id
+            observed["validation_preflight"] = run_id
+            return SimpleNamespace(source_branch="feature/local", source_sha=SOURCE_SHA)
+
+    monkeypatch.setattr(
+        local_stack_cli,
+        "LocalValidationEvidenceVerifier",
+        MatchingValidationEvidenceVerifier,
+    )
+
+    result = local_stack_cli.main(
+        [
+            "--model", "qwen3:4b",
+            "--semantic-model", "llama3.1:8b",
+            "--validation-run-id", validation_run_id,
+        ]
+    )
+
+    output = capsys.readouterr().out
+    assert result == 0
+    assert observed["model_checks"] == [
+        ("qwen3:4b", "http://127.0.0.1:11434"),
+        ("llama3.1:8b", "http://127.0.0.1:11434"),
+    ]
+    reviewer_call = observed["calls"][1][0]
+    assert "--semantic-model llama3.1:8b" in reviewer_call
+    assert f"--validation-run-id {validation_run_id}" in reviewer_call
+    assert "Semantic review model: llama3.1:8b" in output
+    assert "Validation evidence: supplied" in output
+    assert observed["validation_preflight"] == validation_run_id
+    assert process.terminated
+
+
+def test_local_stack_rejects_invalid_validation_evidence_before_side_effects(
+    monkeypatch, tmp_path, capsys
+):
+    process, observed = _patch_runner(monkeypatch, tmp_path)
+    validation_run_id = "12345678-1234-4234-8234-123456789abc"
+
+    class MissingValidationEvidenceVerifier:
+        def __init__(self, _repository_root):
+            pass
+
+        def verify(self, _run_id):
+            raise local_stack_cli.ValidationEvidenceVerificationError("missing bundle")
+
+    monkeypatch.setattr(
+        local_stack_cli,
+        "LocalValidationEvidenceVerifier",
+        MissingValidationEvidenceVerifier,
+    )
+    result = local_stack_cli.main(
+        ["--model", "qwen3:4b", "--validation-run-id", validation_run_id]
+    )
+    output = capsys.readouterr().err
+
+    assert result == 1
+    assert "locally consistent validation evidence bundle" in output
+    assert observed["database"] is None
+    assert observed["model_checks"] == []
+    assert observed["calls"] == []
+    assert process.terminated is False
+
+
+def test_local_stack_rejects_source_mismatched_validation_evidence_before_side_effects(
+    monkeypatch, tmp_path, capsys
+):
+    process, observed = _patch_runner(monkeypatch, tmp_path)
+    validation_run_id = "12345678-1234-4234-8234-123456789abc"
+
+    class MismatchedValidationEvidenceVerifier:
+        def __init__(self, _repository_root):
+            pass
+
+        def verify(self, _run_id):
+            return SimpleNamespace(source_branch="feature/local", source_sha="b" * 40)
+
+    monkeypatch.setattr(
+        local_stack_cli,
+        "LocalValidationEvidenceVerifier",
+        MismatchedValidationEvidenceVerifier,
+    )
+    result = local_stack_cli.main(
+        ["--model", "qwen3:4b", "--validation-run-id", validation_run_id]
+    )
+    output = capsys.readouterr().err
+
+    assert result == 1
+    assert "exact current checkout branch and commit SHA" in output
+    assert observed["database"] is None
+    assert observed["model_checks"] == []
+    assert observed["calls"] == []
+    assert process.terminated is False
+
+
+def test_local_stack_rejects_invalid_reviewer_options_before_side_effects(monkeypatch, capsys):
+    def unexpected(*_args, **_kwargs):
+        raise AssertionError("Invalid reviewer options must be rejected before any side effect.")
+
+    monkeypatch.setattr(local_stack_cli, "_repository_identity", unexpected)
+    monkeypatch.setattr(local_stack_cli, "_check_model_installed", unexpected)
+    monkeypatch.setattr(local_stack_cli, "_run_bootstrap", unexpected)
+    monkeypatch.setattr(local_stack_cli, "_start_api", unexpected)
+
+    same_model = local_stack_cli.main(
+        ["--model", "qwen3:4b", "--semantic-model", "qwen3:4b"]
+    )
+    same_model_error = capsys.readouterr().err
+    assert same_model == 1
+    assert "must differ" in same_model_error
+
+    invalid_validation = local_stack_cli.main(
+        ["--model", "qwen3:4b", "--validation-run-id", "../invalid"]
+    )
+    invalid_validation_error = capsys.readouterr().err
+    assert invalid_validation == 1
+    assert "canonical UUID" in invalid_validation_error
+
+
 def test_local_stack_stops_api_and_skips_reviewer_when_implementer_fails(
     monkeypatch, tmp_path, capsys
 ):
@@ -300,7 +461,12 @@ def test_local_stack_requires_exact_model_tag_from_loopback_ollama(monkeypatch):
             return None
 
         def json(self):
-            return {"models": [{"name": "qwen3:4b"}, {"name": "llama3.1:8b"}]}
+            return {
+                "models": [
+                    {"name": "qwen3:4b", "digest": "a" * 64},
+                    {"name": "llama3.1:8b", "digest": "b" * 64},
+                ]
+            }
 
     class FakeClient:
         def __init__(self, **kwargs):
@@ -317,7 +483,8 @@ def test_local_stack_requires_exact_model_tag_from_loopback_ollama(monkeypatch):
             return FakeResponse()
 
     monkeypatch.setattr(local_stack_cli.httpx, "Client", FakeClient)
-    local_stack_cli._check_model_installed("qwen3:4b", "http://127.0.0.1:11434")
+    digest = local_stack_cli._check_model_installed("qwen3:4b", "http://127.0.0.1:11434")
+    assert digest == "a" * 64
     assert observed["path"] == "/api/tags"
     assert observed["follow_redirects"] is False
     assert observed["trust_env"] is False
@@ -328,6 +495,38 @@ def test_local_stack_requires_exact_model_tag_from_loopback_ollama(monkeypatch):
         assert "not installed" in str(exc)
     else:
         raise AssertionError("An uninstalled model tag must be rejected before bootstrap.")
+
+
+def test_local_stack_rejects_model_metadata_without_a_valid_digest(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"models": [{"name": "qwen3:4b"}]}
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def get(self, _path):
+            return FakeResponse()
+
+    monkeypatch.setattr(local_stack_cli.httpx, "Client", FakeClient)
+    try:
+        local_stack_cli._check_model_installed("qwen3:4b", "http://127.0.0.1:11434")
+    except local_stack_cli.LocalStackError as exc:
+        assert "no valid content digest" in str(exc)
+    else:
+        raise AssertionError(
+            "A model without a valid digest cannot establish reviewer independence."
+        )
 
 
 def test_local_stack_uses_ephemeral_loopback_port():
@@ -420,7 +619,10 @@ def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contr
                 self._send_json(404, {"error": "not found"})
                 return
             requests_seen["tags"] += 1
-            self._send_json(200, {"models": [{"name": model_tag, "model": model_tag}]})
+            self._send_json(
+                200,
+                {"models": [{"name": model_tag, "model": model_tag, "digest": "d" * 64}]},
+            )
 
         def do_POST(self):
             if self.path != "/api/chat":
@@ -556,9 +758,9 @@ def test_local_stack_executes_real_subprocess_flow_against_loopback_ollama_contr
     assert "Generated-code execution: disabled" in captured.out
     assert "Owner completion approval: not granted" in captured.out
     assert "aic_" not in captured.out + captured.err
+    assert requests_seen["tags"] == 1
     assert len(api_processes) == 1
     assert api_processes[0].poll() is not None
-    assert requests_seen["tags"] == 1
     assert len(requests_seen["chat"]) == 1
 
     request = requests_seen["chat"][0]
@@ -626,3 +828,32 @@ def test_local_stack_surfaces_only_safe_bootstrap_error_type(monkeypatch, tmp_pa
         assert secret not in str(exc)
     else:
         raise AssertionError("A failed bootstrap must stop the local supervisor.")
+
+def test_repository_identity_ignores_inherited_git_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_DIR", "redirected-repository")
+    monkeypatch.setenv("GIT_WORK_TREE", "redirected-worktree")
+    monkeypatch.setenv("GIT_OBJECT_DIRECTORY", "redirected-objects")
+    outputs = [str(tmp_path), "main", SOURCE_SHA]
+    captured_environments = []
+
+    def fake_git(argv, **kwargs):
+        assert argv[0] == "git"
+        environment = kwargs["env"]
+        captured_environments.append(environment)
+        return SimpleNamespace(stdout=outputs.pop(0))
+
+    monkeypatch.setattr(local_stack_cli.subprocess, "run", fake_git)
+
+    root, branch, source_sha = local_stack_cli._repository_identity(tmp_path)
+
+    assert root == tmp_path.resolve()
+    assert branch == "main"
+    assert source_sha == SOURCE_SHA
+    assert len(captured_environments) == 3
+    for environment in captured_environments:
+        assert "GIT_DIR" not in environment
+        assert "GIT_WORK_TREE" not in environment
+        assert "GIT_OBJECT_DIRECTORY" not in environment
+        assert environment["GIT_NO_REPLACE_OBJECTS"] == "1"
+        assert environment["GIT_NO_LAZY_FETCH"] == "1"
+
