@@ -548,6 +548,97 @@ def test_three_verified_votes_reach_only_ready_for_evaluation_not_approval(tmp_p
     assert len(snapshot["events"]) == 13
 
 
+def test_deterministic_council_decision_blocks_until_trust_adapters_exist(tmp_path):
+    ledger, envelope, evidence = create_open_round_with_evidence(tmp_path)
+    for role in ("architect", "reviewer", "test_engineer"):
+        assignment = add_assignment(ledger, envelope, role)
+        receipt = add_verified_receipt(ledger, envelope, assignment)
+        ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=(digest("decision-artifact-" + role),),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="authenticated-agent-api",
+        )
+
+    assert ledger.get_round_status(envelope.round_id) == "ready_for_evaluation"
+    decision = ledger.record_decision(
+        envelope.round_id,
+        envelope=envelope,
+        evidence=evidence,
+        decided_by="council-decision-service",
+    )
+    assert decision["decision"] == "blocked"
+    assert decision["reasons"] == [
+        "cryptographic_execution_receipt_verifier_not_integrated",
+        "pinned_role_workflows_not_integrated",
+        "trusted_server_side_oidc_receiver_not_integrated",
+    ]
+    assert len(decision["decision_sha256"]) == 64
+    assert ledger.get_round_status(envelope.round_id) == "blocked"
+    assert ledger.get_decision(envelope.round_id) == decision
+    assert ledger.get_snapshot(envelope.round_id)["decision"] == decision
+    assert ledger.list_events(envelope.round_id)[-1]["event_type"] == "round_decision_recorded"
+
+    # The immutable decision is idempotent for the same evidence, regardless of retry time.
+    replay = ledger.record_decision(
+        envelope.round_id,
+        envelope=envelope,
+        evidence=evidence,
+        decided_by="council-decision-service",
+        decided_at=timestamp(),
+    )
+    assert replay == decision
+
+    connection = sqlite3.connect(ledger.database_path)
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "UPDATE council_review_decisions SET decided_at=decided_at WHERE round_id=?",
+                (envelope.round_id,),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "DELETE FROM council_review_decisions WHERE round_id=?",
+                (envelope.round_id,),
+            )
+    finally:
+        connection.close()
+
+
+def test_decision_cannot_be_finalized_while_votes_are_pending(tmp_path):
+    ledger, envelope, evidence = create_open_round_with_evidence(tmp_path)
+    with pytest.raises(CouncilReviewConflict):
+        ledger.record_decision(
+            envelope.round_id,
+            envelope=envelope,
+            evidence=evidence,
+            decided_by="council-decision-service",
+        )
+    assert ledger.get_decision(envelope.round_id, missing_ok=True) is None
+
+
+def test_invalidated_round_records_a_stale_immutable_decision(tmp_path):
+    ledger, envelope, evidence = create_open_round_with_evidence(tmp_path)
+    ledger.invalidate_round(
+        envelope.round_id,
+        reason_code="source_changed",
+        evidence_sha256=digest("source-changed-after-review"),
+        invalidated_by="github-evidence-verifier",
+    )
+    decision = ledger.record_decision(
+        envelope.round_id,
+        envelope=envelope,
+        evidence=evidence,
+        decided_by="council-decision-service",
+    )
+    assert decision["decision"] == "stale"
+    assert decision["reasons"] == ["round_invalidated"]
+    assert ledger.get_round_status(envelope.round_id) == "stale"
+
+
 def test_two_different_model_lineages_are_required_before_evaluation(tmp_path):
     ledger, envelope = create_open_round(tmp_path)
     for role in ("architect", "reviewer", "test_engineer"):
