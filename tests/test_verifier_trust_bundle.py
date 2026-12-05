@@ -229,48 +229,53 @@ def test_accepts_retiring_key_with_bounded_cutoff() -> None:
     assert parsed.records[0].retirement_cutoff == "2026-12-20T00:00:00Z"
 
 
-@pytest.mark.parametrize(
-    ("current", "next_state"),
-    [
-        ("pending", "active"),
-        ("pending", "revoked"),
-        ("active", "retiring"),
-        ("active", "revoked"),
-        ("retiring", "retired"),
-        ("retiring", "revoked"),
-    ],
-)
-def test_accepts_only_documented_lifecycle_transitions(
-    current: str,
-    next_state: str,
-) -> None:
-    validate_trust_anchor_state_transition(current, next_state)
+_LIFECYCLE_STATES = ("pending", "active", "retiring", "retired", "revoked")
+_ALLOWED_LIFECYCLE_TRANSITIONS = {
+    "pending": frozenset({"active", "revoked"}),
+    "active": frozenset({"retiring", "revoked"}),
+    "retiring": frozenset({"retired", "revoked"}),
+    "retired": frozenset(),
+    "revoked": frozenset(),
+}
 
 
 @pytest.mark.parametrize(
     ("current", "next_state"),
     [
-        ("pending", "pending"),
-        ("pending", "retired"),
-        ("active", "pending"),
-        ("active", "active"),
-        ("retiring", "active"),
-        ("retired", "active"),
-        ("revoked", "active"),
-        ("unknown", "active"),
+        (current, next_state)
+        for current in _LIFECYCLE_STATES
+        for next_state in _LIFECYCLE_STATES
     ],
 )
-def test_rejects_illegal_or_terminal_lifecycle_transitions(
+def test_lifecycle_transition_matrix_is_exact(
     current: str,
     next_state: str,
 ) -> None:
-    with pytest.raises(TrustAnchorTransitionError):
+    if next_state in _ALLOWED_LIFECYCLE_TRANSITIONS[current]:
         validate_trust_anchor_state_transition(current, next_state)
+    else:
+        with pytest.raises(TrustAnchorTransitionError):
+            validate_trust_anchor_state_transition(current, next_state)
 
 
-def test_rejects_non_string_lifecycle_state_values() -> None:
+@pytest.mark.parametrize(
+    ("current", "next_state"),
+    [
+        ([], "active"),
+        ("active", []),
+        (None, "active"),
+        ("active", None),
+    ],
+)
+def test_rejects_non_string_lifecycle_state_values(
+    current: object,
+    next_state: object,
+) -> None:
     with pytest.raises(TrustAnchorTransitionError):
-        validate_trust_anchor_state_transition([], "active")  # type: ignore[arg-type]
+        validate_trust_anchor_state_transition(
+            current,  # type: ignore[arg-type]
+            next_state,  # type: ignore[arg-type]
+        )
 
 
 @pytest.mark.parametrize(
