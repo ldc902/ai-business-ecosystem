@@ -15,9 +15,9 @@ Do not expose secrets or customer data. Keep paid provider calls, external publi
 - Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
 - Active selective recovery branch: `feat/stage-109b4b-selective-mainline-recovery-2026-12-05`.
 - Last fully validated code/test commit before the latest test-only hardening: `24d8436e81262af89d8139477bfaefcad69ebe1c`; CI run [47504207379](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47504207379), 6/6 successful, 8,928 passed / 6 skipped / 18 warnings.
-- Current branch HEAD: `5edf8f9793343e24b4012256985a88f75acda726`; this adds four negative lifecycle-state test cases only.
-- Exact-head CI for the current HEAD: run [47504717295](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47504717295); five of six jobs have completed successfully, with 1,492 passed / 1 skipped / 3 warnings each; all six compileall steps passed. Windows Python 3.11 pytest is still in progress.
-- Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; current recovery branch is five commits ahead / zero behind.
+- Latest source/test commit: `5edf8f9793343e24b4012256985a88f75acda726`; it adds four negative lifecycle-state test cases only. Later commits on this branch update checkpoint documentation only and do not change the source/test files under validation.
+- Exact-head CI for that source/test commit: run [47504717295](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47504717295); five of six jobs have completed successfully, with 1,492 passed / 1 skipped / 3 warnings each; all six compileall steps passed. Windows Python 3.11 pytest remains in progress; do not claim a six-job pass yet.
+- Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`; the recovery work remains isolated and has not been merged.
 - Detailed chronology and exact evidence: `docs/PROJECT_STATE.md`, addenda 1–58.
 - Only the parser, verifier, their focused tests, two stage documents and direct `cryptography>=44,<52` dependency were selectively recovered. No wholesale history merge/rebase.
 
@@ -38,7 +38,7 @@ There is no authenticated owner root, enrollment/revocation authority, protected
 
 ## One next action
 
-Fetch the final result for workflow [47504717295](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47504717295), which is testing the current five-commit recovery branch. After recording the exact six-job result, the next external gate is for the Cloudflare account owner to set **Preview branch** to **None**, inspect the production branch and confirm saved settings. Until then, keep this branch without a PR.
+Fetch the final result for workflow [47504717295](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47504717295), which is testing source/test commit 5edf8f9. After recording the exact six-job result, the next external gate is for the Cloudflare account owner to set **Preview branch** to **None**, inspect the production branch and confirm saved settings. Until then, keep this branch without a PR.
 
 ## Resume procedure
 
