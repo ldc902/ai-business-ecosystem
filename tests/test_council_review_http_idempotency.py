@@ -144,3 +144,21 @@ def test_append_only_claim_and_event_triggers_reject_mutation(tmp_path):
 def test_store_requires_bounded_lease(tmp_path):
     with pytest.raises(ValueError, match="lease_seconds"):
         CouncilReviewHTTPIdempotencyStore(str(tmp_path / "council.sqlite3"), lease_seconds=1)
+
+
+
+def test_completed_event_requires_non_null_success_status_code(tmp_path):
+    path = str(tmp_path / "council.sqlite3")
+    store = CouncilReviewHTTPIdempotencyStore(path)
+    claim = store.begin("owner-create-round-null-status-001", fingerprint("pr:208"))
+
+    with sqlite3.connect(path) as connection:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                """
+                INSERT INTO council_review_http_idempotency_events
+                    (key_sha256, sequence, event_type, attempt_id, status_code, response_json, created_at)
+                VALUES (?, 2, 'completed', ?, NULL, '{}', '2026-12-06T00:00:00Z')
+                """,
+                (claim.key_sha256, claim.attempt_id),
+            )
