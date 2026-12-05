@@ -73,6 +73,12 @@ _TIMESTAMP_RE = re.compile(
 )
 _OIDC_RUN_NAMESPACE = uuid.UUID("7b1d74d8-e1f8-4c3d-83b8-1b91fc4d9f18")
 _OIDC_CORRELATION_NAMESPACE = uuid.UUID("31b330a5-1e5e-4c0e-84dc-7c30a31e6b8d")
+_DECISION_NAMESPACE = uuid.UUID("b41d1e9a-7e54-4f42-83a1-fd5f9c5a3d91")
+_UNAVAILABLE_DECISION_BLOCKERS = (
+    "pinned_role_workflows_not_integrated",
+    "trusted_server_side_oidc_receiver_not_integrated",
+    "cryptographic_execution_receipt_verifier_not_integrated",
+)
 _MAX_FINDINGS = 50
 _MAX_FINDING_TITLE = 200
 _MAX_FINDING_DESCRIPTION = 2_000
@@ -756,6 +762,12 @@ class CouncilReviewLedger:
             round_row["expires_at"].replace("Z", "+00:00")
         ):
             raise CouncilReviewConflict("Council review round has expired.")
+        decision = connection.execute(
+            "SELECT 1 FROM council_review_decisions WHERE round_id=?",
+            (round_row["round_id"],),
+        ).fetchone()
+        if decision is not None:
+            raise CouncilReviewConflict("Council review round already has an immutable decision.")
 
     def create_round(
         self,
@@ -1520,6 +1532,121 @@ class CouncilReviewLedger:
             )
         return self.get_vote(vote_id)
 
+    def record_decision(
+        self,
+        round_id: str,
+        *,
+        envelope: CouncilReviewEnvelope,
+        evidence: VerifiedCouncilReviewEvidence,
+        decided_by: str,
+        decided_at: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist one deterministic council decision, failing closed on missing trust roots.
+
+        The current bootstrap deliberately cannot emit approved_for_merge_consideration.
+        Even when the stored vote ledger reaches ready_for_evaluation, pinned role
+        workflows, a trusted server-side OIDC receiver and a cryptographic execution
+        receipt verifier must exist before an affirmative council decision is possible.
+        This record is advisory only and never grants merge or deployment authority.
+        """
+        _uuid(round_id, "round_id")
+        if not isinstance(envelope, CouncilReviewEnvelope):
+            _fail("A validated immutable review envelope is required.")
+        if not isinstance(evidence, VerifiedCouncilReviewEvidence):
+            _fail("Verified source, check and policy evidence is required.")
+        evidence.assert_matches(envelope)
+        if not isinstance(decided_by, str) or not _ACTOR_RE.fullmatch(decided_by):
+            _fail("decided_by is malformed.")
+        at = _timestamp(decided_at or _now(), "decided_at")
+        verified_at = _timestamp(evidence.verified_at, "evidence.verified_at")
+        if datetime.fromisoformat(verified_at.replace("Z", "+00:00")) > datetime.fromisoformat(
+            at.replace("Z", "+00:00")
+        ):
+            raise CouncilReviewConflict("Decision time cannot precede the verified evidence snapshot.")
+
+        with self._transaction() as connection:
+            round_row = self._round_row(connection, round_id)
+            if (
+                round_row["envelope_sha256"] != envelope.sha256
+                or round_row["envelope_json"] != envelope.canonical_bytes.decode("utf-8")
+            ):
+                raise CouncilReviewForbidden("Decision envelope does not match the immutable round source.")
+            existing = connection.execute(
+                "SELECT * FROM council_review_decisions WHERE round_id=?",
+                (round_id,),
+            ).fetchone()
+            if existing is not None:
+                if (
+                    existing["envelope_sha256"] == envelope.sha256
+                    and existing["evidence_sha256"] == evidence.sha256
+                    and existing["policy_version"] == round_row["policy_version"]
+                ):
+                    return self.get_decision(round_id)
+                raise CouncilReviewConflict(
+                    "The round already has a different immutable decision; create a new review round."
+                )
+
+            status = self._round_status_in_connection(connection, round_row, at)
+            if status == "stale":
+                decision = "stale"
+                reasons = ["round_invalidated"]
+            elif status == "expired":
+                decision = "stale"
+                reasons = ["round_expired"]
+            elif status == "changes_requested":
+                decision = "changes_requested"
+                reasons = ["council_changes_requested"]
+            elif status == "blocked":
+                decision = "blocked"
+                reasons = ["council_requirements_blocked"]
+            elif status == "ready_for_evaluation":
+                decision = "blocked"
+                reasons = list(_UNAVAILABLE_DECISION_BLOCKERS)
+            else:
+                raise CouncilReviewConflict(
+                    "A final council decision cannot be recorded before the round reaches a terminal review state."
+                )
+
+            policy_version = round_row["policy_version"]
+            decision_document = {
+                "schema_version": 1,
+                "round_id": round_id,
+                "envelope_sha256": envelope.sha256,
+                "policy_version": policy_version,
+                "decision": decision,
+                "reasons": reasons,
+                "evidence_sha256": evidence.sha256,
+            }
+            decision_bytes = canonical_json_bytes(decision_document)
+            decision_sha256 = hashlib.sha256(decision_bytes).hexdigest()
+            decision_id = str(uuid.uuid5(_DECISION_NAMESPACE, decision_sha256))
+            reasons_json = canonical_json_bytes(reasons).decode("utf-8")
+            connection.execute(
+                """
+                INSERT INTO council_review_decisions(
+                    decision_id, round_id, envelope_sha256, policy_version,
+                    decision, reasons_json, evidence_sha256, decided_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    decision_id, round_id, envelope.sha256, policy_version,
+                    decision, reasons_json, evidence.sha256, at,
+                ),
+            )
+            self._append_event(
+                connection,
+                round_id=round_id,
+                event_type="round_decision_recorded",
+                actor=decided_by,
+                payload={
+                    **decision_document,
+                    "decision_id": decision_id,
+                    "decision_sha256": decision_sha256,
+                },
+                created_at=at,
+            )
+        return self.get_decision(round_id)
+
     def invalidate_round(
         self,
         round_id: str,
@@ -1612,6 +1739,43 @@ class CouncilReviewLedger:
         result["artifact_sha256s"] = json.loads(result.pop("artifact_sha256s_json"))
         return result
 
+    def get_decision(self, round_id: str, *, missing_ok: bool = False) -> dict[str, Any] | None:
+        _uuid(round_id, "round_id")
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM council_review_decisions WHERE round_id=?",
+                (round_id,),
+            ).fetchone()
+        if row is None:
+            if missing_ok:
+                return None
+            raise CouncilReviewNotFound("Council review decision does not exist.")
+        result = dict(row)
+        try:
+            reasons = json.loads(result["reasons_json"])
+        except (TypeError, json.JSONDecodeError):
+            _fail("Stored council decision reasons are malformed.")
+        if not isinstance(reasons, list) or any(not isinstance(item, str) for item in reasons):
+            _fail("Stored council decision reasons are malformed.")
+        if canonical_json_bytes(reasons).decode("utf-8") != result["reasons_json"]:
+            _fail("Stored council decision reasons are not canonical.")
+        decision_document = {
+            "schema_version": 1,
+            "round_id": result["round_id"],
+            "envelope_sha256": result["envelope_sha256"],
+            "policy_version": result["policy_version"],
+            "decision": result["decision"],
+            "reasons": reasons,
+            "evidence_sha256": result["evidence_sha256"],
+        }
+        decision_sha256 = hashlib.sha256(canonical_json_bytes(decision_document)).hexdigest()
+        expected_id = str(uuid.uuid5(_DECISION_NAMESPACE, decision_sha256))
+        if result["decision_id"] != expected_id:
+            _fail("Stored council decision ID does not match its deterministic content digest.")
+        result["reasons"] = reasons
+        result["decision_sha256"] = decision_sha256
+        return result
+
     def list_assignments(self, round_id: str) -> list[dict[str, Any]]:
         _uuid(round_id, "round_id")
         with closing(self._connect()) as connection:
@@ -1642,79 +1806,95 @@ class CouncilReviewLedger:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def get_round_status(self, round_id: str, *, observed_at: str | None = None) -> str:
-        _uuid(round_id, "round_id")
-        at = _timestamp(observed_at or _now(), "observed_at")
-        with closing(self._connect()) as connection:
-            round_row = self._round_row(connection, round_id)
-            invalidated = connection.execute(
-                """
-                SELECT 1 FROM council_review_events
-                WHERE round_id=? AND event_type='round_invalidated' LIMIT 1
-                """,
-                (round_id,),
-            ).fetchone()
-            if invalidated is not None:
-                return "stale"
-            if datetime.fromisoformat(at.replace("Z", "+00:00")) >= datetime.fromisoformat(
-                round_row["expires_at"].replace("Z", "+00:00")
-            ):
-                return "expired"
-            receipt_rejected = connection.execute(
-                """
-                SELECT 1 FROM council_review_receipt_verifications v
-                JOIN council_review_receipts r ON r.receipt_id=v.receipt_id
-                WHERE r.round_id=? AND v.verification_status='rejected' LIMIT 1
-                """,
-                (round_id,),
-            ).fetchone()
-            if receipt_rejected is not None:
-                return "blocked"
-            assignments = connection.execute(
-                "SELECT * FROM council_review_assignments WHERE round_id=?",
-                (round_id,),
-            ).fetchall()
-            votes = connection.execute(
-                "SELECT * FROM council_review_votes WHERE round_id=?",
-                (round_id,),
-            ).fetchall()
-            if {row["role"] for row in assignments} != _REVIEW_ROLES:
-                return "awaiting_assignments"
-            if len(votes) != 3:
-                if any(row["outcome"] == "blocked" for row in votes):
-                    return "blocked"
-                if any(row["outcome"] == "changes_requested" for row in votes):
-                    return "changes_requested"
-                return "awaiting_votes"
+    @staticmethod
+    def _round_status_in_connection(
+        connection: sqlite3.Connection,
+        round_row: sqlite3.Row,
+        observed_at: str,
+    ) -> str:
+        round_id = round_row["round_id"]
+        invalidated = connection.execute(
+            """
+            SELECT 1 FROM council_review_events
+            WHERE round_id=? AND event_type='round_invalidated' LIMIT 1
+            """,
+            (round_id,),
+        ).fetchone()
+        if invalidated is not None:
+            return "stale"
+        if datetime.fromisoformat(observed_at.replace("Z", "+00:00")) >= datetime.fromisoformat(
+            round_row["expires_at"].replace("Z", "+00:00")
+        ):
+            return "expired"
+        decision = connection.execute(
+            "SELECT decision FROM council_review_decisions WHERE round_id=?",
+            (round_id,),
+        ).fetchone()
+        if decision is not None:
+            return str(decision["decision"])
+        receipt_rejected = connection.execute(
+            """
+            SELECT 1 FROM council_review_receipt_verifications v
+            JOIN council_review_receipts r ON r.receipt_id=v.receipt_id
+            WHERE r.round_id=? AND v.verification_status='rejected' LIMIT 1
+            """,
+            (round_id,),
+        ).fetchone()
+        if receipt_rejected is not None:
+            return "blocked"
+        assignments = connection.execute(
+            "SELECT * FROM council_review_assignments WHERE round_id=?",
+            (round_id,),
+        ).fetchall()
+        votes = connection.execute(
+            "SELECT * FROM council_review_votes WHERE round_id=?",
+            (round_id,),
+        ).fetchall()
+        if {row["role"] for row in assignments} != _REVIEW_ROLES:
+            return "awaiting_assignments"
+        if len(votes) != 3:
             if any(row["outcome"] == "blocked" for row in votes):
                 return "blocked"
             if any(row["outcome"] == "changes_requested" for row in votes):
                 return "changes_requested"
-            if any(
-                finding["severity"] in {"high", "critical"}
-                for vote in votes
-                for finding in json.loads(vote["findings_json"])
-            ):
-                return "blocked"
-            receipts = connection.execute(
-                """
-                SELECT r.provider_id, r.model_id, r.adapter_version,
-                       v.verification_status
-                FROM council_review_receipts r
-                JOIN council_review_receipt_verifications v ON v.receipt_id=r.receipt_id
-                WHERE r.round_id=? AND v.verification_status='verified'
-                """,
-                (round_id,),
-            ).fetchall()
-            if len(receipts) != 3:
-                return "blocked"
-            lineages = {
-                (row["provider_id"], row["model_id"], row["adapter_version"])
-                for row in receipts
-            }
-            if len(lineages) < 2:
-                return "blocked"
-            return "ready_for_evaluation"
+            return "awaiting_votes"
+        if any(row["outcome"] == "blocked" for row in votes):
+            return "blocked"
+        if any(row["outcome"] == "changes_requested" for row in votes):
+            return "changes_requested"
+        if any(
+            finding["severity"] in {"high", "critical"}
+            for vote in votes
+            for finding in json.loads(vote["findings_json"])
+        ):
+            return "blocked"
+        receipts = connection.execute(
+            """
+            SELECT r.provider_id, r.model_id, r.adapter_version,
+                   v.verification_status
+            FROM council_review_receipts r
+            JOIN council_review_receipt_verifications v ON v.receipt_id=r.receipt_id
+            WHERE r.round_id=? AND v.verification_status='verified'
+            """,
+            (round_id,),
+        ).fetchall()
+        if len(receipts) != 3:
+            return "blocked"
+        lineages = {
+            (row["provider_id"], row["model_id"], row["adapter_version"])
+            for row in receipts
+        }
+        if len(lineages) < 2:
+            return "blocked"
+        return "ready_for_evaluation"
+
+    def get_round_status(self, round_id: str, *, observed_at: str | None = None) -> str:
+        """Return advisory ledger state; this is never merge or deployment eligibility."""
+        _uuid(round_id, "round_id")
+        at = _timestamp(observed_at or _now(), "observed_at")
+        with closing(self._connect()) as connection:
+            round_row = self._round_row(connection, round_id)
+            return self._round_status_in_connection(connection, round_row, at)
 
     def get_snapshot(self, round_id: str) -> dict[str, Any]:
         _uuid(round_id, "round_id")
@@ -1722,5 +1902,6 @@ class CouncilReviewLedger:
             "round": self.get_round(round_id),
             "assignments": self.list_assignments(round_id),
             "votes": self.list_votes(round_id),
+            "decision": self.get_decision(round_id, missing_ok=True),
             "events": self.list_events(round_id),
         }
