@@ -279,3 +279,18 @@ def test_untyped_oidc_verifier_result_is_rejected_before_run_verification(tmp_pa
     assert run.calls == []
     assert ledger.list_assignments(envelope.round_id) == []
     assert ledger.list_votes(envelope.round_id) == []
+
+
+
+def test_admission_service_requires_shared_sqlite_database_for_atomic_registry_check(tmp_path):
+    ledger = CouncilReviewLedger(str(tmp_path / "council.sqlite3"))
+    registry = AgentRegistry(str(tmp_path / "agent-registry.sqlite3"))
+
+    with pytest.raises(ValueError, match="must share the same SQLite database"):
+        CouncilReviewerAdmissionService(
+            ledger=ledger,
+            agent_registry=registry,
+            oidc_verifier=object(),
+            run_verifier=object(),
+            evidence_loader=lambda _envelope: None,
+        )
