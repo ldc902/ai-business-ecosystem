@@ -182,8 +182,6 @@ class AuthenticatedReviewerContext:
             _fail("Authenticated reviewer identity and mandatory role do not match.")
         if not isinstance(self.credential_id, str) or not _IDENTIFIER_RE.fullmatch(self.credential_id):
             _fail("credential_id is malformed.")
-        if not isinstance(self.credential_id, str) or not _IDENTIFIER_RE.fullmatch(self.credential_id):
-            _fail("credential_id is malformed.")
         _uuid(self.run_id, "run_id")
         _uuid(self.correlation_id, "correlation_id")
         _positive_int(self.registry_version, "registry_version")
@@ -227,6 +225,8 @@ class CouncilReviewAssignment:
             or self.agent_id not in AGENT_IDS
         ):
             _fail("Assignment must map one distinct built-in reviewer identity to its mandatory role.")
+        if not isinstance(self.credential_id, str) or not _IDENTIFIER_RE.fullmatch(self.credential_id):
+            _fail("credential_id is malformed.")
         _uuid(self.run_id, "run_id")
         _uuid(self.correlation_id, "correlation_id")
         _positive_int(self.registry_version, "registry_version")
@@ -437,7 +437,7 @@ class CouncilReviewLedger:
                     round_id TEXT NOT NULL REFERENCES council_review_rounds(round_id) ON DELETE RESTRICT,
                     role TEXT NOT NULL CHECK(role IN ('architect','reviewer','test_engineer')),
                     agent_id TEXT NOT NULL,
-                    credential_id TEXT NOT NULL UNIQUE,
+                    credential_id TEXT NOT NULL,
                     run_id TEXT NOT NULL UNIQUE,
                     correlation_id TEXT NOT NULL UNIQUE,
                     registry_version INTEGER NOT NULL CHECK(registry_version > 0),
@@ -828,10 +828,13 @@ class CouncilReviewLedger:
             ).fetchone()
             if assignment is None:
                 raise CouncilReviewNotFound("Receipt assignment does not exist in this round.")
-            if datetime.fromisoformat(receipt.issued_at.replace("Z", "+00:00")) < datetime.fromisoformat(
-                assignment["assigned_at"].replace("Z", "+00:00")
-            ) or datetime.fromisoformat(receipt.issued_at.replace("Z", "+00:00")) > datetime.fromisoformat(
-                now.replace("Z", "+00:00")
+            if (
+                datetime.fromisoformat(receipt.issued_at.replace("Z", "+00:00"))
+                < datetime.fromisoformat(assignment["assigned_at"].replace("Z", "+00:00"))
+                or datetime.fromisoformat(receipt.issued_at.replace("Z", "+00:00"))
+                > datetime.fromisoformat(now.replace("Z", "+00:00"))
+                or datetime.fromisoformat(receipt.issued_at.replace("Z", "+00:00"))
+                >= datetime.fromisoformat(assignment["expires_at"].replace("Z", "+00:00"))
             ):
                 raise CouncilReviewConflict("Receipt timestamp must fall between assignment and now.")
             if (
@@ -914,10 +917,20 @@ class CouncilReviewLedger:
                 now.replace("Z", "+00:00")
             ):
                 raise CouncilReviewConflict("Receipt verification timestamp cannot be in the future.")
+            assignment = connection.execute(
+                "SELECT * FROM council_review_assignments WHERE assignment_id=? AND round_id=?",
+                (receipt["assignment_id"], receipt["round_id"]),
+            ).fetchone()
+            if assignment is None:
+                raise CouncilReviewNotFound("Execution receipt assignment does not exist.")
             if datetime.fromisoformat(at.replace("Z", "+00:00")) < datetime.fromisoformat(
                 receipt["issued_at"].replace("Z", "+00:00")
             ):
                 raise CouncilReviewConflict("Receipt verification cannot predate the receipt.")
+            if datetime.fromisoformat(at.replace("Z", "+00:00")) >= datetime.fromisoformat(
+                assignment["expires_at"].replace("Z", "+00:00")
+            ):
+                raise CouncilReviewConflict("Receipt verification cannot occur after assignment expiry.")
             try:
                 verification_id = str(uuid.uuid4())
                 connection.execute(

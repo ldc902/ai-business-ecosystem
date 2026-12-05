@@ -283,6 +283,22 @@ def test_credential_id_cannot_be_reused_across_review_roles(tmp_path):
         ledger.create_assignment(second, created_by="council-scheduler")
 
 
+
+
+def test_same_credential_may_be_reused_in_a_later_review_round(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(ledger, envelope, "architect")
+    second_envelope = make_envelope(round_id=new_id(), pull_request_number=209)
+    ledger.create_round(second_envelope, policy_version="stage98/1", created_by="bootstrap-service")
+    next_assignment = make_assignment(
+        second_envelope,
+        "architect",
+        credential_id=assignment.credential_id,
+    )
+    ledger.create_assignment(next_assignment, created_by="council-scheduler")
+    assert next_assignment.credential_id == assignment.credential_id
+
+
 def test_assignment_cannot_outlive_round_expiry(tmp_path):
     ledger, envelope = create_open_round(tmp_path)
     assignment = make_assignment(
