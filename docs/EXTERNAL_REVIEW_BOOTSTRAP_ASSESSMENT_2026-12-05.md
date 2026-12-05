@@ -172,3 +172,55 @@ No model was downloaded or executed. No GitHub workflow was changed or dispatche
 - [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
 - [Qwen2.5-Coder-7B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF)
 - [DeepSeek Coder 6.7B Instruct](https://huggingface.co/deepseek-ai/deepseek-coder-6.7b-instruct)
+
+
+## 10. 6 December 2026 — Tinfoil verifiable-reviewer due diligence
+
+**Disposition: reject for Stage 98 approval use in its current published state.** Keep as a technology-watch item only. Do not install, deploy, fork, copy or send repository source to it as part of the council bootstrap.
+
+### 10.1 What is promising
+
+The public [tinfoilsh/verifiable-reviewer](https://github.com/tinfoilsh/verifiable-reviewer) project has a meaningful cryptographic design:
+- It fetches a GitHub compare diff inside a Tinfoil container and computes a SHA-256 subject digest.
+- Its Tinfoil provider path uses the Tinfoil SDK, which verifies the remote inference enclave before sending the request.
+- It signs an in-toto/DSSE review statement and publishes it to Sigstore Rekor.
+- The statement records repository and tag range, diff digest/byte count, provider, endpoint, model, review outcome, truncation/omitted-file flags, time and a certificate fingerprint.
+- Its provider configuration pins the endpoint/model into the built image rather than accepting arbitrary caller-supplied endpoint/model values.
+
+This is stronger than an ordinary unverified bot comment and merits future monitoring. Tinfoil's own [security FAQ](https://tinfoil.sh/security-and-privacy-faq) describes hardware-backed enclave and model-weight verification by its SDK.
+
+### 10.2 Why it fails the current acceptance gate
+
+The repository README itself warns: **“Work in progress. Reviews are not currently end to end verifiable.”** Its documented verification step for checking the reviewer's hardware measurements is incomplete: the full attestation report is not in the certificate; only a hash is present, with a TODO to add the report. Therefore a Rekor DSSE signature alone does not yet prove that the signed review was produced by the measured reviewer image.
+
+Additional mismatches found by read-only source inspection of main:
+
+1. **Not a PR council:** the API accepts \`repo\`, \`prev_tag\`, \`current_tag\` and one provider selector. It reviews a GitHub compare/release diff, not a canonical PR envelope binding PR number, exact base/head commit SHAs, merge base, six CI jobs, CodeQL 3/3 and full check/deployment inventory.
+2. **Only one review identity:** the service creates one result and one attestation per request. It has no architect/reviewer/test-engineer role assignments, independent agent credentials, append-only council ledger, unanimous vote evaluation or stale-round invalidation.
+3. **Provider coverage is insufficient:** main configures only Tinfoil and OpenAI. The Tinfoil path has enclave verification; the OpenAI path uses ordinary HTTPS and explicitly relies on OpenAI serving the model it names. No DeepSeek or Groq backend exists in the published config.
+4. **Truncated reviews are possible:** the model input packer can omit files to fit provider-specific context budgets. It records \`truncated\` and \`omitted_files\`, but any such result must be disqualified from full-source approval.
+5. **Automatic retry behavior:** the current \`llm.go\` has \`llmRetries = 2\`. This conflicts with the project's no-automatic-paid-retry control and could make more than one paid inference attempt for a single review request.
+6. **Missing request-input commitment:** the published in-toto predicate records diff digest, model/provider and outcome, but does not include a separate canonical digest of the exact full model input/task contract and role assignment required by Stage 98.
+7. **Unresolved supply-chain/legal status:** GitHub reports no detected repository license and there is no root LICENSE file. Do not copy or incorporate code until licensing is clarified. The root \`tinfoil-config.yml\` currently declares open outbound egress (commented as temporary), runs the container as root to read the TLS key, and requires Tinfoil/Reviewer secrets. These require a dedicated least-privilege and cost review before any deployment.
+8. **Maturity/update risk:** the README marks the project WIP; its main commit list is old and an open draft PR #12 proposes an upgrade to a Tinfoil SDK release candidate. The PR author says local build/test/vet passed, but explicitly says no container image was built and no inference request was made. The external reviewer service is therefore not a currently verified operational dependency.
+
+### 10.3 Decision
+
+- Do not accept it as one of three Stage 98 votes.
+- Do not count the OpenAI mode as a hardware-attested provider lineage.
+- Do not use the Tinfoil mode as a vote until the full enclave report-to-image measurement verification is independently completed and the request-input digest, exact PR envelope, reviewer role identity and no-retry constraints are added.
+- Any future evaluation must first verify license/permission, current release/image digest, the complete Tinfoil measurement/attestation chain, the inference pricing and data-handling terms, and the exact source/check envelope.
+- Do not install the app, deploy a Tinfoil container, create Tinfoil secrets, submit a PR diff, call inference or reserve/spend funds under a generic continuation instruction.
+
+**Conclusion:** this is a credible research lead, not a solution to the current source-council bootstrap. The GitHub-hosted local-model candidate remains the lower-cost design candidate, but its first trusted workflow still needs a non-self-authorizing trust anchor. No source/workflow change is authorized by this research.
+
+### 10.4 Actions taken
+
+Read-only inspection only: public README, repository metadata, main source files, provider configuration, container config, and the open SDK-upgrade PR. No code was downloaded into the project, installed, executed or copied. No provider key, model inference, API request, Rekor publication, paid spend, Tinfoil deployment or GitHub write to the external repository occurred.
+
+### Primary sources checked on 6 December 2026
+
+- [Tinfoil verifiable-reviewer README and source](https://github.com/tinfoilsh/verifiable-reviewer)
+- [Tinfoil security and privacy FAQ](https://tinfoil.sh/security-and-privacy-faq)
+- [Open Tinfoil SDK upgrade PR #12](https://github.com/tinfoilsh/verifiable-reviewer/pull/12)
+- [Tinfoil verifier Go module](https://pkg.go.dev/github.com/tinfoilsh/verifier)
