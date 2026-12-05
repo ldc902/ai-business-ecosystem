@@ -555,6 +555,7 @@ def test_combined_evidence_assert_matches_binds_check_inventory_hash():
         source=source,
         checks=checks,
         policy=policy,
+        verified_at=NOW,
     )
     evidence.assert_matches(envelope)
     with pytest.raises(CouncilReviewEvidenceError):
