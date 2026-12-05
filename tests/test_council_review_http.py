@@ -6,7 +6,12 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from dataclasses import replace
+import hashlib
+
+from ai_company.council_review_envelope import canonical_json_bytes
 from ai_company.council_review_http import create_council_review_router
+from ai_company.council_review_http_idempotency import CouncilReviewHTTPIdempotencyStore
 from ai_company.council_review_ledger import CouncilReviewLedger
 from council_review_evidence_fixtures import build_inputs
 
@@ -25,11 +30,11 @@ class StubRegistrationService:
         self.error = error
         self.calls = []
 
-    def register_current_pull_request(self, pull_request_number, *, read_token):
-        self.calls.append((pull_request_number, read_token))
+    def register_current_pull_request(self, pull_request_number, *, read_token, round_id=None):
+        self.calls.append((pull_request_number, read_token, round_id))
         if self.error is not None:
             raise self.error
-        return self.result
+        return {**self.result, "round_id": round_id}
 
 
 class StubAdmissionService:
@@ -79,16 +84,20 @@ def make_client(tmp_path, *, read_token_supplier=None, owner_dependency=allow_ow
             return read_token_supplier()
         return "short-lived-server-side-read-token"
 
+    idempotency_store = CouncilReviewHTTPIdempotencyStore(ledger.database_path)
     router = create_council_review_router(
         registration_service=registration,
         admission_service=admission,
         ledger=ledger,
+        idempotency_store=idempotency_store,
         owner_auth_dependency=owner_dependency,
         rate_limit_dependency=rate_dependency,
         transport_security_dependency=transport_dependency,
         read_token_supplier=supplier,
     )
     app = FastAPI()
+    app.state.ledger = ledger
+    app.state.idempotency_store = idempotency_store
     app.include_router(router)
     return TestClient(app), registration, admission, ledger, supplier_calls
 
@@ -105,10 +114,11 @@ def test_owner_round_creation_uses_trusted_token_source_and_no_store(tmp_path):
     response = client.post(
         "/v1/owner/council/review-rounds",
         json={"pull_request_number": 208},
+        headers={"Idempotency-Key": "owner-create-round-208-001"},
     )
 
     assert response.status_code == 201
-    assert registration.calls == [(208, "short-lived-server-side-read-token")]
+    assert registration.calls == [(208, "short-lived-server-side-read-token", response.json()["round_id"])]
     assert supplier_calls == [True]
     assert "short-lived-server-side-read-token" not in response.text
     assert response.json()["merge_authorized"] is False
@@ -187,6 +197,7 @@ def test_owner_round_creation_maps_unavailable_registration_to_503(tmp_path):
     response = client.post(
         "/v1/owner/council/review-rounds",
         json={"pull_request_number": 208},
+        headers={"Idempotency-Key": "owner-create-round-208-002"},
     )
 
     assert response.status_code == 503
@@ -278,6 +289,7 @@ def test_owner_inspection_excludes_credential_ids_and_event_payloads(tmp_path):
     assert decision.status_code == 200
     assert decision.json()["decision"] is None
     assert decision.json()["decision_is_advisory_only"] is True
+    assert decision.json()["live_freshness_verified"] is False
     for result in (response, events, decision):
         assert_no_store(result)
 
@@ -296,6 +308,85 @@ def test_owner_dependencies_are_applied_and_auth_errors_are_not_cached(tmp_path)
     )
 
     assert response.status_code == 401
+    assert registration.calls == []
+    assert supplier_calls == []
+    assert_no_store(response)
+
+
+
+def test_owner_round_creation_replays_completed_response_without_token_or_registration(tmp_path):
+    client, registration, _admission, _ledger, supplier_calls = make_client(tmp_path)
+    headers = {"Idempotency-Key": "owner-create-replay-001"}
+    payload = {"pull_request_number": 208}
+
+    first = client.post("/v1/owner/council/review-rounds", json=payload, headers=headers)
+    second = client.post("/v1/owner/council/review-rounds", json=payload, headers=headers)
+
+    assert first.status_code == second.status_code == 201
+    assert second.json() == first.json()
+    assert registration.calls == [(208, "short-lived-server-side-read-token", first.json()["round_id"])]
+    assert supplier_calls == [True]
+    assert_no_store(first)
+    assert_no_store(second)
+
+
+def test_owner_round_creation_rejects_idempotency_key_reuse_with_different_pr(tmp_path):
+    client, registration, _admission, _ledger, supplier_calls = make_client(tmp_path)
+    headers = {"Idempotency-Key": "owner-create-conflict-001"}
+
+    first = client.post(
+        "/v1/owner/council/review-rounds",
+        json={"pull_request_number": 208},
+        headers=headers,
+    )
+    second = client.post(
+        "/v1/owner/council/review-rounds",
+        json={"pull_request_number": 209},
+        headers=headers,
+    )
+
+    assert first.status_code == 201
+    assert second.status_code == 409
+    assert registration.calls == [(208, "short-lived-server-side-read-token", first.json()["round_id"])]
+    assert supplier_calls == [True]
+    assert_no_store(second)
+
+
+def test_owner_round_creation_requires_one_idempotency_key(tmp_path):
+    client, registration, _admission, _ledger, supplier_calls = make_client(tmp_path)
+
+    response = client.post(
+        "/v1/owner/council/review-rounds",
+        json={"pull_request_number": 208},
+    )
+
+    assert response.status_code == 400
+    assert registration.calls == []
+    assert supplier_calls == []
+    assert_no_store(response)
+
+
+def test_owner_round_creation_recovers_when_round_persisted_before_response(tmp_path):
+    client, registration, _admission, ledger, supplier_calls = make_client(tmp_path)
+    key = "owner-create-recover-001"
+    request_sha = hashlib.sha256(
+        canonical_json_bytes({"pull_request_number": 208})
+    ).hexdigest()
+    claim = client.app.state.idempotency_store.begin(key, request_sha)
+    envelope, _source, _checks, _policy = build_inputs()
+    persisted = replace(envelope, round_id=claim.round_id)
+    ledger.create_round(persisted, policy_version="stage98/1", created_by="test-owner")
+
+    response = client.post(
+        "/v1/owner/council/review-rounds",
+        json={"pull_request_number": 208},
+        headers={"Idempotency-Key": key},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["round_id"] == claim.round_id
+    assert response.json()["registration_recovered_from_ledger"] is True
+    assert response.json()["merge_authorized"] is False
     assert registration.calls == []
     assert supplier_calls == []
     assert_no_store(response)
