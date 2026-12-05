@@ -2,50 +2,46 @@
 
 **Checkpoint:** 5 December 2026  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Verified live main at recovery start:** `614b7ecaf3a63a17768d11a74437cbf4b18ada26`
+**Owner directive:** `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md` and `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md` control.
 
-## Mission and controlling instructions
+## Mission and rules
 
-Build the real, governed, multi-provider AI ecosystem described in:
-- `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`
-- `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md`
-- `docs/PROJECT_CHARTER.md`
+Build a real governed multi-provider ecosystem for research, strategy, product/service creation, software and media production, marketing/distribution, approved business operations and finance. The agents own routine research, planning, implementation, testing, internal review, recovery and GitHub record-keeping. Do not transfer routine engineering decisions to the owner. Never claim consciousness, background work, live provider use, production operation, sales or revenue without direct evidence.
 
-The AIs own routine research, architecture, planning, implementation, tests, internal review, recovery, documentation and repository work. Do not transfer routine engineering decisions to the owner. Stop only at genuine owner-identity, consent, legal, financial, paid-use, external-publication or production-deployment gates. Never claim consciousness, background execution, live provider use, production operation, customer activity or revenue without direct evidence.
+Do not expose secrets or customer data. Keep paid provider calls, external publication, account/KYC/legal actions, purchases, buyer contact, money movement and production deployment behind their required action-specific approval. Generated code stays non-executable by default.
 
-## Current integration checkpoint
+## Current Git baseline
 
-- Live default branch at this recovery start: `main` / `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
-- Stage 109B.4A/B were developed and validated on the historical branch `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05`.
-- The original Stage 109B.4B branch is 330 commits ahead and 1 behind current main. The only missing main-side commit deletes the obsolete `docs/OWNER_PROMPT_COMMERCIAL_EXECUTION_2026-11-30.txt`; review confirmed that it does not affect the trust-bundle implementation.
-- Do not merge, rebase or cherry-pick the 330-commit branch wholesale.
-- A clean selective-recovery branch was created from current main: `feat/stage-109b4b-selective-mainline-recovery-2026-12-05`.
-- This branch ports only the standalone trust-bundle parser, signature verifier, their focused tests, two design notes and the direct `cryptography>=44,<52` runtime dependency. Existing main dependency constraints are otherwise preserved.
-- The original B4B branch's exact-head CI run [#2538](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47452489358) passed 6/6 on `7f1c7479ac50bb569319cf333d289564497152fc` (10,174 passed / 8 skipped / 12 warnings aggregate). This is historical validation of the source/test blobs being selectively ported; the clean recovery branch requires its own exact-head CI.
+- Live `main`: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- Active selective recovery branch: `feat/stage-109b4b-selective-mainline-recovery-2026-12-05`.
+- Recovery head: `76432347072c124e9aedeac52814a654a59cf849` (one commit ahead, zero behind main).
+- Exact-head CI: [run 47502499973](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47502499973), 6/6 jobs successful, 8,844 passed / 6 skipped / 18 warnings aggregate; compileall passed in every job.
+- Detailed history and exact evidence: `docs/PROJECT_STATE.md`, addenda 1–56.
+- The original B4B branch was 330 commits ahead / 1 behind main; only its missing main commit deletes an obsolete commercial prompt. No wholesale merge/rebase was performed.
+- Only the parser, verifier, their focused tests, two stage documents and the direct `cryptography>=44,<52` dependency were selectively recovered. Main's FastAPI pin and unrelated code were preserved.
 
-## Security boundary
+## Security truth
 
-The parser remains structural and always reports `cryptographically_authenticated=false`. The verifier proves only that one explicitly caller-supplied Ed25519 key signed the exact canonical bundle and the declared IDs match the caller's expected IDs.
+The trust-bundle parser is structural and always reports `cryptographically_authenticated=false`. The signature verifier proves only that one explicit caller-supplied Ed25519 key verifies the exact canonical bundle and expected authority IDs.
 
-No authenticated owner root, root enrollment, key rotation/revocation authority, external monotonic anti-rollback store, trusted-time source, TPM appraisal, approved Linux/KVM host, guest admission or generated-code execution is configured. Do not implement trust resolution or host admission until their independent authorities and prerequisites exist. Do not reuse provider-keyring entries or the mutable SQLite approval ledger as a root of trust.
+There is no authenticated owner root, enrollment/revocation authority, protected installation root, independent monotonic anti-rollback store, trusted-time source, TPM appraisal, approved Linux/KVM host, guest admission or generated-code execution. Do not implement production trust resolution or host admission by substituting provider credentials or mutable SQLite approval rows.
 
-## External side-effect gate
+## Integration and publication gate
 
-Cloudflare Pages PR-preview suppression has not been verified. Do not open a PR, merge, publish, deploy, spend money, dispatch a paid provider request, contact a buyer, perform KYC or move money until the required action-specific gate is satisfied. A GitHub feature branch and CI run are not a public release.
-
-## Operational truth
-
-No continuously running worker, hosted production API, approved sandbox host, live provider request, public product listing, buyer sale, payout or revenue is verified. Re-check Railway and other deployment state before any future deployment plan. Keep demo mode, paid dispatch and generated-code execution disabled.
+- The recovery branch is validated but not merged and has no PR.
+- Cloudflare Pages automatic PR preview/publication remains unverified. Plugin discovery did not surface a Cloudflare control integration. Do not create a PR or merge while doing so may publish an unapproved public preview.
+- Current main is unchanged. No public deployment, paid provider request, spending, buyer contact, sale, payout or revenue is verified.
+- Keep demo mode, paid provider dispatch and generated-code execution disabled.
 
 ## One next action
 
-Re-fetch the exact head of `feat/stage-109b4b-selective-mainline-recovery-2026-12-05`, inspect the newly triggered full six-job CI run and its pytest/compile summaries. After that, complete internal review and update `docs/PROJECT_STATE.md`. Do not open a PR until the Cloudflare preview side effect is independently resolved.
+Verify or decouple the Cloudflare Pages PR-preview side effect through an authorized Cloudflare project control. Until that is independently confirmed, preserve the validated branch and continue only reversible, non-publishing work.
 
-## Required resume sequence
+## Resume procedure
 
-1. Read this file, `AGENTS.md`, `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md`, and the active stage design note.
-2. Re-verify live main, this branch, all relevant PR heads, workflows and deployment integrations.
-3. Continue the first incomplete dependency in small, testable increments. Keep exactly one active next action.
-4. Record commits, exact-head CI evidence, decisions, costs and blockers in GitHub before stopping.
+1. Read this file, `AGENTS.md`, `docs/PROJECT_STATE.md`, `docs/CONTINUITY_PROTOCOL.md`, and the active stage note.
+2. Re-fetch current main, branch heads, PRs, exact-head checks and deployment state.
+3. Continue the first incomplete dependency in small increments; keep exactly one active next action.
+4. Update `docs/PROJECT_STATE.md` after every meaningful change.
 
-**Never treat chat history or historical workflow runs as proof of current repository state.**
+**Never treat chat history or an old workflow run as proof of current repository state.**
