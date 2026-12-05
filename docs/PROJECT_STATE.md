@@ -1593,3 +1593,33 @@ Fetch the live Stage 109B.3 branch head, dispatch `ci.yml` from the owner's auth
 - Run #2535 must not be cited as validation of the corrected NUL domain separator. The corrected branch requires its own six-job exact-head CI run.
 - Do not treat the parser as trust authentication: `cryptographically_authenticated` remains hard-coded false. No trust root was provisioned, no bundle signature is verified, no keys are enrolled, and no resolver/anti-rollback/persistence/host admission is enabled.
 - No PR, merge, preview, deployment, spend, TPM access, guest execution, paid provider dispatch or money movement was performed.
+
+
+
+## 51. Stage 109B.4A Windows CI failure and bounded pytest IDs — 5 December 2026
+
+### Exact-head CI result
+
+- Corrected domain-separator branch HEAD tested by workflow run [#2536](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47449990893): `549b20c21035d1e128f43a5e2c5b5d41e2570f04`.
+- Run #2536 completed with conclusion `failure`, not green.
+- Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11/3.12 all succeeded. Each reported 1,681 passed / 1 skipped / 2 warnings.
+- Windows Python 3.11/3.12 both failed during pytest setup for the large-input parameterized test. Each reported 1,679 passed / 2 skipped / 2 warnings / 2 errors.
+- Both Windows logs report `ValueError: the environment variable is longer than 32767 characters`. The oversize payload was being expanded into an enormous pytest parameter ID; on Windows, pytest's per-test environment marker exceeded the operating-system environment-variable limit. This is a test-harness portability failure, not evidence of a parser assertion failure.
+- The actual oversized-input rejection remains a required parser test; do not remove or shrink the 65,537-byte payload merely to avoid the platform limit.
+
+### Correction committed
+
+- Updated `tests/test_verifier_trust_bundle.py` to assign bounded explicit IDs to the four invalid-root/document-size parameters: `empty`, `oversized_document`, `invalid_utf8`, and `non_object_root`.
+- This preserves the 65,537-byte oversized-input case while preventing pytest from embedding its full byte representation into the test node ID.
+- Correction commit: `ce7acaffd78b9928d5ddac1146248bfa1ffcc85c`.
+- Updated test blob: `9771d73034e8063c32cb960b132cdadfa1630297`.
+- This test-only correction has not yet been run by CI. Fetch the live branch HEAD and run the complete six-job matrix before treating Stage 109B.4A as validated.
+
+### Boundaries and next action
+
+- Keep the corrected NUL domain separator: source blob `fd15ab6a3151f478397a9cf9d912cfe4d6dc68ee`; no change to source semantics was required by #2536.
+- `cryptographically_authenticated` remains hard-coded false. No bundle signer is authenticated, no trust root/key is provisioned or enrolled, and no trust resolver/anti-rollback persistence/host admission/guest execution is enabled.
+- Do not remove adversarial oversized-input coverage. Keep pytest IDs short and deterministic across operating systems.
+- No PR, merge, public preview, deployment, spend, paid provider dispatch, TPM access, guest execution, buyer contact or money movement occurred.
+- Cloudflare Pages Preview suppression remains unconfirmed; do not open a PR that could create an unapproved preview.
+- **Next action:** dispatch six-job CI on the exact current branch HEAD after the continuity files are updated; inspect all six pytest summaries and compile results.
