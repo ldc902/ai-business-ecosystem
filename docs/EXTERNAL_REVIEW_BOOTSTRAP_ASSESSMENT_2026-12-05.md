@@ -281,3 +281,32 @@ Read-only inspection of the public MIT-licensed Stamp repository's README, serve
 - [Stamp v4 approval and attestation types](https://github.com/OpenThinkAi/stamp-cli/blob/main/src/lib/attestationV4.ts)
 - [Stamp server review pipeline](https://github.com/OpenThinkAi/stamp-cli/blob/main/src/server/reviewPipeline.ts)
 - [Stamp pinned PR verification action](https://github.com/OpenThinkAi/stamp-cli/blob/main/.github/actions/verify-attestation/action.yml)
+
+
+## 12. 6 December 2026 — GitHub Models inference retirement
+
+A further no-cost route was checked because the connected GitHub integration's permission metadata includes `models: read`, and older GitHub documentation described model inference from GitHub Actions.
+
+### Finding
+
+GitHub's current official documentation states that **GitHub Models was fully retired on 30 July 2026**. The playground, catalog, inference API and bring-your-own-key service are no longer available to any customer. The documentation explicitly distinguishes the retired GitHub Models service from GitHub Copilot. Therefore, the `models: read` permission shown in a GitHub App permission manifest is not evidence that the retired inference endpoint is callable. Older articles describing `GITHUB_TOKEN` plus `models: read` are historical instructions and must not be used as the basis for a new integration.
+
+This finding rejects the GitHub Models hosted inference API as a council-bootstrap option. It does **not** reject the separate design candidate of downloading pinned open-weight models and running them locally on public GitHub-hosted Actions runners; that candidate remains unbenchmarked and cannot be enabled until the source-change bootstrap gate is legitimately resolved.
+
+GitHub Copilot is a separate product. No connected provider-native inference action or signed, per-execution reviewer receipt was verified for Copilot in this assessment, so it is not substituted for the Stage 98 provider/model lineage requirement.
+
+### Current integration discovery
+
+A fresh plugin-directory search in this session for Anthropic/Claude, Gemini, DeepSeek, Groq and multi-provider LLM inference did not expose a callable model-inference connector. The installed OpenAI Developers integration provides documentation/developer guidance, not external model inference. This is scoped to the connected app directory available in this session, not a statement that those vendors lack APIs.
+
+### Disposition and non-actions
+
+- Do not add `models: read` to a workflow expecting the retired GitHub Models API to function.
+- Do not infer inference access from the Actions app's permission metadata or from pre-retirement blog posts.
+- Keep the local open-weight runner only as a research candidate; no workflow, model runtime or downloaded model was added or executed.
+- No model request, provider API call, credential/keyring read, VND reservation, spend, plugin installation, workflow change, source change or deployment occurred.
+- The source-code gate remains closed until a genuine non-self-authorizing bootstrap route satisfies the three authenticated identities, at least two evidenced provider/model lineages, exact source/CI/CodeQL/deployment envelope and unanimous append-only decision.
+
+### Primary source
+
+- [GitHub Docs — GitHub Models (retired 30 July 2026)](https://docs.github.com/en/github-models)
