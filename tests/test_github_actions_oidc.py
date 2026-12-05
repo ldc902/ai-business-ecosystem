@@ -99,7 +99,7 @@ def claims_for(role="architect", **overrides):
         "sha": CALLER_SHA,
         "workflow_sha": "d" * 40,
         "workflow_ref": CALLER_REF,
-        "job_workflow_ref": workflow.job_workflow_ref,
+        "job_workflow_ref": workflow.job_workflow_ref(REPOSITORY),
         "job_workflow_sha": WORKFLOW_SHA,
         "run_id": 123456789,
         "run_attempt": 2,
