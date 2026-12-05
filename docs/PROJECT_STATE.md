@@ -1679,3 +1679,32 @@ Fetch the live Stage 109B.3 branch head, dispatch `ci.yml` from the owner's auth
 - Test module currently has 9 test functions / 15 parameter-expanded cases. Both source/test files were re-fetched from GitHub and have no lines over 100 characters.
 - The B4B code and tests remain unvalidated by CI. Current branch head must be fetched after documentation commits, then a complete six-job exact-head run is required.
 - This is still signature-level verification against a caller-supplied key. It does not authenticate the provenance of that key, authorize bundle entries, establish anti-rollback, or grant execution permission.
+
+
+
+## 54. Stage 109B.4B exact-head CI validated; integration divergence recorded — 5 December 2026
+
+### Exact-head verification
+
+- Live branch `feat/stage-109b4b-pinned-trust-bundle-signature-verifier-2026-12-05` HEAD and tested SHA: `7f1c7479ac50bb569319cf333d289564497152fc`.
+- Workflow [#2538](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47452489358) completed with conclusion `success`; all six jobs completed successfully on that exact SHA.
+- Ubuntu Python 3.11/3.12 and macOS Intel Python 3.11/3.12 each: 1,696 passed / 1 skipped / 2 warnings.
+- Windows Python 3.11/3.12 each: 1,695 passed / 2 skipped / 2 warnings.
+- Aggregate: **10,174 passed / 8 skipped / 12 warnings**, zero failed tests. All six jobs passed `python -m compileall -q src tests`.
+- The two warnings repeated per job: Starlette/AnyIO `BlockingPortal` deprecation and Pillow `webp_anim` feature warning.
+- Source blob `d34db04d774407545b47f46ae5bf637919c467b0`; test blob `ed6f68a7b64b7a08204c6c03bc58efc918291794`; design blob `2db2e821ea07de123110cb6113bb270cf77d6a1b`.
+- This validates the B4B signature-verification code/tests only. It does not authenticate the provenance of the caller-supplied root key, provision an owner root, implement anti-rollback, trusted time, enrollment/revocation, TPM appraisal, host admission or generated-code execution.
+
+### Integration divergence discovered
+
+- Live `main` at verification: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- B4B branch: `7f1c7479ac50bb569319cf333d289564497152fc`.
+- GitHub compare `main...B4B`: status `diverged`, 328 commits ahead / 1 behind, merge base `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`.
+- No B4B PR is open. Do not merge the 328-commit branch wholesale or blindly rebase. Identify the single main-side commit and determine whether it affects B4B dependencies; use focused recovery after review.
+- Cloudflare Pages Preview suppression remains unconfirmed; no PR is opened.
+
+### Checkpoint correction
+
+- Earlier sections 52/53 and the previous CONTINUE_HERE entry stated B4B CI was pending. This addendum supersedes those status statements; preserve the historical entries as chronology.
+- No deployment, spend, paid provider call, public publication, buyer contact, sale, payout or revenue was performed or verified.
+- One next action: inspect the exact single commit by which `main` is ahead of B4B and reconcile dependency impact before any integration change.
