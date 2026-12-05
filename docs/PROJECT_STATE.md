@@ -1910,3 +1910,105 @@ Fetch the current PR #200 branch HEAD after this documentation update, then requ
 ### One next action
 
 Fetch the actual latest PR #201 head after this checkpoint commit. Require six exact-head CI jobs (Ubuntu/macOS/Windows × Python 3.11/3.12), successful compileall/pytest and CodeQL 3/3; inspect all PR checks for unexpected Cloudflare Pages activity; finish static review; then mark ready and merge only if all of those gates are satisfied. Once PR #201 is merged and post-merge checks pass, selectively recover the next incremental Stage 96 change from old PR #188 onto the new main.
+
+
+## 61. Stage 97 council runtime readiness diagnostics — 5 December 2026
+
+### Verified integration baseline
+
+- Live default branch `main`: `ebbcdab776c0070305493575d02a25117e15a81b`, the merge commit for PR #201 / Stage 95.
+- PR [#201](https://github.com/ldc902/ai-business-ecosystem/pull/201) is merged. Its post-merge six-platform CI [47510343568](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343568) and CodeQL [47510343443](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343443) succeeded on the merge commit.
+- PR [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) remains Draft/open at exact head `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`. Its six CI jobs and three CodeQL analyzers passed on that exact head. It remains unmerged because no genuine governed AI-council review workflow or review submission exists. Automated CI and static review are not council approval.
+
+### Stage 97 implementation in progress
+
+- Objective: expose the actual council wiring gap through an authenticated, read-only operational diagnostic without enabling execution.
+- Branch: `feat/council-runtime-readiness-diagnostics-2026-12-05`.
+- Branch base: `ebbcdab776c0070305493575d02a25117e15a81b`.
+- Current branch head at checkpoint: `48652e416e849d942f37b722cf2162398d700eba`.
+- Added `src/ai_company/council_readiness.py`: reports the existing five-role council, role model configuration, dispatch switches, registry profile counts, and explicit gaps between the demo-only legacy council gateway and the individual source-bound reserved provider executor.
+- Added authenticated `GET /v1/council/readiness` with no-store headers and included the same diagnostic in `GET /v1/runtime/status`.
+- Added unit tests for demo/live fail-closed reporting and credential non-disclosure, plus API tests for bearer authentication, no-store response and runtime status integration.
+- Added `docs/STAGE_97_COUNCIL_RUNTIME_READINESS_DIAGNOSTICS_2026-12-05.md` with scope, security boundaries, remaining integration requirements and acceptance checks.
+- Implementation commits: `11fe59663ff0d861a261886ff88ee80a6598574c` (diagnostic), `b8d9517d6f0d245c973e12eddae2fdec4438794d` (unit tests), `f912d0b98cfbbf613e4c19c688c73ce73d121272` (API integration), `b8bfec4611524057024ed861b6532257e23fb65a` (API tests), `48652e416e849d942f37b722cf2162398d700eba` (Stage 97 design note).
+- Pre-PR static inspection found no newly added source/test lines over 100 characters. No exact-head CI or CodeQL result exists yet for this branch; all tests remain unverified until the PR workflow executes.
+
+### Actual council integration gap — do not remove the blocker
+
+- `BusinessOrchestrator` and the queued `CouncilReviewTaskHandler` still use `LLMGateway`, which is deliberately demo-only and rejects live provider calls.
+- The separate `ProviderDispatchExecutionService`, source-bound intent coordinator, owner one-shot approval, VND budget reservation, pricing binding and credential broker exist for individual assigned agent runs. They are not wired to each of the council's roles or to an independent multi-agent council adjudication gate.
+- `validate_live_mode_readiness()` must continue to fail closed with `governed_provider_dispatch_runtime_not_integrated` until the complete council-role-to-source-bound-run-to-reservation-to-receipt path is implemented and tested.
+- Existing council agreement is not external evidence, and neither an executive model nor the council may approve its own spending, tool access or source changes.
+- Stage 97 is observability only. It makes no provider calls, reads no secrets/keyring entries, creates no approval/reservation, executes no generated code and performs no external action.
+
+### Operating and authorization boundaries
+
+- The user's directive remains controlling; the primary objective is the governed AI ecosystem itself, not manual side-business operations.
+- No real provider call, paid usage, public deployment, publication, buyer contact, purchase, payout, sale or revenue is verified.
+- No always-on cloud API/worker is verified. SQLite remains single-instance. Railway resources remain unverified as deployed.
+- Routine code changes remain within standing repository authorization. Paid provider requests, credentials, financial actions, purchases, buyer contact, public publication and production deployment are not authorized by a generic “continue” instruction.
+- The previously confirmed Cloudflare setting is Preview branch = None and production automatic deployment disabled. Inspect the actual check inventory after opening this PR; do not proceed if a preview or deployment side effect unexpectedly appears.
+
+### One next action
+
+Create one focused Draft PR from `feat/council-runtime-readiness-diagnostics-2026-12-05` into `main`, then inspect exact-head six-platform CI, CodeQL, and the complete deployment/check inventory. Do not mark the PR ready or merge until all required checks pass and no unapproved publication side effect is present.
+
+
+## 62. Stage 97 PR #203 opened; exact-head validation running — 5 December 2026
+
+### PR and source identity
+
+- Draft PR [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203) is open against `main`.
+- Base SHA: `ebbcdab776c0070305493575d02a25117e15a81b`.
+- Branch: `feat/council-runtime-readiness-diagnostics-2026-12-05`.
+- PR head when opened: `56210fc902859f3e3ca54a3ef3932583e8a23074`.
+- Seven files changed: 450 additions and 42 deletions.
+- The PR check inventory initially contained the six CI matrix checks and three CodeQL analyzers only. No Cloudflare Pages preview or production-deployment check was present at inspection time.
+- No PR reviews or comments had been submitted at opening. This does not constitute AI-council approval.
+
+### Exact-head validation observed before this checkpoint update
+
+- Pull-request CI run [47520180901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47520180901) was in progress on exact head `56210fc902859f3e3ca54a3ef3932583e8a23074`.
+- CodeQL run [47520178269](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47520178269) was in progress on the same exact head; all three analyzers had started.
+- Ubuntu/Python 3.11 had completed `python -m compileall -q src tests` successfully and entered `pytest`; the other five CI jobs had not completed their compile/test steps when observed.
+- Therefore no six-platform test pass or CodeQL pass is claimed for PR #203 at this point.
+- This checkpoint update itself advances the PR head. Treat every check on `56210fc902859f3e3ca54a3ef3932583e8a23074` as predecessor-head evidence only; fetch the new exact head and require fresh checks before any merge or readiness claim.
+
+### Governance and operational state
+
+- Keep PR #203 Draft. The owner directive requires genuine AI-council approval of source changes; current CI, CodeQL and static review do not supply that decision.
+- Stage 97 is read-only observability. It does not enable live council calls, remove `governed_provider_dispatch_runtime_not_integrated`, or authorize credentials, spend, deployment, publication, buyer contact or financial actions.
+- PR #202 / Stage 96 remains a separate Draft and is also blocked on the lack of a genuine governed AI-council approval path.
+- No public deployment, preview, provider request, credential retrieval, cost, sale, payout or revenue was verified.
+
+### One next action
+
+Fetch PR #203's new exact head after this checkpoint commit and inspect its complete check inventory; follow the exact-head six-platform CI and CodeQL runs to completion, including the pytest summaries and any deployment checks. Keep the PR Draft and unmerged until its technical checks and the owner's genuine AI-council approval criterion can both be satisfied.
+
+
+## 63. Stage 97 exact-head validation complete; source-council gap confirmed — 5 December 2026
+
+### PR #203 exact-head evidence
+
+- Draft PR [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203) remains open against main.
+- Validated branch head: `00e494c8c5dcb9c8b4b81255fe748f7c917692db`; base SHA: `ebbcdab776c0070305493575d02a25117e15a81b`.
+- CI run [47520281769](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47520281769) completed successfully on the exact head; all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed `python -m compileall -q src tests` and `python -m pytest -q`.
+- Each of the six jobs reported **1,528 passed / 1 skipped / 3 warnings**. Windows Python 3.11 completed in 301.23 seconds and Windows Python 3.12 in 321.27 seconds; Ubuntu/macOS also passed.
+- CodeQL run [47520277013](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47520277013) completed successfully on the same exact head; Python, JavaScript/TypeScript and GitHub Actions analyzers passed (3/3).
+- Exact-head check inventory contained ten successful checks: six CI, the aggregate CodeQL check and its three analyzers. No Cloudflare Pages preview or production deployment check was present at final inspection.
+- No PR review, review comment or AI-council decision was recorded. PR #203 remains Draft and unmerged; successful technical validation is not an AI-council approval.
+
+### Technical review and architectural finding
+
+- Re-reviewed the Stage 97 diagnostic, API integration and tests. The endpoint is read-only, authenticated, no-store, and reports the live council wiring gap without exposing credentials or invoking providers. No concrete defect was found in the stated scope.
+- Reviewed the adjacent staged development-agent proposal work in PRs #195–#198:
+  - Stage 103 supplies role/path/task/patch-manifest contracts.
+  - Stage 104 adds encrypted source-bound proposal storage with the key in an approved OS vault.
+  - Stage 105 adds deterministic proposal validation against immutable run contracts.
+  - Stage 106 connects authenticated proposal submission to a reviewer inbox.
+- Those stages explicitly do **not** constitute source-change approval: Stage 105 accepts only non-approving review findings, and Stage 106 leaves the reviewer outcome `blocked`; no patch application, source execution, or council decision ledger exists. These PRs are stacked on stale bases and must not be merged wholesale.
+- PR #202 / Stage 96 remains open Draft. Its exact-head CI/CodeQL passed, but its semantic reviewer diagnostic does not establish AI-council approval or an accepted local review. The historical one-run local inference authorization remains consumed.
+
+### One next action
+
+Design the smallest source-bound, independently authenticated council decision record that can approve or reject a GitHub PR only for an exact repository/base/head/diff digest, requires independent non-author reviewer identities and verified evidence, reuses the existing approval/provider/budget controls, and becomes stale immediately when the source head changes. Do not merge PR #202 or #203 and do not enable paid/local provider calls while that review path is unavailable or unauthorized.

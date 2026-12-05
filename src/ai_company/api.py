@@ -25,6 +25,7 @@ from . import __version__
 from .agents import BusinessOrchestrator
 from .autonomy import AutonomyController, AutonomyError
 from .council_queue import enqueue_council_review
+from .council_readiness import build_council_runtime_readiness
 from .claim_ledger import ClaimLedger
 from .claim_review import ClaimReviewError, ClaimReviewLedger
 from .evidence_context import EvidenceContextError
@@ -1026,6 +1027,9 @@ async def runtime_status(request: Request) -> dict[str, Any]:
             ),
         },
         "worker_observability": worker_observability,
+        "council_runtime": build_council_runtime_readiness(
+            settings, agent_registry.list_agents()
+        ),
         "autonomy": autonomy_controller.status(),
         "queue": work_queue.status_counts(),
         "provider_routes": {
@@ -1092,6 +1096,14 @@ async def list_agents() -> list[dict[str, str]]:
             "status": _provider_route_status(settings.role_provider["executive"]),
         },
     ]
+
+
+@app.get("/v1/council/readiness", dependencies=[Depends(require_api_key)])
+async def get_council_runtime_readiness(response: Response) -> dict[str, Any]:
+    """Expose read-only council wiring diagnostics; never contact providers or reserve spend."""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    return build_council_runtime_readiness(settings, agent_registry.list_agents())
 
 
 @app.get("/v1/data-policy", dependencies=[Depends(require_api_key)])
