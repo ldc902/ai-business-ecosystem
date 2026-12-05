@@ -144,6 +144,7 @@ class CouncilReviewRoundRegistrationService:
         pull_request_number: int,
         *,
         read_token: str,
+        round_id: str | None = None,
     ) -> dict[str, Any]:
         """Discover the current PR envelope, then independently verify and register it.
 
@@ -157,7 +158,7 @@ class CouncilReviewRoundRegistrationService:
             )
         _validate_read_token(read_token)
         try:
-            envelope = self._candidate_builder.build(pull_request_number)
+            envelope = self._candidate_builder.build(pull_request_number, round_id=round_id)
         except CouncilReviewCandidateBuildBlocked:
             raise CouncilReviewRoundRegistrationBlocked(
                 "Trusted candidate preparation rejected the current PR source or workflow identity."
