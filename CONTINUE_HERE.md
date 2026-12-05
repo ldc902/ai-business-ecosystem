@@ -2,48 +2,46 @@
 
 **Checkpoint:** 5 December 2026  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Controlling directive:** `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`, interpreted with `docs/PROJECT_CHARTER.md` and `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md`.
+**Controlling directive:** `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`, interpreted with `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md`, `docs/PROJECT_CHARTER.md` and `docs/CONTINUITY_PROTOCOL.md`.
 
-## Mission and hard boundaries
+## Mission and authorization boundaries
 
-Build the governed multi-agent ecosystem itself. Agents should own routine research, planning, implementation, tests, internal review, GitHub operations, product work and durable records. Do not ask the owner routine engineering questions.
+Build the governed multi-agent ecosystem itself. Agents should own routine research, planning, implementation, tests, internal review, GitHub operations, product work and durable records. Do not transfer routine engineering management to the owner.
 
-Never claim human status, consciousness, unattended operation, real provider calls, deployment, publication, sales, payouts or revenue without direct evidence. Keep secrets out of chat and this public repository. Paid provider requests, secret retrieval, purchases, KYC/legal acts, buyer contact, public publication, production deployment and financial actions require specific owner authorization. The owner's possible 10 million VND ceiling is not spending approval. Generated code remains non-executable by default.
+Never claim conscious/human status, unattended operation, live provider calls, deployment, publication, sales, payouts or revenue without direct evidence. Never put secrets or private/customer data in this public repository. Paid model calls, credential retrieval, purchases, KYC/legal acts, buyer contact, public publication, production deployment and financial actions require their specific owner authorization. The possible 10 million VND ceiling is not spending approval. Generated code remains non-executable by default.
 
 ## Verified baseline
 
-- Live `main`: `ebbcdab776c0070305493575d02a25117e15a81b` (PR #201 / Stage 95 merge).
-- PR #201 is merged; post-merge six-platform CI [47510343568](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343568) and CodeQL [47510343443](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343443) passed.
-- PR [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) / Stage 96 remains Draft/open at `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`; its exact-head six-platform CI and CodeQL passed, but it has no genuine governed council decision.
-- The five-role council protocol exists, but the queued council handler still uses the demo-only legacy gateway. The separate source-bound provider executor is for individual agent runs and is not connected to each council role. Live mode must remain blocked by `governed_provider_dispatch_runtime_not_integrated`.
+- Live `main`: `ebbcdab776c0070305493575d02a25117e15a81b` (Stage 95 / PR #201 merge).
+- PR #201 post-merge CI [47510343568](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343568) and CodeQL [47510343443](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47510343443) passed.
+- PR [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) / Stage 96 remains Draft/open at `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`; its exact-head CI and CodeQL passed, but there is no council decision and no accepted semantic reviewer result.
+- PR [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203) / Stage 97 remains Draft/open. Branch: `feat/council-runtime-readiness-diagnostics-2026-12-05`. Validated head before the latest checkpoint update: `00e494c8c5dcb9c8b4b81255fe748f7c917692db`. Exact-head CI run [47520281769](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47520281769) passed all six OS/Python matrix jobs, each 1,528 passed / 1 skipped / 3 warnings. CodeQL [47520277013](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47520277013) passed all 3 analyzers.
+- PR #203 has no AI-council review record. The final check inventory showed no Cloudflare Pages preview or production deployment checks. The latest checkpoint update advances its head; fetch the branch's current SHA and require fresh exact-head checks before using validation as current-head evidence.
+- The five-role business council still uses the demo-only legacy gateway. The separate provider executor is integrated for individual source-bound agent runs, not council roles.
 
-## Current active task — Stage 97 / PR #203
+## Architectural discovery
 
-- Draft PR: https://github.com/ldc902/ai-business-ecosystem/pull/203
-- Branch: `feat/council-runtime-readiness-diagnostics-2026-12-05`
-- Base: `ebbcdab776c0070305493575d02a25117e15a81b`
-- PR head when opened: `56210fc902859f3e3ca54a3ef3932583e8a23074`. The checkpoint update advances it; re-fetch the live head before using any CI result.
-- Adds `src/ai_company/council_readiness.py`, authenticated `GET /v1/council/readiness`, runtime status metadata, unit/API tests, and Stage 97 documentation.
-- Exact-head CI run [47520180901](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47520180901) and CodeQL [47520178269](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47520178269) were still in progress when observed. Ubuntu/Python 3.11 compile passed and pytest started; no complete matrix/CodeQL pass is claimed.
-- Initial PR check inventory contained only the six CI jobs and three CodeQL analyzers; no Cloudflare Pages preview or production-deployment check appeared. Re-check after the new checkpoint commit.
-- Keep PR #203 Draft and unmerged. Automated checks/static review are not the genuine AI-council approval required by the owner directive.
+The open stacked development-agent PRs #195–#198 contain useful but incomplete stages:
+- Stage 103: architect/implementer/test-engineer/reviewer task and path contracts.
+- Stage 104: encrypted, source-bound proposal storage.
+- Stage 105: deterministic proposal validation.
+- Stage 106: authenticated proposal submission and reviewer inbox integration.
+
+They are not merged and must not be merged wholesale. Their own specifications explicitly state that structural validation is not semantic approval, the reviewer remains blocked, and there is no patch application or council decision ledger. They do not yet satisfy the owner's AI-council source-approval requirement.
 
 ## One next action
 
-Fetch PR #203's current exact head and inspect its complete check inventory. Follow its new six-platform CI and CodeQL runs to completion, recording actual pytest summaries. Keep it Draft and unmerged until the technical checks and genuine governed council approval criterion are satisfied.
-
-## Next architectural dependency
-
-Integrate each council role with the existing source-bound run ledger, provider dispatch coordinator, exact one-shot owner approval, VND budget reservation, immutable pricing snapshot, credential broker, bounded adapter and usage receipt. Then build independent auditable council adjudication. Reuse existing approval and spend ledgers; do not create parallel governance. Do not remove the live-mode blocker until the complete route is implemented and verified.
+Design the missing source-bound AI-council decision protocol: bind a decision to exact repository, PR, base/head SHAs and diff digest; require independent authenticated reviewer identities and evidence; prevent an author from voting on their own patch; require verified exact-head CI/security evidence; invalidate approval when the head changes; reuse current provider one-shot approvals, VND budgets and credential broker. Keep PRs #202 and #203 Draft/unmerged until the genuine council approval path exists.
 
 ## Do not repeat or claim
 
-- Do not merge stale PRs #184, #186–#198 wholesale; selectively recover changes in dependency order.
-- Do not claim PR #202 or #203 is council-approved because CI/CodeQL passes.
-- Do not replay the consumed historical owner-machine Ollama authorization.
-- Do not claim Railway production deployment, continuous worker operation, successful live provider use, publication, buyer contact, sale, payout or revenue.
-- Do not access credentials, reserve real spend, publish, deploy or contact buyers under a generic “continue” instruction.
+- Do not merge PR #202 or #203 without a real council decision.
+- Do not merge PRs #195–#198 or older PR stacks wholesale.
+- Do not treat a structural proposal validation or a deterministic blocked reviewer result as an approval.
+- Do not replay the historical one-run local Ollama authorization.
+- Do not claim Railway deployment, always-on worker operation, paid provider use, publication, customer contact, sale, payout or revenue.
+- Do not perform paid model requests, credential access, purchases, public deployment/publication or external financial/business actions under a generic “continue” instruction.
 
-## Durable records
+## Durable evidence
 
-The full chronological checkpoint and exact evidence remain in `docs/PROJECT_STATE.md`. Stage 97 scope and acceptance criteria are in `docs/STAGE_97_COUNCIL_RUNTIME_READINESS_DIAGNOSTICS_2026-12-05.md`.
+Full chronology and exact source/check evidence: `docs/PROJECT_STATE.md`. Stage 97: `docs/STAGE_97_COUNCIL_RUNTIME_READINESS_DIAGNOSTICS_2026-12-05.md`. The latest handoff must be re-verified against live GitHub before the next operation.
