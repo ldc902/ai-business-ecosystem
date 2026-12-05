@@ -2122,3 +2122,38 @@ Continue no-cost integration and governance work; do not make a provider request
 
 ### One next action
 Continue no-cost provider/runtime integration review. Do not configure owner-confirmed pricing or dispatch until exact model availability, billing/data settings and a bounded one-shot approval are explicitly confirmed. Keep source-change gate closed until the independent source-bound council produces real receipts and a unanimous decision.
+
+
+## 68. Latest exact-head verification and owner-setup reconciliation — 5 December 2026
+
+This addendum supersedes stale current-main, PR-divergence, credential-setup and pending-check statements in Addenda 65–67 where they differ. Historical snapshots remain preserved above.
+
+### Live main and exact-head evidence
+- Re-fetched `main` at `e30f71a7813bb0ec6d19412a3fbff8a2f47d424f`; its parent is `0ea66bed607f9f06ec26f32a851afbfcbfabd84b` and its message is `docs: record bounded council inference cost candidate`.
+- The commit changed only `CONTINUE_HERE.md`, `docs/PROJECT_STATE.md`, and `docs/SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md`.
+- CI [47527844153](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47527844153) completed successfully: all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
+- CodeQL [47527843413](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47527843413) completed successfully: Python, JavaScript/TypeScript and GitHub Actions passed 3/3.
+- Signed Build Attestation [47528390023](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47528390023) completed successfully; `build-wheel` and `attest-wheel` both passed.
+- The exact-head check inventory had six tests, three analyzers and two build/attestation jobs. No Cloudflare Pages check appeared. The deployment state is not claimed or verified by this check.
+
+### Local credential status — corrected
+- The owner supplied terminal output showing `keyring.backends.Windows.WinVaultKeyring` and `openai: configured`; Anthropic, DeepSeek, Google Gemini, Groq and Meta are `not configured`.
+- This is owner-reported local Windows status. Do not repeat the key setup instructions unless later status evidence changes. ChatGPT did not receive or read the secret; it remains unavailable to remote workers by default.
+- The API key's exact OpenAI project association, model access, API billing tier/credits and billing/data-sharing settings are not verified. Credential configuration is not inference authorization.
+
+### Model/pricing candidate recheck
+- Official OpenAI documentation currently lists `gpt-6.1-terra` and `gpt-6-luna`, with Responses API support and Standard input/output prices; both model pages indicate the Free API tier is unsupported.
+- The candidate's `$0.096 USD` / `2,522 VND` result is an illustration under its explicitly stated token, cache-write, output-price and FX assumptions. It is not an owner-confirmed schedule, account quote, budget, VND reservation or spending approval.
+- VietinBank's 5 December 2026 05:30 USD transfer selling rate was 26,270 VND/USD. The exact FX source/value still requires owner confirmation before any spend reservation.
+- The research-only lineup uses two models from one provider. It meets the current design's two model-lineage interpretation only if each execution receipt proves the assigned model/adapter; it does not satisfy a cross-provider diversity requirement.
+
+### Current PR and governance status
+- PR #202: Draft/open, head `1ac64fda408eb80e0c8fccd5a03be4ec5a1a4d41`, 9 commits ahead / 8 behind main, 5 changed files, zero review submissions.
+- PR #203: Draft/open, head `8c443db7846958664421785394229a198c12e560`, 12 commits ahead / 8 behind main, 7 changed files, zero review submissions.
+- Both share merge base `ebbcdab776c0070305493575d02a25117e15a81b`; keep them Draft and selectively recover increments only after the genuine source-bound council exists.
+- Main remains unprotected (`protected: false`); repository rulesets remain empty. The connected GitHub integration cannot write branch protection.
+
+### Next dependency and non-actions
+- Continue no-cost council bootstrap design/evidence work. Source implementation remains blocked until independent authenticated reviewer identities can generate real source-bound receipts and a unanimous council decision.
+- No provider request, keyring read by ChatGPT, paid/local inference, spend approval, VND reservation, deployment, publication, buyer contact, purchase, sale, payout or revenue occurred.
+- This verification/handoff refresh is documentation-only; it does not authorize inference or source changes.
