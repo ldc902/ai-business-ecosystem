@@ -73,6 +73,30 @@ def _digest_document(value: dict[str, Any]) -> str:
     return hashlib.sha256(canonical_json_bytes(value)).hexdigest()
 
 
+def _assert_freshness(identity: Any, run_binding: VerifiedReviewerRunPRBinding,
+                      evidence: VerifiedCouncilReviewEvidence) -> None:
+    now = datetime.now(timezone.utc)
+    identity_at = _utc_timestamp(identity.verified_at, "OIDC verified_at")
+    run_at = _utc_timestamp(run_binding.verified_at, "run verified_at")
+    source_at = _utc_timestamp(evidence.source_verified_at, "source verified_at")
+    checks_at = _utc_timestamp(evidence.checks_verified_at, "checks verified_at")
+    policy_at = _utc_timestamp(evidence.policy_verified_at, "policy verified_at")
+    evidence_at = _utc_timestamp(evidence.verified_at, "combined evidence verified_at")
+    if any(observed > now for observed in (identity_at, run_at, source_at, checks_at, policy_at, evidence_at)):
+        raise CouncilReviewerAdmissionBlocked("Reviewer admission evidence contains a future timestamp.")
+    if (now - identity_at).total_seconds() > 600:
+        raise CouncilReviewerAdmissionBlocked("The verified OIDC identity is older than its admission window.")
+    if (now - run_at).total_seconds() > _ADMISSION_TTL_SECONDS:
+        raise CouncilReviewerAdmissionBlocked("The GitHub reviewer run binding is stale.")
+    if (now - evidence_at).total_seconds() > _ADMISSION_TTL_SECONDS:
+        raise CouncilReviewerAdmissionBlocked("The combined source/check/policy evidence is stale.")
+    if any((evidence_at - observed).total_seconds() > _ADMISSION_TTL_SECONDS
+           for observed in (source_at, checks_at, policy_at)):
+        raise CouncilReviewerAdmissionBlocked("A source/check/policy evidence component is stale.")
+    if identity_at > now or run_at > now or evidence_at > now:
+        raise CouncilReviewerAdmissionBlocked("Reviewer admission evidence timestamps are out of order.")
+
+
 class CouncilReviewerAdmissionService:
     """Coordinate trusted reviewer admission without granting vote or merge authority.
 
@@ -170,6 +194,7 @@ class CouncilReviewerAdmissionService:
             raise CouncilReviewerAdmissionBlocked(
                 "Fresh GitHub evidence does not match the stored source envelope."
             ) from None
+        _assert_freshness(identity, run_binding, evidence)
 
         profile = self._agent_registry.get_agent(identity.agent_id)
         if not isinstance(profile, dict):
@@ -216,6 +241,21 @@ class CouncilReviewerAdmissionService:
             adapter_version=adapter_version,
         )
 
+        # Registry profiles are owner-managed and can be paused/reconfigured concurrently.
+        # Re-read immediately before the durable replay barrier to reject a stale snapshot.
+        current_profile = self._agent_registry.get_agent(identity.agent_id)
+        if not isinstance(current_profile, dict) or any(
+            current_profile.get(field) != profile.get(field)
+            for field in (
+                "status", "agent_id", "role", "provider", "model",
+                "adapter_version", "version", "runtime_routing_enabled",
+                "effective_permissions_managed_elsewhere",
+            )
+        ):
+            raise CouncilReviewerAdmissionBlocked(
+                "The reviewer registry changed during admission; create a fresh review round."
+            )
+
         try:
             consumed = self._ledger.consume_reviewer_oidc_identity(
                 identity,
@@ -246,7 +286,7 @@ class CouncilReviewerAdmissionService:
             "workflow_run_attempt": identity.workflow_run_attempt,
             "run_evidence_sha256": run_binding.evidence_sha256,
             "admission_evidence_sha256": evidence.sha256,
-            "oidc_jti_consumption_id": consumed["token_jti_sha256"],
+            "oidc_jti_consumed": bool(consumed.get("token_jti_sha256")),
             "assignment_created": assignment_created,
             "vote_authorized": False,
             "model_execution_proven": False,
