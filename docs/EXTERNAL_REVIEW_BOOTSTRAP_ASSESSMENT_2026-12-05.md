@@ -119,3 +119,165 @@ Continue only the no-source bootstrap investigation: require a candidate provide
 - CodeRabbit [Trust Center](https://trust.coderabbit.ai/)
 - GitHub [Checks API overview](https://docs.github.com/en/rest/guides/using-the-rest-api-to-interact-with-checks)
 - GitHub [webhook delivery validation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)
+
+
+## 9. 6 December 2026 — GitHub-hosted local-model council bootstrap candidate
+
+**Status:** Feasibility candidate only. Not implemented, not exercised, and not accepted as a council bootstrap. The source-change gate remains closed.
+
+### 9.1 Newly verified building blocks
+
+A fresh read of the repository and current platform documentation found a possible no-provider-token route worth evaluating:
+
+- This repository is public. GitHub's current hosted-runner reference says standard runners for public repositories are free and unlimited; the Ubuntu x64 runner has 4 CPUs, 16 GB RAM and 14 GB SSD. See [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+- GitHub's OIDC token for a job that uses a reusable workflow contains the job_workflow_ref and job_workflow_sha claims, in addition to repository/event/ref and check-run claims. Three distinct, protected, role-specific reusable workflow files could therefore provide three separately verifiable workflow identities. A verifier would map the exact pinned workflow path/SHA to the server-side architect, reviewer and test_engineer identities; role and agent ID must never come from the vote body. See [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc) and [OIDC with reusable workflows](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows).
+- The repository already has a working pattern to study: .github/workflows/build-attestation.yml runs from workflow_run, builds from an exact source SHA, generates a GitHub artifact attestation using a pinned actions/attest action, verifies the attestation with gh attestation verify, and retains the verified bundle. Exact-main run [47544255817](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47544255817) passed both jobs (2/2). This currently attests a wheel build, **not** a model review or council vote.
+- Open-weight local inference appears plausible on the standard Ubuntu runner's resource envelope, but must be benchmarked. The official [Qwen2.5-Coder-7B-Instruct-GGUF repository](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF) declares Apache-2.0 and lists a Q4_K_M quantization around 4.68 GB. The [DeepSeek Coder 6.7B Instruct model card](https://huggingface.co/deepseek-ai/deepseek-coder-6.7b-instruct) states that its model license supports commercial use. These are candidates, not selected dependencies: exact quantized artifacts, publisher revisions, checksums and license terms must be pinned and reviewed before any use.
+
+### 9.2 Candidate architecture
+
+1. A trusted default-branch workflow receives completion of the existing PR CI workflow. It validates the triggering run's repository, event, PR number, open state and exact head SHA, then retrieves the PR/base/head/diff and check evidence through read-only GitHub API calls.
+2. It does not check out, build, install dependencies from, execute, or consume artifacts from the untrusted PR revision. Avoid pull_request_target: GitHub documents a default policy for public repositories and enforcement beginning 2 December 2026. A workflow_run handler itself is privileged and must be hardened; read only GitHub API metadata/source blobs and never execute untrusted artifacts. See [securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+3. It dispatches three independently defined reusable workflows pinned to an exact protected commit. Each role workflow obtains its own short-lived GitHub OIDC token. The server verifies the issuer, audience, repository identity, event/ref, job_workflow_ref, job_workflow_sha, run/check identifiers and exact review-envelope digest, then derives the role from the pinned workflow identity.
+4. Each role executes a pinned local inference runtime with a model artifact pinned by publisher revision and SHA-256. The structured receipt binds the exact review-envelope hash, model/revision/weight digest, runtime digest, task-input digest, output digest, exit status, workflow identity and timestamps. The raw prompt, response, credentials and secrets are not stored in public records.
+5. The receipt artifact is signed with GitHub artifact attestations and independently verified before it is accepted as evidence. The council ledger then applies the Stage 98 append-only vote and unanimous quorum rules; a signed artifact is evidence, not an approval by itself.
+
+### 9.3 What the evidence does and does not prove
+
+- OIDC can authenticate which GitHub workflow job requested a token and, when pinned and verified, which reusable workflow file/SHA was executing. It does not prove that a model produced a particular answer.
+- A GitHub artifact attestation can establish the provenance of the receipt artifact and the workflow identity that produced it. It does not, by itself, prove model quality, truthfulness or that the inference code was correctly implemented. The trusted workflow must be audited, pinned, and designed to emit a receipt only after a real local inference process exits successfully and its output is validated.
+- Two different model IDs/weight digests under one local runtime are two model lineages, but they are **not** proof of two external API providers. Whether that satisfies Stage 98's provider/model-diversity policy must be explicitly resolved; it must not be silently counted as OpenAI/DeepSeek/Groq provider diversity. The full ecosystem still needs the governed OpenAI, DeepSeek and Groq provider adapters integrated into its business-council and worker path.
+- A Q4 7B model's file size fitting within runner storage does not establish acceptable CPU inference latency, code-review quality, or reliable runtime behavior. No inference benchmark has been run.
+
+### 9.4 Bootstrap circularity and disposition
+
+This is a promising no-API-token route, but it does not yet solve the first-trust problem: adding the role workflows and verifier is itself a workflow/source-code change, while Stage 98 requires a real independent council before source changes. The existing build attestation authenticates the current wheel-build workflow; it does not automatically authorize a new reviewer workflow or act as three reviewer votes.
+
+Therefore:
+- Do not implement or enable these workflows as a way around Stage 98.
+- Do not count GitHub OIDC identities or artifact provenance as model votes without actual, pinned local inference receipts and the source-bound vote ledger.
+- Do not trigger Railway cloud-agent tasks, paid APIs, credential access, deployments or automations under a generic continuation instruction.
+- First resolve a non-self-authorizing trust method for the bootstrap workflow and test the proposed identity/receipt chain on a synthetic, non-sensitive review before using it to approve source changes.
+
+### 9.5 Actions taken in this assessment
+
+No model was downloaded or executed. No GitHub workflow was changed or dispatched. No external review app was installed. No provider credential or keyring was accessed. No API request, VND reservation, paid inference, Railway task, deployment, publication or buyer contact occurred.
+
+### Additional primary sources checked on 6 December 2026
+
+- [GitHub-hosted runners reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+- [GitHub OpenID Connect reference](https://docs.github.com/en/actions/reference/security/oidc)
+- [Using OIDC with reusable workflows](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows)
+- [GitHub artifact attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations)
+- [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target)
+- [Qwen2.5-Coder-7B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF)
+- [DeepSeek Coder 6.7B Instruct](https://huggingface.co/deepseek-ai/deepseek-coder-6.7b-instruct)
+
+
+## 10. 6 December 2026 — Tinfoil verifiable-reviewer due diligence
+
+**Disposition: reject for Stage 98 approval use in its current published state.** Keep as a technology-watch item only. Do not install, deploy, fork, copy or send repository source to it as part of the council bootstrap.
+
+### 10.1 What is promising
+
+The public [tinfoilsh/verifiable-reviewer](https://github.com/tinfoilsh/verifiable-reviewer) project has a meaningful cryptographic design:
+- It fetches a GitHub compare diff inside a Tinfoil container and computes a SHA-256 subject digest.
+- Its Tinfoil provider path uses the Tinfoil SDK, which verifies the remote inference enclave before sending the request.
+- It signs an in-toto/DSSE review statement and publishes it to Sigstore Rekor.
+- The statement records repository and tag range, diff digest/byte count, provider, endpoint, model, review outcome, truncation/omitted-file flags, time and a certificate fingerprint.
+- Its provider configuration pins the endpoint/model into the built image rather than accepting arbitrary caller-supplied endpoint/model values.
+
+This is stronger than an ordinary unverified bot comment and merits future monitoring. Tinfoil's own [security FAQ](https://tinfoil.sh/security-and-privacy-faq) describes hardware-backed enclave and model-weight verification by its SDK.
+
+### 10.2 Why it fails the current acceptance gate
+
+The repository README itself warns: **“Work in progress. Reviews are not currently end to end verifiable.”** Its documented verification step for checking the reviewer's hardware measurements is incomplete: the full attestation report is not in the certificate; only a hash is present, with a TODO to add the report. Therefore a Rekor DSSE signature alone does not yet prove that the signed review was produced by the measured reviewer image.
+
+Additional mismatches found by read-only source inspection of main:
+
+1. **Not a PR council:** the API accepts \`repo\`, \`prev_tag\`, \`current_tag\` and one provider selector. It reviews a GitHub compare/release diff, not a canonical PR envelope binding PR number, exact base/head commit SHAs, merge base, six CI jobs, CodeQL 3/3 and full check/deployment inventory.
+2. **Only one review identity:** the service creates one result and one attestation per request. It has no architect/reviewer/test-engineer role assignments, independent agent credentials, append-only council ledger, unanimous vote evaluation or stale-round invalidation.
+3. **Provider coverage is insufficient:** main configures only Tinfoil and OpenAI. The Tinfoil path has enclave verification; the OpenAI path uses ordinary HTTPS and explicitly relies on OpenAI serving the model it names. No DeepSeek or Groq backend exists in the published config.
+4. **Truncated reviews are possible:** the model input packer can omit files to fit provider-specific context budgets. It records \`truncated\` and \`omitted_files\`, but any such result must be disqualified from full-source approval.
+5. **Automatic retry behavior:** the current \`llm.go\` has \`llmRetries = 2\`. This conflicts with the project's no-automatic-paid-retry control and could make more than one paid inference attempt for a single review request.
+6. **Missing request-input commitment:** the published in-toto predicate records diff digest, model/provider and outcome, but does not include a separate canonical digest of the exact full model input/task contract and role assignment required by Stage 98.
+7. **Unresolved supply-chain/legal status:** GitHub reports no detected repository license and there is no root LICENSE file. Do not copy or incorporate code until licensing is clarified. The root \`tinfoil-config.yml\` currently declares open outbound egress (commented as temporary), runs the container as root to read the TLS key, and requires Tinfoil/Reviewer secrets. These require a dedicated least-privilege and cost review before any deployment.
+8. **Maturity/update risk:** the README marks the project WIP; its main commit list is old and an open draft PR #12 proposes an upgrade to a Tinfoil SDK release candidate. The PR author says local build/test/vet passed, but explicitly says no container image was built and no inference request was made. The external reviewer service is therefore not a currently verified operational dependency.
+
+### 10.3 Decision
+
+- Do not accept it as one of three Stage 98 votes.
+- Do not count the OpenAI mode as a hardware-attested provider lineage.
+- Do not use the Tinfoil mode as a vote until the full enclave report-to-image measurement verification is independently completed and the request-input digest, exact PR envelope, reviewer role identity and no-retry constraints are added.
+- Any future evaluation must first verify license/permission, current release/image digest, the complete Tinfoil measurement/attestation chain, the inference pricing and data-handling terms, and the exact source/check envelope.
+- Do not install the app, deploy a Tinfoil container, create Tinfoil secrets, submit a PR diff, call inference or reserve/spend funds under a generic continuation instruction.
+
+**Conclusion:** this is a credible research lead, not a solution to the current source-council bootstrap. The GitHub-hosted local-model candidate remains the lower-cost design candidate, but its first trusted workflow still needs a non-self-authorizing trust anchor. No source/workflow change is authorized by this research.
+
+### 10.4 Actions taken
+
+Read-only inspection only: public README, repository metadata, main source files, provider configuration, container config, and the open SDK-upgrade PR. No code was downloaded into the project, installed, executed or copied. No provider key, model inference, API request, Rekor publication, paid spend, Tinfoil deployment or GitHub write to the external repository occurred.
+
+### Primary sources checked on 6 December 2026
+
+- [Tinfoil verifiable-reviewer README and source](https://github.com/tinfoilsh/verifiable-reviewer)
+- [Tinfoil security and privacy FAQ](https://tinfoil.sh/security-and-privacy-faq)
+- [Open Tinfoil SDK upgrade PR #12](https://github.com/tinfoilsh/verifiable-reviewer/pull/12)
+- [Tinfoil verifier Go module](https://pkg.go.dev/github.com/tinfoilsh/verifier)
+
+## 11. 6 December 2026 — Stamp 2.x server-attested review due diligence
+
+**Disposition: promising reference architecture, but not an acceptable drop-in Stage 98 council bootstrap.** No Stamp component was installed, deployed, copied or executed.
+
+### 11.1 What is technically useful
+
+The public [OpenThinkAI/stamp-cli](https://github.com/OpenThinkAi/stamp-cli) repository is MIT-licensed, and its current 2.x design includes several relevant controls:
+
+- The server-attested review path moves prompt selection and the LLM call to a server. The server fetches canonical reviewer prompts itself, hashes the exact prompt bytes, hashes the diff it actually receives, and signs a per-reviewer verdict using its own Ed25519 review key.
+- Its v4 approval binds reviewer name, verdict, prompt SHA-256, diff SHA-256, base SHA, head SHA, issue time, server key identity and optionally canonical repository identity. The outer attestation binds the complete merge diff and carries the server signatures.
+- The verification path resolves the server public key through a committed trust manifest and checks its server capability. .stamp/** trust-anchor changes are separately protected by admin-capability signatures, with configurable multi-signature requirements.
+- The GitHub-primary “Attested PRs” trust model uses a SHA-pinned stamp/verify-attestation action and a required PR check; GitHub can remain the primary source host instead of switching to the stamp-server remote.
+- The peer-agentic review design has distinct operator Ed25519 keys, checks reviewer membership/revocation against the protected manifest at base and tip, excludes the author, and binds a GitHub review to an exact PR head SHA.
+
+These are useful design references for server-held signing keys, canonical prompt binding, role-specific verdicts, diff binding, trust-anchor separation, revocation and a verifier that runs as a required GitHub check.
+
+### 11.2 Why the current Stamp design does not meet Stage 98
+
+1. **Three personas are not three independently authenticated AI identities.** The server-attested flow creates named prompt personas such as security, standards and product, but all their approvals are signed by the same stamp-server review-signing key. The reviewer label is not a separate agent credential, runtime identity or independently controlled signing identity.
+2. **Server-side provider diversity is missing in the inspected path.** The server review pipeline imports the Anthropic client, requires ANTHROPIC_API_KEY, and resolves one STAMP_REVIEWER_MODEL value for the whole server. That does not produce three reviewer-specific provider/model execution lineages or the required minimum of two independently evidenced provider lineages. The CLI can configure OpenAI-compatible backends (including local endpoints) per reviewer in local mode, but Stamp explicitly classifies local-only mode as advisory with no attestation trust.
+3. **Peer-agentic reviews are not a substitute.** The peer review plan explicitly says peer reviews are ordinary GitHub PR reviews, do not sign Stamp attestations and do not gate merges. The listener is a foreground command on each teammate's machine, not an always-on autonomous council. Its independent operator keys authenticate human/operator seats, not a server-attested model-execution receipt for a Stage 98 internal agent vote.
+4. **The trust root is separate and operationally substantial.** A Stamp deployment requires a server-side signing key, an independently trusted server public key, admin-capability keys for .stamp/** trust-anchor changes, a committed manifest and key rotation/revocation procedures. The server threat model acknowledges that compromise of the server signing key permits forged approvals until revocation.
+5. **Check evidence is not identical to Stage 98's envelope.** Stamp's local required_checks model records check exit codes/output hashes in an operator-signed attestation; its design says the server does not re-run those checks. That does not independently verify this repository's six CI matrix jobs, three CodeQL analyzers, full GitHub check inventory and unexpected deployment evidence against exact workflow-run IDs.
+6. **It is not a zero-setup dependency.** The GitHub-primary path still needs a Stamp review server and its synchronized copy of the repository, plus its pinned verification action. Server-gated mode changes the primary remote to a Stamp server and makes GitHub a downstream mirror, which is a larger architectural change than our existing GitHub-primary design. Server-side inference requires a provider credential and potentially paid Anthropic usage; no such credential or spend authority is configured for this project.
+7. **Peer-review cost and consent gates remain relevant.** The peer listener can send PR titles, changed paths and full diffs to Anthropic under each listener operator's account. Its own plan requires repository-declared endpoint consent and per-user spend caps. This cannot be treated as a free local-only review path.
+
+### 11.3 What can be reused as design inspiration
+
+Without importing Stamp or changing source code, its documented patterns may inform a future Stage 98 design:
+- Separate server-signed reviewer verdicts from the final aggregate decision.
+- Bind each verdict to an immutable prompt hash and exact full diff digest.
+- Put the trust-server key in a separate capability class from ordinary agent keys.
+- Require multi-signature administration for reviewer prompts, manifests and trust-anchor changes.
+- Verify the final attestation in a pinned GitHub PR check.
+- Make key revocation and prompt-version changes invalidate prior evidence.
+
+These concepts must be adapted to the existing AgentRunLedger, AgentCredentialLedger, ProviderDispatchCoordinator, VND reservation/receipt path, GitHubActionsRunVerifier and append-only audit model. Do not deploy Stamp as a parallel source of truth or introduce a second competing agent/financial ledger.
+
+### 11.4 Decision and next action
+
+Stamp 2.x is the strongest external design reference reviewed in this pass, but **the published server-attested path still has one signing identity and one Anthropic model configuration**, while the peer-agent path is explicitly non-authorizing. It therefore does not solve the three-identity / two-provider Stage 98 quorum. Treat it as a design reference, not an approved council provider.
+
+Continue the no-source bootstrap investigation. The immediate question is whether a genuinely independent, cryptographically verifiable reviewer can be bootstrapped without a prior source-code change that only the not-yet-existing council can authorize. The GitHub-hosted local model and Stamp's server-attested patterns are research inputs; neither is currently authorized to vote. Keep the source-code gate closed until that circular trust problem is solved without self-approval, invented identities, paid calls or weakened quorum.
+
+### 11.5 Actions taken
+
+Read-only inspection of the public MIT-licensed Stamp repository's README, server-attested review plan, peer-agentic review plan, server review pipeline, v4 attestation types, server README, and pinned PR verification action. No package was installed, no server provisioned, no credentials accessed, no code copied, no inference/API request made, no paid spend, no GitHub write to the external repository, and no deployment.
+
+### Primary sources checked on 6 December 2026
+
+- [OpenThinkAI Stamp CLI](https://github.com/OpenThinkAi/stamp-cli)
+- [Stamp server-attested reviews design](https://github.com/OpenThinkAi/stamp-cli/blob/main/docs/plans/server-attested-reviews.md)
+- [Stamp peer-agentic reviews design](https://github.com/OpenThinkAi/stamp-cli/blob/main/docs/plans/peer-agentic-reviews.md)
+- [Stamp v4 approval and attestation types](https://github.com/OpenThinkAi/stamp-cli/blob/main/src/lib/attestationV4.ts)
+- [Stamp server review pipeline](https://github.com/OpenThinkAi/stamp-cli/blob/main/src/server/reviewPipeline.ts)
+- [Stamp pinned PR verification action](https://github.com/OpenThinkAi/stamp-cli/blob/main/.github/actions/verify-attestation/action.yml)
