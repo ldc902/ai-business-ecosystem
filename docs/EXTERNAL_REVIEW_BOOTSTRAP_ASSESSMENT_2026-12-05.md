@@ -224,3 +224,60 @@ Read-only inspection only: public README, repository metadata, main source files
 - [Tinfoil security and privacy FAQ](https://tinfoil.sh/security-and-privacy-faq)
 - [Open Tinfoil SDK upgrade PR #12](https://github.com/tinfoilsh/verifiable-reviewer/pull/12)
 - [Tinfoil verifier Go module](https://pkg.go.dev/github.com/tinfoilsh/verifier)
+
+## 11. 6 December 2026 — Stamp 2.x server-attested review due diligence
+
+**Disposition: promising reference architecture, but not an acceptable drop-in Stage 98 council bootstrap.** No Stamp component was installed, deployed, copied or executed.
+
+### 11.1 What is technically useful
+
+The public [OpenThinkAI/stamp-cli](https://github.com/OpenThinkAi/stamp-cli) repository is MIT-licensed, and its current 2.x design includes several relevant controls:
+
+- The server-attested review path moves prompt selection and the LLM call to a server. The server fetches canonical reviewer prompts itself, hashes the exact prompt bytes, hashes the diff it actually receives, and signs a per-reviewer verdict using its own Ed25519 review key.
+- Its v4 approval binds reviewer name, verdict, prompt SHA-256, diff SHA-256, base SHA, head SHA, issue time, server key identity and optionally canonical repository identity. The outer attestation binds the complete merge diff and carries the server signatures.
+- The verification path resolves the server public key through a committed trust manifest and checks its server capability. .stamp/** trust-anchor changes are separately protected by admin-capability signatures, with configurable multi-signature requirements.
+- The GitHub-primary “Attested PRs” trust model uses a SHA-pinned stamp/verify-attestation action and a required PR check; GitHub can remain the primary source host instead of switching to the stamp-server remote.
+- The peer-agentic review design has distinct operator Ed25519 keys, checks reviewer membership/revocation against the protected manifest at base and tip, excludes the author, and binds a GitHub review to an exact PR head SHA.
+
+These are useful design references for server-held signing keys, canonical prompt binding, role-specific verdicts, diff binding, trust-anchor separation, revocation and a verifier that runs as a required GitHub check.
+
+### 11.2 Why the current Stamp design does not meet Stage 98
+
+1. **Three personas are not three independently authenticated AI identities.** The server-attested flow creates named prompt personas such as security, standards and product, but all their approvals are signed by the same stamp-server review-signing key. The reviewer label is not a separate agent credential, runtime identity or independently controlled signing identity.
+2. **Server-side provider diversity is missing in the inspected path.** The server review pipeline imports the Anthropic client, requires ANTHROPIC_API_KEY, and resolves one STAMP_REVIEWER_MODEL value for the whole server. That does not produce three reviewer-specific provider/model execution lineages or the required minimum of two independently evidenced provider lineages. The CLI can configure OpenAI-compatible backends (including local endpoints) per reviewer in local mode, but Stamp explicitly classifies local-only mode as advisory with no attestation trust.
+3. **Peer-agentic reviews are not a substitute.** The peer review plan explicitly says peer reviews are ordinary GitHub PR reviews, do not sign Stamp attestations and do not gate merges. The listener is a foreground command on each teammate's machine, not an always-on autonomous council. Its independent operator keys authenticate human/operator seats, not a server-attested model-execution receipt for a Stage 98 internal agent vote.
+4. **The trust root is separate and operationally substantial.** A Stamp deployment requires a server-side signing key, an independently trusted server public key, admin-capability keys for .stamp/** trust-anchor changes, a committed manifest and key rotation/revocation procedures. The server threat model acknowledges that compromise of the server signing key permits forged approvals until revocation.
+5. **Check evidence is not identical to Stage 98's envelope.** Stamp's local required_checks model records check exit codes/output hashes in an operator-signed attestation; its design says the server does not re-run those checks. That does not independently verify this repository's six CI matrix jobs, three CodeQL analyzers, full GitHub check inventory and unexpected deployment evidence against exact workflow-run IDs.
+6. **It is not a zero-setup dependency.** The GitHub-primary path still needs a Stamp review server and its synchronized copy of the repository, plus its pinned verification action. Server-gated mode changes the primary remote to a Stamp server and makes GitHub a downstream mirror, which is a larger architectural change than our existing GitHub-primary design. Server-side inference requires a provider credential and potentially paid Anthropic usage; no such credential or spend authority is configured for this project.
+7. **Peer-review cost and consent gates remain relevant.** The peer listener can send PR titles, changed paths and full diffs to Anthropic under each listener operator's account. Its own plan requires repository-declared endpoint consent and per-user spend caps. This cannot be treated as a free local-only review path.
+
+### 11.3 What can be reused as design inspiration
+
+Without importing Stamp or changing source code, its documented patterns may inform a future Stage 98 design:
+- Separate server-signed reviewer verdicts from the final aggregate decision.
+- Bind each verdict to an immutable prompt hash and exact full diff digest.
+- Put the trust-server key in a separate capability class from ordinary agent keys.
+- Require multi-signature administration for reviewer prompts, manifests and trust-anchor changes.
+- Verify the final attestation in a pinned GitHub PR check.
+- Make key revocation and prompt-version changes invalidate prior evidence.
+
+These concepts must be adapted to the existing AgentRunLedger, AgentCredentialLedger, ProviderDispatchCoordinator, VND reservation/receipt path, GitHubActionsRunVerifier and append-only audit model. Do not deploy Stamp as a parallel source of truth or introduce a second competing agent/financial ledger.
+
+### 11.4 Decision and next action
+
+Stamp 2.x is the strongest external design reference reviewed in this pass, but **the published server-attested path still has one signing identity and one Anthropic model configuration**, while the peer-agent path is explicitly non-authorizing. It therefore does not solve the three-identity / two-provider Stage 98 quorum. Treat it as a design reference, not an approved council provider.
+
+Continue the no-source bootstrap investigation. The immediate question is whether a genuinely independent, cryptographically verifiable reviewer can be bootstrapped without a prior source-code change that only the not-yet-existing council can authorize. The GitHub-hosted local model and Stamp's server-attested patterns are research inputs; neither is currently authorized to vote. Keep the source-code gate closed until that circular trust problem is solved without self-approval, invented identities, paid calls or weakened quorum.
+
+### 11.5 Actions taken
+
+Read-only inspection of the public MIT-licensed Stamp repository's README, server-attested review plan, peer-agentic review plan, server review pipeline, v4 attestation types, server README, and pinned PR verification action. No package was installed, no server provisioned, no credentials accessed, no code copied, no inference/API request made, no paid spend, no GitHub write to the external repository, and no deployment.
+
+### Primary sources checked on 6 December 2026
+
+- [OpenThinkAI Stamp CLI](https://github.com/OpenThinkAi/stamp-cli)
+- [Stamp server-attested reviews design](https://github.com/OpenThinkAi/stamp-cli/blob/main/docs/plans/server-attested-reviews.md)
+- [Stamp peer-agentic reviews design](https://github.com/OpenThinkAi/stamp-cli/blob/main/docs/plans/peer-agentic-reviews.md)
+- [Stamp v4 approval and attestation types](https://github.com/OpenThinkAi/stamp-cli/blob/main/src/lib/attestationV4.ts)
+- [Stamp server review pipeline](https://github.com/OpenThinkAi/stamp-cli/blob/main/src/server/reviewPipeline.ts)
+- [Stamp pinned PR verification action](https://github.com/OpenThinkAi/stamp-cli/blob/main/.github/actions/verify-attestation/action.yml)
