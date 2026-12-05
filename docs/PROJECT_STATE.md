@@ -1951,3 +1951,34 @@ Finish the Stage 98 documentation-only Draft PR with exact-head CI/CodeQL and ch
 - PR creation head was `68cce7f61e1ad0d446223ffa593572f7ac12c760`; the final checkpoint commit below advances the head, so re-fetch the PR before using workflow results.
 - PR scope is three documentation paths only: `CONTINUE_HERE.md`, `docs/PROJECT_STATE.md`, and `docs/STAGE_98_SOURCE_BOUND_AI_COUNCIL_REVIEW_PROTOCOL_2026-12-05.md`. No application source or workflow was modified.
 - PR #205 is deliberately Draft. Recheck the complete check-run/deployment inventory and exact-head CI/CodeQL after the final docs checkpoint. Do not mark ready or merge based on prior-head results.
+
+
+## 62. Stage 98 source-bound council protocol documentation merged — 5 December 2026
+
+### Merge evidence
+- [PR #205](https://github.com/ldc902/ai-business-ecosystem/pull/205) merged as squash commit `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`.
+- Exact pre-merge head `e3a3571c76536457830f4789a5f109754b3822e8`, based on `main` `ebbcdab776c0070305493575d02a25117e15a81b`.
+- Exact-head PR CI [47522501113](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47522501113) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs.
+- Exact-head CodeQL [47522498336](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47522498336) passed Python, JavaScript/TypeScript and GitHub Actions analyzers (3/3).
+- Check inventory had six successful CI checks, three successful CodeQL analyzer jobs and aggregate CodeQL; no Cloudflare Pages check appeared. The deployments-list endpoint was not readable through the connected GitHub integration, so complete deployment state is unverified. This PR changed documentation only; the owner previously disabled the Preview branch and automatic production deployment.
+
+### Merged documentation
+- Added `docs/STAGE_98_SOURCE_BOUND_AI_COUNCIL_REVIEW_PROTOCOL_2026-12-05.md`, defining immutable PR/diff and source evidence, six-job CI/CodeQL verification, full check/deployment inventory, authenticated reviewer roles, unanimous quorum, actual execution lineage, append-only decisions, staleness/replay/race handling and adversarial validation.
+- Updated `docs/PROJECT_STATE.md` and `CONTINUE_HERE.md`.
+- Documentation-only merge: no application source, workflow, secrets, provider settings, runtime behavior or database changed. It did not create a council decision or approve PR #202/#203.
+
+### Main and post-merge checks
+- Main observed at merge commit `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`.
+- Post-merge CI [47524295111](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47524295111) and CodeQL [47524294538](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47524294538) were in progress at the latest run read; they are not yet post-merge validation evidence.
+- No Cloudflare Pages check appeared in the merge-commit check-run snapshot. Deployment-list retrieval was unavailable; no production deployment is claimed.
+- PR #202 and #203 remain open Draft, with no actual AI-council review submission.
+
+### Remaining source-change blocker
+- Business council remains on the demo-only legacy gateway; it is not connected to source-bound individual provider execution.
+- Previous local Ollama authorization is consumed. No new local inference was authorized or performed.
+- Paid provider flags, credentials and rate cards are not verified as enabled. No provider request, keyring access or VND reservation was made.
+- Stage 98 is design only. Do not implement application source under a fabricated or self-issued council approval.
+- Preserve `AgentRunLedger.create_run()` product branch/SHA invariants when designing PR-review assignments.
+
+### One next action
+Verify post-merge main CI/CodeQL on `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`. Then identify a lawful independent inference route already available and authorized, or record the exact owner setup requirement if none exists, before implementing the source-review council. Keep PR #202/#203 Draft until the real council can review their exact revisions.
