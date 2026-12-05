@@ -34,7 +34,7 @@ Source-code changes require genuine, independent, exact-source AI-council approv
 
 ## Current PR queue
 
-Only [PR #202](https://github.com/ldc902/ai-business-ecosystem/pull/202) and [PR #203](https://github.com/ldc902/ai-business-ecosystem/pull/203) remain open. Both are Draft, lack genuine council decisions and must not be merged. PR #186 and PRs #189–#198 were closed as stale review surfaces with individual explanations; their source branches and commit histories remain preserved for possible selective recovery.
+Open PRs are [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202), [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203) and [#206](https://github.com/ldc902/ai-business-ecosystem/pull/206). PRs #202 and #203 are Draft, lack genuine council decisions and must not be merged. PR #206 is a documentation-only consolidation pass, Draft pending exact-head CI/CodeQL. PR #186 and PRs #189–#198 were closed as stale review surfaces with individual explanations; their source branches and commit histories remain preserved for possible selective recovery.
 
 Do not reopen a closed branch or merge old stacked ancestry wholesale. Compare the exact incremental diff against current main first.
 
