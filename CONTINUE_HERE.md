@@ -47,6 +47,12 @@ Verified code path:
 - Step-by-step, Windows-specific instructions for secure OpenAI key storage and GitHub `main` branch protection are in [docs/OWNER_SETUP_GUIDE_2026-12-05.md](docs/OWNER_SETUP_GUIDE_2026-12-05.md).
 - The ChatGPT encrypted API-key setup panel has been reopened in the current conversation; no key has been created or stored yet.
 
+## Owner-confirmed local credential setup — 5 December 2026
+
+- The owner ran `ai-ecosystem-provider-credential status` in the local Windows project environment and reported: `Credential backend: keyring.backends.Windows.WinVaultKeyring`; `openai: configured`; Anthropic, DeepSeek, Google Gemini, Groq and Meta: not configured.
+- Treat this as owner-reported, local-only status evidence. No secret value was exposed or read by ChatGPT. The key is stored in that Windows user's Credential Locker and is not automatically available to cloud workers or this session.
+- No further key-storage command is needed right now. This does not enable provider policy, model pricing, budgets, runtime networking or source-review inference.
+
 ## Provider connection discovery and setup
 
 - Plugin search did not reveal direct inference connectors for Anthropic, Gemini, DeepSeek or Groq. The installed OpenAI Developers connection is documentation, not inference.
@@ -61,7 +67,7 @@ No always-on cloud worker/API, production deployment, public publication, sale, 
 
 ## One next action
 
-Guide the owner through the secure key panel and local Windows keyring command in [the setup guide](docs/OWNER_SETUP_GUIDE_2026-12-05.md); then verify non-secret keyring status only. A key alone is not spend authorization. The owner must also save the documented GitHub `main` protection rule because the connected tool cannot write repository administration settings. Until independent reviewer identities and genuine source-bound receipts exist, keep PR #202/#203 Draft.
+Continue no-cost implementation planning and integration verification for the governed council. Before any OpenAI call, the ecosystem still needs an enabled exact-model provider policy with owner billing/data-sharing attestations, an owner-confirmed immutable model price and USD/VND snapshot, existing daily/monthly VND budgets, an exact one-shot approval/reservation and a supervised runtime connection to the adapter. The key is already reported configured locally; do not ask the owner to repeat key setup. Keep PR #202/#203 Draft until independent source-bound council receipts exist. The repository owner may separately enable `main` protection using the setup guide; the connected tool cannot change repository admin settings.
 
 ## Resume procedure
 
@@ -88,3 +94,8 @@ Guide the owner through the secure key panel and local Windows keyring command i
 - CodeQL [47525693442](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47525693442) passed all three analyzers.
 - Signed build attestation [47526347826](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47526347826) passed `build-wheel` and `attest-wheel`.
 - The secure OpenAI key panel was opened again, but no key creation or local keyring storage is confirmed.
+
+
+### Owner-confirmed credential status — 5 December 2026
+
+The owner reported local command output from `ai-ecosystem-provider-credential status`: backend `keyring.backends.Windows.WinVaultKeyring`; OpenAI `configured`; Anthropic, DeepSeek, Google Gemini, Groq and Meta `not configured`. This confirms only the local keyring metadata. No secret value was supplied or read by ChatGPT, and the key is not shared with remote workers. The new checkpoint keeps the paid-inference gate closed.

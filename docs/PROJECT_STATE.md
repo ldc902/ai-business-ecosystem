@@ -2067,3 +2067,30 @@ Complete the secure OpenAI project-key setup in the provider UI and separately a
 
 ### One next action
 Have the owner complete the secure setup panel and the local hidden-input keyring command, then verify only `ai-ecosystem-provider-credential status`; separately save the documented `main` branch protection rule. Continue source-council implementation only after genuine independent reviewer execution can be authorized and evidenced. Keep PR #202/#203 Draft until that gate exists.
+
+
+## 66. Owner-confirmed OpenAI keyring status and remaining live-dispatch prerequisites — 5 December 2026
+
+### Owner-reported local credential status
+- The owner supplied output from `ai-ecosystem-provider-credential status` in the local Windows project environment.
+- Credential backend: `keyring.backends.Windows.WinVaultKeyring`.
+- OpenAI: `configured`.
+- Anthropic, DeepSeek, Google Gemini, Groq and Meta: `not configured`.
+- This is owner-reported status metadata only. No raw key was sent to or read by ChatGPT. The secret remains in the Windows user's local Credential Locker and is not automatically accessible to the connected ChatGPT/GitHub session, Railway or other hosts.
+- The key-storage step is complete for that local Windows environment. Do not ask the owner to repeat it unless future status evidence shows the credential is missing.
+
+### Why a provider call is still not ready
+- Stage 60 initializes provider policies disabled, with empty model/agent/data-class allowlists and zero token ceilings until explicitly configured. Provider eligibility also needs owner billing-limit and data-sharing attestations.
+- Stage 64 includes an OpenAI Responses adapter, but network execution defaults off and the adapter is not wired into the FastAPI/worker runtime.
+- Stage 65 does not pre-seed model pricing or USD/VND exchange rates. An exact immutable schedule and FX snapshot require owner confirmation; the request's maximum cost must match its exact one-shot VND approval and daily/monthly budget reservations.
+- Stage 61/62 approval and reservation are pre-dispatch gates, not a live inference service. A key alone cannot create or bypass them.
+- Stage 98 source-bound council review is also not implemented. PR #202/#203 still have no genuine reviewer submissions; no simulated vote is permitted.
+
+### Verified current checkpoint evidence before this note
+- Live main parent: `ae947cbadee16b08884f45692cce2e744519f667`.
+- CI [47526563146](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47526563146) had four of six OS/Python jobs successful at the latest exact read; both Windows jobs were still running. Recheck exact status before claiming all six.
+- CodeQL [47526562854](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47526562854) passed all three analyzers.
+- Main remains unprotected (`protected: false`); no rulesets configured at the last read. The connected GitHub integration cannot write repository settings.
+
+### One next action
+Continue no-cost integration and governance work; do not make a provider request yet. The local OpenAI keyring setup is complete, but model policy, price/FX confirmation, VND budgets, an exact one-shot owner approval, supervised runtime wiring and independent source-review council execution remain mandatory before any inference. Keep PR #202/#203 Draft.

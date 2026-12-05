@@ -70,3 +70,8 @@ If the Settings tab or save action is unavailable, the signed-in account may not
 ## What I will keep doing
 
 I will continue ordinary repository engineering, exact-head test verification, documentation, and council-runtime integration work that can be performed safely. I will not fabricate AI-council votes, bypass the source-approval gate, read your key in chat, or trigger paid inference without the separate action-specific approval.
+
+
+## C. Setup result recorded
+
+The owner reported the local status command completed successfully with backend `keyring.backends.Windows.WinVaultKeyring` and `openai: configured`. **No further credential setup is needed right now.** Do not copy the key into chat, GitHub or `.env`. This confirms only local storage; it does not enable inference or authorize spending.
