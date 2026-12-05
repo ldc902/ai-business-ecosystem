@@ -1,6 +1,6 @@
 # AI Business Ecosystem — current project checkpoint
 
-**Checkpoint date:** 6 December 2026 (Asia/Ho_Chi_Minh; live audit at 00:21)  
+**Checkpoint date:** 6 December 2026 (Asia/Ho_Chi_Minh; live audit at 01:50)  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Verified main tip:** [`4e8c85ccfc6ffbac602fe9ecf6c7e5591e28d9c5`](https://github.com/ldc902/ai-business-ecosystem/commit/4e8c85ccfc6ffbac602fe9ecf6c7e5591e28d9c5), parent `a6a5a4d1018b994fe929a638dc6caf3944fe7e12`; the tip changes only `CONTINUE_HERE.md` and `docs/PROJECT_STATE.md`.  
 **Checkpoint rule:** This is the only current-state handoff. Stage reports and older audit documents are historical evidence, not competing status sources.
@@ -50,7 +50,7 @@ The current source already includes:
 
 Important separation:
 
-1. The five-role business-opportunity council still uses the demo-only legacy `LLMGateway`; it is not the GitHub source-review council.
+1. The five-role business-opportunity council still uses the demo-only legacy `LLMGateway`; it is not the GitHub source-review council. The current Railway model catalogue exposes only Anthropic `claude-sonnet-5-5`; read-only task and automation inventories are empty. No task was launched because it would incur costs and no operation-specific spend approval exists.
 2. The individual-agent provider executor supports OpenAI, DeepSeek and Groq, but does not turn the business council into a live provider council.
 3. The GitHub source-review council has no authenticated PR/diff assignment, immutable vote ledger or aggregate approval decision yet.
 
@@ -92,7 +92,7 @@ Research files under `docs/` are hypotheses and dated evidence. Interview guides
 
 - PR #206 — documentation consolidation — **merged** as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` from exact branch head `d722884cfaa22161e3ce36adb6ed963ae960e96f`. It changed 21 root/docs paths only. Exact-head CI [47542752681](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542752681) passed 6/6 and CodeQL [47542747526](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542747526) passed 3/3. This PR did not change application or infrastructure behavior.
 - PR #202 (Stage 96) and PR #203 (Stage 97) remain the two open source-code PRs; both remain Draft, have no submitted reviews, and lack genuine source-council decisions. Do not merge them.
-- PR #207 is the active documentation-only review surface on `docs/live-governance-checkpoint-2026-12-06`. The owner-directive file now contains only the 6 December replacement wording; the prior 2 December directive was removed. This same PR now records the GitHub Models inference retirement finding and updates the root handoff; these are research/checkpoint documentation changes only. Keep the PR Draft until exact-head checks and the independent review required by active ruleset #28823231 are satisfied.
+- PR #207 is the active documentation-only review surface on `docs/live-governance-checkpoint-2026-12-06`, exact head `2ab1d9f1521c7040622cb1c7c3dbdd997537c7ba`. The owner-directive file contains only the 6 December replacement wording on this PR branch; the prior 2 December directive is removed there, but still remains on `main` until this PR is approved and merged. It also records the GitHub Models retirement, CPU-only local-model feasibility and precise Stage 98 lineage interpretation. Exact-head CI [47556232519](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47556232519) and CodeQL [47556226779](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47556226779) were in progress at 01:50; independent reviews: 0; review threads: 0. Keep the PR Draft until exact-head checks pass and the independent review required by active ruleset #28823231 is satisfied.
 
 Keep only focused, reviewable work surfaces. Before reopening or recovering any historical branch, compare it with live `main`, identify the exact incremental files, check dependency order, and create one new PR on current main. Never merge stale stacked ancestry wholesale.
 
