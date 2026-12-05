@@ -1841,3 +1841,39 @@ Have the Cloudflare account owner set Preview branch to **None**, verify whether
 
 Fetch the final result and pytest summary for the remaining Windows Python 3.11 job in workflow 47504717295, then update this checkpoint with the exact six-job outcome before advancing.
 
+
+
+## 59. Stage 109B.4B merged and Stage 94 local-runtime hardening selectively recovered — 5 December 2026
+
+### Stage 109B.4B merged and validated
+
+- PR [#199](https://github.com/ldc902/ai-business-ecosystem/pull/199) merged on 5 December 2026 at 09:54:28 UTC as merge commit `34ec683f29417a986e936d417a335bb9195f3a1a`.
+- Reviewed PR head: `5a56d8247fc51e9b2bbdfb784ac4fdd83eb969c6`; base main before merge: `614b7ecaf3a63a17768d11a74437cbf4b18ada26`.
+- Exact PR-head CI [47506116420](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47506116420) completed successfully across all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. CodeQL [47506117153](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47506117153) passed Python, GitHub Actions and JavaScript/TypeScript analyzers (3/3).
+- Post-merge main CI [47506636795](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47506636795) completed successfully on merge commit `34ec683f29417a986e936d417a335bb9195f3a1a`; all six matrix jobs passed compileall and pytest.
+- PR #199 had no Cloudflare Pages check, preview URL or Pages issue comment. This was consistent with the owner's explicit confirmation that Preview branch is set to None and automatic production deployment is disabled. The GitHub connector does not expose the complete Cloudflare deployment inventory; do not overstate the scope of this observation.
+- No production deployment, provider dispatch, spending, publication, buyer contact, purchase, payout or revenue occurred or was verified.
+
+### Stage 94 selective recovery and current PR
+
+- The next incomplete dependency was the Stage 94 local-runtime hardening recorded on PR #186, not another independent trust-anchor implementation.
+- Original PR #186 head was `28d6b4e9d2cb7a40329ec365372cb4dc503d8074`; it had diverged from current main (51 commits ahead / 9 behind, merge base `9c41fbb2d1ce63f2d9c52c8810fc8a726077b7af`). Main's nine subsequent changed paths did not overlap PR #186's 17 changed paths.
+- Created branch `feat/stage-94-selective-mainline-recovery-2026-12-05` directly from the new main merge commit, then ported only the 17 changed file snapshots into one commit. No whole-branch merge, rebase, force-push or history rewrite was used.
+- Source commit before this checkpoint-only update: `c7d6f6cd5fc2d767dd0c633280d710e0a5c601f9`, parent `34ec683f29417a986e936d417a335bb9195f3a1a`. PR [#200](https://github.com/ldc902/ai-business-ecosystem/pull/200) was opened as a draft against main.
+- The recovered changes include final-answer-only Ollama responses with thinking disabled; sanitized adapter errors; optional independent local semantic review plus source-matched unsigned test evidence; distinct Ollama model-digest checks; bounded Git stdout/process execution; shared workspace read deadlines; isolated Git environment; exact branch/SHA Git-object reads; and regression tests.
+- Static review covered the changed Git reader/process boundary, local supervisor preflight and credential transport, Ollama response validation, semantic reviewer model identity and fail-closed status handling. No concrete defect was identified in that review. This is not a complete runtime/operational acceptance.
+- The prior owner-machine Stage 94 inference/reviewer outcome remains blocked historical evidence (no acceptance criteria assessed and no validation evidence supplied). It was not replayed. No new local inference was run.
+- PR #200 had no Cloudflare Pages check or preview URL at the time of this checkpoint. The earlier Cloudflare check on the original PR #186 predates the owner's settings confirmation and is not evidence of a new preview under the current settings.
+- PR #200's push-triggered CI run was superseded/cancelled after the pull-request workflow started. Its exact-head pull-request CI [47507102096](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47507102096) and CodeQL [47507098988](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47507098988) were running on `c7d6f6cd5fc2d767dd0c633280d710e0a5c601f9` when this documentation checkpoint was prepared. Because this commit changes the branch head, those results are historical for the predecessor SHA; fetch fresh CI and CodeQL for the new exact head before making any readiness or merge decision.
+- No PR merge, production deployment, provider call, generated-code execution, external business action or financial action is included in PR #200.
+
+### Remaining dependency order
+
+- Original PR #186 remains open on its stale, diverged branch; PR #200 is its focused replacement/recovery against current main. Do not merge #186.
+- PRs #187 through #198 remain a dependent stack based successively on the original #186–#197 branch chain. Do not merge them wholesale. After PR #200 is reviewed and merged, selectively recover the next incremental change from PR #187 onto the then-current main, validate it, and proceed in order.
+- PR #184 is an older documentation-only checkpoint branch with a stale main base. Do not merge it wholesale; recover only any still-useful documentation after checking current content.
+- The Stage 109B.5 TUF adoption investigation is a candidate direction for a later trust/distribution design, but it is deferred until the existing Stage 94 / Stage 95–106 dependency chain is reconciled. The current trust-bundle verifier remains signature verification against an explicit caller-supplied key only. There is no owner-authenticated root, independent monotonic rollback authority, trusted-time source, TPM appraisal, host admission or execution authorization.
+
+### One next action
+
+Fetch the current PR #200 branch HEAD after this documentation update, then require a fresh exact-head six-job Ubuntu/macOS/Windows × Python 3.11/3.12 CI pass, fresh CodeQL 3/3, a static final diff review and no unexpected Cloudflare Pages check/preview. Only then mark PR #200 ready and merge it. After merge, recover PR #187's incremental changes onto current main rather than touching its stale parent history.
