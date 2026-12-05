@@ -36,7 +36,8 @@ Current code includes:
 - SQLite-backed task queue, agent registry, source-bound run ledger, message/audit records, idempotency, bounded retries, leases and stale-worker fencing.
 - Owner-scoped action approvals, VND budget reservations, append-only adjudication/completion records and provenance checks.
 - Local Ollama agent adapter, Git-object workspace reader, fixed-path artifact writer/verifier and independent reviewer.
-- A shared one-attempt provider executor, with an OpenAI Responses adapter and fixed-base-URL DeepSeek/Groq Chat Completions adapters, behind source-bound agent identity, one-shot owner approval, VND budget reservation, immutable price binding, credential broker and usage receipts.
+- A shared one-attempt provider executor, with OpenAI Responses and fixed-base-URL DeepSeek/Groq Chat Completions adapters, behind source-bound agent identity, one-shot owner approval, VND budget reservation, immutable price binding, credential broker and usage receipts.
+- A bounded verifier trust-bundle parser and caller-pinned Ed25519 signature verifier (Stage 109B.4/B). It verifies only against an explicitly supplied public key; it does not provide owner-root enrollment, trusted key custody, anti-rollback or host admission.
 - A five-role business-opportunity council and separate source-bound proposal/reviewer primitives. These are not yet connected into a genuine GitHub PR/diff council that can issue a unanimous source-bound decision.
 
 These are code capabilities, not proof that a production service or all providers are currently executing. The current local data model is SQLite and must be treated as **single-instance**. PostgreSQL/shared-queue migration is required before horizontal scaling or independent API/worker replicas.
