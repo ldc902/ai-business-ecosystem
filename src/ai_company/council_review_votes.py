@@ -216,9 +216,6 @@ class CouncilReviewVoteSubmissionService:
             or identity.role != assignment.get("role")
             or identity.credential_id != assignment.get("credential_id")
             or identity.correlation_id != assignment.get("correlation_id")
-            or identity.provider_id != assignment.get("provider_id")
-            or identity.model_id != assignment.get("model_id")
-            or identity.adapter_version != assignment.get("adapter_version")
         ):
             raise CouncilReviewVoteSubmissionError(
                 "The verified workflow identity does not match its immutable admission and assignment records."
@@ -251,9 +248,9 @@ class CouncilReviewVoteSubmissionService:
             or payload.get("assignment_id") != assignment.get("assignment_id")
             or payload.get("run_id") != identity.run_id
             or payload.get("role") != identity.role
-            or payload.get("provider_id") != identity.provider_id
-            or payload.get("model_id") != identity.model_id
-            or payload.get("adapter_version") != identity.adapter_version
+            or payload.get("provider_id") != assignment.get("provider_id")
+            or payload.get("model_id") != assignment.get("model_id")
+            or payload.get("adapter_version") != assignment.get("adapter_version")
             or payload.get("source_sha") != envelope.head_sha
         ):
             raise CouncilReviewVoteSubmissionError(
@@ -278,9 +275,9 @@ class CouncilReviewVoteSubmissionService:
                 run_id=identity.run_id,
                 correlation_id=identity.correlation_id,
                 registry_version=assignment["registry_version"],
-                provider_id=identity.provider_id,
-                model_id=identity.model_id,
-                adapter_version=identity.adapter_version,
+                provider_id=assignment["provider_id"],
+                model_id=assignment["model_id"],
+                adapter_version=assignment["adapter_version"],
             )
             vote = self.ledger.record_vote(
                 round_id,
