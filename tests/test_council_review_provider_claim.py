@@ -57,6 +57,7 @@ def _seed_council(database: str, *, architect_registry_version: int) -> tuple[Co
         "pull_request_number": 999,
         "base_ref": "main",
         "base_sha": BASE_SHA,
+        "merge_base_sha": BASE_SHA,
         "head_ref": BRANCH,
         "head_sha": HEAD_SHA,
         "diff_manifest_sha256": MANIFEST_SHA,
@@ -89,10 +90,16 @@ def _seed_council(database: str, *, architect_registry_version: int) -> tuple[Co
             provider_id = PROVIDER if role == ROLE else "groq"
             model_id = MODEL if role == ROLE else f"test-model-{role}"
             adapter_version = ADAPTER if role == ROLE else "groq-chat-v1"
+            read_only_scopes = [
+                "actions:read", "checks:read", "code_scanning:read",
+                "contents:read", "deployments:read", "pull_requests:read",
+            ]
             contract = {
                 "schema_version": 1,
                 "protocol_version": "council-pr-review-task/1",
+                "purpose": "read-only-source-bound-review",
                 "assignment_id": assignment_id,
+                "read_only_scopes": read_only_scopes,
                 "round_id": round_id,
                 "envelope_sha256": envelope_sha256,
                 "role": role,
@@ -119,7 +126,7 @@ def _seed_council(database: str, *, architect_registry_version: int) -> tuple[Co
                     assignment_id, round_id, role, role, credential_id, run_id,
                     correlation_id, architect_registry_version if role == ROLE else 1, provider_id, model_id, adapter_version,
                     contract_sha, task_sha,
-                    _canonical(["actions:read", "checks:read", "contents:read"]).decode(),
+                    _canonical(read_only_scopes).decode(),
                     _utc(now - timedelta(minutes=1)), _utc(now + timedelta(minutes=20)),
                 ),
             )
@@ -137,6 +144,7 @@ def _seed_council(database: str, *, architect_registry_version: int) -> tuple[Co
                 "adapter_version": adapter_version,
                 "task_contract_sha256": contract_sha,
                 "task_input_sha256": task_sha,
+                "read_only_scopes": read_only_scopes,
                 "assigned_at": _utc(now - timedelta(minutes=1)),
                 "expires_at": _utc(now + timedelta(minutes=20)),
             }
@@ -148,14 +156,15 @@ def _packet_for(assignment: dict, review_round: dict) -> CouncilReviewTaskPacket
     contract = {
         "schema_version": 1,
         "protocol_version": "council-pr-review-task/1",
+        "purpose": "read-only-source-bound-review",
         "assignment_id": assignment["assignment_id"],
+        "read_only_scopes": assignment["read_only_scopes"],
         "round_id": assignment["round_id"],
         "envelope_sha256": review_round["envelope_sha256"],
         "role": assignment["role"],
         "agent_id": assignment["agent_id"],
         "run_id": assignment["run_id"],
         "correlation_id": assignment["correlation_id"],
-        "read_only_scopes": ["actions:read", "checks:read", "contents:read"],
         "may_cast_vote": False,
         "may_merge": False,
         "may_deploy": False,
@@ -176,10 +185,11 @@ def _packet_for(assignment: dict, review_round: dict) -> CouncilReviewTaskPacket
         "task_contract_sha256": assignment["task_contract_sha256"],
         "reviewer": reviewer,
         "review_source": {
-            "repository_full_name": "ldc902/ai-business-ecosystem",
-            "pull_request_number": 999,
+            "repository_full_name": envelope["repository_full_name"],
+            "pull_request_number": envelope["pull_request_number"],
             "base_ref": envelope["base_ref"],
             "base_sha": envelope["base_sha"],
+            "merge_base_sha": envelope["merge_base_sha"],
             "head_ref": envelope["head_ref"],
             "head_sha": envelope["head_sha"],
             "diff_manifest_sha256": envelope["diff_manifest_sha256"],
