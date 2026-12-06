@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
 from typing import Any
 
 from .approvals import ApprovalExecutor
@@ -363,7 +364,8 @@ class CouncilReviewExecutionService:
         if (
             verified.get("verification_status") != "verified"
             or verified.get("receipt_sha256") != signed.evidence_sha256
-            or verified.get("output_sha256") != execution.output_sha256
+            or verified.get("output_sha256")
+                != hashlib.sha256(execution.output_text.encode("utf-8")).hexdigest()
         ):
             raise CouncilReviewExecutionOrchestrationError(
                 "The signed provider execution attestation did not verify against the settled Council record."
