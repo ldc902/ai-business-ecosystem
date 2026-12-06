@@ -13,7 +13,15 @@ from ai_company.council_review_candidate_builder import (
     CouncilReviewCandidateBuildUnavailable,
     CouncilReviewCandidateBuilder,
 )
-from ai_company.github_actions_review_checks import GitHubActionsCheckInventoryVerifier
+from ai_company.github_actions_review_checks import (
+    GitHubActionsCheckInventoryVerifier,
+    _STAGE98_CODEQL_ARTIFACT_NAMES,
+    _STAGE98_CODEQL_BRANCH,
+    _STAGE98_CODEQL_REQUIRED_STEPS,
+    _STAGE98_CODEQL_WORKFLOW_ID,
+    _STAGE98_CODEQL_WORKFLOW_NAME,
+    _STAGE98_CODEQL_WORKFLOW_PATH,
+)
 from ai_company.github_actions_review_source import GitHubReviewSourceVerifier
 
 REPOSITORY = "ldc902/ai-business-ecosystem"
@@ -63,11 +71,11 @@ def repo_object():
     }
 
 
-def pr_association():
+def pr_association(*, head_ref: str = HEAD_REF):
     return {
         "number": PR_NUMBER,
         "head": {
-            "ref": HEAD_REF,
+            "ref": head_ref,
             "sha": HEAD_SHA,
             "repo": repo_object(),
         },
@@ -121,9 +129,56 @@ def job_records(run: dict, names: tuple[str, ...], steps: tuple[str, ...], first
 
 
 class GitHubFixture:
-    def __init__(self, *, newest_ci_conclusion: str = "success", fork_head: bool = False):
-        self.ci_latest = run_record(101, workflow_id=432768155, kind="ci", run_number=2, conclusion=newest_ci_conclusion)
+    def __init__(
+        self,
+        *,
+        newest_ci_conclusion: str = "success",
+        fork_head: bool = False,
+        stage98_codeql: bool = False,
+    ):
+        self.head_ref = _STAGE98_CODEQL_BRANCH if stage98_codeql else HEAD_REF
+        self.authorization_headers = []
+        self.ci_latest = run_record(
+            101,
+            workflow_id=432768155,
+            kind="ci",
+            run_number=2,
+            conclusion=newest_ci_conclusion,
+        )
+        self.ci_latest["head_branch"] = self.head_ref
+        self.ci_latest["pull_requests"] = [pr_association(head_ref=self.head_ref)]
         self.codeql = run_record(201, workflow_id=438678570, kind="codeql", run_number=4)
+        self.codeql_artifacts = []
+        if stage98_codeql:
+            self.codeql.update(
+                workflow_id=_STAGE98_CODEQL_WORKFLOW_ID,
+                path=_STAGE98_CODEQL_WORKFLOW_PATH,
+                name=_STAGE98_CODEQL_WORKFLOW_NAME,
+                event="push",
+                head_branch=self.head_ref,
+                pull_requests=[],
+            )
+            self.codeql_artifacts = [
+                {
+                    "id": 301 + index,
+                    "name": name,
+                    "size_in_bytes": 4096,
+                    "digest": "sha256:" + hashlib.sha256(name.encode("utf-8")).hexdigest(),
+                    "created_at": "2026-12-06T05:56:00.000000Z",
+                    "expires_at": "2026-12-13T05:56:00.000000Z",
+                    "expired": False,
+                    "url": f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{301 + index}",
+                    "archive_download_url": f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{301 + index}/zip",
+                    "workflow_run": {
+                        "id": 201,
+                        "repository_id": REPOSITORY_ID,
+                        "head_repository_id": REPOSITORY_ID,
+                        "head_branch": self.head_ref,
+                        "head_sha": HEAD_SHA,
+                    },
+                }
+                for index, name in enumerate(_STAGE98_CODEQL_ARTIFACT_NAMES, start=1)
+            ]
         self.fork_head = fork_head
         self.pr = {
             "number": PR_NUMBER,
@@ -137,7 +192,7 @@ class GitHubFixture:
                 "repo": repo_object(),
             },
             "head": {
-                "ref": HEAD_REF,
+                "ref": self.head_ref,
                 "sha": HEAD_SHA,
                 "repo": (
                     {"id": 999, "node_id": "fork-node", "full_name": "someone/fork"}
@@ -147,6 +202,7 @@ class GitHubFixture:
         }
 
     def handler(self, request: httpx.Request) -> httpx.Response:
+        self.authorization_headers.append(request.headers.get("Authorization"))
         path = request.url.path
         if path == f"/repos/{REPOSITORY}/pulls/{PR_NUMBER}":
             return self.json(self.pr)
@@ -180,7 +236,11 @@ class GitHubFixture:
                 "content": base64.b64encode(RAW_BLOB).decode("ascii"),
             })
 
-        if path.endswith("/actions/workflows/432768155/runs") or path.endswith("/actions/workflows/438678570/runs"):
+        if (
+            path.endswith("/actions/workflows/432768155/runs")
+            or path.endswith("/actions/workflows/438678570/runs")
+            or path.endswith(f"/actions/workflows/{_STAGE98_CODEQL_WORKFLOW_ID}/runs")
+        ):
             is_ci = "432768155" in path
             selected = self.ci_latest if is_ci else self.codeql
             return self.json({"total_count": 1, "workflow_runs": [selected]})
@@ -194,9 +254,15 @@ class GitHubFixture:
                 "jobs": job_records(self.ci_latest, CI_NAMES, CI_STEPS, 1001),
             })
         if path.endswith(f"/actions/runs/{self.codeql['id']}/jobs"):
+            steps = _STAGE98_CODEQL_REQUIRED_STEPS if self.codeql["workflow_id"] == _STAGE98_CODEQL_WORKFLOW_ID else CODEQL_STEPS
             return self.json({
                 "total_count": len(CODEQL_NAMES),
-                "jobs": job_records(self.codeql, CODEQL_NAMES, CODEQL_STEPS, 2001),
+                "jobs": job_records(self.codeql, CODEQL_NAMES, steps, 2001),
+            })
+        if path.endswith(f"/actions/runs/{self.codeql['id']}/artifacts"):
+            return self.json({
+                "total_count": len(self.codeql_artifacts),
+                "artifacts": self.codeql_artifacts,
             })
         return httpx.Response(404, json={"message": f"Unhandled route: {path}"})
 
@@ -205,7 +271,12 @@ class GitHubFixture:
         return httpx.Response(200, json=value)
 
 
-def build_dependencies(fixture: GitHubFixture, *, clock=None):
+def build_dependencies(
+    fixture: GitHubFixture,
+    *,
+    clock=None,
+    codeql_workflow_id: int = 438678570,
+):
     transport = httpx.MockTransport(fixture.handler)
     source = GitHubReviewSourceVerifier(
         repository_full_name=REPOSITORY,
@@ -217,6 +288,7 @@ def build_dependencies(fixture: GitHubFixture, *, clock=None):
         repository_full_name=REPOSITORY,
         repository_id=REPOSITORY_ID,
         repository_node_id=REPOSITORY_NODE_ID,
+        codeql_workflow_id=codeql_workflow_id,
         transport=transport,
     )
     builder = CouncilReviewCandidateBuilder(
@@ -247,6 +319,44 @@ def test_builder_discovers_source_and_exact_latest_check_runs():
     # The registration-stage verifiers must independently reproduce the candidate.
     assert source.verify(envelope).diff_manifest.sha256 == envelope.diff_manifest_sha256
     assert checks.verify(envelope).sha256 == envelope.check_inventory_sha256
+
+
+def test_builder_supports_exact_head_stage98_codeql_and_artifact_digest():
+    now = datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc)
+    fixture = GitHubFixture(stage98_codeql=True)
+    builder, source, checks = build_dependencies(
+        fixture,
+        clock=lambda: now,
+        codeql_workflow_id=_STAGE98_CODEQL_WORKFLOW_ID,
+    )
+    read_token = "github-read-token-for-candidate-builder"
+
+    envelope = builder.build(PR_NUMBER, authorization_token=read_token)
+
+    assert envelope.head_ref == _STAGE98_CODEQL_BRANCH
+    assert envelope.required_ci_run_ids == (101,)
+    assert envelope.required_codeql_run_ids == (201,)
+    assert all(header == f"Bearer {read_token}" for header in fixture.authorization_headers)
+    assert source.verify(envelope, authorization_token=read_token).diff_manifest.sha256 == envelope.diff_manifest_sha256
+    verified_checks = checks.verify(envelope, authorization_token=read_token)
+    assert verified_checks.codeql_run.workflow_id == _STAGE98_CODEQL_WORKFLOW_ID
+    assert verified_checks.codeql_run.event == "push"
+    assert tuple(item.name for item in verified_checks.codeql_artifacts) == tuple(
+        sorted(_STAGE98_CODEQL_ARTIFACT_NAMES)
+    )
+    assert verified_checks.sha256 == envelope.check_inventory_sha256
+
+
+def test_builder_rejects_stage98_profile_for_other_branch():
+    now = datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc)
+    fixture = GitHubFixture()
+    builder, _source, _checks = build_dependencies(
+        fixture,
+        clock=lambda: now,
+        codeql_workflow_id=_STAGE98_CODEQL_WORKFLOW_ID,
+    )
+    with pytest.raises(CouncilReviewCandidateBuildBlocked, match="exact enablement branch"):
+        builder.build(PR_NUMBER)
 
 
 def test_builder_does_not_fall_back_to_an_older_success_when_latest_run_failed():
