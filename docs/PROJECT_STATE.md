@@ -19,7 +19,7 @@ The immediate Stage 98 implementation is materially further along than the older
 | Individual-agent provider execution | OpenAI Responses, DeepSeek and Groq adapters exist behind shared controls; live dispatch remains default-off |
 | GitHub source-review Council | Substantial Stage 98 implementation in PR #212; not operational |
 | Local Ollama runtime | Bounded operator-started path exists; historical semantic review was blocked and its one-run authorization is consumed |
-| Hosting | Railway resources remain staged; no live deployment/domain/always-on worker verified |
+| Hosting | No live Railway service/deployment; API service and volume are staged only |
 | Products | Local packages and draft commercial assets exist; no verified customer validation, sale, cleared revenue or payout |
 
 ## 2. Current main baseline
@@ -106,7 +106,7 @@ The five-role business-opportunity Council is separate from the GitHub source-re
 
 - `DEMO_MODE=true` remains the safe default. OpenAI/DeepSeek/Groq dispatch and live billing/data-sharing confirmations remain off.
 - Plugin discovery in this environment surfaced documentation and productivity integrations, but no direct connected Anthropic, DeepSeek or Groq inference connector. Discovery is not proof that no provider exists elsewhere.
-- Railway has staged resources only; no live production deployment, domain or always-on worker is verified. Do not apply the staged Railway patch under a generic continuation prompt.
+- Live Railway read: production environment `de061f35-5f61-4687-955e-3a23fb001f6a` has no live services, no buckets and zero deployments. API service `ai-business-ecosystem-api` and its volume are only staged in patch `132629c2-08a3-4416-808e-ff9f57cb6e7d`; its live config is empty and staged service config marks it `isCreated=true`. Two read endpoints disagree on staged-change counts, so neither count is relied upon. Do not apply this patch under a generic continuation prompt.
 - No interviews, sanitized customer-export validations, signed pilot, buyer contact, published offer, payment, cleared revenue or payout is evidenced.
 - The first-week revenue objective remains a goal, not a guarantee. Existing local products and draft offers must not be represented as paid or operational services.
 
