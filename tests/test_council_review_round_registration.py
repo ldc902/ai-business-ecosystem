@@ -27,9 +27,11 @@ class StubSourceVerifier:
     def __init__(self, result):
         self.result = result
         self.calls = []
+        self.tokens = []
 
-    def verify(self, envelope):
+    def verify(self, envelope, *, authorization_token=None):
         self.calls.append(envelope)
+        self.tokens.append(authorization_token)
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
@@ -39,9 +41,11 @@ class StubCheckVerifier:
     def __init__(self, result):
         self.result = result
         self.calls = []
+        self.tokens = []
 
-    def verify(self, envelope):
+    def verify(self, envelope, *, authorization_token=None):
         self.calls.append(envelope)
+        self.tokens.append(authorization_token)
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
@@ -63,9 +67,11 @@ class StubCandidateBuilder:
     def __init__(self, result):
         self.result = result
         self.calls = []
+        self.authorization_tokens = []
 
-    def build(self, pull_request_number, *, round_id=None):
+    def build(self, pull_request_number, *, round_id=None, authorization_token=None):
         self.calls.append(pull_request_number)
+        self.authorization_tokens.append(authorization_token)
         self.round_ids = getattr(self, "round_ids", []) + [round_id]
         if isinstance(self.result, Exception):
             raise self.result
@@ -136,6 +142,8 @@ def test_register_persists_round_only_after_all_three_verifiers_accept(tmp_path)
     assert result["merge_authorized"] is False
     assert result["deployment_authorized"] is False
     assert len(source.calls) == len(checks.calls) == 1
+    assert source.tokens == [READ_TOKEN]
+    assert checks.tokens == [READ_TOKEN]
     assert policy_factory.tokens == [READ_TOKEN]
     assert round_count(ledger) == 1
     stored = ledger.get_round(envelope.round_id)
@@ -253,6 +261,7 @@ def test_register_current_pull_request_builds_envelope_then_reverifies_all_evide
     result = service.register_current_pull_request(208, read_token=READ_TOKEN)
 
     assert candidate_builder.calls == [208]
+    assert candidate_builder.authorization_tokens == [READ_TOKEN]
     assert result["status"] == "registered"
     assert result["round_id"] == envelope.round_id
     assert len(source.calls) == len(checks.calls) == 1
