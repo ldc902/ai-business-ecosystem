@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,8 @@ version = "0.3.0"
 description = "Local CSV quality audit, configurable validation, and offline HTML reports"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Proprietary - pilot candidate" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 
 [project.scripts]
 csv-quality = "csv_quality:main"
