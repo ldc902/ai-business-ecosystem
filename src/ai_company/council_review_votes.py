@@ -1,0 +1,307 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable, Mapping
+from datetime import datetime, timezone
+from typing import Any
+
+from .agent_registry import AgentRegistry
+from .council_review_envelope import CouncilReviewEnvelopeError, envelope_from_dict
+from .council_review_evidence import VerifiedCouncilReviewEvidence
+from .council_review_execution import (
+    CouncilExecutionReceiptError,
+    CouncilExecutionReceiptVerifier,
+    SignedCouncilExecutionReceipt,
+)
+from .council_review_ledger import (
+    AuthenticatedReviewerContext,
+    CouncilFinding,
+    CouncilReviewConflict,
+    CouncilReviewForbidden,
+    CouncilReviewLedger,
+    CouncilReviewLedgerError,
+    CouncilReviewNotFound,
+)
+from .council_reviewer_admission import (
+    CouncilReviewerAdmissionBlocked,
+    _assert_freshness,
+)
+from .github_actions_oidc import GitHubActionsOIDCVerifier, GitHubActionsOIDCError
+from .github_actions_reviewer_run import (
+    GitHubActionsReviewerRunVerifier,
+    GitHubReviewerRunError,
+)
+
+
+class CouncilReviewVoteSubmissionError(RuntimeError):
+    """A source-bound Council vote could not be authenticated or persisted."""
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise CouncilReviewVoteSubmissionError("Review output contains duplicate JSON object keys.")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value: str) -> None:
+    raise CouncilReviewVoteSubmissionError(f"Review output contains a non-finite JSON value: {value}.")
+
+
+def _parse_review_output(value: str) -> tuple[str, list[CouncilFinding], list[str]]:
+    if not isinstance(value, str) or not value:
+        raise CouncilReviewVoteSubmissionError("Review output must be non-empty UTF-8 JSON text.")
+    try:
+        raw = value.encode("utf-8", "strict")
+    except UnicodeEncodeError:
+        raise CouncilReviewVoteSubmissionError("Review output contains invalid Unicode.") from None
+    if len(raw) > 65_536:
+        raise CouncilReviewVoteSubmissionError("Review output exceeds the 64 KiB limit.")
+    try:
+        document = json.loads(
+            raw.decode("utf-8", "strict"),
+            object_pairs_hook=_reject_duplicate_json_keys,
+            parse_constant=_reject_json_constant,
+        )
+    except CouncilReviewVoteSubmissionError:
+        raise
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
+        raise CouncilReviewVoteSubmissionError("Review output is not valid strict JSON.") from None
+    if not isinstance(document, dict) or set(document) != {
+        "schema_version", "outcome", "findings", "artifact_sha256s"
+    }:
+        raise CouncilReviewVoteSubmissionError("Review output has an unsupported schema.")
+    if document.get("schema_version") != 1:
+        raise CouncilReviewVoteSubmissionError("Review output schema_version must be 1.")
+    outcome = document.get("outcome")
+    if outcome not in {"approve", "changes_requested", "blocked"}:
+        raise CouncilReviewVoteSubmissionError("Review output outcome is unsupported.")
+    raw_findings = document.get("findings")
+    if not isinstance(raw_findings, list) or len(raw_findings) > 50:
+        raise CouncilReviewVoteSubmissionError("Review output findings must be a list of at most 50 items.")
+    findings: list[CouncilFinding] = []
+    allowed_finding_fields = {
+        "finding_id", "severity", "title", "description", "path", "line_start", "line_end"
+    }
+    for item in raw_findings:
+        if not isinstance(item, dict) or set(item) - allowed_finding_fields:
+            raise CouncilReviewVoteSubmissionError("A review finding has an unsupported field.")
+        try:
+            findings.append(CouncilFinding(**item))
+        except (CouncilReviewLedgerError, TypeError):
+            raise CouncilReviewVoteSubmissionError("A review finding failed schema validation.") from None
+    raw_artifacts = document.get("artifact_sha256s")
+    if not isinstance(raw_artifacts, list) or len(raw_artifacts) > 100:
+        raise CouncilReviewVoteSubmissionError("Review output artifact_sha256s must be a list of at most 100 hashes.")
+    if any(
+        not isinstance(item, str)
+        or len(item) != 64
+        or any(char not in "0123456789abcdef" for char in item)
+        for item in raw_artifacts
+    ):
+        raise CouncilReviewVoteSubmissionError("Review output contains a malformed artifact SHA-256.")
+    return outcome, findings, raw_artifacts
+
+
+class CouncilReviewVoteSubmissionService:
+    """Derive a vote identity from an already-admitted OIDC token and exact assignment.
+
+    The same short-lived GitHub Actions token is verified again at vote time. Its
+    immutable JTI must already have been consumed by the admission service for the
+    exact assignment. The caller never supplies role, agent, provider, model,
+    credential, run or correlation identity fields.
+    """
+
+    def __init__(
+        self,
+        *,
+        ledger: CouncilReviewLedger,
+        agent_registry: AgentRegistry,
+        oidc_verifier: GitHubActionsOIDCVerifier,
+        run_verifier: GitHubActionsReviewerRunVerifier,
+        evidence_loader: Callable[[Any], VerifiedCouncilReviewEvidence],
+        receipt_verifier: CouncilExecutionReceiptVerifier,
+    ) -> None:
+        if not isinstance(ledger, CouncilReviewLedger):
+            raise TypeError("ledger must be a CouncilReviewLedger.")
+        if not isinstance(agent_registry, AgentRegistry):
+            raise TypeError("agent_registry must be an AgentRegistry.")
+        if ledger.database_path != agent_registry.database_path:
+            raise ValueError("Council ledger and agent registry must share one SQLite database.")
+        if not callable(getattr(oidc_verifier, "verify", None)):
+            raise TypeError("oidc_verifier must expose a trusted verify method.")
+        if not callable(getattr(run_verifier, "verify", None)):
+            raise TypeError("run_verifier must expose a trusted verify method.")
+        if not callable(evidence_loader):
+            raise TypeError("evidence_loader must be a trusted callable.")
+        if not isinstance(receipt_verifier, CouncilExecutionReceiptVerifier):
+            raise TypeError("receipt_verifier must be a CouncilExecutionReceiptVerifier.")
+        self.ledger = ledger
+        self.agent_registry = agent_registry
+        self.oidc_verifier = oidc_verifier
+        self.run_verifier = run_verifier
+        self.evidence_loader = evidence_loader
+        self.receipt_verifier = receipt_verifier
+
+    def submit(
+        self,
+        round_id: str,
+        *,
+        token: str,
+        signed_receipt_document: Mapping[str, Any],
+        review_output: str,
+    ) -> dict[str, Any]:
+        try:
+            review_round = self.ledger.get_round(round_id)
+            envelope = envelope_from_dict(review_round["envelope"])
+            status = self.ledger.get_round_status(round_id)
+        except (CouncilReviewLedgerError, CouncilReviewEnvelopeError, KeyError, TypeError):
+            raise CouncilReviewVoteSubmissionError("The immutable review round is unavailable.") from None
+        if status != "awaiting_votes":
+            raise CouncilReviewVoteSubmissionError("The review round is not accepting reviewer votes.")
+        if not isinstance(token, str) or not token or len(token) > 32_768 or not token.isascii():
+            raise CouncilReviewVoteSubmissionError("A bounded GitHub Actions identity token is required.")
+
+        try:
+            identity = self.oidc_verifier.verify(
+                token,
+                expected_pull_request_number=envelope.pull_request_number,
+                expected_head_ref=envelope.head_ref,
+                expected_base_ref=envelope.base_ref,
+            )
+            run_binding = self.run_verifier.verify(identity, envelope)
+            evidence = self.evidence_loader(envelope)
+            if not isinstance(evidence, VerifiedCouncilReviewEvidence):
+                raise TypeError("The evidence loader returned an unsupported evidence type.")
+            evidence.assert_matches(envelope)
+            _assert_freshness(identity, run_binding, evidence)
+        except Exception:
+            raise CouncilReviewVoteSubmissionError(
+                "GitHub OIDC identity, live workflow run, or fresh source/check/policy evidence could not be verified."
+            ) from None
+
+        try:
+            assignment = self.ledger.get_assignment_by_run_id(identity.run_id)
+            admitted = self.ledger.get_consumed_reviewer_oidc_identity(identity.token_jti_sha256)
+        except CouncilReviewNotFound:
+            raise CouncilReviewVoteSubmissionError(
+                "The workflow identity has not completed admission for a Council assignment."
+            ) from None
+        if (
+            assignment is None
+            or assignment.get("round_id") != round_id
+            or admitted.get("round_id") != round_id
+            or admitted.get("assignment_id") != assignment.get("assignment_id")
+            or admitted.get("token_jti_sha256") != identity.token_jti_sha256
+            or admitted.get("claims_sha256") != identity.claims_sha256
+            or admitted.get("workflow_run_id") != identity.workflow_run_id
+            or admitted.get("workflow_run_attempt") != identity.workflow_run_attempt
+            or admitted.get("repository_id") != identity.repository_id
+            or admitted.get("repository_full_name") != identity.repository_full_name
+            or admitted.get("pull_request_number") != identity.pull_request_number
+            or admitted.get("base_ref") != identity.base_ref
+            or admitted.get("base_sha") != envelope.base_sha
+            or admitted.get("head_ref") != identity.head_ref
+            or admitted.get("head_sha") != envelope.head_sha
+            or admitted.get("caller_sha") != identity.caller_sha
+            or admitted.get("workflow_sha") != identity.workflow_sha
+            or admitted.get("caller_workflow_ref") != identity.caller_workflow_ref
+            or admitted.get("job_workflow_ref") != identity.job_workflow_ref
+            or admitted.get("source_evidence_sha256") != evidence.source_evidence_sha256
+            or admitted.get("check_inventory_sha256") != evidence.check_inventory_sha256
+            or admitted.get("policy_evidence_sha256") != evidence.policy_evidence_sha256
+            or identity.agent_id != assignment.get("agent_id")
+            or identity.role != assignment.get("role")
+            or identity.credential_id != assignment.get("credential_id")
+            or identity.correlation_id != assignment.get("correlation_id")
+            or identity.provider_id != assignment.get("provider_id")
+            or identity.model_id != assignment.get("model_id")
+            or identity.adapter_version != assignment.get("adapter_version")
+        ):
+            raise CouncilReviewVoteSubmissionError(
+                "The verified workflow identity does not match its immutable admission and assignment records."
+            )
+
+        profile = self.agent_registry.get_agent(assignment["agent_id"])
+        if (
+            not isinstance(profile, dict)
+            or profile.get("status") != "enabled"
+            or profile.get("agent_id") != assignment.get("agent_id")
+            or profile.get("role") != assignment.get("role")
+            or profile.get("version") != assignment.get("registry_version")
+            or profile.get("provider") != assignment.get("provider_id")
+            or profile.get("model") != assignment.get("model_id")
+            or profile.get("adapter_version") != assignment.get("adapter_version")
+            or profile.get("runtime_routing_enabled") is not False
+            or profile.get("effective_permissions_managed_elsewhere") is not True
+        ):
+            raise CouncilReviewVoteSubmissionError(
+                "The owner-managed reviewer registry no longer matches the admitted assignment."
+            )
+
+        try:
+            signed = SignedCouncilExecutionReceipt.from_dict(dict(signed_receipt_document))
+        except (CouncilExecutionReceiptError, TypeError, ValueError):
+            raise CouncilReviewVoteSubmissionError("The signed provider execution receipt is malformed.") from None
+        payload = signed.payload
+        if (
+            payload.get("round_id") != round_id
+            or payload.get("assignment_id") != assignment.get("assignment_id")
+            or payload.get("run_id") != identity.run_id
+            or payload.get("role") != identity.role
+            or payload.get("provider_id") != identity.provider_id
+            or payload.get("model_id") != identity.model_id
+            or payload.get("adapter_version") != identity.adapter_version
+            or payload.get("source_sha") != envelope.head_sha
+        ):
+            raise CouncilReviewVoteSubmissionError(
+                "The signed execution receipt does not match this admitted reviewer assignment."
+            )
+        try:
+            output_digest = hashlib.sha256(review_output.encode("utf-8", "strict")).hexdigest()
+        except (AttributeError, UnicodeEncodeError):
+            raise CouncilReviewVoteSubmissionError("Review output is not valid UTF-8 text.") from None
+        if output_digest != payload.get("output_sha256"):
+            raise CouncilReviewVoteSubmissionError(
+                "Review output does not match the output digest in its signed execution receipt."
+            )
+        outcome, findings, artifacts = _parse_review_output(review_output)
+
+        try:
+            verified_receipt = self.receipt_verifier.verify_and_record(signed)
+            reviewer_identity = AuthenticatedReviewerContext(
+                agent_id=identity.agent_id,
+                role=identity.role,
+                credential_id=identity.credential_id,
+                run_id=identity.run_id,
+                correlation_id=identity.correlation_id,
+                registry_version=assignment["registry_version"],
+                provider_id=identity.provider_id,
+                model_id=identity.model_id,
+                adapter_version=identity.adapter_version,
+            )
+            vote = self.ledger.record_vote(
+                round_id,
+                identity=reviewer_identity,
+                outcome=outcome,
+                findings=findings,
+                artifact_sha256s=artifacts,
+                execution_receipt_id=verified_receipt["receipt_id"],
+                submitted_by=f"gha-{identity.workflow_run_id}-{identity.workflow_run_attempt}-{identity.role}",
+            )
+        except Exception:
+            raise CouncilReviewVoteSubmissionError(
+                "The verified reviewer receipt or vote could not be committed to the immutable Council ledger."
+            ) from None
+        return {
+            "round_id": round_id,
+            "vote_id": vote["vote_id"],
+            "role": vote["role"],
+            "outcome": vote["outcome"],
+            "findings_sha256": vote["findings_sha256"],
+            "receipt_id": vote["receipt_id"],
+            "recorded_at": vote["created_at"],
+        }
