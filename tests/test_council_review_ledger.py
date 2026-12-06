@@ -722,7 +722,7 @@ def test_deterministic_council_decision_blocks_without_role_admissions_and_signe
 
 
 def _signed_test_receipt(ledger, signature_store, envelope, assignment):
-    receipt_id = f"receipt-{assignment.role}-{uuid.uuid4().hex}"
+    receipt_id = str(uuid.uuid4())
     issued_at = timestamp()
     output_sha256 = digest("signed-test-output-" + assignment.role)
     payload = {

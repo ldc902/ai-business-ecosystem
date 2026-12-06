@@ -1636,8 +1636,9 @@ class CouncilReviewLedger:
             blockers.add("three_role_oidc_admissions_missing")
         if "council_execution_receipt_signatures" not in tables:
             blockers.add("three_signed_execution_receipts_missing")
-        if blockers:
+        if "council_review_oidc_jti_uses" not in tables:
             return sorted(blockers)
+        signature_store_available = "council_execution_receipt_signatures" in tables
 
         assignments = connection.execute(
             "SELECT * FROM council_review_assignments WHERE round_id=? ORDER BY role",
@@ -1740,13 +1741,17 @@ class CouncilReviewLedger:
                 """,
                 (vote["receipt_id"], round_id, assignment["assignment_id"]),
             ).fetchone()
-            signed = connection.execute(
-                """
-                SELECT * FROM council_execution_receipt_signatures
-                WHERE receipt_id=?
-                """,
-                (vote["receipt_id"],),
-            ).fetchone()
+            signed = (
+                connection.execute(
+                    """
+                    SELECT * FROM council_execution_receipt_signatures
+                    WHERE receipt_id=?
+                    """,
+                    (vote["receipt_id"],),
+                ).fetchone()
+                if signature_store_available
+                else None
+            )
             if (
                 receipt is None
                 or receipt["verification_status"] != "verified"
