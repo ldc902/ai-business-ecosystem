@@ -276,7 +276,7 @@ def test_signer_rejects_unsettled_or_unpriced_provider_execution(tmp_path):
         )
 
     policies.has_valid_pricing_binding = lambda _reservation_id: False
-    with pytest.raises(CouncilExecutionReceiptError, match="owner-confirmed immutable provider pricing"):
+    with pytest.raises(CouncilExecutionReceiptError, match="Owner-confirmed immutable provider pricing"):
         signer.issue(
             ledger=ledger,
             policies=policies,
