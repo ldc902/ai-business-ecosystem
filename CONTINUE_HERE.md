@@ -1,27 +1,35 @@
 # Continue the AI Business Ecosystem project
 
-**Checkpoint date:** 6 December 2026 (Asia/Ho_Chi_Minh)  
+**Checkpoint:** 6 December 2026, 21:12 (Asia/Ho_Chi_Minh)  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Verified main:** `1e614b9339c021c40894f60b0d65096fcbb1da2c`  
-**Canonical status:** [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md)  
-**Engineering continuity rules:** [`docs/CONTINUITY_PROTOCOL.md`](docs/CONTINUITY_PROTOCOL.md)
+**Canonical status:** [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md) — read the whole file before acting.
 
-Read `AGENTS.md`, this pointer, the complete `docs/PROJECT_STATE.md` and `docs/CONTINUITY_PROTOCOL.md` before making a change. Re-fetch live refs, PRs and exact-head checks before acting.
+## Mission and authority
 
-## Current Stage 98 surfaces
+Build the governed AI ecosystem itself. Agents should own routine research, architecture, planning, engineering, testing, debugging, product work and durable GitHub records. Follow the current owner instruction and deployment directive from main. Never claim human/conscious status or imply unattended execution when no worker is running.
 
-- [PR #208 — frozen bootstrap](https://github.com/ldc902/ai-business-ecosystem/pull/208) is Draft/open at head `94269f07e880105839d76304441d9cd4e392fdcd`. Its one-commit reviewer-registry transaction extension has CodeQL pass but current six-platform CI fails in nine ledger tests because test fixtures lack the shared owner-managed registry. Do not modify this branch.
-- [PR #212 — owner-authorized enablement](https://github.com/ldc902/ai-business-ecosystem/pull/212) is Draft/open at head `dc6553995178ee9d81f88fa14fe75808baa1445a`, based on the immutable frozen ref `stage-98-bootstrap-base-54cc5e0` at `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`. Push CI [47645875111](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47645875111) passed all six OS/Python jobs; pull-request CI [47645879326](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47645879326) has five of six passed and Windows/Python 3.12 in progress at the latest checkpoint. No exact-head CodeQL or independent human review has been observed.
-- Three role-specific reusable workflows and a PR dispatcher exist, but perform identity admission only. They are disabled by default because `COUNCIL_REVIEW_WORKFLOWS_ENABLED` and `COUNCIL_REVIEW_API_URL` are unset. The dispatcher jobs were skipped; no OIDC token, inference or vote was generated.
-- The deterministic decision gate requires three exact OIDC role admissions, three matching signed/verified receipts and unanimous approve votes with fresh evidence. A final advisory decision does not merge or deploy.
-- Trusted production host wiring, OIDC/JWKS/workflow binding config, live GitHub evidence/run loaders, signing-key custody/trust-root enrollment, owner-auth/TLS/rate limiting and safe API mounting remain incomplete. No real Council run or production service is operational.
+Do not claim a provider connection, paid inference, sale, payout, deployment, publication or revenue without direct evidence. Do not expose credentials or private data. Paid inference, credential retrieval, deployment, publication, buyer contact, purchases, KYC/legal actions and money movement require their applicable owner authorization.
 
-PR #212 must remain Draft. Do not change the owner directive. Preserve PR #208 and the frozen base ref. Never claim model execution, vote/quorum, production deployment, sale or revenue without direct evidence.
+Source-code changes must pass the genuine source-review Council path. The one-time owner-authorized Stage 98 bootstrap PR #212 has an additional exact-head independent human security-review requirement; that exception cannot be reused.
+
+## Live Stage 98 state
+
+- Main: `1e614b9339c021c40894f60b0d65096fcbb1da2c`; CI 6/6, CodeQL 3/3; wheel build/attestation 2/2.
+- PR [#208](https://github.com/ldc902/ai-business-ecosystem/pull/208): open Draft; live head `94269f07e880105839d76304441d9cd4e392fdcd`; all six CI jobs fail on the latest recorded head; CodeQL 3/3 passes. Its later branch delta is not the frozen base of PR #212.
+- PR [#212](https://github.com/ldc902/ai-business-ecosystem/pull/212): open Draft; exact head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`; frozen base `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`. Push CI 6/6, PR CI 6/6, Stage 98 CodeQL 3/3 passed. All three reviewer admission jobs were skipped because owner-managed enablement/API variables remain unset. No live OIDC admission, provider inference, signed real execution receipt, vote or Council decision exists.
+- PR #212 has no independent human review. Its exact-head review handoff exists on the branch, but FreeCodeAudit/Webisoft has not accepted the requested PR-specific scope. Do not submit a form using invented owner contact details.
+- PR [#211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is the existing Draft documentation checkpoint PR. This update advances its branch; re-fetch its live head and rerun checks before relying on them.
+- PRs [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) and [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203) remain Draft recovery candidates, not merge-approved.
 
 ## One next action
 
-Finish exact-head validation for PR #212 by rechecking the pending Windows/Python 3.12 PR-event job and obtaining/verifying exact-head CodeQL. Then continue only the remaining no-paid, no-deploy host/OIDC/evidence-loader work within the existing owner authorization. A genuine independent human security review of the final exact diff is required before merge. Keep workflow enablement and the Council router off/unmounted until the trusted owner-managed runtime is ready.
+Secure a qualified independent human security review of PR #212's exact head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`, with the reviewer explicitly accepting the PR-diff scope and returning a traceable SHA-bound report. The known no-cost candidate needs owner-provided contact identity. Until this is complete, keep PR #212 Draft/unmerged and do not change its source or enable workflows/provider inference.
 
-## Owner-action gates
+## Do not repeat
 
-No paid provider inference, credential/secret retrieval, Railway deployment, external contact, public listing/publication, buyer contact, purchases, KYC/legal or financial actions are authorized by a generic “continue” request. Do not weaken the three-role unanimous quorum or the independent human review requirement.
+- Do not rebuild durable queues/ledgers, provider adapters, approvals, budgets, credential controls or existing product packages.
+- Do not rerun the consumed local Ollama authorization.
+- Do not treat green CI, CodeQL, skipped admission jobs, static checks or a handoff packet as a Council vote or human review.
+- Do not modify the frozen Stage 98 base or merge PR #208's later failing delta into PR #212 without dependency reconciliation.
+- Never force-push, rewrite history, expose secrets, or cross an owner-only external/financial gate.
