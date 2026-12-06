@@ -81,9 +81,9 @@ Do not retarget or merge PR212 directly into current main. After PR208 merges, r
 
 [PR #211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is the existing Draft documentation review surface, branch `docs/project-state-sync-2026-12-06`, based on main `1e614b9339c021c40894f60b0d65096fcbb1da2c`.
 
-- The existing human-review handoff and current project checkpoint were refreshed in this documentation branch. Latest root resume-pointer commit before this checkpoint write: `d6480a1481f21885c5ea340a37d7cb2d03c35f36`.
-- Its exact-head validation was just triggered: three CodeQL analyzer jobs were queued and the PR-event six-platform CI matrix had not yet registered at the latest read. The immediately preceding doc commit `fd2a945...` had 5/10 checks complete successfully and 5 pending, but those results do not transfer to newer heads.
-- This checkpoint update advances the documentation branch again; re-fetch PR #211's live head and its exact-head CI/CodeQL inventory before relying on results. Do not cite predecessor checks as current-head proof.
+- The root resume pointer was corrected in commit `0aec4c49fa6cb43f7768d47be67b05eb2efbf6c3`. It now correctly maps the one-time bootstrap exception to PR #208 (Issue #204 comment 7444215382) and distinguishes the separately authorized PR #212 enablement change (Issue #204 comment 7455452085), which needs its own independent human review after integration.
+- Immediately before this project-state update, PR #211's exact head was `0aec4c49fa6cb43f7768d47be67b05eb2efbf6c3`; its exact-head PR-event CI run [47671239659](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47671239659) had started and remained in progress at the latest read. No result from earlier heads transfers to this commit. The current checkpoint write advances the branch again, so re-fetch the final PR head and exact-head CI/CodeQL inventory before relying on any check result.
+- PR #211 remains Draft/open/unmerged with zero submitted reviews. The active main ruleset requires one approving review, approval of the last push and resolved threads. Passing checks do not substitute for review; do not self-approve or bypass protection.
 - PR #211 remains Draft/open/unmerged with zero submitted reviews. The active main ruleset requires one approving review, approval of the last push and resolved review threads. Passing checks do not substitute for review; do not self-approve or bypass protection.
 
 ## 5. Apache 2.0 licence transition — PR #213
@@ -145,8 +145,12 @@ The five-role business-opportunity Council is separate from the GitHub source-re
 - **Striga** ([open-source programme](https://www.striga.ai/open-source)) provides free release audits for widely used/critical/actively maintained projects; it does not promise exact PR review and project eligibility is unverified.
 - **Anthropic OSS Scanner** ([programme](https://red.anthropic.com/oss-scanner/)) routes standard periodic-scan findings through human review under coordinated disclosure, but does not promise review of this exact PR and its published selection favors established high-impact projects; this repo has no demonstrated downstream dependencies. Its optional fast track is unvalidated model output, not human review.
 - **Codersarts** offers an exact-commit human PR review but starts around US$299; no quote, contact or engagement is pursued under the current no-risk budget.
+- **OSTIF** ([audit intake](https://ostif.org/get-an-audit/), [recent audits](https://ostif.org/audits/)) organizes genuine expert-led audits including manual code review. Its public intake says initial audits commonly cost US$30,000–US$200,000 and may require sponsorship; this is not a no-cost exact-PR review, so no engagement is pursued.
+- **Mozilla Secure Open Source (SOS)** ([programme](https://www.mozilla.org/en-US/moss/secure-open-source/)) supports audits/remediation for actively maintained OSI/FSF-licensed projects. Mozilla selects candidates based partly on usage, network exposure and security criticality. PR #213's Apache-2.0 change is not yet on main, and downstream adoption/criticality is not evidenced; this is only a low-likelihood future audit-funding route, not an exact-head PR review.
+- **4Tify** ([open-source programme](https://4tify.io/open-source)) advertises free 105-check scans for accepted projects and specialist retesting of fixes, but does not promise a full independent manual review of this source diff. Supplementary scanning only.
+- **Veridical.dev** ([pricing](https://veridical.dev/pricing)) offers AI-assisted PR reviews for public repositories; it does not identify an accountable human reviewer for this exact diff and cannot satisfy the human-review gate.
 
-No application, external email/contact, repository invitation, GitHub App installation, source sharing, provider inference, paid review, purchase, publication or deployment has occurred.
+No application, external email/contact, repository invitation, GitHub App installation, source sharing, provider inference, paid review, purchase, publication or deployment has occurred. Supplemental no-contact qualification was recorded in [Issue #204 comment 7460460070](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7460460070).
 
 ### Required integration sequence
 
