@@ -389,7 +389,7 @@ def stage98_artifact(name: str, artifact_id: int) -> dict:
             "id": CODEQL_RUN_ID,
             "repository_id": int(REPOSITORY_ID),
             "head_repository_id": int(REPOSITORY_ID),
-            "head_branch": HEAD_REF,
+            "head_branch": STAGE98_CODEQL_BRANCH,
             "head_sha": HEAD_SHA,
         },
     }
