@@ -83,8 +83,31 @@ def test_same_assignment_and_evidence_reproduce_the_same_packet_digest():
 
 
 def test_packet_changes_when_reviewer_registry_snapshot_changes():
-    first = build_packet(registry_version=3)
-    second = build_packet(registry_version=4)
+    fixed_now = "2026-12-06T00:00:00Z"
+    envelope, source, checks, policy = build_inputs(now=fixed_now)
+    evidence = combine_verified_council_evidence(
+        envelope,
+        source=source,
+        checks=checks,
+        policy=policy,
+        verified_at=fixed_now,
+    )
+    common = {
+        "assignment_id": "9cce1689-dbe8-48bd-9b8d-2f2eeed47904",
+        "role": "architect",
+        "agent_id": "architect",
+        "run_id": "91f993bc-f7f2-4d1e-9ca3-401c117c77a4",
+        "correlation_id": "6a442e58-d5a3-4811-9b7d-75a9a08a5b6e",
+        "provider_id": "openai",
+        "model_id": "gpt-4o-mini",
+        "adapter_version": "openai-adapter-v1",
+    }
+    first = build_council_review_task_packet(
+        envelope, evidence, registry_version=3, **common
+    )
+    second = build_council_review_task_packet(
+        envelope, evidence, registry_version=4, **common
+    )
     assert first.sha256 != second.sha256
 
 
