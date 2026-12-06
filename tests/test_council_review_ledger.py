@@ -542,7 +542,9 @@ def test_local_receipts_must_bind_runtime_digest(tmp_path):
     ledger, envelope = create_open_round(
         tmp_path, provider_override="ollama_local", model_override="qwen3:8b"
     )
-    assignment = add_assignment(ledger, envelope, "architect")
+    assignment = add_assignment(
+        ledger, envelope, "architect", provider="ollama_local", model="qwen3:8b"
+    )
     with pytest.raises(CouncilReviewLedgerError):
         make_receipt(envelope, assignment)
     receipt = make_receipt(
@@ -762,7 +764,9 @@ def test_two_different_model_lineages_are_required_before_evaluation(tmp_path):
         tmp_path, provider_override="ollama_local", model_override="qwen3:8b"
     )
     for role in ("architect", "reviewer", "test_engineer"):
-        assignment = add_assignment(ledger, envelope, role)
+        assignment = add_assignment(
+            ledger, envelope, role, provider="ollama_local", model="qwen3:8b"
+        )
         receipt = make_receipt(
             envelope,
             assignment,
