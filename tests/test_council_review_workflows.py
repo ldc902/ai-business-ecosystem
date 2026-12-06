@@ -47,3 +47,23 @@ def test_dispatcher_uses_only_the_three_immutable_role_workflow_pins():
 def test_dispatcher_is_explicitly_non_authorizing():
     content = (WORKFLOWS / "council-review-dispatch.yml").read_text(encoding="utf-8")
     assert "no model execution or vote" in content.lower()
+
+
+def test_stage_98_codeql_scans_the_exact_branch_head_with_pinned_actions():
+    content = (WORKFLOWS / "stage-98-codeql.yml").read_text(encoding="utf-8")
+    assert "on:\n  push:" in content
+    assert "feat/stage-98-council-enable-2026-12-06" in content
+    assert "pull_request_target" not in content
+    assert "workflow_run:" not in content
+    assert "secrets." not in content
+    assert "permissions: {}" in content
+    assert "contents: read" in content
+    assert "actions: read" in content
+    assert "security-events: write" in content
+    assert "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" in content
+    assert "github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934" in content
+    assert "github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934" in content
+    assert "python" in content
+    assert "javascript-typescript" in content
+    assert "actions" in content
+    assert "build-mode: none" in content

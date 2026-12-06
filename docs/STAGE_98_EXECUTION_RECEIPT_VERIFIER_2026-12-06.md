@@ -33,6 +33,12 @@ The workflows are deliberately **disabled by default**. They run only when the o
 
 This is only a workflow identity-admission increment. An admitted job does **not** execute a model, create a vote, establish quorum, approve a merge or authorize deployment. The trusted production receiver, OIDC JWKS/binding configuration, fresh evidence loader, provider execution service integration, signing-key custody and vote service still require trusted host wiring. No PR workflow has been run against a live Council endpoint.
 
+## Exact-head CodeQL workflow
+
+The enablement branch now includes `.github/workflows/stage-98-codeql.yml`, a push-triggered exact-revision scan limited to `feat/stage-98-council-enable-2026-12-06`. It analyzes Python, JavaScript/TypeScript and GitHub Actions with minimal read + `security-events: write` permissions, no secrets and no checkout credential persistence. `actions/checkout` is pinned to verified commit `3d3c42e5aac5ba805825da76410c181273ba90b1`; CodeQL init/analyze are pinned to verified commit `915412ff23e8b7659517e607487dbeae018f2934` (CodeQL Action v4.39.5). This workflow runs only on a push to the named enablement branch; it does not trigger reviewer workflows, obtain OIDC reviewer identity or execute a provider.
+
+The CodeQL run for the next commit is an independent check and must complete all three analyzers successfully before the updated PR head can be considered security-validated. It does not replace any required six-platform CI matrix or independent human review.
+
 ## Deterministic final-decision gate
 
 The ledger no longer hard-codes every unanimous review to `blocked`. A final `approved_for_merge_consideration` record is now possible **only** after its existing readiness rules (three unanimous approve votes, no high/critical findings, three verified receipts and at least two provider/model/adapter lineages) pass **and** the final transaction confirms:
