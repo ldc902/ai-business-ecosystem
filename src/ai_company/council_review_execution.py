@@ -172,7 +172,6 @@ def _assignment_bindings(
 
     pairs = (
         ("round_id", assignment.get("round_id"), review_round.get("round_id")),
-        ("assignment_id", assignment.get("assignment_id"), assignment.get("assignment_id")),
         ("agent_id", assignment.get("agent_id"), reservation.get("agent_id")),
         ("run_id", assignment.get("run_id"), reservation.get("run_id")),
         ("correlation_id", assignment.get("correlation_id"), reservation.get("correlation_id")),
