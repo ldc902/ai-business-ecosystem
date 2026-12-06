@@ -221,7 +221,7 @@ def _packet_for(assignment: dict, review_round: dict) -> CouncilReviewTaskPacket
     )
 
 
-def _context(tmp_path):
+def _context(tmp_path, *, create_reservation=True):
     database = str(tmp_path / "council-provider-claim.sqlite3")
     portfolio = PortfolioRegistry(database)
     goals = OwnerGoalLedger(database)
@@ -313,18 +313,21 @@ def _context(tmp_path):
         max_amount_minor=300,
         currency="VND",
     )
-    reservation = coordinator.reserve(
-        approval_executor=approval_executor,
-        approval_id=grant.approval_id,
-        run_id=assignment["run_id"],
-        authenticated_agent_id=ROLE,
-        data_classification="public_business_information",
-        provider_sharing_consent=True,
-        requested_input_tokens=1000,
-        requested_output_tokens=500,
-        estimated_cost_vnd_minor=300,
-        idempotency_key=f"council-review-{assignment['assignment_id']}",
-        actor=ACTOR,
+    reservation = (
+        coordinator.reserve(
+            approval_executor=approval_executor,
+            approval_id=grant.approval_id,
+            run_id=assignment["run_id"],
+            authenticated_agent_id=ROLE,
+            data_classification="public_business_information",
+            provider_sharing_consent=True,
+            requested_input_tokens=1000,
+            requested_output_tokens=500,
+            estimated_cost_vnd_minor=300,
+            idempotency_key=f"council-review-{assignment['assignment_id']}",
+            actor=ACTOR,
+        )
+        if create_reservation else None
     )
     price = pricing.create_schedule(
         provider_name=PROVIDER,
@@ -341,18 +344,25 @@ def _context(tmp_path):
         actor=ACTOR,
         reason="Isolated test-only owner-confirmed model price snapshot.",
     )
-    pricing.bind_schedule_to_reservation(
-        reservation["reservation_id"],
-        pricing_schedule_id=price["pricing_schedule_id"],
-        dispatch_ledger=policies,
-        actor=ACTOR,
-    )
+    if reservation is not None:
+        pricing.bind_schedule_to_reservation(
+            reservation["reservation_id"],
+            pricing_schedule_id=price["pricing_schedule_id"],
+            dispatch_ledger=policies,
+            actor=ACTOR,
+        )
     return {
         "database": database,
         "ledger": council_ledger,
         "assignment": assignment,
         "policies": policies,
         "reservation": reservation,
+        "coordinator": coordinator,
+        "approval_executor": approval_executor,
+        "grant": grant,
+        "pricing": pricing,
+        "price": price,
+        "agents": agents,
     }
 
 
