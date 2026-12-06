@@ -1772,6 +1772,54 @@ class CouncilReviewLedger:
             )
         return self.get_round(round_id)
 
+    def get_active_round_for_pull_request(
+        self,
+        repository_full_name: str,
+        pull_request_number: int,
+    ) -> dict[str, Any]:
+        """Resolve the sole active immutable review round for one exact repository PR.
+
+        Old, expired, invalidated and decided rounds are ignored. Ambiguous active
+        rounds fail closed instead of allowing a workflow to guess which source
+        envelope should receive its authenticated identity.
+        """
+        if (
+            not isinstance(repository_full_name, str)
+            or not re.fullmatch(r"^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}$", repository_full_name)
+        ):
+            _fail("repository_full_name must be a valid owner/repository slug.")
+        if (
+            isinstance(pull_request_number, bool)
+            or not isinstance(pull_request_number, int)
+            or pull_request_number < 1
+        ):
+            _fail("pull_request_number must be a positive integer.")
+
+        observed_at = _timestamp(_now(), "observed_at")
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN")
+            rows = connection.execute(
+                """
+                SELECT * FROM council_review_rounds
+                WHERE repository_full_name=? AND pull_request_number=?
+                ORDER BY created_at DESC, round_id DESC
+                """,
+                (repository_full_name, pull_request_number),
+            ).fetchall()
+            active_round_ids = [
+                row["round_id"]
+                for row in rows
+                if self._round_status_in_connection(connection, row, observed_at)
+                in {"awaiting_assignments", "awaiting_votes"}
+            ]
+            connection.commit()
+
+        if not active_round_ids:
+            raise CouncilReviewNotFound("No active Council review round exists for this pull request.")
+        if len(active_round_ids) != 1:
+            raise CouncilReviewConflict("Multiple active Council review rounds make this pull request ambiguous.")
+        return self.get_round(active_round_ids[0])
+
     def get_round(self, round_id: str) -> dict[str, Any]:
         _uuid(round_id, "round_id")
         with closing(self._connect()) as connection:

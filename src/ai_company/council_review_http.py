@@ -22,6 +22,7 @@ from .council_review_http_idempotency import (
     CouncilReviewIdempotencyError,
 )
 from .council_review_ledger import (
+    CouncilReviewConflict,
     CouncilReviewLedger,
     CouncilReviewLedgerError,
     CouncilReviewNotFound,
@@ -220,6 +221,7 @@ def create_council_review_router(
     registration_service: CouncilReviewRoundRegistrationService,
     admission_service: CouncilReviewerAdmissionService,
     ledger: CouncilReviewLedger,
+    repository_full_name: str,
     idempotency_store: CouncilReviewHTTPIdempotencyStore,
     owner_auth_dependency: Callable[..., Any],
     rate_limit_dependency: Callable[..., Any],
@@ -254,6 +256,11 @@ def create_council_review_router(
             raise CouncilReviewHTTPError(f"{name} must be a trusted callable dependency.")
     if not isinstance(ledger, CouncilReviewLedger):
         raise CouncilReviewHTTPError("ledger must be the immutable CouncilReviewLedger.")
+    if (
+        not isinstance(repository_full_name, str)
+        or not re.fullmatch(r"^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}$", repository_full_name)
+    ):
+        raise CouncilReviewHTTPError("repository_full_name must be a trusted owner/repository slug.")
     if not isinstance(idempotency_store, CouncilReviewHTTPIdempotencyStore):
         raise CouncilReviewHTTPError("idempotency_store must be a durable CouncilReviewHTTPIdempotencyStore.")
     if idempotency_store.database_path != ledger.database_path:
@@ -541,6 +548,77 @@ def create_council_review_router(
             token = ""
         return JSONResponse(content=result)
 
+
+    @router.post("/v1/agent/council/reviews/pull-requests/{pull_request_number}/admission")
+    async def admit_reviewer_for_pull_request(
+        pull_request_number: int,
+        request: Request,
+        _rate_limit: Any = Depends(rate_limit_dependency),
+        _transport: Any = Depends(transport_security_dependency),
+    ) -> JSONResponse:
+        """Resolve the sole active round server-side; never accept a caller-supplied round ID."""
+        if pull_request_number < 1:
+            raise HTTPException(status_code=404, detail="Council review round was not found.")
+        content_length = request.headers.get("content-length")
+        if content_length is not None:
+            if not _CONTENT_LENGTH_RE.fullmatch(content_length):
+                raise HTTPException(status_code=400, detail="Content-Length is malformed.")
+            if int(content_length) > 0:
+                raise HTTPException(status_code=400, detail="Reviewer admission accepts no request body.")
+        async for chunk in request.stream():
+            if chunk:
+                raise HTTPException(status_code=400, detail="Reviewer admission accepts no request body.")
+        authorizations = request.headers.getlist("authorization")
+        if len(authorizations) != 1:
+            raise HTTPException(status_code=401, detail="One GitHub Actions bearer identity token is required.")
+        parts = authorizations[0].split(" ", 1)
+        if (
+            len(parts) != 2
+            or parts[0].lower() != "bearer"
+            or not parts[1]
+            or len(parts[1]) > _MAX_ADMISSION_TOKEN_BYTES
+            or not parts[1].isascii()
+            or any(char.isspace() for char in parts[1])
+        ):
+            raise HTTPException(status_code=401, detail="GitHub Actions bearer identity token is malformed.")
+
+        token = parts[1]
+        try:
+            round_record = await run_in_threadpool(
+                ledger.get_active_round_for_pull_request,
+                repository_full_name,
+                pull_request_number,
+            )
+        except CouncilReviewNotFound:
+            raise HTTPException(status_code=404, detail="No active Council review round was found.") from None
+        except CouncilReviewConflict:
+            raise HTTPException(
+                status_code=409,
+                detail="Multiple active Council review rounds make this pull request ambiguous.",
+            ) from None
+        except CouncilReviewLedgerError:
+            raise HTTPException(status_code=503, detail="Council review state is unavailable.") from None
+
+        try:
+            result = await run_in_threadpool(admission_service.admit, round_record["round_id"], token)
+        except CouncilReviewerAdmissionBlocked:
+            raise HTTPException(
+                status_code=403,
+                detail="The GitHub Actions reviewer identity is not authorized for this review round.",
+            ) from None
+        except CouncilReviewerAdmissionUnavailable:
+            raise HTTPException(
+                status_code=503,
+                detail="Required reviewer identity or current GitHub evidence is unavailable.",
+            ) from None
+        except Exception:
+            raise HTTPException(
+                status_code=503,
+                detail="The trusted reviewer-admission service is unavailable.",
+            ) from None
+        finally:
+            token = ""
+        return JSONResponse(content=result)
 
     if vote_submission_service is not None:
         @router.post("/v1/agent/council/reviews/{round_id}/votes", status_code=201)
