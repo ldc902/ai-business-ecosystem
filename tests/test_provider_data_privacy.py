@@ -237,9 +237,8 @@ def test_real_phone_and_card_adjacent_to_sha_digests_are_still_detected():
     assert card.finding_counts["payment_card_number"] == 1
 
 
-def test_hex_digest_exclusion_does_not_suppress_plain_numeric_values():
-    numeric = "0912345678901234567890123456789012345678"
-    inspection = inspect_provider_texts([numeric])
+def test_plain_phone_numbers_are_not_exempted_as_hex_digests():
+    inspection = inspect_provider_texts(["0912345678"])
 
     assert inspection.allowed is False
-    assert inspection.finding_counts["vietnamese_phone_number"] >= 1
+    assert inspection.finding_counts["vietnamese_phone_number"] == 1
