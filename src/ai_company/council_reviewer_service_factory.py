@@ -5,9 +5,12 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 import httpx
+from fastapi import APIRouter
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .agent_registry import AgentRegistry
+from .council_review_http import create_council_review_router
+from .council_review_http_idempotency import CouncilReviewHTTPIdempotencyStore
 from .council_review_execution import (
     CouncilExecutionReceiptSignatureStore,
     CouncilExecutionReceiptVerifier,
@@ -48,6 +51,7 @@ class CouncilReviewerServices:
     agent_registry: AgentRegistry
     provider_policies: ProviderDispatchPolicyLedger
     receipt_signature_store: CouncilExecutionReceiptSignatureStore
+    idempotency_store: CouncilReviewHTTPIdempotencyStore
     receipt_verifier: CouncilExecutionReceiptVerifier
     oidc_verifier: GitHubActionsOIDCVerifier
     run_verifier: GitHubActionsReviewerRunVerifier
@@ -66,6 +70,7 @@ class CouncilReviewerServices:
             self.agent_registry.database_path,
             self.provider_policies.database_path,
             self.receipt_signature_store.database_path,
+            self.idempotency_store.database_path,
         )
         if any(path != self.database_path for path in paths):
             raise ValueError("All council services must share the configured durable SQLite database.")
@@ -153,6 +158,7 @@ def build_council_reviewer_services(
     agent_registry = AgentRegistry(normalized_database_path)
     provider_policies = ProviderDispatchPolicyLedger(normalized_database_path)
     receipt_signature_store = CouncilExecutionReceiptSignatureStore(normalized_database_path)
+    idempotency_store = CouncilReviewHTTPIdempotencyStore(normalized_database_path)
     receipt_verifier = CouncilExecutionReceiptVerifier(
         ledger=ledger,
         policies=provider_policies,
@@ -246,6 +252,7 @@ def build_council_reviewer_services(
         agent_registry=agent_registry,
         provider_policies=provider_policies,
         receipt_signature_store=receipt_signature_store,
+        idempotency_store=idempotency_store,
         receipt_verifier=receipt_verifier,
         oidc_verifier=oidc_verifier,
         run_verifier=run_verifier,
@@ -257,4 +264,33 @@ def build_council_reviewer_services(
         candidate_builder=candidate_builder,
         round_registration_service=round_registration_service,
         read_token_supplier=evidence_loader.issue_read_token,
+    )
+
+
+def build_council_reviewer_router(
+    services: CouncilReviewerServices,
+    *,
+    owner_auth_dependency: Callable[..., object],
+    rate_limit_dependency: Callable[..., object],
+    transport_security_dependency: Callable[..., object],
+) -> APIRouter:
+    """Build, but do not mount, the source-bound council HTTP router.
+
+    The caller must provide concrete trusted host dependencies for owner
+    authentication, rate limiting and HTTPS/transport enforcement. This helper never
+    substitutes permissive defaults and never calls FastAPI.include_router().
+    """
+    if not isinstance(services, CouncilReviewerServices):
+        raise TypeError("services must be the trusted CouncilReviewerServices graph.")
+    return create_council_review_router(
+        registration_service=services.round_registration_service,
+        admission_service=services.admission_service,
+        ledger=services.ledger,
+        repository_full_name=_REPOSITORY_FULL_NAME,
+        idempotency_store=services.idempotency_store,
+        owner_auth_dependency=owner_auth_dependency,
+        rate_limit_dependency=rate_limit_dependency,
+        transport_security_dependency=transport_security_dependency,
+        read_token_supplier=services.read_token_supplier,
+        vote_submission_service=services.vote_submission_service,
     )
