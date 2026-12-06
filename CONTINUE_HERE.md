@@ -27,9 +27,12 @@ Source-code changes must pass the genuine source-review Council path. PR #208 is
 
 ## One next action
 
-Qualify an independent human security reviewer for PR #208's exact full diff: base `1e614b9339c021c40894f60b0d65096fcbb1da2c`, head `3013c6d4eee7660d01947ec03dabe3a3acc04e81`. The handoff `docs/STAGE_98_HUMAN_REVIEW_REQUEST_2026-12-06.md` now lists the 31 changed paths, the 16/16 exact-head checks, the security checklist and the dependency order. Proof remains the leading no-cost lead, but exact 31-path scope, approved provider allowlist (exclude xAI), public register content and pre-fix disclosure embargo must be agreed in writing before any code sharing. greatai, Yarify, FreeCodeAudit/Webisoft, Striga and Anthropic OSS Scanner are unconfirmed/supplemental, not qualifying reviewers. No contact/application/source sharing has occurred. See `docs/PROJECT_STATE.md` and Issue #204 comment 7460280307.
+Obtain a qualified independent human security review of PR #208's complete exact diff: base `1e614b9339c021c40894f60b0d65096fcbb1da2c`, head `3013c6d4eee7660d01947ec03dabe3a3acc04e81`. PR #208 is green on all 16 combined exact-head check runs but has no independent submitted review. The review request in `docs/STAGE_98_HUMAN_REVIEW_REQUEST_2026-12-06.md` binds all 31 paths and the security checklist.
 
-Do not contact vendors, submit forms, share source, grant access, enable reviewer workflows, spend inference tokens or deploy. After PR208's external review and eligible merge, re-evaluate PR212's exact combined diff against updated main and require its separate final-head review.
+Proof is a possible no-cost route but is not yet qualified: it accepts one bounded component, requires public requirements/findings/reproducers, and says a person validates every finding without explicitly promising a human's complete manual review of this PR. It must confirm full exact-diff review, approved provider allowlisting (exclude xAI unless separately approved), publication/disclosure terms, and a named accountable reviewer in writing. OpenSec, ZeroQuarry and Greptile are AI-assisted review/scanning only; other free-audit leads do not promise this exact PR/SHA. See the detailed no-contact assessment in Issue #204 comment 7460707404.
+
+PR #212 is a separate enablement PR on frozen base `54cc5e0...`; it may only be integrated after PR #208 and requires its own human review of the final integrated diff. Keep both Draft/unmerged. Do not submit applications, contact reviewers, share source, grant access, enable workflows, spend inference tokens or deploy until each scope, identity, data-processing, disclosure and owner-approval condition is met.
+
 ## Do not repeat
 
 - Do not rebuild durable queues/ledgers, provider adapters, approvals, budgets, credential controls or existing product packages.
