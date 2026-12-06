@@ -4163,11 +4163,14 @@ async def check_action(request: ActionCheckRequest) -> dict[str, str]:
     action_class: ActionClass = classify_action(request.action)
     try:
         authorize_action(action_class)
-    except ApprovalRequired as exc:
+    except ApprovalRequired:
         return {
             "action": request.action,
             "classification": action_class.value,
             "decision": "approval_required",
-            "reason": str(exc),
+            "reason": (
+                "This action requires a separate, exact, unexpired approval "
+                "and any applicable budget reservation."
+            ),
         }
     return {"action": request.action, "classification": action_class.value, "decision": "allowed_in_starter"}
