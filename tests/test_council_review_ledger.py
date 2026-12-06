@@ -169,6 +169,7 @@ def configure_reviewer_registry(
     *,
     provider_override: str | None = None,
     model_override: str | None = None,
+    adapter_override: str | None = None,
 ) -> AgentRegistry:
     registry = AgentRegistry(database_path)
     profiles = (
@@ -176,26 +177,55 @@ def configure_reviewer_registry(
         ("reviewer", "deepseek", "deepseek-chat", "deepseek-adapter-v1"),
         ("test_engineer", "groq", "llama-3.3-70b", "groq-adapter-v1"),
     )
-    for role, default_provider, default_model, adapter in profiles:
-        registry.configure_agent(
-            role,
-            display_name=f"{role.replace('_', ' ').title()} Reviewer",
-            role=role,
-            provider=provider_override or default_provider,
-            model=model_override or default_model,
-            adapter_version=adapter,
-            modalities=["text"],
-            capabilities=["code_review"],
-            declared_scopes=["read_only_review"],
-            actor="test-owner",
-            reason="Configure a dedicated source review identity",
-        )
-        registry.transition_agent(
-            role,
-            new_status="enabled",
-            actor="test-owner",
-            reason="Enable a configured source review identity",
-        )
+    for role, default_provider, default_model, default_adapter in profiles:
+        provider = provider_override or default_provider
+        model = model_override or default_model
+        adapter = adapter_override or default_adapter
+        current = registry.get_agent(role)
+        if current is None:
+            raise AssertionError(f"AgentRegistry did not seed the {role} identity.")
+        if (
+            current["status"] == "enabled"
+            and current["provider"] == provider
+            and current["model"] == model
+            and current["adapter_version"] == adapter
+        ):
+            continue
+        if current["status"] == "enabled":
+            registry.transition_agent(
+                role,
+                new_status="paused",
+                actor="test-owner",
+                reason="Pause before changing the test reviewer profile",
+            )
+        if (
+            current["provider"] != provider
+            or current["model"] != model
+            or current["adapter_version"] != adapter
+        ):
+            registry.configure_agent(
+                role,
+                display_name=f"{role.replace('_', ' ').title()} Reviewer",
+                role=role,
+                provider=provider,
+                model=model,
+                adapter_version=adapter,
+                modalities=["text"],
+                capabilities=["code_review"],
+                declared_scopes=["read_only_review"],
+                actor="test-owner",
+                reason="Configure a dedicated source review identity",
+            )
+        current = registry.get_agent(role)
+        if current is None:
+            raise AssertionError(f"AgentRegistry lost the {role} identity.")
+        if current["status"] != "enabled":
+            registry.transition_agent(
+                role,
+                new_status="enabled",
+                actor="test-owner",
+                reason="Enable a configured source review identity",
+            )
     return registry
 
 
@@ -204,6 +234,7 @@ def create_open_round(
     *,
     provider_override: str | None = None,
     model_override: str | None = None,
+    adapter_override: str | None = None,
 ):
     database_path = str(tmp_path / "council.sqlite3")
     ledger = CouncilReviewLedger(database_path)
@@ -211,6 +242,7 @@ def create_open_round(
         database_path,
         provider_override=provider_override,
         model_override=model_override,
+        adapter_override=adapter_override,
     )
     envelope = make_envelope()
     ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
@@ -351,6 +383,13 @@ def add_oidc_assignment(
 
 
 def add_assignment(ledger, envelope, role, **kwargs):
+    profile = AgentRegistry(ledger.database_path).get_agent(role)
+    if not isinstance(profile, dict) or profile.get("status") != "enabled":
+        raise AssertionError("Council ledger tests require an enabled reviewer registry profile.")
+    kwargs.setdefault("registry_version", profile["version"])
+    kwargs.setdefault("provider", profile["provider"])
+    kwargs.setdefault("model", profile["model"])
+    kwargs.setdefault("adapter", profile["adapter_version"])
     assignment = make_assignment(envelope, role, **kwargs)
     ledger.create_assignment(assignment, created_by="council-scheduler")
     return assignment
@@ -713,7 +752,9 @@ def test_final_decision_marks_stale_source_check_and_policy_evidence_as_stale(tm
         policy=policy,
         verified_at=old,
     )
-    ledger = CouncilReviewLedger(str(tmp_path / "stale-evidence.sqlite3"))
+    database_path = str(tmp_path / "stale-evidence.sqlite3")
+    ledger = CouncilReviewLedger(database_path)
+    configure_reviewer_registry(database_path)
     ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
 
     for role in ("architect", "reviewer", "test_engineer"):
@@ -761,12 +802,13 @@ def test_final_decision_rejects_a_future_timestamp(tmp_path):
 
 def test_two_different_model_lineages_are_required_before_evaluation(tmp_path):
     ledger, envelope = create_open_round(
-        tmp_path, provider_override="ollama_local", model_override="qwen3:8b"
+        tmp_path,
+        provider_override="ollama_local",
+        model_override="qwen3:8b",
+        adapter_override="ollama-adapter-v1",
     )
     for role in ("architect", "reviewer", "test_engineer"):
-        assignment = add_assignment(
-            ledger, envelope, role, provider="ollama_local", model="qwen3:8b"
-        )
+        assignment = add_assignment(ledger, envelope, role)
         receipt = make_receipt(
             envelope,
             assignment,
