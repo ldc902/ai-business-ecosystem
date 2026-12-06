@@ -1,6 +1,6 @@
 # AI Business Ecosystem — current project checkpoint
 
-**Checkpoint:** 6 December 2026, 21:12 (Asia/Ho_Chi_Minh)  
+**Checkpoint:** 6 December 2026 (Asia/Ho_Chi_Minh)  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Verified default branch:** `main` at `1e614b9339c021c40894f60b0d65096fcbb1da2c` ([commit](https://github.com/ldc902/ai-business-ecosystem/commit/1e614b9339c021c40894f60b0d65096fcbb1da2c)).  
 **Checkpoint update surface:** PR #211 branch `docs/project-state-sync-2026-12-06`; this update advances that branch, so re-fetch its live head before the next write.  
@@ -77,20 +77,35 @@ The one-time bootstrap exception for PR #212 does not replace the required genui
 
 [PR #211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is the existing Draft documentation review surface, branch `docs/project-state-sync-2026-12-06`, based on main `1e614b9339c021c40894f60b0d65096fcbb1da2c`.
 
-- Exact validated head: `fe3c8ea6851613fae5d28342aae70cf28a0b3e13`.
-- The actual file listing contains 11 changed documentation paths (269 additions, 216 deletions), and the PR body now lists all 11 accurately.
-- Exact-head PR CI [47660134233](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47660134233): **6/6 passed** across Ubuntu/macOS/Windows × Python 3.11/3.12.
-- Exact-head CodeQL [47660132013](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47660132013): **3/3 passed** (Python, JavaScript/TypeScript and GitHub Actions).
-- The active main ruleset requires one approving review, approval of the last push and resolved review threads. PR #211 has zero submitted reviews and remains Draft/unmerged. Do not merge or bypass the ruleset.
+- Current exact head: `29e2fabb6c131f7097e6b99cf607e54674e44598`.
+- The actual file listing contains 11 changed documentation paths. PR #211 remains Draft/open/unmerged with zero submitted reviews.
+- Exact-head PR CI [47660884438](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47660884438): **6/6 passed** across Ubuntu/macOS/Windows × Python 3.11/3.12.
+- Exact-head CodeQL [47660882904](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47660882904): **3/3 passed** (Python, JavaScript/TypeScript and GitHub Actions).
+- All ten check runs on this exact head are complete and successful. The active main ruleset still requires one approving review, approval of the last push and resolved review threads. Do not bypass it.
 
-## 5. Other open recovery PRs
+## 5. Apache 2.0 licence transition — PR #213
+
+The owner selected the Apache License, Version 2.0 on 6 December 2026. The change is prepared in [PR #213](https://github.com/ldc902/ai-business-ecosystem/pull/213); it is **open, ready for review, unmerged**, and is not yet effective on `main`.
+
+- Branch: `legal/apache-2.0-license-2026-12-06`
+- Exact head: `7a1be8acf00ecbfc79ba439da2e4764ce01431b9`
+- Base: `main` at `1e614b9339c021c40894f60b0d65096fcbb1da2c`
+- Eleven paths: root `LICENSE`, `README.md`, root `pyproject.toml`, and a `LICENSE` plus `pyproject.toml` in each of the four standalone Python product packages.
+- Root and standalone package metadata now uses SPDX `Apache-2.0`, `license-files = ["LICENSE"]`, and `setuptools>=77.0.3` for PEP 639 metadata support.
+- Exact-head validation snapshot: **13/15 check runs passed**, zero failures; the two remaining jobs are Windows Python 3.11 and Windows Python 3.12. CodeQL analyzers passed 3/3. Four standalone package build/smoke-test workflows passed.
+- Build logs for all four standalone packages explicitly show `LICENSE` included in the wheel under `*.dist-info/licenses/LICENSE`. No package was published.
+- PR #213 has no submitted review. The active main ruleset requires one approval and the nine exact required status contexts; do not bypass it.
+
+Until PR #213 is merged, `main` still carries its prior proprietary package metadata and does not yet contain the Apache licence file. The selected licence is intended for project-owned repository materials; third-party components remain subject to their own applicable licences.
+
+## 6. Other open recovery PRs
 
 - [PR #202](https://github.com/ldc902/ai-business-ecosystem/pull/202), Stage 96 semantic-review diagnostics: open Draft, not source-Council approved.
 - [PR #203](https://github.com/ldc902/ai-business-ecosystem/pull/203), Stage 97 runtime readiness diagnostics: open Draft, not source-Council approved.
 
 Do not merge older stacked ancestry wholesale. Compare any candidate increment against current main and the controlling Stage 98 gates before recovery.
 
-## 6. Existing architecture — reuse, do not rebuild
+## 7. Existing architecture — reuse, do not rebuild
 
 Main already includes:
 - FastAPI control plane and browser console;
@@ -103,7 +118,7 @@ Main already includes:
 
 The five-role business-opportunity Council is separate from the GitHub source-review Council and still uses a demo-only legacy gateway. The individual-agent provider adapters do not make the business Council live. Preserve standalone package parity boundaries. Do not rebuild completed infrastructure.
 
-## 7. Provider, deployment and commercial reality
+## 8. Provider, deployment and commercial reality
 
 - `DEMO_MODE=true` remains the safe default. OpenAI/DeepSeek/Groq dispatch and live billing/data-sharing confirmations remain off.
 - Plugin discovery in this environment surfaced documentation and productivity integrations, but no direct connected Anthropic, DeepSeek or Groq inference connector. Discovery is not proof that no provider exists elsewhere.
@@ -111,17 +126,29 @@ The five-role business-opportunity Council is separate from the GitHub source-re
 - No interviews, sanitized customer-export validations, signed pilot, buyer contact, published offer, payment, cleared revenue or payout is evidenced.
 - The first-week revenue objective remains a goal, not a guarantee. Existing local products and draft offers must not be represented as paid or operational services.
 
-## 8. One next action
+## 9. One next action
 
-**Obtain a qualifying independent human security review of PR #212's exact live head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`.** A no-cost review of that exact PR has not been secured. New screening found Enclave's open-source support programme, which offers AI security audit credits and hands-on support but does not publicly promise a human-authored, SHA-specific PR review; its target is openly licensed projects that others rely on. OWASP OASIS recruits human validators for AI-generated security fixes, not general pre-merge reviews. A directly matching paid candidate is Codersarts' manual PR security review, advertised from **US$299** and pinned to an exact commit SHA; no engagement or payment has been authorized. Sources: [Enclave open source](https://enclave.ai/open-source), [OWASP OASIS](https://www.owasp-oasis.org/support), [Codersarts PR security review](https://www.codersarts.com/tasks/pr-security-review).
+**Continue the no-cost route to a qualified, independent human security review of PR #212's exact live head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`.** The Stage 98 implementation has 6/6 push CI, 6/6 PR CI and 3/3 CodeQL checks passing, but all three reviewer-admission jobs were skipped; no genuine review, model execution, signed provider receipt, authenticated vote or final Council decision exists.
 
-Do not impersonate the owner or submit external forms using invented contact details. Keep PR #212 Draft/unmerged; no further Stage 98 source push or reviewer/provider activation until the human-review route is secured. After review, resolve findings and revalidate all nine required checks plus live policy/deployment evidence on the exact final head before the separate merge gate.
+Additional no-cost options screened on 6 December 2026:
 
-## 9. Owner-gated actions
+- **GitHub Security Lab:** offers open-source security research collaboration, CodeQL tooling/community packs, education and developer engagement. Its published description does not promise a bespoke review of a specified PR SHA. [Official overview](https://securitylab.github.com/for-llms/) and [Taskflow Agent announcement](https://blog.github.com/security/community-powered-security-with-ai-an-open-source-framework-for-security-research/).
+- **Alpha-Omega / OpenSSF:** Q4 2026 grant intake runs through 31 December and requires an OSI-approved licence plus demonstrated security impact. It is a security-improvement grant, **not** a human PR review. PR #213 proposes Apache-2.0, but it has not merged; project criticality/impact is not yet established. Treat this only as a possible future funding route after the licence is effective and eligibility is evidenced. No application was submitted. [Eligibility and intake](https://alpha-omega.dev/grants/how-to-apply/).
+- **Anthropic OSS Scanner:** provides no-cost periodic model-driven scans and says reports go through human review as part of its coordinated vulnerability-disclosure process. Eligibility is selective and the programme does not promise a human review of this exact PR diff/head. [Programme](https://red.anthropic.com/oss-scanner/).
+- **Enclave:** its open-source support programme may provide AI security audit credits and hands-on support for qualifying projects, but does not publicly guarantee a human-authored, SHA-specific PR review. [Programme](https://enclave.ai/open-source).
+- **OWASP OASIS:** recruits human validators for AI-generated security fixes; it is not a general pre-merge code-audit service. [Programme](https://www.owasp-oasis.org/support).
+- **Xalgorix:** advertises a free GitHub App PR security review, but it is an automated security-analysis product, not an accountable independent human review. It has not been installed or granted repository access. [Project and App description](https://github.com/xalgorix/xalgorix).
+
+FreeCodeAudit/Webisoft still advertises a no-cost engineer-led audit, but its FAQ distinguishes a codebase audit from a one-PR pre-merge review. It has not agreed to review PR #212's exact SHA, and its form requires owner-provided contact details. No external request, app installation, repository access grant, credentials or payment has been made. Codersarts' directly matching manual PR review starts at US$299, so it is outside the current no-risk budget and is not being pursued.
+
+Keep PR #212 Draft/unmerged. Do not spend on a reviewer or paid inference, send source to a third party, enable reviewer/provider workflows, or weaken the three-role quorum. Continue public read-only screening and local/deterministic validation; exact review eligibility must be confirmed before any service is counted as satisfying the human-review gate.
+
+
+## 10. Owner-gated actions
 
 The owner directive asks the ecosystem to own routine engineering/research/product work. Do not transfer routine technical review or ordinary project management back to the owner. However, do not impersonate the owner or perform actions requiring their identity, signature, consent, legal authority or financial approval. Paid provider requests, credential retrieval, production deployment, public publishing, external buyer contact, purchases, KYC and money movement remain separately gated.
 
-## 10. Do not repeat
+## 11. Do not repeat
 
 - Do not recreate queues, registries, run/message ledgers, provider adapters, pricing/reservation controls, credential broker or existing product packages.
 - Do not replay the consumed local Ollama authorization.
