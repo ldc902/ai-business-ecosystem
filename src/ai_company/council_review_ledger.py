@@ -1235,6 +1235,18 @@ class CouncilReviewLedger:
             )
             return dict(row)
 
+    def get_consumed_reviewer_oidc_identity(self, token_jti_sha256: str) -> dict[str, Any]:
+        """Read the immutable admission record for a previously consumed OIDC token."""
+        _sha256(token_jti_sha256, "token_jti_sha256")
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM council_review_oidc_jti_uses WHERE token_jti_sha256=?",
+                (token_jti_sha256,),
+            ).fetchone()
+        if row is None:
+            raise CouncilReviewNotFound("Verified reviewer OIDC identity has not been consumed for admission.")
+        return dict(row)
+
     def record_execution_receipt(
         self,
         receipt: CouncilExecutionReceipt,
