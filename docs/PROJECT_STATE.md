@@ -77,11 +77,10 @@ The one-time bootstrap exception for PR #212 does not replace the required genui
 
 [PR #211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is the existing Draft documentation review surface, branch `docs/project-state-sync-2026-12-06`, based on main `1e614b9339c021c40894f60b0d65096fcbb1da2c`.
 
-- Current exact head: `29e2fabb6c131f7097e6b99cf607e54674e44598`.
-- The actual file listing contains 11 changed documentation paths. PR #211 remains Draft/open/unmerged with zero submitted reviews.
-- Exact-head PR CI [47660884438](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47660884438): **6/6 passed** across Ubuntu/macOS/Windows × Python 3.11/3.12.
-- Exact-head CodeQL [47660882904](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47660882904): **3/3 passed** (Python, JavaScript/TypeScript and GitHub Actions).
-- All ten check runs on this exact head are complete and successful. The active main ruleset still requires one approving review, approval of the last push and resolved review threads. Do not bypass it.
+- Last fully validated predecessor head: `29e2fabb6c131f7097e6b99cf607e54674e44598`.
+- Its exact-head PR CI [47660884438](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47660884438) passed **6/6** and CodeQL [47660882904](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47660882904) passed **3/3** (10/10 check runs successful).
+- This checkpoint adds a subsequent documentation-only refresh on the same PR #211 branch. Re-fetch the branch's latest exact SHA and require fresh CI/CodeQL before relying on it; predecessor checks are not substituted.
+- PR #211 remains Draft/open/unmerged with zero submitted reviews. The active main ruleset still requires one approving review, approval of the last push and resolved review threads. Do not bypass it.
 
 ## 5. Apache 2.0 licence transition — PR #213
 
