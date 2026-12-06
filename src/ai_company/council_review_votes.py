@@ -221,6 +221,12 @@ class CouncilReviewVoteSubmissionService:
                 "The verified workflow identity does not match its immutable admission and assignment records."
             )
 
+        if any(
+            vote.get("assignment_id") == assignment.get("assignment_id")
+            for vote in self.ledger.list_votes(round_id)
+        ):
+            raise CouncilReviewVoteSubmissionError("This immutable reviewer assignment has already voted.")
+
         profile = self.agent_registry.get_agent(assignment["agent_id"])
         if (
             not isinstance(profile, dict)
