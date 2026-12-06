@@ -103,10 +103,16 @@ def make_assignment(
         "credential_id": f"cred-{role_name}-{uuid.uuid4().hex}",
         "run_id": new_id(),
         "correlation_id": new_id(),
-        "registry_version": 1,
+        "registry_version": 3,
         "provider_id": provider or {"architect": "openai", "reviewer": "deepseek", "test_engineer": "groq"}[role_name],
         "model_id": model or {"architect": "gpt-4o-mini", "reviewer": "deepseek-chat", "test_engineer": "llama-3.3-70b"}[role_name],
-        "adapter_version": adapter,
+        "adapter_version": (
+            adapter if adapter != "adapter-v1" else {
+                "architect": "openai-adapter-v1",
+                "reviewer": "deepseek-chat-v1",
+                "test_engineer": "groq-chat-v1",
+            }[role_name]
+        ),
         "task_contract_sha256": digest(role_name + "-contract"),
         "task_input_sha256": digest(role_name + "-input"),
         "read_only_scopes": scopes,
@@ -159,28 +165,12 @@ def make_receipt(
     return CouncilExecutionReceipt(**values)
 
 
-def create_open_round(tmp_path):
-    ledger = CouncilReviewLedger(str(tmp_path / "council.sqlite3"))
-    envelope = make_envelope()
-    ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
-    return ledger, envelope
-
-
-def create_open_round_with_evidence(tmp_path):
-    envelope, source, checks, policy = build_inputs()
-    evidence = combine_verified_council_evidence(
-        envelope,
-        source=source,
-        checks=checks,
-        policy=policy,
-    )
-    database_path = str(tmp_path / "council-with-evidence.sqlite3")
-    ledger = CouncilReviewLedger(database_path)
+def configure_review_registry(database_path: str) -> AgentRegistry:
     registry = AgentRegistry(database_path)
     profiles = (
         ("architect", "openai", "gpt-4o-mini", "openai-adapter-v1"),
-        ("reviewer", "deepseek", "deepseek-chat", "deepseek-adapter-v1"),
-        ("test_engineer", "groq", "llama-3.3-70b", "groq-adapter-v1"),
+        ("reviewer", "deepseek", "deepseek-chat", "deepseek-chat-v1"),
+        ("test_engineer", "groq", "llama-3.3-70b", "groq-chat-v1"),
     )
     for role, provider, model, adapter in profiles:
         registry.configure_agent(
@@ -202,6 +192,29 @@ def create_open_round_with_evidence(tmp_path):
             actor="test-owner",
             reason="Enable a configured source review identity",
         )
+    return registry
+
+
+def create_open_round(tmp_path):
+    database_path = str(tmp_path / "council.sqlite3")
+    ledger = CouncilReviewLedger(database_path)
+    configure_review_registry(database_path)
+    envelope = make_envelope()
+    ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
+    return ledger, envelope
+
+
+def create_open_round_with_evidence(tmp_path):
+    envelope, source, checks, policy = build_inputs()
+    evidence = combine_verified_council_evidence(
+        envelope,
+        source=source,
+        checks=checks,
+        policy=policy,
+    )
+    database_path = str(tmp_path / "council-with-evidence.sqlite3")
+    ledger = CouncilReviewLedger(database_path)
+    configure_review_registry(database_path)
     ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
     return ledger, envelope, evidence
 
