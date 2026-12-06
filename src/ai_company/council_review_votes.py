@@ -52,7 +52,7 @@ def _bounded_output_text(value: Any, *, field: str, maximum: int) -> str:
         or not value
         or value != value.strip()
         or len(value) > maximum
-        or any(ord(char) < 32 and char not in "\\t\\n" for char in value)
+        or any(ord(char) < 32 and char not in "\t\n" for char in value)
         or any(ord(char) == 127 for char in value)
     ):
         raise CouncilReviewVoteSubmissionError(f"Review output {field} is malformed or exceeds its limit.")
@@ -99,7 +99,7 @@ def _parse_review_output(value: str) -> tuple[str, list[CouncilFinding], list[st
     ]
     summary_description = summary
     if limitations:
-        summary_description += "\\nLimitations: " + " | ".join(limitations)
+        summary_description += "\nLimitations: " + " | ".join(limitations)
     if len(summary_description) > 2_000:
         raise CouncilReviewVoteSubmissionError("Review summary and limitations exceed the ledger limit.")
 
@@ -134,7 +134,7 @@ def _parse_review_output(value: str) -> tuple[str, list[CouncilFinding], list[st
             item.get("recommendation"), field="finding recommendation", maximum=500
         )
         safe_texts.extend((evidence, recommendation))
-        description = f"Evidence: {evidence}\\nRecommendation: {recommendation}"
+        description = f"Evidence: {evidence}\nRecommendation: {recommendation}"
         if len(description) > 2_000:
             raise CouncilReviewVoteSubmissionError("A review finding exceeds the Council ledger description limit.")
         finding_digest = hashlib.sha256(canonical_json_bytes(item)).hexdigest()[:12]
