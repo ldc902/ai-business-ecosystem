@@ -78,3 +78,10 @@ This increment does **not** make Stage 98 operational by itself:
 - No source merge, production deployment, external contact, publication or financial action is authorized by this increment.
 
 The PR must remain Draft until the complete enablement scope is implemented, exact-head CI/CodeQL passes, an independent human security reviewer approves the exact final diff, and all required policy checks are freshly revalidated.
+
+
+## Trusted service graph factory
+
+`build_council_reviewer_services` now assembles the Stage 98 identity/admission/vote path for the one registered repository. It verifies fixed repository IDs, owner ID, the live dispatcher workflow ID and the three pinned reusable-workflow commit SHAs. The ledger, agent registry, provider-dispatch policy ledger and receipt-signature store share one normalized file-backed SQLite database. The same source-bound GitHub evidence loader is supplied to admission and vote submission, and the vote service shares the trusted Ed25519 receipt verifier.
+
+The factory requires a preconfigured repository-scoped read-only App token broker and a non-empty Ed25519 receipt public-key map from the trusted host. It does not retrieve private keys, mint tokens, call GitHub, run inference, enable provider routing, mount an HTTP router or deploy a service during construction. FastAPI router mounting still requires separate trusted owner-authentication, rate-limit and transport-security dependencies; the reviewer workflow feature flag remains disabled unless explicitly configured by the owner.
