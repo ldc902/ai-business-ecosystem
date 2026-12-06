@@ -53,13 +53,29 @@ Tie the report to repository, PR, base SHA and head SHA. For every finding provi
 
 Also provide reviewer identity/organization/qualifications and independence statement; date; actual scope/exclusions; tests run and results (or state none); unverified assumptions; and a final disposition of `approve`, `changes_requested`, or `blocked`. The review must be posted by the reviewer's own GitHub identity or provided as a verifiable signed report with traceable identity. The reviewer may request changes or decline the scope.
 
-## Candidate no-cost manual review route
+## Candidate independent-review routes
+
+### FreeCodeAudit / Webisoft
 
 [FreeCodeAudit / Webisoft](https://freecodeaudit.com/) advertises a free manual engineer-led code audit and written prioritized findings. Its [FAQ](https://freecodeaudit.com/faq) says the code is not retained, shared or used for model training, and explains that audits help Webisoft meet potential engineering clients; any remediation service is separately paid and optional.
 
-**Scope caveat:** its FAQ distinguishes a general codebase audit from a pull-request code review. Before counting its work as the authorized review, the owner must confirm that an engineer will inspect PR #208 at the exact head SHA above and deliver a traceable human-authored report against this scope. A generic scan or unpinned report is insufficient.
+**Scope caveat:** its FAQ distinguishes a general codebase audit from a pull-request code review. Before counting its work as the authorized review, the owner must confirm that an engineer will inspect PR #208 at the exact head SHA above and deliver a traceable human-authored report against this scope. Its public form requires truthful owner contact fields (Name, Work email and Company). These have not been supplied or approved for submission. No form, account, collaborator invitation or external request has been created.
 
-The public form requires truthful owner contact fields (Name, Work email and Company). These have not been supplied or approved for submission. No form, account, collaborator invitation or external request has been created; no paid engagement has been accepted. Do not invent identity details. If a fee is quoted or paid remediation is required, stop: spending is not authorized.
+### Striga open-source maintainer programme — plausible, eligibility unconfirmed
+
+[Striga's open-source maintainer programme](https://www.striga.ai/open-source) says qualifying public projects may receive a free audit of one release. Its stated fit is software that many people depend on (widely used libraries/tools/servers or critical building blocks) and that has active maintainers able to receive a private report, fix findings and publish an advisory. Applications are reviewed by the team and acceptance depends on fit.
+
+Striga's general [source-audit description](https://www.striga.ai/striga) says a dedicated specialist verifies, chains and reports findings, while its main site describes separate release-audit and pull-request-review products. This makes it a plausible specialist-backed option, but the open-source programme specifically promises a release audit; it does **not** explicitly promise a human-authored review of a specified PR. Before it can count, Striga must agree to inspect the exact frozen PR #208 head and provide a traceable human report or GitHub review. A model-generated scan alone is insufficient.
+
+**Repository fit is currently weak:** as of 6 December 2026 GitHub reports 0 stars, 0 forks, no declared licence and no published releases for this repository. Those facts do not demonstrate the programme's "many people depend on" criterion and leave no existing release to nominate. The application page requires Name and Work email (Company is optional). Owner contact fields were not provided; no application or email was submitted, no commit metadata was repurposed as contact information, and no source was sent. A request would only be appropriate after accurate contact details and exact-scope acceptance are available through an authorized channel.
+
+### Other routes assessed but not pursued
+
+- **OSTIF:** provides a professional audit-team sourcing and RFP process, but its [published audit guide](https://ostif.org/get-an-audit/) says initial audits typically cost USD 30,000–200,000. It may help projects raise funds or find sponsors, but this is not a free review and no paid engagement or fundraising request is authorized.
+- **Alpha-Omega:** its [grant programme](https://alpha-omega.dev/grants/how-to-apply/) can support security improvements for projects with an OSI-approved open-source licence and meaningful security impact. The Q4 2026 intake closes 31 December 2026; Q1 2027 applications are 1–31 January 2027. This is funding, not a pull-request review. The repository has no declared licence; no licence choice or grant application was made.
+- Earlier screening found that CodeCR, Veridical.dev, ReviewRouter, Sourcery/CodeRabbit, Anthropic OSS Scanner, Snyk, OpenSSF security-reviews, 4Tify and OpenVScan do not establish the required independent human review of this exact PR head. See [Issue #204 comments 7455128091](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7455128091), [7455194271](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7455194271) and [7455248954](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7455248954).
+
+No service was installed, no account was created, no external contact or application was submitted, no repository access was granted, no credential was shared, no paid engagement was accepted and no cost was incurred. No candidate has accepted the exact review scope.
 
 ## Completion conditions
 
