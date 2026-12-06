@@ -26,11 +26,13 @@ Source changes must satisfy the genuine source-review Council process. CI, CodeQ
 
 ## One next action
 
-Obtain a qualified independent human security review of the complete PR #208 diff, exact base `1e614b9339c021c40894f60b0d65096fcbb1da2c` → exact head `3013c6d4eee7660d01947ec03dabe3a3acc04e81`. No reviewer has accepted the full scope yet.
+Monitor and qualify responses to the public no-cost independent human-review request on PR #208 ([comment 7460834825](https://github.com/ldc902/ai-business-ecosystem/pull/208#issuecomment-7460834825)). It binds the complete exact diff: base `1e614b9339c021c40894f60b0d65096fcbb1da2c` → head `3013c6d4eee7660d01947ec03dabe3a3acc04e81`, 31 paths, 15,707 additions and one deletion. **No reviewer has accepted the request yet.**
 
-**Protected Labs** is a newly found no-cost expert-led audit lead: its public pages describe manual review by senior security engineers, but the free offer reports one critical exploit and does not promise line-by-line examination of all 31 paths or a merge-approval opinion. Its form needs a real name/work email; public privacy/terms do not define code-processing, retention or engagement conditions. It is not yet qualified, and no application/contact or source sharing has occurred. Proof is also unqualified due to its one-component/public-register constraints and lack of an explicit full-diff human-review commitment. The no-contact research is in [Issue #204 comment 7460783922](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7460783922).
+**Protected Labs** is the strongest new no-cost human-led audit lead: its public pages describe manual senior-engineer review, but its free offer reports one critical exploit and does not promise line-by-line examination of every path or a merge-approval opinion. Its form requires a real name/work email; public privacy/terms do not define code processing, retention or engagement conditions. It is not yet qualified. **Proof** is also unqualified due to its one-component/public-register constraints and lack of an explicit full-diff human-review commitment. Full no-contact qualification is in [Issue #204 comment 7460783922](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7460783922).
 
-Required order: (1) independent human review PR #208's entire exact diff; (2) resolve findings, revalidate checks and satisfy the active ruleset; (3) eligible merge of PR #208; (4) reconcile PR #212 against refreshed main, rerun exact-head CI/CodeQL, and obtain its separate final-diff human review; (5) only then continue activation prerequisites.
+Required order: (1) receive a qualified independent human review of PR #208's entire exact diff; (2) resolve findings, revalidate checks and satisfy the active ruleset; (3) eligible merge of PR #208; (4) reconcile PR #212 against refreshed main, rerun exact-head CI/CodeQL, and obtain its separate final-diff human review; (5) only then continue activation prerequisites.
+
+One public volunteer request is posted on PR #208. No private vendor contact, application, source sharing, reviewer access grant or paid engagement has occurred.
 
 ## Do not repeat
 
