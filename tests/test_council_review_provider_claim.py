@@ -48,7 +48,7 @@ def _canonical(value: dict) -> bytes:
     ).encode("utf-8")
 
 
-def _seed_council(database: str) -> tuple[CouncilReviewLedger, dict, dict]:
+def _seed_council(database: str, *, architect_registry_version: int) -> tuple[CouncilReviewLedger, dict, dict]:
     ledger = CouncilReviewLedger(database)
     now = datetime.now(timezone.utc)
     round_id = str(uuid.uuid4())
@@ -117,7 +117,7 @@ def _seed_council(database: str) -> tuple[CouncilReviewLedger, dict, dict]:
                 """,
                 (
                     assignment_id, round_id, role, role, credential_id, run_id,
-                    correlation_id, 2 if role == ROLE else 1, provider_id, model_id, adapter_version,
+                    correlation_id, architect_registry_version if role == ROLE else 1, provider_id, model_id, adapter_version,
                     contract_sha, task_sha,
                     _canonical(["actions:read", "checks:read", "contents:read"]).decode(),
                     _utc(now - timedelta(minutes=1)), _utc(now + timedelta(minutes=20)),
@@ -131,7 +131,7 @@ def _seed_council(database: str) -> tuple[CouncilReviewLedger, dict, dict]:
                 "credential_id": credential_id,
                 "run_id": run_id,
                 "correlation_id": correlation_id,
-                "registry_version": 2 if role == ROLE else 1,
+                "registry_version": architect_registry_version if role == ROLE else 1,
                 "provider_id": provider_id,
                 "model_id": model_id,
                 "adapter_version": adapter_version,
@@ -222,8 +222,6 @@ def _context(tmp_path):
     approval_executor = ApprovalExecutor(approvals)
     policies = ProviderDispatchPolicyLedger(database)
     pricing = ProviderModelPricingLedger(database)
-    council_ledger, review_round, assignment = _seed_council(database)
-
     agents.configure_agent(
         ROLE,
         display_name="Council Architect",
@@ -242,6 +240,12 @@ def _context(tmp_path):
         new_status="enabled",
         actor=ACTOR,
         reason="Enable the test-only source-review reviewer profile.",
+    )
+    enabled_profile = agents.get_agent(ROLE)
+    assert enabled_profile is not None
+    council_ledger, review_round, assignment = _seed_council(
+        database,
+        architect_registry_version=enabled_profile["version"],
     )
     policies.configure_policy(
         PROVIDER,
