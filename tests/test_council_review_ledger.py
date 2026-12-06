@@ -84,7 +84,7 @@ def make_assignment(
     *,
     provider: str | None = None,
     model: str | None = None,
-    adapter: str = "adapter-v1",
+    adapter: str | None = None,
     scopes: tuple[str, ...] = (
         "pull_requests:read",
         "contents:read",
@@ -103,10 +103,15 @@ def make_assignment(
         "credential_id": f"cred-{role_name}-{uuid.uuid4().hex}",
         "run_id": new_id(),
         "correlation_id": new_id(),
-        "registry_version": 1,
+        # AgentRegistry seeds version 1, then configure + enable advance it to 3.
+        "registry_version": 3,
         "provider_id": provider or {"architect": "openai", "reviewer": "deepseek", "test_engineer": "groq"}[role_name],
         "model_id": model or {"architect": "gpt-4o-mini", "reviewer": "deepseek-chat", "test_engineer": "llama-3.3-70b"}[role_name],
-        "adapter_version": adapter,
+        "adapter_version": adapter or {
+            "architect": "openai-adapter-v1",
+            "reviewer": "deepseek-adapter-v1",
+            "test_engineer": "groq-adapter-v1",
+        }[role_name],
         "task_contract_sha256": digest(role_name + "-contract"),
         "task_input_sha256": digest(role_name + "-input"),
         "read_only_scopes": scopes,
@@ -159,8 +164,54 @@ def make_receipt(
     return CouncilExecutionReceipt(**values)
 
 
-def create_open_round(tmp_path):
-    ledger = CouncilReviewLedger(str(tmp_path / "council.sqlite3"))
+def configure_reviewer_registry(
+    database_path: str,
+    *,
+    provider_override: str | None = None,
+    model_override: str | None = None,
+) -> AgentRegistry:
+    registry = AgentRegistry(database_path)
+    profiles = (
+        ("architect", "openai", "gpt-4o-mini", "openai-adapter-v1"),
+        ("reviewer", "deepseek", "deepseek-chat", "deepseek-adapter-v1"),
+        ("test_engineer", "groq", "llama-3.3-70b", "groq-adapter-v1"),
+    )
+    for role, default_provider, default_model, adapter in profiles:
+        registry.configure_agent(
+            role,
+            display_name=f"{role.replace('_', ' ').title()} Reviewer",
+            role=role,
+            provider=provider_override or default_provider,
+            model=model_override or default_model,
+            adapter_version=adapter,
+            modalities=["text"],
+            capabilities=["code_review"],
+            declared_scopes=["read_only_review"],
+            actor="test-owner",
+            reason="Configure a dedicated source review identity",
+        )
+        registry.transition_agent(
+            role,
+            new_status="enabled",
+            actor="test-owner",
+            reason="Enable a configured source review identity",
+        )
+    return registry
+
+
+def create_open_round(
+    tmp_path,
+    *,
+    provider_override: str | None = None,
+    model_override: str | None = None,
+):
+    database_path = str(tmp_path / "council.sqlite3")
+    ledger = CouncilReviewLedger(database_path)
+    configure_reviewer_registry(
+        database_path,
+        provider_override=provider_override,
+        model_override=model_override,
+    )
     envelope = make_envelope()
     ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
     return ledger, envelope
@@ -176,32 +227,7 @@ def create_open_round_with_evidence(tmp_path):
     )
     database_path = str(tmp_path / "council-with-evidence.sqlite3")
     ledger = CouncilReviewLedger(database_path)
-    registry = AgentRegistry(database_path)
-    profiles = (
-        ("architect", "openai", "gpt-4o-mini", "openai-adapter-v1"),
-        ("reviewer", "deepseek", "deepseek-chat", "deepseek-adapter-v1"),
-        ("test_engineer", "groq", "llama-3.3-70b", "groq-adapter-v1"),
-    )
-    for role, provider, model, adapter in profiles:
-        registry.configure_agent(
-            role,
-            display_name=f"{role.replace('_', ' ').title()} Reviewer",
-            role=role,
-            provider=provider,
-            model=model,
-            adapter_version=adapter,
-            modalities=["text"],
-            capabilities=["code_review"],
-            declared_scopes=["read_only_review"],
-            actor="test-owner",
-            reason="Configure a dedicated source review identity",
-        )
-        registry.transition_agent(
-            role,
-            new_status="enabled",
-            actor="test-owner",
-            reason="Enable a configured source review identity",
-        )
+    configure_reviewer_registry(database_path)
     ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
     return ledger, envelope, evidence
 
@@ -513,10 +539,10 @@ def test_receipt_id_and_assignment_can_only_be_used_once(tmp_path):
 
 
 def test_local_receipts_must_bind_runtime_digest(tmp_path):
-    ledger, envelope = create_open_round(tmp_path)
-    assignment = add_assignment(
-        ledger, envelope, "architect", provider="ollama_local", model="qwen3:8b"
+    ledger, envelope = create_open_round(
+        tmp_path, provider_override="ollama_local", model_override="qwen3:8b"
     )
+    assignment = add_assignment(ledger, envelope, "architect")
     with pytest.raises(CouncilReviewLedgerError):
         make_receipt(envelope, assignment)
     receipt = make_receipt(
@@ -732,11 +758,11 @@ def test_final_decision_rejects_a_future_timestamp(tmp_path):
 
 
 def test_two_different_model_lineages_are_required_before_evaluation(tmp_path):
-    ledger, envelope = create_open_round(tmp_path)
+    ledger, envelope = create_open_round(
+        tmp_path, provider_override="ollama_local", model_override="qwen3:8b"
+    )
     for role in ("architect", "reviewer", "test_engineer"):
-        assignment = add_assignment(
-            ledger, envelope, role, provider="ollama_local", model="qwen3:8b"
-        )
+        assignment = add_assignment(ledger, envelope, role)
         receipt = make_receipt(
             envelope,
             assignment,
