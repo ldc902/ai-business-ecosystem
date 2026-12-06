@@ -119,7 +119,7 @@ def response_data(*, pr=None, run=None):
         "run_attempt": ATTEMPT,
         "workflow_id": WORKFLOW_ID,
         "path": ".github/workflows/council-review-dispatch.yml",
-        "name": "Council Review Dispatcher",
+        "name": "Council reviewer admission dispatch (no model execution or vote)",
         "event": "pull_request",
         "status": "in_progress",
         "conclusion": None,

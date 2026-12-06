@@ -19,7 +19,7 @@ _MAX_RESPONSE_BYTES = 512 * 1024
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}$")
 _EXPECTED_WORKFLOW_PATH = ".github/workflows/council-review-dispatch.yml"
-_EXPECTED_WORKFLOW_NAME = "Council Review Dispatcher"
+_EXPECTED_WORKFLOW_NAME = "Council reviewer admission dispatch (no model execution or vote)"
 
 
 class GitHubReviewerRunVerificationError(ValueError):
