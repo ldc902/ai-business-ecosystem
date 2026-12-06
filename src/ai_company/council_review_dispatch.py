@@ -24,7 +24,6 @@ _ADAPTER_VERSIONS = {
     "deepseek": "deepseek-chat-v1",
     "groq": "groq-chat-v1",
 }
-_ACTOR_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _GIT_SHA_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
 
@@ -266,6 +265,9 @@ class CouncilReviewProviderDispatchCoordinator(ProviderDispatchCoordinator):
             raise ProviderDispatchIntentError("The Council provider/model/agent is not policy eligible.") from None
 
         envelope = review_round["envelope"]
+        source_sha = envelope.get("head_sha")
+        if not isinstance(source_sha, str) or not _GIT_SHA_RE.fullmatch(source_sha):
+            raise ProviderDispatchIntentError("The immutable Council source SHA is malformed.")
         input_payload = {
             "schema_version": 1,
             "run_id": assignment["run_id"],
@@ -277,7 +279,7 @@ class CouncilReviewProviderDispatchCoordinator(ProviderDispatchCoordinator):
             "model_name": assignment["model_id"],
             "adapter_version": assignment["adapter_version"],
             "source_branch": envelope["head_ref"],
-            "source_sha": envelope["head_sha"],
+            "source_sha": source_sha,
             "task_contract_sha256": assignment["task_contract_sha256"],
             "task_input_sha256": assignment["task_input_sha256"],
             "task_contract": packet_document["payload"]["task_contract"],
