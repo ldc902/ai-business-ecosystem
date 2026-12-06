@@ -1,0 +1,118 @@
+name: Council reviewer identity admission — Reviewer (no inference or vote)
+
+on:
+  workflow_call:
+    inputs:
+      pull_request_number:
+        description: Pull request number from the trusted dispatcher event
+        required: true
+        type: number
+
+permissions: {}
+
+jobs:
+  admit:
+    name: Reviewer identity admission only
+    if: ${{ vars.COUNCIL_REVIEW_WORKFLOWS_ENABLED == 'true' && vars.COUNCIL_REVIEW_API_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    env:
+      COUNCIL_REVIEW_API_URL: ${{ vars.COUNCIL_REVIEW_API_URL }}
+      PR_NUMBER: ${{ inputs.pull_request_number }}
+      REVIEW_ROLE: reviewer
+      OIDC_AUDIENCE: ai-business-ecosystem-council
+    steps:
+      - name: Admit the pinned reviewer identity for this pull request
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+
+          # Validate the owner-managed receiver before obtaining a short-lived OIDC token.
+          python3 - "${COUNCIL_REVIEW_API_URL}" <<'PY'
+          import ipaddress
+          import sys
+          from urllib.parse import urlsplit
+
+          value = sys.argv[1]
+          try:
+              parsed = urlsplit(value)
+              host = parsed.hostname
+              port = parsed.port
+          except ValueError:
+              raise SystemExit("Council API URL is malformed.")
+          if (
+              parsed.scheme != "https"
+              or not host
+              or "." not in host
+              or host == "localhost"
+              or host.endswith(".localhost")
+              or host.endswith(".local")
+              or parsed.username is not None
+              or parsed.password is not None
+              or parsed.query
+              or parsed.fragment
+              or parsed.path not in ("", "/")
+          ):
+              raise SystemExit("Council API URL must be a public HTTPS origin without credentials, path, query or fragment.")
+          try:
+              ipaddress.ip_address(host)
+          except ValueError:
+              pass
+          else:
+              raise SystemExit("Council API URL must use a DNS hostname, not an IP literal.")
+          if port not in (None, 443):
+              raise SystemExit("Council API URL must use the standard HTTPS port.")
+          PY
+
+          if [[ ! "${PR_NUMBER}" =~ ^[1-9][0-9]{0,9}$ ]]; then
+            echo "::error::The trusted dispatcher did not supply a valid pull request number."
+            exit 1
+          fi
+          if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" || -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]]; then
+            echo "::error::GitHub Actions did not provide an OIDC token request capability."
+            exit 1
+          fi
+
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+
+          oidc_response="$(curl --fail --silent --show-error --get \
+            --header "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            --data-urlencode "audience=${OIDC_AUDIENCE}" \
+            --connect-timeout 10 --max-time 30 \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}")"
+          oidc_token="$(jq -er '.value | strings | select(length > 0)' <<<"$oidc_response")"
+          unset oidc_response ACTIONS_ID_TOKEN_REQUEST_TOKEN
+
+          http_status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+            --request POST \
+            --header "Authorization: Bearer ${oidc_token}" \
+            --header "Accept: application/json" \
+            --header "Content-Length: 0" \
+            --data-binary '' \
+            --connect-timeout 10 --max-time 90 \
+            "${COUNCIL_REVIEW_API_URL%/}/v1/agent/council/reviews/pull-requests/${PR_NUMBER}/admission")"
+          unset oidc_token
+
+          if [[ "$http_status" != "200" ]]; then
+            echo "::error::Trusted Council admission returned HTTP $http_status; no review vote was created."
+            exit 1
+          fi
+
+          jq -e --arg role "${REVIEW_ROLE}" '
+            .status == "admitted"
+            and .role == $role
+            and .agent_id == $role
+            and .vote_authorized == false
+            and .model_execution_proven == false
+            and .merge_authorized == false
+            and .deployment_authorized == false
+            and (.task_packet_sha256 | type == "string" and test("^[0-9a-f]{64}$"))
+          ' "$response_file" >/dev/null
+
+          packet_sha="$(jq -er '.task_packet_sha256' "$response_file")"
+          echo "Admitted ${REVIEW_ROLE} identity for PR #${PR_NUMBER}; task packet SHA-256: ${packet_sha}."
+          echo "This workflow performs identity admission only. It does not execute a model, submit a vote, approve a merge, or authorize deployment."
