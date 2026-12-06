@@ -26,6 +26,7 @@ from .github_actions_reviewer_run import (
     GitHubActionsReviewerRunVerifier,
     VerifiedReviewerRunPRBinding,
 )
+from .privacy import ProviderDataPolicyError, require_provider_safe_texts
 
 
 class CouncilReviewVoteSubmissionError(RuntimeError):
@@ -45,7 +46,21 @@ def _reject_json_constant(value: str) -> None:
     raise CouncilReviewVoteSubmissionError(f"Review output contains a non-finite JSON value: {value}.")
 
 
+def _bounded_output_text(value: Any, *, field: str, maximum: int) -> str:
+    if (
+        not isinstance(value, str)
+        or not value
+        or value != value.strip()
+        or len(value) > maximum
+        or any(ord(char) < 32 and char not in "\\t\\n" for char in value)
+        or any(ord(char) == 127 for char in value)
+    ):
+        raise CouncilReviewVoteSubmissionError(f"Review output {field} is malformed or exceeds its limit.")
+    return value
+
+
 def _parse_review_output(value: str) -> tuple[str, list[CouncilFinding], list[str]]:
+    """Validate the exact JSON contract advertised in CouncilReviewTaskPacket v1."""
     if not isinstance(value, str) or not value:
         raise CouncilReviewVoteSubmissionError("Review output must be non-empty UTF-8 JSON text.")
     try:
@@ -62,43 +77,101 @@ def _parse_review_output(value: str) -> tuple[str, list[CouncilFinding], list[st
         )
     except CouncilReviewVoteSubmissionError:
         raise
-    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, RecursionError):
         raise CouncilReviewVoteSubmissionError("Review output is not valid strict JSON.") from None
-    if not isinstance(document, dict) or set(document) != {
-        "schema_version", "outcome", "findings", "artifact_sha256s"
-    }:
-        raise CouncilReviewVoteSubmissionError("Review output has an unsupported schema.")
-    schema_version = document.get("schema_version")
-    if isinstance(schema_version, bool) or schema_version != 1:
-        raise CouncilReviewVoteSubmissionError("Review output schema_version must be 1.")
+
+    expected_fields = {"outcome", "summary", "findings", "limitations"}
+    if not isinstance(document, dict) or set(document) != expected_fields:
+        raise CouncilReviewVoteSubmissionError(
+            "Review output must contain exactly outcome, summary, findings and limitations."
+        )
     outcome = document.get("outcome")
     if not isinstance(outcome, str) or outcome not in {"approve", "changes_requested", "blocked"}:
         raise CouncilReviewVoteSubmissionError("Review output outcome is unsupported.")
+    summary = _bounded_output_text(document.get("summary"), field="summary", maximum=1200)
+
+    raw_limitations = document.get("limitations")
+    if not isinstance(raw_limitations, list) or len(raw_limitations) > 10:
+        raise CouncilReviewVoteSubmissionError("Review output limitations must contain at most 10 items.")
+    limitations = [
+        _bounded_output_text(item, field="limitation", maximum=200)
+        for item in raw_limitations
+    ]
+    summary_description = summary
+    if limitations:
+        summary_description += "\\nLimitations: " + " | ".join(limitations)
+    if len(summary_description) > 2_000:
+        raise CouncilReviewVoteSubmissionError("Review summary and limitations exceed the ledger limit.")
+
     raw_findings = document.get("findings")
-    if not isinstance(raw_findings, list) or len(raw_findings) > 50:
-        raise CouncilReviewVoteSubmissionError("Review output findings must be a list of at most 50 items.")
-    findings: list[CouncilFinding] = []
+    if not isinstance(raw_findings, list) or len(raw_findings) > 49:
+        raise CouncilReviewVoteSubmissionError("Review output findings must be a list of at most 49 items.")
     allowed_finding_fields = {
-        "finding_id", "severity", "title", "description", "path", "line_start", "line_end"
+        "severity", "path", "line_start", "line_end", "evidence", "recommendation"
     }
-    for item in raw_findings:
-        if not isinstance(item, dict) or set(item) - allowed_finding_fields:
-            raise CouncilReviewVoteSubmissionError("A review finding has an unsupported field.")
+    findings: list[CouncilFinding] = []
+    safe_texts = [summary, *limitations]
+    for index, item in enumerate(raw_findings, start=1):
+        if not isinstance(item, dict) or set(item) != allowed_finding_fields:
+            raise CouncilReviewVoteSubmissionError(
+                "Each review finding must contain exactly severity, path, line_start, line_end, evidence and recommendation."
+            )
+        severity = item.get("severity")
+        if not isinstance(severity, str) or severity not in {"critical", "high", "medium", "low", "info"}:
+            raise CouncilReviewVoteSubmissionError("A review finding has an unsupported severity.")
+        path_value = item.get("path")
+        if path_value is not None and not isinstance(path_value, str):
+            raise CouncilReviewVoteSubmissionError("A review finding path must be a string or null.")
+        line_start = item.get("line_start")
+        line_end = item.get("line_end")
+        for name, line in (("line_start", line_start), ("line_end", line_end)):
+            if line is not None and (
+                isinstance(line, bool) or not isinstance(line, int) or line < 1
+            ):
+                raise CouncilReviewVoteSubmissionError(f"A review finding {name} must be a positive integer or null.")
+        evidence = _bounded_output_text(item.get("evidence"), field="finding evidence", maximum=1200)
+        recommendation = _bounded_output_text(
+            item.get("recommendation"), field="finding recommendation", maximum=500
+        )
+        safe_texts.extend((evidence, recommendation))
+        description = f"Evidence: {evidence}\\nRecommendation: {recommendation}"
+        if len(description) > 2_000:
+            raise CouncilReviewVoteSubmissionError("A review finding exceeds the Council ledger description limit.")
+        finding_digest = hashlib.sha256(canonical_json_bytes(item)).hexdigest()[:12]
+        title = recommendation[:200]
         try:
-            findings.append(CouncilFinding(**item))
+            findings.append(
+                CouncilFinding(
+                    finding_id=f"finding-{index}-{finding_digest}",
+                    severity=severity,
+                    title=title,
+                    description=description,
+                    path=path_value,
+                    line_start=line_start,
+                    line_end=line_end,
+                )
+            )
         except (CouncilReviewLedgerError, TypeError):
             raise CouncilReviewVoteSubmissionError("A review finding failed schema validation.") from None
-    raw_artifacts = document.get("artifact_sha256s")
-    if not isinstance(raw_artifacts, list) or len(raw_artifacts) > 100:
-        raise CouncilReviewVoteSubmissionError("Review output artifact_sha256s must be a list of at most 100 hashes.")
-    if any(
-        not isinstance(item, str)
-        or len(item) != 64
-        or any(char not in "0123456789abcdef" for char in item)
-        for item in raw_artifacts
-    ):
-        raise CouncilReviewVoteSubmissionError("Review output contains a malformed artifact SHA-256.")
-    return outcome, findings, raw_artifacts
+
+    try:
+        require_provider_safe_texts(safe_texts)
+    except ProviderDataPolicyError:
+        raise CouncilReviewVoteSubmissionError(
+            "Review output contains text that is not safe to persist in the Council ledger."
+        ) from None
+
+    summary_digest = hashlib.sha256(summary_description.encode("utf-8")).hexdigest()[:12]
+    findings.insert(
+        0,
+        CouncilFinding(
+            finding_id=f"review-summary-{summary_digest}",
+            severity="info",
+            title="Reviewer summary",
+            description=summary_description,
+        ),
+    )
+    return outcome, findings, []
 
 
 class CouncilReviewVoteSubmissionService:
