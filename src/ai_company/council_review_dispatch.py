@@ -102,6 +102,13 @@ class CouncilReviewProviderDispatchCoordinator(ProviderDispatchCoordinator):
             raise ProviderDispatchIntentError("The rebuilt reviewer packet does not match the immutable assignment.")
         if not isinstance(contract, dict) or not isinstance(reviewer, dict) or not isinstance(source, dict):
             raise ProviderDispatchIntentError("The reviewer packet omits required typed sections.")
+        if (
+            contract.get("purpose") != "read-only-source-bound-review"
+            or contract.get("read_only_scopes") != assignment.get("read_only_scopes")
+        ):
+            raise ProviderDispatchIntentError(
+                "The reviewer packet does not preserve the exact read-only authority scope."
+            )
         expected_contract = {
             "assignment_id": assignment.get("assignment_id"),
             "round_id": assignment.get("round_id"),
@@ -125,8 +132,11 @@ class CouncilReviewProviderDispatchCoordinator(ProviderDispatchCoordinator):
             raise ProviderDispatchIntentError("The packet reviewer profile does not match the immutable assignment.")
         envelope = review_round.get("envelope")
         if not isinstance(envelope, dict) or (
-            source.get("base_ref") != envelope.get("base_ref")
+            source.get("repository_full_name") != envelope.get("repository_full_name")
+            or source.get("pull_request_number") != envelope.get("pull_request_number")
+            or source.get("base_ref") != envelope.get("base_ref")
             or source.get("base_sha") != envelope.get("base_sha")
+            or source.get("merge_base_sha") != envelope.get("merge_base_sha")
             or source.get("head_ref") != envelope.get("head_ref")
             or source.get("head_sha") != envelope.get("head_sha")
             or source.get("diff_manifest_sha256") != envelope.get("diff_manifest_sha256")
@@ -205,8 +215,10 @@ class CouncilReviewProviderDispatchCoordinator(ProviderDispatchCoordinator):
             round_status = self.council_ledger.get_round_status(assignment["round_id"])
         except Exception:
             raise ProviderDispatchIntentError("The immutable Council round cannot be safely inspected.") from None
-        if round_status not in {"awaiting_assignments", "awaiting_votes"}:
-            raise ProviderDispatchIntentError("The Council round is expired, stale, blocked or already decided.")
+        if round_status != "awaiting_votes":
+            raise ProviderDispatchIntentError(
+                "All three mandatory reviewer assignments must exist before provider execution can be reserved."
+            )
         now = datetime.now(timezone.utc)
         if (
             _utc(assignment.get("assigned_at"), "assignment.assigned_at") > now
