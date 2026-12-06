@@ -1756,6 +1756,18 @@ class CouncilReviewLedger:
         result["read_only_scopes"] = json.loads(result.pop("read_only_scopes_json"))
         return result
 
+    def get_assignment_by_run_id(self, run_id: str) -> dict[str, Any] | None:
+        """Return the immutable reviewer assignment bound to a source-bound run ID."""
+        _uuid(run_id, "run_id")
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT assignment_id FROM council_review_assignments WHERE run_id=?",
+                (run_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return self.get_assignment(row["assignment_id"])
+
     def get_receipt(self, receipt_id: str) -> dict[str, Any]:
         with closing(self._connect()) as connection:
             row = connection.execute(
