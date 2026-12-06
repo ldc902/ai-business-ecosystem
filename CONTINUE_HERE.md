@@ -2,41 +2,40 @@
 
 **Checkpoint:** 6 December 2026 (Asia/Ho_Chi_Minh)  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Verified main:** `1e614b9339c021c40894f60b0d65096fcbb1da2c`  
-**Canonical status:** [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md) — read the whole file before acting.
+**Verified `main`:** `1e614b9339c021c40894f60b0d65096fcbb1da2c`  
+**Canonical status:** [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md) — read it in full before acting.  
+**Documentation review surface:** PR [#211](https://github.com/ldc902/ai-business-ecosystem/pull/211), branch `docs/project-state-sync-2026-12-06`. Re-fetch its latest branch head and exact-head checks after each checkpoint update.
 
 ## Mission and authority
 
-Build the governed AI ecosystem itself. Agents should own routine research, architecture, planning, engineering, testing, debugging, product work and durable GitHub records. Follow the current owner instruction and deployment directive from main. Never claim human/conscious status or imply unattended execution when no worker is running.
+Build the governed AI ecosystem itself. Agents own routine research, architecture, planning, engineering, tests, debugging, product work and durable GitHub records. Follow the current owner directive in `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md` and deployment interpretation in `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md`.
 
-Do not claim a provider connection, paid inference, sale, payout, deployment, publication or revenue without direct evidence. Do not expose credentials or private data. Paid inference, credential retrieval, deployment, publication, buyer contact, purchases, KYC/legal actions and money movement require their applicable owner authorization.
+Never claim conscious/human status, unattended execution, live provider calls, deployments, publication, customers, sales, payouts or revenue without direct evidence. Never commit credentials or private/customer data. Paid inference, credentials retrieval, purchases, KYC/legal actions, buyer contact, publication, production deployment and financial actions remain gated.
 
-Source-code changes must pass the genuine source-review Council path. PR #208 is the bootstrap PR covered by the one-time external human security-review exception recorded in [Issue #204 comment 7444215382](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7444215382). PR #212 is a separately owner-authorized Stage 98 enablement PR under [Issue #204 comment 7455452085](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7455452085); it requires its own independent human security review of the final integrated exact diff after PR #208 is resolved and must not reuse PR #208's review.
+Source changes must satisfy the genuine source-review Council process. CI, CodeQL, static analysis, AI consensus, handoff packets and this implementation agent do not count as an independent Council decision or human review.
 
-## Live Stage 98 state
+## Live dependency and PR state
 
-- Main: `1e614b9339c021c40894f60b0d65096fcbb1da2c`; current-main CI/CodeQL and wheel build/attestation are green.
-- PR [#208](https://github.com/ldc902/ai-business-ecosystem/pull/208): Open + Draft; exact head `3013c6d4eee7660d01947ec03dabe3a3acc04e81`, base main `1e614b9339c021c40894f60b0d65096fcbb1da2c`. Full diff 31 paths, 15,707 additions, 1 deletion. Exact PR CI [47668559137](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47668559137) 6/6; push CI [47668551358](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47668551358) 6/6; CodeQL [47668552219](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47668552219) 3/3; check inventory 16/16 successful. Latest four commits after frozen base `54cc5e0...` are test-fixture updates across two paths, with production fail-closed vote checks unchanged. There are zero submitted human reviews and zero inline threads. The complete exact-SHA review packet is `docs/STAGE_98_HUMAN_REVIEW_REQUEST_2026-12-06.md`.
-- The preserved frozen Stage 98 base `54cc5e0fc6bd330f4cfe11ff2b98487b35665865` is an ancestor of PR208 head `3013c6d...`: main → frozen base = 91 commits/31 paths; frozen base → PR208 = 4 commits/2 paths; main → PR208 = 95 commits/31 paths. The order is external human review → satisfy ruleset and merge PR208 → then re-evaluate PR212 against updated main.
-- PR [#212](https://github.com/ldc902/ai-business-ecosystem/pull/212): Open + Draft; exact head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`, base frozen ref `54cc5e0...`, 45 paths / 7,578 additions / 269 deletions. Exact inventory 18 = 15 success + 3 skipped reviewer-admission jobs; no failures/pending. Role jobs skip because owner-managed enablement/API variables are unset. No real OIDC admission, model inference, signed verified receipt, vote or Council decision. Do not merge or retarget it directly to the current main. After PR208 merges, re-fetch/resolve the exact combined diff and get fresh CI/CodeQL + a separate human review for PR212.
-- PR [#211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is the Draft documentation checkpoint. Its branch now contains an updated exact-head security-review handoff and project-state reconciliation. Do not reuse prior-head check results; re-fetch the live branch head and exact CI/CodeQL inventory before relying on it. No approving review has been submitted.
-- PR [#213](https://github.com/ldc902/ai-business-ecosystem/pull/213): Open, non-Draft, unmerged Apache-2.0 transition; head `7a1be8acf00ecbfc79ba439da2e4764ce01431b9`; exact checks 15/15 passed, no review. Until merge, main retains prior proprietary metadata.
-- PRs #202 and #203 remain Draft recovery candidates without a genuine Council decision.
-- Main ruleset ID 28840062 is active: one approving review, last-push approval, resolved threads, six OS/Python checks + three CodeQL checks, strict status policy, no bypass.
-- Railway production environment `de061f35-5f61-4687-955e-3a23fb001f6a`: staged patch `132629c2-08a3-4416-808e-ff9f57cb6e7d`, 25 changes; API service and 500 MB volume are staged-create; zero deployments, no live API or always-on worker.
+- **PR #208 — one-time Council bootstrap:** open + Draft; base `main` `1e614b9339c021c40894f60b0d65096fcbb1da2c`; exact head `3013c6d4eee7660d01947ec03dabe3a3acc04e81`; 31 paths, 15,707 additions, 1 deletion. Exact combined check inventory is 16/16 successful. It has zero independent reviews and zero inline review threads. The owner's one-time external-human-review exception applies only to this PR: [Issue #204 comment 7444215382](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7444215382). Full review handoff: `docs/STAGE_98_HUMAN_REVIEW_REQUEST_2026-12-06.md`.
+- **PR #212 — separate Stage 98 enablement:** open + Draft at head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`, based on frozen `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`. Historical exact-head inventory is 15 successful + 3 deliberately skipped role-admission jobs. Its separate one-time owner authorization is [Issue #204 comment 7455452085](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7455452085). It requires its own independent human review after PR #208 is integrated and the full final diff revalidated. Do not retarget/merge it directly onto the old main.
+- **PR #211 — docs:** open + Draft, 11 documentation paths only. Exact head is being updated as part of this checkpoint; re-fetch it and its fresh nine required CI/CodeQL contexts before relying on validation. Earlier completed docs head `7295a28b3d0fc776cb581edaa7b2ec953522960c` passed 9/9 required contexts, but no predecessor result transfers to subsequent commits.
+- **PR #213 — Apache-2.0 transition:** open, ready-for-review, unmerged at `7a1be8acf00ecbfc79ba439da2e4764ce01431b9`; 15/15 exact-head checks passed; no independent review. Apache-2.0 is not yet effective on main.
+- PRs #202 and #203 remain Draft recovery candidates without a genuine Council decision. Do not merge stale stacked ancestry wholesale.
+- Main ruleset ID `28840062` is active: one approving review, approval of last push, resolved review threads, six OS/Python CI checks, three CodeQL checks, strict status checks, no bypass actors.
+- Railway production still has only staged resources: API service `ai-business-ecosystem-api` and 500 MB volume `ai-business-ecosystem-state` in staged patch `132629c2-08a3-4416-808e-ff9f57cb6e7d`; zero live deployments and no running API/worker. Do not apply the patch under a generic continue instruction.
 
 ## One next action
 
-Obtain a qualified independent human security review of PR #208's complete exact diff: base `1e614b9339c021c40894f60b0d65096fcbb1da2c`, head `3013c6d4eee7660d01947ec03dabe3a3acc04e81`. PR #208 is green on all 16 combined exact-head check runs but has no independent submitted review. The review request in `docs/STAGE_98_HUMAN_REVIEW_REQUEST_2026-12-06.md` binds all 31 paths and the security checklist.
+Obtain a qualified independent human security review of the complete PR #208 diff, exact base `1e614b9339c021c40894f60b0d65096fcbb1da2c` → exact head `3013c6d4eee7660d01947ec03dabe3a3acc04e81`. No reviewer has accepted the full scope yet.
 
-Proof is a possible no-cost route but is not yet qualified: it accepts one bounded component, requires public requirements/findings/reproducers, and says a person validates every finding without explicitly promising a human's complete manual review of this PR. It must confirm full exact-diff review, approved provider allowlisting (exclude xAI unless separately approved), publication/disclosure terms, and a named accountable reviewer in writing. OpenSec, ZeroQuarry and Greptile are AI-assisted review/scanning only; other free-audit leads do not promise this exact PR/SHA. See the detailed no-contact assessment in Issue #204 comment 7460707404.
+**Protected Labs** is a newly found no-cost expert-led audit lead: its public pages describe manual review by senior security engineers, but the free offer reports one critical exploit and does not promise line-by-line examination of all 31 paths or a merge-approval opinion. Its form needs a real name/work email; public privacy/terms do not define code-processing, retention or engagement conditions. It is not yet qualified, and no application/contact or source sharing has occurred. Proof is also unqualified due to its one-component/public-register constraints and lack of an explicit full-diff human-review commitment. The no-contact research is in [Issue #204 comment 7460783922](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7460783922).
 
-PR #212 is a separate enablement PR on frozen base `54cc5e0...`; it may only be integrated after PR #208 and requires its own human review of the final integrated diff. Keep both Draft/unmerged. Do not submit applications, contact reviewers, share source, grant access, enable workflows, spend inference tokens or deploy until each scope, identity, data-processing, disclosure and owner-approval condition is met.
+Required order: (1) independent human review PR #208's entire exact diff; (2) resolve findings, revalidate checks and satisfy the active ruleset; (3) eligible merge of PR #208; (4) reconcile PR #212 against refreshed main, rerun exact-head CI/CodeQL, and obtain its separate final-diff human review; (5) only then continue activation prerequisites.
 
 ## Do not repeat
 
-- Do not rebuild durable queues/ledgers, provider adapters, approvals, budgets, credential controls or existing product packages.
-- Do not rerun the consumed local Ollama authorization.
-- Do not treat green CI, CodeQL, skipped admission jobs, static checks or a handoff packet as a Council vote or human review.
-- Do not modify the frozen Stage 98 base or merge PR #208's later failing delta into PR #212 without dependency reconciliation.
-- Never force-push, rewrite history, expose secrets, or cross an owner-only external/financial gate.
+- Do not rebuild existing queues, ledgers, registries, provider adapters, pricing/reservation controls, credential broker, artifact verification or product packages.
+- Do not replay the consumed local Ollama authorization.
+- Do not treat CI/CodeQL, skipped reviewer-admission jobs, model consensus, automated scanners or a handoff packet as a Council vote or independent human review.
+- Do not modify PR #212's frozen base or assume its old checks validate an integrated diff.
+- Never force-push, weaken branch protection, expose secrets, spend inference tokens, activate workflows, deploy, publish, contact buyers, purchase, complete KYC or move money without the applicable authorization.
