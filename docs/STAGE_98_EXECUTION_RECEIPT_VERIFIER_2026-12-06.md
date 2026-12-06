@@ -96,3 +96,8 @@ On the validated implementation snapshot `68bafa4fd5d56c6ed5776f977a699de6691ee3
 - Exact-head CodeQL [47655394955](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47655394955) passed Python, JavaScript/TypeScript and GitHub Actions (3/3). Each language retained one SARIF artifact and the local summary reported zero query results. SARIF was not uploaded to GitHub Code Scanning; this workflow avoids changing the repository's enabled default setup.
 
 The router factory returns an APIRouter and requires host-injected owner-authentication, rate-limit and transport-security dependencies. It does not mount the router into the application or invoke the supplied dependencies during construction. The service graph includes the durable HTTP idempotency store on the same SQLite database as the council ledger, agent registry, provider policy ledger and receipt-signature store.
+
+
+## Independent human security review handoff
+
+A dated review packet is available at `docs/STAGE_98_INDEPENDENT_SECURITY_REVIEW_HANDOFF_2026-12-06.md`. It states the frozen comparison base, latest validated implementation snapshot and exact validation run IDs, lists key adversarial review areas, records non-operational boundaries and defines the minimum human-authored review evidence. It is a preparation artifact only: no reviewer request was sent and no human review has been received. The reviewer must use the live PR #212 head, not the historical SHA in the packet.

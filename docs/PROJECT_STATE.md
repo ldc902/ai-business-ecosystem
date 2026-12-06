@@ -4,7 +4,7 @@
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Current `main`:** `1e614b9339c021c40894f60b0d65096fcbb1da2c`  
 **Current engineering work surface:** Draft PR [#212](https://github.com/ldc902/ai-business-ecosystem/pull/212), based on the separate frozen reference `stage-98-bootstrap-base-54cc5e0` at `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`.  
-**Validated implementation snapshot before this documentation-only checkpoint:** `68bafa4fd5d56c6ed5776f977a699de6691ee355`. The documentation sync itself creates a new PR head and must receive fresh exact-head validation.  
+**Latest validated implementation snapshot:** `c4cff348d34d1e70f3591a2e85be2461049808b6`. Exact-head push CI 6/6, pull-request CI 6/6 and Stage 98 CodeQL 3/3 passed on this snapshot. This independent-review handoff is documentation-only; its new PR head must receive fresh validation.  
 **Checkpoint rule:** This is the sole current-state handoff. Stage reports are dated implementation evidence, not competing status sources.
 
 ## 1. Executive status
@@ -31,14 +31,14 @@ The current main head is `1e614b9339c021c40894f60b0d65096fcbb1da2c`, a documenta
 
 ### Stage 98 implementation snapshot in PR #212
 
-The validated code snapshot `68bafa4fd5d56c6ed5776f977a699de6691ee355` passed:
-- Push CI [47655394903](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47655394903): 6/6 jobs.
-- Pull-request CI [47655401641](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47655401641): 6/6 jobs.
-- Exact-head Stage 98 CodeQL [47655394955](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47655394955): 3/3 analyzers.
+The latest validated implementation snapshot at this checkpoint is `c4cff348d34d1e70f3591a2e85be2461049808b6`. Its exact-head results are:
+- Push CI [47656318774](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47656318774): all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
+- Pull-request CI [47656323737](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47656323737): all six matrix jobs passed.
+- Exact-head Stage 98 CodeQL [47656318809](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47656318809): Python, JavaScript/TypeScript and GitHub Actions analyzers passed (3/3). Each retained one SARIF artifact and each local summary reported zero query results.
 
-Each CodeQL language job retained one SARIF artifact and reported zero query results. The workflow deliberately does not upload SARIF to GitHub Code Scanning because the repository's default Code Scanning setup is enabled; the artifacts are retained for independent inspection. GitHub's CodeQL API permission warnings do not change the successful local analysis outcome, but must not be represented as Code Scanning upload or alert refresh.
+SARIF is not uploaded to GitHub Code Scanning because the repository's default Code Scanning setup is enabled; do not describe this custom scan as a Code Scanning alert refresh. Artifacts retained at the checkpoint were Python `15991040449`, JavaScript/TypeScript `15989814341` and GitHub Actions `15990631416`.
 
-The dispatcher run [47655401608](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47655401608) completed with all three role jobs skipped. This is expected: the owner-managed `COUNCIL_REVIEW_WORKFLOWS_ENABLED` and `COUNCIL_REVIEW_API_URL` variables are not enabled. No OIDC reviewer admission or live receiver call occurred.
+The dispatcher run [47656323812](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47656323812) completed with all three role jobs skipped. This is expected while owner-managed `COUNCIL_REVIEW_WORKFLOWS_ENABLED` and `COUNCIL_REVIEW_API_URL` remain unset; it does not prove OIDC admission or inference. PR #212 has no submitted human review or inline review thread at the preparation checkpoint.
 
 ### PR ancestry and review status
 
@@ -59,6 +59,7 @@ The PR builds on the frozen Stage 98 foundation without changing PR #208's branc
 - Authenticated vote submission, immutable receipt verification, deterministic mandatory-role/unanimous decision and evidence-freshness gates. These services have not yet been exercised in a live reviewer round.
 - A service-graph factory that puts the council ledger, agent registry, provider policy ledger, receipt-signature store and HTTP idempotency store on one file-backed SQLite database, then wires candidate preparation, registration, admission and voting.
 - A router-construction helper that injects the assembled services into the existing no-store HTTP adapter while requiring real host owner-authentication, rate-limit and HTTPS/transport-security dependencies. It returns a router only; it does not mount it into `api.py`.
+- A dated independent human security review packet, [`STAGE_98_INDEPENDENT_SECURITY_REVIEW_HANDOFF_2026-12-06.md`](STAGE_98_INDEPENDENT_SECURITY_REVIEW_HANDOFF_2026-12-06.md), records the frozen base, latest validation evidence, critical review areas and non-operational boundaries. It is preparation only; no human review has been requested or received.
 
 Do not rebuild existing queues, registries, approval controls, provider adapters, budget reservations, credential brokers, product modules or packaging boundaries.
 
@@ -117,4 +118,6 @@ The repository is public. Never add secrets, personal data or customer-confident
 
 ## 8. Next engineering step
 
-Finish validating this documentation-only checkpoint on its new exact PR head. Continue only with narrowly scoped Stage 98 gaps that do not require secrets, paid execution, live workflow enablement or production deployment. The next operational gate is not another code claim: it is a qualified independent human security review of the exact diff plus trusted-host configuration and a separately authorized deployment plan.
+Revalidate the documentation-only PR head created with the independent-review packet, then secure a qualified independent human security reviewer for the live PR #212 head. The review must be submitted against that exact source revision; any later material push invalidates it. No qualifying reviewer has been secured in the current external-review assessment, and no external request has been sent.
+
+After independent review, remaining operational work requires a trusted production host, GitHub App and receipt-signing key configuration through secure interfaces, owner-auth/rate-limit/HTTPS dependencies, a production persistence decision, and a separately authorized deployment plan. Keep reviewer workflows disabled and provider execution off until those dependencies are met.

@@ -16,12 +16,12 @@ Source-code changes require genuine independent exact-source review under the ow
 
 ## Latest verified implementation snapshot
 
-The PR #212 implementation snapshot `68bafa4fd5d56c6ed5776f977a699de6691ee355` passed:
-- Push CI [47655394903](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47655394903): 6/6.
-- Pull-request CI [47655401641](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47655401641): 6/6.
-- Stage 98 exact-head CodeQL [47655394955](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47655394955): 3/3. Each language reported zero query results and retained its SARIF artifact; SARIF was not uploaded to GitHub Code Scanning because default setup is enabled.
+The latest validated implementation snapshot before this handoff is `c4cff348d34d1e70f3591a2e85be2461049808b6`:
+- Push CI [47656318774](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47656318774): 6/6.
+- Pull-request CI [47656323737](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47656323737): 6/6.
+- Stage 98 exact-head CodeQL [47656318809](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47656318809): 3/3; each language retained SARIF and reported zero query results. SARIF was not uploaded to GitHub Code Scanning because the repository's default setup is enabled.
 
-The documentation-only checkpoint being written after this snapshot triggers new exact-head CI/CodeQL runs. Re-fetch PR #212's actual head and checks before making further changes.
+A documentation-only independent human security review handoff is being added to PR #212. Its new exact PR head must receive fresh CI/CodeQL; use the live PR head for review, never the older snapshot above.
 
 ## Stage 98 work completed in PR #212
 
@@ -31,6 +31,7 @@ The documentation-only checkpoint being written after this snapshot triggers new
 - Repository-scoped GitHub App read-token broker and one-call evidence loader with read-only permission/expiry checks.
 - Authenticated reviewer admission and vote submission, immutable ledger records, receipt verification and unanimous decision/freshness gates.
 - A service-graph factory and router-construction helper, with all persistent services sharing one SQLite database. The router is returned but not mounted; owner auth, rate limit and HTTPS dependencies must come from a trusted host.
+- An independent human security review handoff packet is available at `docs/STAGE_98_INDEPENDENT_SECURITY_REVIEW_HANDOFF_2026-12-06.md`; it prepares the exact-source review but is not itself a review.
 
 ## What still prevents operation
 
@@ -54,11 +55,4 @@ PR #208's branch itself has advanced to `94269f07e880105839d76304441d9cd4e392fdc
 
 ## Next action
 
-Finish exact-head validation for this documentation-only checkpoint. Continue only with safe Stage 98 work that does not retrieve credentials, enable paid inference, trigger live reviewer admission, deploy infrastructure or contact external parties. The next major readiness gate is a genuine independent human security review of the exact final diff, followed by trusted-host configuration and separate deployment authorization.
-
-## Do not repeat
-
-- Do not rebuild the existing queue, registries, run/message ledgers, provider executor, adapters, credential broker, approvals, VND reservation controls, artifact verifier or local products.
-- Do not change the owner directive or frozen Stage 98 baseline.
-- Do not repeat the consumed local Ollama run.
-- Do not enable provider dispatch, spend, reviewer workflows, deployment, publication, buyer contact or financial actions without their separate gates.
+Finish exact-head validation for the new documentation-only review handoff. Then obtain a genuine independent human security review of the live final PR #212 diff. No review has been requested or submitted yet; do not treat CI, CodeQL or this handoff as approval. After the review gate, remaining blockers are trusted App/signing-key custody, owner-auth/rate-limit/HTTPS host integration, durable production hosting and separate deployment authorization.
