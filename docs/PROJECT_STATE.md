@@ -77,10 +77,11 @@ The one-time bootstrap exception for PR #212 does not replace the required genui
 
 [PR #211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is the existing Draft documentation review surface, branch `docs/project-state-sync-2026-12-06`, based on main `1e614b9339c021c40894f60b0d65096fcbb1da2c`.
 
-- Before this checkpoint update its head was `74a983f879b9841bc831df1c5ec0340b3740acde).
-- The PR's actual live file listing contains 11 changed files (270 additions, 218 deletions), not two files as its earlier body stated. The body must be reconciled.
-- The pre-update head passed PR-event CI [47646587002](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47646587002) (6/6) and CodeQL [47646584104](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47646584104) (3/3). This checkpoint commit advances the head; rerun and verify checks on the new exact head before treating the PR as green.
-- No approving review has been submitted. Keep Draft.
+- Exact validated head: `fe3c8ea6851613fae5d28342aae70cf28a0b3e13`.
+- The actual file listing contains 11 changed documentation paths (269 additions, 216 deletions), and the PR body now lists all 11 accurately.
+- Exact-head PR CI [47660134233](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47660134233): **6/6 passed** across Ubuntu/macOS/Windows × Python 3.11/3.12.
+- Exact-head CodeQL [47660132013](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47660132013): **3/3 passed** (Python, JavaScript/TypeScript and GitHub Actions).
+- The active main ruleset requires one approving review, approval of the last push and resolved review threads. PR #211 has zero submitted reviews and remains Draft/unmerged. Do not merge or bypass the ruleset.
 
 ## 5. Other open recovery PRs
 
@@ -112,9 +113,9 @@ The five-role business-opportunity Council is separate from the GitHub source-re
 
 ## 8. One next action
 
-**Secure a qualified independent human security reviewer who explicitly accepts the exact PR #212 review scope at head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`, and obtain a traceable report tied to that SHA.** The known no-cost candidate has not accepted this scope and requires owner-provided contact identity. Until this gate is satisfied, keep PR #212 Draft/unmerged and do not make further Stage 98 source changes or activate provider/reviewer workflows.
+**Obtain a qualifying independent human security review of PR #212's exact live head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`.** A no-cost review of that exact PR has not been secured. New screening found Enclave's open-source support programme, which offers AI security audit credits and hands-on support but does not publicly promise a human-authored, SHA-specific PR review; its target is openly licensed projects that others rely on. OWASP OASIS recruits human validators for AI-generated security fixes, not general pre-merge reviews. A directly matching paid candidate is Codersarts' manual PR security review, advertised from **US$299** and pinned to an exact commit SHA; no engagement or payment has been authorized. Sources: [Enclave open source](https://enclave.ai/open-source), [OWASP OASIS](https://www.owasp-oasis.org/support), [Codersarts PR security review](https://www.codersarts.com/tasks/pr-security-review).
 
-After that review, re-fetch the PR head; resolve every finding; verify all nine required checks and live repository policy/deployment evidence on the exact final head; only then evaluate the distinct merge gate.
+Do not impersonate the owner or submit external forms using invented contact details. Keep PR #212 Draft/unmerged; no further Stage 98 source push or reviewer/provider activation until the human-review route is secured. After review, resolve findings and revalidate all nine required checks plus live policy/deployment evidence on the exact final head before the separate merge gate.
 
 ## 9. Owner-gated actions
 
