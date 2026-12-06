@@ -41,7 +41,12 @@ The repository's GitHub default CodeQL setup is enabled. An initial advanced-wor
 
 The workflow runs only on pushes to the named enablement branch; it does not trigger reviewer workflows, obtain OIDC reviewer identity or execute a provider. All three analyzers must complete successfully on the current exact head. The scan does not replace the six-platform CI matrix or independent human review.
 
-## Deterministic final-decision gate
+## One-repository GitHub App read-token broker
+
+`src/ai_company/github_app_installation_token.py` adds an injectable, one-shot GitHub App installation-token broker for the trusted source/check/ruleset/deployment evidence services. It signs a short-lived RS256 App JWT using a lazy private-key supplier, then requests an installation token restricted to the one configured repository ID and only `actions:read`, `checks:read`, `contents:read`, `deployments:read` and `pull_requests:read`. The returned token's repository identity, selected-repository mode, permissions and expiry are independently validated. Token values are omitted from repr output; transport errors and response bodies are never copied into exception messages.
+
+The broker does not cache, persist, retry, log or automatically call GitHub. Constructing it does not read a key or make a network call; `issue()` makes exactly one bounded HTTPS request. The private key must be supplied by an explicitly configured trusted host callback. No GitHub App, installation, private key, or installation token has been created, retrieved or configured for this project. The broker is infrastructure code only and does not make reviewer admission operational or enable/mount the Council HTTP router.
+
 
 The ledger no longer hard-codes every unanimous review to `blocked`. A final `approved_for_merge_consideration` record is now possible **only** after its existing readiness rules (three unanimous approve votes, no high/critical findings, three verified receipts and at least two provider/model/adapter lineages) pass **and** the final transaction confirms:
 
