@@ -26,7 +26,9 @@ Source-code changes must pass the genuine source-review Council path. The one-ti
 
 ## One next action
 
-Continue no-cost screening for an independent human security review of PR #212's exact head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`. GitHub Security Lab, Alpha-Omega, Anthropic OSS Scanner, Enclave and OWASP OASIS provide community security work, grants, scans or specialist support, but none currently promises a human review of this exact PR SHA. FreeCodeAudit/Webisoft has not accepted this exact PR scope and requires owner-provided contact details. Codersarts starts at US$299 and is not being pursued under the current no-risk budget. See `docs/PROJECT_STATE.md` and Issue #204 for evidence. Keep PR #212 Draft/unmerged; no paid review or inference, third-party code disclosure, workflow activation or deployment is authorized.
+Qualify a no-cost human-validated assurance audit for PR #212's exact head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`. Proof is the strongest newly identified candidate: one free, bounded open-source audit per week; a named human validates every finding; and evidence can be tied to exact revisions with reproducible tests. Its open-source application requires publication of requirements/findings/reproducers, while its trust policy says security findings use coordinated disclosure. It also has a one-component limit, and its Python/GitHub Actions coverage limitations must be agreed. No application or external request has been submitted. See `docs/PROJECT_STATE.md` and Issue #204 for the scope and risks.
+
+Keep PR #212 Draft/unmerged and its source SHA frozen. Do not send an application, share additional source, install an external reviewer, enable model workflows, spend on inference, or deploy until the exact review scope and disclosure conditions are accepted and the required owner/contact boundary is satisfied.
 
 ## Do not repeat
 
