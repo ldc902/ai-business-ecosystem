@@ -64,7 +64,7 @@ class _CouncilLedger(CouncilReviewLedger):
         return list(self.votes)
 
 
-def _make_fixture(tmp_path, *, expired=False, packet_mismatch=False):
+def _make_fixture(tmp_path, *, expired=False, packet_mismatch=False, scope_mismatch=False, source_mismatch=False):
     database = str(tmp_path / "council-review-dispatch.sqlite3")
     portfolio = PortfolioRegistry(database)
     goals = OwnerGoalLedger(database)
@@ -175,6 +175,10 @@ def _make_fixture(tmp_path, *, expired=False, packet_mismatch=False):
             "may_execute_code": False,
         },
     }
+    if scope_mismatch:
+        packet_payload["task_contract"]["read_only_scopes"] = ["contents:read"]
+    if source_mismatch:
+        packet_payload["review_source"]["repository_full_name"] = "attacker/example"
     packet_bytes = _canonical(packet_payload)
     assigned_packet_sha256 = hashlib.sha256(packet_bytes).hexdigest()
     if packet_mismatch:
@@ -295,6 +299,22 @@ def test_council_dispatch_rejects_a_rebuilt_packet_that_does_not_match_assignmen
     context = _make_fixture(tmp_path, packet_mismatch=True)
 
     with pytest.raises(ProviderDispatchIntentError, match="does not match the immutable assignment"):
+        _prepare(context)
+
+
+@pytest.mark.parametrize(
+    ("fixture_options", "message"),
+    [
+        ({"scope_mismatch": True}, "exact read-only authority scope"),
+        ({"source_mismatch": True}, "does not match the immutable review envelope"),
+    ],
+)
+def test_council_dispatch_rejects_packet_scope_or_source_identity_drift(
+    tmp_path, fixture_options, message
+):
+    context = _make_fixture(tmp_path, **fixture_options)
+
+    with pytest.raises(ProviderDispatchIntentError, match=message):
         _prepare(context)
 
 
