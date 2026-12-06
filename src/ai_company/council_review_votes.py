@@ -68,10 +68,11 @@ def _parse_review_output(value: str) -> tuple[str, list[CouncilFinding], list[st
         "schema_version", "outcome", "findings", "artifact_sha256s"
     }:
         raise CouncilReviewVoteSubmissionError("Review output has an unsupported schema.")
-    if document.get("schema_version") != 1:
+    schema_version = document.get("schema_version")
+    if isinstance(schema_version, bool) or schema_version != 1:
         raise CouncilReviewVoteSubmissionError("Review output schema_version must be 1.")
     outcome = document.get("outcome")
-    if outcome not in {"approve", "changes_requested", "blocked"}:
+    if not isinstance(outcome, str) or outcome not in {"approve", "changes_requested", "blocked"}:
         raise CouncilReviewVoteSubmissionError("Review output outcome is unsupported.")
     raw_findings = document.get("findings")
     if not isinstance(raw_findings, list) or len(raw_findings) > 50:
@@ -166,7 +167,11 @@ class CouncilReviewVoteSubmissionService:
                 expected_head_ref=envelope.head_ref,
                 expected_base_ref=envelope.base_ref,
             )
+            if not isinstance(identity, VerifiedReviewerWorkflowIdentity):
+                raise TypeError("The OIDC verifier returned an untrusted identity type.")
             run_binding = self.run_verifier.verify(identity, envelope)
+            if not isinstance(run_binding, VerifiedReviewerRunPRBinding):
+                raise TypeError("The workflow run verifier returned an untrusted binding type.")
             evidence = self.evidence_loader(envelope)
             if not isinstance(evidence, VerifiedCouncilReviewEvidence):
                 raise TypeError("The evidence loader returned an unsupported evidence type.")
