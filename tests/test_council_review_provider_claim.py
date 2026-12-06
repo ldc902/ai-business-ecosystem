@@ -462,9 +462,7 @@ def _runtime_service(context, *, provider_execution_enabled=False):
         key_id="stage98-test-receipt-key",
         private_key=signing_key,
     )
-    signature_store = CouncilExecutionReceiptSignatureStore(
-        str(tmp_path_for_context(context) / "runtime-receipts.sqlite3")
-    )
+    signature_store = CouncilExecutionReceiptSignatureStore(context["database"])
     verifier = CouncilExecutionReceiptVerifier(
         ledger=context["ledger"],
         policies=context["policies"],
@@ -482,11 +480,6 @@ def _runtime_service(context, *, provider_execution_enabled=False):
         receipt_verifier=verifier,
         provider_execution_enabled=provider_execution_enabled,
     )
-
-
-def tmp_path_for_context(context):
-    from pathlib import Path
-    return Path(context["database"]).parent
 
 
 def test_runtime_service_prepares_and_reserves_exact_owner_price_without_provider_execution(tmp_path):
