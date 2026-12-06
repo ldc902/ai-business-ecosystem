@@ -12,7 +12,7 @@ Read `AGENTS.md`, then the complete `docs/PROJECT_STATE.md` and `docs/CONTINUITY
 
 - Build the governed AI ecosystem itself; agents own routine research, engineering, testing, internal review and durable records.
 - Reuse the existing queue, registries, ledgers, provider executor/adapters, pricing/reservation controls, credential boundary, evidence pipeline and product packages. Do not rebuild completed work.
-- Keep source changes behind the genuine source-review gate. PR #208 is the single Stage 98 bootstrap surface, remains Draft, and currently has fresh exact-head CI in progress. Its previous head passed; do not reuse predecessor checks.
+- Keep source changes behind the genuine source-review gate. PR #208 is the single Stage 98 bootstrap surface and remains Draft. Its exact head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865` passed fresh PR-event CI 6/6 [47590937791](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47590937791) and CodeQL 3/3 [47590933369](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47590933369). The one-time independent human security review remains outstanding; keep the source head frozen and do not treat the security review as an AI-Council vote.
 - Keep provider dispatch, paid usage, production deployment, publication, buyer contact and financial/legal actions disabled until their separate requirements and specific approvals are met.
 - Preserve branches and commit history; never force-push or merge stale stacks wholesale.
 - Never claim live model execution, unattended operation, production deployment, customer revenue or operational status without direct evidence.
@@ -20,4 +20,4 @@ Read `AGENTS.md`, then the complete `docs/PROJECT_STATE.md` and `docs/CONTINUITY
 
 ## One next action
 
-Finish exact-head validation for PR #208 head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`. If its six CI jobs pass, freeze that SHA and obtain the one-time independent human security review authorized for the bootstrap. Keep the council and router non-operational until genuine independent reviewer execution receipts and votes exist. The active GitHub ruleset `28840062` also needs `dismiss_stale_reviews_on_push=true`; the current GitHub connection can inspect but not modify rulesets.
+Obtain the one-time independent human security review already authorized for frozen PR #208 head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865` (CI 6/6 and CodeQL 3/3 passed). The review must be exact-head and independent; it is not an AI-Council vote. Keep the council and router non-operational until genuine role workflows, cryptographically verified execution receipts and authenticated votes exist. The active GitHub ruleset `28840062` separately needs `dismiss_stale_reviews_on_push=true`; the current GitHub connection can inspect but not modify rulesets.
