@@ -1,0 +1,33 @@
+# Stage 98 — signed provider execution receipt verifier
+
+**Date:** 6 December 2026  
+**Status:** First implementation increment on the owner-authorized Stage 98 enablement branch. Draft-only; not merged, deployed, or exercised against a live provider.  
+**Dependency:** Stacked on frozen bootstrap PR #208 head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`.  
+**Owner authorization:** Issue #204 comment [7455452085](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7455452085).
+
+## Implemented increment
+
+`src/ai_company/council_review_execution.py` adds an Ed25519-signed provider execution receipt contract:
+
+- The signer accepts only the existing `ProviderExecutionReceipt` returned after the shared provider executor has recorded the provider response and settled the linked VND reservation.
+- Signing validates the stored assignment and round, exact head SHA, role/agent/run/correlation/registry/provider/model/adapter bindings, task-contract and task-packet digests, exact response ID and token usage, settled cost and current owner-confirmed price binding.
+- The signed canonical payload binds the reservation ID, response ID, usage breakdown, actual VND settlement, task-input digest, provider model-input digest, output digest and source envelope. It never includes raw model output, prompts, credentials or secrets.
+- Verification uses a trusted Ed25519 public-key map, re-reads the assignment, round and settled provider reservation, and fails closed on missing or changed evidence.
+- A separate SQLite signature store records the signed envelope append-only. If interrupted between signature persistence and Council ledger persistence, the signed record is inert and the deterministic receipt identity allows safe recovery.
+- The verifier uses the existing Council ledger receipt/verification hooks only after checking the signature and settlement bindings. The hooks remain persistence operations, not cryptographic verifiers; they must not be exposed directly as caller-controlled API routes.
+- Local Ollama receipts are explicitly excluded from this provider path and require a separate runtime-attestation verifier.
+
+Adversarial tests cover real Ed25519 signing/verification, signature tampering, wrong keys, assignment drift, settlement drift, unsettled execution, missing price binding, replay/idempotency and output redaction from persisted signed metadata.
+
+## Deliberate limitations
+
+This increment does **not** make Stage 98 operational by itself:
+
+- No provider key was retrieved; no live inference or paid token usage occurred.
+- The private signing key is injected into the signer by trusted runtime configuration; no private key is embedded or generated persistently by this code.
+- The new verifier is not yet wired into an authenticated vote-submission endpoint.
+- The provider dispatch coordinator still needs a typed council-review run source that reuses the existing one-shot approval, VND reservation, pricing, credential broker, one-attempt execution and settlement path without creating a dummy product work item or weakening `AgentRunLedger.create_run()`.
+- Role-specific reusable GitHub workflows and immutable OIDC pins, authenticated vote submission, deterministic unanimous decision/freshness checks, and safe API mounting remain subsequent work in this same authorized PR.
+- No source merge, production deployment, external contact, publication or financial action is authorized by this increment.
+
+The PR must remain Draft until the complete enablement scope is implemented, exact-head CI/CodeQL passes, an independent human security reviewer approves the exact final diff, and all required policy checks are freshly revalidated.
