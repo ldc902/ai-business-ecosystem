@@ -17,12 +17,13 @@ from ai_company.github_actions_review_policy import (
     GitHubPolicyEvidenceError,
     GitHubPolicyEvidenceUnavailable,
     GitHubRepositoryPolicyVerifier,
+    EXPECTED_DEFAULT_BRANCH_RULESET_ID,
 )
 
 REPOSITORY = "ldc902/ai-business-ecosystem"
 REPOSITORY_ID = 1474456259
 REPOSITORY_NODE_ID = "R_kgDOV-Jqww"
-RULESET_ID = 28823231
+RULESET_ID = EXPECTED_DEFAULT_BRANCH_RULESET_ID
 PR_NUMBER = 208
 BASE_SHA = "a" * 40
 HEAD_SHA = "b" * 40
@@ -271,6 +272,18 @@ def test_verifies_current_default_branch_ruleset_and_complete_empty_deployment_i
     assert evidence.deployments == ()
     assert evidence.deployment_inventory_complete is True
     assert len(evidence.sha256) == 64
+
+
+def test_legacy_ruleset_identity_is_rejected_even_when_the_rule_shape_is_valid():
+    data = fixture_data()
+    legacy_id = 28823231
+    current_detail = data["details"].pop(RULESET_ID)
+    current_detail["id"] = legacy_id
+    data["details"][legacy_id] = current_detail
+    data["rulesets"][0]["id"] = legacy_id
+    verifier, _ = make_verifier(data)
+    with pytest.raises(GitHubPolicyEvidenceError):
+        verifier.verify(make_envelope())
 
 
 def test_list_endpoint_without_conditions_is_resolved_through_ruleset_detail():

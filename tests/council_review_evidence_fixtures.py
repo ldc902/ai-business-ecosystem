@@ -24,6 +24,7 @@ from ai_company.github_actions_review_policy import (
     VerifiedGitHubRepositoryPolicy,
     VerifiedRepositoryRuleset,
     VerifiedRequiredCheck,
+    EXPECTED_DEFAULT_BRANCH_RULESET_ID,
 )
 
 REPOSITORY = "ldc902/ai-business-ecosystem"
@@ -183,7 +184,7 @@ def make_jobs(names: tuple[str, ...], *, run_id: int, steps: tuple[str, ...], fi
 def make_ruleset(now: str) -> VerifiedRepositoryRuleset:
     current = datetime.fromisoformat(now.replace("Z", "+00:00"))
     return VerifiedRepositoryRuleset(
-        ruleset_id=28823231,
+        ruleset_id=EXPECTED_DEFAULT_BRANCH_RULESET_ID,
         name="main",
         target="branch",
         enforcement="active",

@@ -18,6 +18,7 @@ from .github_actions_review_policy import (
     VerifiedDeployment,
     VerifiedGitHubRepositoryPolicy,
     VerifiedDeploymentStatus,
+    EXPECTED_DEFAULT_BRANCH_RULESET_ID,
 )
 
 _CI_WORKFLOW_ID = 432768155
@@ -519,7 +520,7 @@ def combine_verified_council_evidence(
         or policy.candidate_head_sha != envelope.head_sha
         or policy.default_branch != envelope.base_ref
         or policy.deployment_inventory_complete is not True
-        or ruleset.ruleset_id != 28823231
+        or ruleset.ruleset_id != EXPECTED_DEFAULT_BRANCH_RULESET_ID
         or ruleset.name != "main"
         or ruleset.target != "branch"
         or ruleset.enforcement != "active"

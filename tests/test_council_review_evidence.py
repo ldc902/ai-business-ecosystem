@@ -31,6 +31,7 @@ from ai_company.github_actions_review_policy import (
     VerifiedGitHubRepositoryPolicy,
     VerifiedRepositoryRuleset,
     VerifiedRequiredCheck,
+    EXPECTED_DEFAULT_BRANCH_RULESET_ID,
 )
 
 REPOSITORY = "ldc902/ai-business-ecosystem"
@@ -180,7 +181,7 @@ def make_jobs(names: tuple[str, ...], *, run_id: int, steps: tuple[str, ...], fi
 
 def make_ruleset() -> VerifiedRepositoryRuleset:
     return VerifiedRepositoryRuleset(
-        ruleset_id=28823231,
+        ruleset_id=EXPECTED_DEFAULT_BRANCH_RULESET_ID,
         name="main",
         target="branch",
         enforcement="active",
@@ -546,6 +547,20 @@ def test_strict_canonical_json_parser_rejects_duplicate_keys_and_noncanonical_by
         "a": 1,
         "b": [True, None],
     }
+
+
+def test_combined_evidence_rejects_unconfigured_ruleset_identity():
+    envelope, source, checks, policy = build_inputs()
+    stale_ruleset = replace(policy.ruleset, ruleset_id=28823231)
+    stale_policy = replace(policy, ruleset=stale_ruleset)
+    with pytest.raises(CouncilReviewEvidenceError):
+        combine_verified_council_evidence(
+            envelope,
+            source=source,
+            checks=checks,
+            policy=stale_policy,
+            verified_at=NOW,
+        )
 
 
 def test_combined_evidence_assert_matches_binds_check_inventory_hash():
