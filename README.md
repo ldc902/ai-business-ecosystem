@@ -7,9 +7,9 @@ A governed AI orchestration prototype with local agent execution, durable task/a
 - Repository is public. Treat source, branches, issues, pull requests, workflow logs and artifacts as public; never commit secrets, customer exports or private evidence.
 - Verified `main`: `1e614b9339c021c40894f60b0d65096fcbb1da2c`. Exact main CI passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; CodeQL passed all three analyzers. See [the current checkpoint](docs/PROJECT_STATE.md) for run links and PR state.
 - The latest merged PR #210 changed the owner project instruction document only; it did not change application code or infrastructure.
-- PR #208 is the Draft Stage 98 source-bound AI-Council bootstrap. Its recorded exact-head CI and CodeQL passed, but its branch is two commits behind current main and it is not an operational council. See the checkpoint before using any of those results.
+- PR #208 is the Draft Stage 98 source-bound AI-Council bootstrap, current head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`, based on current main. Its previous head passed CI 6/6 and CodeQL 3/3; fresh CI on the current head is in progress (1/6 passed at checkpoint time) and CodeQL 3/3 passed. It is not an operational council; no model execution receipts or votes exist.
 - PR #202 and #203 remain Draft recovery candidates. PR #207 was closed as stale; its branch and unique expanded research were preserved.
-- Railway has one API service and a 500 MB volume staged in an unapplied 25-change production patch. There are zero deployments, no live service/domain and no always-on worker verified.
+- Railway has one API service and a 500 MB volume staged-create only in a 25-change production patch. Live inventory reports zero deployments, no live service/domain and no always-on worker; no deploy was triggered.
 - OpenAI, DeepSeek and Groq individual-agent adapters exist, but dispatch remains disabled. The business-opportunity council uses a demo-only legacy gateway. No live provider call, paid usage, customer sale or revenue is verified.
 - Historical local Ollama review ended blocked; its one-run authorization is consumed. Do not replay it.
 

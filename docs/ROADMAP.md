@@ -8,10 +8,10 @@ The authoritative integrated baseline, exact validation, active PRs, deployment 
 
 - Current `main`: `1e614b9339c021c40894f60b0d65096fcbb1da2c`; CI 6/6 and CodeQL 3/3 passed on this exact commit.
 - PR #210 merged the 6 December owner-instruction revision; documentation-only.
-- PR #208 is the single Stage 98 bootstrap surface. It remains Draft and two commits behind current main; predecessor-head checks are not current-head evidence.
+- PR #208 is the single Stage 98 bootstrap surface, Draft and based on current main at head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`. Its previous head passed CI/CodeQL; fresh current-head CI is in progress and CodeQL 3/3 passed. Do not use predecessor-head checks as current evidence.
 - PRs #202 and #203 remain Draft recovery candidates on old bases. PR #207 was closed as stale with its branch preserved.
 - Existing queue, ledgers, provider executor, budget/credential controls, evidence tooling and products must be reused, not rebuilt.
-- Railway resources remain staged; no live deployment or always-on worker is verified. Provider dispatch remains default-off and no revenue is evidenced.
+- Railway API service and volume remain staged-create only in a 25-change patch; live inventory reports zero deployments and no running worker. Provider dispatch remains default-off and no revenue is evidenced.
 
 The stage entries below are historical implementation reports, not an active task list. Keep one next action in the current checkpoint and update this summary only when the dependency order materially changes.
 

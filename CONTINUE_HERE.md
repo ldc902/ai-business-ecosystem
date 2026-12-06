@@ -2,6 +2,7 @@
 
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
 **Verified main:** `1e614b9339c021c40894f60b0d65096fcbb1da2c` (6 December 2026)  
+**Current Stage 98 branch:** `feat/stage-98-council-bootstrap-2026-12-06` at `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`  
 **Canonical status:** [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md)  
 **Documentation catalogue:** [`docs/README.md`](docs/README.md)
 
@@ -9,13 +10,14 @@ Read `AGENTS.md`, then the complete `docs/PROJECT_STATE.md` and `docs/CONTINUITY
 
 ## Operating rules
 
-- Build the governed ecosystem itself; agents own routine research, engineering, testing, internal review and durable records.
+- Build the governed AI ecosystem itself; agents own routine research, engineering, testing, internal review and durable records.
 - Reuse the existing queue, registries, ledgers, provider executor/adapters, pricing/reservation controls, credential boundary, evidence pipeline and product packages. Do not rebuild completed work.
-- Keep source changes behind the genuine source-review gate. PR #208 is the single Stage 98 bootstrap surface; it remains Draft and requires synchronization with current main, exact-head checks and its one-time independent human security review.
-- Preserve branches and commit history. Recover old PR work selectively; never merge stale stacks wholesale.
-- Keep provider dispatch, paid usage, production deployment, publication, buyer contact and financial/legal actions disabled until their separate requirements and authorization are met.
-- Never claim live model execution, unattended operation, deployment, customer revenue or operational status without direct evidence.
+- Keep source changes behind the genuine source-review gate. PR #208 is the single Stage 98 bootstrap surface, remains Draft, and currently has fresh exact-head CI in progress. Its previous head passed; do not reuse predecessor checks.
+- Keep provider dispatch, paid usage, production deployment, publication, buyer contact and financial/legal actions disabled until their separate requirements and specific approvals are met.
+- Preserve branches and commit history; never force-push or merge stale stacks wholesale.
+- Never claim live model execution, unattended operation, production deployment, customer revenue or operational status without direct evidence.
+- The latest owner directive at `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md` is owner-authored and must not be edited without a new owner instruction.
 
 ## One next action
 
-Verify the live head of [PR #211](https://github.com/ldc902/ai-business-ecosystem/pull/211): require its exact-head six-job CI matrix, CodeQL 3/3, review requirements and effective repository ruleset before merging. Then return to PR #208 as described in [the checkpoint](docs/PROJECT_STATE.md).
+Finish exact-head validation for PR #208 head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`. If its six CI jobs pass, freeze that SHA and obtain the one-time independent human security review authorized for the bootstrap. Keep the council and router non-operational until genuine independent reviewer execution receipts and votes exist. The active GitHub ruleset `28840062` also needs `dismiss_stale_reviews_on_push=true`; the current GitHub connection can inspect but not modify rulesets.

@@ -34,27 +34,30 @@ These checks validate the exact main commit above. They do not prove deployment,
 
 ### Documentation synchronization — PR #211
 
-[PR #211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is the current Draft documentation-only review surface on branch `docs/project-state-sync-2026-12-06`. It aligns this checkpoint, root handoff and status-bearing reference documents with live repository evidence. Its initial PR head `966fcd837507c3143ac52099d08eff56f53db6f9` is superseded by this checkpoint follow-up; re-fetch the live PR head and its exact-head checks before relying on them. Do not merge it until its own six CI jobs, CodeQL 3/3, review requirements and effective repository ruleset have been verified.
+[PR #211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is a Draft documentation-only review surface on branch `docs/project-state-sync-2026-12-06`, current head `b6034e7af582a990ef3d3da934ba5a66ec0df9e3`, based directly on current `main` `1e614b9339c021c40894f60b0d65096fcbb1da2c`. Its exact-head PR-event CI [47587754526](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47587754526) passed 6/6 and CodeQL [47587749918](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47587749918) passed 3/3. No review has been submitted; the PR remains Draft/unmerged. The active ruleset requires one approving review, so mergeability metadata alone is not merge authorization. Update this PR only for canonical checkpoint corrections; every new head needs fresh checks.
 
 ### Active implementation — PR #208
 
 [PR #208 — source-bound AI Council bootstrap](https://github.com/ldc902/ai-business-ecosystem/pull/208) remains **Draft/open/unmerged**.
 
 - Branch: `feat/stage-98-council-bootstrap-2026-12-06`
-- Recorded head: `2e9023dd1e54e0cfe25b94a4e5fc64bb7b84abe1`
-- PR-event CI [47584262804](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47584262804) passed 6/6 and CodeQL [47584258657](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47584258657) passed 3/3 on that exact head.
-- The branch is 84 commits ahead and 2 commits behind current main. Its predecessor-head checks must be rerun after reconciling those two newer main commits.
-- The implementation adds canonical review envelopes, an immutable SQLite ledger, OIDC and GitHub source/check verifiers, policy/deployment evidence handling, candidate/registration/admission services, and a guarded HTTP adapter with durable idempotency.
-- The HTTP router is deliberately not mounted. No independent reviewer has submitted a review; no role-specific reviewer workflows have executed; no genuine signed model-inference receipts or council votes exist.
+- Current exact head: `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`; base: current `main` `1e614b9339c021c40894f60b0d65096fcbb1da2c`; 91 PR commits and 31 changed files.
+- Previous exact head `7eae162b064d6a5fcfda96280d4ad9ef211ea1ee` passed PR-event CI [47589995634](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47589995634) 6/6 (1,925 passed, 1 skipped, 2 warnings per matrix job) and CodeQL [47589991707](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47589991707) 3/3. These results are historical for that predecessor only.
+- A test-only follow-up at intermediate head `5aecdb823f627177395cd4924c6660b9e5a0f3d6` strengthened the registry-version digest test but used a non-canonical timestamp. PR CI exposed one failure in that test; the fixture was corrected to canonical six-digit UTC fractional seconds in current head `54cc5e0...`. No production logic changed in these two test-only commits.
+- Fresh current-head PR-event CI [47590937791](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47590937791) is running: Ubuntu Python 3.11 has passed; the other five matrix jobs are still in progress. Current-head CodeQL [47590933369](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47590933369) passed 3/3.
+- Implemented in this bootstrap branch: immutable Git-object-based source patch capture with per-patch SHA-256 validation; complete canonical role-scoped reviewer packet bound to the exact diff, CI/CodeQL inventory, ruleset/deployment evidence and reviewer registry; 16,000-byte packet limit; explicit refusal of binary/LFS/symlink/submodule/incomplete/oversized diffs; assignment `task_input_sha256` bound to packet SHA; authenticated one-time OIDC admission returns only the assigned role's packet.
+- Packet bytes are deterministically reconstructed from verified evidence; the ledger stores assignment/task digests, not a separate immutable packet-blob column. This remains a persistence/recovery consideration before provider execution.
+- The HTTP router is deliberately not mounted. No role-specific reviewer workflow has executed, no signed provider/local model execution receipt exists, and no AI-council vote or decision has been recorded. All vote/model/merge/deployment authority flags remain false.
+- The next distinct engineering dependency is a typed council-review run context that binds the exact packet to the existing provider one-shot approval, VND reservation, price binding, credential broker, one-attempt executor and usage settlement. Do not weaken `AgentRunLedger.create_run()`, create a dummy product work item, or add a parallel spend ledger. No provider request or credential read is authorized.
 
-This is a substantial bootstrap implementation, not an operational AI Council. Keep it Draft until its source is synchronized, all exact-head checks/evidence gates pass, and the one-time independent human security review of the final frozen head is completed. That narrow exception applies only to PR #208; it is not an AI-Council vote or a waiver for later source changes.
+This is a validated bootstrap foundation, not an operational AI Council. Keep it Draft. The one-time independent human security review authorized for this bootstrap has not occurred. The active ruleset's stale-review invalidation setting also fails the verifier's required policy. Do not claim source approval, reviewer execution, council quorum or merge eligibility.
 
 ### Deferred source recovery — PRs #202 and #203
 
 - [PR #202 — Stage 96 semantic-review diagnostics](https://github.com/ldc902/ai-business-ecosystem/pull/202): Draft/open; contains a bounded local reviewer diagnostic and regression tests.
 - [PR #203 — Stage 97 council runtime readiness](https://github.com/ldc902/ai-business-ecosystem/pull/203): Draft/open; contains read-only council readiness diagnostics and tests.
 
-Both branches are based on an older main and are 15 commits behind the current tip. Neither has a source-council decision. Preserve them as recovery candidates; after Stage 98, compare their incremental source/test changes with current main and recover only what is still needed. Do not merge their old stacks wholesale.
+Both branches are based on older main commit `ebbcdab776c0070305493575d02a25117e15a81b`, not current main `1e614b9339c021c40894f60b0d65096fcbb1da2c`. Neither has a source-council decision. Preserve them as recovery candidates; after Stage 98, compare their incremental source/test changes with current main and recover only what is still needed. Do not merge their old stacks wholesale.
 
 ### Closed documentation surface — PR #207
 
@@ -74,11 +77,12 @@ The four standalone product modules for CSV Quality, CSV Schema Guard, Finance O
 
 - `DEMO_MODE=true`; OpenAI, DeepSeek and Groq dispatch switches remain false. Live billing-limit and data-sharing attestations remain false.
 - No real provider request, paid inference or provider usage settlement is verified. Anthropic and Gemini adapters are not implemented in the governed executor.
-- Railway production contains one staged-create API service and one staged-create 500 MB volume in an unapplied patch reported as 25 changes. The deployment inventory is empty: zero deployments, no live service/domain and no always-on worker.
+- Live Railway inventory for project `AI Business Ecosystem`, production environment `de061f35-5f61-4687-955e-3a23fb001f6a`: no live services and no deployments. One API service (`ai-business-ecosystem-api`) and one 500 MB volume (`ai-business-ecosystem-state`, mount `/app/data`) are both `staged-create` only in patch `132629c2-08a3-4416-808e-ff9f57cb6e7d` (25 staged changes; service 22, volume 3). No domain or running always-on worker is verified. No variable values or secret values were read.
+- The staged configuration names `DEMO_MODE`, worker and provider-dispatch/billing/data-sharing controls, but the environment is not live. No provider dispatch, spend, credential retrieval or production deployment has been authorized by this continuation.
 - SQLite is single-instance. Do not add API/worker replicas before the complete shared-state migration and concurrency design are implemented and verified.
 - The repository is public. Source, branches, issues, pull requests, workflow logs and artifacts must be treated as public. Never commit credentials, customer exports, private evidence or personal data.
 
-GitHub branch metadata currently reports `protected=true`, while the classic branch-protection object reports disabled enforcement and no required contexts. PR #207 recorded an active repository ruleset, but its details could not be independently retrieved through the current connection. Verify the effective ruleset and required checks before relying on branch protection for a merge.
+The sole active main ruleset is ID `28840062` (`main`), updated 6 December 2026. It enforces one approving review, last-push approval, review-thread resolution, strict status checks for all six CI matrix jobs plus three CodeQL analyzers, deletion/non-fast-forward blocks and no bypass actors. A live read shows `dismiss_stale_reviews_on_push=false`; Stage 98 evidence deliberately requires stale approvals to be dismissed after a push, so this is a hard fail-closed policy blocker. The GitHub connection exposes ruleset GET only; no ruleset mutation capability is available here.
 
 ## 6. Product and commercial status
 
@@ -128,4 +132,4 @@ Do not create another current-status report. Preserve historical reports and use
 
 ## 10. One next action
 
-Re-fetch the live head of documentation PR #211 and complete its exact-head validation: six PR-event CI jobs, CodeQL 3/3, required review checks and effective repository ruleset. Merge only if every repository requirement passes and no deployment side effect is triggered. After this documentation sync is safely integrated, reconcile PR #208 with its two newer main commits and rerun its exact-head checks.
+Freeze PR #208 at current head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865` and complete its exact-head PR-event CI matrix (currently 1/6 passed, 5/6 running; CodeQL 3/3 passed). If all six jobs pass, preserve that exact SHA and obtain the one-time independent human security review already authorized for this bootstrap; do not make further source changes until the review and ruleset blocker are resolved. Separately, a repository administrator must change active ruleset `28840062` so `dismiss_stale_reviews_on_push=true`; the connected GitHub tools cannot write rulesets. PR #211 must remain Draft until its updated documentation head passes checks and receives the required approving review.

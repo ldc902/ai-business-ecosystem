@@ -31,10 +31,10 @@ The approximately 10 million VND mentioned by the owner is a possible ceiling, n
 - Verified `main`: `1e614b9339c021c40894f60b0d65096fcbb1da2c`; main CI passed six OS/Python jobs and CodeQL passed all three analyzers. Exact run links are in `docs/PROJECT_STATE.md`.
 - PR #210 merged the 6 December owner-instruction revision. It was documentation-only and did not enable providers, deploy infrastructure or add runtime behavior.
 - Existing queue, scheduler, agent/task/message ledgers, provider execution controls, credential broker, evidence/review primitives and product packages are already present. Reuse them; do not rebuild completed work.
-- PR #208 contains the unmerged Stage 98 source-bound AI-Council bootstrap. It remains Draft, is two commits behind current main, and has no executed reviewer workflows, authenticated votes or independent human security review yet.
+- PR #208 contains the unmerged Stage 98 source-bound AI-Council bootstrap. It remains Draft on current main, head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`; previous-head CI/CodeQL passed, current-head CI is in progress and CodeQL 3/3 passed. No role workflows, signed inference receipts, authenticated votes or independent human security review exist yet. The live main ruleset's stale-review dismissal setting is also false and blocks the Stage 98 policy verifier.
 - PRs #202 and #203 remain Draft, based on older main, and are deferred selective-recovery candidates. PR #207 was closed as stale with its branch preserved.
 - The business-opportunity council remains demo-only; individual-agent OpenAI/DeepSeek/Groq dispatch is default-off. Anthropic and Gemini adapters are not implemented.
-- Railway's production service and 500 MB volume are staged, not deployed. There are zero verified deployments and no always-on worker.
+- Railway's API service and 500 MB volume are staged-create only in a 25-change production patch; live inventory shows zero deployments, no live service and no always-on worker.
 - No live provider call, paid usage, customer sale, payout or revenue is verified. The historical owner-machine inference ended blocked and its authorization is consumed.
 
 ## PER-RUN REPORT
