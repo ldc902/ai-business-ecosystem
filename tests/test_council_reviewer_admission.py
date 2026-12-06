@@ -197,6 +197,15 @@ def test_admission_derives_registry_snapshot_and_consumes_jti_without_casting_vo
     assert result["provider_id"] == "openai"
     assert result["model_id"] == "gpt-4o-mini"
     assert result["adapter_version"] == "openai-adapter-v1"
+    assert result["task_packet_sha256"] == result["task_packet"]["sha256"]
+    assert result["task_contract_sha256"] == result["task_packet"]["task_contract_sha256"]
+    assert result["task_input_sha256"] == result["task_packet_sha256"]
+    task_payload = result["task_packet"]["payload"]
+    assert task_payload["review_source"]["head_sha"] == envelope.head_sha
+    assert task_payload["review_source"]["files"][0]["patch_text"].startswith("--- /dev/null")
+    assert task_payload["reviewer"]["role"] == "architect"
+    assert task_payload["authority"]["may_cast_vote"] is False
+    assert task_payload["authority"]["may_execute_code"] is False
     assert result["vote_authorized"] is False
     assert result["model_execution_proven"] is False
     assert result["merge_authorized"] is False
@@ -213,6 +222,8 @@ def test_admission_derives_registry_snapshot_and_consumes_jti_without_casting_vo
     assert assignments[0]["model_id"] == profile["model"]
     assert assignments[0]["adapter_version"] == profile["adapter_version"]
     assert assignments[0]["registry_version"] == profile["version"]
+    assert assignments[0]["task_input_sha256"] == result["task_packet_sha256"]
+    assert assignments[0]["task_contract_sha256"] == result["task_contract_sha256"]
     assert ledger.list_votes(envelope.round_id) == []
 
 

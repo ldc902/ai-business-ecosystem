@@ -26,6 +26,11 @@ from .github_actions_oidc import (
     GitHubActionsOIDCVerifier,
     VerifiedReviewerWorkflowIdentity,
 )
+from .council_review_task_packet import (
+    CouncilReviewTaskPacket,
+    CouncilReviewTaskPacketError,
+    build_council_review_task_packet,
+)
 from .github_actions_reviewer_run import (
     GitHubActionsReviewerRunVerifier,
     VerifiedReviewerRunPRBinding,
@@ -252,7 +257,7 @@ class CouncilReviewerAdmissionService:
                 "The enabled reviewer does not have a complete provider/model/adapter registry snapshot."
             )
 
-        assignment, assignment_created = self._ensure_assignment(
+        assignment, assignment_created, task_packet = self._ensure_assignment(
             envelope=envelope,
             identity=identity,
             evidence=evidence,
@@ -309,6 +314,10 @@ class CouncilReviewerAdmissionService:
             "admission_evidence_sha256": evidence.sha256,
             "oidc_jti_consumed": bool(consumed.get("token_jti_sha256")),
             "assignment_created": assignment_created,
+            "task_packet_sha256": task_packet.sha256,
+            "task_packet": task_packet.to_dict(),
+            "task_contract_sha256": task_packet.task_contract_sha256,
+            "task_input_sha256": task_packet.sha256,
             "vote_authorized": False,
             "model_execution_proven": False,
             "merge_authorized": False,
@@ -325,8 +334,8 @@ class CouncilReviewerAdmissionService:
         provider_id: str,
         model_id: str,
         adapter_version: str,
-    ) -> tuple[CouncilReviewAssignment, bool]:
-        """Create or re-read one deterministic role assignment from trusted state."""
+    ) -> tuple[CouncilReviewAssignment, bool, CouncilReviewTaskPacket]:
+        """Create or re-read one deterministic role assignment and its exact source task."""
         now = _utc_timestamp(identity.verified_at, "OIDC verified_at")
         round_expiry = _utc_timestamp(envelope.expires_at, "round expires_at")
         expires = min(round_expiry, now + timedelta(seconds=_ADMISSION_TTL_SECONDS))
@@ -339,33 +348,25 @@ class CouncilReviewerAdmissionService:
                 f"{envelope.round_id}:{identity.role}:{identity.run_id}",
             )
         )
-        contract = {
-            "schema_version": 1,
-            "protocol_version": "council-pr-review/1",
-            "purpose": "read-only-source-bound-reviewer-admission",
-            "round_id": envelope.round_id,
-            "envelope_sha256": envelope.sha256,
-            "role": identity.role,
-            "agent_id": identity.agent_id,
-            "read_only_scopes": list(_REQUIRED_SCOPES),
-            "may_cast_vote": False,
-            "may_merge": False,
-            "may_deploy": False,
-        }
-        task_input = {
-            "schema_version": 1,
-            "round_id": envelope.round_id,
-            "envelope_sha256": envelope.sha256,
-            "diff_manifest_sha256": envelope.diff_manifest_sha256,
-            "check_inventory_sha256": evidence.check_inventory_sha256,
-            "admission_evidence_sha256": evidence.sha256,
-            "role": identity.role,
-            "agent_id": identity.agent_id,
-            "registry_version": registry_version,
-            "provider_id": provider_id,
-            "model_id": model_id,
-            "adapter_version": adapter_version,
-        }
+        try:
+            task_packet = build_council_review_task_packet(
+                envelope,
+                evidence,
+                assignment_id=assignment_id,
+                role=identity.role,
+                agent_id=identity.agent_id,
+                run_id=identity.run_id,
+                correlation_id=identity.correlation_id,
+                registry_version=registry_version,
+                provider_id=provider_id,
+                model_id=model_id,
+                adapter_version=adapter_version,
+            )
+        except CouncilReviewTaskPacketError as exc:
+            raise CouncilReviewerAdmissionBlocked(
+                f"Complete source-bound reviewer task could not be constructed: {type(exc).__name__}."
+            ) from None
+
         assignment = CouncilReviewAssignment(
             assignment_id=assignment_id,
             round_id=envelope.round_id,
@@ -378,8 +379,8 @@ class CouncilReviewerAdmissionService:
             provider_id=provider_id,
             model_id=model_id,
             adapter_version=adapter_version,
-            task_contract_sha256=_digest_document(contract),
-            task_input_sha256=_digest_document(task_input),
+            task_contract_sha256=task_packet.task_contract_sha256,
+            task_input_sha256=task_packet.sha256,
             read_only_scopes=_REQUIRED_SCOPES,
             assigned_at=now.isoformat(timespec="microseconds").replace("+00:00", "Z"),
             expires_at=expires.isoformat(timespec="microseconds").replace("+00:00", "Z"),
@@ -438,4 +439,4 @@ class CouncilReviewerAdmissionService:
                 }
             )
 
-        return assignment, created
+        return assignment, created, task_packet

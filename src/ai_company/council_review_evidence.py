@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
@@ -195,6 +195,9 @@ class VerifiedCouncilReviewEvidence:
     verified_at: str
     canonical_bytes: bytes
     sha256: str
+    source_evidence: VerifiedGitHubSourceEvidence | None = field(default=None, repr=False, compare=False)
+    check_inventory: VerifiedGitHubCheckInventory | None = field(default=None, repr=False, compare=False)
+    repository_policy: VerifiedGitHubRepositoryPolicy | None = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -296,6 +299,31 @@ class VerifiedCouncilReviewEvidence:
         expected_document.pop("sha256")
         if canonical_document != expected_document:
             _fail("Combined council evidence metadata does not match its canonical bytes.")
+        if self.source_evidence is not None and (
+            not isinstance(self.source_evidence, VerifiedGitHubSourceEvidence)
+            or self.source_evidence.evidence_sha256 != self.source_evidence_sha256
+            or self.source_evidence.diff_manifest.sha256 != self.diff_manifest_sha256
+        ):
+            _fail("Attached source evidence does not match the canonical evidence snapshot.")
+        if self.check_inventory is not None and (
+            not isinstance(self.check_inventory, VerifiedGitHubCheckInventory)
+            or self.check_inventory.sha256 != self.check_inventory_sha256
+            or self.check_inventory.ci_run.run_id != self.ci_run_id
+            or self.check_inventory.ci_run.run_attempt != self.ci_run_attempt
+            or self.check_inventory.codeql_run.run_id != self.codeql_run_id
+            or self.check_inventory.codeql_run.run_attempt != self.codeql_run_attempt
+        ):
+            _fail("Attached CI/CodeQL inventory does not match the canonical evidence snapshot.")
+        if self.repository_policy is not None and (
+            not isinstance(self.repository_policy, VerifiedGitHubRepositoryPolicy)
+            or self.repository_policy.sha256 != self.policy_evidence_sha256
+            or self.repository_policy.ruleset.ruleset_id != self.ruleset_id
+            or self.repository_policy.ruleset.updated_at != self.ruleset_updated_at
+            or self.repository_policy.deployment_inventory_complete is not self.deployment_inventory_complete
+            or self.repository_policy.candidate_head_deployments != self.candidate_head_deployment_ids
+            or self.repository_policy.in_progress_production_deployments != self.in_progress_production_deployments
+        ):
+            _fail("Attached repository policy does not match the canonical evidence snapshot.")
 
 
 def combine_verified_council_evidence(
@@ -663,4 +691,7 @@ def combine_verified_council_evidence(
         verified_at=now_text,
         canonical_bytes=canonical,
         sha256=hashlib.sha256(canonical).hexdigest(),
+        source_evidence=source,
+        check_inventory=checks,
+        repository_policy=policy,
     )

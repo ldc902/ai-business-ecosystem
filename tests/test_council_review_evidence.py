@@ -563,6 +563,20 @@ def test_combined_evidence_rejects_unconfigured_ruleset_identity():
         )
 
 
+def test_combined_evidence_retains_typed_source_checks_and_policy_for_packet_building():
+    envelope, source, checks, policy = build_inputs()
+    evidence = combine_verified_council_evidence(
+        envelope,
+        source=source,
+        checks=checks,
+        policy=policy,
+    )
+    evidence.assert_matches(envelope)
+    assert evidence.source_evidence is source
+    assert evidence.check_inventory is checks
+    assert evidence.repository_policy is policy
+
+
 def test_combined_evidence_assert_matches_binds_check_inventory_hash():
     envelope, source, checks, policy = build_inputs()
     evidence = combine_verified_council_evidence(

@@ -12,7 +12,7 @@ from ai_company.council_review_envelope import (
     build_diff_manifest,
     canonical_json_bytes,
 )
-from ai_company.github_actions_review_source import VerifiedGitHubSourceEvidence
+from ai_company.github_actions_review_source import VerifiedGitHubSourceEvidence, VerifiedSourcePatch
 from ai_company.github_actions_review_checks import (
     VerifiedGitHubCheckInventory,
     VerifiedWorkflowJob,
@@ -69,26 +69,36 @@ def _stamp(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
-def _diff_manifest():
-    raw = b"verified council evidence fixture\n"
+_REVIEWED_SOURCE = b"verified council evidence fixture\\n"
+_REVIEWED_PATCH = (
+    "--- /dev/null\\n"
+    "+++ src/reviewed.py\\n"
+    "@@ -0,0 +1 @@\\n"
+    "+verified council evidence fixture\\n"
+)
+
+
+def _diff_file():
     obj = GitTreeObject(
         mode="100644",
         object_type="blob",
         object_id="1" * 40,
         classification="text",
-        size_bytes=len(raw),
-        blob_sha256=digest(raw),
+        size_bytes=len(_REVIEWED_SOURCE),
+        blob_sha256=digest(_REVIEWED_SOURCE),
     )
+    return DiffFile(
+        path="src/reviewed.py",
+        change_type="added",
+        base=None,
+        head=obj,
+        patch_sha256=digest(_REVIEWED_PATCH.encode("utf-8")),
+    )
+
+
+def _diff_manifest():
     return build_diff_manifest(
-        [
-            DiffFile(
-                path="src/reviewed.py",
-                change_type="added",
-                base=None,
-                head=obj,
-                patch_sha256=digest(b""),
-            )
-        ],
+        [_diff_file()],
         base_sha=BASE_SHA,
         head_sha=HEAD_SHA,
     )
@@ -242,6 +252,7 @@ def build_inputs(*, now: str | None = None):
         diff_manifest=manifest,
         verified_at=stamp,
         evidence_sha256=digest(canonical_json_bytes(source_document)),
+        review_patches=(VerifiedSourcePatch(_diff_file(), _REVIEWED_PATCH),),
     )
     ci_run = make_run(
         run_id=CI_ID,
