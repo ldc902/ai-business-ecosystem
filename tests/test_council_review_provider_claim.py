@@ -64,6 +64,12 @@ def _seed_council(database: str, *, architect_registry_version: int) -> tuple[Co
     }
     envelope_json = _canonical(envelope).decode("utf-8")
     envelope_sha256 = hashlib.sha256(envelope_json.encode("utf-8")).hexdigest()
+    review_round = {
+        "round_id": round_id,
+        "envelope_sha256": envelope_sha256,
+        "envelope": envelope,
+        "expires_at": _utc(now + timedelta(minutes=30)),
+    }
     with sqlite3.connect(database) as connection:
         connection.execute(
             """
@@ -112,25 +118,7 @@ def _seed_council(database: str, *, architect_registry_version: int) -> tuple[Co
                 "may_execute_code": False,
             }
             contract_sha = hashlib.sha256(_canonical(contract)).hexdigest()
-            task_sha = hashlib.sha256(f"task-packet:{role}".encode()).hexdigest()
-            connection.execute(
-                """
-                INSERT INTO council_review_assignments(
-                    assignment_id, round_id, role, agent_id, credential_id, run_id,
-                    correlation_id, registry_version, provider_id, model_id, adapter_version,
-                    task_contract_sha256, task_input_sha256, read_only_scopes_json,
-                    assigned_at, expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    assignment_id, round_id, role, role, credential_id, run_id,
-                    correlation_id, architect_registry_version if role == ROLE else 1, provider_id, model_id, adapter_version,
-                    contract_sha, task_sha,
-                    _canonical(read_only_scopes).decode(),
-                    _utc(now - timedelta(minutes=1)), _utc(now + timedelta(minutes=20)),
-                ),
-            )
-            assignments[role] = {
+            assignment = {
                 "assignment_id": assignment_id,
                 "round_id": round_id,
                 "role": role,
@@ -143,13 +131,32 @@ def _seed_council(database: str, *, architect_registry_version: int) -> tuple[Co
                 "model_id": model_id,
                 "adapter_version": adapter_version,
                 "task_contract_sha256": contract_sha,
-                "task_input_sha256": task_sha,
+                "task_input_sha256": "0" * 64,
                 "read_only_scopes": read_only_scopes,
                 "assigned_at": _utc(now - timedelta(minutes=1)),
                 "expires_at": _utc(now + timedelta(minutes=20)),
             }
-    return ledger, {"round_id": round_id, "envelope_sha256": envelope_sha256, "envelope": envelope}, assignments[ROLE]
-
+            packet = _packet_for(assignment, review_round)
+            task_sha = packet.sha256
+            assignment["task_input_sha256"] = task_sha
+            connection.execute(
+                """
+                INSERT INTO council_review_assignments(
+                    assignment_id, round_id, role, agent_id, credential_id, run_id,
+                    correlation_id, registry_version, provider_id, model_id, adapter_version,
+                    task_contract_sha256, task_input_sha256, read_only_scopes_json,
+                    assigned_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    assignment_id, round_id, role, role, credential_id, run_id,
+                    correlation_id, assignment["registry_version"], provider_id, model_id, adapter_version,
+                    contract_sha, task_sha, _canonical(read_only_scopes).decode(),
+                    assignment["assigned_at"], assignment["expires_at"],
+                ),
+            )
+            assignments[role] = assignment
+    return ledger, review_round, assignments[ROLE]
 
 def _packet_for(assignment: dict, review_round: dict) -> CouncilReviewTaskPacket:
     envelope = review_round["envelope"]
