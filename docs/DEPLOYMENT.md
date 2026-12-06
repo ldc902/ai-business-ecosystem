@@ -98,7 +98,7 @@ Main now contains PR #179 (`e0bebf86957e926e727a320844175acc0c81e9b4`). The goal
 
 The bounded local `AgentRuntimeClient` and independent `AgentReviewClient` remain separate loopback CLIs rather than one supervised process. Do not expose those CLIs on a public interface or persist their one-time agent credentials in plaintext. A secure local supervisor and reviewed token handoff are required before a real product workload can be run end-to-end.
 
-Keep `DEMO_MODE=true`, all provider dispatch flags false, and Railway resources unapplied. The main branch is currently unprotected. The staged Railway service/volume plan is not a deployed service and carries separate recurring-cost approval, backup/restore and public-domain gates. No provider API request, customer release, sale or payout is evidenced.
+Keep `DEMO_MODE=true`, all provider dispatch flags false, and Railway resources unapplied. The active main ruleset `28840062` requires one approval, last-push approval, review-thread resolution and nine strict CI/CodeQL contexts, but `dismiss_stale_reviews_on_push=false` remains a Stage 98 policy blocker; classic branch-protection enforcement is disabled. The staged Railway service/volume plan is not a deployed service and carries separate recurring-cost approval, backup/restore and public-domain gates. No provider API request, customer release, sale or payout is evidenced.
 
 
 ## Bounded local goal-to-review run

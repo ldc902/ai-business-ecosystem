@@ -8,7 +8,7 @@ The authoritative integrated baseline, exact validation, active PRs, deployment 
 
 - Current `main`: `1e614b9339c021c40894f60b0d65096fcbb1da2c`; CI 6/6 and CodeQL 3/3 passed on this exact commit.
 - PR #210 merged the 6 December owner-instruction revision; documentation-only.
-- PR #208 is the single Stage 98 bootstrap surface, Draft and based on current main at head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`. Its previous head passed CI/CodeQL; fresh current-head CI is in progress and CodeQL 3/3 passed. Do not use predecessor-head checks as current evidence.
+- PR #208 is the single Stage 98 bootstrap surface, Draft and based on current main at frozen head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`. Exact-head CI [47590937791](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47590937791) passed 6/6 and CodeQL [47590933369](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47590933369) passed 3/3. The one-time independent human security review remains outstanding; no role workflows, trusted execution receipts or Council votes exist. The live main ruleset still fails the required stale-review invalidation condition.
 - PRs #202 and #203 remain Draft recovery candidates on old bases. PR #207 was closed as stale with its branch preserved.
 - Existing queue, ledgers, provider executor, budget/credential controls, evidence tooling and products must be reused, not rebuilt.
 - Railway API service and volume remain staged-create only in a 25-change patch; live inventory reports zero deployments and no running worker. Provider dispatch remains default-off and no revenue is evidenced.
