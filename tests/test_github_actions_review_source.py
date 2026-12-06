@@ -280,6 +280,20 @@ def test_verifies_exact_pr_merge_base_trees_and_canonical_diff_manifest():
     assert evidence.diff_manifest.file_count == 4
     assert evidence.diff_manifest.total_blob_bytes == 23
     assert len(evidence.evidence_sha256) == 64
+    patches = {item.diff_file.path: item for item in evidence.review_patches}
+    assert set(patches) == {"src/a.txt", "src/gone.bin", "src/moved.txt", "src/new.txt"}
+    assert patches["src/a.txt"].patch_text == (
+        "--- src/a.txt\n+++ src/a.txt\n@@ -1 +1 @@\n-old\n+new\n"
+    )
+    assert patches["src/new.txt"].patch_text == (
+        "--- /dev/null\n+++ src/new.txt\n@@ -0,0 +1 @@\n+added\n"
+    )
+    assert patches["src/moved.txt"].patch_text == ""
+    assert patches["src/gone.bin"].patch_text is None
+    assert patches["src/gone.bin"].diff_file.base.classification == "binary"
+    for item in evidence.review_patches:
+        if item.patch_text is not None:
+            assert hashlib.sha256(item.patch_text.encode("utf-8")).hexdigest() == item.diff_file.patch_sha256
 
 
 @pytest.mark.parametrize(

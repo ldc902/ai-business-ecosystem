@@ -128,8 +128,43 @@ def _entry_sha(value: Any, field: str) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class VerifiedSourcePatch:
+    """Exact UTF-8 unified patch derived from immutable base/head Git blobs.
+
+    Non-text transitions retain their immutable metadata but deliberately have no
+    rendered patch. A later reviewer-task builder must reject such transitions
+    rather than silently omit content the model cannot inspect.
+    """
+
+    diff_file: DiffFile
+    patch_text: str | None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.diff_file, DiffFile):
+            _fail("Verified source patches require a validated DiffFile.")
+        has_text_object = any(
+            item is not None and item.classification == "text"
+            for item in (self.diff_file.base, self.diff_file.head)
+        )
+        if has_text_object:
+            if not isinstance(self.patch_text, str):
+                _fail("Text source transitions require their exact UTF-8 unified patch.")
+            try:
+                raw = self.patch_text.encode("utf-8", "strict")
+            except UnicodeEncodeError:
+                _fail("Unified source patch is not valid UTF-8.")
+            if (
+                self.diff_file.patch_sha256 is None
+                or hashlib.sha256(raw).hexdigest() != self.diff_file.patch_sha256
+            ):
+                _fail("Unified source patch bytes do not match the immutable diff-manifest digest.")
+        elif self.patch_text is not None or self.diff_file.patch_sha256 is not None:
+            _fail("Non-text source transitions cannot carry a textual patch.")
+
+
+@dataclass(frozen=True, slots=True)
 class VerifiedGitHubSourceEvidence:
-    """Exact open-PR identity and canonical diff manifest retrieved from GitHub."""
+    """Exact open-PR identity, canonical diff manifest and derived patch content."""
 
     repository_full_name: str
     repository_id: str
@@ -144,7 +179,7 @@ class VerifiedGitHubSourceEvidence:
     diff_manifest: DiffManifest
     verified_at: str
     evidence_sha256: str
-
+    review_patches: tuple[VerifiedSourcePatch, ...] = ()
 
 class GitHubReviewSourceVerifier:
     """Read-only verifier for exact PR identity, merge-base and immutable Git trees.
@@ -439,13 +474,13 @@ class GitHubReviewSourceVerifier:
         )
 
     @staticmethod
-    def _patch_digest(
+    def _patch_bytes(
         *,
         path: str,
         previous_path: str | None,
         base: bytes | None,
         head: bytes | None,
-    ) -> str | None:
+    ) -> bytes | None:
         text_objects = [value for value in (base, head) if value is not None]
         if not text_objects:
             return None
@@ -458,7 +493,7 @@ class GitHubReviewSourceVerifier:
         new_lines = new_text.splitlines(keepends=True)
         old_name = previous_path or path if base is not None else "/dev/null"
         new_name = path if head is not None else "/dev/null"
-        patch = "".join(
+        return "".join(
             difflib.unified_diff(
                 old_lines,
                 new_lines,
@@ -467,7 +502,23 @@ class GitHubReviewSourceVerifier:
                 lineterm="\n",
             )
         ).encode("utf-8", "strict")
-        return hashlib.sha256(patch).hexdigest()
+
+    @staticmethod
+    def _patch_digest(
+        *,
+        path: str,
+        previous_path: str | None,
+        base: bytes | None,
+        head: bytes | None,
+    ) -> str | None:
+        patch = GitHubReviewSourceVerifier._patch_bytes(
+            path=path,
+            previous_path=previous_path,
+            base=base,
+            head=head,
+        )
+        return hashlib.sha256(patch).hexdigest() if patch is not None else None
+
 
     def _manifest(
         self,
@@ -478,6 +529,24 @@ class GitHubReviewSourceVerifier:
         base_sha: str,
         head_sha: str,
     ) -> DiffManifest:
+        manifest, _patches = self._manifest_and_review_patches(
+            client,
+            base_entries,
+            head_entries,
+            base_sha=base_sha,
+            head_sha=head_sha,
+        )
+        return manifest
+
+    def _manifest_and_review_patches(
+        self,
+        client: httpx.Client,
+        base_entries: Mapping[str, Mapping[str, Any]],
+        head_entries: Mapping[str, Mapping[str, Any]],
+        *,
+        base_sha: str,
+        head_sha: str,
+    ) -> tuple[DiffManifest, tuple[VerifiedSourcePatch, ...]]:
         paths = sorted(set(base_entries) | set(head_entries), key=lambda value: value.encode("utf-8"))
         added: list[str] = []
         deleted: list[str] = []
@@ -523,6 +592,7 @@ class GitHubReviewSourceVerifier:
             return objects_cache[key]
 
         files: list[DiffFile] = []
+        review_patches: list[VerifiedSourcePatch] = []
         transitions: list[tuple[str, str, str | None]] = [
             ("renamed", new, old) for old, new in rename_pairs
         ]
@@ -539,37 +609,47 @@ class GitHubReviewSourceVerifier:
             after_obj = after_pair[0] if after_pair is not None else None
             before_bytes = before_pair[1] if before_pair is not None else None
             after_bytes = after_pair[1] if after_pair is not None else None
-            patch_sha = None
+            patch_bytes = None
             if any(
                 item is not None and item.classification == "text"
                 for item in (before_obj, after_obj)
             ):
-                patch_sha = self._patch_digest(
+                patch_bytes = self._patch_bytes(
                     path=path,
                     previous_path=previous_path,
                     base=before_bytes if before_obj is not None and before_obj.classification == "text" else None,
                     head=after_bytes if after_obj is not None and after_obj.classification == "text" else None,
                 )
-            files.append(
-                DiffFile(
-                    path=path,
-                    change_type=change_type,  # type: ignore[arg-type]
-                    base=before_obj,
-                    head=after_obj,
-                    previous_path=previous_path,
-                    patch_sha256=patch_sha,
+            patch_sha = hashlib.sha256(patch_bytes).hexdigest() if patch_bytes is not None else None
+            diff_file = DiffFile(
+                path=path,
+                change_type=change_type,  # type: ignore[arg-type]
+                base=before_obj,
+                head=after_obj,
+                previous_path=previous_path,
+                patch_sha256=patch_sha,
+            )
+            files.append(diff_file)
+            review_patches.append(
+                VerifiedSourcePatch(
+                    diff_file=diff_file,
+                    patch_text=patch_bytes.decode("utf-8", "strict") if patch_bytes is not None else None,
                 )
             )
 
         if not files:
             raise GitHubSourceEvidenceUnavailable("The pull request has no changed-file transitions.")
-        return build_diff_manifest(
+        manifest = build_diff_manifest(
             files,
             base_sha=base_sha,
             head_sha=head_sha,
             max_files=self.max_changed_files,
             max_total_blob_bytes=self.max_total_blob_bytes,
         )
+        ordered_patches = tuple(
+            sorted(review_patches, key=lambda item: item.diff_file.path.encode("utf-8"))
+        )
+        return manifest, ordered_patches
 
     def verify(
         self,
@@ -635,7 +715,7 @@ class GitHubReviewSourceVerifier:
                 head_entries = self._tree_entries(
                     client, head_tree_sha, label="head"
                 )
-                manifest = self._manifest(
+                manifest, review_patches = self._manifest_and_review_patches(
                     client,
                     base_entries,
                     head_entries,
@@ -698,4 +778,5 @@ class GitHubReviewSourceVerifier:
             diff_manifest=manifest,
             verified_at=timestamp,
             evidence_sha256=evidence_sha256,
+            review_patches=review_patches,
         )
