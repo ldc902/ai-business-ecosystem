@@ -355,7 +355,19 @@ def add_assignment(ledger, envelope, role, **kwargs):
     kwargs.setdefault("registry_version", profile["version"])
     kwargs.setdefault("provider", profile["provider"])
     kwargs.setdefault("model", profile["model"])
-    kwargs.setdefault("adapter", profile["adapter_version"])
+    requested_provider = kwargs.get("provider", profile["provider"])
+    if "adapter" not in kwargs:
+        provider_adapters = {
+            "openai": "openai-adapter-v1",
+            "deepseek": "deepseek-chat-v1",
+            "groq": "groq-chat-v1",
+            "ollama_local": "ollama-local-runtime-v1",
+        }
+        kwargs["adapter"] = (
+            profile["adapter_version"]
+            if requested_provider == profile["provider"]
+            else provider_adapters[requested_provider]
+        )
     assignment = make_assignment(envelope, role, **kwargs)
     ledger.create_assignment(assignment, created_by="council-scheduler")
     return assignment
