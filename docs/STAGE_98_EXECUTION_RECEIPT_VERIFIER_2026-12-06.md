@@ -1,4 +1,4 @@
-# Stage 98 — signed provider execution receipt verifier
+# Stage 98 — server-attested provider execution receipt verifier
 
 **Date:** 6 December 2026  
 **Status:** First implementation increment on the owner-authorized Stage 98 enablement branch. Draft-only; not merged, deployed, or exercised against a live provider.  
@@ -7,9 +7,9 @@
 
 ## Implemented increment
 
-`src/ai_company/council_review_execution.py` adds an Ed25519-signed provider execution receipt contract:
+`src/ai_company/council_review_execution.py` adds an Ed25519-signed server attestation contract for provider execution metadata:
 
-- The signer accepts only the existing `ProviderExecutionReceipt` returned after the shared provider executor has recorded the provider response and settled the linked VND reservation.
+- The signer accepts only the existing `ProviderExecutionReceipt` returned after the shared provider executor has recorded the provider response and settled the linked VND reservation. This is a signature from the trusted ecosystem runtime, **not a provider-native signature**; its evidentiary value depends on protecting the injected signing key and restricting signer access to the trusted execution path.
 - Signing validates the stored assignment and round, exact head SHA, role/agent/run/correlation/registry/provider/model/adapter bindings, task-contract and task-packet digests, exact response ID and token usage, settled cost and current owner-confirmed price binding.
 - The signed canonical payload binds the reservation ID, response ID, usage breakdown, actual VND settlement, task-input digest, provider model-input digest, output digest and source envelope. It never includes raw model output, prompts, credentials or secrets.
 - Verification uses a trusted Ed25519 public-key map, re-reads the assignment, round and settled provider reservation, and fails closed on missing or changed evidence.
@@ -24,7 +24,7 @@ Adversarial tests cover real Ed25519 signing/verification, signature tampering, 
 This increment does **not** make Stage 98 operational by itself:
 
 - No provider key was retrieved; no live inference or paid token usage occurred.
-- The private signing key is injected into the signer by trusted runtime configuration; no private key is embedded or generated persistently by this code.
+- The private signing key is injected into the signer by trusted runtime configuration; no private key is embedded or generated persistently by this code. No key enrollment, hardware-backed signing, key rotation, or deployment trust-root configuration is implemented in this increment.
 - The new verifier is not yet wired into an authenticated vote-submission endpoint.
 - The provider dispatch coordinator still needs a typed council-review run source that reuses the existing one-shot approval, VND reservation, pricing, credential broker, one-attempt execution and settlement path without creating a dummy product work item or weakening `AgentRunLedger.create_run()`.
 - Role-specific reusable GitHub workflows and immutable OIDC pins, authenticated vote submission, deterministic unanimous decision/freshness checks, and safe API mounting remain subsequent work in this same authorized PR.
