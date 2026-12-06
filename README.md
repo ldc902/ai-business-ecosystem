@@ -2,17 +2,16 @@
 
 A governed AI orchestration prototype with local agent execution, durable task/audit state, provider and owner-approval boundaries, and several local-first products. **It is not an autonomous company, is not an unattended service, and is not production-ready.**
 
-## Current status — 5 December 2026
+## Current status — 6 December 2026
 
 - Repository: public — source, Git history, issues, pull requests, workflow logs and workflow artifacts are readable by anyone with repository read access.
-- Live main SHA, completed integrations, open PRs and exact check status: see the [current project checkpoint](docs/PROJECT_STATE.md). The current checkpoint at `72729c87854bd7dc46f0cf41c712d9bb9ed18851` passed CI 6/6, CodeQL 3/3 and signed build/attestation.
-- Integrated stages: Stage 11A and Stages 88–90, plus selective local runtime/evidence integrations and the product recoveries listed below.
-- Current review/integration status is recorded in the [current project checkpoint](docs/PROJECT_STATE.md); this README deliberately avoids pinning a PR number or branch SHA.
-- Hosting: Railway has one API service and a 500 MB volume staged in an unapplied 25-change production patch; there are zero deployments, no live service/domain, and no always-on worker is verified. Do not treat staged configuration as deployed infrastructure.
-- Local inference: a historical owner-machine Ollama `qwen3:1.7b` cycle was recorded against an earlier PR #186 source. Artifact integrity/provenance matched, but the reviewer returned `blocked`; owner acceptance was not granted and the one-run authorization is consumed. PR #186 is now closed as a stale review surface; its branch is preserved. No current-main local run or accepted task completion is claimed.
-- The source-bound engineering council is not operational. The business-opportunity council is separate and remains on a demo-only legacy gateway. PRs #202 and #203 remain Draft without genuine council decisions; documentation-only PR #206 is Draft pending exact-head validation; PRs #186 and #189–#198 were closed with individual recovery notes and their branches preserved.
-- OpenAI, DeepSeek and Groq have individual-agent adapters in the governed execution code, but dispatch defaults remain off; no real provider call or paid usage is verified. Anthropic and Gemini adapters are not implemented.
-- Paid provider execution, external publication, buyer contact and financial actions remain disabled or require their separate owner approval.
+- Current main is `1e614b9339c021c40894f60b0d65096fcbb1da2c`; main CI 6/6, CodeQL 3/3 and signed build attestation passed. See the [current project checkpoint](docs/PROJECT_STATE.md) for evidence.
+- The Stage 98 GitHub source-review council has progressed from a design-only protocol to a tested implementation in one open Draft PR. It is not yet operational: the reviewer workflows remain disabled, the router remains unmounted, no genuine human security review is recorded, and no live Council round/vote/decision has occurred.
+- Railway still has only staged API/volume resources in an unapplied production patch; there are zero verified deployments, no live service/domain and no always-on worker. Do not treat staged configuration as deployed infrastructure.
+- Local inference: a historical owner-machine Ollama cycle was blocked and not accepted; its one-run authorization is consumed. No current-main local run or accepted task completion is claimed.
+- OpenAI, DeepSeek and Groq have individual-agent adapters in governed source, but dispatch remains default-off; no real provider call, paid usage, buyer contact, customer sale or revenue is verified.
+- The source-review and business-opportunity councils are distinct. The business-opportunity council still uses a demo-only legacy gateway.
+- Paid provider execution, external publication, buyer contact, production deployment and financial actions remain behind their separate approval gates.
 
 See [the current project checkpoint](docs/PROJECT_STATE.md) for live commit, PR, CI and operational evidence. Historical stage documents are snapshots, not current-state authority.
 
@@ -38,7 +37,7 @@ Current code includes:
 - Local Ollama agent adapter, Git-object workspace reader, fixed-path artifact writer/verifier and independent reviewer.
 - A shared one-attempt provider executor, with OpenAI Responses and fixed-base-URL DeepSeek/Groq Chat Completions adapters, behind source-bound agent identity, one-shot owner approval, VND budget reservation, immutable price binding, credential broker and usage receipts.
 - A bounded verifier trust-bundle parser and caller-pinned Ed25519 signature verifier (Stage 109B.4/B). It verifies only against an explicitly supplied public key; it does not provide owner-root enrollment, trusted key custody, anti-rollback or host admission.
-- A five-role business-opportunity council and separate source-bound proposal/reviewer primitives. These are not yet connected into a genuine GitHub PR/diff council that can issue a unanimous source-bound decision.
+- A five-role business-opportunity council and a separate Stage 98 GitHub PR/diff council implementation in Draft PR #212. Stage 98 includes source-bound round registration, reviewer OIDC admission, provider-execution receipt verification, authenticated votes and unanimous decision gates; it is not live or operational because trusted-host setup, human review, secure signing-key enrollment and workflow enablement remain incomplete.
 
 These are code capabilities, not proof that a production service or all providers are currently executing. The current local data model is SQLite and must be treated as **single-instance**. PostgreSQL/shared-queue migration is required before horizontal scaling or independent API/worker replicas.
 

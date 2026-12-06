@@ -74,7 +74,7 @@ This increment does **not** make Stage 98 operational by itself:
 - `CouncilReviewProviderDispatchCoordinator` and `CouncilReviewExecutionService` now prepare Council assignments through the existing one-shot approval, VND reservation, owner-confirmed pricing, credential broker, one-attempt execution and settlement path. They do not create a dummy product work item or weaken `AgentRunLedger.create_run()`. Provider execution remains default-off and has not been exercised against a live provider.
 - Three role-specific reusable GitHub workflows and a pull-request dispatcher are now present. The dispatcher pins the role files to immutable commit `0013fe04718c78e244319c2d5bff215ef7650922`. These workflows perform OIDC identity admission only, are disabled by default, and were observed skipped because the owner-managed enablement/API variables are unset. No model execution or vote is implied by workflow admission.
 - The ledger keeps `ready_for_evaluation` separate from an approving/final decision and applies mandatory-role, finding, receipt, lineage and evidence checks. No live Council round, three-role vote set, or final decision has been demonstrated.
-- Safe application mounting, production OIDC/JWKS and reviewer-workflow pin configuration, owner authentication, TLS/rate limiting, GitHub evidence-loader wiring, signing-key custody/trust-root enrollment and a trusted runtime host remain incomplete.
+- The repository-scoped evidence loader, candidate builder, round-registration service and service-graph factory are implemented in PR #212. A router-construction helper also injects these services into the existing HTTP adapter, but the router remains unmounted. Production OIDC/JWKS host configuration, GitHub App installation/private-key supplier, owner-auth/rate-limit/HTTPS dependencies, signing-key custody/trust-root enrollment and a trusted runtime host remain incomplete.
 - No source merge, production deployment, external contact, publication or financial action is authorized by this increment.
 
 The PR must remain Draft until the complete enablement scope is implemented, exact-head CI/CodeQL passes, an independent human security reviewer approves the exact final diff, and all required policy checks are freshly revalidated.
@@ -85,3 +85,14 @@ The PR must remain Draft until the complete enablement scope is implemented, exa
 `build_council_reviewer_services` now assembles the Stage 98 identity/admission/vote path for the one registered repository. It verifies fixed repository IDs, owner ID, the live dispatcher workflow ID and the three pinned reusable-workflow commit SHAs. The ledger, agent registry, provider-dispatch policy ledger and receipt-signature store share one normalized file-backed SQLite database. The same source-bound GitHub evidence loader is supplied to admission and vote submission, and the vote service shares the trusted Ed25519 receipt verifier.
 
 The factory requires a preconfigured repository-scoped read-only App token broker and a non-empty Ed25519 receipt public-key map from the trusted host. It does not retrieve private keys, mint tokens, call GitHub, run inference, enable provider routing, mount an HTTP router or deploy a service during construction. FastAPI router mounting still requires separate trusted owner-authentication, rate-limit and transport-security dependencies; the reviewer workflow feature flag remains disabled unless explicitly configured by the owner.
+
+
+## Exact-head validation of integrated evidence and router assembly
+
+On the validated implementation snapshot `68bafa4fd5d56c6ed5776f977a699de6691ee355`:
+
+- Push-event CI [47655394903](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47655394903) passed the six-platform/Python matrix (6/6).
+- Pull-request CI [47655401641](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47655401641) passed the same matrix (6/6).
+- Exact-head CodeQL [47655394955](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47655394955) passed Python, JavaScript/TypeScript and GitHub Actions (3/3). Each language retained one SARIF artifact and the local summary reported zero query results. SARIF was not uploaded to GitHub Code Scanning; this workflow avoids changing the repository's enabled default setup.
+
+The router factory returns an APIRouter and requires host-injected owner-authentication, rate-limit and transport-security dependencies. It does not mount the router into the application or invoke the supplied dependencies during construction. The service graph includes the durable HTTP idempotency store on the same SQLite database as the council ledger, agent registry, provider policy ledger and receipt-signature store.
