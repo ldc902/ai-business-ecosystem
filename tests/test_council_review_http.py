@@ -492,6 +492,7 @@ def test_router_requires_idempotency_store_to_share_council_database(tmp_path):
             registration_service=StubRegistrationService(),
             admission_service=StubAdmissionService(),
             ledger=ledger,
+            repository_full_name="ldc902/ai-business-ecosystem",
             idempotency_store=separate_store,
             owner_auth_dependency=allow_owner,
             rate_limit_dependency=allow_rate_limit,
