@@ -16,6 +16,10 @@ A governed AI orchestration prototype with local agent execution, durable task/a
 
 See [the current project checkpoint](docs/PROJECT_STATE.md) for live commit, PR, CI and operational evidence. Historical stage documents are snapshots, not current-state authority.
 
+## License
+
+This project and its project-owned software are licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE). The standalone Python product distributions include the same license text in their respective directories.
+
 ## Included products and utilities
 
 - **CSV Quality** — local-only CSV profiling, non-destructive cleanup and configurable validation; see `products/csv-quality-starter/` and the [pilot playbook](docs/STAGE_10G_CSV_VALIDATION_PILOT_PLAYBOOK.md).
