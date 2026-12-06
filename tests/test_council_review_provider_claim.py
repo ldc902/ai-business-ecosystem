@@ -32,6 +32,7 @@ from ai_company.owner_goal_ledger import OwnerGoalLedger
 from ai_company.portfolio_registry import PortfolioRegistry
 from ai_company.provider_dispatch import ProviderDispatchPolicyError, ProviderDispatchPolicyLedger
 from ai_company.provider_dispatch_executor import ReservedProviderCredentialBroker
+from ai_company.credential_store import KEYRING_SERVICE, KeyringSecretStore
 from ai_company.openai_responses_adapter import OpenAIResponsesAdapter, ProviderDispatchExecutionService
 from ai_company.provider_dispatch_intent import ProviderDispatchIntentError
 from ai_company.provider_pricing import ProviderModelPricingLedger
@@ -444,11 +445,41 @@ def test_council_assignment_claim_fails_closed_after_round_invalidation(tmp_path
     assert row["credential_issued"] is False
     assert row["provider_attempt_started"] is False
 
+class _NoReadApprovedBackend:
+    priority = 1
+
+
+_NoReadApprovedBackend.__module__ = "keyring.backends.Windows"
+_NoReadApprovedBackend.__name__ = "WinVaultKeyring"
+
+
+class _NoReadKeyringAPI:
+    def __init__(self):
+        self.reads = 0
+
+    def get_keyring(self):
+        return _NoReadApprovedBackend()
+
+    def get_password(self, service, username):
+        self.reads += 1
+        assert service == KEYRING_SERVICE
+        assert username == PROVIDER
+        return None
+
+    def set_password(self, service, username, password):
+        raise AssertionError("This fail-closed test keyring must never write credentials.")
+
+    def delete_password(self, service, username):
+        raise AssertionError("This fail-closed test keyring must never delete credentials.")
+
+
 def _runtime_service(context, *, provider_execution_enabled=False):
+    keyring_api = _NoReadKeyringAPI()
+    credential_store = KeyringSecretStore(keyring_api)
     broker = ReservedProviderCredentialBroker(
         coordinator=context["coordinator"],
         approval_executor=context["approval_executor"],
-        credential_store=make_store(),
+        credential_store=credential_store,
     )
     provider_executor = ProviderDispatchExecutionService(
         policies=context["policies"],
@@ -469,7 +500,7 @@ def _runtime_service(context, *, provider_execution_enabled=False):
         signature_store=signature_store,
         public_keys={"stage98-test-receipt-key": signing_key.public_key()},
     )
-    return CouncilReviewExecutionService(
+    service = CouncilReviewExecutionService(
         coordinator=context["coordinator"],
         ledger=context["ledger"],
         policies=context["policies"],
@@ -480,11 +511,12 @@ def _runtime_service(context, *, provider_execution_enabled=False):
         receipt_verifier=verifier,
         provider_execution_enabled=provider_execution_enabled,
     )
+    return service, keyring_api
 
 
 def test_runtime_service_prepares_and_reserves_exact_owner_price_without_provider_execution(tmp_path):
     context = _context(tmp_path, create_reservation=False)
-    service = _runtime_service(context)
+    service, keyring_api = _runtime_service(context)
 
     prepared = service.prepare(
         run_id=context["assignment"]["run_id"],
@@ -510,11 +542,12 @@ def test_runtime_service_prepares_and_reserves_exact_owner_price_without_provide
     stored = context["policies"].get_reservation(reserved["reservation_id"])
     assert stored["credential_issued"] is False
     assert stored["provider_attempt_started"] is False
+    assert keyring_api.reads == 0
 
 
 def test_runtime_service_default_execution_gate_never_reads_a_provider_credential(tmp_path):
     context = _context(tmp_path)
-    service = _runtime_service(context)
+    service, keyring_api = _runtime_service(context)
 
     with pytest.raises(CouncilReviewExecutionOrchestrationError, match="execution is disabled"):
         asyncio.run(
@@ -527,11 +560,13 @@ def test_runtime_service_default_execution_gate_never_reads_a_provider_credentia
     reservation = context["policies"].get_reservation(context["reservation"]["reservation_id"])
     assert reservation["credential_issued"] is False
     assert reservation["provider_attempt_started"] is False
+    assert keyring_api.reads == 0
+    assert keyring_api.reads == 0
 
 
 def test_runtime_service_still_honours_provider_adapter_network_disablement(tmp_path):
     context = _context(tmp_path)
-    service = _runtime_service(context, provider_execution_enabled=True)
+    service, keyring_api = _runtime_service(context, provider_execution_enabled=True)
 
     with pytest.raises(CouncilReviewExecutionOrchestrationError, match="Do not retry"):
         asyncio.run(
