@@ -35,57 +35,55 @@ The active main ruleset is [ID 28840062](https://github.com/ldc902/ai-business-e
 
 ## 3. Stage 98 — source-review Council
 
-### PR #208 — frozen bootstrap lineage with a later failing branch head
+### PR #208 — authorized bootstrap, exact-head checks complete
 
-[PR #208](https://github.com/ldc902/ai-business-ecosystem/pull/208) is open, Draft and unmerged.
+[PR #208](https://github.com/ldc902/ai-business-ecosystem/pull/208) is open, Draft, unmerged, and mergeable against its current base. It is the single bootstrap PR covered by the owner's one-time external-review exception [Issue #204 comment 7444215382](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7444215382).
 
 - Branch: `feat/stage-98-council-bootstrap-2026-12-06`
-- Live branch head: `94269f07e880105839d76304441d9cd4e392fdcd`; base: main `1e614b9339c021c40894f60b0d65096fcbb1da2c`.
-- The original one-time Stage 98 enablement authorization froze its base snapshot at `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`. The separate immutable ref `stage-98-bootstrap-base-54cc5e0` preserves that exact commit and is the base of PR #212.
-- On the live PR #208 head `94269f...`, all six matrix CI jobs failed in runs [47638649138](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47638649138) and [47638653138](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47638653138). The recorded failure investigation identifies nine council-ledger tests whose fixtures do not initialize the shared owner-managed `agent_registry` table/profile needed by the new transactional fail-closed check.
-- Exact-head CodeQL [146047810414](https://github.com/ldc902/ai-business-ecosystem/runs/146047810414) passed all three analyzers on `94269f...`.
-- Do not treat the original frozen snapshot's older green CI as validation of the live PR #208 branch. Do not move the frozen ref or merge/rebase the later PR #208 delta into PR #212 without a new dependency review.
+- Base: `main` at `1e614b9339c021c40894f60b0d65096fcbb1da2c`
+- Exact current head: `3013c6d4eee7660d01947ec03dabe3a3acc04e81`
+- Current diff: 31 paths, 15,707 additions, 1 deletion.
+- Exact-head PR-event CI [47668559137](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47668559137): **6/6 passed** (Ubuntu/macOS/Windows × Python 3.11/3.12).
+- Exact-head push CI [47668551358](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47668551358): **6/6 passed**.
+- Exact-head dynamic CodeQL [47668552219](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47668552219): **3/3 passed** (Python, JavaScript/TypeScript, GitHub Actions).
+- Exact current check inventory: **16/16 passed**, zero failures, skips or pending checks. These checks apply to `3013c6d...` only.
+- The latest four commits after frozen snapshot `54cc5e0fc6bd330f4cfe11ff2b98487b35665865` are fixture-only updates across two paths. They repair the test database's shared owner-managed `agent_registry` setup, bind assignments to current enabled registry versions/provider/model/adapter, make re-use of existing test profiles safe, and correct a same-lineage adapter test. The production vote-time registry guard and fail-closed behavior were not weakened. The original nine fixture failures on `94269f...` and three remaining failures on `554ac51...` are historical and are superseded by the passing exact head.
+- Current full 31-path diff is listed and scoped in [the independent human-review handoff](STAGE_98_HUMAN_REVIEW_REQUEST_2026-12-06.md). The handoff identifies OIDC/JWKS, GitHub source/check/policy/deployment evidence, SQLite registry/vote integrity, HTTP trust boundaries, receipts, and operational limitations.
 
-### PR #212 — owner-authorized one-time enablement implementation
+**Independent review is still mandatory.** PR #208 has zero submitted independent reviews and zero inline review threads. CI/CodeQL and this implementation agent's checks do not satisfy the one-time human security-review requirement. Keep the PR Draft/unmerged until a qualified independent human reviews the complete exact base/head diff, records traceable approval/report, and findings are resolved. Any material source push invalidates that review and requires a new review of the new head.
 
-[PR #212](https://github.com/ldc902/ai-business-ecosystem/pull/212) is open, Draft, unmerged and reported mergeable.
+### Frozen-base ancestry and the required integration order
+
+Fresh GitHub commit comparisons establish the exact dependency order:
+
+- `main` `1e614b9339c021c40894f60b0d65096fcbb1da2c` → frozen Stage 98 base `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`: **91 commits ahead, 0 behind, 31 paths**.
+- Frozen base `54cc5e0...` → PR #208 head `3013c6d...`: **4 commits ahead, 0 behind, 2 paths**.
+- `main` → PR #208 head `3013c6d...`: **95 commits ahead, 0 behind, 31 paths**.
+
+The frozen PR #212 base is a direct ancestor of PR #208's current head. The safe sequence is: (1) complete the independent human review and all merge gates for PR #208; (2) merge PR #208 only when review, exact checks, resolved findings, ruleset and mergeability are all satisfied; (3) only after that, re-fetch current `main` and re-evaluate PR #212's merge base, complete diff, changed paths, mergeability/conflicts and overlapping tests. Do not merge or retarget PR #212 against today's old main. Do not assume a conflict-free or review-equivalent integration just because the frozen base becomes an ancestor.
+
+### PR #212 — one-time Stage 98 enablement implementation
+
+[PR #212](https://github.com/ldc902/ai-business-ecosystem/pull/212) remains open, Draft, unmerged and mergeable only relative to its frozen non-main base.
 
 - Branch: `feat/stage-98-council-enable-2026-12-06`
-- Exact current head: `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`
-- Base: `stage-98-bootstrap-base-54cc5e0` at exact SHA `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`
-- Scope: 45 changed files, 7,578 additions and 269 deletions (84 commits in the PR).
+- Exact head: `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`
+- Base: `stage-98-bootstrap-base-54cc5e0` at `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`
+- Scope: 45 changed paths, 7,578 additions, 269 deletions.
+- Exact-head check inventory: **18 total = 15 successful + 3 skipped**, zero failures and zero pending. Push CI 6/6, PR-event CI 6/6 and CodeQL 3/3 passed; all three role-admission jobs skipped because owner-managed `COUNCIL_REVIEW_WORKFLOWS_ENABLED` and `COUNCIL_REVIEW_API_URL` remain unset.
+- No independent human review, authenticated live OIDC admission, provider inference, cryptographically verified real execution receipt, authenticated vote or final Council decision exists.
+- [The independent review handoff](STAGE_98_INDEPENDENT_SECURITY_REVIEW_HANDOFF_2026-12-06.md) on PR212 is preparation only. The owner separately authorized this one-time additional enablement PR in [Issue #204 comment 7455452085](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7455452085); it needs its own independent human review of its final integrated exact diff after PR208 is dealt with.
+- No trusted production OIDC/API receiver is configured; its router is intentionally not mounted in `api.py`. No GitHub App installation/private key supplier, enrolled Ed25519 owner trust root/key custody, rotation or anti-rollback control is established. Role workflows are identity admission only, not model execution or votes. Provider dispatch remains default-off. Council output is advisory only and never authorizes merge/deployment.
 
-**Main-integration ancestry finding — freshly verified against exact commits:**
-- `main` `1e614b9339c021c40894f60b0d65096fcbb1da2c` → frozen base `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`: **91 commits ahead, 0 behind, 31 changed paths**.
-- Frozen base → PR #212 head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`: **84 commits ahead, 0 behind, 45 changed paths**.
-- `main` → PR #212 head: **175 commits ahead, 0 behind, 55 changed paths**.
-- PR #212 is therefore based on a frozen, non-main Stage 98 bootstrap snapshot. GitHub's `mergeable=true` describes only its current base; it does **not** make this branch safe to merge directly into `main`. The frozen base contains 31 paths not yet in `main`; the 45-path PR #212 delta is not the complete main-relative review surface. Resolve PR #208's failing CI and reconcile the bootstrap and enablement changes on a deliberate integration branch from `main` before asking for final review. Any resulting combined diff needs fresh exact-head CI/CodeQL and a human review of the combined source. Preserve both frozen refs and histories; do not retarget or directly merge PR #212 to `main`. Implementation includes Council-specific provider dispatch through existing approval/reservation/pricing/credential/one-attempt/settlement controls; signed execution-receipt metadata and verification; authenticated vote submission; PR-scoped reviewer admission; three role-specific reusable workflows and a pinned dispatcher; deterministic unanimous decision/freshness gates; and adversarial tests.
-- Push CI [47657849682](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47657849682): 6/6 matrix jobs passed.
-- PR-event CI [47657856022](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47657856022): 6/6 matrix jobs passed.
-- Stage 98 CodeQL [47657849748](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47657849748): 3/3 analyzers passed, each reporting zero query results. SARIF files were retained as ordinary seven-day Actions artifacts and were not uploaded to GitHub Code Scanning.
-- Dispatcher [47657856172](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47657856172): all three role jobs were skipped, as expected while `COUNCIL_REVIEW_WORKFLOWS_ENABLED` and `COUNCIL_REVIEW_API_URL` remain unset. No OIDC admission, model inference, receipt, vote or Council decision occurred.
-- There are zero submitted PR reviews and zero inline review threads.
-
-The handoff `docs/STAGE_98_INDEPENDENT_SECURITY_REVIEW_HANDOFF_2026-12-06.md` is on this PR branch. It is a preparation packet only, not a completed review.
-
-**One-time review gate:** Issue #204 owner authorization [comment 7455452085](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7455452085) authorized this single additional Stage 98 enablement PR and explicitly required an independent human security review of its final exact diff before merge. Any material push invalidates that review. FreeCodeAudit/Webisoft is only an unconfirmed candidate: it has not agreed to review this exact PR/head; its form requires owner-provided name and work email. No form was submitted and no external reviewer was contacted. Do not impersonate the owner or invent contact details.
-
-**Additional operational blockers:**
-- No trusted production host/receiver is configured to provide owner authentication, TLS/transport enforcement, rate limiting, OIDC/JWKS validation and the live evidence adapter; the router is not mounted into `api.py`.
-- No GitHub App installation/private-key supplier or production Ed25519 signing-key custody, enrolled trust root, rotation or anti-rollback control is established.
-- Role workflows provide identity admission only; they do not call a model or cast a vote. Owner-managed workflow/API variables are unset.
-- Provider dispatch remains default-off. No provider credential was read and no paid inference or settled usage has occurred.
-- The final Council outcome is advisory only; it never grants merge or deployment authority.
-
-The one-time bootstrap exception for PR #212 does not replace the required genuine AI-Council review path for subsequent source changes.
+Do not retarget or merge PR212 directly into current main. After PR208 merges, rebase/reconcile only under the one-time owner authorization already recorded, then repeat exact-source checks and require independent review of the final integrated diff. The old 15-pass/3-skip record does not validate a changed head.
 
 ## 4. Documentation checkpoint PR #211
 
 [PR #211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is the existing Draft documentation review surface, branch `docs/project-state-sync-2026-12-06`, based on main `1e614b9339c021c40894f60b0d65096fcbb1da2c`.
 
-- Current exact head: `e649c0600b75b3344e3cdf081b3871f0d0855a4b`.
-- Exact-head PR checks [47667029218](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47667029218) and CodeQL [146137393080](https://github.com/ldc902/ai-business-ecosystem/runs/146137393080): **10/10 check runs passed**, with all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs and all three CodeQL analyzers successful; zero failures and zero pending checks.
-- PR #211 remains Draft/open/unmerged with zero submitted reviews. The active main ruleset still requires one approving review, approval of the last push and resolved review threads. Passing checks do not substitute for review; do not self-approve or bypass protection.
+- Current exact head: `fd2a945133d9cfb43d36edceadfc83f0a2d908af`; this documentation-only update includes the refreshed [PR #208 human-review handoff](STAGE_98_HUMAN_REVIEW_REQUEST_2026-12-06.md).
+- Fresh exact-head validation is running: CI run [47669973460](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47669973460) has 5/6 matrix jobs pending/in progress at the last read (Ubuntu 3.11 passed; Ubuntu 3.12, both macOS and both Windows jobs still running); CodeQL [47669969720](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47669969720) passed 3/3 analyzers. Combined exact-head check inventory: 5 successful, 5 pending, zero failures. Earlier head `1a3b8b4...` passed 10/10, but it is historical and does not replace fresh checks on `fd2a945...`.
+- PR #211 remains Draft/open/unmerged with zero submitted reviews. The active main ruleset requires one approving review, approval of the last push and resolved review threads. Passing checks do not substitute for review; do not self-approve or bypass protection.
 
 ## 5. Apache 2.0 licence transition — PR #213
 
@@ -132,42 +130,32 @@ The five-role business-opportunity Council is separate from the GitHub source-re
 
 ## 9. One next action
 
-**Qualify a no-cost, human-validated assurance audit for PR #212 without moving or changing its exact source revision.** First resolve the main-integration ancestry above: the frozen base is 91 commits/31 paths ahead of `main`, and the current PR head is 175 commits/55 paths ahead of `main`. A review limited to the 45-path PR #212 delta does not review the entire main-relative integration. Keep the PR/base frozen; do not retarget or merge the non-main-based PR directly. Current Stage 98 head is `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`, based on frozen bootstrap `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`. Exact-head push CI 6/6, PR CI 6/6 and CodeQL 3/3 passed; all three reviewer-admission jobs were skipped. No live inference, signed provider receipt, authenticated vote, final Council decision or independent human review exists.
+**Complete no-contact qualification of an independent human security review for PR #208's exact final diff** at base `1e614b9339c021c40894f60b0d65096fcbb1da2c` → head `3013c6d4eee7660d01947ec03dabe3a3acc04e81`. The review handoff `docs/STAGE_98_HUMAN_REVIEW_REQUEST_2026-12-06.md` is now aligned to this exact 31-path diff, all 16 exact-head checks, and the verified dependency order. No reviewer has accepted the scope; no application or external contact has been submitted.
 
-### Best new no-cost candidate: Proof open-source pre-release audit
+### Human-review candidate qualification
 
-[Proof's open-source audit](https://reqproof.com/prove) offers one self-funded project audit per week, with no fee and no commercial follow-up. Its published requirements are explicit:
+- **Proof** ([open-source audit](https://reqproof.com/prove)) remains the best current fit to investigate first: one no-cost audit per week, one bounded component, clean documented build, maintainer Q&A, and a public requirements/findings/reproducers register; its programme says a person validates findings and its [scope worksheet](https://reqproof.com/scope-worksheet) accepts exact baseline/candidate revisions and evidence. Proof has not accepted PR208 or promised full 31-path review. It must confirm in writing that the whole Council bootstrap is one scope and inspect all security boundaries in the handoff.
+  - Provider processing: its [trust page](https://reqproof.com/trust) says the client allowlists providers and the engagement runs only on allowed providers. xAI is a possible provider, not mandatory. A request would require written allowlisting of only owner-approved providers and explicit exclusion of xAI unless separately authorized.
+  - Disclosure: the open-source offer requires public evidence, while the trust page describes client findings as private and security defects as coordinated disclosure. Written terms must reconcile exact public content, anonymization, naming permission and a pre-fix security embargo. The trust page also reports no SOC 2 certification. No code may be shared before those conditions are resolved.
+  - Its one-component limit and 31-path/15,707-addition diff may make acceptance uncertain. A narrower review would be supplemental only, not the full PR approval. The form requires a maintainer email; no owner contact identity is confirmed, and no email was taken from Git commit metadata.
+- **greatai Review** ([clinic](https://greatai.dev/clinic)) offers a no-cost public-repository process with optional human expert review by vetted volunteer reviewers and limited slots. It does not publicly guarantee a named reviewer for a specific PR/base/head SHA or provide complete processor/retention commitments. Lead only until exact-SHA scope and human responsibility are confirmed.
+- **Yarify** ([code audit](https://yarify.tech/services/code-audit)) advertises a free senior-engineer codebase audit, read-only access and an NDA on request, but no exact PR/SHA review promise. Supplemental only unless written exact-scope acceptance is obtained.
+- **FreeCodeAudit/Webisoft** ([FAQ](https://freecodeaudit.com/faq)) describes a free human engineer codebase audit and says source is not retained/shared/trained on, but explicitly distinguishes a codebase audit from a one-change PR review. Its form requires owner name/work email; no owner contact fields supplied, no form/contact submitted.
+- **Striga** ([open-source programme](https://www.striga.ai/open-source)) provides free release audits for widely used/critical/actively maintained projects; it does not promise exact PR review and project eligibility is unverified.
+- **Anthropic OSS Scanner** ([programme](https://red.anthropic.com/oss-scanner/)) routes standard periodic-scan findings through human review under coordinated disclosure, but does not promise review of this exact PR and its published selection favors established high-impact projects; this repo has no demonstrated downstream dependencies. Its optional fast track is unvalidated model output, not human review.
+- **Codersarts** offers an exact-commit human PR review but starts around US$299; no quote, contact or engagement is pursued under the current no-risk budget.
 
-- a maintainer agrees to the audit, answers questions about intended behavior and reads the report;
-- the project builds from a clean checkout using documented steps;
-- the scope is one named, bounded component, not the whole repository;
-- the requirements, findings and reproducers can be published in its public register.
+No application, external email/contact, repository invitation, GitHub App installation, source sharing, provider inference, paid review, purchase, publication or deployment has occurred.
 
-Its accountability page identifies founder/assurance lead Leonid Bugaev and states that a person validates every finding. The public register records open, fixed, withdrawn, reviewed and missed findings. The rsync case report describes human triage, reproduction and maintainer review during the 3.5.0 security cycle; the author reports 99 filed findings, 28 later withdrawn and 33 security fixes in that release. These are provider-authored programme and case-study claims, not an independent certification of the service. Sources: [About and named accountability](https://reqproof.com/about), [public findings register](https://reqproof.com/findings), [rsync case report](https://blog.reqproof.com/p/a-few-months-inside-rsync).
+### Required integration sequence
 
-The scope worksheet explicitly asks for baseline and candidate revisions, exact revisions, commands, observed results, raw artifacts, exclusions and acceptance criteria. This makes a SHA-bound request plausible, but **Proof has not accepted PR #212 or promised a full security review of its diff**. The PR changes 45 files and adds roughly 7,578 lines, so its integrated Stage 98 council feature may exceed the programme's one-component limit. The required contact would need to ask whether the whole feature can be bounded as one component, or whether a narrower audit would only be supplemental. Source: [Proof scope worksheet](https://reqproof.com/scope-worksheet).
+1. Obtain qualified independent human review of the complete PR #208 diff at exact base/head above, resolve any findings, revalidate exact checks and satisfy the active main ruleset.
+2. Merge PR #208 only when that external human review and all main protections are satisfied. Never bypass branch protection.
+3. After PR #208 merges, refresh main and PR #212's exact merge base/diff/mergeability; resolve integration changes, then re-run CI/CodeQL and obtain independent review of PR #212's final integrated exact diff.
+4. Only after Council reviewers, execution receipts, trust roots, deployment inventory, API/TLS/owner authentication and durable production state are genuinely operational can later source changes move through the Council path. Do not activate paid inference or production deployment under the generic continuation prompt.
 
-Important fit and disclosure conditions:
-
-- Proof lists Python support, but its own methodology says the current Python 3.12+ measurement records condition observations without complete MC/DC independence witnesses; older Python paths import branch data. It says GitHub Actions/YAML is not a named native coverage target. Ask for explicit human review of OIDC/reusable-workflow security beyond automated coverage, and do not represent unsupported measurements as passed. Source: [Proof verification instruments and language limits](https://reqproof.com/engine).
-- The open-source application requires publication of requirements/findings/reproducers. Its trust page separately says security-relevant findings follow coordinated disclosure and that private engagement findings are not publicly named without written approval. Before any audit, written terms must reconcile publication with an embargo until a security defect is fixed; otherwise do not submit a pre-fix audit. Source: [Proof trust and disclosure](https://reqproof.com/trust).
-- The trust page says public-source audits need no repository access token; private code would require an NDA and scoped read-only access. This project is public, so no credential or collaborator invitation should be necessary. It also states Proof does not currently hold SOC 2 certification. Neither fact prevents a free public-code assessment, but they belong in the risk assessment. Source: [Proof trust page](https://reqproof.com/trust).
-- Proof's trust page also identifies Anthropic, OpenAI and xAI as code/model subprocessors for engagement work; data is processed on Proof systems and those commercial APIs, providers are allowlisted at scoping, access is limited to named personnel, data is encrypted in transit/at rest, source is not used for model training, and work data is deleted within 30 days after exit. **xAI has not been established as an owner-approved processor for this project**, so no source may be sent to it without a separate, explicit owner decision. An external audit is not a GitHub-only local action.
-- The public audit application expects publication of requirements, findings and reproducers; the separate trust/disclosure page describes client-controlled publication and coordinated disclosure for security findings. Obtain written clarification of how those terms work together, including a safe embargo until any vulnerability is fixed, before submitting a pre-fix audit request.
-- Proof explicitly distinguishes this offer from a certified penetration test, black-box red team, infrastructure test or social-engineering engagement. Treat it only as a candidate for human-validated code/requirements assurance, not a penetration test or comprehensive security certification.
-- Its assurance model is broader than a conventional line-by-line code review: it binds requirements, code, tests, hazards and evidence, and says a human validates each finding. A clean report does not prove the absence of every defect. It must explicitly agree to inspect the security boundaries listed in the Stage 98 handoff.
-
-No application or email has been submitted. The public form requires a maintainer email and a description of the concern; no owner contact identity has been supplied for this purpose, and no email was taken from Git commit metadata. Do not submit until the precise source scope and disclosure terms are accepted. No code, secret, credential or non-public evidence has been sent to Proof.
-
-### Other no-cost options
-
-- **Enclave** offers contributed credits for an AI codebase audit and ongoing PR security reviews, with private findings and agreed access/scope. Its open-source programme targets actively maintained, openly licensed projects that others rely on; PR #213's Apache-2.0 change is not yet merged, and downstream adoption has not been established. The public page does not promise a named human-authored review of a specific SHA. Its [usage policy](https://enclave.ai/legal/usage-policy) says inputs may be routed to one or more third-party AI providers and AI-generated assessments are not a substitute for professional security review. Its [privacy policy](https://enclave.ai/legal/privacy-policy) says code/repo results may be used for model training only if the user opts in; do not opt in. Its [DPA](https://enclave.ai/legal/data-processing-agreement) points to a dynamic trust centre for the subprocessor list, which could not be verified in this check. Before sharing any source, require written provider allowlisting (only owner-approved providers), no training, retention/deletion terms, exact-SHA scope and an explicit named human review responsibility. No application, connection, invitation or source sharing has occurred.
-- **Anthropic OSS Scanner** offers free periodic scans; the standard reporting path has human review under its coordinated-disclosure process, while its optional fast track sends unvalidated model findings. It is not a review of this exact PR/SHA. The published criteria are similar to OSS-Fuzz and emphasize established projects with critical security impact, users/dependent projects, usage and open-source standing; a new project with no demonstrated ecosystem dependencies is a weak/uncertain fit. Enrollment requires a primary-contact email and an offline audit Dockerfile; no enrollment or owner contact has been submitted. [Programme and eligibility](https://red.anthropic.com/oss-scanner/).
-- **Pavora** advertises a free no-signup audit of public repositories with runnable proof witnesses, but its PR checks/audits are an automated reviewer, not the required independent human security review. Treat only as supplemental evidence and do not connect its GitHub App without separate approval. [Product description](https://pavora.vulcora.se/).
-- **Codersarts** remains outside the current no-risk budget: its direct exact-commit PR security review starts at US$299. No quote or engagement is being pursued.
-
-Keep PR #212 Draft/unmerged and preserve its exact head. Do not enable role workflows, perform inference, grant access or deploy. The next external-review step is a no-contact qualification packet: compare the candidate's eligibility, exact SHA coverage, named human responsibility, Python/GitHub Actions review capability, approved provider allowlist, no-training/retention terms and vulnerability-disclosure terms. Enclave is a possible ongoing AI-assisted review partner, not yet a qualifying independent human reviewer; Proof is the clearest named-human candidate but has unresolved xAI processor and public-disclosure conditions; Anthropic OSS Scanner has genuine human-reviewed reporting but uncertain eligibility and does not promise exact-PR review. Do not submit an application, connect an App, share source or contact a vendor until the applicable written conditions can be satisfied. If no candidate qualifies, keep the source gate closed rather than weakening it.
-
+Keep PR #208 and #212 Draft/unmerged until their respective gates pass. Do not contact a vendor, submit an application, share source, add access, enable workflows or spend inference tokens without the applicable owner-only conditions.
+  
 
 ## 10. Owner-gated actions
 
