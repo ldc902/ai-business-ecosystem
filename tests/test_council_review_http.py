@@ -89,6 +89,7 @@ def make_client(tmp_path, *, read_token_supplier=None, owner_dependency=allow_ow
         registration_service=registration,
         admission_service=admission,
         ledger=ledger,
+        repository_full_name="ldc902/ai-business-ecosystem",
         idempotency_store=idempotency_store,
         owner_auth_dependency=owner_dependency,
         rate_limit_dependency=rate_dependency,
@@ -203,6 +204,76 @@ def test_owner_round_creation_maps_unavailable_registration_to_503(tmp_path):
     assert response.status_code == 503
     assert "private details" not in response.text
     assert_no_store(response)
+
+
+def test_pr_scoped_reviewer_admission_resolves_the_unique_active_round(tmp_path):
+    client, _registration, admission, ledger, _supplier_calls = make_client(tmp_path)
+    envelope, _source, _checks, _policy = build_inputs()
+    ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
+    token = "eyJhbGciOiJSUzI1NiJ9.payload.signature"
+
+    response = client.post(
+        f"/v1/agent/council/reviews/pull-requests/{envelope.pull_request_number}/admission",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert admission.calls == [(envelope.round_id, token)]
+    assert response.json()["vote_authorized"] is False
+    assert response.json()["model_execution_proven"] is False
+    assert_no_store(response)
+
+
+def test_pr_scoped_reviewer_admission_rejects_missing_active_round(tmp_path):
+    client, _registration, admission, _ledger, _supplier_calls = make_client(tmp_path)
+
+    response = client.post(
+        "/v1/agent/council/reviews/pull-requests/208/admission",
+        headers={"Authorization": "Bearer eyJhbGciOiJSUzI1NiJ9.payload.signature"},
+    )
+
+    assert response.status_code == 404
+    assert admission.calls == []
+    assert_no_store(response)
+
+
+def test_pr_scoped_reviewer_admission_fails_closed_for_ambiguous_active_rounds(tmp_path):
+    client, _registration, admission, ledger, _supplier_calls = make_client(tmp_path)
+    envelope, _source, _checks, _policy = build_inputs()
+    ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
+    duplicate = replace(envelope, round_id="11111111-1111-4111-8111-111111111111")
+    ledger.create_round(duplicate, policy_version="stage98/1", created_by="bootstrap-service")
+
+    response = client.post(
+        f"/v1/agent/council/reviews/pull-requests/{envelope.pull_request_number}/admission",
+        headers={"Authorization": "Bearer eyJhbGciOiJSUzI1NiJ9.payload.signature"},
+    )
+
+    assert response.status_code == 409
+    assert admission.calls == []
+    assert_no_store(response)
+
+
+def test_pr_scoped_reviewer_admission_rejects_request_body_and_invalid_token_header(tmp_path):
+    client, _registration, admission, ledger, _supplier_calls = make_client(tmp_path)
+    envelope, _source, _checks, _policy = build_inputs()
+    ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
+
+    body_response = client.post(
+        f"/v1/agent/council/reviews/pull-requests/{envelope.pull_request_number}/admission",
+        json={"round_id": envelope.round_id},
+        headers={"Authorization": "Bearer a.b.c"},
+    )
+    duplicate_headers = client.post(
+        f"/v1/agent/council/reviews/pull-requests/{envelope.pull_request_number}/admission",
+        headers=[("Authorization", "Bearer token-one"), ("Authorization", "Bearer token-two")],
+    )
+
+    assert body_response.status_code == 400
+    assert duplicate_headers.status_code == 401
+    assert admission.calls == []
+    assert_no_store(body_response)
+    assert_no_store(duplicate_headers)
 
 
 def test_reviewer_admission_accepts_only_bearer_header_and_empty_body(tmp_path):
@@ -421,6 +492,7 @@ def test_router_requires_idempotency_store_to_share_council_database(tmp_path):
             registration_service=StubRegistrationService(),
             admission_service=StubAdmissionService(),
             ledger=ledger,
+            repository_full_name="ldc902/ai-business-ecosystem",
             idempotency_store=separate_store,
             owner_auth_dependency=allow_owner,
             rate_limit_dependency=allow_rate_limit,

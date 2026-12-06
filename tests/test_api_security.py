@@ -797,3 +797,36 @@ def test_owner_autonomy_controls_require_separate_owner_key(monkeypatch, tmp_pat
     assert resume.json()["paused"] is False
     assert events.status_code == 200
     assert [event["event_type"] for event in events.json()["events"]] == ["resumed", "paused"]
+
+
+def test_governance_check_never_returns_internal_approval_exception_text(monkeypatch):
+    from ai_company.governance import ApprovalRequired
+
+    def raise_sensitive_approval_error(_action):
+        raise ApprovalRequired(
+            "private stack trace, token material, and internal endpoint details"
+        )
+
+    monkeypatch.setattr(api, "authorize_action", raise_sensitive_approval_error)
+    monkeypatch.setattr(
+        api,
+        "settings",
+        replace(api.settings, app_env="development", app_api_key=""),
+    )
+
+    with TestClient(api.app) as client:
+        response = client.post(
+            "/v1/governance/check",
+            json={"action": "deploy"},
+        )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["decision"] == "approval_required"
+    assert payload["reason"] == (
+        "This action requires a separate, exact, unexpired approval "
+        "and any applicable budget reservation."
+    )
+    assert "private stack trace" not in response.text
+    assert "token material" not in response.text
+    assert "internal endpoint details" not in response.text

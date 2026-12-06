@@ -216,6 +216,7 @@ Stage reports are intentionally kept separate because each captures a different 
 ## Governance and independent review research
 
 - [EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md](EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md) — dated assessment of Sourcery/CodeRabbit advisory review, GitHub App identity and webhook provenance, per-review model attestation requirements, and why external bot feedback does not satisfy the Stage 98 source-council quorum.
+- [STAGE_98_INDEPENDENT_SECURITY_REVIEW_HANDOFF_2026-12-06.md](STAGE_98_INDEPENDENT_SECURITY_REVIEW_HANDOFF_2026-12-06.md) — exact-source human-review packet for Draft PR #212; not a review result or approval.
 - [SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md](SOURCE_REVIEW_INFERENCE_PRICING_CANDIDATE_2026-12-05.md) — research-only provider/model and cost candidate; not a live price schedule or spending approval.
 
 ## Templates and structured records

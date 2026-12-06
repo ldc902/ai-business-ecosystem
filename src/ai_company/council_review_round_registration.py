@@ -158,7 +158,11 @@ class CouncilReviewRoundRegistrationService:
             )
         _validate_read_token(read_token)
         try:
-            envelope = self._candidate_builder.build(pull_request_number, round_id=round_id)
+            envelope = self._candidate_builder.build(
+                pull_request_number,
+                round_id=round_id,
+                authorization_token=read_token,
+            )
         except CouncilReviewCandidateBuildBlocked:
             raise CouncilReviewRoundRegistrationBlocked(
                 "Trusted candidate preparation rejected the current PR source or workflow identity."
@@ -192,7 +196,10 @@ class CouncilReviewRoundRegistrationService:
         _validate_read_token(read_token)
 
         try:
-            source = self._source_verifier.verify(envelope)
+            source = self._source_verifier.verify(
+                envelope,
+                authorization_token=read_token,
+            )
         except Exception as exc:
             raise CouncilReviewRoundRegistrationUnavailable(
                 f"Current GitHub source verification failed: {type(exc).__name__}."
@@ -203,7 +210,10 @@ class CouncilReviewRoundRegistrationService:
             )
 
         try:
-            checks = self._check_verifier.verify(envelope)
+            checks = self._check_verifier.verify(
+                envelope,
+                authorization_token=read_token,
+            )
         except Exception as exc:
             raise CouncilReviewRoundRegistrationUnavailable(
                 f"Current GitHub CI/CodeQL verification failed: {type(exc).__name__}."

@@ -1,0 +1,95 @@
+name: Stage 98 exact-head CodeQL
+
+on:
+  push:
+    branches:
+      - feat/stage-98-council-enable-2026-12-06
+
+permissions: {}
+
+concurrency:
+  group: stage-98-codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language:
+          - python
+          - javascript-typescript
+          - actions
+    steps:
+      - name: Check out the exact pushed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Perform CodeQL analysis
+        id: analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          category: /language:${{ matrix.language }}
+          upload: never
+          upload-database: false
+
+      - name: Retain SARIF artifact for independent review
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: stage-98-codeql-${{ matrix.language }}
+          path: ${{ steps.analyze.outputs.sarif-output }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Summarize local SARIF findings
+        shell: bash
+        env:
+          SARIF_DIRECTORY: ${{ steps.analyze.outputs.sarif-output }}
+          LANGUAGE: ${{ matrix.language }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          directory = Path(os.environ["SARIF_DIRECTORY"])
+          files = sorted(directory.glob("*.sarif"))
+          if not files:
+              raise SystemExit("CodeQL produced no SARIF output.")
+          count = 0
+          for file in files:
+              document = json.loads(file.read_text(encoding="utf-8"))
+              count += sum(
+                  len(run.get("results", []))
+                  for run in document.get("runs", [])
+              )
+          summary = (
+              "### Stage 98 CodeQL analysis\n"
+              f"- Language: `{os.environ['LANGUAGE']}`\n"
+              f"- SARIF result files: {len(files)}\n"
+              f"- Query results: {count}\n"
+              "- SARIF upload to Code Scanning: disabled (default setup is enabled)\n"
+          )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+              stream.write(summary)
+          print(summary)
+          if count:
+              raise SystemExit(
+                  "CodeQL produced one or more security query results; this exact-head job must fail closed."
+              )
+          PY
+

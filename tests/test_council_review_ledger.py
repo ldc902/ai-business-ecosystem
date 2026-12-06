@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import sqlite3
@@ -9,7 +10,13 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
 from ai_company.agent_registry import AgentRegistry
+from ai_company.council_review_execution import (
+    CouncilExecutionReceiptSignatureStore,
+    SignedCouncilExecutionReceipt,
+)
 from ai_company.council_review_envelope import CouncilReviewEnvelope, CouncilReviewEnvelopeError
 from ai_company.github_actions_oidc import VerifiedReviewerWorkflowIdentity
 from ai_company.github_actions_reviewer_run import VerifiedReviewerRunPRBinding
@@ -95,6 +102,23 @@ def make_assignment(
     ),
     **changes,
 ) -> CouncilReviewAssignment:
+    provider_id = provider or {
+        "architect": "openai",
+        "reviewer": "deepseek",
+        "test_engineer": "groq",
+    }[role_name]
+    model_id = model or {
+        "architect": "gpt-4o-mini",
+        "reviewer": "deepseek-chat",
+        "test_engineer": "llama-3.3-70b",
+    }[role_name]
+    adapter_by_provider = {
+        "openai": "openai-adapter-v1",
+        "deepseek": "deepseek-chat-v1",
+        "groq": "groq-chat-v1",
+        "ollama_local": "ollama-local-runtime-v1",
+    }
+    adapter_version = adapter if adapter != "adapter-v1" else adapter_by_provider[provider_id]
     defaults = {
         "assignment_id": new_id(),
         "round_id": envelope.round_id,
@@ -103,10 +127,10 @@ def make_assignment(
         "credential_id": f"cred-{role_name}-{uuid.uuid4().hex}",
         "run_id": new_id(),
         "correlation_id": new_id(),
-        "registry_version": 1,
-        "provider_id": provider or {"architect": "openai", "reviewer": "deepseek", "test_engineer": "groq"}[role_name],
-        "model_id": model or {"architect": "gpt-4o-mini", "reviewer": "deepseek-chat", "test_engineer": "llama-3.3-70b"}[role_name],
-        "adapter_version": adapter,
+        "registry_version": 3,
+        "provider_id": provider_id,
+        "model_id": model_id,
+        "adapter_version": adapter_version,
         "task_contract_sha256": digest(role_name + "-contract"),
         "task_input_sha256": digest(role_name + "-input"),
         "read_only_scopes": scopes,
@@ -159,28 +183,12 @@ def make_receipt(
     return CouncilExecutionReceipt(**values)
 
 
-def create_open_round(tmp_path):
-    ledger = CouncilReviewLedger(str(tmp_path / "council.sqlite3"))
-    envelope = make_envelope()
-    ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
-    return ledger, envelope
-
-
-def create_open_round_with_evidence(tmp_path):
-    envelope, source, checks, policy = build_inputs()
-    evidence = combine_verified_council_evidence(
-        envelope,
-        source=source,
-        checks=checks,
-        policy=policy,
-    )
-    database_path = str(tmp_path / "council-with-evidence.sqlite3")
-    ledger = CouncilReviewLedger(database_path)
+def configure_review_registry(database_path: str) -> AgentRegistry:
     registry = AgentRegistry(database_path)
     profiles = (
         ("architect", "openai", "gpt-4o-mini", "openai-adapter-v1"),
-        ("reviewer", "deepseek", "deepseek-chat", "deepseek-adapter-v1"),
-        ("test_engineer", "groq", "llama-3.3-70b", "groq-adapter-v1"),
+        ("reviewer", "deepseek", "deepseek-chat", "deepseek-chat-v1"),
+        ("test_engineer", "groq", "llama-3.3-70b", "groq-chat-v1"),
     )
     for role, provider, model, adapter in profiles:
         registry.configure_agent(
@@ -202,6 +210,29 @@ def create_open_round_with_evidence(tmp_path):
             actor="test-owner",
             reason="Enable a configured source review identity",
         )
+    return registry
+
+
+def create_open_round(tmp_path):
+    database_path = str(tmp_path / "council.sqlite3")
+    ledger = CouncilReviewLedger(database_path)
+    configure_review_registry(database_path)
+    envelope = make_envelope()
+    ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
+    return ledger, envelope
+
+
+def create_open_round_with_evidence(tmp_path):
+    envelope, source, checks, policy = build_inputs()
+    evidence = combine_verified_council_evidence(
+        envelope,
+        source=source,
+        checks=checks,
+        policy=policy,
+    )
+    database_path = str(tmp_path / "council-with-evidence.sqlite3")
+    ledger = CouncilReviewLedger(database_path)
+    configure_review_registry(database_path)
     ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
     return ledger, envelope, evidence
 
@@ -325,6 +356,25 @@ def add_oidc_assignment(
 
 
 def add_assignment(ledger, envelope, role, **kwargs):
+    profile = AgentRegistry(ledger.database_path).get_agent(role)
+    if not isinstance(profile, dict):
+        raise AssertionError("A configured reviewer registry profile is required.")
+    kwargs.setdefault("registry_version", profile["version"])
+    kwargs.setdefault("provider", profile["provider"])
+    kwargs.setdefault("model", profile["model"])
+    requested_provider = kwargs.get("provider", profile["provider"])
+    if "adapter" not in kwargs:
+        provider_adapters = {
+            "openai": "openai-adapter-v1",
+            "deepseek": "deepseek-chat-v1",
+            "groq": "groq-chat-v1",
+            "ollama_local": "ollama-local-runtime-v1",
+        }
+        kwargs["adapter"] = (
+            profile["adapter_version"]
+            if requested_provider == profile["provider"]
+            else provider_adapters[requested_provider]
+        )
     assignment = make_assignment(envelope, role, **kwargs)
     ledger.create_assignment(assignment, created_by="council-scheduler")
     return assignment
@@ -561,6 +611,35 @@ def test_vote_requires_exact_authenticated_identity_run_registry_and_model_snaps
         )
 
 
+def test_vote_rejects_a_reviewer_profile_changed_after_assignment(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(ledger, envelope, "architect")
+    receipt = add_verified_receipt(ledger, envelope, assignment)
+    registry = AgentRegistry(ledger.database_path)
+    registry.transition_agent(
+        "architect",
+        new_status="paused",
+        actor="test-owner",
+        reason="Pause the reviewer before the vote transaction.",
+    )
+
+    with pytest.raises(
+        CouncilReviewForbidden,
+        match="Current enabled reviewer registry state does not match",
+    ):
+        ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=(),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="authenticated-agent-api",
+        )
+
+    assert ledger.list_votes(envelope.round_id) == []
+
+
 def test_three_verified_votes_reach_only_ready_for_evaluation_not_approval(tmp_path):
     ledger, envelope = create_open_round(tmp_path)
     for role in ("architect", "reviewer", "test_engineer"):
@@ -583,7 +662,7 @@ def test_three_verified_votes_reach_only_ready_for_evaluation_not_approval(tmp_p
     assert len(snapshot["events"]) == 13
 
 
-def test_deterministic_council_decision_blocks_until_trust_adapters_exist(tmp_path):
+def test_deterministic_council_decision_blocks_without_role_admissions_and_signed_receipts(tmp_path):
     ledger, envelope, evidence = create_open_round_with_evidence(tmp_path)
     for role in ("architect", "reviewer", "test_engineer"):
         assignment = add_assignment(ledger, envelope, role)
@@ -607,9 +686,8 @@ def test_deterministic_council_decision_blocks_until_trust_adapters_exist(tmp_pa
     )
     assert decision["decision"] == "blocked"
     assert decision["reasons"] == [
-        "cryptographic_execution_receipt_verifier_not_integrated",
-        "pinned_role_workflows_not_integrated",
-        "trusted_server_side_oidc_receiver_not_integrated",
+        "three_role_oidc_admissions_missing",
+        "three_signed_execution_receipts_missing",
     ]
     assert len(decision["decision_sha256"]) == 64
     assert ledger.get_round_status(envelope.round_id) == "blocked"
@@ -641,6 +719,124 @@ def test_deterministic_council_decision_blocks_until_trust_adapters_exist(tmp_pa
             )
     finally:
         connection.close()
+
+
+def _signed_test_receipt(ledger, signature_store, envelope, assignment):
+    receipt_id = str(uuid.uuid4())
+    issued_at = timestamp()
+    output_sha256 = digest("signed-test-output-" + assignment.role)
+    payload = {
+        "schema_version": 1,
+        "receipt_id": receipt_id,
+        "round_id": envelope.round_id,
+        "assignment_id": assignment.assignment_id,
+        "envelope_sha256": envelope.sha256,
+        "task_input_sha256": assignment.task_input_sha256,
+        "task_contract_sha256": assignment.task_contract_sha256,
+        "model_input_sha256": digest("model-input-" + assignment.role),
+        "provider_id": assignment.provider_id,
+        "model_id": assignment.model_id,
+        "adapter_version": assignment.adapter_version,
+        "agent_id": assignment.agent_id,
+        "credential_id": assignment.credential_id,
+        "role": assignment.role,
+        "run_id": assignment.run_id,
+        "correlation_id": assignment.correlation_id,
+        "registry_version": assignment.registry_version,
+        "source_sha": envelope.head_sha,
+        "reservation_id": str(uuid.uuid4()),
+        "provider_response_id": "resp_" + uuid.uuid4().hex,
+        "output_sha256": output_sha256,
+        "runtime_sha256": None,
+        "input_tokens": 20,
+        "output_tokens": 10,
+        "cached_input_tokens": 2,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0,
+        "actual_cost_vnd_minor": 42,
+        "currency": "VND",
+        "budget_status": "settled",
+        "issued_at": issued_at,
+    }
+    payload_json = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
+    private_key = Ed25519PrivateKey.generate()
+    signature = base64.urlsafe_b64encode(
+        private_key.sign(payload_json.encode("utf-8"))
+    ).decode("ascii").rstrip("=")
+    signed = SignedCouncilExecutionReceipt(
+        key_id="stage98-decision-test-key",
+        payload_json=payload_json,
+        signature=signature,
+    )
+    signature_store.record(signed)
+    receipt = CouncilExecutionReceipt(
+        receipt_id=receipt_id,
+        assignment_id=assignment.assignment_id,
+        round_id=envelope.round_id,
+        envelope_sha256=envelope.sha256,
+        task_input_sha256=assignment.task_input_sha256,
+        provider_id=assignment.provider_id,
+        model_id=assignment.model_id,
+        adapter_version=assignment.adapter_version,
+        receipt_sha256=signed.evidence_sha256,
+        output_sha256=output_sha256,
+        runtime_sha256=None,
+        issued_at=issued_at,
+    )
+    ledger.record_execution_receipt(receipt, recorded_by="receipt-ingress")
+    ledger.record_receipt_verification(
+        receipt_id,
+        verification_status="verified",
+        verifier_version="receipt-verifier/1",
+        evidence_sha256=signed.evidence_sha256,
+        verified_by="trusted-receipt-verifier",
+    )
+    return receipt
+
+
+def test_final_approval_requires_all_three_authenticated_roles_and_signed_receipts(tmp_path):
+    ledger, envelope, evidence = create_open_round_with_evidence(tmp_path)
+    signatures = CouncilExecutionReceiptSignatureStore(ledger.database_path)
+
+    for role in ("architect", "reviewer", "test_engineer"):
+        assignment = add_oidc_assignment(ledger, envelope, role, workflow_run_id=7300)
+        identity, binding = make_oidc_identity_and_run_binding(
+            envelope,
+            assignment,
+            jti_value="final-decision-" + role,
+            workflow_run_id=7300,
+        )
+        ledger.consume_reviewer_oidc_identity(
+            identity,
+            binding,
+            envelope,
+            evidence,
+            assignment_id=assignment.assignment_id,
+            consumed_by="council-oidc-authenticator",
+        )
+        receipt = _signed_test_receipt(ledger, signatures, envelope, assignment)
+        ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=(digest("signed-artifact-" + role),),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="authenticated-agent-api",
+        )
+
+    assert ledger.get_round_status(envelope.round_id) == "ready_for_evaluation"
+    decision = ledger.record_decision(
+        envelope.round_id,
+        envelope=envelope,
+        evidence=evidence,
+        decided_by="council-decision-service",
+    )
+    assert decision["decision"] == "approved_for_merge_consideration"
+    assert decision["reasons"] == []
+    assert ledger.get_round_status(envelope.round_id) == "approved_for_merge_consideration"
 
 
 def test_decision_cannot_be_finalized_while_votes_are_pending(tmp_path):
@@ -685,7 +881,9 @@ def test_final_decision_marks_stale_source_check_and_policy_evidence_as_stale(tm
         policy=policy,
         verified_at=old,
     )
-    ledger = CouncilReviewLedger(str(tmp_path / "stale-evidence.sqlite3"))
+    database_path = str(tmp_path / "stale-evidence.sqlite3")
+    ledger = CouncilReviewLedger(database_path)
+    configure_review_registry(database_path)
     ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
 
     for role in ("architect", "reviewer", "test_engineer"):
@@ -733,10 +931,35 @@ def test_final_decision_rejects_a_future_timestamp(tmp_path):
 
 def test_two_different_model_lineages_are_required_before_evaluation(tmp_path):
     ledger, envelope = create_open_round(tmp_path)
+    registry = AgentRegistry(ledger.database_path)
     for role in ("architect", "reviewer", "test_engineer"):
-        assignment = add_assignment(
-            ledger, envelope, role, provider="ollama_local", model="qwen3:8b"
+        registry.transition_agent(
+            role,
+            new_status="paused",
+            actor="test-owner",
+            reason="Pause the reviewer before changing the test lineage.",
         )
+        registry.configure_agent(
+            role,
+            display_name=f"{role.replace('_', ' ').title()} Local Reviewer",
+            role=role,
+            provider="ollama_local",
+            model="qwen3:8b",
+            adapter_version="ollama-local-runtime-v1",
+            modalities=["text"],
+            capabilities=["code_review"],
+            declared_scopes=["read_only_review"],
+            actor="test-owner",
+            reason="Configure the same local model lineage for the quorum negative test.",
+        )
+        registry.transition_agent(
+            role,
+            new_status="enabled",
+            actor="test-owner",
+            reason="Re-enable the local reviewer after its test profile update.",
+        )
+    for role in ("architect", "reviewer", "test_engineer"):
+        assignment = add_assignment(ledger, envelope, role)
         receipt = make_receipt(
             envelope,
             assignment,
@@ -794,7 +1017,9 @@ def test_high_or_critical_finding_prevents_ready_status_even_with_approve_votes(
 
 def test_blocked_and_changes_requested_votes_are_not_overridden_by_other_approvals(tmp_path):
     for outcome, expected in (("blocked", "blocked"), ("changes_requested", "changes_requested")):
-        ledger, envelope = create_open_round(tmp_path)
+        case_path = tmp_path / outcome
+        case_path.mkdir()
+        ledger, envelope = create_open_round(case_path)
         for role in ("architect", "reviewer", "test_engineer"):
             assignment = add_assignment(ledger, envelope, role)
             receipt = add_verified_receipt(ledger, envelope, assignment)

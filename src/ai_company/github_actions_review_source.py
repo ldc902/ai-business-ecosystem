@@ -656,6 +656,7 @@ class GitHubReviewSourceVerifier:
         envelope: CouncilReviewEnvelope,
         *,
         verified_at: str | None = None,
+        authorization_token: str | None = None,
     ) -> VerifiedGitHubSourceEvidence:
         if not isinstance(envelope, CouncilReviewEnvelope):
             raise TypeError("envelope must be a validated CouncilReviewEnvelope.")
@@ -671,6 +672,21 @@ class GitHubReviewSourceVerifier:
             or envelope.diff_manifest_head_sha != envelope.head_sha
         ):
             _fail("Review envelope manifest source SHAs do not match its PR source.")
+        if authorization_token is not None and (
+            not isinstance(authorization_token, str)
+            or not authorization_token
+            or len(authorization_token) > 8192
+            or not authorization_token.isascii()
+            or any(char.isspace() for char in authorization_token)
+        ):
+            raise ValueError("authorization_token must be a bounded opaque GitHub read token.")
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": _API_VERSION,
+            "User-Agent": "ai-business-ecosystem-review-source-verifier",
+        }
+        if authorization_token is not None:
+            headers["Authorization"] = f"Bearer {authorization_token}"
 
         try:
             with httpx.Client(
@@ -678,11 +694,7 @@ class GitHubReviewSourceVerifier:
                 follow_redirects=False,
                 trust_env=False,
                 transport=self._transport,
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "X-GitHub-Api-Version": _API_VERSION,
-                    "User-Agent": "ai-business-ecosystem-review-source-verifier",
-                },
+                headers=headers,
             ) as client:
                 self._get_pr(client, envelope)
                 compare = self._get_json(

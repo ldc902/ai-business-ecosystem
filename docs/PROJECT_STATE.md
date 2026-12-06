@@ -1,124 +1,123 @@
 # AI Business Ecosystem — current project checkpoint
 
-**Checkpoint date:** 5 December 2026 (Asia/Ho_Chi_Minh)  
+**Checkpoint date:** 6 December 2026 (Asia/Ho_Chi_Minh)  
 **Repository:** https://github.com/ldc902/ai-business-ecosystem  
-**Verified code baseline:** `main` at documentation consolidation merge `a6a5a4d1018b994fe929a638dc6caf3944fe7e12`; a checkpoint-only commit follows this merge, so re-fetch the exact tip before future writes.  
-**Checkpoint rule:** This is the only current-state handoff. Stage reports and older audit documents are historical evidence, not competing status sources.
+**Current `main`:** `1e614b9339c021c40894f60b0d65096fcbb1da2c`  
+**Current engineering work surface:** Draft PR [#212](https://github.com/ldc902/ai-business-ecosystem/pull/212), based on the separate frozen reference `stage-98-bootstrap-base-54cc5e0` at `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`.  
+**Latest validated implementation snapshot:** `c4cff348d34d1e70f3591a2e85be2461049808b6`. Exact-head push CI 6/6, pull-request CI 6/6 and Stage 98 CodeQL 3/3 passed on this snapshot. This independent-review handoff is documentation-only; its new PR head must receive fresh validation.  
+**Checkpoint rule:** This is the sole current-state handoff. Stage reports are dated implementation evidence, not competing status sources.
 
 ## 1. Executive status
 
-The repository contains a governed AI orchestration prototype and six local-first product/workbench areas. It is **not yet an operational autonomous business or production service**. The source-review council is the main blocker to further source-code changes under the owner's directive.
+The repository contains a substantial governed AI orchestration prototype, existing local-first products, and a new Stage 98 source-bound review implementation in one Draft PR. It is **not yet an operational autonomous business or production service**. The source-review council has advanced from a design-only protocol to a tested implementation, but it has not completed the independent human-review, trusted-host, identity, signing-key, or deployment prerequisites needed for operation.
 
 | Capability | Verified state |
 |---|---|
-| Durable agent/task infrastructure | Implemented in source; no always-on service verified |
-| Business-opportunity council | Five-role workflow exists, but its legacy provider gateway remains demo-only |
-| Individual-agent provider execution | OpenAI, DeepSeek and Groq adapters exist behind common controls; all dispatch remains disabled |
-| GitHub source-review council | Not implemented; Issue #204 is the controlling blocker |
-| Local Ollama runtime | Bounded operator-started path exists; prior local review ended blocked and was not accepted |
-| Cloud hosting | Railway resources are staged only; no live deployment or running worker verified |
-| Products | Local packages/workbenches and draft commercial materials exist; no verified customer revenue |
+| Durable agent/task infrastructure | Implemented in source; no always-on production worker verified |
+| Business-opportunity council | Five-role flow exists, but its legacy provider gateway remains demo-only |
+| Individual-agent provider execution | OpenAI, DeepSeek and Groq adapters exist behind common controls; all dispatch remains default-off |
+| GitHub source-review council | Stage 98 services and HTTP adapter are implemented in Draft PR #212; router not mounted and no live round/admission/vote demonstrated |
+| Reviewer workflows | Three pinned role-specific workflows plus dispatcher exist; owner-managed flags remain unset, so all role jobs are skipped |
+| Cloud hosting | Railway resources are staged only; no live service, deployment, domain or running worker verified |
+| Products | Local packages/workbenches and draft commercial materials exist; no verified customer validation, sale or revenue |
 
-## 2. Exact latest validation on current `main`
+No claim of autonomous operation, consciousness, live inference, production deployment, customer contact, revenue or payout is supported by current evidence.
 
-Documentation consolidation PR #206 merged as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` from exact head `d722884cfaa22161e3ce36adb6ed963ae960e96f`. The 21-file diff contains only root README/handoff and `docs/` paths.
+## 2. Exact repository baseline and validation
 
-- Exact-head PR CI [47542752681](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542752681): six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed (6/6).
-- Exact-head PR CodeQL [47542747526](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542747526): Python, JavaScript/TypeScript and GitHub Actions passed (3/3).
-- Post-merge main CI [47543448112](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47543448112) was queued and CodeQL [47543447898](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47543447898) was in progress when first checked on merge commit `a6a5a4d...`; re-fetch current-main runs before relying on post-merge validation.
-- No Cloudflare Pages check appeared in the PR-head workflow/check inventory. The owner reported disabling the Preview branch and automatic production deployment. No manual deployment was triggered. Railway still reports only staged resources and zero live deployments.
+### Current `main`
 
-The passing PR-head checks apply to `d722884...`, not to any later checkpoint commit. Post-merge runs must be verified separately.
+The current main head is `1e614b9339c021c40894f60b0d65096fcbb1da2c`, a documentation-only owner-directive revision merged through PR #210. Main CI [47586329753](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47586329753) passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs. Main CodeQL [47586329993](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47586329993) passed all three analyzers. Signed build attestation [47586948977](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47586948977) completed successfully. The owner directive file on main is unchanged by this checkpoint.
 
-## 3. Integrated architecture — reuse, do not rebuild
+### Stage 98 implementation snapshot in PR #212
 
-The current source already includes:
+The latest validated implementation snapshot at this checkpoint is `c4cff348d34d1e70f3591a2e85be2461049808b6`. Its exact-head results are:
+- Push CI [47656318774](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47656318774): all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs passed.
+- Pull-request CI [47656323737](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47656323737): all six matrix jobs passed.
+- Exact-head Stage 98 CodeQL [47656318809](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47656318809): Python, JavaScript/TypeScript and GitHub Actions analyzers passed (3/3). Each retained one SARIF artifact and each local summary reported zero query results.
 
-- Stage 94 local-runtime safeguards were selectively recovered through PR #200 at `9d4b5cad05da4cb4b9450bfa0502d2020fd7a2b6`; Stage 95 assigned-run failure closure was selectively recovered and merged through PR #201 at `ebbcdab776c0070305493575d02a25117e15a81b`. The historical owner-machine Ollama run remains blocked and unaccepted; its one-run authorization is consumed.
-- Stage 109B.4 structural trust-bundle parsing and the Stage 109B.4B caller-pinned Ed25519 verifier were selectively recovered through PR #199 at `34ec683f29417a986e936d417a335bb9195f3a1a`. Exact-head CI [47505356315](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47505356315) passed all six OS/Python jobs (1,492 passed / 1 skipped per job). This is signature verification against an explicitly supplied key only; no authenticated owner root, trust enrollment, anti-rollback authority or host admission is configured.
-- Stage 98 source-review council protocol was merged as documentation only through PR #205 at `a0c31162f6bbc9e0a46c8a1ebd90eb552495b77b`. It is a design specification, not an implemented council or approval decision. Issue #204 remains open.
+SARIF is not uploaded to GitHub Code Scanning because the repository's default Code Scanning setup is enabled; do not describe this custom scan as a Code Scanning alert refresh. Artifacts retained at the checkpoint were Python `15991040449`, JavaScript/TypeScript `15989814341` and GitHub Actions `15990631416`.
 
-- FastAPI control plane and browser console.
-- SQLite-backed queue, scheduler, agent registry, owner goals, product portfolio, agent runs, messages and append-only audit records.
-- Source-bound run contracts, authenticated agent messaging, artifact writer/verifier, independent reviewer, owner adjudication/completion records and GitHub Actions provenance verification.
-- Owner-scoped approvals, VND budget reservations, immutable provider price bindings, a credential broker and usage receipts.
-- A shared one-attempt provider executor with OpenAI Responses and fixed-base DeepSeek/Groq adapters.
-- A bounded local Ollama runtime and source-workspace reader.
-- Local product modules and standalone packages for CSV Quality, CSV Schema Guard, Finance Operations Exception Auditor, Bank & Ledger Reconciliation and Creative Pack.
+The dispatcher run [47656323812](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47656323812) completed with all three role jobs skipped. This is expected while owner-managed `COUNCIL_REVIEW_WORKFLOWS_ENABLED` and `COUNCIL_REVIEW_API_URL` remain unset; it does not prove OIDC admission or inference. PR #212 has no submitted human review or inline review thread at the preparation checkpoint.
 
-Important separation:
+### PR ancestry and review status
 
-1. The five-role business-opportunity council still uses the demo-only legacy `LLMGateway`; it is not the GitHub source-review council.
-2. The individual-agent provider executor supports OpenAI, DeepSeek and Groq, but does not turn the business council into a live provider council.
-3. The GitHub source-review council has no authenticated PR/diff assignment, immutable vote ledger or aggregate approval decision yet.
+- PR #212 is open, Draft and unmerged. Its base is the separate frozen ref `stage-98-bootstrap-base-54cc5e0` at exactly `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`.
+- PR #208's own branch later advanced to `94269f07e880105839d76304441d9cd4e392fdcd`. That later branch head is **not** PR #212's base; the separate frozen reference preserves the owner-authorized baseline.
+- PR #212 had no submitted review and no inline review thread at the last live check. Automated CI, CodeQL, tests, internal inspection and model agreement are not a genuine independent human security review.
 
-**Do not recreate** existing queues, ledgers, provider adapters, credential controls, budget controls, artifact verification or product modules. The intentional standalone copies of product modules are packaging boundaries; existing parity tests must be kept.
+## 3. Stage 98 implementation now present in PR #212
 
-## 4. Operational and provider reality
+The PR builds on the frozen Stage 98 foundation without changing PR #208's branch. Its implementation includes:
 
-- `DEMO_MODE=true` remains the default. OpenAI, DeepSeek and Groq agent-dispatch switches remain false; live billing-limit and data-sharing confirmations remain false.
-- No current-main evidence establishes a real cloud-provider request or paid usage. A local Windows OpenAI keyring status is owner-reported and is not permission or remote-worker credential availability.
-- The historical owner-machine Ollama run used an earlier PR source. Artifact bytes/provenance were checked, but semantic review returned `blocked`; no owner acceptance was recorded. That one-run authorization is consumed. Do not replay it.
-- Railway has one API service and one 500 MB volume staged in an unapplied 25-change production patch. There are zero verified deployments, no live domain and no running always-on worker. Do not apply the patch or inspect secret values under a generic continuation instruction.
-- SQLite is single-instance. Do not add API/worker replicas until the complete shared-state migration and concurrency plan are implemented and verified.
-- The repository is public. Source, branches, PRs, issues, logs and workflow artifacts must be treated as public. Main branch protection is disabled and no rulesets were present in the last verified audit.
+- Signed execution-receipt verification with Ed25519 and bindings to the immutable reviewer assignment, round, exact source, provider attempt, owner-confirmed price snapshot and settled usage. The signature proves the configured server's attestation; it is not a provider-native signature or a substitute for secure key custody.
+- Council assignment-bound provider-dispatch preparation through the existing one-shot approval, VND budget reservation, price binding, credential broker, one-attempt executor and settlement path. Live provider execution remains disabled and unexercised.
+- Authenticated reviewer identity and run verification for the three mandatory roles; role-specific reusable workflows are pinned to immutable commit `0013fe04718c78e244319c2d5bff215ef7650922`.
+- Exact-source, PR-event CI and custom Stage 98 CodeQL evidence verification. The CodeQL workflow is pinned to its ID/path/event/branch and requires all three language jobs, zero query results and three run-scoped retained SARIF artifacts; artifact metadata is included in the canonical check digest.
+- A repository-scoped GitHub App read-token broker and a one-call evidence loader that validates repository identity, expiry and read-only permissions before sharing a short-lived token with source, check and repository-policy verifiers.
+- A candidate builder that discovers the current PR, exact base/head and qualifying CI/CodeQL runs; a round-registration service independently re-verifies source, CI/CodeQL, repository ruleset and complete deployment inventory before persisting an immutable round.
+- Authenticated vote submission, immutable receipt verification, deterministic mandatory-role/unanimous decision and evidence-freshness gates. These services have not yet been exercised in a live reviewer round.
+- A service-graph factory that puts the council ledger, agent registry, provider policy ledger, receipt-signature store and HTTP idempotency store on one file-backed SQLite database, then wires candidate preparation, registration, admission and voting.
+- A router-construction helper that injects the assembled services into the existing no-store HTTP adapter while requiring real host owner-authentication, rate-limit and HTTPS/transport-security dependencies. It returns a router only; it does not mount it into `api.py`.
+- A dated independent human security review packet, [`STAGE_98_INDEPENDENT_SECURITY_REVIEW_HANDOFF_2026-12-06.md`](STAGE_98_INDEPENDENT_SECURITY_REVIEW_HANDOFF_2026-12-06.md), records the frozen base, latest validation evidence, critical review areas and non-operational boundaries. It is preparation only; no human review has been requested or received.
+
+Do not rebuild existing queues, registries, approval controls, provider adapters, budget reservations, credential brokers, product modules or packaging boundaries.
+
+## 4. Operational, security and commercial blockers
+
+Stage 98 is not operational until all required prerequisites are satisfied:
+
+1. A trusted host must be configured with the correct GitHub App ID/installation and private-key supplier. No App private key or installation token was retrieved or configured during this work.
+2. A trusted receipt-signing private key must be securely held, with an independently enrolled public-key trust root, rotation and anti-rollback policy. The service factory accepts public keys from a trusted host; it does not establish that trust root.
+3. The host must supply and enforce owner authentication, rate limiting and HTTPS/transport security. The Stage 98 router is deliberately not mounted into the application.
+4. The owner-managed reviewer-workflow variables remain disabled. No genuine OIDC admissions, provider inference, execution receipt, vote set or final Council decision exists.
+5. A qualified independent human security reviewer must inspect and approve the exact final PR #212 diff. No such review has been recorded.
+6. Production hosting, an always-on worker and multi-instance persistence are not ready. Railway's API/volume resources remain staged only; the current SQLite design is single-instance.
+7. Product demand and revenue are unvalidated. No buyer contact, signed pilot, customer payment, cleared revenue or payout is verified.
+
+No credentials, paid inference, deployment, external contact, publication, purchase, KYC/legal or financial action was undertaken or authorized by this continuation.
 
 ## 5. Product and commercial status
 
 | Product/workbench | Current truthful position |
 |---|---|
-| CSV Quality Starter | Local-only utility; no real customer validation or revenue evidenced |
-| CSV Schema Guard | Local-only schema drift tool; customer kit supports manual CLI use; do not promise Windows Task Scheduler automation |
-| Finance Operations Exception Auditor | Local-only invoice/payment exception review; no real customer financial files or revenue evidenced |
+| CSV Quality Starter | Local-only utility; no customer validation or revenue evidenced |
+| CSV Schema Guard | Local-only schema drift tool; supported customer kit is manual CLI |
+| Finance Operations Exception Auditor | Local-only invoice/payment exception review; no customer files or revenue evidenced |
 | Bank & Ledger Reconciliation | Conservative local pilot candidate; no real export/customer validation or revenue evidenced |
-| Creative Pack Workbench | Deterministic creative brief and silent procedural motion-graphics mockup; not generative footage, voice or music |
-| Short-form Ad Studio materials | Draft offer, listing, fulfilment and proposal assets; not a live generative-video service or published offer |
+| Creative Pack Workbench | Deterministic brief and silent procedural motion-graphics mockup; not generative footage, voice or music |
+| Short-form Ad Studio materials | Draft offer, listing, fulfilment and proposal assets; not a live generative-media service or published offer |
 
-Research files under `docs/` are hypotheses and dated evidence. Interview guides and outreach/proposal drafts have not been sent. No buyer contact, signed pilot, payment, cleared revenue or payout is verified.
+All research, pricing and market-demand statements remain hypotheses until supported by actual customer evidence.
 
-## 6. Active issues and dependency order
+## 6. Active issues and open PR queue
 
-1. **Issue #204 — source-bound AI-council approval:** critical prerequisite. It defines exact repository/base/head/diff/check binding, independent authenticated reviewer roles, blocker precedence, staleness invalidation and non-authorizing merge eligibility.
-2. **Issue #103 — provider-neutral spend enforcement for the multi-provider business council:** keep live council execution locked; reuse the existing provider and budget path.
-3. **Issue #109 — durable provider usage receipts and crash-safe settlement recovery:** retain uncertain holds; never repeat a paid provider request to recover missing usage.
-4. **Issue #102 — GitHub Actions runner allocation:** historical account/quota incident. Current main CI has runners and is green; account billing limits are not inferred from this run.
-5. **Issue #104 — Windows Task Scheduler CLI path:** deferred; the currently supported CSV Schema Guard customer kit is manual CLI use.
-6. **Issue #106 — Higgsfield API integration:** deferred until spend guard, provider account, cost/rights and explicit authorization gates exist.
-7. **Issue #2 — seller-demand validation:** unresolved; no interviews, sanitized export validations, paid pilots or revenue may be claimed.
+Issue [#204](https://github.com/ldc902/ai-business-ecosystem/issues/204) remains the controlling source-bound AI-council requirement and the independent-human-review blocker. Other unresolved dependencies include provider-neutral spend enforcement (#103), crash-safe usage settlement (#109), runner/quota history (#102), Windows Task Scheduler CLI support (#104), Higgsfield API assessment (#106), and seller-demand validation (#2).
 
-## 7. Pull-request policy and current queue
+The live open-PR queue at this checkpoint is:
+- [#212](https://github.com/ldc902/ai-business-ecosystem/pull/212) — Stage 98 source-bound Council enablement; Draft, based on the separate frozen baseline.
+- [#211](https://github.com/ldc902/ai-business-ecosystem/pull/211) — documentation synchronization; Draft and stale relative to the current Stage 98 branch.
+- [#208](https://github.com/ldc902/ai-business-ecosystem/pull/208) — original Stage 98 bootstrap; Draft, its branch head has advanced beyond the frozen baseline.
+- [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203) — Stage 97 runtime-readiness diagnostics; Draft.
+- [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) — Stage 96 semantic-review diagnostics; Draft.
 
-- PR #206 — documentation consolidation — **merged** as `a6a5a4d1018b994fe929a638dc6caf3944fe7e12` from exact branch head `d722884cfaa22161e3ce36adb6ed963ae960e96f`. It changed 21 root/docs paths only. Exact-head CI [47542752681](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542752681) passed 6/6 and CodeQL [47542747526](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47542747526) passed 3/3. This PR did not change application or infrastructure behavior.
-- PR #202 (Stage 96) and PR #203 (Stage 97) are the two remaining open PRs; both remain Draft and lack genuine source-council decisions. Do not merge them.
+Do not merge any of these PRs without their own required evidence and owner-authorized gates. Keep PR #212 Draft until the exact final head has fresh CI/CodeQL, a genuine independent human security review, complete trusted-host wiring and all required policy checks.
 
-Keep only focused, reviewable work surfaces. Before reopening or recovering any historical branch, compare it with live `main`, identify the exact incremental files, check dependency order, and create one new PR on current main. Never merge stale stacked ancestry wholesale.
+## 7. Operating rules and documentation authority
 
-The source-code gate remains closed until Issue #204 provides a genuine independent source-review path. CI, CodeQL, static inspection, proposal validation, and this checkpoint are not AI-council votes. Draft PRs without that decision are not merge-ready.
-
-Branches and closed PR history are preserved; closing a stale PR is not permission to delete its branch.
-
-## 8. Documentation authority and anti-duplication rules
-
-- `AGENTS.md`: repository-wide engineering and security rules.
-- `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md`: current verbatim owner deployment directive and its operational interpretation.
+- `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`: verbatim owner directive; do not rewrite it.
+- `AGENTS.md`: repository-wide engineering/security rules.
 - `docs/PROJECT_CHARTER.md`: mission and approval boundaries.
-- `docs/PROJECT_STATE.md`: sole current operational checkpoint.
+- `docs/PROJECT_STATE.md`: the sole current operational checkpoint.
 - `CONTINUE_HERE.md`: concise resume pointer to this checkpoint.
-- `docs/README.md`: documentation catalogue, classifications and report navigation.
-- `docs/ROADMAP.md`: dependency/stage history and high-level sequence.
-- `docs/DECISION_LOG.md`: chronological architecture decisions.
-- `docs/STAGE_*.md`: immutable, dated implementation evidence; their status is as-of the document's date, not necessarily current.
+- `docs/README.md`: documentation catalogue.
+- `docs/ROADMAP.md` and `docs/DECISION_LOG.md`: stage history and architecture decisions.
+- `docs/STAGE_*.md`: dated implementation evidence; status is as of each document's stated revision.
 
-Never add a second "current status" report. Update this checkpoint and the root handoff after a material state change. Preserve old detailed records in `docs/archive/` or their existing stage reports; do not duplicate them into new reports.
+The repository is public. Never add secrets, personal data or customer-confidential information. Never equate tests, automated scanning, model consensus, skipped workflows or an advisory approval with live autonomy or a genuine human source review. Keep provider execution, spend, deployment, publication, buyer contact and financial actions behind their specific authorization gates.
 
-## 9. Do not repeat
+## 8. Next engineering step
 
-- Do not rebuild Stage 11A, the durable queue, run/message ledgers, provider executor, OpenAI/DeepSeek/Groq adapters, price/reservation controls, credential broker or product modules.
-- Do not reopen old monolithic stacks or merge stacked PR ancestry wholesale.
-- Do not repeat local keyring setup or the consumed local Ollama run.
-- Do not treat demo council output, structural validation, CI, or bot comments as source-review approval.
-- Do not enable live provider calls, spend, credentials, deployments, publication, buyer contact, purchases, KYC or money movement without their specific gates.
+Revalidate the documentation-only PR head created with the independent-review packet, then secure a qualified independent human security reviewer for the live PR #212 head. The review must be submitted against that exact source revision; any later material push invalidates it. No qualifying reviewer has been secured in the current external-review assessment, and no external request has been sent.
 
-## 10. One next action
-
-Continue the no-source bootstrap investigation in Issue #204 using [the external-review bootstrap assessment](EXTERNAL_REVIEW_BOOTSTRAP_ASSESSMENT_2026-12-05.md). Sourcery and CodeRabbit remain advisory-only candidates: the published materials do not establish three independently authenticated internal reviewer identities or signed per-review provider/model execution receipts. A fresh connected-plugin search found no direct multi-provider inference connector; the installed OpenAI Developers app is documentation-only. This search is not proof that no provider exists anywhere, but no additional connected inference route is available in this environment. Do not install a broad-permission review app, count bot feedback as a council vote, create/read credentials, spend on inference, or make source changes until every Stage 98 requirement can be satisfied with real, independently verifiable evidence.
+After independent review, remaining operational work requires a trusted production host, GitHub App and receipt-signing key configuration through secure interfaces, owner-auth/rate-limit/HTTPS dependencies, a production persistence decision, and a separately authorized deployment plan. Keep reviewer workflows disabled and provider execution off until those dependencies are met.

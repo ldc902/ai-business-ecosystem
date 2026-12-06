@@ -17,6 +17,11 @@ from .github_actions_review_checks import (
     VerifiedWorkflowJob,
     VerifiedWorkflowRun,
     canonical_check_inventory_bytes,
+    _STAGE98_CODEQL_BRANCH,
+    _STAGE98_CODEQL_REQUIRED_STEPS,
+    _STAGE98_CODEQL_WORKFLOW_ID,
+    _STAGE98_CODEQL_WORKFLOW_NAME,
+    _STAGE98_CODEQL_WORKFLOW_PATH,
 )
 from .github_actions_review_source import (
     GitHubReviewSourceVerifier,
@@ -41,6 +46,26 @@ _PAGE_SIZE = 100
 _MAX_RUNS = 500
 _MAX_ROUND_LIFETIME_SECONDS = 240
 _MAX_ENVELOPE_AGE_SECONDS = 300
+
+
+def _request_headers(authorization_token: str | None) -> dict[str, str]:
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": _API_VERSION,
+        "User-Agent": "ai-business-ecosystem-council-candidate-builder",
+    }
+    if authorization_token is not None:
+        if (
+            not isinstance(authorization_token, str)
+            or not 8 <= len(authorization_token) <= 8192
+            or not authorization_token.isascii()
+            or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in authorization_token)
+        ):
+            raise CouncilReviewCandidateBuildBlocked(
+                "The GitHub candidate builder requires a bounded short-lived read token."
+            )
+        headers["Authorization"] = f"Bearer {authorization_token}"
+    return headers
 
 
 class CouncilReviewCandidateBuildError(RuntimeError):
@@ -125,18 +150,19 @@ class CouncilReviewCandidateBuilder:
         self._round_lifetime_seconds = round_lifetime_seconds
         self._clock = clock or (lambda: datetime.now(timezone.utc))
 
-    def _read_pr_source(self, pull_request_number: int) -> dict[str, object]:
+    def _read_pr_source(
+        self,
+        pull_request_number: int,
+        *,
+        authorization_token: str | None = None,
+    ) -> dict[str, object]:
         source = self._source
         with httpx.Client(
             timeout=source.timeout_seconds,
             follow_redirects=False,
             trust_env=False,
             transport=source._transport,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": _API_VERSION,
-                "User-Agent": "ai-business-ecosystem-council-candidate-builder",
-            },
+            headers=_request_headers(authorization_token),
         ) as client:
             try:
                 pr = source._get_json(
@@ -303,6 +329,8 @@ class CouncilReviewCandidateBuilder:
         head_ref: str,
         label: str,
         require_pr_association: bool,
+        expected_path: str | None = None,
+        authorization_token: str | None = None,
     ) -> int:
         checks = self._checks
         all_runs: list[Mapping[str, object]] = []
@@ -314,11 +342,7 @@ class CouncilReviewCandidateBuilder:
                 follow_redirects=False,
                 trust_env=False,
                 transport=checks._transport,
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "X-GitHub-Api-Version": _API_VERSION,
-                    "User-Agent": "ai-business-ecosystem-council-candidate-builder",
-                },
+                headers=_request_headers(authorization_token),
             ) as client:
                 for page in range(1, max_pages + 1):
                     endpoint = (
@@ -374,9 +398,10 @@ class CouncilReviewCandidateBuilder:
         for raw in all_runs:
             if (
                 raw.get("workflow_id") != workflow_id
-                or raw.get("path") not in {
-                    _CI_WORKFLOW_PATH if workflow_id == _CI_WORKFLOW_ID else _CODEQL_WORKFLOW_PATH
-                }
+                or raw.get("path") != (
+                    expected_path
+                    or (_CI_WORKFLOW_PATH if workflow_id == _CI_WORKFLOW_ID else _CODEQL_WORKFLOW_PATH)
+                )
                 or raw.get("event") != event
                 or raw.get("head_sha") != head_sha
                 or raw.get("head_branch") != expected_branch
@@ -440,13 +465,17 @@ class CouncilReviewCandidateBuilder:
         pull_request_number: int,
         *,
         round_id: str | None = None,
+        authorization_token: str | None = None,
     ) -> CouncilReviewEnvelope:
         """Construct one short-lived envelope from current GitHub PR and check evidence."""
         number = _positive_number(pull_request_number, "pull_request_number")
         created_at = self._clock()
         created_text = _stamp(created_at)
         expires_at = _stamp(created_at + timedelta(seconds=self._round_lifetime_seconds))
-        source = self._read_pr_source(number)
+        source = self._read_pr_source(
+            number,
+            authorization_token=authorization_token,
+        )
 
         ci_run_id = self._list_runs(
             workflow_id=_CI_WORKFLOW_ID,
@@ -459,18 +488,47 @@ class CouncilReviewCandidateBuilder:
             head_ref=str(source["head_ref"]),
             label="PR-event CI",
             require_pr_association=True,
+            expected_path=_CI_WORKFLOW_PATH,
+            authorization_token=authorization_token,
         )
+
+        codeql_workflow_id = self._checks.codeql_workflow_id
+        if codeql_workflow_id == _CODEQL_WORKFLOW_ID:
+            codeql_event = _CODEQL_EVENT
+            codeql_branch = f"refs/pull/{number}/head"
+            codeql_path = _CODEQL_WORKFLOW_PATH
+            codeql_label = "dynamic CodeQL"
+            codeql_required_steps = ("Perform CodeQL Analysis",)
+            stage98_codeql = False
+        elif codeql_workflow_id == _STAGE98_CODEQL_WORKFLOW_ID:
+            if source["head_ref"] != _STAGE98_CODEQL_BRANCH:
+                raise CouncilReviewCandidateBuildBlocked(
+                    "The Stage 98 CodeQL profile is valid only for its exact enablement branch."
+                )
+            codeql_event = "push"
+            codeql_branch = str(source["head_ref"])
+            codeql_path = _STAGE98_CODEQL_WORKFLOW_PATH
+            codeql_label = "Stage 98 CodeQL"
+            codeql_required_steps = _STAGE98_CODEQL_REQUIRED_STEPS
+            stage98_codeql = True
+        else:
+            raise CouncilReviewCandidateBuildBlocked(
+                "The configured CodeQL workflow is not one of the explicit verifier profiles."
+            )
+
         codeql_run_id = self._list_runs(
-            workflow_id=_CODEQL_WORKFLOW_ID,
-            event=_CODEQL_EVENT,
+            workflow_id=codeql_workflow_id,
+            event=codeql_event,
             head_sha=str(source["head_sha"]),
-            expected_branch=f"refs/pull/{number}/head",
+            expected_branch=codeql_branch,
             pull_request_number=number,
             base_ref=str(source["base_ref"]),
             base_sha=str(source["base_sha"]),
             head_ref=str(source["head_ref"]),
-            label="dynamic CodeQL",
+            label=codeql_label,
             require_pr_association=False,
+            expected_path=codeql_path,
+            authorization_token=authorization_token,
         )
 
         placeholder = CouncilReviewEnvelope(
@@ -513,11 +571,7 @@ class CouncilReviewCandidateBuilder:
                 follow_redirects=False,
                 trust_env=False,
                 transport=checks._transport,
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "X-GitHub-Api-Version": _API_VERSION,
-                    "User-Agent": "ai-business-ecosystem-council-candidate-builder",
-                },
+                headers=_request_headers(authorization_token),
             ) as client:
                 ci_raw = checks._get_run(client, ci_run_id, label="PR-event CI candidate")
                 if ci_raw.get("name") != _CI_WORKFLOW_NAME:
@@ -550,16 +604,25 @@ class CouncilReviewCandidateBuilder:
                     ),
                     label="pull-request CI",
                 )
-                codeql_raw = checks._get_run(client, codeql_run_id, label="dynamic CodeQL candidate")
+                codeql_raw = checks._get_run(
+                    client,
+                    codeql_run_id,
+                    label=f"{codeql_label} candidate",
+                )
+                if stage98_codeql and codeql_raw.get("name") != _STAGE98_CODEQL_WORKFLOW_NAME:
+                    raise CouncilReviewCandidateBuildBlocked(
+                        "Stage 98 CodeQL workflow name does not match the immutable allowlist."
+                    )
                 codeql_run = checks._verify_run_common(
                     codeql_raw,
                     expected_id=codeql_run_id,
-                    expected_workflow_id=_CODEQL_WORKFLOW_ID,
-                    expected_path=_CODEQL_WORKFLOW_PATH,
-                    expected_event=_CODEQL_EVENT,
+                    expected_workflow_id=codeql_workflow_id,
+                    expected_path=codeql_path,
+                    expected_event=codeql_event,
                     envelope=placeholder,
-                    label="dynamic CodeQL",
+                    label=codeql_label,
                     require_pr_association=False,
+                    expected_head_branch=codeql_branch,
                 )
                 codeql_jobs: tuple[VerifiedWorkflowJob, ...] = checks._verify_jobs(
                     client,
@@ -569,8 +632,17 @@ class CouncilReviewCandidateBuilder:
                         "Analyze (actions)",
                         "Analyze (javascript-typescript)",
                     ),
-                    required_steps=("Perform CodeQL Analysis",),
-                    label="dynamic CodeQL",
+                    required_steps=codeql_required_steps,
+                    label=codeql_label,
+                )
+                codeql_artifacts = (
+                    checks._verify_stage98_codeql_artifacts(
+                        client,
+                        run=codeql_run,
+                        envelope=placeholder,
+                    )
+                    if stage98_codeql
+                    else ()
                 )
         except CouncilReviewCandidateBuildError:
             raise
@@ -589,6 +661,7 @@ class CouncilReviewCandidateBuilder:
             ci_jobs=ci_jobs,
             codeql_run=codeql_run,
             codeql_jobs=codeql_jobs,
+            codeql_artifacts=codeql_artifacts,
         )
         check_digest = hashlib.sha256(check_bytes).hexdigest()
         verified_at = self._clock()

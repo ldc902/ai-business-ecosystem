@@ -1,0 +1,39 @@
+name: Council reviewer admission dispatch (no model execution or vote)
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: council-review-admission-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  architect:
+    name: Architect identity admission only
+    if: ${{ vars.COUNCIL_REVIEW_WORKFLOWS_ENABLED == 'true' && vars.COUNCIL_REVIEW_API_URL != '' }}
+    uses: ldc902/ai-business-ecosystem/.github/workflows/council-review-architect.yml@0013fe04718c78e244319c2d5bff215ef7650922
+    with:
+      pull_request_number: ${{ github.event.pull_request.number }}
+    permissions:
+      id-token: write
+
+  reviewer:
+    name: Reviewer identity admission only
+    if: ${{ vars.COUNCIL_REVIEW_WORKFLOWS_ENABLED == 'true' && vars.COUNCIL_REVIEW_API_URL != '' }}
+    uses: ldc902/ai-business-ecosystem/.github/workflows/council-review-reviewer.yml@0013fe04718c78e244319c2d5bff215ef7650922
+    with:
+      pull_request_number: ${{ github.event.pull_request.number }}
+    permissions:
+      id-token: write
+
+  test_engineer:
+    name: Test Engineer identity admission only
+    if: ${{ vars.COUNCIL_REVIEW_WORKFLOWS_ENABLED == 'true' && vars.COUNCIL_REVIEW_API_URL != '' }}
+    uses: ldc902/ai-business-ecosystem/.github/workflows/council-review-test_engineer.yml@0013fe04718c78e244319c2d5bff215ef7650922
+    with:
+      pull_request_number: ${{ github.event.pull_request.number }}
+    permissions:
+      id-token: write
