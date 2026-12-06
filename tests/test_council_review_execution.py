@@ -314,9 +314,8 @@ def test_signed_receipt_parser_rejects_unknown_or_missing_fields(tmp_path):
         execution=execution,
     )
     document = signed.to_dict()
-    document["payload"]["unexpected"] = "not allowed"
+    document["unexpected"] = "not allowed"
 
     from ai_company.council_review_execution import SignedCouncilExecutionReceipt
-    parsed = SignedCouncilExecutionReceipt.from_dict(document)
-    with pytest.raises(CouncilExecutionReceiptError, match="unsupported schema"):
-        verifier.verify_and_record(parsed)
+    with pytest.raises(CouncilExecutionReceiptError, match="unsupported shape"):
+        SignedCouncilExecutionReceipt.from_dict(document)
