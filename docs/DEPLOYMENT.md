@@ -1,6 +1,6 @@
 # Deployment checklist
 
-> **Current deployment state — 5 December 2026:** Railway has one API service and one 500 MB volume staged in an unapplied 25-change production patch. There are zero verified deployments, no live domain and no running always-on worker. Treat the patch as a proposal only. Keep provider dispatch and external actions disabled. The deployment checklist below describes prerequisites and historical implementation decisions; the current status is in [`PROJECT_STATE.md`](PROJECT_STATE.md).
+> **Current deployment state — 6 December 2026:** Railway's production environment contains one staged-create API service and one staged-create 500 MB volume in an unapplied 25-change patch. The deployment inventory is empty: zero deployments, no live service/domain and no running always-on worker. Treat the patch as a proposal only. Keep provider dispatch and external actions disabled. Current operational evidence is maintained in [`PROJECT_STATE.md`](PROJECT_STATE.md).
 
 
 ## GitHub

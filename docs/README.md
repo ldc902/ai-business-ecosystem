@@ -1,6 +1,6 @@
 # Documentation map
 
-**Reviewed:** 5 December 2026  
+**Reviewed:** 6 December 2026  
 **Canonical status source:** [`PROJECT_STATE.md`](PROJECT_STATE.md)  
 **Repository:** `ldc902/ai-business-ecosystem`
 
@@ -10,11 +10,12 @@ This file is the entry point for the `docs/` directory. It is a catalogue, not a
 
 1. [Current project checkpoint](PROJECT_STATE.md) — the only current operational status and next action.
 2. [Project charter](PROJECT_CHARTER.md) — mission, operating principles and approval boundaries.
-3. [Owner deployment directive](DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md) — controlling owner-supplied wording and operational interpretation.
-4. [Repository continuity protocol](CONTINUITY_PROTOCOL.md) — how to resume work without repeating completed tasks.
-5. [Roadmap](ROADMAP.md) — stage sequence and historical implementation record.
-6. [Decision log](DECISION_LOG.md) — chronological architecture decisions.
-7. [Deployment checklist](DEPLOYMENT.md) — deployment requirements and hard gates.
+3. [Latest owner project instructions](OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md) — latest owner-supplied direction, revised and merged on 6 December 2026; the historical filename is retained for continuity.
+4. [Earlier owner deployment directive](DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md) — 2 December owner wording and supplementary operational interpretation.
+5. [Repository continuity protocol](CONTINUITY_PROTOCOL.md) — how to resume work without repeating completed tasks.
+6. [Roadmap](ROADMAP.md) — stage sequence and historical implementation record.
+7. [Decision log](DECISION_LOG.md) — chronological architecture decisions.
+8. [Deployment checklist](DEPLOYMENT.md) — deployment requirements and hard gates.
 
 For a new session, read the root [`CONTINUE_HERE.md`](../CONTINUE_HERE.md) and then the current checkpoint. Do not reconstruct status from chat history or from a dated stage report.
 

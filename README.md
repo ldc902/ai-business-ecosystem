@@ -2,19 +2,18 @@
 
 A governed AI orchestration prototype with local agent execution, durable task/audit state, provider and owner-approval boundaries, and several local-first products. **It is not an autonomous company, is not an unattended service, and is not production-ready.**
 
-## Current status — 5 December 2026
+## Current status — 6 December 2026
 
-- Repository: public — source, Git history, issues, pull requests, workflow logs and workflow artifacts are readable by anyone with repository read access.
-- Live main SHA, completed integrations, open PRs and exact check status: see the [current project checkpoint](docs/PROJECT_STATE.md). The current checkpoint at `72729c87854bd7dc46f0cf41c712d9bb9ed18851` passed CI 6/6, CodeQL 3/3 and signed build/attestation.
-- Integrated stages: Stage 11A and Stages 88–90, plus selective local runtime/evidence integrations and the product recoveries listed below.
-- Current review/integration status is recorded in the [current project checkpoint](docs/PROJECT_STATE.md); this README deliberately avoids pinning a PR number or branch SHA.
-- Hosting: Railway has one API service and a 500 MB volume staged in an unapplied 25-change production patch; there are zero deployments, no live service/domain, and no always-on worker is verified. Do not treat staged configuration as deployed infrastructure.
-- Local inference: a historical owner-machine Ollama `qwen3:1.7b` cycle was recorded against an earlier PR #186 source. Artifact integrity/provenance matched, but the reviewer returned `blocked`; owner acceptance was not granted and the one-run authorization is consumed. PR #186 is now closed as a stale review surface; its branch is preserved. No current-main local run or accepted task completion is claimed.
-- The source-bound engineering council is not operational. The business-opportunity council is separate and remains on a demo-only legacy gateway. PRs #202 and #203 remain Draft without genuine council decisions; documentation-only PR #206 is Draft pending exact-head validation; PRs #186 and #189–#198 were closed with individual recovery notes and their branches preserved.
-- OpenAI, DeepSeek and Groq have individual-agent adapters in the governed execution code, but dispatch defaults remain off; no real provider call or paid usage is verified. Anthropic and Gemini adapters are not implemented.
-- Paid provider execution, external publication, buyer contact and financial actions remain disabled or require their separate owner approval.
+- Repository is public. Treat source, branches, issues, pull requests, workflow logs and artifacts as public; never commit secrets, customer exports or private evidence.
+- Verified `main`: `1e614b9339c021c40894f60b0d65096fcbb1da2c`. Exact main CI passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; CodeQL passed all three analyzers. See [the current checkpoint](docs/PROJECT_STATE.md) for run links and PR state.
+- The latest merged PR #210 changed the owner project instruction document only; it did not change application code or infrastructure.
+- PR #208 is the Draft Stage 98 source-bound AI-Council bootstrap. Its recorded exact-head CI and CodeQL passed, but its branch is two commits behind current main and it is not an operational council. See the checkpoint before using any of those results.
+- PR #202 and #203 remain Draft recovery candidates. PR #207 was closed as stale; its branch and unique expanded research were preserved.
+- Railway has one API service and a 500 MB volume staged in an unapplied 25-change production patch. There are zero deployments, no live service/domain and no always-on worker verified.
+- OpenAI, DeepSeek and Groq individual-agent adapters exist, but dispatch remains disabled. The business-opportunity council uses a demo-only legacy gateway. No live provider call, paid usage, customer sale or revenue is verified.
+- Historical local Ollama review ended blocked; its one-run authorization is consumed. Do not replay it.
 
-See [the current project checkpoint](docs/PROJECT_STATE.md) for live commit, PR, CI and operational evidence. Historical stage documents are snapshots, not current-state authority.
+See [the canonical project checkpoint](docs/PROJECT_STATE.md) for current architecture, dependencies, exact evidence and the single next action.
 
 ## Included products and utilities
 

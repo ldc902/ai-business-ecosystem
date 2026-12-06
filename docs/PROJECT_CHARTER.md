@@ -1,9 +1,8 @@
 # PRIMARY OWNER PROJECT CHARTER
 
-The current controlling owner deployment directive is preserved verbatim at `docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md`. It supersedes earlier founding/vision prompt wording. The original words are maintained in that dedicated source document so this charter does not silently paraphrase the owner's instructions.
+The latest owner-supplied project instruction is preserved at `docs/OWNER_PROJECT_INSTRUCTIONS_VERBATIM_2026-12-02.md`. Although its historical filename contains 2 December, its content was revised and merged on 6 December 2026 through PR #210. Do not edit that directive again unless the owner supplies a new revision.
 
-The directive establishes the long-term ecosystem vision and early commercial experiment. The owner's latest direction prioritizes completing the governed ecosystem core and making its minimum runtime genuinely operational; the earlier one-week monetization target is historical context, not a substitute for operational proof. It is not, by itself, action-specific authorization to deploy publicly, create or verify accounts, connect third-party services, spend money, contact customers, publish content, or perform financial actions. The execution-reality, security, and human-approval boundaries below remain mandatory.
-
+`docs/DEPLOYMENT_DIRECTIVE_USER_VERBATIM_2026-12-02.md` preserves the earlier 2 December owner wording and operational interpretation. It is supplementary and must be read consistently with the later owner instruction. This charter defines the mission and enduring execution, security and authorization boundaries; `docs/PROJECT_STATE.md` is the sole current operational status.
 
 ## EXECUTION REALITY, TRUST, AND APPROVAL BOUNDARIES
 
@@ -27,25 +26,16 @@ The first-week revenue path should be selected and executed by the ecosystem as 
 
 The approximately 10 million VND mentioned by the owner is a possible ceiling, not an available balance or spending authorization. The ecosystem may recommend upgrades or reinvestment only from verified cleared proceeds and only after the owner approves the relevant expense. Never assume provider accounts, Pro subscriptions, payment instruments, or API credits are available.
 
-## CURRENT VERIFIED BASELINE — 5 DECEMBER 2026
+## CURRENT VERIFIED BASELINE — 6 DECEMBER 2026
 
-- Live `main` is `72729c87854bd7dc46f0cf41c712d9bb9ed18851`. Current exact-head CI passed six OS/Python jobs, CodeQL passed all three analyzers, and signed wheel build/attestation passed; exact run links are in `docs/PROJECT_STATE.md`.
-- Stage 11A and the provider dispatch, pricing and billing foundations (including OpenAI, DeepSeek and Groq individual-agent adapters) are integrated. Do not recreate these paths.
-- Stage 94's bounded local goal-to-queue-to-runtime/reviewer handoff is merged, with additional safeguards selectively recovered through PR #200. Stage 95 failure closure was selectively recovered and merged through PR #201. The historical owner-machine inference ended blocked; it was not accepted and its one-run authorization is consumed.
-- Stage 109B.4/B trust-bundle parsing and caller-pinned signature verification were selectively recovered through PR #199; this is signature-level verification only, not an authenticated owner trust root or anti-rollback system.
-- Stage 98's source-bound council protocol was merged through PR #205 as documentation only. Issue #204 remains the implementation blocker.
-- The business-opportunity council still uses a demo-only legacy gateway. The separate GitHub source-review council is not operational. Issue #204 is the critical bootstrap dependency; do not treat CI or static inspection as an AI-council decision.
-- PRs #202 and #203 remain Draft without genuine council decisions; documentation-only PR #206 is Draft pending exact-head CI/CodeQL. PR #186 and the stale #189–#198 stack were closed with individual recovery notes; branches and commits are preserved.
-- The repository is public. Main branch protection is disabled and no rulesets were found in the last verified audit. Source, history, branches, workflow logs and artifacts must be treated as public.
-- Railway has one API service and one 500 MB volume staged in an unapplied 25-change patch. No deployment, public domain or always-on worker is verified.
-- `DEMO_MODE=true`, OpenAI/DeepSeek/Groq dispatch switches false, and live billing/data-sharing attestations false remain the defaults. No paid provider call, customer sale or payout is verified.
-
-## NEXT WORK
-
-1. Resolve Issue #204 with a genuine, independently authenticated initial source-review path that binds decisions to exact source and evidence. Until then, make no source-code changes requiring council approval.
-2. After that gate exists, compare the preserved recovery branches with live `main`; selectively recover only demonstrably missing increments, in dependency order, with fresh exact-head tests and security evidence.
-3. Keep deployment, provider execution, publishing, buyer contact, account/KYC, purchases and financial actions behind their separate action-specific approvals.
-4. Keep the first commercial experiment as a hypothesis until the ecosystem can safely own the workflow and real demand/payment evidence exists.
+- Verified `main`: `1e614b9339c021c40894f60b0d65096fcbb1da2c`; main CI passed six OS/Python jobs and CodeQL passed all three analyzers. Exact run links are in `docs/PROJECT_STATE.md`.
+- PR #210 merged the 6 December owner-instruction revision. It was documentation-only and did not enable providers, deploy infrastructure or add runtime behavior.
+- Existing queue, scheduler, agent/task/message ledgers, provider execution controls, credential broker, evidence/review primitives and product packages are already present. Reuse them; do not rebuild completed work.
+- PR #208 contains the unmerged Stage 98 source-bound AI-Council bootstrap. It remains Draft, is two commits behind current main, and has no executed reviewer workflows, authenticated votes or independent human security review yet.
+- PRs #202 and #203 remain Draft, based on older main, and are deferred selective-recovery candidates. PR #207 was closed as stale with its branch preserved.
+- The business-opportunity council remains demo-only; individual-agent OpenAI/DeepSeek/Groq dispatch is default-off. Anthropic and Gemini adapters are not implemented.
+- Railway's production service and 500 MB volume are staged, not deployed. There are zero verified deployments and no always-on worker.
+- No live provider call, paid usage, customer sale, payout or revenue is verified. The historical owner-machine inference ended blocked and its authorization is consumed.
 
 ## PER-RUN REPORT
 
