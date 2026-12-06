@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping, Sequence
 
 import httpx
@@ -729,6 +729,11 @@ class GitHubActionsCheckInventoryVerifier:
             _fail("Review envelope repository identity does not match this verifier.")
         if len(envelope.required_ci_run_ids) != 1 or len(envelope.required_codeql_run_ids) != 1:
             _fail("The review envelope must bind exactly one PR-event CI run and one CodeQL run.")
+        if (
+            self.codeql_workflow_id == _STAGE98_CODEQL_WORKFLOW_ID
+            and envelope.head_ref != _STAGE98_CODEQL_BRANCH
+        ):
+            _fail("The Stage 98 CodeQL profile is valid only for its exact allowlisted branch.")
 
         ci_run_id = envelope.required_ci_run_ids[0]
         codeql_run_id = envelope.required_codeql_run_ids[0]

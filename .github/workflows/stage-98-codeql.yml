@@ -46,6 +46,14 @@ jobs:
           upload: never
           upload-database: false
 
+      - name: Retain SARIF artifact for independent review
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: stage-98-codeql-${{ matrix.language }}
+          path: ${{ steps.analyze.outputs.sarif-output }}
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Summarize local SARIF findings
         shell: bash
         env:
@@ -85,10 +93,3 @@ jobs:
               )
           PY
 
-      - name: Retain SARIF artifact for independent review
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
-        with:
-          name: stage-98-codeql-${{ matrix.language }}
-          path: ${{ steps.analyze.outputs.sarif-output }}
-          if-no-files-found: error
-          retention-days: 7

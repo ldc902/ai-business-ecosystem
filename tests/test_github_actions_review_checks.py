@@ -17,6 +17,7 @@ from ai_company.github_actions_review_checks import (
     GitHubActionsCheckInventoryVerifier,
     GitHubCheckInventoryError,
     GitHubCheckInventoryUnavailable,
+    VerifiedCodeQLArtifact,
     VerifiedWorkflowJob,
     VerifiedWorkflowRun,
     VerifiedWorkflowStep,
@@ -529,6 +530,20 @@ def test_stage98_codeql_rejects_stale_or_incomplete_artifact_inventory(mutate):
     data = stage98_fixture_data()
     mutate(data)
     envelope = replace(make_envelope(), check_inventory_sha256=stage98_expected_digest())
+    with pytest.raises(GitHubCheckInventoryError):
+        make_verifier(
+            data,
+            codeql_workflow_id=STAGE98_CODEQL_WORKFLOW_ID,
+        ).verify(envelope)
+
+
+def test_stage98_codeql_profile_rejects_other_branch_even_with_successful_artifacts():
+    data = stage98_fixture_data()
+    envelope = replace(
+        make_envelope(),
+        head_ref="different-enabled-branch",
+        check_inventory_sha256=stage98_expected_digest(),
+    )
     with pytest.raises(GitHubCheckInventoryError):
         make_verifier(
             data,

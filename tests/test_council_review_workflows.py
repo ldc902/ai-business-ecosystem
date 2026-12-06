@@ -63,6 +63,8 @@ def test_stage_98_codeql_scans_the_exact_branch_head_with_pinned_actions():
     assert "upload: never" in content
     assert "upload-database: false" in content
     assert "SARIF_DIRECTORY" in content
+    assert "if count:" in content
+    assert "this exact-head job must fail closed" in content
     assert "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f" in content
     assert "retention-days: 7" in content
     assert "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" in content
