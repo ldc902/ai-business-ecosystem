@@ -574,6 +574,35 @@ def test_vote_requires_exact_authenticated_identity_run_registry_and_model_snaps
         )
 
 
+def test_vote_rejects_a_reviewer_profile_changed_after_assignment(tmp_path):
+    ledger, envelope = create_open_round(tmp_path)
+    assignment = add_assignment(ledger, envelope, "architect")
+    receipt = add_verified_receipt(ledger, envelope, assignment)
+    registry = AgentRegistry(ledger.database_path)
+    registry.transition_agent(
+        "architect",
+        new_status="paused",
+        actor="test-owner",
+        reason="Pause the reviewer before the vote transaction.",
+    )
+
+    with pytest.raises(
+        CouncilReviewForbidden,
+        match="Current enabled reviewer registry state does not match",
+    ):
+        ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=(),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="authenticated-agent-api",
+        )
+
+    assert ledger.list_votes(envelope.round_id) == []
+
+
 def test_three_verified_votes_reach_only_ready_for_evaluation_not_approval(tmp_path):
     ledger, envelope = create_open_round(tmp_path)
     for role in ("architect", "reviewer", "test_engineer"):
