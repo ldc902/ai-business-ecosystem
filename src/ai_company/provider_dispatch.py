@@ -1518,6 +1518,14 @@ class ProviderDispatchPolicyLedger:
                     round_expires = datetime.fromisoformat(review_round["expires_at"].replace("Z", "+00:00"))
                 except (TypeError, ValueError, json.JSONDecodeError):
                     raise ProviderDispatchPolicyError("The Council assignment time/source evidence is malformed.") from None
+                if (
+                    not isinstance(envelope, dict)
+                    or any(
+                        item.tzinfo is None or item.utcoffset() is None
+                        for item in (assigned_at, assignment_expires, round_expires)
+                    )
+                ):
+                    raise ProviderDispatchPolicyError("The Council assignment time/source evidence is malformed.")
                 invalidated = conn.execute(
                     "SELECT 1 FROM council_review_events WHERE round_id=? "
                     "AND event_type='round_invalidated' LIMIT 1",
@@ -1530,6 +1538,11 @@ class ProviderDispatchPolicyLedger:
                 existing_vote = conn.execute(
                     "SELECT 1 FROM council_review_votes WHERE assignment_id=? LIMIT 1",
                     (assignment["assignment_id"],),
+                ).fetchone()
+                prior_blocking_vote = conn.execute(
+                    "SELECT 1 FROM council_review_votes WHERE round_id=? "
+                    "AND outcome IN ('changes_requested','blocked') LIMIT 1",
+                    (assignment["round_id"],),
                 ).fetchone()
                 existing_receipt = conn.execute(
                     "SELECT 1 FROM council_review_receipts WHERE assignment_id=? LIMIT 1",
@@ -1556,6 +1569,7 @@ class ProviderDispatchPolicyLedger:
                     or invalidated is not None
                     or decision is not None
                     or existing_vote is not None
+                    or prior_blocking_vote is not None
                     or existing_receipt is not None
                 ):
                     raise ProviderDispatchPolicyError(
