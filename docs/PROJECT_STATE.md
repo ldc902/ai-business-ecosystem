@@ -32,6 +32,10 @@ These checks validate the exact main commit above. They do not prove deployment,
 
 ## 3. Current pull requests and recovery surfaces
 
+### Documentation synchronization — PR #211
+
+[PR #211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is the current Draft documentation-only review surface on branch `docs/project-state-sync-2026-12-06`. It aligns this checkpoint, root handoff and status-bearing reference documents with live repository evidence. Its initial PR head `966fcd837507c3143ac52099d08eff56f53db6f9` is superseded by this checkpoint follow-up; re-fetch the live PR head and its exact-head checks before relying on them. Do not merge it until its own six CI jobs, CodeQL 3/3, review requirements and effective repository ruleset have been verified.
+
 ### Active implementation — PR #208
 
 [PR #208 — source-bound AI Council bootstrap](https://github.com/ldc902/ai-business-ecosystem/pull/208) remains **Draft/open/unmerged**.
@@ -124,4 +128,4 @@ Do not create another current-status report. Preserve historical reports and use
 
 ## 10. One next action
 
-Reconcile PR #208 with the two commits added to current main since its recorded base, without force-pushing or overwriting history. Re-fetch the new exact head, inspect the incremental diff, and rerun all six PR-event CI jobs plus CodeQL 3/3 on that exact head before extending the Stage 98 implementation.
+Re-fetch the live head of documentation PR #211 and complete its exact-head validation: six PR-event CI jobs, CodeQL 3/3, required review checks and effective repository ruleset. Merge only if every repository requirement passes and no deployment side effect is triggered. After this documentation sync is safely integrated, reconcile PR #208 with its two newer main commits and rerun its exact-head checks.

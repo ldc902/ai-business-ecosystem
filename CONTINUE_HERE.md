@@ -18,4 +18,4 @@ Read `AGENTS.md`, then the complete `docs/PROJECT_STATE.md` and `docs/CONTINUITY
 
 ## One next action
 
-Reconcile PR #208 with the two commits added to current `main` after its recorded base, then rerun the six-job PR-event CI matrix and CodeQL 3/3 on its new exact head. See [the checkpoint](docs/PROJECT_STATE.md) for the SHA, checks, blockers and work that must not be repeated.
+Verify the live head of [PR #211](https://github.com/ldc902/ai-business-ecosystem/pull/211): require its exact-head six-job CI matrix, CodeQL 3/3, review requirements and effective repository ruleset before merging. Then return to PR #208 as described in [the checkpoint](docs/PROJECT_STATE.md).
