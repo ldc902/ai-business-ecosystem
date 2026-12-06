@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 import pytest
 
@@ -14,11 +17,22 @@ from ai_company.agent_run_ledger import AgentRunLedger
 from ai_company.approvals import ApprovalAdmin, ApprovalExecutor, ApprovalLedger
 from ai_company.council_review_dispatch import CouncilReviewProviderDispatchCoordinator
 from ai_company.council_review_ledger import CouncilReviewLedger
+from ai_company.council_review_execution import (
+    CouncilExecutionReceiptSignatureStore,
+    CouncilExecutionReceiptSigner,
+    CouncilExecutionReceiptVerifier,
+)
+from ai_company.council_review_runtime import (
+    CouncilReviewExecutionOrchestrationError,
+    CouncilReviewExecutionService,
+)
 from ai_company.council_review_task_packet import CouncilReviewTaskPacket
 from ai_company.governance import ActionClass
 from ai_company.owner_goal_ledger import OwnerGoalLedger
 from ai_company.portfolio_registry import PortfolioRegistry
 from ai_company.provider_dispatch import ProviderDispatchPolicyError, ProviderDispatchPolicyLedger
+from ai_company.provider_dispatch_executor import ReservedProviderCredentialBroker
+from ai_company.openai_responses_adapter import OpenAIResponsesAdapter, ProviderDispatchExecutionService
 from ai_company.provider_dispatch_intent import ProviderDispatchIntentError
 from ai_company.provider_pricing import ProviderModelPricingLedger
 
@@ -429,3 +443,112 @@ def test_council_assignment_claim_fails_closed_after_round_invalidation(tmp_path
     row = context["policies"].get_reservation(reservation_id)
     assert row["credential_issued"] is False
     assert row["provider_attempt_started"] is False
+
+def _runtime_service(context, *, provider_execution_enabled=False):
+    broker = ReservedProviderCredentialBroker(
+        coordinator=context["coordinator"],
+        approval_executor=context["approval_executor"],
+        credential_store=make_store(),
+    )
+    provider_executor = ProviderDispatchExecutionService(
+        policies=context["policies"],
+        broker=broker,
+        openai_adapter=OpenAIResponsesAdapter(network_enabled=False),
+        pricing_ledger=context["pricing"],
+        approval_executor=context["approval_executor"],
+    )
+    signing_key = Ed25519PrivateKey.generate()
+    signer = CouncilExecutionReceiptSigner(
+        key_id="stage98-test-receipt-key",
+        private_key=signing_key,
+    )
+    signature_store = CouncilExecutionReceiptSignatureStore(
+        str(tmp_path_for_context(context) / "runtime-receipts.sqlite3")
+    )
+    verifier = CouncilExecutionReceiptVerifier(
+        ledger=context["ledger"],
+        policies=context["policies"],
+        signature_store=signature_store,
+        public_keys={"stage98-test-receipt-key": signing_key.public_key()},
+    )
+    return CouncilReviewExecutionService(
+        coordinator=context["coordinator"],
+        ledger=context["ledger"],
+        policies=context["policies"],
+        pricing_ledger=context["pricing"],
+        approval_executor=context["approval_executor"],
+        provider_executor=provider_executor,
+        receipt_signer=signer,
+        receipt_verifier=verifier,
+        provider_execution_enabled=provider_execution_enabled,
+    )
+
+
+def tmp_path_for_context(context):
+    from pathlib import Path
+    return Path(context["database"]).parent
+
+
+def test_runtime_service_prepares_and_reserves_exact_owner_price_without_provider_execution(tmp_path):
+    context = _context(tmp_path, create_reservation=False)
+    service = _runtime_service(context)
+
+    prepared = service.prepare(
+        run_id=context["assignment"]["run_id"],
+        authenticated_agent_id=ROLE,
+        pricing_schedule_id=context["price"]["pricing_schedule_id"],
+        requested_input_tokens=1000,
+        requested_output_tokens=500,
+        provider_sharing_consent=True,
+    )
+    assert prepared.quote.estimated_cost_vnd_minor == 300
+    assert prepared.intent.model_input_sha256
+
+    reserved = service.reserve(
+        prepared,
+        approval_id=context["grant"].approval_id,
+        actor=ACTOR,
+    )
+
+    assert reserved["status"] == "reserved"
+    assert reserved["provider_dispatch_enabled"] is False
+    assert reserved["execution_enabled"] is False
+    assert context["policies"].has_valid_pricing_binding(reserved["reservation_id"]) is True
+    stored = context["policies"].get_reservation(reserved["reservation_id"])
+    assert stored["credential_issued"] is False
+    assert stored["provider_attempt_started"] is False
+
+
+def test_runtime_service_default_execution_gate_never_reads_a_provider_credential(tmp_path):
+    context = _context(tmp_path)
+    service = _runtime_service(context)
+
+    with pytest.raises(CouncilReviewExecutionOrchestrationError, match="execution is disabled"):
+        asyncio.run(
+            service.execute_and_attest(
+                context["reservation"]["reservation_id"],
+                authenticated_agent_id=ROLE,
+            )
+        )
+
+    reservation = context["policies"].get_reservation(context["reservation"]["reservation_id"])
+    assert reservation["credential_issued"] is False
+    assert reservation["provider_attempt_started"] is False
+
+
+def test_runtime_service_still_honours_provider_adapter_network_disablement(tmp_path):
+    context = _context(tmp_path)
+    service = _runtime_service(context, provider_execution_enabled=True)
+
+    with pytest.raises(CouncilReviewExecutionOrchestrationError, match="Do not retry"):
+        asyncio.run(
+            service.execute_and_attest(
+                context["reservation"]["reservation_id"],
+                authenticated_agent_id=ROLE,
+            )
+        )
+
+    reservation = context["policies"].get_reservation(context["reservation"]["reservation_id"])
+    assert reservation["credential_issued"] is False
+    assert reservation["provider_attempt_started"] is False
+
