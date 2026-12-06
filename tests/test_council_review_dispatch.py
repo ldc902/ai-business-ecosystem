@@ -203,6 +203,10 @@ def _make_fixture(tmp_path, *, expired=False, packet_mismatch=False, scope_misma
         "adapter_version": ADAPTER,
         "task_contract_sha256": task_contract_sha256,
         "task_input_sha256": assigned_packet_sha256,
+        "read_only_scopes": [
+            "actions:read", "checks:read", "code_scanning:read",
+            "contents:read", "deployments:read", "pull_requests:read",
+        ],
         "assigned_at": _utc(now - timedelta(minutes=1)),
         "expires_at": _utc(now - timedelta(seconds=1) if expired else now + timedelta(minutes=10)),
     }
