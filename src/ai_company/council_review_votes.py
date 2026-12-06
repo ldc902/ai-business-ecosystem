@@ -99,7 +99,7 @@ def _parse_review_output(value: str) -> tuple[str, list[CouncilFinding], list[st
     ]
     summary_description = summary
     if limitations:
-        summary_description += "\nLimitations: " + " | ".join(limitations)
+        summary_description += "; Limitations: " + " | ".join(limitations)
     if len(summary_description) > 2_000:
         raise CouncilReviewVoteSubmissionError("Review summary and limitations exceed the ledger limit.")
 
@@ -134,7 +134,7 @@ def _parse_review_output(value: str) -> tuple[str, list[CouncilFinding], list[st
             item.get("recommendation"), field="finding recommendation", maximum=500
         )
         safe_texts.extend((evidence, recommendation))
-        description = f"Evidence: {evidence}\nRecommendation: {recommendation}"
+        description = f"Evidence: {evidence}; Recommendation: {recommendation}"
         if len(description) > 2_000:
             raise CouncilReviewVoteSubmissionError("A review finding exceeds the Council ledger description limit.")
         finding_digest = hashlib.sha256(canonical_json_bytes(item)).hexdigest()[:12]
