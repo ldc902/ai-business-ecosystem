@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from .agent_registry import AgentRegistry
-from .council_review_envelope import CouncilReviewEnvelopeError, envelope_from_dict
+from .council_review_envelope import CouncilReviewEnvelopeError, canonical_json_bytes, envelope_from_dict
 from .council_review_evidence import VerifiedCouncilReviewEvidence
 from .council_review_execution import (
     CouncilExecutionReceiptError,
@@ -209,9 +209,32 @@ class CouncilReviewVoteSubmissionService:
             or admitted.get("workflow_sha") != identity.workflow_sha
             or admitted.get("caller_workflow_ref") != identity.caller_workflow_ref
             or admitted.get("job_workflow_ref") != identity.job_workflow_ref
+            or admitted.get("run_evidence_sha256") != run_binding.evidence_sha256
             or admitted.get("source_evidence_sha256") != evidence.source_evidence_sha256
             or admitted.get("check_inventory_sha256") != evidence.check_inventory_sha256
             or admitted.get("policy_evidence_sha256") != evidence.policy_evidence_sha256
+            or admitted.get("admission_evidence_sha256") != evidence.sha256
+            or admitted.get("ci_run_id") != evidence.ci_run_id
+            or admitted.get("ci_run_attempt") != evidence.ci_run_attempt
+            or admitted.get("codeql_run_id") != evidence.codeql_run_id
+            or admitted.get("codeql_run_attempt") != evidence.codeql_run_attempt
+            or admitted.get("ruleset_id") != evidence.ruleset_id
+            or admitted.get("ruleset_updated_at") != evidence.ruleset_updated_at
+            or admitted.get("deployment_inventory_complete") != 1
+            or admitted.get("candidate_head_deployment_ids_json")
+                != canonical_json_bytes(list(evidence.candidate_head_deployment_ids)).decode("utf-8")
+            or run_binding.repository_full_name.casefold() != envelope.repository_full_name.casefold()
+            or run_binding.pull_request_number != envelope.pull_request_number
+            or run_binding.workflow_run_id != identity.workflow_run_id
+            or run_binding.workflow_run_attempt != identity.workflow_run_attempt
+            or run_binding.event != "pull_request"
+            or run_binding.status != "in_progress"
+            or run_binding.base_ref != envelope.base_ref
+            or run_binding.base_sha != envelope.base_sha
+            or run_binding.head_ref != envelope.head_ref
+            or run_binding.head_sha != envelope.head_sha
+            or run_binding.envelope_sha256 != envelope.sha256
+            or run_binding.caller_sha != identity.caller_sha
             or identity.agent_id != assignment.get("agent_id")
             or identity.role != assignment.get("role")
             or identity.credential_id != assignment.get("credential_id")
