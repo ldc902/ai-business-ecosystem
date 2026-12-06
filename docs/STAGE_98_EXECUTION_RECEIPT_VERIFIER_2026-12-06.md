@@ -19,6 +19,20 @@
 
 Adversarial tests cover real Ed25519 signing/verification, signature tampering, wrong keys, assignment drift, settlement drift, unsettled execution, missing price binding, replay/idempotency and output redaction from persisted signed metadata.
 
+## Role-specific GitHub Actions admission workflows
+
+The enablement branch now contains the three required role-specific reusable workflow files:
+
+- `.github/workflows/council-review-architect.yml`
+- `.github/workflows/council-review-reviewer.yml`
+- `.github/workflows/council-review-test_engineer.yml`
+
+All three are pinned by the dispatcher to immutable workflow commit `0013fe04718c78e244319c2d5bff215ef7650922`. The dispatcher is `.github/workflows/council-review-dispatch.yml` and is restricted to the unprivileged `pull_request` event. Each reusable workflow has only `id-token: write` permission, accepts only the PR number from the caller, obtains a short-lived GitHub OIDC token for audience `ai-business-ecosystem-council`, and calls the PR-scoped admission endpoint. The server derives the role and assignment from the pinned reusable-workflow identity; the request cannot supply an agent ID, role, provider or model.
+
+The workflows are deliberately **disabled by default**. They run only when the owner-managed repository variable `COUNCIL_REVIEW_WORKFLOWS_ENABLED` is exactly `true` and `COUNCIL_REVIEW_API_URL` contains a public HTTPS origin. The endpoint is validated before an OIDC token is requested. No endpoint variable or enablement flag has been configured by this change.
+
+This is only a workflow identity-admission increment. An admitted job does **not** execute a model, create a vote, establish quorum, approve a merge or authorize deployment. The trusted production receiver, OIDC JWKS/binding configuration, fresh evidence loader, provider execution service integration, signing-key custody and vote service still require trusted host wiring. No PR workflow has been run against a live Council endpoint.
+
 ## Deliberate limitations
 
 This increment does **not** make Stage 98 operational by itself:
