@@ -117,7 +117,7 @@ def _seed_council(database: str) -> tuple[CouncilReviewLedger, dict, dict]:
                 """,
                 (
                     assignment_id, round_id, role, role, credential_id, run_id,
-                    correlation_id, 1, provider_id, model_id, adapter_version,
+                    correlation_id, 2 if role == ROLE else 1, provider_id, model_id, adapter_version,
                     contract_sha, task_sha,
                     _canonical(["actions:read", "checks:read", "contents:read"]).decode(),
                     _utc(now - timedelta(minutes=1)), _utc(now + timedelta(minutes=20)),
@@ -131,7 +131,7 @@ def _seed_council(database: str) -> tuple[CouncilReviewLedger, dict, dict]:
                 "credential_id": credential_id,
                 "run_id": run_id,
                 "correlation_id": correlation_id,
-                "registry_version": 1,
+                "registry_version": 2 if role == ROLE else 1,
                 "provider_id": provider_id,
                 "model_id": model_id,
                 "adapter_version": adapter_version,
