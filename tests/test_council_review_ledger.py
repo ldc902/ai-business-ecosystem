@@ -95,6 +95,23 @@ def make_assignment(
     ),
     **changes,
 ) -> CouncilReviewAssignment:
+    provider_id = provider or {
+        "architect": "openai",
+        "reviewer": "deepseek",
+        "test_engineer": "groq",
+    }[role_name]
+    model_id = model or {
+        "architect": "gpt-4o-mini",
+        "reviewer": "deepseek-chat",
+        "test_engineer": "llama-3.3-70b",
+    }[role_name]
+    adapter_by_provider = {
+        "openai": "openai-adapter-v1",
+        "deepseek": "deepseek-chat-v1",
+        "groq": "groq-chat-v1",
+        "ollama_local": "ollama-local-runtime-v1",
+    }
+    adapter_version = adapter if adapter != "adapter-v1" else adapter_by_provider[provider_id]
     defaults = {
         "assignment_id": new_id(),
         "round_id": envelope.round_id,
@@ -104,15 +121,9 @@ def make_assignment(
         "run_id": new_id(),
         "correlation_id": new_id(),
         "registry_version": 3,
-        "provider_id": provider or {"architect": "openai", "reviewer": "deepseek", "test_engineer": "groq"}[role_name],
-        "model_id": model or {"architect": "gpt-4o-mini", "reviewer": "deepseek-chat", "test_engineer": "llama-3.3-70b"}[role_name],
-        "adapter_version": (
-            adapter if adapter != "adapter-v1" else {
-                "architect": "openai-adapter-v1",
-                "reviewer": "deepseek-chat-v1",
-                "test_engineer": "groq-chat-v1",
-            }[role_name]
-        ),
+        "provider_id": provider_id,
+        "model_id": model_id,
+        "adapter_version": adapter_version,
         "task_contract_sha256": digest(role_name + "-contract"),
         "task_input_sha256": digest(role_name + "-input"),
         "read_only_scopes": scopes,
@@ -338,6 +349,13 @@ def add_oidc_assignment(
 
 
 def add_assignment(ledger, envelope, role, **kwargs):
+    profile = AgentRegistry(ledger.database_path).get_agent(role)
+    if not isinstance(profile, dict):
+        raise AssertionError("A configured reviewer registry profile is required.")
+    kwargs.setdefault("registry_version", profile["version"])
+    kwargs.setdefault("provider", profile["provider"])
+    kwargs.setdefault("model", profile["model"])
+    kwargs.setdefault("adapter", profile["adapter_version"])
     assignment = make_assignment(envelope, role, **kwargs)
     ledger.create_assignment(assignment, created_by="council-scheduler")
     return assignment
@@ -775,10 +793,35 @@ def test_final_decision_rejects_a_future_timestamp(tmp_path):
 
 def test_two_different_model_lineages_are_required_before_evaluation(tmp_path):
     ledger, envelope = create_open_round(tmp_path)
+    registry = AgentRegistry(ledger.database_path)
     for role in ("architect", "reviewer", "test_engineer"):
-        assignment = add_assignment(
-            ledger, envelope, role, provider="ollama_local", model="qwen3:8b"
+        registry.transition_agent(
+            role,
+            new_status="paused",
+            actor="test-owner",
+            reason="Pause the reviewer before changing the test lineage.",
         )
+        registry.configure_agent(
+            role,
+            display_name=f"{role.replace('_', ' ').title()} Local Reviewer",
+            role=role,
+            provider="ollama_local",
+            model="qwen3:8b",
+            adapter_version="ollama-local-runtime-v1",
+            modalities=["text"],
+            capabilities=["code_review"],
+            declared_scopes=["read_only_review"],
+            actor="test-owner",
+            reason="Configure the same local model lineage for the quorum negative test.",
+        )
+        registry.transition_agent(
+            role,
+            new_status="enabled",
+            actor="test-owner",
+            reason="Re-enable the local reviewer after its test profile update.",
+        )
+    for role in ("architect", "reviewer", "test_engineer"):
+        assignment = add_assignment(ledger, envelope, role)
         receipt = make_receipt(
             envelope,
             assignment,
@@ -836,7 +879,9 @@ def test_high_or_critical_finding_prevents_ready_status_even_with_approve_votes(
 
 def test_blocked_and_changes_requested_votes_are_not_overridden_by_other_approvals(tmp_path):
     for outcome, expected in (("blocked", "blocked"), ("changes_requested", "changes_requested")):
-        ledger, envelope = create_open_round(tmp_path)
+        case_path = tmp_path / outcome
+        case_path.mkdir()
+        ledger, envelope = create_open_round(case_path)
         for role in ("architect", "reviewer", "test_engineer"):
             assignment = add_assignment(ledger, envelope, role)
             receipt = add_verified_receipt(ledger, envelope, assignment)
