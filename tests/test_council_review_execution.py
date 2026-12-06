@@ -249,6 +249,35 @@ def test_receipt_is_rejected_when_the_settled_reservation_changes(tmp_path):
     assert ledger.receipts == {}
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("credential_issued", False, "one-time credentialed provider attempt"),
+        ("provider_attempt_started", False, "one-time credentialed provider attempt"),
+        ("data_classification", "confidential", "one-time credentialed provider attempt"),
+        ("requested_output_tokens", 9, "exceeded the immutable owner-approved reservation ceilings"),
+        ("estimated_cost_vnd_minor", 41, "exceeded the immutable owner-approved reservation ceilings"),
+    ],
+)
+def test_verifier_rechecks_provider_attempt_and_approved_ceilings(
+    tmp_path, field, value, message
+):
+    ledger, policies, store, signer, verifier, assignment, execution = _fixtures(tmp_path)
+    signed = signer.issue(
+        ledger=ledger,
+        policies=policies,
+        assignment_id=assignment["assignment_id"],
+        execution=execution,
+    )
+    policies.reservation[field] = value
+
+    with pytest.raises(CouncilExecutionReceiptError, match=message):
+        verifier.verify_and_record(signed)
+
+    assert ledger.receipts == {}
+    assert store.get(signed.payload["receipt_id"]) is None
+
+
 def test_receipt_is_rejected_after_assignment_binding_changes(tmp_path):
     ledger, policies, store, signer, verifier, assignment, execution = _fixtures(tmp_path)
     signed = signer.issue(
