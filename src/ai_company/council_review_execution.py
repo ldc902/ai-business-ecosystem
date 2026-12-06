@@ -567,6 +567,28 @@ class CouncilExecutionReceiptVerifier:
         reservation = self.policies.get_reservation(payload["reservation_id"])
         if reservation is None or reservation.get("status") != "settled":
             raise CouncilExecutionReceiptError("The signed receipt has no settled provider reservation.")
+        if (
+            reservation.get("provider_attempt_started") is not True
+            or reservation.get("credential_issued") is not True
+            or reservation.get("data_classification") != "public_business_information"
+        ):
+            raise CouncilExecutionReceiptError(
+                "The settled reservation does not prove a one-time credentialed provider attempt on public data."
+            )
+        requested_input = reservation.get("requested_input_tokens")
+        requested_output = reservation.get("requested_output_tokens")
+        estimated_cost = reservation.get("estimated_cost_vnd_minor")
+        if (
+            isinstance(requested_input, bool) or not isinstance(requested_input, int)
+            or isinstance(requested_output, bool) or not isinstance(requested_output, int)
+            or isinstance(estimated_cost, bool) or not isinstance(estimated_cost, int)
+            or payload["input_tokens"] > requested_input
+            or payload["output_tokens"] > requested_output
+            or payload["actual_cost_vnd_minor"] > estimated_cost
+        ):
+            raise CouncilExecutionReceiptError(
+                "Signed receipt usage or cost exceeded the immutable owner-approved reservation ceilings."
+            )
         try:
             pricing_valid = self.policies.has_valid_pricing_binding(payload["reservation_id"])
         except ProviderDispatchPolicyError:
