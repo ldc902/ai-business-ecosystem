@@ -36,9 +36,12 @@ from .council_reviewer_admission import (
     CouncilReviewerAdmissionService,
     CouncilReviewerAdmissionUnavailable,
 )
+from .council_review_votes import CouncilReviewVoteSubmissionError
 
 _MAX_OWNER_BODY_BYTES = 4096
 _MAX_ADMISSION_TOKEN_BYTES = 32_768
+_MAX_VOTE_BODY_BYTES = 98_304
+_MAX_REVIEW_OUTPUT_BYTES = 65_536
 _CONTENT_LENGTH_RE = re.compile(r"^[0-9]{1,10}$")
 _NO_STORE_HEADERS = {
     "Cache-Control": "no-store, private, max-age=0",
@@ -55,6 +58,13 @@ class _CreateRoundRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     pull_request_number: int = Field(gt=0, le=2_147_483_647)
+
+
+class _VoteSubmissionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    signed_receipt: dict[str, Any]
+    review_output: str = Field(min_length=1, max_length=_MAX_REVIEW_OUTPUT_BYTES)
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -215,6 +225,7 @@ def create_council_review_router(
     rate_limit_dependency: Callable[..., Any],
     transport_security_dependency: Callable[..., Any],
     read_token_supplier: Callable[[], Any],
+    vote_submission_service: Any | None = None,
 ) -> APIRouter:
     """Create the Stage 98 HTTP adapter without mounting it into the application.
 
@@ -249,6 +260,11 @@ def create_council_review_router(
         raise CouncilReviewHTTPError(
             "The HTTP idempotency store and council ledger must share the same SQLite database."
         )
+
+    if vote_submission_service is not None and not callable(
+        getattr(vote_submission_service, "submit", None)
+    ):
+        raise CouncilReviewHTTPError("vote_submission_service must expose its trusted submit method.")
 
     router = APIRouter(route_class=_NoStoreRoute)
 
@@ -524,5 +540,66 @@ def create_council_review_router(
         finally:
             token = ""
         return JSONResponse(content=result)
+
+
+    if vote_submission_service is not None:
+        @router.post("/v1/agent/council/reviews/{round_id}/votes", status_code=201)
+        async def submit_reviewer_vote(
+            round_id: str,
+            request: Request,
+            _rate_limit: Any = Depends(rate_limit_dependency),
+            _transport: Any = Depends(transport_security_dependency),
+        ) -> JSONResponse:
+            round_id = _canonical_round_id(round_id)
+            value = await _read_json_object(request, maximum=_MAX_VOTE_BODY_BYTES)
+            try:
+                payload = _VoteSubmissionRequest.model_validate(value)
+            except ValidationError:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Vote body must contain only a signed_receipt and bounded review_output.",
+                ) from None
+            try:
+                output_size = len(payload.review_output.encode("utf-8", "strict"))
+            except UnicodeEncodeError:
+                raise HTTPException(status_code=422, detail="Review output must be valid UTF-8 text.") from None
+            if output_size > _MAX_REVIEW_OUTPUT_BYTES:
+                raise HTTPException(status_code=413, detail="Review output exceeds the 64 KiB limit.")
+
+            authorizations = request.headers.getlist("authorization")
+            if len(authorizations) != 1:
+                raise HTTPException(status_code=401, detail="One previously admitted GitHub Actions bearer token is required.")
+            parts = authorizations[0].split(" ", 1)
+            if (
+                len(parts) != 2
+                or parts[0].lower() != "bearer"
+                or not parts[1]
+                or len(parts[1]) > _MAX_ADMISSION_TOKEN_BYTES
+                or not parts[1].isascii()
+                or any(char.isspace() for char in parts[1])
+            ):
+                raise HTTPException(status_code=401, detail="GitHub Actions bearer identity token is malformed.")
+            token = parts[1]
+            try:
+                result = await run_in_threadpool(
+                    vote_submission_service.submit,
+                    round_id,
+                    token=token,
+                    signed_receipt_document=payload.signed_receipt,
+                    review_output=payload.review_output,
+                )
+            except CouncilReviewVoteSubmissionError:
+                raise HTTPException(
+                    status_code=409,
+                    detail="The reviewer vote is no longer eligible or failed immutable evidence verification.",
+                ) from None
+            except Exception:
+                raise HTTPException(
+                    status_code=503,
+                    detail="The trusted reviewer vote service is unavailable.",
+                ) from None
+            finally:
+                token = ""
+            return JSONResponse(status_code=201, content=result)
 
     return router
