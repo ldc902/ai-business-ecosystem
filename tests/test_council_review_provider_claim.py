@@ -561,7 +561,6 @@ def test_runtime_service_default_execution_gate_never_reads_a_provider_credentia
     assert reservation["credential_issued"] is False
     assert reservation["provider_attempt_started"] is False
     assert keyring_api.reads == 0
-    assert keyring_api.reads == 0
 
 
 def test_runtime_service_still_honours_provider_adapter_network_disablement(tmp_path):
@@ -579,4 +578,5 @@ def test_runtime_service_still_honours_provider_adapter_network_disablement(tmp_
     reservation = context["policies"].get_reservation(context["reservation"]["reservation_id"])
     assert reservation["credential_issued"] is False
     assert reservation["provider_attempt_started"] is False
+    assert keyring_api.reads == 0
 
