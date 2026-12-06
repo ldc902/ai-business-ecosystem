@@ -120,7 +120,12 @@ def _make_fixture(tmp_path, *, expired=False, packet_mismatch=False):
     task_contract = {
         "schema_version": 1,
         "protocol_version": "council-pr-review-task/1",
+        "purpose": "read-only-source-bound-review",
         "assignment_id": assignment_id,
+        "read_only_scopes": [
+            "actions:read", "checks:read", "code_scanning:read",
+            "contents:read", "deployments:read", "pull_requests:read",
+        ],
         "round_id": round_id,
         "envelope_sha256": envelope_sha256,
         "role": ROLE,
@@ -151,8 +156,11 @@ def _make_fixture(tmp_path, *, expired=False, packet_mismatch=False):
         "task_contract_sha256": task_contract_sha256,
         "reviewer": reviewer,
         "review_source": {
+            "repository_full_name": "ldc902/ai-business-ecosystem",
+            "pull_request_number": 999,
             "base_ref": "main",
             "base_sha": base_sha,
+            "merge_base_sha": "c" * 40,
             "head_ref": BRANCH,
             "head_sha": head_sha,
             "diff_manifest_sha256": manifest_sha256,
@@ -195,8 +203,11 @@ def _make_fixture(tmp_path, *, expired=False, packet_mismatch=False):
         "expires_at": _utc(now - timedelta(seconds=1) if expired else now + timedelta(minutes=10)),
     }
     envelope = {
+        "repository_full_name": "ldc902/ai-business-ecosystem",
+        "pull_request_number": 999,
         "base_ref": "main",
         "base_sha": base_sha,
+        "merge_base_sha": "c" * 40,
         "head_ref": BRANCH,
         "head_sha": head_sha,
         "diff_manifest_sha256": manifest_sha256,
