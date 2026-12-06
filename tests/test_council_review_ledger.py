@@ -757,7 +757,9 @@ def test_final_decision_marks_stale_source_check_and_policy_evidence_as_stale(tm
         policy=policy,
         verified_at=old,
     )
-    ledger = CouncilReviewLedger(str(tmp_path / "stale-evidence.sqlite3"))
+    database_path = str(tmp_path / "stale-evidence.sqlite3")
+    ledger = CouncilReviewLedger(database_path)
+    configure_review_registry(database_path)
     ledger.create_round(envelope, policy_version="stage98/1", created_by="bootstrap-service")
 
     for role in ("architect", "reviewer", "test_engineer"):
