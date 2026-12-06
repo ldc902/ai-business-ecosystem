@@ -11,7 +11,7 @@ Build the governed AI ecosystem itself. Agents should own routine research, arch
 
 Do not claim a provider connection, paid inference, sale, payout, deployment, publication or revenue without direct evidence. Do not expose credentials or private data. Paid inference, credential retrieval, deployment, publication, buyer contact, purchases, KYC/legal actions and money movement require their applicable owner authorization.
 
-Source-code changes must pass the genuine source-review Council path. The one-time owner-authorized Stage 98 bootstrap PR #212 has an additional exact-head independent human security-review requirement; that exception cannot be reused.
+Source-code changes must pass the genuine source-review Council path. PR #208 is the bootstrap PR covered by the one-time external human security-review exception recorded in [Issue #204 comment 7444215382](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7444215382). PR #212 is a separately owner-authorized Stage 98 enablement PR under [Issue #204 comment 7455452085](https://github.com/ldc902/ai-business-ecosystem/issues/204#issuecomment-7455452085); it requires its own independent human security review of the final integrated exact diff after PR #208 is resolved and must not reuse PR #208's review.
 
 ## Live Stage 98 state
 
