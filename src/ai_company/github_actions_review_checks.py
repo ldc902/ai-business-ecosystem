@@ -719,6 +719,7 @@ class GitHubActionsCheckInventoryVerifier:
         envelope: CouncilReviewEnvelope,
         *,
         verified_at: str | None = None,
+        authorization_token: str | None = None,
     ) -> VerifiedGitHubCheckInventory:
         if not isinstance(envelope, CouncilReviewEnvelope):
             raise TypeError("envelope must be a validated CouncilReviewEnvelope.")
@@ -737,17 +738,28 @@ class GitHubActionsCheckInventoryVerifier:
 
         ci_run_id = envelope.required_ci_run_ids[0]
         codeql_run_id = envelope.required_codeql_run_ids[0]
+        if authorization_token is not None and (
+            not isinstance(authorization_token, str)
+            or not authorization_token
+            or len(authorization_token) > 8192
+            or not authorization_token.isascii()
+            or any(char.isspace() for char in authorization_token)
+        ):
+            raise ValueError("authorization_token must be a bounded opaque GitHub read token.")
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": _API_VERSION,
+            "User-Agent": "ai-business-ecosystem-check-inventory-verifier",
+        }
+        if authorization_token is not None:
+            headers["Authorization"] = f"Bearer {authorization_token}"
         try:
             with httpx.Client(
                 timeout=self.timeout_seconds,
                 follow_redirects=False,
                 trust_env=False,
                 transport=self._transport,
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "X-GitHub-Api-Version": _API_VERSION,
-                    "User-Agent": "ai-business-ecosystem-check-inventory-verifier",
-                },
+                headers=headers,
             ) as client:
                 ci_raw = self._get_run(client, ci_run_id, label="PR-event CI run")
                 if ci_raw.get("name") != _CI_WORKFLOW_NAME:

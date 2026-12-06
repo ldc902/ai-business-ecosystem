@@ -56,6 +56,14 @@ The ledger no longer hard-codes every unanimous review to `blocked`. A final `ap
 
 Missing or mismatched admissions/signatures produce a deterministic `blocked` decision with explicit reasons. Stale or expired evidence still produces `stale`. `approved_for_merge_consideration` remains advisory: it does not merge, deploy, or authorize any owner-gated side effect. The final voter submission now asks the ledger to persist the deterministic round decision once the vote set becomes terminal; it never fabricates a missing vote or receipt.
 
+## Trusted GitHub evidence loader
+
+`GitHubCouncilReviewEvidenceLoader` is the single-call composition point used as the admission service's `EvidenceLoader` callback. For each review admission it requests exactly one short-lived token from the injected App broker, validates that token's exact repository identity, expiry and read-only permission set, and passes it only to the source, check/CodeQL and repository-policy read verifiers. The source and check verifiers accept the token as a per-call argument rather than storing it; the policy verifier already consumes and clears its token after one attempt. The loader clears its local token reference in a `finally` path and does not cache or retry it.
+
+The CodeQL profile used by the loader is the allowlisted Stage 98 workflow ID/path, push event and exact branch. Its three successful jobs must include the SARIF-summary step that fails on any query result, and the run must retain exactly three unexpired, digest-bearing SARIF artifacts bound to the same repository, run, branch and head. The artifacts and job/run records are included in the canonical check-inventory digest. The native GitHub dynamic CodeQL profile remains separately supported for PRs where it is the configured exact workflow.
+
+This loader is testable with injected mock transports/token brokers. No real App key, installation token or external GitHub request is needed to construct or test it; production admission remains unavailable until a trusted host supplies the App configuration and key callback.
+
 ## Deliberate limitations
 
 This increment does **not** make Stage 98 operational by itself:
