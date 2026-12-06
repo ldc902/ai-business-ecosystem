@@ -131,6 +131,10 @@ class GitHubCouncilReviewEvidenceLoader:
             )
         return issued.access_token
 
+    def issue_read_token(self) -> str:
+        """Mint and validate one owner-registration token without caching it."""
+        return self._issue_read_token()
+
     def __call__(
         self,
         envelope: CouncilReviewEnvelope,

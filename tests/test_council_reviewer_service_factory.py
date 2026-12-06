@@ -6,6 +6,11 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ai_company.github_actions_oidc import ReviewerWorkflowBinding
+from ai_company.council_review_candidate_builder import CouncilReviewCandidateBuilder
+from ai_company.council_review_round_registration import CouncilReviewRoundRegistrationService
+from ai_company.github_actions_review_checks import _STAGE98_CODEQL_WORKFLOW_ID
+from ai_company.github_actions_review_source import GitHubReviewSourceVerifier
+from ai_company.github_actions_review_checks import GitHubActionsCheckInventoryVerifier
 from ai_company.github_app_installation_token import GitHubAppInstallationTokenBroker
 from ai_company.github_actions_reviewer_run import GitHubActionsReviewerRunVerifier
 from ai_company.github_council_review_evidence_loader import GitHubCouncilReviewEvidenceLoader
@@ -67,6 +72,16 @@ def test_factory_wires_three_roles_and_all_services_to_one_database(tmp_path):
     } == {PINNED_ROLE_SHA}
     assert isinstance(services.run_verifier, GitHubActionsReviewerRunVerifier)
     assert services.run_verifier.workflow_id == DISPATCHER_WORKFLOW_ID
+    assert isinstance(services.source_verifier, GitHubReviewSourceVerifier)
+    assert isinstance(services.check_verifier, GitHubActionsCheckInventoryVerifier)
+    assert services.check_verifier.codeql_workflow_id == _STAGE98_CODEQL_WORKFLOW_ID
+    assert isinstance(services.candidate_builder, CouncilReviewCandidateBuilder)
+    assert services.candidate_builder._source is services.source_verifier
+    assert services.candidate_builder._checks is services.check_verifier
+    assert isinstance(services.round_registration_service, CouncilReviewRoundRegistrationService)
+    assert services.round_registration_service._candidate_builder is services.candidate_builder
+    assert callable(services.read_token_supplier)
+    assert services.read_token_supplier == services.evidence_loader.issue_read_token
     assert isinstance(services.admission_service, CouncilReviewerAdmissionService)
     assert isinstance(services.vote_submission_service, CouncilReviewVoteSubmissionService)
     assert services.admission_service._evidence_loader is services.evidence_loader

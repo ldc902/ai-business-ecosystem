@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
+from typing import Callable, Mapping
 
 import httpx
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -14,7 +14,12 @@ from .council_review_execution import (
 )
 from .council_review_ledger import CouncilReviewLedger
 from .council_review_votes import CouncilReviewVoteSubmissionService
+from .council_review_candidate_builder import CouncilReviewCandidateBuilder
+from .council_review_round_registration import CouncilReviewRoundRegistrationService
 from .council_reviewer_admission import CouncilReviewerAdmissionService
+from .github_actions_review_checks import GitHubActionsCheckInventoryVerifier, _STAGE98_CODEQL_WORKFLOW_ID
+from .github_actions_review_policy import GitHubRepositoryPolicyVerifier
+from .github_actions_review_source import GitHubReviewSourceVerifier
 from .github_actions_oidc import (
     GitHubActionsOIDCVerifier,
     ReviewerWorkflowBinding,
@@ -49,6 +54,11 @@ class CouncilReviewerServices:
     evidence_loader: GitHubCouncilReviewEvidenceLoader
     admission_service: CouncilReviewerAdmissionService
     vote_submission_service: CouncilReviewVoteSubmissionService
+    source_verifier: GitHubReviewSourceVerifier
+    check_verifier: GitHubActionsCheckInventoryVerifier
+    candidate_builder: CouncilReviewCandidateBuilder
+    round_registration_service: CouncilReviewRoundRegistrationService
+    read_token_supplier: Callable[[], str]
 
     def __post_init__(self) -> None:
         paths = (
@@ -73,6 +83,20 @@ class CouncilReviewerServices:
             raise ValueError("Vote service must use the shared fresh-evidence loader.")
         if self.vote_submission_service.receipt_verifier is not self.receipt_verifier:
             raise ValueError("Vote service must use the shared trusted receipt verifier.")
+        if self.candidate_builder._source is not self.source_verifier:
+            raise ValueError("Candidate builder must use the shared source verifier.")
+        if self.candidate_builder._checks is not self.check_verifier:
+            raise ValueError("Candidate builder must use the shared check verifier.")
+        if self.round_registration_service._ledger is not self.ledger:
+            raise ValueError("Round-registration service must use the shared council ledger.")
+        if self.round_registration_service._source_verifier is not self.source_verifier:
+            raise ValueError("Round-registration service must use the shared source verifier.")
+        if self.round_registration_service._check_verifier is not self.check_verifier:
+            raise ValueError("Round-registration service must use the shared check verifier.")
+        if self.round_registration_service._candidate_builder is not self.candidate_builder:
+            raise ValueError("Round-registration service must use the shared candidate builder.")
+        if not callable(self.read_token_supplier):
+            raise ValueError("A trusted per-call read-token supplier is required.")
 
 
 def build_council_reviewer_services(
@@ -143,6 +167,40 @@ def build_council_reviewer_services(
         token_broker=token_broker,
         transport=github_evidence_transport,
     )
+    source_verifier = GitHubReviewSourceVerifier(
+        repository_full_name=_REPOSITORY_FULL_NAME,
+        repository_id=_REPOSITORY_ID,
+        repository_node_id=_REPOSITORY_NODE_ID,
+        transport=github_evidence_transport,
+    )
+    check_verifier = GitHubActionsCheckInventoryVerifier(
+        repository_full_name=_REPOSITORY_FULL_NAME,
+        repository_id=_REPOSITORY_ID,
+        repository_node_id=_REPOSITORY_NODE_ID,
+        codeql_workflow_id=_STAGE98_CODEQL_WORKFLOW_ID,
+        transport=github_evidence_transport,
+    )
+    candidate_builder = CouncilReviewCandidateBuilder(
+        source_verifier=source_verifier,
+        check_verifier=check_verifier,
+    )
+
+    def policy_verifier_factory(read_token: str) -> GitHubRepositoryPolicyVerifier:
+        return GitHubRepositoryPolicyVerifier(
+            repository_full_name=_REPOSITORY_FULL_NAME,
+            repository_id=_REPOSITORY_ID,
+            repository_node_id=_REPOSITORY_NODE_ID,
+            authorization_token=read_token,
+            transport=github_evidence_transport,
+        )
+
+    round_registration_service = CouncilReviewRoundRegistrationService(
+        ledger=ledger,
+        source_verifier=source_verifier,
+        check_verifier=check_verifier,
+        policy_verifier_factory=policy_verifier_factory,
+        candidate_builder=candidate_builder,
+    )
     bindings = tuple(
         ReviewerWorkflowBinding(
             role=role,
@@ -194,4 +252,9 @@ def build_council_reviewer_services(
         evidence_loader=evidence_loader,
         admission_service=admission_service,
         vote_submission_service=vote_submission_service,
+        source_verifier=source_verifier,
+        check_verifier=check_verifier,
+        candidate_builder=candidate_builder,
+        round_registration_service=round_registration_service,
+        read_token_supplier=evidence_loader.issue_read_token,
     )
