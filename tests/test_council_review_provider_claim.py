@@ -356,7 +356,34 @@ def test_council_assignment_reserves_and_atomically_claims_without_product_run_o
 
     assert claimed["credential_issued"] is True
     assert claimed["provider_attempt_started"] is False
+
+    attempted = context["policies"].begin_provider_attempt(
+        reservation_id,
+        actor=ROLE,
+    )
+
+    assert attempted["provider_attempt_started"] is True
+    assert attempted["credential_issued"] is True
     assert context["policies"].get_reservation(reservation_id)["status"] == "reserved"
+
+
+def test_council_assignment_attempt_fails_closed_if_round_invalidates_after_claim(tmp_path):
+    context = _context(tmp_path)
+    reservation_id = context["reservation"]["reservation_id"]
+    context["policies"].claim_credential_for_dispatch(reservation_id, actor=ROLE)
+    context["ledger"].invalidate_round(
+        context["assignment"]["round_id"],
+        reason_code="source_changed",
+        evidence_sha256=hashlib.sha256(b"source changed after claim").hexdigest(),
+        invalidated_by="stage98-test-invalidator",
+    )
+
+    with pytest.raises(ProviderDispatchPolicyError, match="stale, consumed, mismatched or no longer eligible"):
+        context["policies"].begin_provider_attempt(reservation_id, actor=ROLE)
+
+    row = context["policies"].get_reservation(reservation_id)
+    assert row["credential_issued"] is True
+    assert row["provider_attempt_started"] is False
 
 
 def test_council_assignment_claim_fails_closed_after_round_invalidation(tmp_path):
