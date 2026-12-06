@@ -1464,6 +1464,37 @@ class CouncilReviewLedger:
             ).fetchone()
             if assignment is None:
                 raise CouncilReviewNotFound("Authenticated reviewer has no assignment in this round.")
+            # The registry and Council ledger share this SQLite database. Read the
+            # current profile under the same BEGIN IMMEDIATE transaction as the vote,
+            # so a concurrent pause/reconfiguration cannot race vote persistence.
+            registry_table = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_registry'"
+            ).fetchone()
+            if registry_table is None:
+                raise CouncilReviewForbidden(
+                    "The owner-managed reviewer registry is unavailable in the Council ledger database."
+                )
+            registry_profile = connection.execute(
+                """
+                SELECT agent_id, role, provider, model, adapter_version, status, version
+                FROM agent_registry
+                WHERE agent_id=?
+                """,
+                (assignment["agent_id"],),
+            ).fetchone()
+            if (
+                registry_profile is None
+                or registry_profile["status"] != "enabled"
+                or registry_profile["agent_id"] != assignment["agent_id"]
+                or registry_profile["role"] != assignment["role"]
+                or registry_profile["provider"] != assignment["provider_id"]
+                or registry_profile["model"] != assignment["model_id"]
+                or registry_profile["adapter_version"] != assignment["adapter_version"]
+                or registry_profile["version"] != assignment["registry_version"]
+            ):
+                raise CouncilReviewForbidden(
+                    "Current enabled reviewer registry state does not match the immutable assignment."
+                )
             expected_identity = (
                 assignment["agent_id"],
                 assignment["role"],
