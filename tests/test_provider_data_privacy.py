@@ -1,3 +1,4 @@
+import hashlib
 from datetime import timezone, datetime
 
 import pytest
@@ -204,3 +205,41 @@ def test_combined_sensitive_categories_are_reported_without_matched_values():
         "email_address",
     }
     assert value not in str(exc.value)
+
+
+def test_canonical_sha_digests_do_not_trigger_phone_or_card_detection():
+    sha1_with_phone_like_digits = hashlib.sha1(b"stage98-sha1-test-145").hexdigest()
+    sha256_with_phone_like_digits = hashlib.sha256(b"stage98-test-digest-296").hexdigest()
+    sha256_with_card_like_digits = hashlib.sha256(b"stage98-test-digest-40").hexdigest()
+
+    assert len(sha1_with_phone_like_digits) == 40
+    assert len(sha256_with_phone_like_digits) == 64
+    assert len(sha256_with_card_like_digits) == 64
+
+    for digest in (
+        sha1_with_phone_like_digits,
+        sha256_with_phone_like_digits,
+        sha256_with_card_like_digits,
+    ):
+        inspection = inspect_provider_texts([f"Source evidence digest: {digest}"])
+        assert inspection.allowed is True
+        assert inspection.finding_counts == {}
+
+
+def test_real_phone_and_card_adjacent_to_sha_digests_are_still_detected():
+    digest = hashlib.sha256(b"stage98-test-digest-296").hexdigest()
+    phone = inspect_provider_texts([f"Source digest: {digest}; contact phone: 0912345678"])
+    card = inspect_provider_texts([f"Source digest: {digest}; payment card: 4111 1111 1111 1111"])
+
+    assert phone.allowed is False
+    assert phone.finding_counts["vietnamese_phone_number"] == 1
+    assert card.allowed is False
+    assert card.finding_counts["payment_card_number"] == 1
+
+
+def test_hex_digest_exclusion_does_not_suppress_plain_numeric_values():
+    numeric = "0912345678901234567890123456789012345678"
+    inspection = inspect_provider_texts([numeric])
+
+    assert inspection.allowed is False
+    assert inspection.finding_counts["vietnamese_phone_number"] >= 1

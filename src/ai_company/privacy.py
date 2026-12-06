@@ -71,6 +71,14 @@ _UUID_IDENTIFIER = re.compile(
     r"[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Fa-f])"
 )
 
+# Canonical lower-case Git SHA-1 / SHA-256 values are opaque source identifiers.
+# Decimal runs inside these digests can coincidentally resemble phone/card numbers.
+# Require at least one hexadecimal letter so long plain numeric values are not exempt.
+_HEX_DIGEST_IDENTIFIER = re.compile(
+    r"(?<![0-9A-Fa-f])(?=[0-9a-f]*[a-f])"
+    r"(?:[0-9a-f]{40}|[0-9a-f]{64})(?![0-9A-Fa-f])"
+)
+
 
 @dataclass(frozen=True)
 class ProviderDataInspection:
@@ -123,14 +131,17 @@ def inspect_provider_texts(texts: Iterable[str]) -> ProviderDataInspection:
         uuid_spans = tuple(
             match.span() for match in _UUID_IDENTIFIER.finditer(text)
         )
+        digest_spans = tuple(
+            match.span() for match in _HEX_DIGEST_IDENTIFIER.finditer(text)
+        )
         for name, pattern in _PATTERNS:
             if name == "payment_card_number":
                 counts[name] += sum(
                     1
                     for match in pattern.finditer(text)
                     if not any(
-                        match.start() < uuid_end and uuid_start < match.end()
-                        for uuid_start, uuid_end in uuid_spans
+                        match.start() < excluded_end and excluded_start < match.end()
+                        for excluded_start, excluded_end in (*uuid_spans, *digest_spans)
                     )
                     and _passes_luhn(match.group(0))
                 )
@@ -139,8 +150,8 @@ def inspect_provider_texts(texts: Iterable[str]) -> ProviderDataInspection:
                     1
                     for match in pattern.finditer(text)
                     if not any(
-                        uuid_start <= match.start() and match.end() <= uuid_end
-                        for uuid_start, uuid_end in uuid_spans
+                        excluded_start <= match.start() and match.end() <= excluded_end
+                        for excluded_start, excluded_end in (*uuid_spans, *digest_spans)
                     )
                 )
             else:
