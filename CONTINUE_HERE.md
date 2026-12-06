@@ -21,6 +21,7 @@ Source-code changes must pass the genuine source-review Council path. The one-ti
 - PR #212 has no independent human review. Its exact-head review handoff exists on the branch, but FreeCodeAudit/Webisoft has not accepted the requested PR-specific scope. Do not submit a form using invented owner contact details.
 - PR [#211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is the existing Draft documentation checkpoint PR. This update advances its branch; re-fetch its live head and rerun checks before relying on them.
 - PRs [#202](https://github.com/ldc902/ai-business-ecosystem/pull/202) and [#203](https://github.com/ldc902/ai-business-ecosystem/pull/203) remain Draft recovery candidates, not merge-approved.
+- Railway production is not live: environment `de061f35-5f61-4687-955e-3a23fb001f6a` has no live services and zero deployments. The API service and volume remain staged in patch `132629c2-08a3-4416-808e-ff9f57cb6e7d`; staged service config says `isCreated=true` and live config is empty. Do not apply this patch without the specific deployment/secret/owner gates.
 
 ## One next action
 
