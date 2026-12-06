@@ -35,6 +35,7 @@ AUTHOR_NODE_ID = "U_kgDOEajECg"
 AUTHOR_LOGIN = "ldc902"
 BASE_REF = "main"
 HEAD_REF = "feat/stage-98-council-bootstrap-2026-12-06"
+STAGE98_CODEQL_BRANCH = "feat/stage-98-council-enable-2026-12-06"
 CI_RUN_ID = 501
 CODEQL_RUN_ID = 502
 CI_WORKFLOW_ID = 432768155

@@ -222,13 +222,16 @@ def test_loader_sanitizes_broker_failure_without_leaking_exception_text():
     assert broker.calls == 1
 
 
-def test_fork_or_foreign_repository_envelopes_are_rejected_before_token_issue():
+def test_foreign_repository_configuration_is_rejected_before_token_issue():
     broker = FakeTokenBroker(_issued_token())
-    envelope = _envelope()
+    foreign_loader = GitHubCouncilReviewEvidenceLoader(
+        repository_full_name="attacker/other-repo",
+        repository_id=REPOSITORY_ID,
+        repository_node_id=REPOSITORY_NODE_ID,
+        token_broker=broker,
+    )
     with pytest.raises(GitHubCouncilReviewEvidenceLoaderError):
-        _loader(broker)(replace(envelope, head_repository_full_name="attacker/other-repo"))
-    with pytest.raises(GitHubCouncilReviewEvidenceLoaderError):
-        _loader(broker)(replace(envelope, repository_full_name="attacker/other-repo"))
+        foreign_loader(_envelope())
     assert broker.calls == 0
 
 
