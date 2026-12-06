@@ -240,10 +240,39 @@ def _build_payload(
         raise CouncilExecutionReceiptError("Provider output is empty or exceeds the bounded result size.")
     if isinstance(execution.input_tokens, bool) or not isinstance(execution.input_tokens, int) or execution.input_tokens < 0:
         raise CouncilExecutionReceiptError("Provider input token usage is invalid.")
-    if isinstance(execution.output_tokens, bool) or not isinstance(execution.output_tokens, int) or execution.output_tokens < 0:
-        raise CouncilExecutionReceiptError("Provider output token usage is invalid.")
+    usage_limits = {
+        "input_tokens": (execution.input_tokens, 1_000_000),
+        "output_tokens": (execution.output_tokens, 16_384),
+        "cached_input_tokens": (execution.cached_input_tokens, 1_000_000),
+        "cache_write_30m_tokens": (execution.cache_write_30m_tokens, 1_000_000),
+        "cache_write_12h_tokens": (execution.cache_write_12h_tokens, 1_000_000),
+    }
+    for name, (value, maximum) in usage_limits.items():
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= maximum:
+            raise CouncilExecutionReceiptError(f"Provider {name} usage is invalid.")
+    if (
+        execution.cached_input_tokens
+        + execution.cache_write_30m_tokens
+        + execution.cache_write_12h_tokens
+        > execution.input_tokens
+    ):
+        raise CouncilExecutionReceiptError("Cached and cache-write token usage exceeds total input tokens.")
     if isinstance(execution.actual_cost_vnd_minor, bool) or not isinstance(execution.actual_cost_vnd_minor, int) or execution.actual_cost_vnd_minor < 0:
         raise CouncilExecutionReceiptError("Settled provider cost is invalid.")
+    if (
+        reservation.get("provider_attempt_started") is not True
+        or reservation.get("credential_issued") is not True
+        or reservation.get("data_classification") != "public_business_information"
+    ):
+        raise CouncilExecutionReceiptError(
+            "The settled reservation does not prove a one-time credentialed provider attempt on public data."
+        )
+    if (
+        execution.input_tokens > reservation.get("requested_input_tokens", -1)
+        or execution.output_tokens > reservation.get("requested_output_tokens", -1)
+        or execution.actual_cost_vnd_minor > reservation.get("estimated_cost_vnd_minor", -1)
+    ):
+        raise CouncilExecutionReceiptError("Actual provider usage or cost exceeded the owner-approved reservation.")
     if runtime_sha256 is not None:
         _digest(runtime_sha256, "runtime_sha256")
     if reservation.get("provider_name") == "ollama_local":
