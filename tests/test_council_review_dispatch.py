@@ -168,12 +168,13 @@ def _make_fixture(tmp_path, *, expired=False, packet_mismatch=False):
         },
     }
     packet_bytes = _canonical(packet_payload)
-    packet_sha256 = hashlib.sha256(packet_bytes).hexdigest()
+    assigned_packet_sha256 = hashlib.sha256(packet_bytes).hexdigest()
     if packet_mismatch:
-        packet_sha256 = hashlib.sha256(b"different-packet").hexdigest()
+        packet_payload["unexpected_context"] = "different verified packet content"
+        packet_bytes = _canonical(packet_payload)
     packet = CouncilReviewTaskPacket(
         task_contract_sha256=task_contract_sha256,
-        sha256=packet_sha256,
+        sha256=hashlib.sha256(packet_bytes).hexdigest(),
         canonical_bytes=packet_bytes,
     )
     assignment = {
@@ -189,7 +190,7 @@ def _make_fixture(tmp_path, *, expired=False, packet_mismatch=False):
         "model_id": MODEL,
         "adapter_version": ADAPTER,
         "task_contract_sha256": task_contract_sha256,
-        "task_input_sha256": hashlib.sha256(packet_bytes).hexdigest(),
+        "task_input_sha256": assigned_packet_sha256,
         "assigned_at": _utc(now - timedelta(minutes=1)),
         "expires_at": _utc(now - timedelta(seconds=1) if expired else now + timedelta(minutes=10)),
     }
