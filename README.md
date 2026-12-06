@@ -2,19 +2,20 @@
 
 A governed AI orchestration prototype with local agent execution, durable task/audit state, provider and owner-approval boundaries, and several local-first products. **It is not an autonomous company, is not an unattended service, and is not production-ready.**
 
-## Current status — 5 December 2026
+## Current status — 6 December 2026
 
-- Repository: public — source, Git history, issues, pull requests, workflow logs and workflow artifacts are readable by anyone with repository read access.
-- Live main SHA, completed integrations, open PRs and exact check status: see the [current project checkpoint](docs/PROJECT_STATE.md). The current checkpoint at `72729c87854bd7dc46f0cf41c712d9bb9ed18851` passed CI 6/6, CodeQL 3/3 and signed build/attestation.
-- Integrated stages: Stage 11A and Stages 88–90, plus selective local runtime/evidence integrations and the product recoveries listed below.
-- Current review/integration status is recorded in the [current project checkpoint](docs/PROJECT_STATE.md); this README deliberately avoids pinning a PR number or branch SHA.
-- Hosting: Railway has one API service and a 500 MB volume staged in an unapplied 25-change production patch; there are zero deployments, no live service/domain, and no always-on worker is verified. Do not treat staged configuration as deployed infrastructure.
-- Local inference: a historical owner-machine Ollama `qwen3:1.7b` cycle was recorded against an earlier PR #186 source. Artifact integrity/provenance matched, but the reviewer returned `blocked`; owner acceptance was not granted and the one-run authorization is consumed. PR #186 is now closed as a stale review surface; its branch is preserved. No current-main local run or accepted task completion is claimed.
-- The source-bound engineering council is not operational. The business-opportunity council is separate and remains on a demo-only legacy gateway. PRs #202 and #203 remain Draft without genuine council decisions; documentation-only PR #206 is Draft pending exact-head validation; PRs #186 and #189–#198 were closed with individual recovery notes and their branches preserved.
-- OpenAI, DeepSeek and Groq have individual-agent adapters in the governed execution code, but dispatch defaults remain off; no real provider call or paid usage is verified. Anthropic and Gemini adapters are not implemented.
-- Paid provider execution, external publication, buyer contact and financial actions remain disabled or require their separate owner approval.
+- Repository is public. Treat source, branches, issues, pull requests, workflow logs and artifacts as public; never commit secrets, customer exports or private evidence.
+- Verified `main`: `1e614b9339c021c40894f60b0d65096fcbb1da2c`. Exact main CI passed all six Ubuntu/macOS/Windows × Python 3.11/3.12 jobs; CodeQL passed all three analyzers. See [the current checkpoint](docs/PROJECT_STATE.md) for run links and PR state.
+- The latest merged PR #210 changed the owner project instruction document only; it did not change application code or infrastructure.
+- PR #208 is open + Draft at exact head `3013c6d4eee7660d01947ec03dabe3a3acc04e81`. Its exact-head PR-event CI passed 6/6, push CI passed 6/6, and CodeQL passed 3/3 (16/16 combined check runs). It still has zero independent reviews and zero inline review threads; the complete-diff human security review remains outstanding. The frozen bootstrap snapshot `54cc5e0fc6bd330f4cfe11ff2b98487b35665865` is separately preserved as the base of PR #212.
+- PR #202 and #203 remain Draft recovery candidates. PR #207 was closed as stale; its branch and unique expanded research were preserved.
+- PR #212 is the separate one-time Stage 98 enablement PR, open/Draft at exact head `4a1a25f0d3e81d050f322e62dfad14c81c5462cc`, based on the frozen bootstrap snapshot. Push CI and PR CI each passed 6/6; CodeQL passed 3/3; all three reviewer-admission jobs were skipped. No live reviewer inference, signed execution receipt, authenticated vote or Council decision exists.
+- PR #213 proposes the owner-selected Apache-2.0 licence at exact head `7a1be8acf00ecbfc79ba439da2e4764ce01431b9`; exact-head checks passed 15/15, including CI 6/6, CodeQL 3/3 and all four standalone product builds. The licence is not effective on `main` until PR #213 is merged.
+- Railway has one API service and a 500 MB volume staged-create only in a 25-change production patch. Live inventory reports zero deployments, no live service/domain and no always-on worker; no deploy was triggered.
+- OpenAI, DeepSeek and Groq individual-agent adapters exist, but dispatch remains disabled. The business-opportunity council uses a demo-only legacy gateway. No live provider call, paid usage, customer sale or revenue is verified.
+- Historical local Ollama review ended blocked; its one-run authorization is consumed. Do not replay it.
 
-See [the current project checkpoint](docs/PROJECT_STATE.md) for live commit, PR, CI and operational evidence. Historical stage documents are snapshots, not current-state authority.
+See [the canonical project checkpoint](docs/PROJECT_STATE.md) for current architecture, dependencies, exact evidence and the single next action.
 
 ## Included products and utilities
 
@@ -49,7 +50,7 @@ The current source has two distinct provider/council paths. Do not conflate them
 - **Business-opportunity council:** the legacy five-role research/strategy/critic/executive flow still uses the demo-only `LLMGateway`. Non-demo startup fails closed with `governed_provider_dispatch_runtime_not_integrated`. It does not review GitHub PR diffs.
 - **Individual-agent provider execution:** `ProviderDispatchExecutionService` is a shared one-attempt executor. It supports the OpenAI Responses adapter plus fixed-base-URL DeepSeek and Groq Chat Completions adapters. These are wired through the same authenticated run, exact owner approval, VND reservation, immutable price binding, credential broker and usage-receipt controls.
 - **Default-off:** `DEMO_MODE=true`; `OPENAI_AGENT_DISPATCH_ENABLED=false`, `DEEPSEEK_AGENT_DISPATCH_ENABLED=false`, `GROQ_AGENT_DISPATCH_ENABLED=false`; live billing-limit and data-sharing attestations are false by default. These adapters exist in source, not as proof of working provider accounts, enabled dispatch, a credential accessible to a remote worker, or a successful network call.
-- **Engineering source-review council:** Stage 98 is a documentation protocol only. The business-opportunity handler and the individual-agent provider API are not wired to a typed GitHub PR/diff review round, authenticated reviewer assignment, immutable vote ledger and unanimous aggregate decision. This is the current blocker for source changes.
+- **Engineering source-review council:** Stage 98's source-review protocol was first merged as a documentation specification. PR #208 contains unmerged bootstrap primitives for immutable source evidence, role-scoped task packets and OIDC admission, but the business-opportunity handler and individual-agent provider API are not yet wired to an operational GitHub PR/diff round with authenticated reviewer workflows, cryptographically verified execution receipts, immutable votes and a unanimous aggregate decision. This remains the source-change gate.
 - Anthropic and Gemini adapters are not implemented in the governed executor.
 - Ollama remains a bounded operator-started local inference path. A previous local review authorization was consumed; do not replay it or assume a new run is permitted.
 
@@ -91,7 +92,7 @@ GitHub Actions CI runs Python 3.11 and 3.12 on Ubuntu, macOS and Windows. Select
 - The Docker build context is restricted by `.dockerignore` to the project metadata, README and application source. Review this allowlist before adding COPY inputs.
 - `.railway/railway.ts` is an unapplied proposal. It does not create services, storage, backups, secrets or a public domain. Do not provision billable resources without owner approval.
 - The proposed topology is one API/worker instance with persistent storage. Do not scale SQLite to multiple replicas; finish the shared PostgreSQL/schema migration first.
-- Main branch protection is currently disabled. It must be configured in GitHub repository administration by an actor with the required permissions.
+- The active `main` repository ruleset is ID `28840062`. A live GitHub read on 6 December 2026 confirms it requires one approving review, approval of the latest push, resolved review threads, stale-approval dismissal after new commits, all six CI matrix jobs and all three CodeQL analyzers; deletion and non-fast-forward restrictions remain active, with no bypass actors. `dismiss_stale_reviews_on_push=true` now satisfies the Stage 98 stale-review invalidation policy check. Classic branch-protection enforcement is disabled; the repository ruleset is active.
 - The current container runs as root. A non-root change needs a tested persistent-volume ownership plan before it is safe to apply.
 - A successful Cloudflare PR check is a branch preview, not proof of a production deployment or canonical production hostname.
 

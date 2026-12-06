@@ -2,9 +2,9 @@
 
 **Status:** operating policy for the bootstrap system; not a claim that unattended production execution is already active.
 
-## Current verified operating state — 5 December 2026
+## Current verified operating state — 6 December 2026
 
-The code contains a bounded local agent runtime and a durable control plane, but no running always-on service or production worker is verified. The business-opportunity council remains demo-only; the individual-agent OpenAI/DeepSeek/Groq executor is default-off; the GitHub source-review council is not yet implemented. Railway resources are staged but unapplied. See [`PROJECT_STATE.md`](PROJECT_STATE.md) for exact current commit, checks, operational status and next dependency.
+The code contains a bounded local agent runtime and durable control plane, but no running always-on service or production worker is verified. The business-opportunity council remains demo-only; the individual-agent OpenAI/DeepSeek/Groq executor is default-off; the GitHub source-review council is being bootstrapped on Draft PR #208 and is not operational. Railway resources are staged but unapplied. See [`PROJECT_STATE.md`](PROJECT_STATE.md) for exact current commit, checks, PR status, deployment state and next dependency.
 
 This charter defines the intended operating policy. It does not grant paid model use, keyring access, deployment, publishing, buyer contact or financial authority.
 

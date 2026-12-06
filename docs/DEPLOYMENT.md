@@ -1,6 +1,6 @@
 # Deployment checklist
 
-> **Current deployment state — 5 December 2026:** Railway has one API service and one 500 MB volume staged in an unapplied 25-change production patch. There are zero verified deployments, no live domain and no running always-on worker. Treat the patch as a proposal only. Keep provider dispatch and external actions disabled. The deployment checklist below describes prerequisites and historical implementation decisions; the current status is in [`PROJECT_STATE.md`](PROJECT_STATE.md).
+> **Current deployment state — 6 December 2026:** Railway's production environment contains one staged-create API service and one staged-create 500 MB volume in an unapplied 25-change patch. The deployment inventory is empty: zero deployments, no live service/domain and no running always-on worker. Treat the patch as a proposal only. Keep provider dispatch and external actions disabled. Current operational evidence is maintained in [`PROJECT_STATE.md`](PROJECT_STATE.md).
 
 
 ## GitHub
@@ -98,7 +98,7 @@ Main now contains PR #179 (`e0bebf86957e926e727a320844175acc0c81e9b4`). The goal
 
 The bounded local `AgentRuntimeClient` and independent `AgentReviewClient` remain separate loopback CLIs rather than one supervised process. Do not expose those CLIs on a public interface or persist their one-time agent credentials in plaintext. A secure local supervisor and reviewed token handoff are required before a real product workload can be run end-to-end.
 
-Keep `DEMO_MODE=true`, all provider dispatch flags false, and Railway resources unapplied. The main branch is currently unprotected. The staged Railway service/volume plan is not a deployed service and carries separate recurring-cost approval, backup/restore and public-domain gates. No provider API request, customer release, sale or payout is evidenced.
+Keep `DEMO_MODE=true`, all provider dispatch flags false, and Railway resources unapplied. A live read on 6 December 2026 confirms active main ruleset `28840062` requires one approving review, latest-push approval, review-thread resolution, dismissal of stale approvals after new commits, and all nine strict CI/CodeQL contexts; branch deletion/non-fast-forward are blocked and there are no bypass actors. The stale-approval policy requirement is now satisfied. Classic branch-protection enforcement is disabled; the active repository ruleset is authoritative. The staged Railway service/volume plan is not a deployed service and carries separate recurring-cost approval, backup/restore and public-domain gates. No provider API request, customer release, sale or payout is evidenced.
 
 
 ## Bounded local goal-to-review run

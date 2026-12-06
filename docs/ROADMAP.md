@@ -2,19 +2,18 @@
 
 The project advances through evidence gates. A later phase must not be started merely because the earlier software was built; it starts when the earlier phase passes its acceptance criteria. Historical stages below describe the state when each stage was completed; use `docs/PROJECT_STATE.md` for the current integrated baseline, live deployment status and next action.
 
-## Current execution checkpoint — 5 December 2026
+## Current execution checkpoint — 6 December 2026
 
-The current integrated baseline, exact checks, deployment truth, active issues and single next action live in [`docs/PROJECT_STATE.md`](PROJECT_STATE.md). Do not use the dated status text in later stage reports as current state without re-verifying it.
+The authoritative integrated baseline, exact validation, active PRs, deployment truth and single next action live in [`docs/PROJECT_STATE.md`](PROJECT_STATE.md). This summary is intentionally short; stage entries below remain historical implementation evidence, not a second active backlog.
 
-- Main: `72729c87854bd7dc46f0cf41c712d9bb9ed18851`; current main CI 6/6, CodeQL 3/3, signed wheel build/attestation 2/2.
-- Stage 11A and Stages 88–94 are integrated; Stage 94 local-runtime safeguards were selectively recovered via PR #200; Stage 95 failure-closure was selectively recovered and merged via PR #201. Stage 109B.4/B's structural trust-bundle parser and caller-pinned signature verifier were selectively recovered via PR #199. Stage 98 is merged as a documentation-only protocol via PR #205. Existing queue, goal/run/message ledgers, provider executor, keyring/budget controls and artifact/evidence verifiers must be reused.
-- OpenAI Responses and DeepSeek/Groq adapters are implemented for individual-agent runs but remain default-off. The five-role business-opportunity council still uses the demo-only legacy gateway.
-- The GitHub source-review council is not implemented. Issue #204 is the first dependency; do not start parallel source-code stages until genuine, independent exact-source approval is possible.
-- PRs #202 and #203 remain Draft and unapproved; documentation-only PR #206 is Draft pending exact-head CI/CodeQL. PR #186 and stale stacked PRs #189–#198 were closed with recovery notes; all branches/commits are preserved for selective recovery.
-- Railway resources are staged only: one API service and one 500 MB volume in an unapplied patch; no deployment, live domain or always-on worker is verified. SQLite remains single-instance.
-- No paid provider execution, customer sale, buyer contact, public publishing or payout is evidenced.
+- Current `main`: `1e614b9339c021c40894f60b0d65096fcbb1da2c`; CI 6/6 and CodeQL 3/3 passed on this exact commit.
+- PR #210 merged the 6 December owner-instruction revision; documentation-only.
+- PR #208 is the single Stage 98 bootstrap surface, Draft and based on current main at frozen head `54cc5e0fc6bd330f4cfe11ff2b98487b35665865`. Exact-head CI [47590937791](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47590937791) passed 6/6 and CodeQL [47590933369](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47590933369) passed 3/3. The one-time independent human security review remains outstanding; no role workflows, trusted execution receipts or Council votes exist. The live main ruleset still fails the required stale-review invalidation condition.
+- PRs #202 and #203 remain Draft recovery candidates on old bases. PR #207 was closed as stale with its branch preserved.
+- Existing queue, ledgers, provider executor, budget/credential controls, evidence tooling and products must be reused, not rebuilt.
+- Railway API service and volume remain staged-create only in a 25-change patch; live inventory reports zero deployments and no running worker. Provider dispatch remains default-off and no revenue is evidenced.
 
-The stage entries below are historical implementation reports, not an active task list. Keep one next action in the current checkpoint and update the roadmap summary only when the dependency order changes.
+The stage entries below are historical implementation reports, not an active task list. Keep one next action in the current checkpoint and update this summary only when the dependency order materially changes.
 
 ## Stage 09A — Interactive owner command console
 

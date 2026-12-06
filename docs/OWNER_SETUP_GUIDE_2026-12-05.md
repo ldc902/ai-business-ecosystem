@@ -39,33 +39,22 @@ If the command reports that no approved operating-system keyring is available, s
 
 **Important:** Creating and storing the key does not execute a model call, authorize spending, or make the ecosystem operational. The keyring is local to this Windows user account; it is not automatically available to Railway or another machine. A separate exact, one-time approval and budget reservation is still required before any paid inference.
 
-## B. Protect the `main` branch on GitHub
+## B. Protect the `main` branch on GitHub — verified complete
 
-Open this direct repository settings page while signed in to the GitHub account that administers the repository:
+No further setup action is required for the stale-approval setting. A live read of repository ruleset ID `28840062` on 6 December 2026 confirms that the active `main` ruleset has:
 
-https://github.com/ldc902/ai-business-ecosystem/settings/branches
+- One required approving review.
+- Approval of the latest push (`require_last_push_approval=true`).
+- Stale-approval dismissal after new commits (`dismiss_stale_reviews_on_push=true`).
+- Required review-thread resolution.
+- All nine required checks: six Ubuntu/macOS/Windows × Python 3.11/3.12 matrix jobs and three CodeQL analyzers.
+- Strict required-check policy, branch deletion and non-fast-forward restrictions, and no bypass actors.
 
-1. Open **Settings → Branches**, then choose **Add branch protection rule** (or the equivalent ruleset option shown by GitHub).
-2. Set the branch name pattern to exactly `main`.
-3. Enable **Require a pull request before merging**.
-4. Enable **Require status checks to pass before merging** and select the nine checks below. Search for each exact name in GitHub's check picker:
-   - `test (ubuntu-latest, 3.11)`
-   - `test (ubuntu-latest, 3.12)`
-   - `test (windows-latest, 3.11)`
-   - `test (windows-latest, 3.12)`
-   - `test (macos-latest, 3.11)`
-   - `test (macos-latest, 3.12)`
-   - `Analyze (python)`
-   - `Analyze (javascript-typescript)`
-   - `Analyze (actions)`
-5. Also enable **Require branches to be up to date before merging**.
-6. Enable the options that prevent force-pushing and deleting the protected branch. Where available, prevent administrators from bypassing the rule.
-7. Do not require a human approval count just to satisfy this initial baseline; the intended source-change approval is the independent AI council. Do not merge source PRs merely because these nine technical checks pass: the source-bound AI-council gate is not yet implemented.
-8. Save the rule.
+The authoritative configuration is the [live GitHub ruleset](https://github.com/ldc902/ai-business-ecosystem/rules/28840062). Do not create a duplicate classic branch-protection rule or weaken any existing rule. When new commits are pushed to a pull request, GitHub dismisses the prior approval so the latest source revision must be reviewed again.
 
-If the Settings tab or save action is unavailable, the signed-in account may not have repository Administrator access. Stop there; do not change permissions or create another account.
+This establishes repository policy only. It does not make the AI Council operational, replace the independent human bootstrap review, prove reviewer inference, or authorize merge/deployment. Keep provider dispatch default-off and Railway resources staged until their separate gates are satisfied.
 
-**Validation after saving:** send only a message saying the rule was saved. I will re-read GitHub's branch/ruleset endpoint and confirm whether `main` now reports as protected. Do not send access tokens or screenshots showing private settings.
+Do not send access tokens or screenshots containing private settings.
 
 ## What I will keep doing
 
