@@ -139,6 +139,12 @@ def _fixtures(tmp_path):
     reservation = {
         "reservation_id": reservation_id,
         "status": "settled",
+        "provider_attempt_started": True,
+        "credential_issued": True,
+        "data_classification": "public_business_information",
+        "requested_input_tokens": 100,
+        "requested_output_tokens": 100,
+        "estimated_cost_vnd_minor": 100,
         "provider_name": "openai",
         "model_name": "gpt-4o-mini",
         "agent_id": "architect",
