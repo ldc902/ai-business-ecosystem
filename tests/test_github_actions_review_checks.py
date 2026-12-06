@@ -396,12 +396,14 @@ def stage98_artifact(name: str, artifact_id: int) -> dict:
 
 def stage98_fixture_data() -> dict:
     data = fixture_data()
+    data["runs"][CI_RUN_ID]["head_branch"] = STAGE98_CODEQL_BRANCH
+    data["runs"][CI_RUN_ID]["pull_requests"][0]["head"]["ref"] = STAGE98_CODEQL_BRANCH
     data["runs"][CODEQL_RUN_ID].update(
         workflow_id=STAGE98_CODEQL_WORKFLOW_ID,
         path=STAGE98_CODEQL_WORKFLOW_PATH,
         name=STAGE98_CODEQL_WORKFLOW_NAME,
         event="push",
-        head_branch=HEAD_REF,
+        head_branch=STAGE98_CODEQL_BRANCH,
         pull_requests=[],
     )
     data["jobs"][CODEQL_RUN_ID] = raw_jobs(
@@ -420,7 +422,7 @@ def stage98_fixture_data() -> dict:
 def stage98_expected_digest() -> str:
     pr_associations = ({
         "number": PR_NUMBER,
-        "head_ref": HEAD_REF,
+        "head_ref": STAGE98_CODEQL_BRANCH,
         "head_sha": HEAD_SHA,
         "base_ref": BASE_REF,
         "base_sha": BASE_SHA,
@@ -431,7 +433,7 @@ def stage98_expected_digest() -> str:
         workflow_path=".github/workflows/ci.yml",
         workflow_name="CI",
         event="pull_request",
-        head_branch=HEAD_REF,
+        head_branch=STAGE98_CODEQL_BRANCH,
         associated_prs=pr_associations,
     )
     codeql_run = run_snapshot(
@@ -440,7 +442,7 @@ def stage98_expected_digest() -> str:
         workflow_path=STAGE98_CODEQL_WORKFLOW_PATH,
         workflow_name=STAGE98_CODEQL_WORKFLOW_NAME,
         event="push",
-        head_branch=HEAD_REF,
+        head_branch=STAGE98_CODEQL_BRANCH,
         associated_prs=(),
     )
     ci_jobs = tuple(
@@ -451,7 +453,7 @@ def stage98_expected_digest() -> str:
         job_snapshot(2000 + index, CODEQL_RUN_ID, name, STAGE98_CODEQL_STEPS)
         for index, name in enumerate(CODEQL_JOB_NAMES, start=1)
     )
-    placeholder = make_envelope()
+    placeholder = replace(make_envelope(), head_ref=STAGE98_CODEQL_BRANCH)
     artifacts = tuple(
         VerifiedCodeQLArtifact(
             artifact_id=3000 + index,
@@ -462,7 +464,7 @@ def stage98_expected_digest() -> str:
             expires_at="2026-12-13T01:08:00Z",
             workflow_run_id=CODEQL_RUN_ID,
             repository_id=REPOSITORY_ID,
-            head_branch=HEAD_REF,
+            head_branch=STAGE98_CODEQL_BRANCH,
             head_sha=HEAD_SHA,
             archive_download_url=f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{3000 + index}/zip",
         )
@@ -497,7 +499,7 @@ def test_verifies_exact_pr_ci_matrix_and_dynamic_codeql_analyzers():
 
 def test_verifies_stage98_branch_pinned_codeql_with_exact_artifact_inventory():
     data = stage98_fixture_data()
-    envelope = replace(make_envelope(), check_inventory_sha256=stage98_expected_digest())
+    envelope = replace(make_envelope(), head_ref=STAGE98_CODEQL_BRANCH, check_inventory_sha256=stage98_expected_digest())
     evidence = make_verifier(
         data,
         codeql_workflow_id=STAGE98_CODEQL_WORKFLOW_ID,
@@ -506,7 +508,7 @@ def test_verifies_stage98_branch_pinned_codeql_with_exact_artifact_inventory():
     assert evidence.codeql_run.workflow_id == STAGE98_CODEQL_WORKFLOW_ID
     assert evidence.codeql_run.workflow_path == STAGE98_CODEQL_WORKFLOW_PATH
     assert evidence.codeql_run.event == "push"
-    assert evidence.codeql_run.head_branch == HEAD_REF
+    assert evidence.codeql_run.head_branch == STAGE98_CODEQL_BRANCH
     assert tuple(item.name for item in evidence.codeql_artifacts) == tuple(
         sorted(STAGE98_CODEQL_ARTIFACT_NAMES)
     )
