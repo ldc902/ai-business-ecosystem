@@ -75,11 +75,6 @@ _OIDC_RUN_NAMESPACE = uuid.UUID("7b1d74d8-e1f8-4c3d-83b8-1b91fc4d9f18")
 _OIDC_CORRELATION_NAMESPACE = uuid.UUID("31b330a5-1e5e-4c0e-84dc-7c30a31e6b8d")
 _DECISION_NAMESPACE = uuid.UUID("b41d1e9a-7e54-4f42-83a1-fd5f9c5a3d91")
 _MAX_FINAL_DECISION_EVIDENCE_AGE_SECONDS = 300
-_UNAVAILABLE_DECISION_BLOCKERS = (
-    "pinned_role_workflows_not_integrated",
-    "trusted_server_side_oidc_receiver_not_integrated",
-    "cryptographic_execution_receipt_verifier_not_integrated",
-)
 _MAX_FINDINGS = 50
 _MAX_FINDING_TITLE = 200
 _MAX_FINDING_DESCRIPTION = 2_000
@@ -1609,6 +1604,206 @@ class CouncilReviewLedger:
             )
         return self.get_vote(vote_id)
 
+    @staticmethod
+    def _final_decision_trust_blockers(
+        connection: sqlite3.Connection,
+        *,
+        round_id: str,
+        envelope: CouncilReviewEnvelope,
+        evidence: VerifiedCouncilReviewEvidence,
+    ) -> list[str]:
+        """Require three consumed role identities and three verified signed receipts.
+
+        OIDC JWT/run/evidence validation is completed before the immutable admission
+        record is written. Ed25519 verification and settled-reservation checks are
+        completed by CouncilExecutionReceiptVerifier before the vote is persisted.
+        This final gate requires those append-only records to exist and to bind exactly
+        to the same assignment, vote, receipt, source and current evidence snapshot.
+        """
+        blockers: set[str] = set()
+        tables = {
+            row["name"]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN (?, ?, ?)",
+                (
+                    "council_review_oidc_jti_uses",
+                    "council_execution_receipt_signatures",
+                    "council_review_receipt_verifications",
+                ),
+            ).fetchall()
+        }
+        if "council_review_oidc_jti_uses" not in tables:
+            blockers.add("three_role_oidc_admissions_missing")
+        if "council_execution_receipt_signatures" not in tables:
+            blockers.add("three_signed_execution_receipts_missing")
+        if blockers:
+            return sorted(blockers)
+
+        assignments = connection.execute(
+            "SELECT * FROM council_review_assignments WHERE round_id=? ORDER BY role",
+            (round_id,),
+        ).fetchall()
+        votes = connection.execute(
+            "SELECT * FROM council_review_votes WHERE round_id=? ORDER BY role",
+            (round_id,),
+        ).fetchall()
+        assignments_by_role = {row["role"]: row for row in assignments}
+        votes_by_assignment = {row["assignment_id"]: row for row in votes}
+        if set(assignments_by_role) != _REVIEW_ROLES or len(votes) != 3:
+            blockers.add("three_role_unanimous_votes_missing")
+            return sorted(blockers)
+
+        repo = envelope.repository_full_name
+        merge_ref = f"refs/pull/{envelope.pull_request_number}/merge"
+        expected_caller_ref = (
+            f"{repo}/.github/workflows/council-review-dispatch.yml@{merge_ref}"
+        )
+        expected_candidate_deployments = canonical_json_bytes(
+            list(evidence.candidate_head_deployment_ids)
+        ).decode("utf-8")
+
+        for role in sorted(_REVIEW_ROLES):
+            assignment = assignments_by_role[role]
+            vote = votes_by_assignment.get(assignment["assignment_id"])
+            if (
+                vote is None
+                or vote["round_id"] != round_id
+                or vote["role"] != role
+                or vote["agent_id"] != assignment["agent_id"]
+                or vote["credential_id"] != assignment["credential_id"]
+                or vote["run_id"] != assignment["run_id"]
+                or vote["outcome"] != "approve"
+            ):
+                blockers.add("three_role_unanimous_votes_missing")
+                continue
+
+            admission = connection.execute(
+                """
+                SELECT * FROM council_review_oidc_jti_uses
+                WHERE round_id=? AND assignment_id=? AND role=?
+                """,
+                (round_id, assignment["assignment_id"], role),
+            ).fetchone()
+            if admission is None:
+                blockers.add("three_role_oidc_admissions_missing")
+                continue
+
+            expected_admission = {
+                "agent_id": assignment["agent_id"],
+                "credential_id": assignment["credential_id"],
+                "run_id": assignment["run_id"],
+                "repository_full_name": repo,
+                "repository_id": evidence.repository_id,
+                "pull_request_number": envelope.pull_request_number,
+                "base_ref": envelope.base_ref,
+                "base_sha": envelope.base_sha,
+                "head_ref": envelope.head_ref,
+                "head_sha": envelope.head_sha,
+                "caller_workflow_ref": expected_caller_ref,
+                "source_evidence_sha256": evidence.source_evidence_sha256,
+                "check_inventory_sha256": evidence.check_inventory_sha256,
+                "policy_evidence_sha256": evidence.policy_evidence_sha256,
+                "admission_evidence_sha256": evidence.sha256,
+                "ci_run_id": evidence.ci_run_id,
+                "ci_run_attempt": evidence.ci_run_attempt,
+                "codeql_run_id": evidence.codeql_run_id,
+                "codeql_run_attempt": evidence.codeql_run_attempt,
+                "ruleset_id": evidence.ruleset_id,
+                "ruleset_updated_at": evidence.ruleset_updated_at,
+                "deployment_inventory_complete": 1,
+                "candidate_head_deployment_ids_json": expected_candidate_deployments,
+            }
+            if any(admission[key] != expected for key, expected in expected_admission.items()):
+                blockers.add("three_role_oidc_admissions_mismatch")
+                continue
+            reusable_prefix = (
+                f"{repo}/.github/workflows/council-review-{role}.yml@"
+            )
+            reusable_sha = admission["job_workflow_ref"].removeprefix(reusable_prefix)
+            if (
+                admission["workflow_run_id"] < 1
+                or admission["workflow_run_attempt"] < 1
+                or not re.fullmatch(r"[0-9a-f]{40}", admission["caller_sha"])
+                or not re.fullmatch(r"[0-9a-f]{40}", admission["workflow_sha"])
+                or not admission["job_workflow_ref"].startswith(reusable_prefix)
+                or not re.fullmatch(r"[0-9a-f]{40}", reusable_sha)
+            ):
+                blockers.add("three_role_oidc_admissions_mismatch")
+                continue
+
+            receipt = connection.execute(
+                """
+                SELECT r.*, v.verification_status, v.evidence_sha256 AS verified_evidence_sha256
+                FROM council_review_receipts r
+                LEFT JOIN council_review_receipt_verifications v ON v.receipt_id=r.receipt_id
+                WHERE r.receipt_id=? AND r.round_id=? AND r.assignment_id=?
+                """,
+                (vote["receipt_id"], round_id, assignment["assignment_id"]),
+            ).fetchone()
+            signed = connection.execute(
+                """
+                SELECT * FROM council_execution_receipt_signatures
+                WHERE receipt_id=?
+                """,
+                (vote["receipt_id"],),
+            ).fetchone()
+            if (
+                receipt is None
+                or receipt["verification_status"] != "verified"
+                or signed is None
+                or signed["evidence_sha256"] != receipt["receipt_sha256"]
+                or receipt["verified_evidence_sha256"] != receipt["receipt_sha256"]
+            ):
+                blockers.add("three_signed_execution_receipts_missing")
+                continue
+            try:
+                signed_document = json.loads(signed["signed_document_json"])
+                signed_bytes = canonical_json_bytes(signed_document)
+                payload = signed_document.get("payload")
+                signature_document_valid = (
+                    signed_document.get("schema_version") == 1
+                    and isinstance(signed_document.get("key_id"), str)
+                    and bool(signed_document.get("key_id"))
+                    and isinstance(signed_document.get("signature"), str)
+                    and bool(signed_document.get("signature"))
+                    and isinstance(payload, dict)
+                    and signed_bytes.decode("utf-8") == signed["signed_document_json"]
+                    and hashlib.sha256(signed_bytes).hexdigest() == signed["evidence_sha256"]
+                )
+            except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                signature_document_valid = False
+                payload = None
+            expected_receipt_payload = {
+                "receipt_id": vote["receipt_id"],
+                "round_id": round_id,
+                "assignment_id": assignment["assignment_id"],
+                "envelope_sha256": envelope.sha256,
+                "task_input_sha256": assignment["task_input_sha256"],
+                "task_contract_sha256": assignment["task_contract_sha256"],
+                "agent_id": assignment["agent_id"],
+                "credential_id": assignment["credential_id"],
+                "role": role,
+                "run_id": assignment["run_id"],
+                "correlation_id": assignment["correlation_id"],
+                "registry_version": assignment["registry_version"],
+                "provider_id": assignment["provider_id"],
+                "model_id": assignment["model_id"],
+                "adapter_version": assignment["adapter_version"],
+                "source_sha": envelope.head_sha,
+            }
+            if (
+                not signature_document_valid
+                or any(payload.get(key) != expected for key, expected in expected_receipt_payload.items())
+                or receipt["envelope_sha256"] != envelope.sha256
+                or receipt["task_input_sha256"] != assignment["task_input_sha256"]
+                or receipt["provider_id"] != assignment["provider_id"]
+                or receipt["model_id"] != assignment["model_id"]
+                or receipt["adapter_version"] != assignment["adapter_version"]
+            ):
+                blockers.add("three_signed_execution_receipts_mismatch")
+
+        return sorted(blockers)
+
     def record_decision(
         self,
         round_id: str,
@@ -1618,13 +1813,11 @@ class CouncilReviewLedger:
         decided_by: str,
         decided_at: str | None = None,
     ) -> dict[str, Any]:
-        """Persist one deterministic council decision, failing closed on missing trust roots.
+        """Persist a deterministic decision only from unanimous, independently bound evidence.
 
-        The current bootstrap deliberately cannot emit approved_for_merge_consideration.
-        Even when the stored vote ledger reaches ready_for_evaluation, pinned role
-        workflows, a trusted server-side OIDC receiver and a cryptographic execution
-        receipt verifier must exist before an affirmative council decision is possible.
-        This record is advisory only and never grants merge or deployment authority.
+        The affirmative value is merge consideration only. It never grants merge or
+        deployment authority. The three immutable OIDC admissions and signed receipt
+        records must match the exact current source/check/policy evidence and votes.
         """
         _uuid(round_id, "round_id")
         if not isinstance(envelope, CouncilReviewEnvelope):
@@ -1691,8 +1884,13 @@ class CouncilReviewLedger:
                 decision = "blocked"
                 reasons = ["council_requirements_blocked"]
             elif status == "ready_for_evaluation":
-                decision = "blocked"
-                reasons = sorted(_UNAVAILABLE_DECISION_BLOCKERS)
+                reasons = self._final_decision_trust_blockers(
+                    connection,
+                    round_id=round_id,
+                    envelope=envelope,
+                    evidence=evidence,
+                )
+                decision = "blocked" if reasons else "approved_for_merge_consideration"
             else:
                 raise CouncilReviewConflict(
                     "A final council decision cannot be recorded before the round reaches a terminal review state."

@@ -394,6 +394,33 @@ class CouncilReviewVoteSubmissionService:
             raise CouncilReviewVoteSubmissionError(
                 "The verified reviewer receipt or vote could not be committed to the immutable Council ledger."
             ) from None
+        # Persist the deterministic round decision as soon as the immutable ledger
+        # reaches a terminal state. The final decision rechecks the same fresh evidence,
+        # all three consumed role identities and each signed receipt record. A failure
+        # here never rolls back or misreports the already-persisted vote.
+        round_status = self.ledger.get_round_status(round_id)
+        decision = None
+        decision_persisted = False
+        decision_persistence_failed = False
+        if round_status in {
+            "ready_for_evaluation",
+            "blocked",
+            "changes_requested",
+            "stale",
+            "expired",
+        }:
+            try:
+                decision = self.ledger.record_decision(
+                    round_id,
+                    envelope=envelope,
+                    evidence=evidence,
+                    decided_by="council-decision-service",
+                )
+                decision_persisted = True
+                round_status = decision["decision"]
+            except Exception:
+                decision_persistence_failed = True
+
         return {
             "round_id": round_id,
             "vote_id": vote["vote_id"],
@@ -402,4 +429,10 @@ class CouncilReviewVoteSubmissionService:
             "findings_sha256": vote["findings_sha256"],
             "receipt_id": vote["receipt_id"],
             "recorded_at": vote["created_at"],
+            "round_status": round_status,
+            "decision_persisted": decision_persisted,
+            "decision_persistence_failed": decision_persistence_failed,
+            "decision": None if decision is None else decision["decision"],
+            "decision_reasons": [] if decision is None else decision["reasons"],
+            "decision_sha256": None if decision is None else decision["decision_sha256"],
         }

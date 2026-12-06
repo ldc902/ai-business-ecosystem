@@ -33,6 +33,16 @@ The workflows are deliberately **disabled by default**. They run only when the o
 
 This is only a workflow identity-admission increment. An admitted job does **not** execute a model, create a vote, establish quorum, approve a merge or authorize deployment. The trusted production receiver, OIDC JWKS/binding configuration, fresh evidence loader, provider execution service integration, signing-key custody and vote service still require trusted host wiring. No PR workflow has been run against a live Council endpoint.
 
+## Deterministic final-decision gate
+
+The ledger no longer hard-codes every unanimous review to `blocked`. A final `approved_for_merge_consideration` record is now possible **only** after its existing readiness rules (three unanimous approve votes, no high/critical findings, three verified receipts and at least two provider/model/adapter lineages) pass **and** the final transaction confirms:
+
+- Three immutable, one-time GitHub OIDC admissions, one for each mandatory role, matching the exact repository, PR, base/head SHAs, dispatcher/reusable-workflow refs, CI and CodeQL run IDs/attempts, current ruleset, complete deployment inventory, and the same fresh evidence digests.
+- Three append-only Ed25519 execution-signature records, each bound to the exact vote receipt, assignment, round, source SHA, role and provider/model/adapter snapshot. The vote service cryptographically verifies each signature and settled reservation before the corresponding vote can be written; the decision gate cross-checks those stored verification/signature records.
+- Evidence remains within the five-minute final-decision freshness window and the repository policy inventory contains no in-progress production deployment.
+
+Missing or mismatched admissions/signatures produce a deterministic `blocked` decision with explicit reasons. Stale or expired evidence still produces `stale`. `approved_for_merge_consideration` remains advisory: it does not merge, deploy, or authorize any owner-gated side effect. The final voter submission now asks the ledger to persist the deterministic round decision once the vote set becomes terminal; it never fabricates a missing vote or receipt.
+
 ## Deliberate limitations
 
 This increment does **not** make Stage 98 operational by itself:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import sqlite3
@@ -9,7 +10,13 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
 from ai_company.agent_registry import AgentRegistry
+from ai_company.council_review_execution import (
+    CouncilExecutionReceiptSignatureStore,
+    SignedCouncilExecutionReceipt,
+)
 from ai_company.council_review_envelope import CouncilReviewEnvelope, CouncilReviewEnvelopeError
 from ai_company.github_actions_oidc import VerifiedReviewerWorkflowIdentity
 from ai_company.github_actions_reviewer_run import VerifiedReviewerRunPRBinding
@@ -655,7 +662,7 @@ def test_three_verified_votes_reach_only_ready_for_evaluation_not_approval(tmp_p
     assert len(snapshot["events"]) == 13
 
 
-def test_deterministic_council_decision_blocks_until_trust_adapters_exist(tmp_path):
+def test_deterministic_council_decision_blocks_without_role_admissions_and_signed_receipts(tmp_path):
     ledger, envelope, evidence = create_open_round_with_evidence(tmp_path)
     for role in ("architect", "reviewer", "test_engineer"):
         assignment = add_assignment(ledger, envelope, role)
@@ -679,9 +686,8 @@ def test_deterministic_council_decision_blocks_until_trust_adapters_exist(tmp_pa
     )
     assert decision["decision"] == "blocked"
     assert decision["reasons"] == [
-        "cryptographic_execution_receipt_verifier_not_integrated",
-        "pinned_role_workflows_not_integrated",
-        "trusted_server_side_oidc_receiver_not_integrated",
+        "three_role_oidc_admissions_missing",
+        "three_signed_execution_receipts_missing",
     ]
     assert len(decision["decision_sha256"]) == 64
     assert ledger.get_round_status(envelope.round_id) == "blocked"
@@ -713,6 +719,124 @@ def test_deterministic_council_decision_blocks_until_trust_adapters_exist(tmp_pa
             )
     finally:
         connection.close()
+
+
+def _signed_test_receipt(ledger, signature_store, envelope, assignment):
+    receipt_id = f"receipt-{assignment.role}-{uuid.uuid4().hex}"
+    issued_at = timestamp()
+    output_sha256 = digest("signed-test-output-" + assignment.role)
+    payload = {
+        "schema_version": 1,
+        "receipt_id": receipt_id,
+        "round_id": envelope.round_id,
+        "assignment_id": assignment.assignment_id,
+        "envelope_sha256": envelope.sha256,
+        "task_input_sha256": assignment.task_input_sha256,
+        "task_contract_sha256": assignment.task_contract_sha256,
+        "model_input_sha256": digest("model-input-" + assignment.role),
+        "provider_id": assignment.provider_id,
+        "model_id": assignment.model_id,
+        "adapter_version": assignment.adapter_version,
+        "agent_id": assignment.agent_id,
+        "credential_id": assignment.credential_id,
+        "role": assignment.role,
+        "run_id": assignment.run_id,
+        "correlation_id": assignment.correlation_id,
+        "registry_version": assignment.registry_version,
+        "source_sha": envelope.head_sha,
+        "reservation_id": str(uuid.uuid4()),
+        "provider_response_id": "resp_" + uuid.uuid4().hex,
+        "output_sha256": output_sha256,
+        "runtime_sha256": None,
+        "input_tokens": 20,
+        "output_tokens": 10,
+        "cached_input_tokens": 2,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0,
+        "actual_cost_vnd_minor": 42,
+        "currency": "VND",
+        "budget_status": "settled",
+        "issued_at": issued_at,
+    }
+    payload_json = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
+    private_key = Ed25519PrivateKey.generate()
+    signature = base64.urlsafe_b64encode(
+        private_key.sign(payload_json.encode("utf-8"))
+    ).decode("ascii").rstrip("=")
+    signed = SignedCouncilExecutionReceipt(
+        key_id="stage98-decision-test-key",
+        payload_json=payload_json,
+        signature=signature,
+    )
+    signature_store.record(signed)
+    receipt = CouncilExecutionReceipt(
+        receipt_id=receipt_id,
+        assignment_id=assignment.assignment_id,
+        round_id=envelope.round_id,
+        envelope_sha256=envelope.sha256,
+        task_input_sha256=assignment.task_input_sha256,
+        provider_id=assignment.provider_id,
+        model_id=assignment.model_id,
+        adapter_version=assignment.adapter_version,
+        receipt_sha256=signed.evidence_sha256,
+        output_sha256=output_sha256,
+        runtime_sha256=None,
+        issued_at=issued_at,
+    )
+    ledger.record_execution_receipt(receipt, recorded_by="receipt-ingress")
+    ledger.record_receipt_verification(
+        receipt_id,
+        verification_status="verified",
+        verifier_version="receipt-verifier/1",
+        evidence_sha256=signed.evidence_sha256,
+        verified_by="trusted-receipt-verifier",
+    )
+    return receipt
+
+
+def test_final_approval_requires_all_three_authenticated_roles_and_signed_receipts(tmp_path):
+    ledger, envelope, evidence = create_open_round_with_evidence(tmp_path)
+    signatures = CouncilExecutionReceiptSignatureStore(ledger.database_path)
+
+    for role in ("architect", "reviewer", "test_engineer"):
+        assignment = add_oidc_assignment(ledger, envelope, role, workflow_run_id=7300)
+        identity, binding = make_oidc_identity_and_run_binding(
+            envelope,
+            assignment,
+            jti_value="final-decision-" + role,
+            workflow_run_id=7300,
+        )
+        ledger.consume_reviewer_oidc_identity(
+            identity,
+            binding,
+            envelope,
+            evidence,
+            assignment_id=assignment.assignment_id,
+            consumed_by="council-oidc-authenticator",
+        )
+        receipt = _signed_test_receipt(ledger, signatures, envelope, assignment)
+        ledger.record_vote(
+            envelope.round_id,
+            identity=make_context(assignment),
+            outcome="approve",
+            findings=(),
+            artifact_sha256s=(digest("signed-artifact-" + role),),
+            execution_receipt_id=receipt.receipt_id,
+            submitted_by="authenticated-agent-api",
+        )
+
+    assert ledger.get_round_status(envelope.round_id) == "ready_for_evaluation"
+    decision = ledger.record_decision(
+        envelope.round_id,
+        envelope=envelope,
+        evidence=evidence,
+        decided_by="council-decision-service",
+    )
+    assert decision["decision"] == "approved_for_merge_consideration"
+    assert decision["reasons"] == []
+    assert ledger.get_round_status(envelope.round_id) == "approved_for_merge_consideration"
 
 
 def test_decision_cannot_be_finalized_while_votes_are_pending(tmp_path):
