@@ -1383,6 +1383,142 @@ class ProviderDispatchPolicyLedger:
             return False
         return self._pricing_snapshot_matches(binding, schedule)
 
+    def _validate_council_assignment_for_dispatch(
+        self,
+        connection: sqlite3.Connection,
+        reservation: sqlite3.Row,
+        now: datetime,
+    ) -> None:
+        """Revalidate an immutable Council assignment inside the provider write transaction."""
+        required_tables = {
+            "council_review_assignments",
+            "council_review_rounds",
+            "council_review_events",
+            "council_review_votes",
+            "council_review_receipts",
+            "council_review_receipt_verifications",
+            "council_review_decisions",
+        }
+        present_tables = {
+            item["name"]
+            for item in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN "
+                "('council_review_assignments','council_review_rounds',"
+                "'council_review_events','council_review_votes','council_review_receipts',"
+                "'council_review_receipt_verifications','council_review_decisions')"
+            )
+        }
+        if present_tables != required_tables:
+            raise ProviderDispatchPolicyError(
+                "The Council assignment ledger is unavailable or incomplete."
+            )
+
+        assignment = connection.execute(
+            "SELECT * FROM council_review_assignments WHERE run_id=?",
+            (reservation["run_id"],),
+        ).fetchone()
+        if assignment is None:
+            raise ProviderDispatchPolicyError(
+                "The source-bound agent run is unavailable and no Council assignment matches it."
+            )
+        review_round = connection.execute(
+            "SELECT * FROM council_review_rounds WHERE round_id=?",
+            (assignment["round_id"],),
+        ).fetchone()
+        if review_round is None:
+            raise ProviderDispatchPolicyError("The Council assignment's immutable round is unavailable.")
+
+        try:
+            envelope = json.loads(review_round["envelope_json"])
+            assigned_at = datetime.fromisoformat(assignment["assigned_at"].replace("Z", "+00:00"))
+            assignment_expires = datetime.fromisoformat(assignment["expires_at"].replace("Z", "+00:00"))
+            round_expires = datetime.fromisoformat(review_round["expires_at"].replace("Z", "+00:00"))
+        except (TypeError, ValueError, json.JSONDecodeError):
+            raise ProviderDispatchPolicyError(
+                "The Council assignment time/source evidence is malformed."
+            ) from None
+        if (
+            not isinstance(envelope, dict)
+            or any(
+                item.tzinfo is None or item.utcoffset() is None
+                for item in (assigned_at, assignment_expires, round_expires)
+            )
+        ):
+            raise ProviderDispatchPolicyError(
+                "The Council assignment time/source evidence is malformed."
+            )
+
+        roles = {
+            item["role"]
+            for item in connection.execute(
+                "SELECT role FROM council_review_assignments WHERE round_id=?",
+                (assignment["round_id"],),
+            )
+        }
+        invalidated = connection.execute(
+            "SELECT 1 FROM council_review_events WHERE round_id=? "
+            "AND event_type='round_invalidated' LIMIT 1",
+            (assignment["round_id"],),
+        ).fetchone()
+        decision = connection.execute(
+            "SELECT 1 FROM council_review_decisions WHERE round_id=? LIMIT 1",
+            (assignment["round_id"],),
+        ).fetchone()
+        existing_vote = connection.execute(
+            "SELECT 1 FROM council_review_votes WHERE assignment_id=? LIMIT 1",
+            (assignment["assignment_id"],),
+        ).fetchone()
+        prior_blocking_vote = connection.execute(
+            "SELECT 1 FROM council_review_votes WHERE round_id=? "
+            "AND outcome IN ('changes_requested','blocked') LIMIT 1",
+            (assignment["round_id"],),
+        ).fetchone()
+        existing_receipt = connection.execute(
+            "SELECT 1 FROM council_review_receipts WHERE assignment_id=? LIMIT 1",
+            (assignment["assignment_id"],),
+        ).fetchone()
+        rejected_receipt = connection.execute(
+            """
+            SELECT 1
+            FROM council_review_receipts r
+            JOIN council_review_receipt_verifications v ON v.receipt_id=r.receipt_id
+            WHERE r.round_id=? AND v.verification_status='rejected'
+            LIMIT 1
+            """,
+            (assignment["round_id"],),
+        ).fetchone()
+
+        if (
+            roles != {"architect", "reviewer", "test_engineer"}
+            or assignment["round_id"] != review_round["round_id"]
+            or assignment["agent_id"] != assignment["role"]
+            or assignment["role"] not in {"architect", "reviewer", "test_engineer"}
+            or assignment["run_id"] != reservation["run_id"]
+            or assignment["agent_id"] != reservation["agent_id"]
+            or assignment["correlation_id"] != reservation["correlation_id"]
+            or assignment["registry_version"] != reservation["agent_registry_version"]
+            or assignment["role"] != reservation["agent_role"]
+            or assignment["provider_id"] != reservation["provider_name"]
+            or assignment["model_id"] != reservation["model_name"]
+            or assignment["adapter_version"] != reservation["adapter_version"]
+            or assignment["task_contract_sha256"] != reservation["task_contract_sha256"]
+            or envelope.get("head_ref") != reservation["source_branch"]
+            or envelope.get("head_sha") != reservation["source_sha"]
+            or reservation["data_classification"] != "public_business_information"
+            or assigned_at > now
+            or assignment_expires <= now
+            or round_expires <= now
+            or invalidated is not None
+            or decision is not None
+            or existing_vote is not None
+            or prior_blocking_vote is not None
+            or existing_receipt is not None
+            or rejected_receipt is not None
+        ):
+            raise ProviderDispatchPolicyError(
+                "The immutable Council assignment is stale, consumed, mismatched or no longer eligible."
+            )
+
     def claim_credential_for_dispatch(
         self,
         reservation_id: str,
@@ -1477,104 +1613,9 @@ class ProviderDispatchPolicyLedger:
                         "The source-bound agent run is no longer active or no longer matches this reservation."
                     )
             else:
-                # Stage 98 Council assignments are a separate, immutable source of run
-                # identity. They do not create fake product work items or rows in agent_runs.
-                tables = {
-                    item["name"]
-                    for item in conn.execute(
-                        "SELECT name FROM sqlite_master WHERE type='table' AND name IN "
-                        "('council_review_assignments','council_review_rounds',"
-                        "'council_review_events','council_review_votes',"
-                        "'council_review_receipts','council_review_decisions')"
-                    )
-                }
-                required_tables = {
-                    "council_review_assignments", "council_review_rounds",
-                    "council_review_events", "council_review_votes",
-                    "council_review_receipts", "council_review_decisions",
-                }
-                if tables != required_tables:
-                    raise ProviderDispatchPolicyError(
-                        "The Council assignment ledger is unavailable or incomplete."
-                    )
-                assignment = conn.execute(
-                    "SELECT * FROM council_review_assignments WHERE run_id=?",
-                    (row["run_id"],),
-                ).fetchone()
-                if assignment is None:
-                    raise ProviderDispatchPolicyError(
-                        "The source-bound agent run is unavailable and no Council assignment matches it."
-                    )
-                review_round = conn.execute(
-                    "SELECT * FROM council_review_rounds WHERE round_id=?",
-                    (assignment["round_id"],),
-                ).fetchone()
-                if review_round is None:
-                    raise ProviderDispatchPolicyError("The Council assignment's immutable round is unavailable.")
-                try:
-                    envelope = json.loads(review_round["envelope_json"])
-                    assigned_at = datetime.fromisoformat(assignment["assigned_at"].replace("Z", "+00:00"))
-                    assignment_expires = datetime.fromisoformat(assignment["expires_at"].replace("Z", "+00:00"))
-                    round_expires = datetime.fromisoformat(review_round["expires_at"].replace("Z", "+00:00"))
-                except (TypeError, ValueError, json.JSONDecodeError):
-                    raise ProviderDispatchPolicyError("The Council assignment time/source evidence is malformed.") from None
-                if (
-                    not isinstance(envelope, dict)
-                    or any(
-                        item.tzinfo is None or item.utcoffset() is None
-                        for item in (assigned_at, assignment_expires, round_expires)
-                    )
-                ):
-                    raise ProviderDispatchPolicyError("The Council assignment time/source evidence is malformed.")
-                invalidated = conn.execute(
-                    "SELECT 1 FROM council_review_events WHERE round_id=? "
-                    "AND event_type='round_invalidated' LIMIT 1",
-                    (assignment["round_id"],),
-                ).fetchone()
-                decision = conn.execute(
-                    "SELECT 1 FROM council_review_decisions WHERE round_id=? LIMIT 1",
-                    (assignment["round_id"],),
-                ).fetchone()
-                existing_vote = conn.execute(
-                    "SELECT 1 FROM council_review_votes WHERE assignment_id=? LIMIT 1",
-                    (assignment["assignment_id"],),
-                ).fetchone()
-                prior_blocking_vote = conn.execute(
-                    "SELECT 1 FROM council_review_votes WHERE round_id=? "
-                    "AND outcome IN ('changes_requested','blocked') LIMIT 1",
-                    (assignment["round_id"],),
-                ).fetchone()
-                existing_receipt = conn.execute(
-                    "SELECT 1 FROM council_review_receipts WHERE assignment_id=? LIMIT 1",
-                    (assignment["assignment_id"],),
-                ).fetchone()
-                if (
-                    assignment["round_id"] != review_round["round_id"]
-                    or assignment["agent_id"] != assignment["role"]
-                    or assignment["role"] not in {"architect", "reviewer", "test_engineer"}
-                    or assignment["run_id"] != row["run_id"]
-                    or assignment["agent_id"] != row["agent_id"]
-                    or assignment["correlation_id"] != row["correlation_id"]
-                    or assignment["registry_version"] != row["agent_registry_version"]
-                    or assignment["role"] != row["agent_role"]
-                    or assignment["provider_id"] != row["provider_name"]
-                    or assignment["model_id"] != row["model_name"]
-                    or assignment["adapter_version"] != row["adapter_version"]
-                    or assignment["task_contract_sha256"] != row["task_contract_sha256"]
-                    or envelope.get("head_ref") != row["source_branch"]
-                    or envelope.get("head_sha") != row["source_sha"]
-                    or assigned_at > now_dt
-                    or assignment_expires <= now_dt
-                    or round_expires <= now_dt
-                    or invalidated is not None
-                    or decision is not None
-                    or existing_vote is not None
-                    or prior_blocking_vote is not None
-                    or existing_receipt is not None
-                ):
-                    raise ProviderDispatchPolicyError(
-                        "The immutable Council assignment is stale, consumed, mismatched or no longer eligible."
-                    )
+                # Council assignments are distinct from product runs; keep the product
+                # run contract unchanged and revalidate the review binding atomically.
+                self._validate_council_assignment_for_dispatch(conn, row, now_dt)
 
             agent = conn.execute(
                 "SELECT * FROM agent_registry WHERE agent_id=?",
@@ -1801,9 +1842,12 @@ class ProviderDispatchPolicyLedger:
                 "SELECT * FROM agent_runs WHERE run_id=?",
                 (row["run_id"],),
             ).fetchone()
-            if (
-                run is None
-                or run["status"] != "running"
+            if run is None:
+                # Use the same atomic source/round/role checks as the credential-claim
+                # transaction. No product work item is created for a Council review.
+                self._validate_council_assignment_for_dispatch(conn, row, now_dt)
+            elif (
+                run["status"] != "running"
                 or run["agent_id"] != row["agent_id"]
                 or run["correlation_id"] != row["correlation_id"]
                 or run["agent_registry_version"] != row["agent_registry_version"]
