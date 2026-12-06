@@ -38,6 +38,19 @@ CI_RUN_ID = 501
 CODEQL_RUN_ID = 502
 CI_WORKFLOW_ID = 432768155
 CODEQL_WORKFLOW_ID = 438678570
+STAGE98_CODEQL_WORKFLOW_ID = 442953007
+STAGE98_CODEQL_WORKFLOW_PATH = ".github/workflows/stage-98-codeql.yml"
+STAGE98_CODEQL_WORKFLOW_NAME = "Stage 98 exact-head CodeQL"
+STAGE98_CODEQL_STEPS = (
+    "Perform CodeQL analysis",
+    "Summarize local SARIF findings",
+    "Retain SARIF artifact for independent review",
+)
+STAGE98_CODEQL_ARTIFACT_NAMES = (
+    "stage-98-codeql-python",
+    "stage-98-codeql-javascript-typescript",
+    "stage-98-codeql-actions",
+)
 CI_JOB_NAMES = (
     "test (ubuntu-latest, 3.11)",
     "test (ubuntu-latest, 3.12)",
@@ -308,10 +321,17 @@ def fixture_data() -> dict:
             CI_RUN_ID: raw_jobs(CI_RUN_ID, CI_JOB_NAMES, CI_STEPS, 1000),
             CODEQL_RUN_ID: raw_jobs(CODEQL_RUN_ID, CODEQL_JOB_NAMES, CODEQL_STEPS, 2000),
         },
+        "artifacts": [],
     }
 
 
-def make_verifier(data: dict, *, mutation=None, failure_status: int | None = None):
+def make_verifier(
+    data: dict,
+    *,
+    mutation=None,
+    failure_status: int | None = None,
+    codeql_workflow_id: int = CODEQL_WORKFLOW_ID,
+):
     state = deepcopy(data)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -319,6 +339,11 @@ def make_verifier(data: dict, *, mutation=None, failure_status: int | None = Non
             mutation(request, state)
         path = request.url.path
         parts = path.split("/")
+        if "/actions/runs/" in path and path.endswith("/artifacts"):
+            return httpx.Response(200, json={
+                "total_count": len(state.get("artifacts", [])),
+                "artifacts": state.get("artifacts", []),
+            })
         if "/actions/runs/" in path and path.endswith("/jobs"):
             run_id = int(parts[-2])
             if failure_status is not None and run_id == CI_RUN_ID:
@@ -335,12 +360,122 @@ def make_verifier(data: dict, *, mutation=None, failure_status: int | None = Non
         repository_full_name=REPOSITORY,
         repository_id=REPOSITORY_ID,
         repository_node_id=REPOSITORY_NODE_ID,
+        codeql_workflow_id=codeql_workflow_id,
         transport=httpx.MockTransport(handler),
     )
 
 
 def valid_envelope() -> CouncilReviewEnvelope:
     return replace(make_envelope(), check_inventory_sha256=expected_digest())
+
+
+def stage98_artifact(name: str, artifact_id: int) -> dict:
+    created_at = "2026-12-06T01:08:00Z"
+    expires_at = "2026-12-13T01:08:00Z"
+    base_url = f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}"
+    return {
+        "id": artifact_id,
+        "name": name,
+        "size_in_bytes": 4096 + artifact_id % 100,
+        "digest": "sha256:" + hashlib.sha256(name.encode("utf-8")).hexdigest(),
+        "created_at": created_at,
+        "expires_at": expires_at,
+        "expired": False,
+        "url": base_url,
+        "archive_download_url": base_url + "/zip",
+        "workflow_run": {
+            "id": CODEQL_RUN_ID,
+            "repository_id": int(REPOSITORY_ID),
+            "head_repository_id": int(REPOSITORY_ID),
+            "head_branch": HEAD_REF,
+            "head_sha": HEAD_SHA,
+        },
+    }
+
+
+def stage98_fixture_data() -> dict:
+    data = fixture_data()
+    data["runs"][CODEQL_RUN_ID].update(
+        workflow_id=STAGE98_CODEQL_WORKFLOW_ID,
+        path=STAGE98_CODEQL_WORKFLOW_PATH,
+        name=STAGE98_CODEQL_WORKFLOW_NAME,
+        event="push",
+        head_branch=HEAD_REF,
+        pull_requests=[],
+    )
+    data["jobs"][CODEQL_RUN_ID] = raw_jobs(
+        CODEQL_RUN_ID,
+        CODEQL_JOB_NAMES,
+        STAGE98_CODEQL_STEPS,
+        2000,
+    )
+    data["artifacts"] = [
+        stage98_artifact(name, 3000 + index)
+        for index, name in enumerate(STAGE98_CODEQL_ARTIFACT_NAMES, start=1)
+    ]
+    return data
+
+
+def stage98_expected_digest() -> str:
+    pr_associations = ({
+        "number": PR_NUMBER,
+        "head_ref": HEAD_REF,
+        "head_sha": HEAD_SHA,
+        "base_ref": BASE_REF,
+        "base_sha": BASE_SHA,
+    },)
+    ci_run = run_snapshot(
+        run_id=CI_RUN_ID,
+        workflow_id=CI_WORKFLOW_ID,
+        workflow_path=".github/workflows/ci.yml",
+        workflow_name="CI",
+        event="pull_request",
+        head_branch=HEAD_REF,
+        associated_prs=pr_associations,
+    )
+    codeql_run = run_snapshot(
+        run_id=CODEQL_RUN_ID,
+        workflow_id=STAGE98_CODEQL_WORKFLOW_ID,
+        workflow_path=STAGE98_CODEQL_WORKFLOW_PATH,
+        workflow_name=STAGE98_CODEQL_WORKFLOW_NAME,
+        event="push",
+        head_branch=HEAD_REF,
+        associated_prs=(),
+    )
+    ci_jobs = tuple(
+        job_snapshot(1000 + index, CI_RUN_ID, name, CI_STEPS)
+        for index, name in enumerate(CI_JOB_NAMES, start=1)
+    )
+    codeql_jobs = tuple(
+        job_snapshot(2000 + index, CODEQL_RUN_ID, name, STAGE98_CODEQL_STEPS)
+        for index, name in enumerate(CODEQL_JOB_NAMES, start=1)
+    )
+    placeholder = make_envelope()
+    artifacts = tuple(
+        VerifiedCodeQLArtifact(
+            artifact_id=3000 + index,
+            name=name,
+            size_in_bytes=4096 + (3000 + index) % 100,
+            digest="sha256:" + hashlib.sha256(name.encode("utf-8")).hexdigest(),
+            created_at="2026-12-06T01:08:00Z",
+            expires_at="2026-12-13T01:08:00Z",
+            workflow_run_id=CODEQL_RUN_ID,
+            repository_id=REPOSITORY_ID,
+            head_branch=HEAD_REF,
+            head_sha=HEAD_SHA,
+            archive_download_url=f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{3000 + index}/zip",
+        )
+        for index, name in enumerate(STAGE98_CODEQL_ARTIFACT_NAMES, start=1)
+    )
+    payload = canonical_check_inventory_bytes(
+        placeholder,
+        ci_run=ci_run,
+        ci_jobs=ci_jobs,
+        codeql_run=codeql_run,
+        codeql_jobs=codeql_jobs,
+        codeql_artifacts=artifacts,
+    )
+    return hashlib.sha256(payload).hexdigest()
 
 
 def test_verifies_exact_pr_ci_matrix_and_dynamic_codeql_analyzers():
@@ -357,6 +492,56 @@ def test_verifies_exact_pr_ci_matrix_and_dynamic_codeql_analyzers():
     assert [job.name for job in evidence.codeql_jobs] == sorted(CODEQL_JOB_NAMES)
     assert evidence.sha256 == valid_envelope().check_inventory_sha256
     assert len(evidence.canonical_bytes) > 0
+
+
+def test_verifies_stage98_branch_pinned_codeql_with_exact_artifact_inventory():
+    data = stage98_fixture_data()
+    envelope = replace(make_envelope(), check_inventory_sha256=stage98_expected_digest())
+    evidence = make_verifier(
+        data,
+        codeql_workflow_id=STAGE98_CODEQL_WORKFLOW_ID,
+    ).verify(envelope, verified_at="2026-12-06T01:20:00Z")
+
+    assert evidence.codeql_run.workflow_id == STAGE98_CODEQL_WORKFLOW_ID
+    assert evidence.codeql_run.workflow_path == STAGE98_CODEQL_WORKFLOW_PATH
+    assert evidence.codeql_run.event == "push"
+    assert evidence.codeql_run.head_branch == HEAD_REF
+    assert tuple(item.name for item in evidence.codeql_artifacts) == tuple(
+        sorted(STAGE98_CODEQL_ARTIFACT_NAMES)
+    )
+    assert all(item.workflow_run_id == CODEQL_RUN_ID for item in evidence.codeql_artifacts)
+    assert evidence.sha256 == envelope.check_inventory_sha256
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda data: data["runs"][CODEQL_RUN_ID].update(head_sha="9" * 40),
+        lambda data: data["runs"][CODEQL_RUN_ID].update(head_branch="attacker-branch"),
+        lambda data: data["artifacts"].pop(),
+        lambda data: data["artifacts"][0].update(expired=True),
+        lambda data: data["artifacts"][0].update(digest="sha1:" + "0" * 40),
+        lambda data: data["artifacts"][0]["workflow_run"].update(head_sha="9" * 40),
+        lambda data: data["artifacts"][0]["workflow_run"].update(id=999999),
+    ],
+)
+def test_stage98_codeql_rejects_stale_or_incomplete_artifact_inventory(mutate):
+    data = stage98_fixture_data()
+    mutate(data)
+    envelope = replace(make_envelope(), check_inventory_sha256=stage98_expected_digest())
+    with pytest.raises(GitHubCheckInventoryError):
+        make_verifier(
+            data,
+            codeql_workflow_id=STAGE98_CODEQL_WORKFLOW_ID,
+        ).verify(envelope)
+
+
+def test_unknown_codeql_workflow_id_is_rejected_during_configuration():
+    with pytest.raises(ValueError):
+        make_verifier(
+            fixture_data(),
+            codeql_workflow_id=999999,
+        )
 
 
 def test_push_event_cannot_substitute_for_required_pr_event_ci():

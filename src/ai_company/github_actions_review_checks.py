@@ -22,6 +22,20 @@ _CI_WORKFLOW_PATH = ".github/workflows/ci.yml"
 _CI_WORKFLOW_NAME = "CI"
 _CODEQL_WORKFLOW_ID = 438678570
 _CODEQL_WORKFLOW_PATH = "dynamic/github-code-scanning/codeql"
+_STAGE98_CODEQL_WORKFLOW_ID = 442953007
+_STAGE98_CODEQL_WORKFLOW_PATH = ".github/workflows/stage-98-codeql.yml"
+_STAGE98_CODEQL_WORKFLOW_NAME = "Stage 98 exact-head CodeQL"
+_STAGE98_CODEQL_BRANCH = "feat/stage-98-council-enable-2026-12-06"
+_STAGE98_CODEQL_REQUIRED_STEPS = (
+    "Perform CodeQL analysis",
+    "Summarize local SARIF findings",
+    "Retain SARIF artifact for independent review",
+)
+_STAGE98_CODEQL_ARTIFACT_NAMES = (
+    "stage-98-codeql-python",
+    "stage-98-codeql-javascript-typescript",
+    "stage-98-codeql-actions",
+)
 
 _CI_JOB_NAMES = (
     "test (ubuntu-latest, 3.11)",
@@ -218,6 +232,38 @@ class VerifiedWorkflowJob:
 
 
 @dataclass(frozen=True, slots=True)
+class VerifiedCodeQLArtifact:
+    """Exact-head, retained SARIF artifact metadata returned by the run-scoped API."""
+
+    artifact_id: int
+    name: str
+    size_in_bytes: int
+    digest: str
+    created_at: str
+    expires_at: str
+    workflow_run_id: int
+    repository_id: str
+    head_branch: str
+    head_sha: str
+    archive_download_url: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "artifact_id": self.artifact_id,
+            "name": self.name,
+            "size_in_bytes": self.size_in_bytes,
+            "digest": self.digest,
+            "created_at": self.created_at,
+            "expires_at": self.expires_at,
+            "workflow_run_id": self.workflow_run_id,
+            "repository_id": self.repository_id,
+            "head_branch": self.head_branch,
+            "head_sha": self.head_sha,
+            "archive_download_url": self.archive_download_url,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class VerifiedGitHubCheckInventory:
     repository_full_name: str
     repository_id: str
@@ -230,6 +276,7 @@ class VerifiedGitHubCheckInventory:
     canonical_bytes: bytes
     sha256: str
     verified_at: str
+    codeql_artifacts: tuple[VerifiedCodeQLArtifact, ...] = ()
 
 
 def canonical_check_inventory_bytes(
@@ -239,6 +286,7 @@ def canonical_check_inventory_bytes(
     ci_jobs: Sequence[VerifiedWorkflowJob],
     codeql_run: VerifiedWorkflowRun,
     codeql_jobs: Sequence[VerifiedWorkflowJob],
+    codeql_artifacts: Sequence[VerifiedCodeQLArtifact] = (),
 ) -> bytes:
     """Canonicalize already-verified run/job snapshots for envelope digest binding."""
     document = {
@@ -266,6 +314,10 @@ def canonical_check_inventory_bytes(
         "codeql": {
             "run": codeql_run.to_dict(),
             "jobs": [job.to_dict() for job in sorted(codeql_jobs, key=lambda item: item.name)],
+            "artifacts": [
+                artifact.to_dict()
+                for artifact in sorted(codeql_artifacts, key=lambda item: item.name)
+            ],
         },
     }
     return canonical_json_bytes(document)
@@ -300,8 +352,11 @@ class GitHubActionsCheckInventoryVerifier:
             raise ValueError("repository_node_id must be non-empty.")
         if isinstance(ci_workflow_id, bool) or not isinstance(ci_workflow_id, int) or ci_workflow_id < 1:
             raise ValueError("ci_workflow_id must be a positive integer.")
-        if isinstance(codeql_workflow_id, bool) or not isinstance(codeql_workflow_id, int) or codeql_workflow_id < 1:
-            raise ValueError("codeql_workflow_id must be a positive integer.")
+        if isinstance(codeql_workflow_id, bool) or not isinstance(codeql_workflow_id, int) or codeql_workflow_id not in {
+            _CODEQL_WORKFLOW_ID,
+            _STAGE98_CODEQL_WORKFLOW_ID,
+        }:
+            raise ValueError("codeql_workflow_id must match an explicitly allowlisted CodeQL workflow.")
         if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not 1 <= float(timeout_seconds) <= 30:
             raise ValueError("timeout_seconds must be between 1 and 30 seconds.")
         self.repository_full_name = repository_full_name
@@ -344,6 +399,7 @@ class GitHubActionsCheckInventoryVerifier:
         envelope: CouncilReviewEnvelope,
         label: str,
         require_pr_association: bool,
+        expected_head_branch: str | None = None,
     ) -> VerifiedWorkflowRun:
         run_id = _positive_int(run.get("id"), f"{label} run ID")
         if run_id != expected_id:
@@ -360,10 +416,11 @@ class GitHubActionsCheckInventoryVerifier:
             raise GitHubCheckInventoryUnavailable(f"{label} has not completed successfully.")
         if _sha(run.get("head_sha"), f"{label} head SHA") != envelope.head_sha:
             _fail(f"{label} is bound to a stale or different source SHA.")
-        if run.get("head_branch") != (
+        expected_branch = expected_head_branch or (
             envelope.head_ref if label == "pull-request CI"
             else f"refs/pull/{envelope.pull_request_number}/head"
-        ):
+        )
+        if run.get("head_branch") != expected_branch:
             _fail(f"{label} source branch/ref does not match the review envelope.")
 
         _repo_full(
@@ -548,6 +605,115 @@ class GitHubActionsCheckInventoryVerifier:
             raise GitHubCheckInventoryUnavailable(f"{label} is missing required jobs: {', '.join(missing)}.")
         return tuple(sorted(verified, key=lambda item: item.name))
 
+    def _verify_stage98_codeql_artifacts(
+        self,
+        client: httpx.Client,
+        *,
+        run: VerifiedWorkflowRun,
+        envelope: CouncilReviewEnvelope,
+    ) -> tuple[VerifiedCodeQLArtifact, ...]:
+        value = self._get_json(
+            client,
+            f"/repos/{self.repository_full_name}/actions/runs/{run.run_id}/artifacts?per_page=100&page=1",
+            label="Stage 98 CodeQL SARIF artifact inventory",
+        )
+        if not isinstance(value, Mapping):
+            _fail("Stage 98 CodeQL artifact inventory must be an object.")
+        artifacts = value.get("artifacts")
+        total_count = value.get("total_count")
+        if (
+            isinstance(total_count, bool)
+            or not isinstance(total_count, int)
+            or total_count != len(_STAGE98_CODEQL_ARTIFACT_NAMES)
+            or not isinstance(artifacts, list)
+            or len(artifacts) != len(_STAGE98_CODEQL_ARTIFACT_NAMES)
+        ):
+            raise GitHubCheckInventoryUnavailable(
+                "Stage 98 CodeQL must retain exactly three language SARIF artifacts."
+            )
+
+        verified: list[VerifiedCodeQLArtifact] = []
+        names: set[str] = set()
+        artifact_ids: set[int] = set()
+        run_created = datetime.fromisoformat(run.created_at.replace("Z", "+00:00"))
+        run_completed = datetime.fromisoformat(run.completed_at.replace("Z", "+00:00"))
+        repository_url = f"{_API_BASE}/repos/{self.repository_full_name}"
+        for item in artifacts:
+            if not isinstance(item, Mapping):
+                _fail("Stage 98 CodeQL artifact entry is malformed.")
+            artifact_id = _positive_int(item.get("id"), "CodeQL artifact ID")
+            name = _text(item.get("name"), "CodeQL artifact name", maximum=128)
+            if name not in _STAGE98_CODEQL_ARTIFACT_NAMES or name in names:
+                _fail("Stage 98 CodeQL artifact names are missing, duplicated or unexpected.")
+            names.add(name)
+            if artifact_id in artifact_ids:
+                _fail("Stage 98 CodeQL artifact IDs are duplicated.")
+            artifact_ids.add(artifact_id)
+
+            if item.get("expired") is not False:
+                raise GitHubCheckInventoryUnavailable(
+                    "A Stage 98 CodeQL SARIF artifact is expired or not explicitly available."
+                )
+            size = _positive_int(item.get("size_in_bytes"), "CodeQL artifact size")
+            if size > 10 * 1024 * 1024:
+                raise GitHubCheckInventoryUnavailable(
+                    "A Stage 98 CodeQL SARIF artifact exceeds the configured size limit."
+                )
+            digest = item.get("digest")
+            if (
+                not isinstance(digest, str)
+                or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
+            ):
+                _fail("Stage 98 CodeQL artifact digest is missing or malformed.")
+            created_at = _timestamp(item.get("created_at"), "CodeQL artifact created_at")
+            expires_at = _timestamp(item.get("expires_at"), "CodeQL artifact expires_at")
+            created_time = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+            expires_time = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+            if not run_created <= created_time <= run_completed < expires_time:
+                _fail("Stage 98 CodeQL artifact timestamps do not match its completed run.")
+            if expires_time - created_time > timedelta(days=8):
+                _fail("Stage 98 CodeQL artifact retention exceeds its seven-day policy plus tolerance.")
+
+            workflow_run = item.get("workflow_run")
+            if not isinstance(workflow_run, Mapping):
+                _fail("Stage 98 CodeQL artifact is missing its workflow-run binding.")
+            if (
+                _positive_int(workflow_run.get("id"), "artifact workflow run ID") != run.run_id
+                or _positive_int(workflow_run.get("repository_id"), "artifact repository ID") != int(self.repository_id)
+                or _positive_int(workflow_run.get("head_repository_id"), "artifact head repository ID") != int(self.repository_id)
+                or workflow_run.get("head_branch") != envelope.head_ref
+                or _sha(workflow_run.get("head_sha"), "artifact head SHA") != envelope.head_sha
+            ):
+                _fail("Stage 98 CodeQL artifact is not bound to the exact repository, run, branch and PR head.")
+
+            artifact_url = item.get("url")
+            download_url = item.get("archive_download_url")
+            expected_url = f"{repository_url}/actions/artifacts/{artifact_id}"
+            if artifact_url != expected_url or download_url != f"{expected_url}/zip":
+                _fail("Stage 98 CodeQL artifact download URLs do not match the trusted GitHub API origin.")
+
+            verified.append(
+                VerifiedCodeQLArtifact(
+                    artifact_id=artifact_id,
+                    name=name,
+                    size_in_bytes=size,
+                    digest=digest,
+                    created_at=created_at,
+                    expires_at=expires_at,
+                    workflow_run_id=run.run_id,
+                    repository_id=self.repository_id,
+                    head_branch=envelope.head_ref,
+                    head_sha=envelope.head_sha,
+                    archive_download_url=download_url,
+                )
+            )
+
+        if names != set(_STAGE98_CODEQL_ARTIFACT_NAMES):
+            raise GitHubCheckInventoryUnavailable(
+                "Stage 98 CodeQL SARIF artifact inventory is incomplete."
+            )
+        return tuple(sorted(verified, key=lambda artifact: artifact.name))
+
     def verify(
         self,
         envelope: CouncilReviewEnvelope,
@@ -600,23 +766,47 @@ class GitHubActionsCheckInventoryVerifier:
                 )
 
                 codeql_raw = self._get_run(client, codeql_run_id, label="CodeQL run")
+                if self.codeql_workflow_id == _STAGE98_CODEQL_WORKFLOW_ID:
+                    if codeql_raw.get("name") != _STAGE98_CODEQL_WORKFLOW_NAME:
+                        _fail("Stage 98 CodeQL workflow name does not match the allowlist.")
+                    codeql_path = _STAGE98_CODEQL_WORKFLOW_PATH
+                    codeql_event = "push"
+                    codeql_branch = envelope.head_ref
+                    codeql_label = "Stage 98 CodeQL"
+                    codeql_steps = _STAGE98_CODEQL_REQUIRED_STEPS
+                else:
+                    codeql_path = _CODEQL_WORKFLOW_PATH
+                    codeql_event = "dynamic"
+                    codeql_branch = f"refs/pull/{envelope.pull_request_number}/head"
+                    codeql_label = "dynamic CodeQL"
+                    codeql_steps = _CODEQL_REQUIRED_STEPS
+
                 codeql_run = self._verify_run_common(
                     codeql_raw,
                     expected_id=codeql_run_id,
                     expected_workflow_id=self.codeql_workflow_id,
-                    expected_path=_CODEQL_WORKFLOW_PATH,
-                    expected_event="dynamic",
+                    expected_path=codeql_path,
+                    expected_event=codeql_event,
                     envelope=envelope,
-                    label="dynamic CodeQL",
+                    label=codeql_label,
                     require_pr_association=False,
+                    expected_head_branch=codeql_branch,
                 )
                 codeql_jobs = self._verify_jobs(
                     client,
                     run=codeql_run,
                     expected_names=_CODEQL_JOB_NAMES,
-                    required_steps=_CODEQL_REQUIRED_STEPS,
-                    label="dynamic CodeQL",
+                    required_steps=codeql_steps,
+                    label=codeql_label,
                 )
+                if self.codeql_workflow_id == _STAGE98_CODEQL_WORKFLOW_ID:
+                    codeql_artifacts = self._verify_stage98_codeql_artifacts(
+                        client,
+                        run=codeql_run,
+                        envelope=envelope,
+                    )
+                else:
+                    codeql_artifacts = ()
         except GitHubCheckInventoryError:
             raise
         except GitHubCheckInventoryUnavailable:
@@ -630,6 +820,7 @@ class GitHubActionsCheckInventoryVerifier:
             ci_jobs=ci_jobs,
             codeql_run=codeql_run,
             codeql_jobs=codeql_jobs,
+            codeql_artifacts=codeql_artifacts,
         )
         digest = hashlib.sha256(canonical_bytes).hexdigest()
         if digest != envelope.check_inventory_sha256:
@@ -649,4 +840,5 @@ class GitHubActionsCheckInventoryVerifier:
             canonical_bytes=canonical_bytes,
             sha256=digest,
             verified_at=verified_timestamp,
+            codeql_artifacts=codeql_artifacts,
         )

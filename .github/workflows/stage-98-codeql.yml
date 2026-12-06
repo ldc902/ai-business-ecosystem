@@ -79,6 +79,10 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
               stream.write(summary)
           print(summary)
+          if count:
+              raise SystemExit(
+                  "CodeQL produced one or more security query results; this exact-head job must fail closed."
+              )
           PY
 
       - name: Retain SARIF artifact for independent review

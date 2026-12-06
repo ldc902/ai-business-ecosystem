@@ -13,6 +13,14 @@ from .github_actions_review_checks import (
     VerifiedWorkflowJob,
     VerifiedWorkflowRun,
     canonical_check_inventory_bytes,
+    _CODEQL_WORKFLOW_ID,
+    _CODEQL_WORKFLOW_PATH,
+    _CODEQL_REQUIRED_STEPS,
+    _STAGE98_CODEQL_WORKFLOW_ID,
+    _STAGE98_CODEQL_WORKFLOW_PATH,
+    _STAGE98_CODEQL_BRANCH,
+    _STAGE98_CODEQL_REQUIRED_STEPS,
+    _STAGE98_CODEQL_ARTIFACT_NAMES,
 )
 from .github_actions_review_policy import (
     VerifiedDeployment,
@@ -418,9 +426,29 @@ def combine_verified_council_evidence(
     bundle_time_for_runs = datetime.fromisoformat(
         _timestamp(verified_at or datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z"), "verified_at").replace("Z", "+00:00")
     )
+    if checks.codeql_run.workflow_id == _CODEQL_WORKFLOW_ID:
+        codeql_expected = ("dynamic", "completed", "success", _CODEQL_WORKFLOW_ID, _CODEQL_WORKFLOW_PATH)
+        expected_codeql_branch = f"refs/pull/{envelope.pull_request_number}/head"
+        expected_codeql_steps = _CODEQL_REQUIRED_STEPS
+        if checks.codeql_artifacts:
+            _fail("Default dynamic CodeQL evidence must not contain Stage 98 SARIF artifacts.")
+    elif checks.codeql_run.workflow_id == _STAGE98_CODEQL_WORKFLOW_ID:
+        codeql_expected = ("push", "completed", "success", _STAGE98_CODEQL_WORKFLOW_ID, _STAGE98_CODEQL_WORKFLOW_PATH)
+        expected_codeql_branch = envelope.head_ref
+        expected_codeql_steps = _STAGE98_CODEQL_REQUIRED_STEPS
+        if (
+            checks.codeql_run.workflow_name != "Stage 98 exact-head CodeQL"
+            or len(checks.codeql_artifacts) != len(_STAGE98_CODEQL_ARTIFACT_NAMES)
+            or tuple(sorted(item.name for item in checks.codeql_artifacts))
+            != tuple(sorted(_STAGE98_CODEQL_ARTIFACT_NAMES))
+        ):
+            _fail("Stage 98 CodeQL evidence is missing its exact language workflow and SARIF artifact set.")
+    else:
+        _fail("CodeQL evidence does not match an allowlisted workflow profile.")
+
     for run, expected in (
         (checks.ci_run, ("pull_request", "completed", "success", _CI_WORKFLOW_ID, _CI_WORKFLOW_PATH)),
-        (checks.codeql_run, ("dynamic", "completed", "success", _CODEQL_WORKFLOW_ID, _CODEQL_WORKFLOW_PATH)),
+        (checks.codeql_run, codeql_expected),
     ):
         if (
             run.event != expected[0]
@@ -443,8 +471,8 @@ def combine_verified_council_evidence(
             _fail("CI/CodeQL workflow run timestamps are inconsistent or future-dated.")
     if checks.ci_run.head_branch != envelope.head_ref:
         _fail("PR-event CI source branch does not match the reviewed head branch.")
-    if checks.codeql_run.head_branch != f"refs/pull/{envelope.pull_request_number}/head":
-        _fail("Dynamic CodeQL run ref does not match the reviewed pull-request head.")
+    if checks.codeql_run.head_branch != expected_codeql_branch:
+        _fail("CodeQL run ref does not match the reviewed pull-request head.")
     if (
         not isinstance(checks.ci_run.associated_pull_requests, tuple)
         or len(checks.ci_run.associated_pull_requests) != 1
@@ -462,7 +490,7 @@ def combine_verified_council_evidence(
         checks.codeql_jobs,
         expected_names=_CODEQL_JOB_NAMES,
         expected_run=checks.codeql_run,
-        required_steps=_CODEQL_REQUIRED_STEPS,
+        required_steps=expected_codeql_steps,
         label="CodeQL",
     )
     all_job_ids = [item.job_id for item in checks.ci_jobs + checks.codeql_jobs]
@@ -474,6 +502,7 @@ def combine_verified_council_evidence(
         ci_jobs=checks.ci_jobs,
         codeql_run=checks.codeql_run,
         codeql_jobs=checks.codeql_jobs,
+        codeql_artifacts=checks.codeql_artifacts,
     )
     if (
         checks.canonical_bytes != expected_check_bytes
