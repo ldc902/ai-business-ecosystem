@@ -83,7 +83,7 @@ def test_same_assignment_and_evidence_reproduce_the_same_packet_digest():
 
 
 def test_packet_changes_when_reviewer_registry_snapshot_changes():
-    fixed_now = "2026-12-06T00:00:00Z"
+    fixed_now = "2026-12-06T00:00:00.000000Z"
     envelope, source, checks, policy = build_inputs(now=fixed_now)
     evidence = combine_verified_council_evidence(
         envelope,
