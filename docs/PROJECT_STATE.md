@@ -81,8 +81,9 @@ Do not retarget or merge PR212 directly into current main. After PR208 merges, r
 
 [PR #211](https://github.com/ldc902/ai-business-ecosystem/pull/211) is the existing Draft documentation review surface, branch `docs/project-state-sync-2026-12-06`, based on main `1e614b9339c021c40894f60b0d65096fcbb1da2c`.
 
-- Current exact head: `fd2a945133d9cfb43d36edceadfc83f0a2d908af`; this documentation-only update includes the refreshed [PR #208 human-review handoff](STAGE_98_HUMAN_REVIEW_REQUEST_2026-12-06.md).
-- Fresh exact-head validation is running: CI run [47669973460](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47669973460) has 5/6 matrix jobs pending/in progress at the last read (Ubuntu 3.11 passed; Ubuntu 3.12, both macOS and both Windows jobs still running); CodeQL [47669969720](https://github.com/ldc902/ai-business-ecosystem/actions/runs/47669969720) passed 3/3 analyzers. Combined exact-head check inventory: 5 successful, 5 pending, zero failures. Earlier head `1a3b8b4...` passed 10/10, but it is historical and does not replace fresh checks on `fd2a945...`.
+- The existing human-review handoff and current project checkpoint were refreshed in this documentation branch. Latest root resume-pointer commit before this checkpoint write: `d6480a1481f21885c5ea340a37d7cb2d03c35f36`.
+- Its exact-head validation was just triggered: three CodeQL analyzer jobs were queued and the PR-event six-platform CI matrix had not yet registered at the latest read. The immediately preceding doc commit `fd2a945...` had 5/10 checks complete successfully and 5 pending, but those results do not transfer to newer heads.
+- This checkpoint update advances the documentation branch again; re-fetch PR #211's live head and its exact-head CI/CodeQL inventory before relying on results. Do not cite predecessor checks as current-head proof.
 - PR #211 remains Draft/open/unmerged with zero submitted reviews. The active main ruleset requires one approving review, approval of the last push and resolved review threads. Passing checks do not substitute for review; do not self-approve or bypass protection.
 
 ## 5. Apache 2.0 licence transition — PR #213
