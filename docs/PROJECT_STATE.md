@@ -92,7 +92,7 @@ The owner selected the Apache License, Version 2.0 on 6 December 2026. The chang
 - Base: `main` at `1e614b9339c021c40894f60b0d65096fcbb1da2c`
 - Eleven paths: root `LICENSE`, `README.md`, root `pyproject.toml`, and a `LICENSE` plus `pyproject.toml` in each of the four standalone Python product packages.
 - Root and standalone package metadata now uses SPDX `Apache-2.0`, `license-files = ["LICENSE"]`, and `setuptools>=77.0.3` for PEP 639 metadata support.
-- Exact-head validation snapshot: **13/15 check runs passed**, zero failures; the two remaining jobs are Windows Python 3.11 and Windows Python 3.12. CodeQL analyzers passed 3/3. Four standalone package build/smoke-test workflows passed.
+- Exact-head validation: **15/15 check runs passed**, with zero failures or pending jobs. The six OS/Python CI matrix jobs passed 6/6; CodeQL passed 3/3; all four standalone package build/smoke-test workflows passed.
 - Build logs for all four standalone packages explicitly show `LICENSE` included in the wheel under `*.dist-info/licenses/LICENSE`. No package was published.
 - PR #213 has no submitted review. The active main ruleset requires one approval and the nine exact required status contexts; do not bypass it.
 
