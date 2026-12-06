@@ -318,7 +318,7 @@ class VerifiedCouncilReviewEvidence:
             not isinstance(self.repository_policy, VerifiedGitHubRepositoryPolicy)
             or self.repository_policy.sha256 != self.policy_evidence_sha256
             or self.repository_policy.ruleset.ruleset_id != self.ruleset_id
-            or self.repository_policy.ruleset.updated_at != self.ruleset_updated_at
+            or _timestamp(self.repository_policy.ruleset.updated_at, "repository_policy.ruleset.updated_at") != self.ruleset_updated_at
             or self.repository_policy.deployment_inventory_complete is not self.deployment_inventory_complete
             or self.repository_policy.candidate_head_deployments != self.candidate_head_deployment_ids
             or self.repository_policy.in_progress_production_deployments != self.in_progress_production_deployments

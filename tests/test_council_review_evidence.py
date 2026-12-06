@@ -564,12 +564,13 @@ def test_combined_evidence_rejects_unconfigured_ruleset_identity():
 
 
 def test_combined_evidence_retains_typed_source_checks_and_policy_for_packet_building():
-    envelope, source, checks, policy = build_inputs()
+    envelope, source, checks, policy = build_inputs(now=NOW)
     evidence = combine_verified_council_evidence(
         envelope,
         source=source,
         checks=checks,
         policy=policy,
+        verified_at=NOW,
     )
     evidence.assert_matches(envelope)
     assert evidence.source_evidence is source
